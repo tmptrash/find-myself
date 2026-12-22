@@ -73,6 +73,10 @@ import * as HeroPicture from './hero-picture.js'
 // the shaded bottom); the far leg's is the sheet's grey. Both legs' line
 // is the body's own line colour (sampled along its back): one contour
 // colour round the whole hero.
+// A standing pair takes the body's tone column by column too, from its rows
+// right over the join (STAND_TONE_ROWS), and keeps it down to the feet: the
+// body is lit from its left, and one tone for both legs, the shaded right
+// side's, stood out over the left one as a line across the hips.
 // A standing pair's hips sit close to
 // the idle body's rounded bottom corners, so their fillets flare only
 // STAND_FLARE px a side: the corners' outline bends into the legs' outline
@@ -131,6 +135,7 @@ const CONTOUR_RISE = FADE_IN + 1
 const TONE_SAMPLE_HALF_W = 2
 const TONE_SAMPLE_ROW = CONTOUR_COVER + 1
 const TONE_ROWS = { from: 21, to: 14 }
+export const STAND_TONE_ROWS = { from: 9, to: 4 }
 const TONE_EVEN = 2
 const TONE_INSET = 4
 const BODY_SAMPLE_HALF_W = 3
@@ -235,9 +240,10 @@ export function create(k, tones, opts = {}) {
   const hips = standing ? HeroPicture.IDLE_HIP_POINTS : HeroPicture.RUN_HIP_POINTS
   return {
     k,
+    standing,
     hips,
     colors: legColors(tones, standing),
-    tones: standing ? null : tones?.columns ?? null,
+    tones: tones?.columns ?? null,
     mesh: { x0: 0, y0: 0, cols: 0, rows: 0, size: 0, layers: [newLayer(0), newLayer(0)], slot: new Int32Array(0), pose: new Float64Array(hips.length * POSE_PER_LEG + POSE_BODY).fill(NaN) },
     at: { x: 0, y: 0, cap: 0, side: 0 },
     px: [{ r: 0, g: 0, b: 0, a: 0 }, { r: 0, g: 0, b: 0, a: 0 }],
@@ -262,21 +268,23 @@ export function create(k, tones, opts = {}) {
  * (TONE_SAMPLE_ROW px up from the bottom contour; the veil takes it, so a
  * fill carries the body on without a step — the body darkens fast towards
  * its bottom outline); columns — the body's tone over that in each column
- * of the bake (a running pair's veils take it); body — the mean of the body's lit lower part above
+ * of the bake (the veils take it, a standing pair's legs whole: from the
+ * rows given); body — the mean of the body's lit lower part above
  * that shading (BODY_SAMPLE_TOP..BODY_SAMPLE_BOTTOM px up), the near leg's
  * own colour; line — the mean of the body's outermost solid pixel down its
  * left side (its back, or a flank), LINE_SAMPLE_FROM..LINE_SAMPLE_TO of
  * the way down its rows: the colour of its outline, the near leg's too.
  * @param {HTMLCanvasElement} canvas - Run or idle body bake, FRAME_SIZE square
  * @param {{x: number, y: number}} [hip] - The hip to sample by (the run body's near hip)
+ * @param {{from: number, to: number}} [rows] - Which rows the columns' tones are of (px over the hip)
  * @returns {{join: {r: number, g: number, b: number}, columns: Array<{r: number, g: number, b: number}>, body: {r: number, g: number, b: number}, line: {r: number, g: number, b: number}|null, silhouette: Array<{left: number, right: number}|null>}}
  */
-export function sampleBodyTones(canvas, hip = HeroPicture.RUN_HIP_POINTS[NEAR_LEG]) {
+export function sampleBodyTones(canvas, hip = HeroPicture.RUN_HIP_POINTS[NEAR_LEG], rows = TONE_ROWS) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   const silhouette = sampleSilhouette(ctx, canvas.width, canvas.height)
   return {
     join: meanColor(ctx, hip.x - TONE_SAMPLE_HALF_W, hip.y - TONE_SAMPLE_ROW, TONE_SAMPLE_HALF_W * 2 + 1, 1),
-    columns: columnTones(ctx, silhouette, Math.round(hip.y)),
+    columns: columnTones(ctx, silhouette, Math.round(hip.y), rows),
     body: meanColor(ctx, hip.x - BODY_SAMPLE_HALF_W, hip.y - BODY_SAMPLE_TOP, BODY_SAMPLE_HALF_W * 2 + 1, BODY_SAMPLE_TOP - BODY_SAMPLE_BOTTOM + 1),
     line: lineColor(ctx, silhouette),
     silhouette
@@ -340,6 +348,7 @@ export function pose(inst, cfg) {
  * @param {number} cfg.y - Hero centre Y (world, hitbox position)
  * @param {function(number, number): (number|null)} cfg.groundAt - Surface Y under (x, from y), null when none
  * @param {number} cfg.dt - Seconds since the last pose (0 snaps the body to its height)
+ * @param {number} [cfg.facing=1] - -1: the body is drawn mirrored
  */
 export function poseStand(inst, cfg) {
   const { x, y, groundAt, dt } = cfg
@@ -372,7 +381,7 @@ export function poseStand(inst, cfg) {
   inst.bodyDy = inst.shift
   inst.bodyX = x
   inst.bodyTop = y + inst.bodyDy - HALF
-  inst.facing = 1
+  inst.facing = cfg.facing ?? 1
   inst.hips.forEach((hip, i) => {
     const leg = inst.legs[i]
     const side = Math.sign(hip.x - HALF) || 1
@@ -763,7 +772,7 @@ function shadePoint(inst) {
   at.y < Math.max(far.startY, near.startY) && leaveTone(inst)
 }
 //
-// A clear point beside a running pair's veil, on the body: its tone left on
+// A clear point beside a veil, on the body: its tone left on
 // it. With the line's colour there the veil's edge showed as a dotted line.
 //
 function leaveTone(inst) {
@@ -808,8 +817,9 @@ function shadeLeg(inst, leg, colors, ringed) {
 //
 function paintFill(inst, leg, colors) {
   const at = inst.at
-  const { outline, core } = colors
+  const { outline } = colors
   const tone = toneAt(inst, at.x) ?? colors.tone
+  const core = inst.standing ? tone : colors.core
   const top = leg.startY - leg.fadeIn
   const held = leg.startY + leg.cover + leg.veilHold
   const fill = cover(Math.max(tubeGap(inst, leg, FILL_W / 2, leg.startY, true), leg.startY - at.y))
@@ -827,8 +837,8 @@ function paintFill(inst, leg, colors) {
   veil > fill && paint(inst.px[FRONT], tone.r, tone.g, tone.b, (veil - fill) / (1 - fill))
 }
 //
-// The body's own tone over the join at a world x (a running pair's), the
-// body mirrored when it faces left; none for a standing pair.
+// The body's own tone over the join at a world x, the body mirrored when
+// it faces left; none till its bake is sampled.
 //
 function toneAt(inst, x) {
   if (!inst.tones) return null
@@ -1000,17 +1010,17 @@ function meanColor(ctx, x, y, w, h) {
   return { r: sum.r / n, g: sum.g / n, b: sum.b / n }
 }
 //
-// The body's tone in each column over the join (hipY less TONE_ROWS), evened
+// The body's tone in each column over the join (hipY less `rows`), evened
 // out; TONE_INSET px in from its outline and past it the nearest tone inside.
 //
-function columnTones(ctx, silhouette, hipY) {
-  const top = hipY - TONE_ROWS.from
+function columnTones(ctx, silhouette, hipY, rows) {
+  const top = hipY - rows.from
   const row = silhouette[top] ?? { left: 0, right: silhouette.length - 1 }
   const first = row.left + TONE_INSET + TONE_EVEN
   const last = Math.max(first, row.right - TONE_INSET - TONE_EVEN)
   return silhouette.map((_, x) => {
     const middle = Math.max(first, Math.min(last, x))
-    return meanColor(ctx, middle - TONE_EVEN, top, TONE_EVEN * 2 + 1, TONE_ROWS.from - TONE_ROWS.to)
+    return meanColor(ctx, middle - TONE_EVEN, top, TONE_EVEN * 2 + 1, rows.from - rows.to)
   })
 }
 //

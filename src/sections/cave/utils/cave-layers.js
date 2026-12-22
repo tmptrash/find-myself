@@ -7,7 +7,9 @@ import * as Haggy from '../components/cave-haggy.js'
 import * as Runner from '../components/cave-runner.js'
 import * as Eco from './cave-eco.js'
 import * as Layout from './cave-layout.js'
+import * as Row from './cave-panel-row.js'
 import * as RockPanel from './cave-rock-panel.js'
+import * as SoilPanel from './cave-soil-panel.js'
 //
 // The layers panel (`?layers=1` in the URL, or a tap with TOGGLE_TOUCHES
 // fingers: a phone's Home Screen app takes no URL — it opens the panel
@@ -54,7 +56,9 @@ import * as RockPanel from './cave-rock-panel.js'
 // s. The plants painted into the cave's rock (hanging plants, the floors'
 // grasses) have a box of their own: unticked, the rock is drawn baked
 // again without them (cave-terrain.js); the cave's background has one
-// too, and a group of its own for what it is made of (cave-rock-panel.js). The game
+// too, and a group of its own for what it is made of (cave-rock-panel.js), as
+// has the soil's look (cave-soil-panel.js); a box over the two puts both as
+// they looked before. The game
 // takes no mouse (no-mouse.js): the panel is let through, the cursor
 // shown over it. Which boxes are ticked and which parts are folded are
 // kept between loads (KEY_SAVED), written only when one of them changes.
@@ -107,6 +111,8 @@ const FOLD = ['−', '+']
 export const HERO_SPOT = { BEFORE_LAKE: 'beforeLake', LAST_CORRIDOR: 'lastCorridor' }
 const HERO_SPOTS = [{ key: HERO_SPOT.BEFORE_LAKE, label: 'before lake' }, { key: HERO_SPOT.LAST_CORRIDOR, label: 'last corridor' }]
 const BACK_TITLE = 'Background'
+const SOIL_TITLE = 'Soil'
+const BEFORE_LABEL = 'old look'
 const FOLD_KEY = { LAYERS: 'layers', WATCH: 'watch', GROUP: 'group.' }
 const LEADER_DOTS = 80
 const ALL_ON = 'check all'
@@ -265,7 +271,9 @@ const GONE = 'none'
  * @param {() => void} cfg.onLines - Called once the hero's standing lines change (the woodlice more or fewer, a layer he may stand on shown or hidden)
  * @param {(spot: string, on: boolean) => void} cfg.onPlace - One of the hero's boxes (HERO_SPOT) ticked (put him there) or unticked (put him at its other place)
  * @param {(key: string, n: number) => void} cfg.onCount - A count field of a kind the level keeps itself set (LEVEL_KINDS: that many of it now)
- * @param {(rocks: Object) => void} cfg.onBack - The numbers of the cave's back changed (cave-rock-panel.js)
+ * @param {(rocks: Object) => void} cfg.onBack - The numbers of the cave's back changed (cave-rock-panel.js; `isBefore`: its look before)
+ * @param {(live: Object) => void} cfg.onBackLive - What of it needs no painting changed
+ * @param {(soil: Object) => void} cfg.onSoil - The numbers of the soil's look changed (cave-soil-panel.js; `isBefore`: its look before)
  * @returns {Object|null} Panel inst, null when neither asks for it
  */
 export function create(cfg) {
@@ -693,19 +701,37 @@ function placeHero(inst, key, box) {
   inst.onPlace(key, box.checked)
 }
 //
-// The cave's back: its own rows (cave-rock-panel.js), what they were set to
-// kept between loads and told the level as the panel opens.
+// The look of the soil and of the cave's back: a box that puts both as they
+// were before (never kept: a load starts with the look as designed), then
+// a part of its own rows for each (cave-soil-panel.js, cave-rock-panel.js),
+// what they were set to kept between loads and told the level as the panel
+// opens.
 //
-function addBack(inst) {
-  const list = document.createElement('div')
-  addPart(inst, BACK_TITLE, list, FOLD_KEY.GROUP + BACK_TITLE, inst.boxes)
-  const { rocks } = RockPanel.create({ list, kept: inst.saved.back?.rocks ?? null, onChange: numbers => setBack(inst, numbers) })
-  Object.keys(rocks).length && inst.onBack({ ...rocks })
+function addLook(inst) {
+  const box = Row.tick(false, isBefore => tellLook(inst, isBefore))
+  inst.boxes.append(Row.rowOf(BEFORE_LABEL, box))
+  const kept = inst.saved.look ?? {}
+  const soil = document.createElement('div')
+  const back = document.createElement('div')
+  addPart(inst, SOIL_TITLE, soil, FOLD_KEY.GROUP + SOIL_TITLE, inst.boxes)
+  addPart(inst, BACK_TITLE, back, FOLD_KEY.GROUP + BACK_TITLE, inst.boxes)
+  inst.soilRows = SoilPanel.create({ list: soil, kept: kept.soil ?? null, onChange: numbers => setLook(inst, 'soil', numbers, box, inst.onSoil) })
+  inst.backRows = RockPanel.create({ list: back, kept: kept.rocks ?? null, onChange: numbers => setLook(inst, 'rocks', numbers, box, inst.onBack), onLive: inst.onBackLive })
+  Object.keys(inst.soilRows.soil).length && inst.onSoil({ ...inst.soilRows.soil })
+  Object.keys(inst.backRows.rocks).length && inst.onBack({ ...inst.backRows.rocks })
 }
-function setBack(inst, rocks) {
-  inst.saved.back = { rocks }
+function tellLook(inst, isBefore) {
+  inst.onSoil(isBefore ? { isBefore } : { ...inst.soilRows.soil })
+  inst.onBack(isBefore ? { isBefore } : { ...inst.backRows.rocks })
+}
+//
+// Numbers of one of the two changed: kept, and shown at once — unless the
+// look before is on.
+//
+function setLook(inst, key, numbers, before, tell) {
+  inst.saved.look = { ...inst.saved.look, [key]: numbers }
   save(inst)
-  inst.onBack(rocks)
+  before.checked || tell(numbers)
 }
 //
 // The watch: the list of animals, the readout, a slider per need.
@@ -940,6 +966,10 @@ function open(cfg) {
     spotBoxes: [],
     onCount: cfg.onCount,
     onBack: cfg.onBack,
+    onBackLive: cfg.onBackLive,
+    onSoil: cfg.onSoil,
+    soilRows: null,
+    backRows: null,
     root,
     hidden: {},
     ticks: {},
@@ -968,7 +998,7 @@ function open(cfg) {
   const debug = GROUPS.map(group => addGroup(inst, group)).at(-1)
   addHero(inst, debug)
   APART.forEach(row => addRow(inst, row, debug))
-  addBack(inst)
+  addLook(inst)
   addPart(inst, 'Watch', inst.watch, FOLD_KEY.WATCH)
   addWatch(inst)
   root.addEventListener('keydown', stopKey)

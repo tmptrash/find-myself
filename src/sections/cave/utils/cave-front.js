@@ -13,7 +13,9 @@ import * as Plants from './cave-plants.js'
 // the small ones round it are part of the platform, walked over). Each lies
 // on the surface on its joints of soil, under every animal and over the
 // hero — he walks behind it, his feet hidden for a few steps (the level
-// draws the part: cave-level.js Z_STONES, Z_STONES_OVER_HERO) —, a little
+// draws the part: cave-level.js Z_STONES, Z_STONES_OVER_HERO) —, let into
+// the ground along its slope so that nothing of him shows under it
+// (Earth.seatStone), a little
 // darker than the soil, out of the light. With them, shaded as they are,
 // the low plants that grow in front of him (cave-plants.js: the greenery — on the tops, and moss and vines
 // hanging under the ceilings), cut away wherever a plant painted into the rock lies over
@@ -256,7 +258,8 @@ function keptAtlas() {
 // quad. Kept for the next visit (see keptAtlas).
 //
 function paintAtlas() {
-  const cells = Platform.frontStones().map(stone => {
+  const cells = Platform.frontStones().map(laid => {
+    const stone = Earth.seatStone(laid, x => Platform.surfaceAt(laid.p, x))
     const w = Math.ceil(Atlas.widthAt(stone.name, stone.h) * CELL_W_SHARE)
     const up = Math.ceil(stone.h * CELL_UP)
     return { stone, part: FRONT_PART.STONES, w, h: up + CELL_DOWN, x: Math.round(stone.x - w / 2), y: Math.round(stone.foot - up) }

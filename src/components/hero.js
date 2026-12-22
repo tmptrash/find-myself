@@ -285,8 +285,8 @@ const heroFramesBakedFor = new WeakSet()
 const runBodyTonesFor = new WeakMap()
 const runPanicFor = new WeakSet()
 //
-// The idle body's colours by its right leg, likewise (both standing legs
-// take them).
+// The idle body's colours over its legs, likewise (each standing leg takes
+// those right over it).
 //
 const idleBodyTonesFor = new WeakMap()
 /**
@@ -861,7 +861,7 @@ export function createStandLegs(k) {
  */
 export function drawStandingHero(k, legs, cfg) {
   const { x, y, sprite, flipX = false, opacity = 1 } = cfg
-  poseStandingLegs(legs, x, y, cfg.groundY ?? null, cfg.groundAt)
+  poseStandingLegs(legs, x, y, cfg.groundY ?? null, cfg.groundAt, flipX)
   drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, opacity)
 }
 
@@ -873,6 +873,7 @@ export function drawStandingHero(k, legs, cfg) {
  * @param {number} cfg.x - Centre X
  * @param {number} cfg.y - Centre Y
  * @param {number|null} [cfg.groundY=null] - Ground line Y under the feet, null to let them dangle
+ * @param {boolean} [cfg.flipX=false] - The body is drawn mirrored
  * @param {number} [cfg.opacity=1] - Shared opacity
  * @param {Object|null} [cfg.look=null] - A look laid over them (setLook's)
  * @param {boolean} front - The part over the body (else the one behind it)
@@ -883,7 +884,7 @@ export function drawStandingHeroLegs(legs, cfg, front) {
     HeroLegs.drawFront(legs, opacity, legsLook(cfg.look, legs))
     return
   }
-  poseStandingLegs(legs, cfg.x, cfg.y, cfg.groundY ?? null)
+  poseStandingLegs(legs, cfg.x, cfg.y, cfg.groundY ?? null, null, cfg.flipX)
   HeroLegs.drawBehind(legs, opacity, legsLook(cfg.look, legs))
 }
 
@@ -2093,7 +2094,7 @@ function poseIdle(inst, landed) {
   inst.standLegsOn || (inst.standLegs.shift = inst.standDy)
   inst.standLegsOn = true
   inst.surfaceCandidates = inst.k.get(CFG.game.platformName)
-  HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt() })
+  HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt(), facing: ch.flipX ? -1 : 1 })
   inst.standDy = inst.standLegs.bodyDy
 }
 //
@@ -2242,9 +2243,9 @@ function drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, opacity, look = nul
 //
 // A standing pair posed at once on a flat ground line (or dangling).
 //
-function poseStandingLegs(legs, x, y, groundY, groundAt = null) {
+function poseStandingLegs(legs, x, y, groundY, groundAt = null, flipX = false) {
   const at = groundAt ?? (groundY === null ? noGroundAt : flatGroundAt.bind(null, groundY))
-  HeroLegs.poseStand(legs, { x, y, groundAt: at, dt: 0 })
+  HeroLegs.poseStand(legs, { x, y, groundAt: at, dt: 0, facing: flipX ? -1 : 1 })
 }
 function drawRunPose(inst) {
   const ch = inst.character
@@ -2383,10 +2384,10 @@ function runBodyGraded(k, canvas) {
   runBodyTonesFor.set(k, HeroLegs.sampleBodyTones(canvas))
 }
 //
-// The finished idle body bake: note its colours by its right leg.
+// The finished idle body bake: note its colours over its legs.
 //
 function idleBodyGraded(k, canvas) {
-  idleBodyTonesFor.set(k, HeroLegs.sampleBodyTones(canvas, HeroPicture.IDLE_HIP_POINTS[1]))
+  idleBodyTonesFor.set(k, HeroLegs.sampleBodyTones(canvas, HeroPicture.IDLE_HIP_POINTS[1], HeroLegs.STAND_TONE_ROWS))
 }
 //
 // Grains one baked frame, lets the caller read the finished pixels, and

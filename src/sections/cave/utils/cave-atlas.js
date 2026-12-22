@@ -1280,6 +1280,8 @@ export function loadSheetsOf(names) {
  * held by who asked for them.
  */
 export function release() {
+  soilOwn = null
+  matches.clear()
   while (expanded.length) letGoOf(expanded[0])
   pictures.forEach(letGoOfPicture)
   shadedPieces.forEach(freeCanvas)

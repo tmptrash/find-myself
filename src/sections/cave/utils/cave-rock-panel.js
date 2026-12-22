@@ -1,16 +1,17 @@
 import { CAVE_CFG } from '../cfg.js'
+import * as Row from './cave-panel-row.js'
 //
-// The rocks' part of the layers panel (cave-layers.js): a slider for each
-// number of cfg `rocks`, and for each of its layers a row with its colour
-// and how fast it goes with the camera (across, down). A change is told once
-// it is let go, not on the way: the rocks are painted anew for it. A button
-// puts everything back as designed. Only what differs from the design is
-// kept — the layers' rows not past a change of how many there are.
+// The background's part of the layers panel (cave-layers.js): a slider for
+// each number of cfg `rocks`, the haze's thickness and whether it drifts, and
+// for each layer a row: whether it is drawn, its colour, its opacity and how
+// fast it goes with the camera (across, down). The haze and the layers' boxes
+// work at once (`live`); the rest once it is let go: the layers are painted
+// anew for it. A button puts everything back as designed. Only what differs
+// from the design is kept.
 //
 const C = CAVE_CFG.rocks
 const NUMBERS = [
   { key: 'seed', min: 1, max: 9999, step: 1 },
-  { key: 'layerCount', min: 1, max: C.layers.length, step: 1 },
   { key: 'density', min: 0.4, max: 2, step: 0.05 },
   { key: 'widthMin', min: 0.3, max: 2.5, step: 0.05 },
   { key: 'widthMax', min: 0.3, max: 2.5, step: 0.05 },
@@ -26,15 +27,11 @@ const NUMBERS = [
   { key: 'contrast', min: 0.4, max: 1.8, step: 0.02 },
   { key: 'resolution', min: 0.5, max: 2, step: 0.25 }
 ]
-const PARALLAX = { min: 0, max: 1, step: 0.01 }
-const AXES = ['x', 'y']
-const DIGITS = 2
-const ROW_STYLE = 'display:flex;align-items:center;gap:6px;margin:1px 0'
-const NAME_STYLE = 'flex:none;width:84px'
-const SLIDER_STYLE = 'flex:1;min-width:0'
-const FIELD_STYLE = 'flex:1;min-width:0;font:12px monospace'
-const COLOR_STYLE = 'flex:none;width:28px;height:18px;padding:0;border:0'
-const BUTTON_STYLE = 'font:12px monospace;cursor:pointer;padding:0 6px;margin:4px 0'
+const HAZE = [{ key: 'amount', min: 0, max: 4, step: 0.1, hasBox: true }, { key: 'moving', min: 0, max: 10, step: 0.5, hasBox: true }]
+const FIELDS = [{ key: 'opacity', title: 'opacity' }, { key: 'parallax', axis: 0, title: 'parallax x' }, { key: 'parallax', axis: 1, title: 'parallax y' }]
+const FIELD_STEP = 0.01
+const FIELD_STYLE = 'flex:1;min-width:0;font:11px monospace'
+const COLOR_STYLE = 'flex:none;width:22px;height:18px;padding:0;border:0'
 
 /**
  * Builds the rows into a part of the panel.
@@ -42,55 +39,30 @@ const BUTTON_STYLE = 'font:12px monospace;cursor:pointer;padding:0 6px;margin:4p
  * @param {HTMLElement} cfg.list - The part they go in
  * @param {Object|null} cfg.kept - The numbers as told last (null: as designed)
  * @param {(rocks: Object) => void} cfg.onChange - Told every number that differs from the design, at each change
+ * @param {(live: Object) => void} cfg.onLive - Told what needs no painting (Backdrop.setLive), at each change and once at the start
  * @returns {Object} Rock panel inst: `rocks` the changed numbers as they are now
  */
-export function create({ list, kept, onChange }) {
-  const inst = { list, onChange, rocks: { ...kept } }
+export function create({ list, kept, onChange, onLive }) {
+  const inst = { list, onChange, onLive, rocks: { ...kept }, live: liveAsDesigned() }
   inst.rocks.layers?.length === C.layers.length || delete inst.rocks.layers
   addRows(inst)
   return inst
+}
+function liveAsDesigned() {
+  return { hidden: C.layers.map(() => false), haze: { amount: C.haze.amount, moving: C.haze.moving } }
 }
 //
 // Every row as the numbers are now.
 //
 function addRows(inst) {
-  const reset = document.createElement('button')
-  reset.style.cssText = BUTTON_STYLE
-  reset.textContent = 'as designed'
-  reset.addEventListener('click', () => putBack(inst))
   inst.list.replaceChildren(
-    ...NUMBERS.map(number => numberRow(inst, number)),
+    ...NUMBERS.map(number => Row.numberRow(number, inst.rocks[number.key] ?? C[number.key], C[number.key], value => setNumber(inst, number.key, value))),
+    ...HAZE.map(number => Row.numberRow({ ...number, key: `haze ${number.key}` }, inst.live.haze[number.key], C.haze[number.key], value => setHaze(inst, number.key, value))),
     ...C.layers.map((_, n) => layerRow(inst, n)),
-    reset
+    Row.button('as designed', () => putBack(inst))
   )
+  inst.onLive(inst.live)
 }
-function rowOf(text, ...parts) {
-  const row = document.createElement('label')
-  row.style.cssText = ROW_STYLE
-  const name = document.createElement('span')
-  name.style.cssText = NAME_STYLE
-  name.textContent = text
-  row.append(name, ...parts)
-  return row
-}
-function numberRow(inst, { key, min, max, step }) {
-  const slider = document.createElement('input')
-  slider.type = 'range'
-  Object.assign(slider, { min: String(min), max: String(max), step: String(step) })
-  slider.style.cssText = SLIDER_STYLE
-  slider.value = String(inst.rocks[key] ?? C[key])
-  const value = document.createElement('span')
-  value.textContent = shown(slider)
-  slider.addEventListener('input', () => (value.textContent = shown(slider)))
-  slider.addEventListener('change', () => setNumber(inst, key, Number(slider.value)))
-  return rowOf(key, slider, value)
-}
-function shown(slider) {
-  return String(Number(Number(slider.value).toFixed(DIGITS)))
-}
-//
-// A layer's colour and its share of the camera's way.
-//
 function layerRow(inst, n) {
   const layer = (inst.rocks.layers ?? C.layers)[n]
   const color = document.createElement('input')
@@ -98,19 +70,24 @@ function layerRow(inst, n) {
   color.style.cssText = COLOR_STYLE
   color.value = layer.color.toLowerCase()
   color.addEventListener('change', () => setLayer(inst, n, { color: color.value }))
-  const fields = AXES.map((axis, i) => {
-    const field = document.createElement('input')
-    field.type = 'number'
-    Object.assign(field, { min: String(PARALLAX.min), max: String(PARALLAX.max), step: String(PARALLAX.step), title: `parallax ${axis}` })
-    field.style.cssText = FIELD_STYLE
-    field.value = String(layer.parallax[i])
-    return field
-  })
-  fields.forEach(field => field.addEventListener('change', () => setLayer(inst, n, { parallax: fields.map(share) })))
-  return rowOf(`layer ${n + 1}`, color, ...fields)
+  const box = Row.tick(!inst.live.hidden[n], isOn => setShown(inst, n, isOn))
+  return Row.rowOf(`layer ${n + 1}`, box, color, ...FIELDS.map(field => fieldOf(inst, n, layer, field)))
 }
-function share(field) {
-  return Math.max(PARALLAX.min, Math.min(PARALLAX.max, Number(field.value) || 0))
+//
+// A layer's opacity or one of its shares of the camera's way.
+//
+function fieldOf(inst, n, layer, { key, axis, title }) {
+  const field = document.createElement('input')
+  field.type = 'number'
+  Object.assign(field, { min: '0', max: '1', step: String(FIELD_STEP), title })
+  field.style.cssText = FIELD_STYLE
+  field.value = String(axis === undefined ? layer[key] : layer[key][axis])
+  field.addEventListener('change', () => {
+    const value = Math.max(0, Math.min(1, Number(field.value) || 0))
+    const now = (inst.rocks.layers ?? C.layers)[n]
+    setLayer(inst, n, { [key]: axis === undefined ? value : now[key].map((share, i) => (i === axis ? value : share)) })
+  })
+  return field
 }
 function setNumber(inst, key, value) {
   inst.rocks[key] = value
@@ -121,8 +98,17 @@ function setLayer(inst, n, change) {
   inst.rocks.layers = (inst.rocks.layers ?? C.layers).map((layer, i) => (i === n ? { ...layer, ...change } : layer))
   tell(inst)
 }
+function setShown(inst, n, isOn) {
+  inst.live.hidden[n] = !isOn
+  inst.onLive(inst.live)
+}
+function setHaze(inst, key, value) {
+  inst.live.haze[key] = value
+  inst.onLive(inst.live)
+}
 function putBack(inst) {
   inst.rocks = {}
+  inst.live = liveAsDesigned()
   addRows(inst)
   tell(inst)
 }

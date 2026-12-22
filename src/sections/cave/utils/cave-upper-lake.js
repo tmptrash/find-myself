@@ -1,5 +1,6 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
+import * as BakeCache from '../../../utils/bake-cache.js'
 import * as Lake from '../../../components/lake.js'
 import * as Water from '../../../components/water.js'
 import { CAVE_CFG } from '../cfg.js'
@@ -35,9 +36,14 @@ import * as Surface from './cave-surface.js'
 // Its water seeps down through the soil under it in channels
 // (cave-channels.js), drawn over that soil (onDrawChannels; nothing of them
 // out of the soil, nor in the wet band under its bed: they come out of
-// the foot of it): their walls dark (the water's darkest shade), the
-// water in them CHANNEL_RIM px a side in the lake's own as it shows
-// (COLORS.channel).
+// the foot of it): grooves washed into it, lit from the upper left as the
+// rest is. Painted in GROOVE's coats, one over another, each a part of the
+// channel's width (`share`, `grow` px a side over it), laid off its middle
+// (dx, dy): the soil round it soaked dark, softer outwards; the lip that
+// catches the light; the hollow, its left wall in shade; its right wall lit;
+// the water at the bottom, dark along the wall that shades it, then in the
+// lake's own colour (COLORS.channel); and the light on the water, a thread
+// broken where GLINT_LIT of a noise (GLINT_LEN px a wave) leaves it.
 //
 const COLORS = CAVE_CFG.water
 const WATER_KEY = 'cave0-upper-lake'
@@ -76,10 +82,27 @@ const STONE_CLEAR = 90
 const BANK_CLEAR = 40
 const STONE_SPRITE = 'cave0-upper-lake-bed-v2'
 const STONE_GRAIN_SEED = 7710
-const CHANNEL_SPRITE = 'cave0-upper-lake-channels-v1'
+const CHANNEL_SPRITE = 'cave0-upper-lake-channels-v2'
 const CHANNEL_GRAIN_SEED = 7730
 const CHANNEL_RIM = 0.9
-const CHANNEL_PAD = 4
+const CHANNEL_PAD = 12
+const CHANNEL_BAKE = 2
+const G = COLORS.groove
+const GROOVE = [
+  { color: G.wet, alpha: 0.12, share: 1, grow: 8, dx: 0, dy: 1 },
+  { color: G.wet, alpha: 0.16, share: 1, grow: 5.5, dx: 0, dy: 1 },
+  { color: G.wet, alpha: 0.22, share: 1, grow: 3.2, dx: 0, dy: 0.5 },
+  { color: G.lip, alpha: 0.6, share: 1, grow: 1, dx: 0.5, dy: 0.5 },
+  { color: G.shade, alpha: 1, share: 1, grow: 0.3, dx: 0, dy: 0 },
+  { color: G.wall, alpha: 1, share: 0.72, grow: 0, dx: 0.8, dy: 0.4 },
+  { color: G.waterShade, alpha: 1, share: 0.62, grow: 0, dx: 0.1, dy: 0 },
+  { color: COLORS.channel, alpha: 1, share: 0.42, grow: 0, dx: 0.4, dy: 0.2 }
+]
+const GLINT = { share: 0.12, grow: 0, dx: 0.1, dy: 0 }
+const GLINT_ALPHA = 0.4
+const GLINT_LEN = 11
+const GLINT_LIT = 0.62
+const GLINT_SEED = 7731
 const RGBA = 4
 const ALPHA = 3
 const FISH = 3
@@ -191,7 +214,7 @@ export function onDrawBed(inst, view) {
  */
 export function onDrawChannels(inst, view) {
   const box = inst.look.channels
-  view.top < box.y2 && view.right > box.x1 && inst.k.drawSprite({ sprite: CHANNEL_SPRITE, pos: inst.k.vec2(box.x1, box.y1) })
+  view.top < box.y2 && view.right > box.x1 && inst.k.drawSprite({ sprite: CHANNEL_SPRITE, pos: inst.k.vec2(box.x1, box.y1), width: box.x2 - box.x1, height: box.y2 - box.y1 })
 }
 
 /**
@@ -279,10 +302,40 @@ function paintBandSand(ctx) {
     }
   }
 }
-function fillChannels(ctx, pieces, joints, shrink, color) {
-  ctx.fillStyle = color
-  pieces.forEach(piece => fillPoly(ctx, Channels.outlineOf(piece, shrink)))
-  joints.forEach(joint => fillPoly(ctx, Channels.roundOf(joint, shrink)))
+//
+// One coat of every channel (see GROOVE): one shape, so nothing shows
+// where its pieces lie over each other.
+//
+function fillChannels(ctx, coat) {
+  const { pieces, joints } = Channels.get()
+  ctx.fillStyle = coat.color
+  ctx.globalAlpha = coat.alpha
+  ctx.beginPath()
+  pieces.forEach(piece => addPoly(ctx, Channels.outlineOf(piece, coat)))
+  joints.forEach(joint => addPoly(ctx, Channels.roundOf(joint, coat)))
+  ctx.fill()
+  ctx.globalAlpha = 1
+}
+//
+// The light on the water in them (see GLINT_LIT): the stretches of each
+// piece's middle line it lies on.
+//
+function paintGlints(ctx) {
+  ctx.fillStyle = G.glint
+  ctx.globalAlpha = GLINT_ALPHA
+  ctx.beginPath()
+  Channels.get().pieces.forEach(piece => {
+    let run = []
+    piece.forEach((pt, i) => {
+      const isLit = noise1((pt.x + pt.y) / GLINT_LEN, GLINT_SEED) > GLINT_LIT
+      isLit && run.push(pt)
+      if (isLit && i < piece.length - 1) return
+      run.length > 1 && addPoly(ctx, Channels.outlineOf(run, GLINT))
+      run = []
+    })
+  })
+  ctx.fill()
+  ctx.globalAlpha = 1
 }
 //
 // The foot of the wet band under the bed at x (see RAG): ragged.
@@ -299,46 +352,47 @@ function sandTop(x) {
   return Sand.topAt(SAND_LOOK, Layout.upperBedAt, x)
 }
 //
-// The water down the channels and the wet band under the bed (one
-// picture over all of them), both with the same dark contour: each piece
-// and fork filled dark, the band dark CHANNEL_RIM px past its ragged foot
-// (wetFoot), then the channels' water inside them, CHANNEL_RIM px a side
-// in (over the band's dark: no line across where a channel leaves it),
-// and the band's water from the bed down to its foot, in the channels'
-// water's colour, the sand in it; all of it outside the soil, or over the bed, cleared.
+// The channels and the wet band under the bed (one picture over all of
+// them, CHANNEL_BAKE px a world px): the band's dark contour, CHANNEL_RIM px
+// past its ragged foot (wetFoot), the channels' coats over it (no line
+// across where a channel leaves it), then the band's water from the bed
+// down to its foot, in the water's colour, the sand in it; all of it
+// outside the soil, or over the bed, cleared.
 //
 function bakeChannels(k) {
   const box = withBand(Channels.boxOf(CHANNEL_PAD))
-  const { pieces, joints } = Channels.get()
   const canvas = document.createElement('canvas')
-  canvas.width = box.x2 - box.x1
-  canvas.height = box.y2 - box.y1
+  canvas.width = (box.x2 - box.x1) * CHANNEL_BAKE
+  canvas.height = (box.y2 - box.y1) * CHANNEL_BAKE
   const ctx = canvas.getContext('2d')
+  ctx.scale(CHANNEL_BAKE, CHANNEL_BAKE)
   ctx.translate(-box.x1, -box.y1)
-  fillChannels(ctx, pieces, joints, 0, COLORS.paint.depthDark)
   paintBand(ctx, CHANNEL_RIM, COLORS.paint.depthDark)
-  fillChannels(ctx, pieces, joints, CHANNEL_RIM, COLORS.channel)
+  GROOVE.forEach(coat => fillChannels(ctx, coat))
+  paintGlints(ctx)
   paintBand(ctx, 0, COLORS.channel)
   paintBandSand(ctx)
   keepInSoil(ctx, box)
   applyForestFilmGrainToCanvas(canvas, CHANNEL_GRAIN_SEED)
   k.loadSprite(CHANNEL_SPRITE, canvas, { singular: true, filter: 'linear' })
+  BakeCache.freeCanvas(canvas)
   return box
 }
 function keepInSoil(ctx, box) {
-  const w = box.x2 - box.x1
-  const h = box.y2 - box.y1
-  const image = ctx.getImageData(0, 0, w, h)
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) Surface.isSoil(box.x1 + x, box.y1 + y) && box.y1 + y >= Layout.upperBedAt(box.x1 + x) || (image.data[(y * w + x) * RGBA + ALPHA] = 0)
+  const { width, height } = ctx.canvas
+  const image = ctx.getImageData(0, 0, width, height)
+  for (let y = 0; y < height; y++) {
+    const worldY = box.y1 + y / CHANNEL_BAKE
+    for (let x = 0; x < width; x++) {
+      const worldX = box.x1 + x / CHANNEL_BAKE
+      Surface.isSoil(worldX, worldY) && worldY >= Layout.upperBedAt(worldX) || (image.data[(y * width + x) * RGBA + ALPHA] = 0)
+    }
   }
   ctx.putImageData(image, 0, 0)
 }
-function fillPoly(ctx, pts) {
-  ctx.beginPath()
+function addPoly(ctx, pts) {
   pts.forEach((pt, i) => (i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y)))
   ctx.closePath()
-  ctx.fill()
 }
 //
 // Every kind's picture cut from the big lake's fish, FISH_LEN px long (at

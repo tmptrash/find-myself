@@ -32,6 +32,7 @@ import * as PitRoots from '../components/cave-pit-roots.js'
 import * as PoolRoot from '../components/cave-pool-root.js'
 import * as StalkEye from '../components/cave-stalk-eye.js'
 import * as StalkRoots from '../components/cave-stalk-roots.js'
+import * as Crumble from '../components/cave-crumble.js'
 import * as DryFlowers from '../components/cave-dry-flowers.js'
 import * as ThornShooter from '../components/cave-thorn-shooter.js'
 import * as Stakes from '../components/cave-stakes.js'
@@ -64,6 +65,7 @@ import * as Track from './cave-track.js'
 import * as Terrain from './cave-terrain.js'
 import * as Brush from './cave-brush.js'
 import * as Backdrop from './cave-backdrop.js'
+import * as Look from './cave-look.js'
 import * as Front from './cave-front.js'
 import * as CaveLake from './cave-lake.js'
 import * as Ground from './cave-ground.js'
@@ -329,6 +331,13 @@ const Z_FISH = Z_WORLD + 0.37
 const Z_LURKER = Z_WORLD + 0.39
 const Z_LURKER_OUT = Z_WORLD + 0.45
 const Z_LURKER_PLANTS = Z_WORLD + 0.395
+//
+// The soil falling into the lake (cave-crumble.js): it comes out from
+// behind the ceiling's soil and sinks into the bed's. None of it falls on
+// the trumpeter, CRUMBLE_SPARE px either side of it.
+//
+const Z_CRUMBLE = Z_WORLD + 0.398
+const CRUMBLE_SPARE = 70
 const Z_LAKE_SURFACE = Z_WORLD + 0.7
 //
 // The burrows' animals (cave-eco.js) draw over the soil and its plants,
@@ -346,6 +355,10 @@ const Z_LAKE_SURFACE = Z_WORLD + 0.7
 //
 const Z_ECO = Z_WORLD + 0.75
 const Z_FLOWERS = Z_ECO - 0.001
+//
+// A grasshopper sitting on a dry flower draws over it, the others under.
+//
+const Z_ON_FLOWER = 0.0005
 const Z_LICE_STAKES = Z_STAKES - 0.0005
 const Z_NEWTS = Z_TERRAIN - 0.001
 const Z_NEWTS_BURROW = Z_TERRAIN + 0.02
@@ -1387,6 +1400,7 @@ function build(k) {
   gnawAt && inst.pitDry && PitRoots.restoreBites(inst.pitRoots, get(KEY_PIT_BITES, null), gnawAt)
   BootLoader.setLoaderBarPct(BUILD_BAR.roots)
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
+  inst.crumble = Crumble.create({ k, lake, spare: [Pads.crownSpan(pads), { x1: inst.trumpet.x - CRUMBLE_SPARE, x2: inst.trumpet.x + CRUMBLE_SPARE }], onSplash: (x, strength) => onCrumbleSplash(inst, x, strength) })
   inst.pool = Pool.create(k)
   inst.mud = Mud.create({ k, feet: Layout.HERO_FEET_DY, tall: POOL_HEAD })
   inst.stink = Stink.create({ k })
@@ -2167,10 +2181,13 @@ function addThreat(inst, x, y, r, who = null) {
   threat.r = r
   threat.who = who
 }
-function drawHoppers(inst) {
+//
+// The grasshoppers on the dry flowers, or all the others.
+//
+function drawHoppers(inst, onFlowers) {
   if (!shows(inst, Layers.LAYER.HOPPERS)) return
   const view = inst.drawView
-  for (let i = 0; i < inst.hoppers.length; i++) Hopper.onDraw(inst.hoppers[i], view)
+  for (let i = 0; i < inst.hoppers.length; i++) isFlower(inst, Hopper.seatOf(inst.hoppers[i])) === onFlowers && Hopper.onDraw(inst.hoppers[i], view)
 }
 //
 // The flies drawn over what they are on (Fly.overOf: the hero, the plants
@@ -2328,23 +2345,41 @@ function nearestHost(inst, x, y, r) {
   return best
 }
 //
-// The living stalk-eyes as the grasshoppers sit on them (Hopper's
-// cfg.eyes).
+// What the grasshoppers sit on (Hopper's cfg.eyes): the living stalk-eyes,
+// then — numbered on from them — the dry flowers' heads, one on each.
 //
 function hopperEyesOf(inst) {
   return {
-    pick: (x, y, r) => nearestHost(inst, x, y, r),
-    near: (i, x, y, spot) => StalkEye.nearestSpot(inst.stalkEyes[i], x, y, spot),
+    pick: (x, y, r) => pickSeat(inst, x, y, r),
+    near: (i, x, y, spot) => isFlower(inst, i) ? DryFlowers.nearestSeat(inst.dryFlowers, i - inst.stalkEyes.length, x, y, spot) : StalkEye.nearestSpot(inst.stalkEyes[i], x, y, spot),
     at: (i, spot, out) => perchAt(inst, i, spot, out),
-    shake: i => StalkEye.shake(inst.stalkEyes[i], true)
+    shake: (i, vx) => isFlower(inst, i) ? DryFlowers.nudge(inst.dryFlowers, i - inst.stalkEyes.length, -vx) : StalkEye.shake(inst.stalkEyes[i], true),
+    isCalm: i => isFlower(inst, i),
+    land: (i, vx) => isFlower(inst, i) && DryFlowers.nudge(inst.dryFlowers, i - inst.stalkEyes.length, vx)
   }
 }
+function isFlower(inst, i) {
+  return i >= inst.stalkEyes.length
+}
 //
-// Where a spot on the i-th stalk-eye is now, while the layers panel shows
-// the stalk-eyes (see StalkEye.landingAt).
+// The nearest of them within r px of a point (-1: none) — a flower no
+// other grasshopper sits on, while the layers panel shows them.
+//
+function pickSeat(inst, x, y, r) {
+  const eye = nearestHost(inst, x, y, r)
+  if (!shows(inst, Layers.LAYER.DRY_FLOWERS)) return eye
+  const reach = eye < 0 ? r : Math.hypot(inst.stalkEyes[eye].eye.x - x, inst.stalkEyes[eye].eye.y - y)
+  const flower = DryFlowers.nearest(inst.dryFlowers, x, y, reach, inst.drawView, i => !inst.hoppers.some(hopper => Hopper.seatOf(hopper) === inst.stalkEyes.length + i))
+  return flower < 0 ? eye : inst.stalkEyes.length + flower
+}
+//
+// Where a spot on the i-th of them is now, while the layers panel shows
+// it (see StalkEye.landingAt).
 //
 function perchAt(inst, i, spot, out) {
-  return shows(inst, Layers.LAYER.STALK_EYE) && StalkEye.landingAt(inst.stalkEyes[i], spot, out)
+  if (!isFlower(inst, i)) return shows(inst, Layers.LAYER.STALK_EYE) && StalkEye.landingAt(inst.stalkEyes[i], spot, out)
+  DryFlowers.seatAt(inst.dryFlowers, i - inst.stalkEyes.length, spot, out)
+  return shows(inst, Layers.LAYER.DRY_FLOWERS)
 }
 //
 // What a stalk-eye may coil round within r px of a point: the nearest of
@@ -4236,7 +4271,8 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_TERRAIN), { draw: () => drawTerrain(inst) }])
   k.add([k.z(Z_SLUG), { draw: () => shows(inst, Layers.LAYER.SLUG) && Slug.onDraw(inst.slug, inst.drawView) }])
   k.add([k.z(Z_RUNNERS), { draw: () => drawRunners(inst) }])
-  k.add([k.z(Z_HOPPERS), { draw: () => drawHoppers(inst) }])
+  k.add([k.z(Z_HOPPERS), { draw: () => drawHoppers(inst, false) }])
+  k.add([k.z(Z_FLOWERS + Z_ON_FLOWER), { draw: () => drawHoppers(inst, true) }])
   k.add([k.z(Z_ECO + Z_FLIES_OVER_ECO), { draw: () => drawFlies(inst, Fly.OVER.NONE) }])
   k.add([k.z(Z_HERO_FLIES), { draw: () => drawFlies(inst, Fly.OVER.HERO) }])
   k.add([k.z(Z_FRONT_FLIES), { draw: () => drawFlies(inst, Fly.OVER.FRONT) }])
@@ -4251,6 +4287,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_LURKER_PLANTS), { draw: () => lurkerLayer(inst) === Z_LURKER_PLANTS && drawLurker(inst, true) }])
   k.add([k.z(Z_LURKER_OUT), { draw: () => lurkerLayer(inst) === Z_LURKER_OUT && drawLurker(inst, true) }])
   k.add([k.z(Z_LURKER_TOP), { draw: () => lurkerLayer(inst) === Z_LURKER_TOP && drawLurker(inst, true) }])
+  k.add([k.z(Z_CRUMBLE), { draw: () => inst.lakeSeen && Crumble.onDraw(inst.crumble) }])
   k.add([k.z(Z_WATER), { draw: () => inst.lakeSeen && CaveLake.onDraw(inst.lake, inst.drawView) }])
   k.add([k.z(Z_POOL_BED), { draw: () => Pool.onDrawBed(inst.pool, inst.drawView) }])
   k.add([k.z(Z_POOL), { draw: () => Pool.onDraw(inst.pool, inst.drawView) }])
@@ -5094,6 +5131,7 @@ function updateLakeLife(inst, dt) {
   inst.trumpetCtx.school = fish && shows(inst, Layers.LAYER.TRUMPET) ? inst.fish : NO_PREY
   Trumpet.onUpdate(inst.trumpet, inst.trumpetCtx, dt)
   Bubbles.onUpdate(inst.bubbles, Fish.swimmingMouths(inst.fish, inst.fishMouths), dt)
+  Crumble.onUpdate(inst.crumble, inst.lakeSeen ? inst.drawView : null, dt)
   const fears = inst.striderFears
   fears.length = 0
   hero && fears.push(hero)
@@ -5146,6 +5184,13 @@ function onBubblePop(inst, x, r) {
   shows(inst, Layers.LAYER.FISH) && CaveSound.playBubble(inst.caveSound, r, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR), x)
   CaveLake.disturb(inst.lake, x, r * BUBBLE_WAVE)
 }
+//
+// A lump of soil (or a crumb of it) fell into the lake.
+//
+function onCrumbleSplash(inst, x, strength) {
+  CaveSound.playFishSplash(inst.caveSound, strength, CaveSound.nearOf(heroFocus(inst), x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR), x)
+  CaveLake.disturb(inst.lake, x, strength)
+}
 function onFishSplash(inst, x, strength, layer = Layers.LAYER.FISH) {
   const focus = heroFocus(inst)
   shows(inst, layer) && CaveSound.playFishSplash(inst.caveSound, strength, CaveSound.nearOf(focus, x, Layout.LAKE_SURFACE_Y, SPLASH_HEAR), x)
@@ -5180,6 +5225,7 @@ function drawLakeSurface(inst) {
   const striders = shows(inst, Layers.LAYER.STRIDERS)
   shows(inst, Layers.LAYER.FISH) && inst.fish.forEach(fish => Fish.onDrawSplash(fish))
   Bubbles.onDraw(inst.bubbles, view)
+  Crumble.onDrawSplash(inst.crumble)
   shows(inst, Layers.LAYER.LURKER) && Lurker.onDrawSplash(inst.lurker)
   striders && inst.striders.forEach(strider => Strider.onDrawWater(strider, view))
   shows(inst, Layers.LAYER.PADS) && Pads.onDrawCrown(inst.pads, view)
@@ -5214,7 +5260,7 @@ function bindLeave(inst) {
 // The layers panel's hooks into the level (cave-layers.js create).
 //
 function layersCfg(inst) {
-  return { k: inst.k, level: inst, onLines: () => setMovingLines(inst), onPlace: (spot, on) => placeHero(inst, spot, on), onCount: (key, n) => setKindCount(inst, key, n), onBack: numbers => Backdrop.retune(inst.backdrop, numbers) }
+  return { k: inst.k, level: inst, onLines: () => setMovingLines(inst), onPlace: (spot, on) => placeHero(inst, spot, on), onCount: (key, n) => setKindCount(inst, key, n), onBack: numbers => Look.retuneBack(inst.backdrop, numbers), onBackLive: live => Backdrop.setLive(inst.backdrop, live), onSoil: numbers => Look.retuneSoil(inst.terrain, numbers) }
 }
 //
 // A tap with three fingers (Layers.onToggleTap) opens the layers panel

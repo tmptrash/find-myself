@@ -5,13 +5,14 @@ import { unloadSprite } from '../../../utils/sprite-unload.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Layout from './cave-layout.js'
+import * as Haze from './cave-haze.js'
 import * as Paint from './cave-rock-paint.js'
 import * as Plan from './cave-rock-plan.js'
 import * as Scene from './cave-scene.js'
 //
 // The back of the cave, drawn by code: the layers of cfg `rocks`
-// (their shapes: cave-rock-plan.js, their look: cave-rock-paint.js), each
-// going by its own `parallax` as fast as the world as the camera moves.
+// (their shapes: cave-rock-plan.js, their look: cave-rock-paint.js), each going by its own `parallax` as fast as the world
+// as the camera moves, and the haze between them (cave-haze.js).
 //
 // A layer is one picture, just as large as the camera's travel can show of
 // it in a window of this size (PAD painted px more a side), a `texel` of the
@@ -89,25 +90,37 @@ export function isLoaded(k) {
  * @returns {Object} Backdrop inst: `rocks` what is drawn, `asked` how many times other numbers were
  */
 export function create(k, view) {
-  return { k, view, rocks: designed(k, view), asked: 0 }
+  return { k, view, rocks: designed(k, view), asked: 0, haze: Haze.create(k), live: { hidden: [], haze: { ...C.haze } } }
 }
 
 /**
- * Draws every layer where the camera's place puts it, the farthest first:
- * a sprite each (nothing allocated).
+ * Sets what of the back wall needs no new painting (the layers panel).
+ * @param {Object} inst - Backdrop inst
+ * @param {{hidden: Array<boolean>, haze: {amount: number, moving: number}}} live - Layers left out, the haze's numbers
+ */
+export function setLive(inst, live) {
+  Object.assign(inst.live, live)
+}
+
+/**
+ * Draws every layer where the camera's place puts it, the farthest first,
+ * the haze between them: a sprite each (nothing allocated).
  * @param {Object} inst - Backdrop inst
  * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
  */
 export function onDraw(inst, view) {
-  const { k, layers, draw, pos } = inst.rocks
+  const { k, layers, draw, pos, hasHaze } = inst.rocks
   for (let n = 0; n < layers.length; n++) {
     const layer = layers[n]
+    if (inst.live.hidden[n]) continue
     pos.x = snapped(view.left * (1 - layer.speedX)) + layer.x
     pos.y = snapped(view.top * (1 - layer.speedY)) + layer.y
     draw.sprite = layer.name
     draw.width = layer.w
     draw.height = layer.h
+    draw.opacity = layer.opacity
     k.drawSprite(draw)
+    hasHaze && Haze.onDraw(inst.haze, view, n, inst.live.haze)
   }
 }
 
@@ -125,7 +138,10 @@ export function paintBackdrop(ctx, rect) {
   ctx.clip()
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'
-  layersFor(plain, view).forEach(layer => ctx.drawImage(canvasOf(plain, layer), Math.round(rect.x1 * (1 - layer.speedX)) + layer.x, Math.round(rect.y1 * (1 - layer.speedY)) + layer.y, layer.w, layer.h))
+  layersFor(plain, view).forEach(layer => {
+    ctx.globalAlpha = layer.opacity
+    ctx.drawImage(canvasOf(plain, layer), Math.round(rect.x1 * (1 - layer.speedX)) + layer.x, Math.round(rect.y1 * (1 - layer.speedY)) + layer.y, layer.w, layer.h)
+  })
   ctx.restore()
 }
 
@@ -148,7 +164,7 @@ export async function retune(inst, numbers) {
   const { k, view } = inst
   const mine = ++inst.asked
   const isDesigned = Object.keys(numbers).length === 0
-  const cfg = { ...C, ...numbers }
+  const cfg = numbers.isBefore ? numbers : { ...C, ...numbers }
   const design = isDesigned ? plain : { plan: Plan.create(cfg, inksOf(cfg)), tag: `-t${++tags}`, kept: false }
   isDesigned && loadedFor.has(k) || await bake(design, view, () => inst.asked === mine)
   if (inst.asked !== mine) {
@@ -175,7 +191,7 @@ function load(k, view, design) {
   layers.forEach(layer => k.loadSprite(layer.name, canvasOf(design, layer), { singular: true, filter: 'linear' }))
   forget(layers)
   const pos = k.vec2(0, 0)
-  return { k, layers, pos, draw: { sprite: '', pos, width: 0, height: 0 } }
+  return { k, layers, pos, hasHaze: !design.plan.cfg.isBefore, draw: { sprite: '', pos, width: 0, height: 0, opacity: 1 } }
 }
 //
 // The layers of a design in a window of this size: each one's share of the
@@ -188,7 +204,7 @@ function layersFor({ plan, tag }, view) {
   const { cfg } = plan
   const low = Math.min(1, view.h / DESIGN_H)
   const scale = scaleFor(view.h)
-  return cfg.layers.slice(0, Math.max(1, cfg.layerCount)).map((layer, n) => {
+  return cfg.layers.map((layer, n) => {
     const speedX = view.w >= Layout.WORLD_W ? 1 : layer.parallax[0]
     const speedY = view.h >= Layout.WORLD_H ? 1 : layer.parallax[1] * low
     const wide = view.w + speedX * Math.max(0, Layout.WORLD_W - view.w)
@@ -199,7 +215,7 @@ function layersFor({ plan, tag }, view) {
     const rows = Math.ceil(middle / texel) + PAD
     const x = -PAD * texel
     const y = middle - rows * texel
-    return { n, name: `${NAME}${tag}-${view.w}x${view.h}-${n}`, speedX, speedY, tw, th: rows * 2, x, y, w: tw * texel, h: rows * 2 * texel, at: { x: x / scale, y: -rows * texel / scale, w: tw, h: rows * 2, texel: texel / scale } }
+    return { n, name: `${NAME}${tag}-${view.w}x${view.h}-${n}`, speedX, speedY, opacity: layer.opacity ?? 1, tw, th: rows * 2, x, y, w: tw * texel, h: rows * 2 * texel, at: { x: x / scale, y: -rows * texel / scale, w: tw, h: rows * 2, texel: texel / scale } }
   })
 }
 function scaleFor(h) {

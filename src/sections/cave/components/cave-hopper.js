@@ -48,7 +48,10 @@ import * as TornPiece from '../utils/cave-torn-piece.js'
 // too), turning to it over EYE_LAND s, and goes with it as it sways, for
 // EYE_SIT..+RANGE s, till the eye jerks and shakes it off (as it does the
 // fireflies): flung off (EYE_FLING px/s, EYE_UP of it upward) it spreads its
-// wings and flies on; for EYE_COOL s it lets the eyes be.
+// wings and flies on; for EYE_COOL s it lets the eyes be. A dry flower's
+// head is such a perch as well, a quiet one (cfg.eyes.isCalm): nothing
+// shakes it off there, it sits CALM_SIT times as long and springs off by
+// itself — at once, away from him, when the hero comes as near as it fears.
 // Each has a temper of its own, drawn when it is made (TEMPER: least,
 // range): how far it likes to fly (`reach`, of FLY_TIME_RANGE), its urge
 // to come down (`urge`), how often it jumps (`jumps`, times
@@ -220,6 +223,7 @@ const EYE_STALK_RANGE = 0.5
 const EYE_LAND = 0.14
 const EYE_SIT = 0.7
 const EYE_SIT_RANGE = 1.3
+const CALM_SIT = 5
 const EYE_FLING = 330
 const EYE_UP = 0.5
 const EYE_COOL = 9
@@ -361,7 +365,7 @@ const FEELER_AT = toFrame(FEELER_ROOT)
  * @param {number} cfg.y - World Y of its spot
  * @param {number} cfg.top - World Y it lands under
  * @param {Array<Object>} [cfg.perches] - Perches over the soil (runs as Surface's, a `box` round each), filled in later as they come
- * @param {{pick: (x: number, y: number, r: number) => number, near: (i: number, x: number, y: number, spot: Object) => number, at: (i: number, spot: Object, out: Object) => boolean, shake: (i: number) => boolean}} [cfg.eyes] - The living stalk-eyes it may sit on: the nearest within r px (-1: none); how far a point is from one and the spot on it there; where a spot is now (false: it cannot be sat on); its shaking it off
+ * @param {{pick: (x: number, y: number, r: number) => number, near: (i: number, x: number, y: number, spot: Object) => number, at: (i: number, spot: Object, out: Object) => boolean, shake: (i: number, vx: number) => void, isCalm: (i: number) => boolean, land: (i: number, vx: number) => void}} [cfg.eyes] - The living stalk-eyes and the dry flowers it may sit on: the nearest within r px (-1: none); how far a point is from one and the spot on it there; where a spot is now (false: it cannot be sat on); its shaking it off (a flower: the push of its spring); whether it is a quiet perch, a flower; its landing there, how fast across
  * @param {() => boolean} [cfg.isPoolSafe] - Whether the depths' red pool has cleared: a jump may cross it
  * @param {(x: number, y: number) => void} [cfg.onJump] - It springs off its surface at (x, y)
  * @param {(x: number, y: number, speed: number) => void} [cfg.onLand] - It comes down on the soil at (x, y), so fast (px/s)
@@ -655,6 +659,15 @@ export function isDead(inst) {
  */
 export function paceInAir(inst) {
   return inst.mode === MODE.AIR ? inst.vx : 0
+}
+
+/**
+ * Which of cfg.eyes it sits on now.
+ * @param {Object} inst - Grasshopper inst
+ * @returns {number} Its index (-1: none)
+ */
+export function seatOf(inst) {
+  return inst.mode === MODE.EYE && !inst.gone ? inst.eye : -1
 }
 
 /**
@@ -1501,7 +1514,8 @@ function reachEye(inst, dt) {
   inst.toEye = -1
   inst.eye = i
   inst.mode = MODE.EYE
-  inst.modeFor = EYE_SIT + Math.random() * EYE_SIT_RANGE
+  inst.modeFor = (EYE_SIT + Math.random() * EYE_SIT_RANGE) * (inst.eyes.isCalm(i) ? CALM_SIT : 1)
+  inst.eyes.land(i, inst.vx)
   inst.speed = 0
   inst.landed = 0
   inst.from.x = inst.x
@@ -1519,19 +1533,24 @@ function steer(inst, x, y, dt) {
 }
 //
 // On a stalk-eye: it goes with it; its time up, the eye shakes it off (or,
-// no longer to be sat on, it leaves by itself).
+// no longer to be sat on, it leaves by itself). On a flower it springs off
+// by itself, its time up or the hero too near.
 //
 function sitOnEye(inst, dt) {
   inst.modeFor -= dt
   inst.landed = Math.min(1, inst.landed + dt / EYE_LAND)
   const { seat } = inst
   const stays = inst.eyes.at(inst.eye, inst.sit, seat)
-  if (stays && inst.modeFor > 0) return layOnEye(inst)
-  stays && inst.eyes.shake(inst.eye)
+  const calm = inst.eyes.isCalm(inst.eye)
+  const hero = calm ? inst.hero : null
+  const scared = hero && Math.hypot(hero.x - inst.x, hero.y - inst.y) < fearReach(inst)
+  if (stays && inst.modeFor > 0 && !scared) return layOnEye(inst)
   inst.onJump?.(inst.x, inst.y)
-  inst.vx = seat.nx * EYE_FLING
-  inst.vy = seat.ny * EYE_FLING - EYE_FLING * EYE_UP
+  scared && (inst.face = Math.sign(inst.x - hero.x) || inst.face)
+  inst.vx = calm ? inst.face * Math.cos(JUMP_ANGLES[0]) * JUMP_SPEED : seat.nx * EYE_FLING
+  inst.vy = calm ? -Math.sin(JUMP_ANGLES[0]) * JUMP_SPEED : seat.ny * EYE_FLING - EYE_FLING * EYE_UP
   inst.face = Math.sign(inst.vx) || inst.face
+  stays && inst.eyes.shake(inst.eye, inst.vx)
   inst.mode = MODE.AIR
   inst.eye = -1
   inst.eyeCool = EYE_COOL

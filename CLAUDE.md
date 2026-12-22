@@ -480,10 +480,11 @@ src/
 │   │   └── utils/                    # Forest-specific utilities
 │   └── cave/
 │       ├── cfg.js                    # Cave section config
+│       ├── cfg-before.js             # The soil's and background's numbers before the new look (the layers panel's "old look")
 │       ├── components/               # Cave-specific components
 │       ├── scenes/
 │       │   └── level0.js             # lesson-cave.0
-│       └── utils/                    # Cave-specific utilities (cave-dry-cracks.js: fractal cracks on a withering eye, cave-root-path.js: the soil roots' ways with no corners, how one leaves or joins another; cave-rock-plan.js, cave-rock-paint.js, cave-rock-worker.js, cave-backdrop.js: the background's rocks drawn by code — their shapes, their look, the worker that paints them, the parallax layers; cave-root-growth.js: the soil roots' living shape — wandering, swelling lines, three orders of side roots, faint ones; cave-soil-tile.js: the soil's even seamless tile; cave-soil-roots.js: the big painted roots in the soil; cave-moss.js: moss along the ground's edges; cave-sedge.js: sedge and water weeds, ...)
+│       └── utils/                    # Cave-specific utilities (cave-dry-cracks.js: fractal cracks on a withering eye, cave-root-path.js: the soil roots' ways with no corners, how one leaves or joins another; cave-rock-plan.js, cave-rock-paint.js, cave-rock-worker.js, cave-backdrop.js: the background's rocks drawn by code — their shapes, their look, the worker that paints them, the parallax layers; cave-rock-blur.js: their softness, cave-haze.js: the haze drifting between them; cave-look.js, cave-panel-row.js, cave-soil-panel.js: the layers panel's sliders of soil and background; cave-root-growth.js: the soil roots' living shape — wandering, swelling lines, three orders of side roots, faint ones; cave-soil-tile.js: the soil's even seamless tile; cave-soil-roots.js: the big painted roots in the soil; cave-moss.js: moss along the ground's edges; cave-sedge.js: sedge and water weeds, ...)
 └── utils/                            # Global utility functions
     ├── game-engine.js                # Kaplay boot (FIXED / NATIVE modes)
     ├── engine-switch.js              # Live engine + resolution mode per scene
@@ -493,6 +494,7 @@ src/
     ├── ready-forest-plan.js          # The ready screen's forest laid out: which painted piece stands where
     ├── ready-scenery.js              # The ready screen's scenery put together by that plan for any screen
     ├── ready-soil.js                 # The ready screen's soil: strata of crumbly earth with torn seams
+    ├── stone-seat.js                 # How far a stone is let down so no gap shows under it
     ├── sound.js                      # Audio (Web Audio API + background music)
     ├── sound-side.js                 # Which side of the hero a sound is heard from (kept stereo panners)
     ├── gradient-noise.js             # Perlin noise and fBm (value-noise.js: the blockier value noise)

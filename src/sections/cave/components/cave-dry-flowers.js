@@ -71,6 +71,15 @@ const BEND_ROWS = 9
 // The head's picture: HEAD_PIC px square round its middle.
 //
 const HEAD_PIC = 48
+//
+// A grasshopper sits on a head's upper side (nearestSeat, seatAt): HEAD_R
+// sheet px off its middle, no lower down its sides than SEAT_SIDE rad off
+// level. It comes down on it with SEAT_KICK of its speed; the head dips
+// that way.
+//
+const HEAD_R = 40
+const SEAT_SIDE = 0.6
+const SEAT_KICK = 0.09
 const GOLDEN = 2.39996
 //
 // The ground piece: GROUND_HALF px either side of the foot, from GROUND_UP
@@ -179,6 +188,7 @@ export function create(k) {
     crumbs: Array.from({ length: CRUMB_SLOTS }, () => ({ x: 0, y: 0, vx: 0, vy: 0, floor: 0, left: 0, pale: false })),
     crumbNext: 0,
     pos: k.vec2(0, 0),
+    headAt: { x: 0, y: 0 },
     crumbDark: k.Color.fromHex(C.crumb),
     crumbPale: k.Color.fromHex(C.cut)
   }
@@ -249,6 +259,74 @@ export function chew(inst, spot) {
 }
 
 /**
+ * The flower whose head is nearest a point and in view.
+ * @param {Object} inst - Dry flowers inst
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {number} r - How far off at the most (px)
+ * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
+ * @param {(i: number) => boolean} isFree - Whether the i-th one may be sat on
+ * @returns {number} Which one (-1: none)
+ */
+export function nearest(inst, x, y, r, view, isFree) {
+  let best = -1
+  let near = r
+  for (let i = 0; i < inst.flowers.length; i++) {
+    const head = headOf(inst, i)
+    if (head.x < view.left || head.x > view.right || head.y < view.top || head.y > view.bottom) continue
+    const d = Math.hypot(head.x - x, head.y - y)
+    d <= near && isFree(i) && (near = d, best = i)
+  }
+  return best
+}
+
+/**
+ * How far a point is from the place on a flower's head nearest to it that
+ * can be sat on (see SEAT_SIDE).
+ * @param {Object} inst - Dry flowers inst
+ * @param {number} i - Which flower
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {{bulb: boolean, a: number}} spot - Written: that place
+ * @returns {number} Px
+ */
+export function nearestSeat(inst, i, x, y, spot) {
+  const head = headOf(inst, i)
+  const r = inst.flowers[i].headR
+  spot.bulb = true
+  spot.a = upperAngle(Math.atan2(y - head.y, x - head.x))
+  return Math.hypot(x - head.x - Math.cos(spot.a) * r, y - head.y - Math.sin(spot.a) * r)
+}
+
+/**
+ * Where a place on a flower's head is now, as it sways.
+ * @param {Object} inst - Dry flowers inst
+ * @param {number} i - Which flower
+ * @param {{bulb: boolean, a: number}} spot - The place (its angle brought onto the head's upper side)
+ * @param {{x: number, y: number, nx: number, ny: number}} out - Written: the point, the way out of the head there
+ */
+export function seatAt(inst, i, spot, out) {
+  const head = headOf(inst, i)
+  const r = inst.flowers[i].headR
+  spot.bulb = true
+  spot.a = upperAngle(spot.a)
+  out.nx = Math.cos(spot.a)
+  out.ny = Math.sin(spot.a)
+  out.x = head.x + out.nx * r
+  out.y = head.y + out.ny * r
+}
+
+/**
+ * Something light came down on a flower's head, or sprang off it: it dips.
+ * @param {Object} inst - Dry flowers inst
+ * @param {number} i - Which flower
+ * @param {number} vx - How fast it went, across (px/s)
+ */
+export function nudge(inst, i, vx) {
+  inst.flowers[i].sway.speed += vx * SEAT_KICK
+}
+
+/**
  * Draws the ground pieces of the flowers in sight — their roots in the
  * soil, their humps (under every animal).
  * @param {Object} inst - Dry flowers inst
@@ -278,6 +356,21 @@ export function onDraw(inst, view) {
     drawHead(inst, flower)
   }
   for (let i = 0; i < inst.crumbs.length; i++) drawCrumb(inst, inst.crumbs[i])
+}
+//
+// The middle of a flower's head as it sways now (inst.headAt).
+//
+function headOf(inst, i) {
+  const flower = inst.flowers[i]
+  Sway.place(flower.foot, flower.head.x, flower.head.y, Sway.turnAt(flower.sway, flower.tall), inst.headAt)
+  return inst.headAt
+}
+//
+// An angle about a head's middle brought onto its upper side.
+//
+function upperAngle(a) {
+  if (Math.sin(a) >= 0) return Math.cos(a) < 0 ? SEAT_SIDE - Math.PI : -SEAT_SIDE
+  return Math.max(SEAT_SIDE - Math.PI, Math.min(-SEAT_SIDE, a))
 }
 //
 // Whether nothing of a flower shows in the view.
@@ -396,6 +489,7 @@ function bakePage(k, sprite, plans) {
     ground: plan.ground,
     tall: plan.tall,
     head: { x: headX(plan) * plan.scale * plan.side, y: plan.look.head.y * plan.scale },
+    headR: HEAD_R * plan.scale * plan.headSize,
     humpFeet: plan.humpFeet,
     outer: plan.outer,
     leafSide: plan.leafSide,

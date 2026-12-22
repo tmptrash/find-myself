@@ -15,7 +15,7 @@ import * as Strata from './cave-strata.js'
 //   noise, finer ripples STRATA_RIPPLE of that over STRATA_RIPPLE_LEN of
 //   its length on it —, and every piece of it a little higher or lower
 //   than the next, up to STRATA_SHIFT px (a noise over STRATA_SHIFT_LEN
-//   px): a dark line, a lit one under it, STRATA_ALPHA strong, now thin,
+//   px): a dark line, a lit one under it, C.strataAlpha strong, now thin,
 //   now thick — STRATA_W..+RANGE px by a noise over STRATA_W_LEN px) —
 //   never a whole line: only in pieces, where a value noise along it
 //   (STRATA_PIECE px a step, a seed a layer) is over STRATA_GAP, coming up
@@ -23,7 +23,7 @@ import * as Strata from './cave-strata.js'
 //   to it, read as drawn, not grown);
 // - the loose topsoil: a band under the top TOPSOIL_DEEP..+RANGE px deep
 //   (its bottom wandering over TOPSOIL_LEN px), of a darker earth
-//   (TOPSOIL_ALPHA strong at the top, easing out down it), gritty — every
+//   (C.topsoilAlpha strong at the top, easing out down it), gritty — every
 //   TOPSOIL_CELL px cell of it TOPSOIL_GRIT more or less of it: the
 //   crumbly earth over the packed soil;
 // - crumbs in it (CRUMBS a px of its width): many near the top, fewer the
@@ -32,7 +32,7 @@ import * as Strata from './cave-strata.js'
 //   few big (the range's share to the power CRUMB_R_SKEW) —, each a lump
 //   of CRUMB_SIDES..+RANGE corners at uneven reaches (CRUMB_JAG of its
 //   radius either way), up to CRUMB_SQUASH flatter than high, turned any
-//   way, CRUMB_ALPHA more or less by CRUMB_ALPHA_VARY of it: its shadow
+//   way, C.crumbAlpha more or less by CRUMB_ALPHA_VARY of it: its shadow
 //   cast under it (CRUMB_DROP of its radius down), its body, its lit top
 //   (CRUMB_LIT of it, CRUMB_LIT_UP of its radius up) — lumps standing out
 //   of the earth, never round holes in it;
@@ -46,7 +46,7 @@ import * as Strata from './cave-strata.js'
 //   (GRAINS a px of its width, near the top as the crumbs: a px light or
 //   dark);
 // - its top's lit edge (RIM_W..+RANGE px under the first soil of every
-//   column — a ragged lip: a value noise over RIM_LEN px —, RIM_ALPHA
+//   column — a ragged lip: a value noise over RIM_LEN px —, C.rimAlpha
 //   strong): the light from over the cave on its relief;
 //   none of what follows the top (the layers, the clods, the grains, the
 //   edge) where that top lies under a side wall's soil — a platform runs
@@ -65,7 +65,6 @@ import * as Strata from './cave-strata.js'
 const C = CAVE_CFG.earth.detail
 const SEED = 4100
 const STRATA = [{ deep: 24, wave: 4, len: 70 }, { deep: 52, wave: 6, len: 110 }, { deep: 92, wave: 7, len: 150 }, { deep: 150, wave: 9, len: 190 }]
-const STRATA_ALPHA = 0.08
 const STRATA_W = 0.5
 const STRATA_W_RANGE = 2
 const STRATA_W_LEN = 26
@@ -85,7 +84,6 @@ const STRATA_W_SEED = 101
 const TOPSOIL_DEEP = 22
 const TOPSOIL_RANGE = 26
 const TOPSOIL_LEN = 90
-const TOPSOIL_ALPHA = 0.55
 const TOPSOIL_CELL = 2
 const TOPSOIL_GRIT = 0.45
 const TOPSOIL_SEED = 111
@@ -98,7 +96,6 @@ const CRUMB_SIDES = 5
 const CRUMB_SIDES_RANGE = 3
 const CRUMB_JAG = 0.4
 const CRUMB_SQUASH = 0.35
-const CRUMB_ALPHA = 0.38
 const CRUMB_ALPHA_VARY = 0.25
 const CRUMB_DROP = 0.25
 const CRUMB_LIT = 0.4
@@ -112,14 +109,12 @@ const MOUTH_PEBBLE_CLEAR = 16
 const PIT_AREA = 4200
 const PIT_R = 0.9
 const PIT_R_RANGE = 1.3
-const PIT_ALPHA = 0.5
 const GRAINS = 0.8
 const GRAIN_ALPHA = 0.35
 const RIM_W = 1.5
 const RIM_W_RANGE = 4
 const RIM_LEN = 7
 const RIM_SEED = 121
-const RIM_ALPHA = 0.36
 const OPEN_FADE = 14
 const UNDER_EDGE = 0.8
 const UNDER_SEED = 57
@@ -222,7 +217,7 @@ function strataLine(ctx, layer, open, band, n, lit, color) {
     const y = layer.surface[i] + strataDepth(x, band, n) + (lit ? w : 0)
     const shown = open[i] ? pieceAt(x - STRATA_STEP * HALF, n) : 0
     if (last && shown > 0) {
-      ctx.globalAlpha = STRATA_ALPHA * shown * Math.min(open[i], open[i - STRATA_STEP])
+      ctx.globalAlpha = C.strataAlpha * shown * Math.min(open[i], open[i - STRATA_STEP])
       ctx.lineWidth = w
       ctx.beginPath()
       ctx.moveTo(last.x, last.y)
@@ -281,7 +276,7 @@ function paintTopsoil(layer, { line, open, way }, seed) {
       if (px[at + ALPHA_AT] === 0) continue
       const t = Math.min(1, Math.abs(layer.y + y - top) / deep[i])
       const grit = 1 + (cellHash(layer.x + i, layer.y + y, seed) * 2 - 1) * TOPSOIL_GRIT
-      const a = TOPSOIL_ALPHA * (1 - t) * (1 - t) * grit * open[i]
+      const a = C.topsoilAlpha * (1 - t) * (1 - t) * grit * open[i]
       px[at] += (c.r - px[at]) * a
       px[at + 1] += (c.g - px[at + 1]) * a
       px[at + 2] += (c.b - px[at + 2]) * a
@@ -306,7 +301,7 @@ function paintCrumbs(ctx, rng, layer, { line, open, way }) {
     if (!open[i]) continue
     const x = layer.x + i
     const y = top + way * (deep + r)
-    ctx.globalAlpha = Math.min(1, CRUMB_ALPHA * strength) * open[i]
+    ctx.globalAlpha = Math.min(1, C.crumbAlpha * strength) * open[i]
     lump(ctx, shape, x, y + r * CRUMB_DROP, 1, C.clodDark)
     lump(ctx, shape, x, y, 1, C.clod)
     lump(ctx, shape, x, y - r * CRUMB_LIT_UP, CRUMB_LIT, C.clodLight)
@@ -343,7 +338,7 @@ function lump(ctx, shape, x, y, scale, color) {
 function paintPits(ctx, rng, layer, deep) {
   const { width: w, height: h } = layer.canvas
   const count = Math.round(w * h / PIT_AREA)
-  ctx.globalAlpha = PIT_ALPHA
+  ctx.globalAlpha = C.pitAlpha
   for (let n = 0; n < count; n++) {
     const i = Math.floor(rng() * w)
     const y = layer.y + rng() * h
@@ -415,7 +410,7 @@ function paintRim(ctx, layer, { line, open, way }) {
   ctx.fillStyle = C.rim
   for (let i = 0; i < line.length; i++) {
     if (!open[i]) continue
-    ctx.globalAlpha = RIM_ALPHA * open[i]
+    ctx.globalAlpha = C.rimAlpha * open[i]
     const wide = RIM_W + noise1((layer.x + i) / RIM_LEN, RIM_SEED) * RIM_W_RANGE
     ctx.fillRect(layer.x + i, way > 0 ? line[i] : line[i] - wide, 1, wide)
   }

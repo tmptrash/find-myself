@@ -5,6 +5,7 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { fbm2, noise1 } from '../../../utils/value-noise.js'
 import { standsInFront } from '../../../utils/root-front.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
+import * as StoneSeat from '../../../utils/stone-seat.js'
 import * as Atlas from './cave-atlas.js'
 import * as Islands from './cave-islands.js'
 import * as LayerScan from './cave-layer-scan.js'
@@ -53,7 +54,7 @@ export const TOP_INSET = 22
 // soil over it is drawn on a scratch canvas BURY_PAD px round the stone,
 // its line read every WAVE_STEP px; packed soil lies PACKED_FLAT as tall
 // as wide, the narrow shade along the line CONTACT_H px tall, both only
-// round the stones of size BURY_BIG or bigger (0: the biggest).
+// round the middling stones and the bigger (stones.middling).
 //
 const STONE_INSET = 1.1
 const BURY_PAD = 6
@@ -63,19 +64,16 @@ const SOFT_ALPHA = 0.5
 const PACKED_FLAT = 0.6
 const CONTACT_H = 3
 const CONTACT_W = 0.5
-const BURY_BIG = 1
 const STONES = CAVE_CFG.earth.stones
 //
 // The soil's quiet changes (CAVE_CFG.earth.soil): sampled every `step` px
-// on two small canvases (dark, light) eased up over the core; cracks
+// on a small canvas a tone, eased up over the core; cracks
 // CRACK_LEN..+RANGE px long in CRACK_SEGS..+RANGE crooked pieces (each
 // turned up to CRACK_BEND rad off the last), headed within CRACK_TILT rad
 // of level, CRACK_W px wide, with a branch now and then (CRACK_BRANCH,
 // BRANCH_SHARE as long) — only where the rock is under CRACK_ROCK.
 //
 const SOIL = CAVE_CFG.earth.soil
-const DAMP_SEED = 5101
-const LOOSE_SEED = 5102
 const CRACK_LEN = 18
 const CRACK_LEN_RANGE = 34
 const CRACK_SEGS = 5
@@ -101,6 +99,14 @@ const REST_SPREAD = 2.03
 const GROUND_CUT_DY = 2
 const CUT_STEP = 2
 const REST_CUT_REACH = 1.5
+//
+// A stone the hero walks behind is seated in the ground (seatStone): turned
+// to the slope under it, read over SEAT_SPAN of its half width (SEAT_TURN of
+// its own turn left on it), then let down until no light shows under it
+// (utils/stone-seat.js).
+//
+const SEAT_SPAN = 0.8
+const SEAT_TURN = 0.3
 //
 // The forest's buried elements lying in the soil (tries per 100×100 px,
 // longest side in world px, turn, how close).
@@ -322,8 +328,8 @@ export function hideBehind(ctx, ox, oy, box) {
 }
 
 /**
- * Lets go of every soil mass's layer and of the scratch canvas the stones
- * were made ready on (bake inputs: once the scene's pictures are baked
+ * Lets go of every soil mass's layer, of the soil's tile and of the scratch
+ * canvas the stones were made ready on (bake inputs: once the scene's pictures are baked
  * nothing reads them); a later bake builds them again.
  */
 export function releaseLayers() {
@@ -331,6 +337,8 @@ export function releaseLayers() {
   layers.clear()
   scratch && BakeCache.freeCanvas(scratch.canvas)
   scratch = null
+  blockTile && BakeCache.freeCanvas(blockTile)
+  blockTile = null
 }
 
 /**
@@ -368,6 +376,33 @@ export function restStone(ctx, stone, groundAt) {
   clipAboveGround(ctx, stone.x - w * REST_CUT_REACH, stone.x + w * REST_CUT_REACH, stone.foot - stone.h * REST_CUT_REACH, groundAt)
   Atlas.drawPiece(ctx, stone.name, stone.x, stone.foot, stone.h, { flip: stone.flip, angle: stone.angle, shade: STONES.shade, shadeAmount: STONE_SHADE })
   ctx.restore()
+}
+
+/**
+ * A stone as it is to lie on a top for nothing to be seen under it (see
+ * SEAT_SPAN): resting on one point of a slope, it hung over the ground on its
+ * lower side, and the hero's feet showed in the gap as he went behind it.
+ * @param {{name: string, x: number, foot: number, h: number, flip: boolean, angle: number}} stone - Its foot's point
+ * @param {function(number): number} groundAt - The soil's top at a world X
+ * @returns {Object} The stone with its new `foot` and `angle`
+ */
+export function seatStone(stone, groundAt) {
+  const half = Atlas.widthAt(stone.name, stone.h) * HALF
+  const reach = half * SEAT_SPAN
+  const slope = Math.atan2(groundAt(stone.x + reach) - groundAt(stone.x - reach), reach * 2)
+  const turned = { ...stone, angle: slope + stone.angle * SEAT_TURN }
+  const size = Math.ceil(Math.hypot(half * 2, stone.h)) + BURY_PAD * 2
+  const x = Math.round(stone.x - size * HALF)
+  const y = Math.round(stone.foot - (stone.h + size) * HALF)
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.translate(-x, -y)
+  Atlas.drawPiece(ctx, stone.name, stone.x, stone.foot, stone.h, { flip: stone.flip, angle: turned.angle })
+  const sink = StoneSeat.sinkFor(canvas, stone.h, i => groundAt(x + i) - y)
+  canvas.width = 0
+  return { ...turned, foot: stone.foot + sink }
 }
 
 /**
@@ -501,7 +536,7 @@ function buryStones(ctx, stones) {
     s.ctx.clearRect(0, 0, SCRATCH, SCRATCH)
     cells.forEach(cell => readyStone(s, cell))
     cells.forEach(cell => {
-      cell.stone.size <= BURY_BIG && paintPacked(ctx, cell.stone, cell.w, cell.line)
+      cell.stone.size <= STONES.middling && paintPacked(ctx, cell.stone, cell.w, cell.line)
       ctx.drawImage(s.canvas, cell.ax, cell.ay, cell.size, cell.size, cell.sx, cell.sy, cell.size, cell.size)
     })
     from += cells.length
@@ -570,7 +605,7 @@ function readyStone(s, cell) {
 // along its soil line (see STONES.packed, STONES.contact).
 //
 function paintPacked(ctx, stone, w, line) {
-  softEllipse(ctx, stone.x, stone.y, w * STONES.packedReach, w * STONES.packedReach * PACKED_FLAT, SOIL.damp, STONES.packed)
+  softEllipse(ctx, stone.x, stone.y, w * STONES.packedReach, w * STONES.packedReach * PACKED_FLAT, COLORS.shade, STONES.packed)
   softEllipse(ctx, stone.x, line, w * CONTACT_W, CONTACT_H, COLORS.shade, STONES.contact)
 }
 function softEllipse(ctx, x, y, rx, ry, color, alpha) {
@@ -624,38 +659,39 @@ function stoneTint() {
 }
 //
 // The soil's quiet changes over everything painted in the core (see
-// SOIL): damp darker patches and the cool layers' shade, looser lighter
-// ground (the less, the rockier) and the warm layers' tone — sampled
-// every SOIL.step px, eased up over the box —, and thin cracks.
+// SOIL.tones): each tone's colour where its own noise says, sampled every
+// SOIL.step px and eased up over the box — by the world's place alone, so
+// it runs on from one body into the next —, and thin cracks.
 //
 function paintSoilVariation(ctx, rng, box) {
   const step = SOIL.step
   const cols = Math.ceil(box.w / step) + 2
   const rows = Math.ceil(box.h / step) + 2
-  const dark = new ImageData(cols, rows)
-  const light = new ImageData(cols, rows)
-  const dc = rgbOf(SOIL.damp)
-  const lc = rgbOf(SOIL.loose)
-  for (let j = 0; j < rows; j++) {
-    for (let i = 0; i < cols; i++) {
-      const x = box.x1 + (i - 1) * step
-      const y = box.y1 + (j - 1) * step
-      const layer = Strata.layerAt(x, y)
-      const damp = ramp(fbm2(x / SOIL.dampScale, y / SOIL.dampScale, DAMP_SEED), SOIL.dampFrom) * SOIL.dampAlpha + Math.max(0, -layer.tone)
-      const loose = ramp(fbm2(x / SOIL.looseScale, y / SOIL.looseScale, LOOSE_SEED), SOIL.looseFrom) * SOIL.looseAlpha * (1 - layer.rock) + Math.max(0, layer.tone)
-      setPixel(dark, (j * cols + i) * RGBA, dc, damp)
-      setPixel(light, (j * cols + i) * RGBA, lc, loose)
-    }
-  }
+  const at = step * (1 + HALF)
   ctx.save()
   ctx.globalCompositeOperation = 'source-atop'
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'
-  const at = step * (1 + HALF)
-  ctx.drawImage(canvasOf(dark), box.x1 - at, box.y1 - at, cols * step, rows * step)
-  ctx.drawImage(canvasOf(light), box.x1 - at, box.y1 - at, cols * step, rows * step)
+  SOIL.tones.forEach(tone => {
+    const canvas = toneCanvas(tone, box, cols, rows)
+    ctx.drawImage(canvas, box.x1 - at, box.y1 - at, cols * step, rows * step)
+    canvas.width = 0
+  })
   ctx.restore()
   paintCracks(ctx, rng, box)
+}
+function toneCanvas({ band, color, alpha, scale, from, seed }, box, cols, rows) {
+  const data = new ImageData(cols, rows)
+  const [r, g, b] = GroundDarkening.undarkened(color)
+  const c = { r, g, b }
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      const x = box.x1 + (i - 1) * SOIL.step
+      const y = box.y1 + (j - 1) * SOIL.step
+      setPixel(data, (j * cols + i) * RGBA, c, ramp(fbm2(x / scale, y / scale, seed), from) * alpha * SOIL[band])
+    }
+  }
+  return canvasOf(data)
 }
 function setPixel(data, at, c, alpha) {
   data.data[at] = c.r
@@ -673,10 +709,6 @@ function canvasOf(data) {
 function ramp(n, from) {
   const t = Math.max(0, Math.min(1, (n - from) / (1 - from)))
   return t * t * (3 - 2 * t)
-}
-function rgbOf(hex) {
-  const v = parseInt(hex.slice(1), HEX_RADIX)
-  return { r: (v >> 16) & BYTE_MAX, g: (v >> 8) & BYTE_MAX, b: v & BYTE_MAX }
 }
 //
 // Thin crooked cracks (see CRACK_LEN), where the soil is not stony.

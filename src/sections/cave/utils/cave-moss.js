@@ -6,19 +6,15 @@ import { CAVE_CFG } from '../cfg.js'
 // A band along the ground's edge is what is left of the ground once the
 // ground itself, moved a band's depth each way (TURNS ways), is taken out;
 // the band is filled from a tile of moss laid in the world (so the
-// terrain's tiles meet), and drawn over the ground. Two bands: a thin one
-// in wide patches and a deep one in small rare ones (BANDS: px deep, how
-// many patches a tile, their radius r..+range, opacity). No pixel read.
+// terrain's tiles meet), and drawn over the ground: a thin skin of it in
+// wide patches, deeper ones in fewer and smaller (cfg earth.moss.bands).
+// No pixel read.
 //
 // The tile is TILE px a side, seamless: STRANDS short strands of the moss's
-// tones (cfg earth.moss, dark to lit), STRAND_LEN..+RANGE px long, kept
+// tones (cfg earth.moss.tones, dark to lit), STRAND_LEN..+RANGE px long, kept
 // where its patches lie.
 //
 const MOSS = CAVE_CFG.earth.moss
-const BANDS = [
-  { deep: 4, patches: 38, r: 26, range: 70, alpha: 0.95, seed: 611 },
-  { deep: 9, patches: 24, r: 14, range: 40, alpha: 0.9, seed: 612 }
-]
 const TURNS = 8
 const TILE = 512
 const STRANDS = 64000
@@ -37,7 +33,7 @@ const tiles = new Map()
 export function paint(ground, x, y) {
   const band = canvasOf(ground.width, ground.height)
   const inner = canvasOf(ground.width, ground.height)
-  const bands = BANDS.map(look => {
+  const bands = MOSS.bands.map(look => {
     paintInner(inner, ground, look.deep)
     const out = canvasOf(ground.width, ground.height)
     paintBand(band, ground, inner, look, x, y)
@@ -48,13 +44,20 @@ export function paint(ground, x, y) {
   ctx.save()
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   bands.forEach((canvas, i) => {
-    ctx.globalAlpha = BANDS[i].alpha
+    ctx.globalAlpha = MOSS.bands[i].alpha
     ctx.drawImage(canvas, 0, 0)
     canvas.width = 0
   })
   ctx.restore()
   band.width = 0
   inner.width = 0
+}
+
+/**
+ * Lets go of the tiles of moss (another look: they are painted anew).
+ */
+export function release() {
+  tiles.clear()
 }
 
 //
@@ -110,7 +113,7 @@ function paintStrand(ctx, rng) {
   const y = rng() * TILE
   const turn = rng() * Math.PI * 2
   const len = STRAND_LEN + rng() * STRAND_LEN_RANGE
-  ctx.strokeStyle = MOSS[Math.floor(rng() * MOSS.length)]
+  ctx.strokeStyle = MOSS.tones[Math.floor(rng() * MOSS.tones.length)]
   ctx.beginPath()
   ctx.moveTo(x, y)
   ctx.lineTo(x + Math.cos(turn) * len, y + Math.sin(turn) * len)
@@ -126,8 +129,8 @@ function paintPatch(ctx, rng, look) {
   for (const dx of [-TILE, 0, TILE]) {
     for (const dy of [-TILE, 0, TILE]) {
       const soft = ctx.createRadialGradient(x + dx, y + dy, r * PATCH_SOLID, x + dx, y + dy, r)
-      soft.addColorStop(0, MOSS[0])
-      soft.addColorStop(1, `${MOSS[0]}00`)
+      soft.addColorStop(0, MOSS.tones[0])
+      soft.addColorStop(1, `${MOSS.tones[0]}00`)
       ctx.fillStyle = soft
       ctx.fillRect(x + dx - r, y + dy - r, r * 2, r * 2)
     }

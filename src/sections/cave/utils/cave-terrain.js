@@ -1,5 +1,6 @@
 import * as BakeCache from '../../../utils/bake-cache.js'
 import { pauseWhenDue } from '../../../utils/page-yield.js'
+import { unloadSprite } from '../../../utils/sprite-unload.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import * as Layout from './cave-layout.js'
 import * as Scene from './cave-scene.js'
@@ -28,6 +29,7 @@ const GRAIN_SEED = 9200
 const LAYERS_SHARE = 0.75
 const bakedFor = new WeakSet()
 const bareFor = new WeakSet()
+let rebakes = 0
 
 /**
  * Bakes the terrain tiles on this k (once).
@@ -59,6 +61,27 @@ export async function prewarm(k, onProgress) {
     await pauseWhenDue(clock)
   }
   bakedFor.add(k)
+}
+
+/**
+ * Bakes the tiles anew as cfg `earth` stands now (the layers panel's
+ * numbers), a pause after each step, and draws them once all are done; they
+ * are not kept for the next visit.
+ * @param {Object} inst - Terrain instance
+ * @returns {Promise<void>}
+ */
+export async function rebake(inst) {
+  const { k } = inst
+  const tag = `t${++rebakes}-`
+  const tiles = layTiles().map(tile => ({ ...tile, name: tag + tile.name, bare: tag + tile.bare, isTrial: true }))
+  const clock = { at: performance.now() }
+  Scene.forgetSoil()
+  for (const steps = tileSteps(k, tiles, true); !steps.next().done;) await pauseWhenDue(clock)
+  Scene.releaseBakeInputs()
+  const old = inst.tiles
+  inst.tiles = tiles
+  bareFor.delete(k)
+  old.forEach(tile => tile.isTrial && [tile.name, tile.bare].forEach(name => unloadSprite(k, name)))
 }
 
 /**
@@ -114,7 +137,7 @@ function* tileSteps(k, tiles, plants) {
   for (let i = 0; i < tiles.length; i++) {
     const t = tiles[i]
     yield built ? LAYERS_SHARE + (1 - LAYERS_SHARE) * i / tiles.length : i / tiles.length
-    const kept = plants ? BakeCache.image(Layout.BAKE_SCOPE, t.name) : null
+    const kept = plants && !t.isTrial ? BakeCache.image(Layout.BAKE_SCOPE, t.name) : null
     if (kept) {
       k.loadSprite(t.name, kept, { singular: true })
       BakeCache.freeCanvas(kept)
@@ -130,6 +153,6 @@ function* tileSteps(k, tiles, plants) {
     Scene.paintTerrain(ctx, { x1: t.x, y1: t.y, x2: t.x + t.w, y2: t.y + t.h }, true, plants)
     applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + i)
     k.loadSprite(plants ? t.name : t.bare, canvas, { singular: true })
-    plants ? BakeCache.keepImage(Layout.BAKE_SCOPE, t.name, canvas, true) : BakeCache.freeCanvas(canvas)
+    plants && !t.isTrial ? BakeCache.keepImage(Layout.BAKE_SCOPE, t.name, canvas, true) : BakeCache.freeCanvas(canvas)
   }
 }

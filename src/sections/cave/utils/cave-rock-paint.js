@@ -1,4 +1,5 @@
 import { fbm2, perlin2 } from '../../../utils/gradient-noise.js'
+import * as Blur from './cave-rock-blur.js'
 import * as Plan from './cave-rock-plan.js'
 //
 // How the rocks behind the cave look: a piece of a layer (cave-rock-plan.js)
@@ -73,8 +74,6 @@ const CLOUD_EVERY = 12
 const MARGIN = 3
 const ROWS = 24
 const MERGE_UNIT = 260
-const KERNEL_REACH = 2.5
-const KERNEL_LEAST = 0.2
 const FAR = 1e6
 const DOME = 110
 const ROUND_MOST = 120
@@ -105,16 +104,7 @@ export function* steps(plan, n, at, out, scratch = {}) {
   piece.soft.fill(0, 0, piece.w * piece.h)
   yield* inBands(piece, soften)
   yield* inBands(piece, colour, at, out)
-  const kernel = kernelOf(plan.cfg.layers[n].blur * plan.cfg.blur / at.texel)
-  if (kernel.length < 2) return
-  for (let i = 0; i < at.h; i += ROWS) {
-    blurLines(out, kernel, { from: i, to: Math.min(at.h, i + ROWS), step: at.w, long: at.w, next: 1 })
-    yield
-  }
-  for (let i = 0; i < at.w; i += ROWS) {
-    blurLines(out, kernel, { from: i, to: Math.min(at.w, i + ROWS), step: 1, long: at.h, next: at.w })
-    yield
-  }
+  yield* Blur.steps(out, at, plan.cfg.layers[n].blur * plan.cfg.blur / at.texel)
 }
 //
 // One pass over the piece, ROWS rows a step.
@@ -500,54 +490,6 @@ function colour(piece, j0, j1, at, out) {
         out[o + c] = (pivot[c] + (v - pivot[c]) * cfg.contrast) * cfg.brightness
       }
       out[o + RGB] = a * OPAQUE
-    }
-  }
-}
-//
-// A Gaussian's weights from its middle out to KERNEL_REACH times its spread
-// (px), their sum over both sides 1; only the middle for none.
-//
-function kernelOf(spread) {
-  if (spread < KERNEL_LEAST) return [1]
-  const weights = Array.from({ length: Math.ceil(spread * KERNEL_REACH) + 1 }, (_, i) => Math.exp(-i * i / (2 * spread * spread)))
-  const sum = weights.reduce((all, weight, i) => all + (i ? weight * 2 : weight), 0)
-  return weights.map(weight => weight / sum)
-}
-//
-// Lines of the picture blurred in place: line `from` … `to`, the first px of
-// each `step` px from the last one's, its `long` px `next` apart. A clear px
-// lends no colour (each counts by how much of it is there), and past an end
-// the last px goes on.
-//
-function blurLines(out, kernel, { from, to, step, long, next }) {
-  const line = new Float32Array(long * RGBA)
-  for (let l = from; l < to; l++) {
-    const start = l * step
-    for (let i = 0; i < long; i++) {
-      const o = (start + i * next) * RGBA
-      const a = out[o + RGB]
-      for (let c = 0; c < RGB; c++) line[i * RGBA + c] = out[o + c] * a
-      line[i * RGBA + RGB] = a
-    }
-    for (let i = 0; i < long; i++) {
-      const q = i * RGBA
-      let r = line[q] * kernel[0]
-      let g = line[q + 1] * kernel[0]
-      let b = line[q + 2] * kernel[0]
-      let a = line[q + RGB] * kernel[0]
-      for (let k = 1; k < kernel.length; k++) {
-        const before = Math.max(0, i - k) * RGBA
-        const after = Math.min(long - 1, i + k) * RGBA
-        r += (line[before] + line[after]) * kernel[k]
-        g += (line[before + 1] + line[after + 1]) * kernel[k]
-        b += (line[before + 2] + line[after + 2]) * kernel[k]
-        a += (line[before + RGB] + line[after + RGB]) * kernel[k]
-      }
-      const o = (start + i * next) * RGBA
-      out[o] = a > 0 ? r / a : 0
-      out[o + 1] = a > 0 ? g / a : 0
-      out[o + 2] = a > 0 ? b / a : 0
-      out[o + RGB] = a
     }
   }
 }

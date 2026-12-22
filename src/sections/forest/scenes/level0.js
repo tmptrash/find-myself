@@ -120,6 +120,7 @@ import * as ForestGroundLine from '../utils/forest-ground-line.js'
 import { paintUndergroundDepthVignette } from '../utils/forest-atmosphere.js'
 import * as ForestCamera from '../utils/forest-camera.js'
 import { versioned } from '../../../utils/asset-url.js'
+import * as StoneSeat from '../../../utils/stone-seat.js'
 import {
   applyParallaxPostFxToContext,
   applyForestLayerGradeToCanvas,
@@ -4110,7 +4111,12 @@ function planGroundPebble(x, stone, bounds, appleSpan) {
 function planGroundStone(x, stone, bounds, front, appleSpan) {
   const canvas = bakeForestGroundStone(stone, Math.random, x * 3 | 0, front ? GROUND_STONE_FRONT_SIZE : 1)
   const sink = GROUND_STONE_SINK + Math.random() * GROUND_STONE_SINK_RANGE + (front ? GROUND_STONE_FRONT_SINK : 0)
-  return placeGroundStonePlan(canvas, x, bounds, front, appleSpan, sink)
+  //
+  // One in front of him is let down till its underside is all in the ground:
+  // his feet showed under the ones that taper to a side
+  //
+  const seat = front ? Math.max(sink, StoneSeat.sinkFor(canvas, canvas.height, () => canvas.height)) : sink
+  return placeGroundStonePlan(canvas, x, bounds, front, appleSpan, seat)
 }
 //
 // A baked stone's place on the ground line round x, sunk sink px, or null
@@ -4641,7 +4647,7 @@ function drawDrownHeroUnderWave(inst) {
   const surfaceY = Math.max(topY, lakeSurfaceWorldYAt(inst, char.pos.x))
   const visibleH = topY + fullH - surfaceY
   const x = char.pos.x + drownShakeX(inst)
-  const legs = { x, y: char.pos.y, groundY: char.pos.y + Hero.HERO_FEET_OFFSET_Y, opacity: char.opacity ?? 1 }
+  const legs = { x, y: char.pos.y, groundY: char.pos.y + Hero.HERO_FEET_OFFSET_Y, flipX: char.flipX, opacity: char.opacity ?? 1 }
   inst.drownHeroLegs ??= Hero.createStandLegs(k)
   Hero.drawStandingHeroLegs(inst.drownHeroLegs, legs, false)
   visibleH > 0 && k.drawSprite({

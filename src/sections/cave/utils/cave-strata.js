@@ -24,8 +24,7 @@ import * as Layout from './cave-layout.js'
 // few small ones round it (stones.group). In a seam they lie flatter
 // (SEAM_TURN) and closer (SEAM_CLOSEST), in its patches only
 // (strata.seamPatch). A stone keeps a seed
-// of its own (its buried line's wavering). MIDDLING is the middling
-// size's index (stones.sizes).
+// of its own (its buried line's wavering).
 //
 const G = CAVE_CFG.earth.strata
 const S = CAVE_CFG.earth.stones
@@ -45,7 +44,6 @@ const GRID_REACH = 2
 const COPY_SPREAD = 60
 const SEED_RANGE = 1e9
 const HALF = 0.5
-const MIDDLING = 1
 let layers = null
 
 /**
@@ -111,7 +109,7 @@ export function placeStones(box, inside, names, seed) {
   found.sort((a, b) => a.stone.size - b.stone.size).forEach(({ stone, layer }) => {
     if (!keep(grid, stone, inside, layer)) return
     out.push(stone)
-    stone.size === MIDDLING && gather(rng, names, stone, grid, inside, out)
+    stone.size === S.middling && gather(rng, names, stone, grid, inside, out)
   })
   return out.sort((a, b) => b.size - a.size)
 }

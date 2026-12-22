@@ -246,6 +246,16 @@ export function tickMove(inst, dt, hero) {
 }
 
 /**
+ * True while the centipede lies at the island and waits for its rider to get
+ * off.
+ * @param {Object} inst - Predator inst
+ * @returns {boolean}
+ */
+export function isWaitingAtIsland(inst) {
+  return inst.state === 'flee' && inst.swimming && inst.islandRetreatX == null && inst.islandRiderWait > 0
+}
+
+/**
  * Starts the flight away from a burst. Left runs to the lake shore, swims to
  * the far left edge and back; right sprints to the cave mouth.
  * @param {Object} inst - Predator inst

@@ -1,13 +1,15 @@
 import * as Row from '../../../utils/panel-row.js'
+import { CAVE_CFG } from '../cfg.js'
 //
 // The soil's part of the layers panel (cave-layers.js): how strong each part
-// of its look is, 1 as designed, a box to leave it out. The soil is baked
+// of its look is, 1 as designed (`usual` where the design has another
+// number), a box to leave it out. The soil is baked
 // anew at each change (cave-look.js). Only what differs from the design is
 // kept.
 //
 const USUAL = 1
 const NUMBERS = [
-  { key: 'brightness', min: 0.6, max: 1.6, step: 0.02 },
+  { key: 'brightness', min: 0.6, max: 2.2, step: 0.02, usual: CAVE_CFG.earth.soil.brightness },
   { key: 'contrast', min: 0.4, max: 1.8, step: 0.02 },
   { key: 'texture', min: 0, max: 3, step: 0.05, hasBox: true },
   { key: 'grain', min: 0, max: 3, step: 0.05, hasBox: true },
@@ -35,13 +37,17 @@ export function create({ list, kept, onChange }) {
 }
 function addRows(inst) {
   inst.list.replaceChildren(
-    ...NUMBERS.map(number => Row.numberRow(number, inst.soil[number.key] ?? USUAL, USUAL, value => setNumber(inst, number.key, value))),
+    ...NUMBERS.map(number => rowOf(inst, number)),
     Row.button('as designed', () => putBack(inst))
   )
 }
-function setNumber(inst, key, value) {
+function rowOf(inst, number) {
+  const { key, usual = USUAL } = number
+  return Row.numberRow(number, inst.soil[key] ?? usual, usual, value => setNumber(inst, key, usual, value))
+}
+function setNumber(inst, key, usual, value) {
   inst.soil[key] = value
-  value === USUAL && delete inst.soil[key]
+  value === usual && delete inst.soil[key]
   inst.onChange({ ...inst.soil })
 }
 function putBack(inst) {

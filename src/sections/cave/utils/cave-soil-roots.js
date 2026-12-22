@@ -16,8 +16,8 @@ import * as Atlas from './cave-atlas.js'
 // down) seats it. By some of them lies a far one, hardly seen: the same root
 // turned and moved aside (FAR).
 //
+export const DEPTH = { NEAR: 'near', MIDDLE: 'middle', FAR: 'far' }
 const TONE = 'soilRoot'
-const DEPTH = { NEAR: 'near', MIDDLE: 'middle', FAR: 'far' }
 const SHADE_DROP = 2
 const COVER = { spots: 11, r: 16, range: 46, reach: 0.85 }
 const FAR = { off: 46, range: 60, turn: 0.7, scale: 0.8 }
@@ -63,10 +63,11 @@ const ROOTS = [
  * far ones first.
  * @param {CanvasRenderingContext2D} ctx - World-translated context of the ground
  * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect painted
+ * @param {Array<Object>} [roots=ROOTS] - The roots laid (another ground's own)
  */
-export function paint(ctx, rect) {
+export function paint(ctx, rect, roots = ROOTS) {
   const looks = CAVE_CFG.earth.roots
-  const all = ROOTS.map((root, i) => ({ ...root, seed: SEED + i }))
+  const all = roots.map((root, i) => ({ ...root, seed: SEED + i }))
   const far = all.map(farBy).filter(root => root.roll < looks.far.share)
   ctx.save()
   ctx.globalCompositeOperation = 'source-atop'

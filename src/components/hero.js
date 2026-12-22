@@ -480,6 +480,7 @@ export function create(config) {
     spawnLandGrace: 0,          // After spawn, ignore settle-fall jump/land for this long
     postLandAirLock: 0,         // After land, ignore brief air flicker (no second crouch)
     carrierGrounded: false,     // Set by a level carrier that pins the hero (counts as ground)
+    carrierPinned: false,       // Set by a level carrier that sets his place itself every frame: his run only turns him
     //
     // Head-bonk: full-height collision for the rest of this jump
     //
@@ -1432,14 +1433,17 @@ function onUpdate(inst) {
 // 144, 165 at 165). He moves by whole pixels and carries what is left
 // over (runCarry) into the next step, so every rate gives his own speed
 // (where he truly is: exactX); while the level keeps his place free
-// (freePos) the step is taken whole.
+// (freePos) the step is taken whole. Pinned to what carries him
+// (carrierPinned) he takes none: the carrier moves him along itself, and a
+// step of his own on top of that threw him to and fro at the end of it.
 //
 function runStep(inst, dir) {
+  inst.direction = dir
+  if (inst.carrierPinned) return
   const dx = dir * inst.speed * inst.k.dt() + inst.runCarry
   const step = inst.freePos ? dx : Math.round(dx)
   inst.runCarry = dx - step
   inst.character.moveBy(step, 0)
-  inst.direction = dir
 }
 //
 // Clears jump/land timers and restores the full grounded hitbox. Used after
@@ -2017,12 +2021,13 @@ export function exactX(inst) {
 /**
  * Rounds hero world position to whole pixels for crisp 1:1 rendering before integer zoom
  * (not while the level has set `freePos`: carried by something moving a fraction of a pixel
- * a frame, rounding would lose or add those fractions and he would creep along it).
+ * a frame, rounding would lose or add those fractions and he would creep along it; nor while
+ * he is pinned to a carrier, `carrierPinned`: rounded, he trembled on it).
  * @param {Object} inst - Hero instance
  */
 export function snapPosToPixels(inst) {
   const ch = inst?.character
-  if (!ch?.pos || inst.freePos) return
+  if (!ch?.pos || inst.freePos || inst.carrierPinned) return
   ch.pos.x = Math.round(ch.pos.x)
   if (!inst?.isSubmerging) {
     ch.pos.y = Math.round(ch.pos.y)

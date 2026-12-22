@@ -1,5 +1,4 @@
 import { CAVE_CFG } from '../cfg.js'
-import { soilTintedPicture } from '../../forest/utils/forest-underground.js'
 import * as GroundDarkening from '../../../utils/ground-darkening.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { fbm2, noise1 } from '../../../utils/value-noise.js'
@@ -116,8 +115,16 @@ const ELEMENT_MIN = 20
 const ELEMENT_RANGE = 24
 const ELEMENT_TURN = 1.1
 const ELEMENT_CLOSEST = 1.3
+//
+// Its picture takes the soil's colour: multiplied by it (ELEMENT_MULTIPLY of
+// the way from white), then tinted with it (ELEMENT_BLEND), so a pale bone
+// sits in dark soil as a dim one.
+//
+const ELEMENT_MULTIPLY = 0.55
+const ELEMENT_BLEND = 0.22
 const AREA_UNIT = 10000
 const HALF = 0.5
+const PERCENT = 100
 //
 // Some of the big stones in the world's soil stand in front of the
 // stalk-eyes' roots running through it (they go behind them: hideBehind) —
@@ -322,8 +329,70 @@ export function hideBehind(ctx, ox, oy, box) {
   ctx.translate(-ox, -oy)
   const masses = [...fronts.values()].sort((a, b) => b.first - a.first)
   masses.forEach((mass, i) => mass.stones.forEach(item => {
-    item.x2 > box.x1 && item.x1 < box.x2 && item.y2 > box.y1 && item.y1 < box.y2 && !isCovered(item, masses.slice(i + 1)) && cutFront(ctx, item)
+    reaches(item, box) && !isCovered(item, masses.slice(i + 1)) && cutFront(ctx, item)
   }))
+  ctx.restore()
+}
+
+/**
+ * Paints a plain rect of this soil — tile, stones, elements, quiet changes —
+ * with the ground's light taken off it, for a ground that is not one of the
+ * cave's masses (the forest's earth band).
+ * @param {CanvasRenderingContext2D} ctx - World-translated context
+ * @param {{x1: number, y1: number, x2: number, y2: number}} box - World rect
+ * @param {number} seed - What its stones and elements are laid by
+ * @param {boolean} [bare=false] - Nothing laid in it, only the soil and its quiet changes
+ * @returns {Array<Object>} The stones laid (pickFronts)
+ */
+export function paintPlot(ctx, box, seed, bare = false) {
+  const core = [{ x: box.x1, y: box.y1 }, { x: box.x2, y: box.y1 }, { x: box.x2, y: box.y2 }, { x: box.x1, y: box.y2 }]
+  const rng = createSeededRandom(seed)
+  const stones = paintCore(ctx, rng, core, bare)
+  bare && paintSoilVariation(ctx, rng, bounds(core))
+  GroundDarkening.darken(ctx, box.x1, box.y1, box.x2 - box.x1, box.y2 - box.y1)
+  return stones
+}
+
+/**
+ * Brings a finished plot to the ground's brightness (cfg earth.soil): its
+ * colours divided by one grey (a colour dodge), so nothing is read back.
+ * @param {CanvasRenderingContext2D} ctx - World-translated context, opaque over the box
+ * @param {{x1: number, y1: number, x2: number, y2: number}} box - World rect
+ */
+export function brightenPlot(ctx, box) {
+  const share = Math.round((1 - 1 / CAVE_CFG.earth.soil.brightness) * PERCENT)
+  ctx.save()
+  ctx.globalCompositeOperation = 'color-dodge'
+  ctx.fillStyle = `rgb(${share}% ${share}% ${share}%)`
+  ctx.fillRect(box.x1, box.y1, box.x2 - box.x1, box.y2 - box.y1)
+  ctx.restore()
+}
+
+/**
+ * The stones of a plot that stand in front of roots running through it (see
+ * FRONT_STONE), read off its picture.
+ * @param {CanvasRenderingContext2D} ctx - The plot's picture
+ * @param {number} ox - World X of its top-left
+ * @param {number} oy - World Y of its top-left
+ * @param {Array<Object>} stones - From paintPlot()
+ * @returns {Array<Object>} For hideBehindFronts()
+ */
+export function pickFronts(ctx, ox, oy, stones) {
+  const picture = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height)
+  return stones.filter(isPicked).map(frontStone).filter(item => standsOut(picture, item, ox, oy))
+}
+
+/**
+ * Cuts out of a picture of roots (`ctx` in world coordinates) what of them
+ * lies behind a plot's front stones within a world box.
+ * @param {CanvasRenderingContext2D} ctx - The roots' picture, world-translated
+ * @param {Array<Object>} items - From pickFronts()
+ * @param {{x1: number, y1: number, x2: number, y2: number}} box - World box it covers
+ */
+export function hideBehindFronts(ctx, items, box) {
+  ctx.save()
+  ctx.globalCompositeOperation = 'destination-out'
+  items.forEach(item => reaches(item, box) && cutFront(ctx, item))
   ctx.restore()
 }
 
@@ -331,12 +400,14 @@ export function hideBehind(ctx, ox, oy, box) {
  * Lets go of every soil mass's layer, of the soil's tile and of the scratch
  * canvas the stones were made ready on (bake inputs: once the scene's pictures are baked
  * nothing reads them); a later bake builds them again.
+ * @param {boolean} [withTile=true] - False: the tile (under a MB) stays, for a bare plot painted later in play
  */
-export function releaseLayers() {
+export function releaseLayers(withTile = true) {
   layers.forEach(layer => BakeCache.freeCanvas(layer.canvas))
   layers.clear()
   scratch && BakeCache.freeCanvas(scratch.canvas)
   scratch = null
+  if (!withTile) return
   blockTile && BakeCache.freeCanvas(blockTile)
   blockTile = null
 }
@@ -772,6 +843,30 @@ function paintElements(ctx, rng, box, outline) {
   }
 }
 //
+// An element's picture at its drawn size in the soil's colour (see
+// ELEMENT_MULTIPLY).
+//
+function soilTintedPicture(picture, w, h, soil) {
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(w))
+  canvas.height = Math.max(1, Math.round(h))
+  const ctx = canvas.getContext('2d')
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(picture, 0, 0, canvas.width, canvas.height)
+  ctx.globalCompositeOperation = 'multiply'
+  fillWith(ctx, [soil.r, soil.g, soil.b].map(v => BYTE_MAX + (v - BYTE_MAX) * ELEMENT_MULTIPLY))
+  ctx.globalCompositeOperation = 'destination-in'
+  ctx.drawImage(picture, 0, 0, canvas.width, canvas.height)
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.globalAlpha = ELEMENT_BLEND
+  fillWith(ctx, [soil.r, soil.g, soil.b])
+  return canvas
+}
+function fillWith(ctx, color) {
+  ctx.fillStyle = `rgb(${color.map(Math.round).join(', ')})`
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+}
+//
 // A buried element's picture, tinted with the soil, drawn at its place
 // (`e`), turned and mirrored.
 //
@@ -831,6 +926,9 @@ function middleOf(px, at) {
 //
 function isCovered({ stone, x1, x2 }, over) {
   return over.some(({ outline }) => [stone.x, (x1 + stone.x) * HALF, (x2 + stone.x) * HALF].some(x => Outline.holdsDisc(outline, x, stone.y, 0)))
+}
+function reaches(item, box) {
+  return item.x2 > box.x1 && item.x1 < box.x2 && item.y2 > box.y1 && item.y1 < box.y2
 }
 //
 // A stone standing in front of the roots cut out of their picture, over its

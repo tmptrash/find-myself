@@ -50,7 +50,7 @@ const LIP_CORE_INSET = 2
 //
 const WATER = CAVE_CFG.water
 const RGBA = 4
-const RGB = 3
+const TONES = 256
 const SUBMERSION_INTO_BED = 30
 const SUBMERSION_EVEN = 24
 const SUBMERSION_FULL_DEPTH = 150
@@ -347,9 +347,9 @@ function overlaps(rect, x1, y1, x2, y2) {
 // The ground, on a canvas of its own (with GROUND_PAD px round the rect for
 // what reaches in from outside it): the soil with its stones, the
 // burrows dug in it; then its light taken off — but for what lies under
-// the lake's water — and the big roots laid over it (cave-soil-roots.js) and the
-// moss along its edges (cave-moss.js); last its brightness and contrast
-// (cfg earth.soil), when the layers panel asks for others.
+// the lake's water — and the big roots laid over it (cave-soil-roots.js),
+// all of that at its brightness and contrast (cfg earth.soil); last the moss
+// along its edges (cave-moss.js), its colours as they are.
 //
 function paintGround(ctx, rect) {
   const wide = { x1: rect.x1 - GROUND_PAD, y1: rect.y1 - GROUND_PAD, x2: rect.x2 + GROUND_PAD, y2: rect.y2 + GROUND_PAD }
@@ -363,19 +363,20 @@ function paintGround(ctx, rect) {
   Burrow.paint(gctx, wide)
   GroundDarkening.darken(gctx, wide.x1, wide.y1, ground.width, ground.height, mask => spareWater(mask, wide))
   SoilRoots.paint(gctx, wide)
-  Moss.paint(ground, wide.x1, wide.y1)
   gradeGround(gctx, CAVE_CFG.earth.soil)
+  Moss.paint(ground, wide.x1, wide.y1)
   ctx.drawImage(ground, GROUND_PAD, GROUND_PAD, rect.x2 - rect.x1, rect.y2 - rect.y1, rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1)
   ground.width = 0
 }
 function gradeGround(ctx, { brightness, contrast, color }) {
   if (brightness === 1 && contrast === 1) return
   const pivot = parseHex(color)
+  const graded = pivot.map(middle => Uint8ClampedArray.from({ length: TONES }, (_, v) => (middle + (v - middle) * contrast) * brightness))
   const image = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height)
   const { data } = image
-  for (let i = 0; i < data.length; i++) {
-    const c = i % RGBA
-    c < RGB && (data[i] = (pivot[c] + (data[i] - pivot[c]) * contrast) * brightness)
+  for (let c = 0; c < graded.length; c++) {
+    const tone = graded[c]
+    for (let i = c; i < data.length; i += RGBA) data[i] = tone[data[i]]
   }
   ctx.putImageData(image, 0, 0)
 }

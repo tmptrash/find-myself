@@ -305,9 +305,10 @@ const namedAtlasesByK = new WeakMap()
  * what actually costs FPS once dozens of individually-baked decor sprites
  * are on screen at once.
  * @param {string|null} [name=null] - Stable atlas name: a later build with the same canvas sizes on the same k reuses the loaded atlas (its canvases must then be the same pictures, e.g. seeded bakes)
+ * @param {Object} [opts] - Kaplay's own options for the atlas sprite (its filter)
  * @returns {{ register: (canvas: HTMLCanvasElement) => { name: string|null, tileW: number, tileH: number, quad: Object|null }, build: (k: Object) => void }}
  */
-export function createCanvasAtlasBuilder(name = null) {
+export function createCanvasAtlasBuilder(name = null, opts = undefined) {
   const entries = []
   const register = (canvas) => {
     const placeholder = { name: null, tileW: canvas.width, tileH: canvas.height, quad: null }
@@ -353,7 +354,7 @@ export function createCanvasAtlasBuilder(name = null) {
         quad: { x: e.cellX / atlasW, y: e.cellY / atlasH, w: w / atlasW, h: h / atlasH }
       })
     })
-    k.loadSprite(atlasName, atlasCanvas)
+    k.loadSprite(atlasName, atlasCanvas, opts)
     name && rememberNamedAtlas(k, name, entries)
     entries.forEach(e => { e.canvas.width = 0; e.canvas.height = 0 })
     atlasCanvas.width = 0

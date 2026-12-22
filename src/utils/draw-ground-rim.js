@@ -7,8 +7,8 @@ import * as MossCushion from './moss-cushion.js'
 // and a few fallen twigs. The walkable line itself stays at floorY.
 //
 const RIM_STEP = 3
-const RIM_LIP_DEPTH_MIN = 2
-const RIM_LIP_DEPTH_RANGE = 5
+const RIM_LIP_DEPTH_MIN = 3.5
+const RIM_LIP_DEPTH_RANGE = 4
 const RIM_LIP_WAVE_A = 0.09
 const RIM_LIP_WAVE_B = 0.23
 const RIM_LIP_WAVE_A_AMP = 1.6

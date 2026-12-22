@@ -66,8 +66,8 @@ const WATER_FLOWER = {
 // Lengths in world px, times in seconds, speeds in px/s, angles in radians.
 //
 const APPLE_BUG = {
-  bodyLength: 48.5,                 // Length of its body (the whole bug, hood to head, is ~64 long)
-  bodyLift: 6.3,                    // Body's origin over the ground at rest: legs set high in the body, belly low
+  bodyLength: 80,                   // From its curled tail's bend to its snout
+  bodyLift: 6.3,                    // Body's origin over the ground at rest, low in its trunk
   //
   // It moves in dashes: speed rises and falls over each dash (peak speed),
   // with a pause and a new pose between them. dashStart skips that share
@@ -81,13 +81,13 @@ const APPLE_BUG = {
   turnDuration: 0.34,               // Round towards the viewer, its breadth and front seen on the way
   turnHurried: 0.18,                // The same turn when it runs from something
   stepDuration: 0.085,
-  stepLift: 3.24,
+  stepLift: 4,
   //
   // Burrow: it goes in only with an apple or when something scares it.
   //
   hideMin: 3,                       // At the start and after a crawler sent it in
   hideMax: 6,
-  waterScareReach: 70,              // The flower's water falling this near the shell (across) scares it too
+  waterScareReach: 70,              // The flower's water falling this near its body (across) scares it too
   scaredHide: 1,                    // After the flower's water hit it or fell near it: in and straight out again
   appleHideMin: 5,                  // After it took an apple home
   appleHideMax: 8,

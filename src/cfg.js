@@ -535,10 +535,10 @@ export const CFG = {
         // its burrow.
         //
         appleBug: {
-          tongue: PALETTE.pink2,
-          tongueDark: PALETTE.pink0,   // Its under side, the folds of a slack one, the hollow of its tip
-          tongueLight: PALETTE.pink4,  // The wet shine along it
-          farTint: PALETTE.gray4,      // Its far legs, well darker than the near ones
+          eyeWhite: '#E9DCCB',         // Its big eye's white, where the painted pupil was
+          pupil: '#211C1B',
+          glint: '#F6F1EA',
+          farTint: '#D2D2D2',          // Its far legs, darker than the near ones
           deep: PALETTE.gray0
         },
         //
@@ -559,20 +559,6 @@ export const CFG = {
         // void family; warmHaze is cool parallax air (gold dawn is sky-only).
         //
         groundDark: PALETTE.teal0,
-        //
-        // Layered soil for the underground root-zone earth band (colour
-        // world only — the gray-world variant stays tonal gray, no hue):
-        // Topsoil (upper half of earth band) and deep sand (lower half).
-        //
-        groundChernozem: PALETTE.brown1,
-        groundClay: PALETTE.brown2,
-        groundSand: PALETTE.rose0,
-        groundDeep: PALETTE.rose0,     // Deepest earth stratum + bottom depth fade (darkest warm brown)
-        //
-        // Dark loam: the second earth stratum, the topsoil flecks and the
-        // grass root ticks — darker and warmer than plain groundDark.
-        //
-        groundLoam: PALETTE.brown0,
         gold: PALETTE.gold4,
         //
         // Pit cave interior: muted reddish-brown stones with a warm lit cap,
@@ -582,7 +568,8 @@ export const CFG = {
           stone: PALETTE.rose1,        // Stone body
           stoneShade: PALETTE.brown0,  // Shaded stones / dark soil clods
           stoneLight: PALETTE.brown1,  // Lit cap on the upper left of a stone
-          recess: PALETTE.rose0,       // Darkest recessed back of the cave
+          void: '#1D1817',             // Its hollow: the soil's darkest tone (cave cfg earth.soil)
+          recess: '#111413',           // Darkest recessed back of the cave
           lip: PALETTE.brown1          // Faint daylight on soil under the mouth
         },
         //
@@ -699,6 +686,11 @@ export const CFG = {
         // Grass tufts on the ground: three body tones, a lit edge and (rarely) a
         // dry golden tip; no contour.
         //
+        forestTreeRoots: {
+          soil: '#503e36',             // The soil the lesser of the trees' roots pale into
+          redBark: { rootContour: '#281814', root: '#653b28', rootLight: '#8f5a3e' },    // The green trees' and the stump's: between their bark and the stalk-eyes' roots — dark edge, body, lit side
+          paleBark: { rootContour: '#2a1f18', root: '#735947', rootLight: '#9b7d66' }    // The bomb trees'
+        },
         forestPlantRoots: {
           rootContour: '#4d372f',      // Small roots of grass and bushes: their rim, a little darker than the soil
           root: '#8a6654',             // Their body, the big trees' roots' pale brown

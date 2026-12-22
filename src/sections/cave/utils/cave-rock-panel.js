@@ -23,7 +23,7 @@ const NUMBERS = [
   { key: 'fog', min: 0, max: 2, step: 0.05 },
   { key: 'perspective', min: 0, max: 3, step: 0.05 },
   { key: 'blur', min: 0, max: 3, step: 0.05 },
-  { key: 'brightness', min: 0.5, max: 1.6, step: 0.02 },
+  { key: 'brightness', min: 0.5, max: 2.2, step: 0.02 },
   { key: 'contrast', min: 0.4, max: 1.8, step: 0.02 },
   { key: 'resolution', min: 0.5, max: 2, step: 0.25 }
 ]

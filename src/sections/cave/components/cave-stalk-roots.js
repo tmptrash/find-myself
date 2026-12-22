@@ -6,8 +6,9 @@ import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax
 import { CAVE_CFG } from '../cfg.js'
 import * as RootNet from '../../../utils/root-net.js'
 import * as Burrow from '../utils/cave-burrow.js'
-import * as Growth from '../utils/cave-root-growth.js'
-import * as Path from '../utils/cave-root-path.js'
+import * as Growth from '../../../utils/root-growth.js'
+import * as Path from '../../../utils/root-path.js'
+import * as StalkRoot from '../../../utils/stalk-root.js'
 import { dryTone, DRY_MIX } from '../utils/cave-creature-paint.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as Scene from '../utils/cave-scene.js'
@@ -33,7 +34,7 @@ import * as Surface from '../utils/cave-surface.js'
 // JOIN_X on in the slab between the chamber's floor and the depths'
 // ceiling, down the same mass to the trunk). Each stalk-eye's own root sweeps round into the trunk's
 // line under it (lineFor: the corridor's left of JOIN_X, the chamber's
-// right of it) — its one long root (layEye): out of its foot straight
+// right of it) — its one long root (utils/stalk-root.js): out of its foot straight
 // down, round by degrees and into the line the way that runs — no side
 // roots spread out of its foot. Where a line runs out of another or into
 // it, it runs along it there (Path.leave, Path.enter): roots fork and meet
@@ -44,7 +45,7 @@ import * as Surface from '../utils/cave-surface.js'
 // lines of it (LINKS) join those through the masses they leave bare —
 // round the right end, up it to the ceiling, over the lake hall's vault,
 // down the left wall — so one network runs through the whole world under
-// ground. Its shape is grown over these lines (utils/cave-root-growth.js):
+// ground. Its shape is grown over these lines (utils/root-growth.js):
 // each wanders and swells and thins along its length, side roots of three
 // orders fork off it at uneven gaps, clear of one another, and faint ones are lost in the soil.
 // Warm earth-brown inks (CAVE_CFG.soilRoot), painted as thick old roots,
@@ -114,10 +115,10 @@ const LINKS = {
   deep: { on: 'shaft', pts: [[300, 2540], [360, 2660], [340, 2740], [440, 2830]], w: [8, 2.5], dim: 0.2 }
 }
 //
-// How the network's shape is grown (cave-root-growth.js): a link wanders
+// How the network's shape is grown (utils/root-growth.js): a link wanders
 // SWAY px aside (slow and quick waves; CHAINS their own) and swells and
 // thins by THICK of its width, the bond BOND_SWAY; the side roots of a line (LINE_LIMBS), of an eye's root
-// (EYE_LIMBS, past its NECK; PIT_LIMBS: the depths' eye's, short — it is
+// (StalkRoot.LIMBS, past its NECK; PIT_LIMBS: the depths' eye's, short — it is
 // baked on its own, cave-pit-roots.js) and a bond's (BOND_LIMBS); FAINT of the faint ones.
 // None comes within RIM_CLEAR px of the soil's top: its lit edge stays
 // clear.
@@ -125,35 +126,12 @@ const LINKS = {
 const SWAY = [30, 14]
 const BOND_SWAY = [14, 8]
 const THICK = 0.42
-const EYE_THICK = 0.26
 //
-// An eye's root narrows from its stalk's foot to EYE_SLIM of that width and
-// only over its last EYE_FLARE px swells out into the trunk's line it runs
-// into (slim). The depths' root thins and swells less (PIT_THICK): the
-// woodlice gnaw it through.
+// The depths' eye's own root (WAY) sets off and is thickened as the others'
+// (utils/stalk-root.js), only less (PIT_THICK): the woodlice gnaw it through.
 //
-const EYE_SLIM = 0.74
-const EYE_FLARE = 130
-//
-// An eye's root's way (layEye): from EYE_TOP px over its foot EYE_DIP px
-// straight down, then in one curve into its line EYE_REACH of the line's
-// depth under the foot on along it (EYE_REACH_LEAST … EYE_REACH_MOST px),
-// wandering EYE_SWAY px; EYE_JOIN of the line's width as it comes into it,
-// running on inside it EYE_RUN px, thinning to nothing there. Its soil's
-// edge does not count in its first EYE_FREE px down.
-//
-const EYE_TOP = 4
-const EYE_DIP = 14
-const EYE_REACH = 0.9
-const EYE_REACH_LEAST = 130
-const EYE_REACH_MOST = 480
-const EYE_SWAY = [22, 10]
-const EYE_JOIN = 0.8
-const EYE_RUN = 36
-const EYE_FREE = 40
 const PIT_THICK = 0.06
 const LINE_LIMBS = { from: 20, gap: 84, odds: [0.4, 0.4] }
-const EYE_LIMBS = { from: 70, gap: 62, odds: [0.2, 0.45], reach: 0.75 }
 const PIT_LIMBS = { from: 70, gap: 46, odds: [0, 0.4], reach: 0.6 }
 const BOND_LIMBS = { from: 70, gap: 70, odds: [0.12, 0.4], reach: 0.6 }
 const FAINT = 56
@@ -282,10 +260,8 @@ export function create(cfg) {
   const rng = createSeededRandom(cfg.seed)
   const line = lineFor(cfg.on, cfg.x)
   const growth = createSeededRandom(cfg.seed + LIMB_SEED)
-  const root = cfg.way ? layFree(rng, growth, cfg) : layEye(growth, cfg.x, cfg.y, cfg.width, cfg.net.lines[line])
-  cfg.way || slim(root.main, cfg.width)
-  Growth.thicken(growth, root.main, cfg.way ? PIT_THICK : EYE_THICK, RootNet.NECK)
-  cfg.way || fadeInto(root)
+  const root = cfg.way ? layFree(rng, growth, cfg) : StalkRoot.lay(growth, { x: cfg.x, y: cfg.y, width: cfg.width, line: cfg.net.lines[line], soil: inSoil })
+  cfg.way && Growth.thicken(growth, root.main, PIT_THICK, RootNet.NECK)
   Path.take(cfg.net.taken, root.main)
   markHid(root.main)
   const inst = {
@@ -312,7 +288,7 @@ export function create(cfg) {
     at: k.vec2(0, 0)
   }
   inst.nextIn = between(rng, PULSE.every)
-  inst.limbs = Growth.sprout(growth, root.main, keepsLimb, cfg.way ? PIT_LIMBS : EYE_LIMBS, cfg.net.taken)
+  inst.limbs = Growth.sprout(growth, root.main, keepsLimb, cfg.way ? PIT_LIMBS : StalkRoot.LIMBS, cfg.net.taken)
   cfg.way && inst.limbs.push(...RootNet.sproutAll(rng, [root.main], root.main[root.main.length - 1].s - WAY_FORKS.run, keepsRootlet, WAY_FORKS))
   cfg.unseen || paintWith(inst, cfg.net)
   cfg.drawn === false || k.add([k.z(cfg.z), { draw: () => onDraw(inst) }])
@@ -616,9 +592,9 @@ function paintWith(inst, net) {
 // short of it — by a pool's bed.
 //
 function layFree(rng, growth, { x, y, width, way }) {
-  const soil = (px, py) => py < y + EYE_FREE || inSoil(px, py)
+  const soil = (px, py) => py < y + StalkRoot.FREE || inSoil(px, py)
   const to = way[way.length - 1]
-  const main = RootNet.growLine(rng, [[x, y - EYE_TOP], [x, y + EYE_DIP], ...way.map(p => [p.x, p.y])], soil)
+  const main = RootNet.growLine(rng, [[x, y - StalkRoot.TOP], [x, y + StalkRoot.DIP], ...way.map(p => [p.x, p.y])], soil)
   const last = main[main.length - 1]
   main.push({ x: to.x, y: to.y, s: last.s + Math.hypot(to.x - last.x, to.y - last.y), w: 0 })
   RootNet.widen(main, width, WAY.tip)
@@ -869,44 +845,6 @@ function easeLit(pts, on) {
     return Math.hypot(o.x - p.x, o.y - p.y) > (o.w + p.w) * HALF
   })
   pts.forEach((p, i) => i <= run && (p.lit = Math.max(0, i / run * 2 - 1)))
-}
-//
-// An eye's root (see EYE_TOP): its points, and the index of the point of its
-// line it runs on along that to.
-//
-function layEye(rng, x, y, width, line) {
-  const soil = (px, py) => py < y + EYE_FREE || inSoil(px, py)
-  const under = line.reduce((best, p, i) => (Math.abs(p.x - x) < Math.abs(line[best].x - x) ? i : best), 0)
-  const reach = Math.min(EYE_REACH_MOST, Math.max(EYE_REACH_LEAST, (line[under].y - y) * EYE_REACH))
-  const join = Path.indexAt(line, line[under].s + reach)
-  const foot = { x, y: y + EYE_DIP }
-  const main = Path.even(Path.settled([{ x, y: y - EYE_TOP }, ...Path.sweep(foot, { x: 0, y: 1 }, line[join], Path.wayAt(line, join))], soil))
-  Growth.meander(rng, main, soil, EYE_SWAY)
-  Path.cutEnd(main, line)
-  const met = Path.nearest(line, main[main.length - 1])
-  RootNet.widen(main, width, line[met].w * EYE_JOIN)
-  const last = Path.indexAt(line, line[met].s + EYE_RUN)
-  return { main, last, run: line.slice(met + 1, last + 1) }
-}
-//
-// An eye's root run on inside its line (see EYE_RUN), thinning to nothing.
-//
-function fadeInto({ main, run }) {
-  const end = main[main.length - 1]
-  run.forEach((p, i) => main.push({ x: p.x, y: p.y, s: 0, w: end.w * (1 - (i + 1) / run.length) }))
-  Path.measure(main)
-}
-//
-// An eye's root slimmed (see EYE_SLIM): no wider than its narrowing from
-// the stalk's foot till it swells into its line.
-//
-function slim(pts, width) {
-  const long = pts[pts.length - 1].s
-  pts.forEach(p => {
-    const thin = width * (1 - (1 - EYE_SLIM) * p.s / long)
-    const join = Math.max(0, 1 - (long - p.s) / EYE_FLARE)
-    p.w = Math.min(p.w, thin + (p.w - thin) * join * join)
-  })
 }
 //
 // Whether a burrow hides each point of a line (hid).

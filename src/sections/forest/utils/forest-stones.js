@@ -6,8 +6,8 @@ import { loadForestGroundElements } from './forest-ground-element.js'
 // Stones of forest level 0, cut from assets/forest/stones.png (its stray
 // backdrop fringe wiped). Bare stones lie on the lake's bed; mossy ones and
 // the ones with plants stand on the ground. The sheet's row of rectangular dry-stone wall pieces
-// is not used. The stones buried in the
-// earth band come from assets/forest/stones_ground.png. The sheets load
+// is not used. The stones round the
+// open cave come from assets/forest/stones_ground.png. The sheets load
 // once first asked for (lazyPicture) and are cut once per page; sprites
 // are baked per live k.
 //
@@ -103,7 +103,7 @@ const LAKE_BED = [
   { id: 21, t: 0.96, depth: 0.98 }
 ]
 //
-// The buried stones on their sheet (px), smallest first.
+// The cave's stones on their sheet (px), smallest first.
 //
 const GROUND_STONES = [
   { x: 1104, y: 25, w: 24, h: 27 },
@@ -210,7 +210,7 @@ export async function loadForestStones() {
 }
 
 /**
- * The stones buried in the earth band, cut at sheet size, smallest first;
+ * The stones round the open cave, cut at sheet size, smallest first;
  * empty until loadForestStones() has resolved.
  * @returns {Array<HTMLCanvasElement>}
  */

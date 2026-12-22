@@ -27,25 +27,12 @@ export function forestRgb(keyOrHex) {
 }
 
 /**
- * Darker cave fill — deep brown (no green void in pit earth gaps).
+ * The open cave's void: the soil's own darkest tone, so the pit reads as a
+ * hollow in it.
  * @returns {{ r: number, g: number, b: number }}
  */
 export function forestCaveEarthDeepRgb() {
-  const loam = forestRgb('groundLoam')
-  const clay = forestRgb('groundClay')
-  return {
-    r: Math.round(loam.r * 0.88 + clay.r * 0.12),
-    g: Math.round(loam.g * 0.88 + clay.g * 0.12),
-    b: Math.round(loam.b * 0.88 + clay.b * 0.12)
-  }
-}
-
-/**
- * Bottom stratum of the baked earth band (matches groundEarthLayersColor).
- * @returns {{ r: number, g: number, b: number }}
- */
-export function forestGroundEarthBottomLayerRgb() {
-  return forestRgb('groundDeep')
+  return forestRgb(FOREST_PAL.forestCave.void)
 }
 
 /**

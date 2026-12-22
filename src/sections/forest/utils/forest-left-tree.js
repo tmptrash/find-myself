@@ -3,11 +3,13 @@ import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
 import { bakeForestFootPlants } from './forest-foot-plants.js'
 import { clearPictureRect, forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
 import { FOREST_PAL, forestRgb } from './forest-palette.js'
+import * as TreeRoots from './forest-tree-roots.js'
 
 //
 // The left big tree of forest level 0, cut from assets/forest/left_tree.png
 // (scaled): the tree above ground (a bare crown, the trunk) stands on the
-// ground line, its roots go under it into the earth. The loose apple on the
+// ground line, its roots, drawn by code (forest-tree-roots.js), go under
+// it into the earth. The loose apple on the
 // right of the picture is the one apples growing in the crown are drawn
 // from (also a green copy of it for young ones); the hero knocks them loose
 // from the start branch (the long low left branch). The picture loads once
@@ -19,12 +21,14 @@ const SPRITE_PREFIX = 'forest0-left-tree-v6'
 const GRAIN_SEED = 6002
 //
 // Parts of the picture (px): the tree above ground (TRUNK_X: its trunk's
-// middle at the bottom), the roots, the loose apple and its round body.
+// middle at the bottom), the loose apple and its round body.
 //
 const CROWN = { x: 0, y: 0, w: 1048, h: 1019 }
 const TRUNK_X = 594.5
-const ROOTS = { x: 0, y: 1061, w: 992, h: 369 }
-const ROOTS_X = 595.5
+//
+// The stretch of its trunk its roots' bark is taken from.
+//
+const BARK = { x: 520, y: 800, w: 150, h: 205 }
 const APPLE = { x: 828, y: 750, w: 116, h: 136 }
 const APPLE_BODY = { x: 877, y: 837, r: 45 }
 //
@@ -49,8 +53,8 @@ const UNRIPE_RED_SPAN = 60
 const UNRIPE_RED_DARK = 120
 const UNRIPE_RED_LIGHT = 225
 //
-// The trunk's bottom and the roots' top overlap the ground line by this
-// much (world px), so no seam shows between them.
+// The trunk's bottom overlaps the ground line by this much (world px), so
+// no seam shows between it and the roots.
 //
 const GROUND_TUCK = 2
 //
@@ -119,8 +123,9 @@ export function releaseForestLeftTreePicture() {
  * @param {CanvasRenderingContext2D} ctx - Target context
  * @param {{x: number, y: number}} foot - Where the trunk meets the ground
  * @param {number} scale - Size relative to the level's tree
+ * @param {Object} [room] - Where its roots may grow (TreeRoots.paint)
  */
-export function drawLeftTreeToCanvas(ctx, foot, scale) {
+export function drawLeftTreeToCanvas(ctx, foot, scale, room) {
   if (!picture) return
   const s = SCALE * scale
   const crown = document.createElement('canvas')
@@ -130,11 +135,8 @@ export function drawLeftTreeToCanvas(ctx, foot, scale) {
   crownCtx.imageSmoothingQuality = 'high'
   crownCtx.drawImage(picture, CROWN.x, CROWN.y, CROWN.w, CROWN.h, 0, 0, crown.width, crown.height)
   clearPictureRect(crown, CROWN, CROWN_CLEAR, s)
-  ctx.save()
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(picture, ROOTS.x, ROOTS.y, ROOTS.w, ROOTS.h, foot.x - (ROOTS_X - ROOTS.x) * s, foot.y - GROUND_TUCK * scale, ROOTS.w * s, ROOTS.h * s)
+  TreeRoots.paint(ctx, TreeRoots.TREE.LEFT, { img: picture, rect: BARK }, foot, scale, room)
   ctx.drawImage(crown, foot.x - (TRUNK_X - CROWN.x) * s, foot.y - CROWN.h * s + GROUND_TUCK * scale)
-  ctx.restore()
   crown.width = 0
   crown.height = 0
 }
@@ -144,22 +146,22 @@ export function drawLeftTreeToCanvas(ctx, foot, scale) {
  * @param {Object} k - Kaplay instance
  * @param {{x: number, y: number}} foot - World point where the trunk meets the ground
  * @param {Array<{x1: number, x2: number}>} [clear] - World ground spans the foot plants leave bare
+ * @param {Array<Object>} [shut] - World boxes its roots keep out of (TreeRoots.bake)
  * @returns {Promise<{crown: Object, roots: Object, plants: Object, apple: Object}|null>} Each
  *   part's sprite and world top-left (plants: the greens over the trunk's foot, as bakeForestFootPlants gives them); the apple's
  *   sprite, its young green copy's sprite, its canvas, size and offset of its top-left from
  *   its body's centre (null if the picture failed to load)
  */
-export async function bakeLeftTree(k, foot, clear = null) {
+export async function bakeLeftTree(k, foot, clear = null, shut = []) {
   const cached = bakedByK.get(k)
   if (cached) return cached
   const img = await pictureOf(image)
   if (!img) return null
   const crown = bakePart(k, img, CROWN, 'crown', CROWN_CLEAR).name
-  const roots = bakePart(k, img, ROOTS, 'roots').name
   const out = {
     plants: bakeFootPlants(k, foot, clear),
     crown: { sprite: crown, x: Math.round(foot.x - (TRUNK_X - CROWN.x) * SCALE), y: Math.round(foot.y - CROWN.h * SCALE + GROUND_TUCK) },
-    roots: { sprite: roots, x: Math.round(foot.x - (ROOTS_X - ROOTS.x) * SCALE), y: foot.y - GROUND_TUCK },
+    roots: TreeRoots.bake(k, { id: TreeRoots.TREE.LEFT, tree: TreeRoots.TREE.LEFT, bark: { img, rect: BARK }, foot, shut }),
     apple: await bakeLeftTreeApple(k)
   }
   bakedByK.set(k, out)

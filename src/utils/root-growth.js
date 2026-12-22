@@ -1,9 +1,9 @@
-import { parseHex } from '../../../utils/helper.js'
-import { createSeededRandom } from '../../../utils/seeded-random.js'
-import * as Path from './cave-root-path.js'
+import { parseHex } from './helper.js'
+import { createSeededRandom } from './seeded-random.js'
+import * as Path from './root-path.js'
 //
-// The living shape of the cave's roots in the soil, over the lines
-// utils/root-net.js grows: a line wanders off its way (meander) and swells
+// The living shape of big roots in the soil (the cave's root system, the
+// forest's trees), over the lines root-net.js grows: a line wanders off its way (meander) and swells
 // and thins along its length (thicken); side roots of three orders come
 // out of it (sprout) at uneven gaps, on either side, each leaving it the way
 // it grows, at a sharp angle and by degrees, from a flared base (and the

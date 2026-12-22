@@ -1,6 +1,5 @@
 import { CAVE_CFG } from '../cfg.js'
 import * as Backdrop from './cave-backdrop.js'
-import * as Moss from './cave-moss.js'
 import * as Terrain from './cave-terrain.js'
 //
 // Other looks of the soil and the background while the level runs, for the
@@ -22,7 +21,7 @@ let isBaking = false
  * Bakes the soil with other numbers, the old one drawn till it is done;
  * asked again meanwhile, the last asked is baked next.
  * @param {Object} terrain - Terrain inst (cave-terrain.js)
- * @param {Object} numbers - `isBefore`: the look before; else how many times as strong each part is as designed (1 if not given): brightness, contrast, texture, grain, macro, medium, stones, roots, shadows, edge, moss
+ * @param {Object} numbers - `isBefore`: the look before; else the ground's `brightness` and `contrast` (as designed if not given) and how many times as strong each part is as designed (1 if not given): texture, grain, macro, medium, stones, roots, shadows, edge, moss
  * @returns {Promise<void>}
  */
 export async function retuneSoil(terrain, numbers) {
@@ -59,8 +58,8 @@ function apply(numbers, old) {
   designed ??= structuredClone({ earth: CAVE_CFG.earth, tones: CAVE_CFG.plantTones })
   const { earth, tones } = structuredClone(old ?? designed)
   const times = key => numbers[key] ?? 1
-  earth.soil.brightness = times('brightness')
-  earth.soil.contrast = times('contrast')
+  earth.soil.brightness = numbers.brightness ?? earth.soil.brightness
+  earth.soil.contrast = numbers.contrast ?? earth.soil.contrast
   earth.soil.texture *= times('texture')
   earth.soil.grain *= times('grain')
   earth.soil.macro = times('macro')
@@ -74,8 +73,7 @@ function apply(numbers, old) {
     earth.roots[depth].shade *= times('shadows')
   })
   EDGE.forEach(key => (earth.detail[key] = Math.min(1, earth.detail[key] * times('edge'))))
-  earth.moss.bands.concat(earth.moss.fringe).forEach(band => (band.alpha = Math.min(1, band.alpha * times('moss'))))
+  earth.moss.share = Math.min(1, earth.moss.share * times('moss'))
   PARTS.forEach(part => Object.assign(CAVE_CFG.earth[part], earth[part]))
   TONES.forEach(tone => Object.assign(CAVE_CFG.plantTones[tone], tones[tone]))
-  Moss.release()
 }

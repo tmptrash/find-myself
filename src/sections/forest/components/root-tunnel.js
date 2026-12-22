@@ -3,7 +3,8 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { fbm2 } from '../../../utils/gradient-noise.js'
 import * as RockRim from '../../../utils/rock-rim.js'
-import { FOREST_PAL, forestRgb } from '../utils/forest-palette.js'
+import { FOREST_PAL } from '../utils/forest-palette.js'
+import * as Soil from '../utils/forest-soil.js'
 import { forestEyeBerryColors, addEyeBerry, addTaperedPass } from '../utils/forest-eye-berry.js'
 import { applyForestFilmGrainToCanvas } from '../utils/forest-parallax-grain.js'
 //
@@ -855,9 +856,8 @@ function sampleAt(inst, y) {
 
 //
 // Earth below the playfield floor across the current view: the level's
-// own lowest stratum carried on down in its very colour (the earth band's
-// 'groundDeep', what its bottom fades into: no other layer begins under
-// the playfield), a few stones and roots in it, film grain once.
+// own soil carried on down (no other layer begins under the playfield), a
+// few stones and roots in it, film grain once.
 //
 function bakeDeepEarth(inst, rng) {
   const k = inst.k
@@ -875,10 +875,8 @@ function bakeDeepEarth(inst, rng) {
 }
 function paintDeepEarth(inst, ctx, rng, box) {
   const pal = inst.pal
-  const earth = forestRgb('groundDeep')
   ctx.translate(-box.x1, -box.y1)
-  ctx.fillStyle = `rgb(${earth.r}, ${earth.g}, ${earth.b})`
-  ctx.fillRect(box.x1, box.y1, box.w, box.h)
+  Soil.paintBare(ctx, box)
   const stones = Math.floor(box.w / DEEP_STONE_SPACING)
   for (let i = 0; i < stones; i++) {
     const r = WALL_STONE_R_MIN + rng() * WALL_STONE_R_RANGE

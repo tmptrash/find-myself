@@ -1,5 +1,8 @@
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import * as RootNet from '../../../utils/root-net.js'
+import * as Growth from '../../../utils/root-growth.js'
+import * as Path from '../../../utils/root-path.js'
+import * as StalkRoot from '../../../utils/stalk-root.js'
 import { createSeededRandom, nextSeed } from '../../../utils/seeded-random.js'
 import { forestFloorPainterColors } from '../components/forest-floor.js'
 import { addLiddedEyeBerry, addTaperedPass } from './forest-eye-berry.js'
@@ -13,7 +16,8 @@ import {
 } from './forest-static-bake.js'
 import { drawForestPlant, forestPlantBounds } from './forest-plants.js'
 import * as EarthMerge from './forest-earth-merge.js'
-import * as Underground from './forest-underground.js'
+import * as Earth from '../../cave/utils/cave-earth.js'
+import { CAVE_CFG } from '../../cave/cfg.js'
 import { headPos as budHeadPos } from '../components/propeller-bud.js'
 //
 // Segmented stalk-eye creatures in the island eye-flower's look: a red,
@@ -38,7 +42,13 @@ const BUOY_STALK_W = 1.6
 const BUOY_STALK_LIGHT_FRAC = RootNet.THICK.look.light
 const BUOY_STALK_LIFT = RootNet.THICK.look.lift
 const BUOY_CONTOUR_PAD = 2
-const ROOT_INKS = { ...FOREST_PAL.forestEyeFlower, stem: FOREST_PAL.forestEyeFlower.stalk, stemLight: FOREST_PAL.forestEyeFlower.stalkLight, contour: FOREST_PAL.forestEyeFlower.stalkContour }
+const ROOT_INKS = {
+  ...CAVE_CFG.soilRoot,
+  stem: FOREST_PAL.forestEyeFlower.stalk,
+  stemLight: FOREST_PAL.forestEyeFlower.stalkLight,
+  contour: FOREST_PAL.forestEyeFlower.stalkContour,
+  neck: RootNet.NECK
+}
 const BUOY_SWAY_AMP_DEFAULT = 0.11
 const BUOY_SWAY_SPEED_DEFAULT = 1.1
 const BUOY_SEGMENT_LAG_DEFAULT = 0.55
@@ -125,20 +135,21 @@ const BUOY_SIDE_ARM_LEN_MULT = 2.6
 const BUOY_SIDE_ARM_DROP = 0.35
 const BUOY_SIDE_BALL_RADIUS_MULT = 0.95
 //
-// The stalk-eyes' roots in the soil, as the cave's (utils/root-net.js):
+// The stalk-eyes' roots in the soil, the very ones of the cave's
+// (cave-stalk-roots.js: grown by utils/root-growth.js and
+// utils/stalk-root.js, in its inks):
 // one root system, its trunk a line under the ground ROOT_DEPTH of the
 // earth's depth down, running from ROOT_TAIL px right of the rightmost
 // shown eye on left to ROOT_LEAD px left of the leftmost (inside the
 // `rootSpan` it is given, ROOT_SLACK px in from its ends), each end
 // turning down on out of the earth's bottom (ROOT_OUT px past it), ROOT_W
-// px thick from its start to its end; each shown eye's own root out of its
-// foot round into it, joining it the way it runs (so the rightmost's
-// joins it short of its right end, never alongside it).
+// px thick from its start to its end, wandering ROOT_SWAY px, swelling and
+// thinning by ROOT_THICK of its width; each shown eye's own root out of its
+// foot in one curve into it, joining it the way it runs (so the rightmost's
+// joins it short of its right end, never alongside it); side roots out of
+// the trunk (ROOT_LIMBS) and the eyes' roots, and ROOT_FAINT faint ones.
 // Every line keeps ROOT_TOP_PAD px under the ground line and inside the
-// span; a rootlet is cut short where it would come up nearer the ground
-// line. Inks: the stalk's at the foot, the roots' own below
-// (forestEyeFlower root…), solid, painted as the cave's thick old roots
-// (RootNet.THICK: a lit top, rootlets hanging and forking into hairs).
+// span; a side root ends where it would come up nearer the ground line.
 // Baked once per live k and eye layout
 // (film grain), in tiles ROOT_TILE_W px wide (each clipped to its own
 // part, so none is drawn twice where they meet), merged into the earth
@@ -150,7 +161,11 @@ const ROOT_TAIL = 60
 const ROOT_LEAD = 220
 const ROOT_SLACK = 20
 const ROOT_OUT = 40
-const ROOT_W = [8, 10]
+const ROOT_W = [8, 11]
+const ROOT_SWAY = [20, 11]
+const ROOT_THICK = 0.42
+const ROOT_LIMBS = { from: 20, gap: 70, odds: [0.35, 0.4], reach: 0.8 }
+const ROOT_FAINT = 12
 const ROOT_TOP_PAD = 10
 const ROOT_TILE_W = 1024
 const ROOT_BOX_PAD = 6
@@ -165,16 +180,19 @@ const ROOT_GRAIN_SEED = 6163
 // nearer them than CLEAR_GAP px. The trunk's line runs under the deepest
 // of them over its span (no nearer the earth's bottom than CLEAR_FLOOR
 // px); each eye's root is tried CLEAR_TRIES times, into the trunk the way
-// it runs and the other way, for one that keeps clear (else the one that
-// comes least into them), checked every CLEAR_STEP px along it; a rootlet
-// is cut short where it would come into them. Baked under a key of its
+// it runs and the other way, nearer and farther along it (CLEAR_REACH), for
+// one that keeps clear (else the one that comes least into them), checked
+// every CLEAR_STEP px along it; a side root ends where it would come into
+// them. Baked under a key of its
 // own (CLEAR_KEY).
 //
 const CLEAR_CELL = 4
 const CLEAR_ALPHA = 24
 const CLEAR_GAP = 12
 const CLEAR_FLOOR = 40
-const CLEAR_TRIES = 6
+const CLEAR_TRIES = 12
+const CLEAR_REACH = [0.9, 0.9, 0.6, 0.6, 1.3, 1.3]
+const CLEAR_SWAY = [12, 7]
 const CLEAR_STEP = 3
 const CLEAR_KEY = '|clear'
 const RGBA = 4
@@ -302,12 +320,12 @@ export function create(cfg) {
 
 /**
  * Lays the roots clear of the trees' own (see CLEAR_GAP), behind the
- * buried stones and elements that stand in front of them — before their
+ * buried stones that stand in front of them — before their
  * tiles are first baked (undergroundLayers); unasked, they are laid
  * heeding none of it.
  * @param {Object} inst - Chain-buoy inst
  * @param {Array<{sprite: string, x: number, y: number}>} layers - The trees' roots' sprites with their world top-left
- * @param {Object|null} [buried=null] - The earth band's buried decor (forest-underground.js spec)
+ * @param {Array<Object>|null} [buried=null] - The earth band's front stones (Earth.pickFronts)
  */
 export function clearRoots(inst, layers, buried = null) {
   inst.roots = layRoots(inst, inkMaskOf(inst.k, layers))
@@ -449,7 +467,7 @@ function drawRoots(inst, view) {
 }
 //
 // The root system (see ROOT_DEPTH): the trunk's line, the shown eyes'
-// roots into it, the rootlets along them all — clear of the ink in `mask`
+// roots into it, the side roots along them all — clear of the ink in `mask`
 // (see CLEAR_GAP; null: none heeded); null with no eye shown.
 //
 function layRoots(inst, mask) {
@@ -466,14 +484,25 @@ function layRoots(inst, mask) {
   const grows = growsIn(soil, mask)
   const keeps = keepsIn(soil, mask)
   const rng = createSeededRandom(ROOT_NET_SEED)
-  const line = RootNet.growLine(rng, [[x2, bottom + ROOT_OUT], [x2, y], [x1, y], [x1, bottom + ROOT_OUT]], grows)
+  const line = Path.even(RootNet.growLine(rng, [[x2, bottom + ROOT_OUT], [x2, y], [x1, y], [x1, bottom + ROOT_OUT]], grows))
+  Growth.meander(rng, line, grows, ROOT_SWAY)
   RootNet.widen(line, ROOT_W[0], ROOT_W[1])
+  Growth.thicken(rng, line, ROOT_THICK)
+  const taken = Path.crowd()
+  Path.take(taken, line)
   const ways = [line, reversedLine(line)]
   const roots = shown.map(buoy => clearRootOf(rng, buoy, ways, grows, mask))
+  roots.forEach(root => Path.take(taken, root))
+  const sides = createSeededRandom(ROOT_LETS_SEED)
+  const limbs = [
+    ...roots.flatMap(root => Growth.sprout(sides, root, keeps, StalkRoot.LIMBS, taken)),
+    ...Growth.sprout(sides, line, keeps, ROOT_LIMBS, taken)
+  ]
   return {
     lines: [line],
     roots,
-    rootlets: [...RootNet.sproutAll(createSeededRandom(ROOT_LETS_SEED), [line], 0, keeps, RootNet.THICK.rootlets), ...RootNet.sproutAll(rng, roots, RootNet.NECK, keeps, RootNet.THICK.rootlets)],
+    limbs,
+    faint: Growth.faint(sides, [line], keeps, ROOT_FAINT, taken),
     key: xs.map(Math.round).join(',') + (mask ? CLEAR_KEY : '')
   }
 }
@@ -486,7 +515,8 @@ function clearRootOf(rng, buoy, ways, grows, mask) {
   let best = null
   let bestHits = Infinity
   for (let n = 0; n < (mask ? CLEAR_TRIES : 1); n++) {
-    const main = RootNet.layRoot(rng, buoy.x, buoy.groundY, rootFootW(buoy), ways[n % ways.length], grows).main
+    const reach = CLEAR_REACH[n % CLEAR_REACH.length]
+    const { main } = StalkRoot.lay(rng, { x: buoy.x, y: buoy.groundY, width: rootFootW(buoy), line: ways[n % ways.length], soil: grows, reach, sway: CLEAR_SWAY })
     const hits = inkHits(main, mask)
     if (hits < bestHits) {
       best = main
@@ -527,7 +557,7 @@ function inkHits(pts, mask) {
 }
 //
 // Where the roots' lines may grow (inside the span, under the ground line
-// by ROOT_TOP_PAD px, clear of the ink), and where their rootlets may.
+// by ROOT_TOP_PAD px, clear of the ink), and where their side roots may.
 //
 function growsIn(soil, mask) {
   return (x, y) => x >= soil.x1 && x <= soil.x2 && y >= soil.top && y <= soil.bottom && !isInked(mask, x, y)
@@ -610,7 +640,7 @@ function rootTilesOf(inst) {
   const net = inst.roots
   inst.rootTiles = []
   if (!net) return inst.rootTiles
-  const box = RootNet.boxOf([...net.lines, ...net.roots, ...net.rootlets], ROOT_BOX_PAD)
+  const box = RootNet.boxOf([...net.lines, ...net.roots, ...net.limbs, ...net.faint], ROOT_BOX_PAD)
   const holder = staticBakeHolder(inst.k, ROOT_HOLDER)
   for (let x = box.x1, i = 0; x < box.x2; x += ROOT_TILE_W, i++) {
     const part = { x1: x, y1: box.y1, x2: Math.min(box.x2, x + ROOT_TILE_W), y2: Math.min(box.y2, inst.earthBottomY) }
@@ -623,8 +653,8 @@ function paintRootTile(ctx, net, part) {
   ctx.beginPath()
   ctx.rect(part.x1, part.y1, part.x2 - part.x1, part.y2 - part.y1)
   ctx.clip()
-  RootNet.paint(ctx, net, ROOT_INKS, 0, 0, RootNet.THICK.look)
-  net.buried && Underground.hideBehind(ctx, net.buried, part)
+  Growth.paint(ctx, { faint: net.faint, limbs: net.limbs, lines: net.lines, necks: net.roots }, ROOT_INKS, 0, 0)
+  net.buried && Earth.hideBehindFronts(ctx, net.buried, part)
 }
 //
 // Buoys under a wood platform stay hidden, except the one holding the prize eye.

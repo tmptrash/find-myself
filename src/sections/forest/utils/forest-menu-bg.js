@@ -1,19 +1,17 @@
 import { FOREST_PAL, forestRgb, forestFlatSkyRgb } from './forest-palette.js'
-import { groundEarthLayersColor, paintLayeredEarthBand } from './forest-earth-band.js'
+import * as Soil from './forest-soil.js'
 import { forestFloorPainterColors, loadForestFloorHill, paintForestFloorHill, releaseForestFloorHill } from '../components/forest-floor.js'
 import { getCrackZone, paintForestPitStill } from './forest-level-atmosphere.js'
 import { CFG } from '../../../cfg.js'
-import { forestContactShadowRgb, paintForestContactShadow, paintUndergroundDepthVignette } from './forest-atmosphere.js'
+import { forestContactShadowRgb, paintForestContactShadow } from './forest-atmosphere.js'
 import { applyForestFilmGrainToCanvas, applyParallaxPostFxToContext, FOREST_LAYER_GRADE } from './forest-parallax-grain.js'
 import { forestDepthBlurRadiusPx } from './forest-focus-depth.js'
 import * as TrampMushroom from './forest-tramp-mushroom.js'
 import * as Lake from '../../../components/lake.js'
 import { renderBushStrip } from './forest-bush-strip.js'
-import { forestBuriedElements } from './forest-ground-element.js'
-import { buildUndergroundSpec, renderUndergroundSpec, undergroundStaticEarthTones } from './forest-underground.js'
 import { TREE_SHEET, loadForestPictureTrees, drawForestPictureTrees, releaseForestPictureTrees } from './forest-picture-trees.js'
 import { BUSH_SHEET, loadForestPictureBushes, drawForestPictureBushes, releaseForestPictureBushes } from './forest-picture-bushes.js'
-import { loadForestStones, forestGroundStones, forestBareStones, forestBuriedStones, forestGroundStoneScale, bakeForestGroundStone } from './forest-stones.js'
+import { loadForestStones, forestGroundStones, forestBareStones, forestGroundStoneScale, bakeForestGroundStone } from './forest-stones.js'
 import { loadForestLeftTreePicture, drawLeftTreeToCanvas, leftTreeBranch, releaseForestLeftTreePicture } from './forest-left-tree.js'
 import { loadForestShoreTree, drawShoreTreeToCanvas, shoreTreeBranchOnCanvas, releaseForestShoreTree } from './forest-shore-tree.js'
 import { drawGroundRimToCanvas } from '../../../utils/draw-ground-rim.js'
@@ -180,6 +178,10 @@ const RGBA_STRIDE = 4
 //
 const LAKE_SURFACE_DROP = 2
 //
+// The apple tree's roots pass under the lake this far below the ground line.
+//
+const LAKE_ROOTS_UNDER = 104
+//
 // Ground stones as the level scatters them along the centipede's strip
 // (from the lake's bank to the cave): the level's ground stones (mossy,
 // with plants, bits of wall) one per GROUND_STONE_STEP world px, every
@@ -246,18 +248,13 @@ const LEVEL_EYES = [
 ]
 const CRAWLER_LAKE_PAD = 28
 const FRONT_GRAIN_SEED = 7741
-//
-// Half-width of the apple tree's trunk zone for the buried decor (thinner
-// small decor there, hair-roots only east of it).
-//
-const BURIED_TREE_CLEAR_HALF = 50
 
 /**
  * Waits for every picture the backdrop paints (once per page).
  * @returns {Promise<void>}
  */
 export async function loadForestMenuBackdropArt() {
-  await Promise.all([loadForestPictureTrees(), loadForestPictureBushes(), loadForestPlants(), loadForestMushrooms(), loadForestStones(), loadForestLeftTreePicture(), loadForestShoreTree(), loadForestFloorHill(), TrampMushroom.load()])
+  await Promise.all([loadForestPictureTrees(), loadForestPictureBushes(), loadForestPlants(), loadForestMushrooms(), loadForestStones(), loadForestLeftTreePicture(), loadForestShoreTree(), loadForestFloorHill(), TrampMushroom.load(), Soil.load()])
 }
 
 /**
@@ -356,8 +353,7 @@ export function generateForestMenuBackdrop(cfg) {
 function paintFrontScene(ctx, width, height, layout, scale) {
   const { groundY, lake } = layout
   const rng = createSeededRandom(LAYOUT_SEED)
-  paintLayeredEarthBand(ctx, groundEarthLayersColor(), 0, groundY, width, height - groundY)
-  paintBuriedDecor(ctx, width, height, layout, scale)
+  paintSoil(ctx, width, height, groundY, scale)
   const toX = menuWorldToScreenX(width, height)
   paintCave(ctx, width, groundY, toX)
   paintForestFloorHill(ctx, toX(LEVEL_WORLD_W), groundY, scale)
@@ -365,8 +361,8 @@ function paintFrontScene(ctx, width, height, layout, scale) {
   const rimColors = forestFloorPainterColors().rim
   drawGroundRimToCanvas(ctx, { x1: 0, x2: lake.x1, floorY: groundY, rng, colors: rimColors })
   drawGroundRimToCanvas(ctx, { x1: lake.x2, x2: width, floorY: groundY, rng, colors: rimColors })
-  drawLeftTreeToCanvas(ctx, { x: toX(LEVEL_LEFT_TREE_X), y: groundY }, scale)
-  drawShoreTreeToCanvas(ctx, { x: toX(LEVEL_RIGHT_TREE_X), y: groundY }, LEVEL_RIGHT_TREE_SCALE * scale)
+  drawLeftTreeToCanvas(ctx, { x: toX(LEVEL_LEFT_TREE_X), y: groundY }, scale, { shut: [{ x1: lake.x1, y1: groundY, x2: lake.x2, y2: groundY + LAKE_ROOTS_UNDER * scale }] })
+  drawShoreTreeToCanvas(ctx, { x: toX(LEVEL_RIGHT_TREE_X), y: groundY }, LEVEL_RIGHT_TREE_SCALE * scale, scale)
   Stump.paintOnCanvas(ctx, { x: toX(LEVEL_STUMP_X), y: groundY }, scale)
   paintGroundPlants(ctx, rng, width, groundY, lake, toX, scale)
 }
@@ -386,24 +382,16 @@ function paintCave(ctx, width, groundY, toX) {
   ctx.restore()
 }
 //
-// The level's buried decor (picture stones, cracks, hair-roots under the
-// apple tree side, fossils, shells, bones, coins, bottles, worms) and its
-// depth vignette over the soil band.
+// The level's soil at the menu's scale, from the backdrop's left edge on.
 //
-function paintBuriedDecor(ctx, width, height, layout, scale) {
-  const spec = buildUndergroundSpec({
-    x1: 0,
-    x2: width,
-    surfaceY: layout.groundY,
-    bandH: height - layout.groundY,
-    bottomY: height,
-    treeX: menuWorldToScreenX(width, height)(LEVEL_LEFT_TREE_X),
-    treeClearHalf: BURIED_TREE_CLEAR_HALF * scale,
-    stones: forestBuriedStones(),
-    elements: forestBuriedElements()
-  })
-  renderUndergroundSpec(ctx, spec, undergroundStaticEarthTones())
-  paintUndergroundDepthVignette(ctx, 0, layout.groundY, width, height - layout.groundY)
+function paintSoil(ctx, width, height, groundY, scale) {
+  ctx.save()
+  ctx.translate(0, groundY)
+  ctx.scale(scale, scale)
+  ctx.translate(-MENU_WORLD_X0, -LEVEL_FLOOR_Y)
+  Soil.paint(ctx, { x1: MENU_WORLD_X0, y1: LEVEL_FLOOR_Y, x2: MENU_WORLD_X0 + width / scale, y2: LEVEL_FLOOR_Y + (height - groundY) / scale })
+  ctx.restore()
+  Soil.release()
 }
 //
 // The level's even sky colour over the whole sky canvas.

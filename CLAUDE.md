@@ -478,14 +478,14 @@ src/
 │   │   ├── scenes/
 │   │   │   ├── level0.js             # lesson-forest.0
 │   │   │   └── forest-complete.js    # Section completion scene
-│   │   └── utils/                    # Forest-specific utilities (forest-layers.js: what stands in the forest's layers panel; forest-plant-sway.js: the painted plants bending as someone brushes past, the small ones in front of the hero; forest-plant-roots.js: the small roots of grass, ferns and bushes; forest-turned-view.js: the apple bug seen as it turns round, with its width, ...)
+│   │   └── utils/                    # Forest-specific utilities (forest-layers.js: what stands in the forest's layers panel; forest-plant-sway.js: the painted plants bending as someone brushes past, the small ones in front of the hero; forest-plant-roots.js: the small roots of grass, ferns and bushes; forest-soil.js: the cave's soil in the forest; forest-tree-roots.js: the trees' and the stump's roots; forest-apple-bug-pose.js: the line its body lies along; forest-turned-view.js: the apple bug seen as it turns round, with its width, ...)
 │   └── cave/
 │       ├── cfg.js                    # Cave section config
 │       ├── cfg-before.js             # The soil's and background's numbers before the new look (the layers panel's "old look")
 │       ├── components/               # Cave-specific components
 │       ├── scenes/
 │       │   └── level0.js             # lesson-cave.0
-│       └── utils/                    # Cave-specific utilities (cave-dry-cracks.js: fractal cracks on a withering eye, cave-root-path.js: the soil roots' ways with no corners, how one leaves or joins another; cave-rock-plan.js, cave-rock-paint.js, cave-rock-worker.js, cave-backdrop.js: the background's rocks drawn by code — their shapes, their look, the worker that paints them, the parallax layers; cave-rock-blur.js: their softness, cave-haze.js: the haze drifting between them; cave-layers.js: what stands in the cave's layers panel, cave-look.js, cave-rock-panel.js, cave-soil-panel.js: its sliders of soil and background; cave-root-system.js: the roots under the level and in the menu's backdrop; cave-root-growth.js: the soil roots' living shape — wandering, swelling lines, three orders of side roots, faint ones; cave-soil-tile.js: the soil's even seamless tile; cave-soil-roots.js: the big painted roots in the soil; cave-moss.js: moss along the ground's edges; cave-sedge.js: sedge and a little low weed; cave-channels.js, cave-groove.js, cave-seeps.js: the channels of water in the soil — their ways, their look, the ones with no lake over them, ...)
+│       └── utils/                    # Cave-specific utilities (cave-dry-cracks.js: fractal cracks on a withering eye, cave-rock-plan.js, cave-rock-paint.js, cave-rock-worker.js, cave-backdrop.js: the background's rocks drawn by code — their shapes, their look, the worker that paints them, the parallax layers; cave-rock-blur.js: their softness, cave-haze.js: the haze drifting between them; cave-layers.js: what stands in the cave's layers panel, cave-look.js, cave-rock-panel.js, cave-soil-panel.js: its sliders of soil and background; cave-root-system.js: the roots under the level and in the menu's backdrop; cave-soil-tile.js: the soil's even seamless tile; cave-soil-roots.js: the big painted roots in the soil; cave-moss.js: moss along the ground's edges, tiny leafy plants with spore stalks; cave-sedge.js: sedge and a little low weed; cave-channels.js, cave-groove.js, cave-seeps.js: the channels of water in the soil — their ways, their look, the ones with no lake over them, ...)
 └── utils/                            # Global utility functions
     ├── game-engine.js                # Kaplay boot (FIXED / NATIVE modes)
     ├── engine-switch.js              # Live engine + resolution mode per scene
@@ -493,6 +493,11 @@ src/
     ├── canvas-filter.js              # drawFiltered: blur/dim a picture where Safari has no ctx.filter
     ├── layers-panel.js               # The layers panel (`?layers=1`, a three-finger tap): its boxes, counts, watch list; each section says what stands in it
     ├── panel-row.js                  # The panel's rows: a box, a slider, a number
+    ├── root-path.js                 # Roots' ways with no corners, how one leaves or joins another
+    ├── root-growth.js               # Roots' living shape: wandering, swelling lines, three orders of side roots, faint ones
+    ├── stalk-root.js                # A stalk-eye's own root into its root system (cave, forest)
+    ├── root-bark.js                 # A tree's own bark laid on its roots
+    ├── strip-mesh.js                # A picture's strip bent along a line (the apple bug's skin)
     ├── distance-field.js             # How far each pixel is from a shape
     ├── rock-rim.js                   # A cave's edge laid of broken rock, of a width that changes
     ├── moss-cushion.js               # Moss as cushions with a lit top

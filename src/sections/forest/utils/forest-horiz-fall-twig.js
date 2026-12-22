@@ -2,7 +2,7 @@ import { CFG } from '../../../cfg.js'
 import { predatorBackCatchPoint } from '../components/predator.js'
 import * as EyeFlower from '../components/eye-flower.js'
 import * as Fright from '../components/predator-fright.js'
-import { beginIslandShoreRetreat } from '../components/predator-move.js'
+import { beginIslandShoreRetreat, isWaitingAtIsland } from '../components/predator-move.js'
 import { samplePredatorSpineHitPoints } from '../components/predator-body.js'
 
 //
@@ -106,6 +106,8 @@ const TWIG_RIDE_PLAT_HALF_W = TWIG_MAIN_LEN * 0.46
 // standing on the ground as the centipede runs at him) pass through it,
 // so the running stick never shoves him along — the centipede's own body
 // reaches him and kills him (or passes through him while he is shielded).
+// Its rider passes through it too: he is pinned to the stick, and the
+// collider under him carried him along once more, a trembling step ahead.
 //
 const TWIG_RIDE_ONE_WAY_TOL = 6
 //
@@ -144,8 +146,10 @@ export function create(cfg) {
     onCycleReset: null,
     perches: [],
     shake: { angle: 0, velocity: 0 },
+    steppedOff: false,
     ridePlat: makeRidePlatform(k)
   }
+  inst.ridePlat.onBeforePhysicsResolve(c => (inst.riderLocked || isRidePlatformPassed(k, c.target, inst.ridePlat)) && c.preventResolution())
   resetTwigsToHang(inst)
   return inst
 }
@@ -444,14 +448,15 @@ export function turnBackFromIsland(inst) {
 
 /**
  * True while the stick protects the hero from the centipede: standing on it,
- * or airborne after jumping off it and still above the stick.
+ * airborne after jumping off it and still above the stick, or walking off it
+ * into the lake (the water has him, not the centipede he slides down by).
  * @param {Object} inst - Twig inst
  * @param {Object} char - Hero character
  * @returns {boolean}
  */
 export function isHeroShieldedByTwig(inst, char) {
   if (isHeroRidingPredator(inst, char)) return true
-  return Boolean(inst?.riderAirborne && mountedTwig(inst) && char?.pos)
+  return Boolean((inst?.riderAirborne || inst?.steppedOff) && mountedTwig(inst) && char?.pos)
 }
 
 /**
@@ -491,6 +496,7 @@ export function snapHeroPredatorTwigRide(inst, char, hero) {
     // Dropped to the ground or walked off the end. A turn moves the stick
     // under him — that is not leaving it.
     //
+    inst.steppedOff = Boolean(inst.predator?.swimming)
     releaseRider(inst, char)
     inst.riderAirborne = false
     hideRidePlatform(inst)
@@ -514,6 +520,7 @@ export function snapHeroPredatorTwigRide(inst, char, hero) {
   //
   if (hero) {
     hero.carrierGrounded = true
+    hero.carrierPinned = true
     inst._riderHero = hero
   }
 }
@@ -551,10 +558,11 @@ function heroLeftRideStick(inst, char, mounted, hero) {
   //
   if (isPredatorScared(inst.predator)) return false
   //
-  // Afloat, the end of the stick is open water: he only steps off onto the
-  // island top, otherwise he stays at the edge (and can still jump).
+  // Afloat, the end of the stick is open water: on the way he only steps off
+  // onto the island top, otherwise he stays at the edge (and can still jump).
+  // Once the centipede waits at the island he may walk off into the lake.
   //
-  if (!inst.predator?.swimming) return true
+  if (!inst.predator?.swimming || isWaitingAtIsland(inst.predator)) return true
   const island = inst.predator.levelInst?.eyeFlower
   return EyeFlower.isOnIsland(island, char.pos.x + Math.sign(shift) * HERO_HALF_W, twigSurfaceY(mounted))
 }
@@ -606,6 +614,7 @@ function tryLockRider(inst, char, mounted, midX, velY, hero) {
   if (!onPlat && !(overStick && atTop)) return
   inst.riderLocked = true
   inst.riderAirborne = false
+  inst.steppedOff = false
   //
   // His place on the stick first: the turn his landing starts keeps it
   // (mirrored with the stick). Taken after, the turn went by the place of
@@ -795,7 +804,7 @@ function releaseRider(inst, char) {
   inst.riderLocked = false
   inst.rideDir = null
   inst.rideOffset = 0
-  inst._riderHero && (inst._riderHero.carrierGrounded = false)
+  inst._riderHero && (inst._riderHero.carrierGrounded = inst._riderHero.carrierPinned = false)
   inst._riderHero = null
   //
   // jump() clears Kaplay's curPlatform. A raw vel write leaves the link, and
@@ -817,6 +826,7 @@ function releaseRider(inst, char) {
 // take-off. Landing anywhere or dropping below the stick ends the shield.
 //
 function syncRiderAirborne(inst, char, mounted) {
+  inst.steppedOff && !inst.predator?.swimming && (inst.steppedOff = false)
   if (!inst.riderAirborne) return
   const footY = char.pos.y + HERO_SURFACE_DETECT_Y
   const landed = (char.isGrounded?.() ?? false) && (char.vel?.y ?? 0) >= 0
@@ -834,7 +844,7 @@ function clampRideOffset(offset) {
 }
 
 function makeRidePlatform(k) {
-  const plat = k.add([
+  return k.add([
     k.rect(TWIG_RIDE_PLAT_HALF_W * 2, TWIG_RIDE_PLAT_H),
     k.pos(PLATFORM_HIDE_X, PLATFORM_HIDE_Y),
     k.anchor('top'),
@@ -844,8 +854,6 @@ function makeRidePlatform(k) {
     CFG.game.platformName,
     CFG.game.noCeilingTag
   ])
-  plat.onBeforePhysicsResolve(c => isRidePlatformPassed(k, c.target, plat) && c.preventResolution())
-  return plat
 }
 //
 // Whether a body meets the stick's collider from below or from the side:

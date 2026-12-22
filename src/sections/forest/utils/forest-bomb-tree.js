@@ -7,10 +7,12 @@ import { STONE_KIND, forestGroundStones } from './forest-stones.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as TreeJolt from './forest-tree-jolt.js'
 import * as EarthMerge from './forest-earth-merge.js'
+import * as TreeRoots from './forest-tree-roots.js'
 //
 // The bomb trees of forest level 0, cut from assets/forest/bombs.png (its
 // stray backdrop fringe wiped): two pale-trunked trees with red blossoms,
-// each with its roots and its bomb flower. A tree stands on the ground line
+// each with its bomb flower and its roots, drawn by code
+// (forest-tree-roots.js). A tree stands on the ground line
 // (its roots under it) and rocks round its foot when the hero lands near it;
 // its bomb sits in the fork of its trunk (components/spiky-tomato.js).
 // Ferns, grass and sometimes a mossy stone stand over the seam between the
@@ -23,7 +25,7 @@ const SPRITE_PREFIX = 'forest0-bomb-tree-v1'
 const GRAIN_SEED = 7400
 //
 // Per picture (px): the tree above ground and the middle of its trunk's
-// foot, its roots and the middle of their top, where the bomb sits (fork of
+// foot, which roots it has, where the bomb sits (fork of
 // the trunk) and the bomb flower.
 //
 const TREES = [
@@ -31,8 +33,7 @@ const TREES = [
     crown: { x: 100, y: 36, w: 533, h: 491 },
     footX: 369.5,
     footHalfW: 43.5,
-    roots: { x: 86, y: 549, w: 550, h: 284 },
-    rootsX: 369,
+    roots: TreeRoots.TREE.BOMB_SLIM,
     seat: { x: 380, y: 95 },
     bomb: { x: 300, y: 868, w: 171, h: 182 }
   },
@@ -40,15 +41,18 @@ const TREES = [
     crown: { x: 724, y: 9, w: 635, h: 518 },
     footX: 964.5,
     footHalfW: 66,
-    roots: { x: 692, y: 549, w: 689, h: 300 },
-    rootsX: 985,
+    roots: TreeRoots.TREE.BOMB_WIDE,
     seat: { x: 1020, y: 100 },
     bomb: { x: 933, y: 871, w: 170, h: 182 }
   }
 ]
 //
+// The stretch of the first one's trunk their roots' bark is taken from.
+//
+const BARK = { x: 312, y: 424, w: 112, h: 92 }
+//
 // World px per picture px for the trees and for the bombs; the trunk's
-// foot and the roots' top overlap the ground line by GROUND_TUCK px.
+// foot overlaps the ground line by GROUND_TUCK px.
 //
 const TREE_SCALE = 0.38
 const BOMB_SCALE = 0.22
@@ -110,12 +114,13 @@ export function releaseForestBombTrees() {
  * @param {Object} cfg.k - Kaplay inst
  * @param {Object} cfg.sway - The level's swaying plants (forest-plant-sway.js)
  * @param {Array<{x: number, groundY: number}>} cfg.spots - World points where the trunks meet the ground
+ * @param {number} [cfg.rootsRight] - World X the roots stay left of (the open cave's wall)
  * @returns {Object} Bomb tree inst
  */
 export function create(cfg) {
-  const { k, spots, sway } = cfg
-  const trees = spots.map((spot, i) => ({ x: spot.x, groundY: spot.groundY, look: TREES[i % TREES.length], lookIndex: i % TREES.length, sprites: null, jolt: TreeJolt.create() }))
-  const inst = { k, trees, sway }
+  const { k, spots, sway, rootsRight = Infinity } = cfg
+  const trees = spots.map((spot, i) => ({ x: spot.x, groundY: spot.groundY, look: TREES[i % TREES.length], lookIndex: i % TREES.length, sprites: null, roots: null, jolt: TreeJolt.create() }))
+  const inst = { k, trees, sway, rootsRight }
   ensureSprites(inst)
   return inst
 }
@@ -129,8 +134,8 @@ export function create(cfg) {
 export function undergroundLayers(inst) {
   ensureSprites(inst)
   return inst.trees
-    .filter(tree => tree.sprites?.roots)
-    .map(tree => ({ sprite: tree.sprites.roots.sprite, x: tree.x - tree.sprites.roots.footX, y: tree.groundY - GROUND_TUCK }))
+    .filter(tree => tree.roots)
+    .map(tree => ({ sprite: tree.roots.sprite, x: tree.roots.x, y: tree.roots.y }))
 }
 
 /**
@@ -214,10 +219,9 @@ export function onDrawRoots(inst, opacity = 1, view = null) {
   ensureSprites(inst)
   const k = inst.k
   inst.trees.forEach(tree => {
-    const s = tree.sprites?.roots
-    if (!s || EarthMerge.isMerged(inst, s.sprite)) return
-    const x = tree.x - s.footX
-    inView(x, x + s.w, view) && k.drawSprite({ sprite: s.sprite, pos: k.vec2(x, tree.groundY - GROUND_TUCK), opacity })
+    const { roots } = tree
+    if (!roots || EarthMerge.isMerged(inst, roots.sprite)) return
+    inView(roots.x, roots.x + roots.w, view) && k.drawSprite({ sprite: roots.sprite, pos: k.vec2(roots.x, roots.y), opacity })
   })
 }
 //
@@ -228,6 +232,13 @@ function ensureSprites(inst) {
   const baked = bakeSprites(inst.k)
   baked && inst.trees.forEach((tree, i) => {
     tree.sprites = baked[tree.lookIndex]
+    tree.roots = TreeRoots.bake(inst.k, {
+      id: `${tree.look.roots}-${Math.round(tree.x)}`,
+      tree: tree.look.roots,
+      bark: { img: sheet, rect: BARK },
+      foot: { x: tree.x, y: tree.groundY },
+      right: inst.rootsRight
+    })
     tree.greens = PlantSway.addFootPlants(inst.sway, footPlants(inst.k, tree, i), tree.x, tree.groundY)
   })
 }
@@ -269,7 +280,7 @@ function footPlants(k, tree, index) {
   return plants
 }
 //
-// Every picture's tree, roots and bomb as sprites, graded and grained like
+// Every picture's tree and bomb as sprites, graded and grained like
 // the forest's baked material; once per live k (null until the sheet has
 // loaded).
 //
@@ -279,11 +290,9 @@ function bakeSprites(k) {
   if (cached) return cached
   const out = TREES.map((look, i) => {
     const crown = bakePart(k, look.crown, TREE_SCALE, `${i}-crown`)
-    const roots = bakePart(k, look.roots, TREE_SCALE, `${i}-roots`)
     const bomb = bakePart(k, look.bomb, BOMB_SCALE, `${i}-bomb`)
     return {
       crown: { ...crown, anchorX: ((look.footX - look.crown.x) / look.crown.w) * 2 - 1 },
-      roots: { ...roots, footX: (look.rootsX - look.roots.x) * TREE_SCALE },
       bomb
     }
   })

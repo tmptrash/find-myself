@@ -6,6 +6,7 @@ import { freeCanvas } from '../../../utils/bake-cache.js'
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
 import * as ShoreTree from './forest-shore-tree.js'
+import * as TreeRoots from './forest-tree-roots.js'
 //
 // A felled tree's stump: the foot of the shore tree's trunk (the same
 // painting as the trees round it), a flat sawn cut on top in the bark's own
@@ -85,7 +86,20 @@ export function create(cfg) {
 }
 
 /**
- * Paints the stump and its greens onto a canvas, its trunk's foot at a
+ * The stump's roots (forest-tree-roots.js) as a static layer for the merged
+ * earth sprite: under the apple bug's burrow, which hides where they pass
+ * behind it.
+ * @param {Object} k - Kaplay inst
+ * @param {number} x - World x of its trunk's middle
+ * @param {number} floorY - Ground line Y
+ * @returns {Array<{sprite: string, x: number, y: number}>}
+ */
+export function undergroundLayers(k, x, floorY) {
+  return [TreeRoots.bake(k, { id: TreeRoots.TREE.STUMP, tree: TreeRoots.TREE.STUMP, bark: ShoreTree.trunkBark(), foot: { x, y: floorY } })]
+}
+
+/**
+ * Paints the stump, its roots and its greens onto a canvas, its trunk's foot at a
  * point, at the level's size times a scale (the menu's backdrop: not
  * graded, the backdrop grains its whole picture at once). Needs
  * ShoreTree.loadForestShoreTree() resolved; nothing is painted before.
@@ -97,6 +111,7 @@ export function paintOnCanvas(ctx, foot, scale) {
   const body = paintBody()
   if (!body) return
   const plants = paintForestFootPlants(PLANTS)
+  TreeRoots.paint(ctx, TreeRoots.TREE.STUMP, ShoreTree.trunkBark(), foot, scale)
   ctx.drawImage(body.canvas, foot.x + body.dx * scale, foot.y + body.dy * scale, body.canvas.width * scale, body.canvas.height * scale)
   ctx.drawImage(plants.canvas, foot.x + plants.dx * scale, foot.y + plants.dy * scale, plants.canvas.width * scale, plants.canvas.height * scale)
   freeCanvas(body.canvas)

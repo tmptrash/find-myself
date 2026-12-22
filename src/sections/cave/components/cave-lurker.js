@@ -160,8 +160,9 @@ const PUPIL_SHIFT = 0.4
 // (or on the prey coming near it);
 // watching, just under the surface where the shallows fall off (WATCH, off the tip and the surface) facing WATCH_DIR; the neck
 // bends round the bank's top corner through VIA (off the tip and the
-// surface) while the head is over the bank; chewing, the head held at
-// CHEW_AT off the tip and the surface, facing left.
+// surface) while the head is over the bank; chewing, it leans over to the
+// left, the head held at CHEW_AT off the tip and the surface, facing left:
+// near enough to the bank for the hero to jump onto it.
 //
 const BASE_DX = 250
 const BASE_SINK = 4
@@ -213,7 +214,7 @@ const UP_MOST_Y = -0.25
 const WATCH = { dx: 175, dy: 20 }
 const WATCH_DIR = { x: -0.35, y: -0.94 }
 const VIA = { dx: 130, dy: -62 }
-const CHEW_AT = { dx: 200, dy: -60 }
+const CHEW_AT = { dx: 122, dy: -56 }
 const CHEW_DIR = { x: -1, y: 0.05 }
 //
 // The hero it drags down under the water (back round the bank's corner

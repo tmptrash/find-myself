@@ -3,7 +3,7 @@
 // stand in front of the stalk-eyes' roots running through it: FRONT_SHARE
 // of them (or the share asked for), picked by a hash of their place (HASH) — the same ones every
 // time, in the cave (cave-earth.js) and in the forest
-// (forest-underground.js). The roots' pictures are cut out where such a
+// (forest-soil.js). The roots' pictures are cut out where such a
 // thing lies, so the soil's own picture of it shows there.
 //
 const FRONT_SHARE = 0.5

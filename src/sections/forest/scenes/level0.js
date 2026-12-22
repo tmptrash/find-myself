@@ -22,11 +22,9 @@ import {
 import {
   FOREST_PAL,
   forestCaveEarthDeepRgb,
-  forestGroundEarthBottomLayerRgb,
   forestRgb,
   forestContourRgb,
   snapToPalette,
-  lerpForestRgb,
   getForestLightRgb,
   forestFlatSkyRgb
 } from '../utils/forest-palette.js'
@@ -86,22 +84,21 @@ import { loadForestPlants } from '../utils/forest-plants.js'
 import { loadForestMushrooms, drawForestMushroom, forestMushroomBounds } from '../utils/forest-mushrooms.js'
 import * as Clouds from '../utils/forest-clouds.js'
 import { BUSH_SHEET, loadForestPictureBushes, drawForestPictureBushes } from '../utils/forest-picture-bushes.js'
-import { loadForestStones, forestBuriedStones, forestGroundStones, forestBareStones, forestGroundStoneScale, bakeForestGroundStone, forestLakeBedStones } from '../utils/forest-stones.js'
+import { loadForestStones, forestGroundStones, forestBareStones, forestGroundStoneScale, bakeForestGroundStone, forestLakeBedStones } from '../utils/forest-stones.js'
 import * as ForestFootParticles from '../utils/forest-foot-particles.js'
 import * as ChainBuoy from '../utils/forest-chain-buoy.js'
 import { forestEyeBerryColors } from '../utils/forest-eye-berry.js'
 import * as ChainEyeTramp from '../utils/forest-chain-eye-trampoline.js'
 import * as BombTree from '../utils/forest-bomb-tree.js'
 import * as EyeFlower from '../components/eye-flower.js'
-import * as SoilSeam from '../utils/forest-soil-seam.js'
 import * as Lake from '../../../components/lake.js'
 import * as DeathFireflies from '../../../components/death-fireflies.js'
 import * as BittenHero from '../../../components/bitten-hero.js'
 import * as CaveSound from '../../cave/utils/cave-sound.js'
 import * as CaveScene from '../../cave/utils/cave-scene.js'
-import * as Underground from '../utils/forest-underground.js'
+import * as Soil from '../utils/forest-soil.js'
+import * as Earth from '../../cave/utils/cave-earth.js'
 import * as BushStrip from '../utils/forest-bush-strip.js'
-import { GROUND_LAYER_FRACS, groundEarthLayersColor, paintLayeredEarthBand } from '../utils/forest-earth-band.js'
 import * as FlowerGrab from '../components/flower-grab.js'
 import { createLevelTransition } from '../../../utils/transition.js'
 import * as ShoreTree from '../utils/forest-shore-tree.js'
@@ -118,15 +115,13 @@ import * as ForestGrass from '../utils/forest-grass.js'
 import * as PlantSway from '../utils/forest-plant-sway.js'
 import * as PlantRoots from '../utils/forest-plant-roots.js'
 import * as Layers from '../utils/forest-layers.js'
-import { forestBuriedElements } from '../utils/forest-ground-element.js'
 import * as ForestGroundLine from '../utils/forest-ground-line.js'
-import { paintUndergroundDepthVignette } from '../utils/forest-atmosphere.js'
 import * as ForestCamera from '../utils/forest-camera.js'
 import { versioned } from '../../../utils/asset-url.js'
 import * as StoneSeat from '../../../utils/stone-seat.js'
 import {
   applyParallaxPostFxToContext,
-  applyForestLayerGradeToCanvas,
+  applyForestFilmGrainToCanvas,
   FOREST_LAYER_GRADE
 } from '../utils/forest-parallax-grain.js'
 //
@@ -291,6 +286,14 @@ const LEFT_TREE_CLEAR_SPANS = [WATER_FLOWER_CLEAR_SPAN, BUG_HOLE_CLEAR_SPAN]
 // roots (they spread about this far to its right, under the flower).
 //
 const LEFT_TREE_ROOT_HALF = 180
+//
+// The left tree's roots keep LEFT_TREE_ROOTS_LAKE_GAP px off the lake's
+// right end and pass LEFT_TREE_ROOTS_UNDER_LAKE px under its water line; the
+// bomb trees' stay TREE_ROOTS_CAVE_GAP px short of the open cave.
+//
+const LEFT_TREE_ROOTS_LAKE_GAP = 34
+const LEFT_TREE_ROOTS_UNDER_LAKE = 104
+const TREE_ROOTS_CAVE_GAP = 46
 //
 // The centipede passes in front of the left big tree's trunk and the apple
 // bug's burrow but behind the plants at the tree's foot; elsewhere it stays
@@ -959,15 +962,7 @@ const FOREST_EAR_TREE_COUNT = 2
 const GROUND_REVEAL_FADE_WIDTH = 220
 const GROUND_REVEAL_LOOKAHEAD = 80
 const GROUND_DETAIL_LOOKAHEAD = 28
-//
-// Fine organic specks in the upper topsoil (reference cross-section) — not
-// square grit or coarse film-grain blocks.
-//
-const TOPSOIL_ORGANIC_SPECK_COUNT = 3200
-const TOPSOIL_ORGANIC_SEED = 41827
-const TOPSOIL_ORGANIC_ALPHA = 0.42
-const EARTH_STATIC_BAKE_GRAIN = 0.26
-const EARTH_STATIC_BAKE_GRAIN_BLOCK_PX = 2
+const EARTH_GRAIN_SEED = 9101
 const SKY_TOP_SAMPLE_INSET = 14
 const SKY_TOP_SAMPLE_STEP = 16
 const skyTopRgbByK = new WeakMap()
@@ -1158,11 +1153,6 @@ const LAKE_ALGAE_Z = 11.7
 //
 const PREDATOR_LAKE_BEHIND_Z = LAKE_BED_Z - 0.1
 const LAKE_SPRITE_KEY = 'forest0'
-//
-// Hair-root clearance around the cave mouth (left / right of the crack zone).
-//
-const FOREST_UG_CAVE_ROOTLET_CLEAR_L = 32
-const FOREST_UG_CAVE_ROOTLET_CLEAR_R = 48
 //
 // Drowning: default hero sprite hidden; clipped draw shows only above the wave.
 //
@@ -1425,7 +1415,7 @@ export async function prewarmForestLevel0HeavyAssets(k, onProgress) {
   if (forestPrewarmStale(k, serial)) return false
   await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), CaveAtlas.load(), CavePeek.load(), WaterFlower.load(k), AppleBug.load(k), PropellerBud.load(k)])
   if (forestPrewarmStale(k, serial)) return false
-  await bakeLeftTree(k, LEFT_TREE_FOOT, LEFT_TREE_CLEAR_SPANS)
+  await bakeForestLeftTree(k)
   if (forestPrewarmStale(k, serial)) return false
   await loadForestStones()
   if (forestPrewarmStale(k, serial)) return false
@@ -1443,7 +1433,7 @@ export async function prewarmForestLevel0HeavyAssets(k, onProgress) {
   await yieldForGpu(1)
   if (forestPrewarmStale(k, serial)) return false
   if (!forestParallaxSpritesPrewarmed(k)) {
-    await buildParallaxSprites(k, forestUndergroundSpec(k), async (done, total) => {
+    await buildParallaxSprites(k, async (done, total) => {
       onProgress?.(55 + Math.round(23 * done / total))
       await yieldForGpu(1)
     }, () => forestPrewarmStale(k, serial))
@@ -1500,7 +1490,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     //
     await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), CaveAtlas.load(), CavePeek.load(), WaterFlower.load(k), AppleBug.load(k), PropellerBud.load(k)])
     if (forestInitStale(session)) return
-    const leftTree = await bakeLeftTree(k, LEFT_TREE_FOOT, LEFT_TREE_CLEAR_SPANS)
+    const leftTree = await bakeForestLeftTree(k)
     if (forestInitStale(session)) return
     const treeData = { horizBranch: leftTreeBranch(LEFT_TREE_FOOT) }
     const treeFruitAnchorCfg = buildForestTreeFruitAnchorCfg()
@@ -1512,7 +1502,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     if (!forestParallaxSpritesPrewarmed(k)) {
       await loadForestStones()
       if (forestInitStale(session)) return
-      await buildParallaxSprites(k, forestUndergroundSpec(k), async (done, total) => {
+      await buildParallaxSprites(k, async (done, total) => {
         const pct = 15 + Math.round(6 * (done - 1) / Math.max(1, total - 1))
         await forestBootstrapPause(bootstrap, pct, session)
       }, () => forestInitStale(session))
@@ -2039,7 +2029,12 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     inst.chainEyeBounceAir = null
     await BombTree.loadForestBombTrees()
     if (forestInitStale(session)) return
-    inst.earTrees = BombTree.create({ k, spots: earTreeSpots, sway: plantSway })
+    inst.earTrees = BombTree.create({
+      k,
+      spots: earTreeSpots,
+      sway: plantSway,
+      rootsRight: getForestCaveMouthFloorLeftX(getCrackZone(WORLD_W, FLOOR_Y)) - TREE_ROOTS_CAVE_GAP
+    })
     inst.spikyTomatoes = SpikyTomato.create({
       k,
       earTrees: inst.earTrees,
@@ -2083,7 +2078,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       baseY: x => ForestGroundLine.surfaceY(groundLine, x, FLOOR_Y)
     })
     createForestGrassLayer(k, inst)
-    ChainBuoy.clearRoots(inst.chainBuoys, forestTreeRootLayers(inst, leftTree), forestUndergroundSpec(k))
+    ChainBuoy.clearRoots(inst.chainBuoys, forestTreeRootLayers(inst, leftTree), soilFrontsByK.get(k))
     inst.earth = mergeForestEarth(inst, leftTree)
     leftTree && !inst.earth?.merged.has(leftTree.roots.sprite) && k.add([
       k.sprite(leftTree.roots.sprite),
@@ -3056,7 +3051,7 @@ function buildParallaxTreeXs(count, gameLeft, gameRight, focusX = null, focusBia
 // layers once isStale says its caller is left behind (the static band goes
 // last, so a cut-short bake never counts as prewarmed).
 //
-async function buildParallaxSprites(k, undergroundSpec, onStep, isStale = null) {
+async function buildParallaxSprites(k, onStep, isStale = null) {
   await loadForestPictureTrees()
   await loadForestPictureBushes()
   if (isStale?.()) return
@@ -3090,25 +3085,23 @@ async function buildParallaxSprites(k, undergroundSpec, onStep, isStale = null) 
   const staticColor = document.createElement('canvas')
   staticColor.width = WORLD_W
   staticColor.height = PAR_STATIC_WORLD_H
-  const staticColorCtx = staticColor.getContext('2d')
+  const staticColorCtx = staticColor.getContext('2d', { willReadFrequently: true })
   staticColorCtx.translate(0, -PAR_STATIC_WORLD_Y)
-  renderCombinedGroundBand(staticColorCtx, groundEarthLayersColor(), undergroundSpec, Underground.undergroundStaticEarthTones())
+  const stones = Soil.paint(staticColorCtx, { x1: LEFT_MARGIN, y1: FLOOR_Y, x2: LEFT_MARGIN + GAME_W, y2: PLAYFIELD_EARTH_BOTTOM_Y })
+  soilFrontsByK.set(k, Earth.pickFronts(staticColorCtx, 0, PAR_STATIC_WORLD_Y, stones))
   cutEarthOverLake(staticColorCtx)
-  applyForestLayerGradeToCanvas(staticColor, {
-    ...FOREST_LAYER_GRADE.material,
-    grain: EARTH_STATIC_BAKE_GRAIN,
-    grainBlockSize: EARTH_STATIC_BAKE_GRAIN_BLOCK_PX
-  }, 9101)
+  applyForestFilmGrainToCanvas(staticColor, EARTH_GRAIN_SEED)
   k.loadSprite(BG_STATIC_COLOR, staticColor)
   staticColor.width = 0
   staticColor.height = 0
   bakeEdgeEarth(k)
+  Soil.release()
   onStep && await onStep(4, 4)
 }
 //
 // Bakes the earth band's strip left of the playfield (see EDGE_EARTH_W) with
-// the band's own painters in world coordinates, so its strata seams run on
-// from the band's without a join; no underground decor, the same grade.
+// the band's own soil in world coordinates, so it runs on from the band's
+// without a join.
 //
 function bakeEdgeEarth(k) {
   const x0 = LEFT_MARGIN - EDGE_EARTH_W
@@ -3117,17 +3110,8 @@ function bakeEdgeEarth(k) {
   canvas.height = PAR_STATIC_WORLD_H
   const ctx = canvas.getContext('2d')
   ctx.translate(-x0, -PAR_STATIC_WORLD_Y)
-  const layers = groundEarthLayersColor()
-  paintLayeredEarthBand(ctx, layers, x0, FLOOR_Y, EDGE_EARTH_W, CAVE_BAND_H)
-  paintTopsoilOrganicTexture(ctx, layers, x0, FLOOR_Y, EDGE_EARTH_W, CAVE_BAND_H)
-  const topRgb = layers[0]?.rgb
-  paintUndergroundDepthVignette(ctx, x0, FLOOR_Y, EDGE_EARTH_W, CAVE_BAND_H)
-  topRgb && paintFlatEarthGroundSeal(ctx, topRgb, x0, FLOOR_Y, EDGE_EARTH_W)
-  applyForestLayerGradeToCanvas(canvas, {
-    ...FOREST_LAYER_GRADE.material,
-    grain: EARTH_STATIC_BAKE_GRAIN,
-    grainBlockSize: EARTH_STATIC_BAKE_GRAIN_BLOCK_PX
-  }, EDGE_EARTH_GRAIN_SEED)
+  Soil.paint(ctx, { x1: x0, y1: FLOOR_Y, x2: LEFT_MARGIN, y2: PLAYFIELD_EARTH_BOTTOM_Y })
+  applyForestFilmGrainToCanvas(canvas, EDGE_EARTH_GRAIN_SEED)
   k.loadSprite(BG_EDGE_EARTH, canvas)
   canvas.width = 0
   canvas.height = 0
@@ -3269,24 +3253,6 @@ function columnSolidTop(data, w, h, x0, x1) {
   return 0
 }
 //
-// Paints the root-zone part of a combined background canvas: the layered
-// earth band (three strata, groundEarthLayersColor) inside the
-// playfield margins, topped with the underground decor.
-//
-function renderCombinedGroundBand(ctx, layers, undergroundSpec, ugEntry) {
-  paintLayeredEarthBand(ctx, layers, LEFT_MARGIN, FLOOR_Y, GAME_W, CAVE_BAND_H)
-  paintTopsoilOrganicTexture(ctx, layers, LEFT_MARGIN, FLOOR_Y, GAME_W, CAVE_BAND_H)
-  //
-  // Flat seal along FLOOR_Y so the topsoil always meets the walkable ground
-  // line with no sub-pixel gaps from the wavy interior seams below.
-  //
-  const topRgb = layers[0]?.rgb
-  topRgb && paintFlatEarthGroundSeal(ctx, topRgb, LEFT_MARGIN, FLOOR_Y, GAME_W)
-  Underground.renderUndergroundSpec(ctx, undergroundSpec, ugEntry)
-  paintUndergroundDepthVignette(ctx, LEFT_MARGIN, FLOOR_Y, GAME_W, CAVE_BAND_H)
-  topRgb && paintFlatEarthGroundSeal(ctx, topRgb, LEFT_MARGIN, FLOOR_Y, GAME_W)
-}
-//
 // Over the lake's open water (from the island's shore to where it ends at
 // the right bank) the earth band starts under the water's opaque skin,
 // not on the ground line: no strip of soil shows between the water and
@@ -3319,45 +3285,6 @@ function forestLakeWaterX2() {
   return LEFT_TREE_FOOT.x - LAKE_SHORE_ANCHOR_FROM_TRUNK + LAKE_WATER_PAST_ANCHOR - WATER_RIGHT_TRIM
 }
 //
-// Flat strip flush with the walkable ground line (covers sub-pixel gaps).
-//
-function paintFlatEarthGroundSeal(ctx, rgb, x0, y0, width) {
-  ctx.fillStyle = `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`
-  ctx.fillRect(x0, y0, width, 4)
-}
-//
-// Soft elliptical flecks in the upper topsoil — reads like the reference
-// cross-section instead of square grit or coarse grain blocks.
-//
-function paintTopsoilOrganicTexture(ctx, layers, x0, y0, width, height) {
-  const base = layers[0]?.rgb
-  if (!base) return
-  const y1 = y0 + 5
-  const y2 = y0 + height * GROUND_LAYER_FRACS[0] - 3
-  if (y2 <= y1) return
-  const darkRgb = forestRgb('groundLoam')
-  const lightRgb = forestRgb('groundClay')
-  for (let i = 0; i < TOPSOIL_ORGANIC_SPECK_COUNT; i++) {
-    const seed = TOPSOIL_ORGANIC_SEED + i * 17.31
-    const u = SoilSeam.seamHash01(seed)
-    const v = SoilSeam.seamHash01(seed * 1.73)
-    const x = x0 + u * width
-    const y = y1 + v * (y2 - y1)
-    const tone = SoilSeam.seamHash01(seed * 2.41)
-    const rgb = tone < 0.52
-      ? lerpForestRgb(base, darkRgb, 0.1 + tone * 0.55)
-      : lerpForestRgb(base, lightRgb, (tone - 0.52) * 1.05)
-    const rx = 0.75 + SoilSeam.seamHash01(seed * 3.17) * 2.4
-    const ry = rx * (0.62 + SoilSeam.seamHash01(seed * 4.91) * 0.5)
-    ctx.globalAlpha = TOPSOIL_ORGANIC_ALPHA * (0.3 + SoilSeam.seamHash01(seed * 5.83) * 0.7)
-    ctx.fillStyle = `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`
-    ctx.beginPath()
-    ctx.ellipse(x, y, rx, ry, SoilSeam.seamHash01(seed * 6.07) * Math.PI, 0, Math.PI * 2)
-    ctx.fill()
-  }
-  ctx.globalAlpha = 1
-}
-//
 // Picks one of the four reference corner tree palettes from world X and row.
 //
 function parallaxForestCornerKey(treeX, bandTop) {
@@ -3377,39 +3304,10 @@ function parallaxCornerLeafRgb(treeX, bandTop) {
   return forestRgb(corner.leaf)
 }
 //
-// Underground decor spec that dresses up the root-zone earth band: buried
-// rocks, cracks, pebble clusters, hanging rootlets and a fossil spiral. It is
-// generated once per live Kaplay instance and baked into the combined static
-// earth band, so a prewarmed engine never regenerates it.
+// The earth band's stones that stand in front of the stalk-eyes' roots,
+// found as the band is painted, once per live Kaplay instance.
 //
-const undergroundSpecByK = new WeakMap()
-//
-// Level layout for the buried decor: the playfield band, the main tree, and
-// no hair-roots west of the tree (the lake) or over the cave mouth / pit
-// back wall, where they read as stray sticks on the void edge.
-//
-function forestUndergroundLayout() {
-  const cave = getCrackZone(WORLD_W, FLOOR_Y)
-  return {
-    x1: LEFT_MARGIN,
-    x2: WORLD_W - RIGHT_MARGIN,
-    surfaceY: FLOOR_Y,
-    bandH: CAVE_BAND_H,
-    bottomY: PLAYFIELD_EARTH_BOTTOM_Y,
-    treeX: TREE_X,
-    treeClearHalf: TRUNK_EXCLUDE_HALF,
-    skipRootlet: rx => rx >= cave.x1 - FOREST_UG_CAVE_ROOTLET_CLEAR_L && rx <= cave.x2 + FOREST_UG_CAVE_ROOTLET_CLEAR_R,
-    stones: forestBuriedStones(),
-    elements: forestBuriedElements()
-  }
-}
-function forestUndergroundSpec(k) {
-  const cached = undergroundSpecByK.get(k)
-  if (cached) return cached
-  const spec = Underground.buildUndergroundSpec(forestUndergroundLayout())
-  undergroundSpecByK.set(k, spec)
-  return spec
-}
+const soilFrontsByK = new WeakMap()
 //
 // Chain-buoy decor spots — spread across the level, skipping the band around
 // the big tree (which gets the ear-trees instead, see buildForestEarTreeSpots).
@@ -5168,7 +5066,7 @@ function drawForestPitCutoutBelowFloorFill(inst, k) {
 // Earth-band fill under the cave floor — bottom tone of the baked static band.
 //
 function forestPitBelowCaveEarthRgb() {
-  return forestGroundEarthBottomLayerRgb()
+  return Soil.color()
 }
 //
 // Horizontal and vertical slice of the earth sprite ({sprite, y, h}).
@@ -5196,7 +5094,7 @@ function drawWorldSpriteBandSlice(k, x1, x2, y1, y2, earth, opacity = 1) {
 //
 // Merges the earth band and the static decor under the ground line into one
 // sprite (forest-earth-merge.js), back to front in the order their z drew
-// them: the small plants' roots, buoy stalks, left tree roots, the bug's tunnel,
+// them: the small plants' roots, buoy stalks, left tree and stump roots, the bug's tunnel,
 // bomb tree roots, shore tree roots. Decor over the open cave stays apart.
 //
 function mergeForestEarth(inst, leftTree) {
@@ -5214,6 +5112,7 @@ function mergeForestEarth(inst, leftTree) {
       ...PlantRoots.layers(k, rootedForestPlants(inst, pitSpan), FLOOR_Y),
       ...ChainBuoy.undergroundLayers(inst.chainBuoys),
       ...leftTreeRootLayers(leftTree),
+      ...Stump.undergroundLayers(k, STUMP_X, FLOOR_Y),
       ...AppleBug.undergroundLayers(inst.appleBug),
       ...bombRoots,
       ...shoreTreeRootLayers(inst)
@@ -5222,6 +5121,17 @@ function mergeForestEarth(inst, leftTree) {
   })
   EarthMerge.markMerged([inst.chainBuoys, inst.appleBug, inst.earTrees, inst.shoreTree], earth)
   return earth
+}
+//
+// The left tree, its roots clear of the lake.
+//
+function bakeForestLeftTree(k) {
+  return bakeLeftTree(k, LEFT_TREE_FOOT, LEFT_TREE_CLEAR_SPANS, [{
+    x1: LEFT_MARGIN,
+    y1: FLOOR_Y,
+    x2: forestLakeOpenEndX() + LEFT_TREE_ROOTS_LAKE_GAP,
+    y2: FLOOR_Y + LEFT_TREE_ROOTS_UNDER_LAKE
+  }])
 }
 //
 // Every plant of the ground with small roots of its own, clear of the open

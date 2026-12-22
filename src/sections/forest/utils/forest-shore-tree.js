@@ -1,15 +1,16 @@
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
-import { clearPictureRect, cutPicture, forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
+import { cutPicture, forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
 import { isWorldSpanInView } from './forest-static-bake.js'
 import { bakeForestFootPlants } from './forest-foot-plants.js'
 import * as PlantSway from './forest-plant-sway.js'
 import { STONE_KIND, forestGroundStones } from './forest-stones.js'
 import * as EarthMerge from './forest-earth-merge.js'
+import * as TreeRoots from './forest-tree-roots.js'
 //
 // The right big tree (shore accent left of the chain-buoy eyes), cut from
-// assets/forest/right_tree.png: the tree above ground stands on the ground line, its roots go under it, and
-// its long branch to the right is the one the hero lands on after the
+// assets/forest/right_tree.png: the tree above ground stands on the ground line, its
+// roots, drawn by code (forest-tree-roots.js), go under it, and its long branch to the right is the one the hero lands on after the
 // leftmost stalk-eye. The picture is scaled so that branch's top sits where
 // the layout wants the landing; the level builds the branch platform from
 // treeData.horizBranch. The broken branch on the picture is the one that
@@ -27,19 +28,16 @@ const SHORE_TREE_FIRST_EYE_ROLE = 'chainTrampFirst'
 //
 // Parts of the picture (px): the tree above ground (FOOT_Y: its trunk's
 // bottom row, FOOT_X: the trunk's middle there, FOOT_HALF_W: half its width
-// there) and its roots (ROOTS_X: the middle of their top).
+// there).
 //
 const CROWN = { x: 162, y: 9, w: 624, h: 1001 }
 const FOOT_X = 393
 const FOOT_Y = 1004
 const FOOT_HALF_W = 65
-const ROOTS = { x: 629, y: 566, w: 830, h: 405 }
-const ROOTS_X = 1057
 //
-// The roots' left part reaches into the tree's rect under its crown; that
-// corner holds nothing else and is wiped out of the tree.
+// The stretch of its trunk its roots' (and the stump's) bark is taken from.
 //
-const CROWN_CLEAR = { x: 626, y: 555, w: 160, h: 455 }
+const BARK = { x: 312, y: 862, w: 160, h: 132 }
 //
 // The landing branch on the picture: its flat top from the trunk to the
 // leafy tip; its middle line lies BRANCH_HALF_W world px under that top.
@@ -55,7 +53,7 @@ const FALL_TWIG = { x: 885, y: 311, w: 209, h: 127 }
 const FALL_TWIG_CUT = { x: 905, y: 345 }
 const FALL_TWIG_AXIS_END = { x: 1027, y: 399 }
 //
-// The trunk's foot and the roots' top overlap the ground line by this much.
+// The trunk's foot overlaps the ground line by this much.
 //
 const GROUND_TUCK = 2
 const CULL_PAD = 40
@@ -203,22 +201,27 @@ export function fallTwigLook(inst, stickLen) {
 }
 
 /**
+ * Its trunk's bark, for roots (TreeRoots.bake). Needs loadForestShoreTree() resolved.
+ * @returns {{img: CanvasImageSource, rect: Object}} The picture and the stretch of the trunk on it
+ */
+export function trunkBark() {
+  return { img: sheet, rect: BARK }
+}
+
+/**
  * Paints the tree (roots, then the tree above over them) into a canvas, its
  * trunk's foot at a point, at a scale (world px per picture px; the menu
  * backdrop). Paints nothing until loadForestShoreTree() has resolved.
  * @param {CanvasRenderingContext2D} ctx - Target context
  * @param {{x: number, y: number}} foot - Where the trunk meets the ground
  * @param {number} scale - Canvas px per picture px
+ * @param {number} rootScale - Size of its roots over the level's
  */
-export function drawShoreTreeToCanvas(ctx, foot, scale) {
+export function drawShoreTreeToCanvas(ctx, foot, scale, rootScale) {
   if (!sheet) return
   const crown = cutPicture(sheet, CROWN, scale)
-  clearPictureRect(crown, CROWN, CROWN_CLEAR, scale)
-  ctx.save()
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(sheet, ROOTS.x, ROOTS.y, ROOTS.w, ROOTS.h, foot.x - (ROOTS_X - ROOTS.x) * scale, foot.y - GROUND_TUCK, ROOTS.w * scale, ROOTS.h * scale)
+  TreeRoots.paint(ctx, TreeRoots.TREE.SHORE, trunkBark(), foot, rootScale)
   ctx.drawImage(crown, foot.x - (FOOT_X - CROWN.x) * scale, foot.y + GROUND_TUCK - (FOOT_Y - CROWN.y) * scale)
-  ctx.restore()
   crown.width = 0
   crown.height = 0
 }
@@ -265,11 +268,10 @@ function bakeSprites(inst) {
   const cached = bakedByK.get(inst.k)
   if (cached) return cached
   const s = inst.scale
-  const crown = bakePart(inst.k, CROWN, s, 'crown', CROWN_CLEAR)
-  const roots = bakePart(inst.k, ROOTS, s, 'roots')
+  const crown = bakePart(inst.k, CROWN, s, 'crown')
   const out = {
     crown: { ...crown, x: Math.round(inst.x - (FOOT_X - CROWN.x) * s), y: Math.round(inst.groundY + GROUND_TUCK - (FOOT_Y - CROWN.y) * s) },
-    roots: { ...roots, x: Math.round(inst.x - (ROOTS_X - ROOTS.x) * s), y: inst.groundY - GROUND_TUCK },
+    roots: TreeRoots.bake(inst.k, { id: TreeRoots.TREE.SHORE, tree: TreeRoots.TREE.SHORE, bark: trunkBark(), foot: { x: inst.x, y: inst.groundY } }),
     plants: bakeFootPlants(inst.k, FOOT_HALF_W * s)
   }
   bakedByK.set(inst.k, out)
@@ -346,9 +348,8 @@ function bakeFallTwig(k, stickLen) {
 // One part of the picture as a graded, grained sprite at a scale (minus an
 // optional wiped rect of the picture).
 //
-function bakePart(k, rect, scale, id, clear = null) {
+function bakePart(k, rect, scale, id) {
   const canvas = cutPicture(sheet, rect, scale)
-  clear && clearPictureRect(canvas, rect, clear, scale)
   applyForestLayerGradeToCanvas(canvas, {
     ...FOREST_LAYER_GRADE.material,
     grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')

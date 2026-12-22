@@ -8,6 +8,7 @@ import * as Earth from './cave-earth.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
 import * as Plants from './cave-plants.js'
+import * as Scene from './cave-scene.js'
 //
 // The big stone of every cluster on the platforms' tops (cave-platform.js;
 // the small ones round it are part of the platform, walked over). Each lies
@@ -15,7 +16,9 @@ import * as Plants from './cave-plants.js'
 // hero — he walks behind it, his feet hidden for a few steps (the level
 // draws the part: cave-level.js Z_STONES, Z_STONES_OVER_HERO) —, let into
 // the ground along its slope so that nothing of him shows under it
-// (Earth.seatStone), a little
+// (Earth.seatStone), and with what the terrain lays over it — moss, soil —
+// on it too (coverStone: bare, it grew longer wherever the hero's legs were
+// behind it, over the moss at its foot), a little
 // darker than the soil, out of the light. With them, shaded as they are,
 // the low plants that grow in front of him (cave-plants.js: the greenery — on the tops, and moss and vines
 // hanging under the ceilings), cut away wherever a plant painted into the rock lies over
@@ -28,7 +31,7 @@ import * as Plants from './cave-plants.js'
 // is drawn apart (FRONT_PART), so a level lays each where it belongs.
 //
 export const FRONT_PART = { STONES: 'stones', PLANTS: 'plants', ROCK_PLANTS: 'rockPlants' }
-const SPRITE = 'cave0-front-v11'
+const SPRITE = 'cave0-front-v12'
 const GRAIN_SEED = 9600
 const COLOR = CAVE_CFG.front
 //
@@ -280,6 +283,7 @@ function paintAtlas() {
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.globalCompositeOperation = 'source-over'
   ctx.globalAlpha = 1
+  cells.forEach(cell => coverStone(ctx, cell))
   rockCells.forEach(cell => paintPlantCell(ctx, cell))
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data
   const perches = [...plantCells, ...rockCells].filter(cell => !cell.plant.turned && !cell.plant.hang).flatMap(cell => perchesOf(data, canvas.width, cell))
@@ -426,4 +430,20 @@ function paintCell(ctx, cell) {
   const stone = cell.stone
   Earth.restStone(ctx, stone, x => Platform.surfaceAt(stone.p, x))
   ctx.restore()
+}
+//
+// What of the terrain lies over a stone (it is drawn over the stones), laid
+// on the stone itself, within its own shape.
+//
+function coverStone(ctx, { x, y, w, h, ax, ay }) {
+  const cover = document.createElement('canvas')
+  cover.width = w
+  cover.height = h
+  const own = cover.getContext('2d')
+  own.translate(-x, -y)
+  Scene.paintTerrain(own, { x1: x, y1: y, x2: x + w, y2: y + h })
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.drawImage(cover, ax, ay)
+  ctx.globalCompositeOperation = 'source-over'
+  cover.width = 0
 }

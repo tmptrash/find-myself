@@ -53,12 +53,11 @@ export const CAVE_BEFORE = {
       rimAlpha: 0.36
     },
     moss: {
-      tones: ['#444E24', '#525D2A', '#626E30', '#7A8139'],
-      bands: [
-        { deep: 4, share: 0.84, alpha: 0.95 },
-        { deep: 9, share: 0.36, alpha: 0.9 }
-      ],
-      fringe: [],
+      tones: ['#2a3319', '#3d4722', '#525D2A', '#656f33'],
+      tip: '#81843f',
+      stalk: '#7a4f30',
+      capsule: '#a06a3c',
+      share: 0.95,
       kept: [[0, 1]]
     },
     roots: {

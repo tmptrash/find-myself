@@ -1,6 +1,6 @@
 //
-// The ways the cave's roots take through the soil (cave-root-growth.js
-// grows and paints them, cave-stalk-roots.js lays the network): paths of
+// The ways big roots take through the soil (root-growth.js grows and
+// paints them, the cave's cave-stalk-roots.js lays its network): paths of
 // points {x, y, s, …} with no corner in them. A path is laid out again in
 // even steps of STEP px (even), its corners worked out of it (soften): where
 // it turns more than BEND_MOST rad over BEND_RUN px it is eased — its points

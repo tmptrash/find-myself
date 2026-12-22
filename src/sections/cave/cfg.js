@@ -72,7 +72,7 @@ export const CAVE_CFG = {
     fog: 1,                   // Mist round the rocks' feet and between the layers
     perspective: 1,           // How much a far layer loses its contrast
     blur: 1,                  // How soft all of it is: times each layer's own
-    brightness: 1,
+    brightness: 1.6,
     contrast: 1,
     resolution: 1,            // Painted px a design px, times each layer's own
     colors: {
@@ -211,27 +211,18 @@ export const CAVE_CFG = {
       tone: 0.02
     },
     //
-    // The moss along the ground's edges (cave-moss.js): its tones, dark to
-    // lit; its bands, each `deep` px into the ground at the most and mossy
-    // over a `share` of it, `alpha` strong; the tufts of it sticking `out` px
-    // over the ground's line (`fringe`); and how much of all that is left
-    // the deeper down (`kept`: [world Y, share]) — most of it up in the damp
-    // air of the lake's hall, little in the depths.
+    // The moss along the ground's edges (cave-moss.js): its plants' tones,
+    // dark to lit, the pale star on their tops (`tip`), its spore stalks and
+    // their capsules; how much of the edges it grows on (`share`); and how
+    // much of that is left the deeper down (`kept`: [world Y, share]) — most
+    // of it up in the damp air of the lake's hall, little in the depths.
     //
     moss: {
-      tones: ['#444E24', '#525D2A', '#626E30', '#7A8139'],
-      bands: [
-        { deep: 2, share: 0.86, alpha: 0.9 },
-        { deep: 4, share: 0.72, alpha: 0.9 },
-        { deep: 7, share: 0.5, alpha: 0.9 },
-        { deep: 10, share: 0.34, alpha: 0.88 },
-        { deep: 14, share: 0.2, alpha: 0.86 },
-        { deep: 19, share: 0.1, alpha: 0.84 }
-      ],
-      fringe: [
-        { out: 2, share: 0.5, alpha: 0.9 },
-        { out: 4, share: 0.24, alpha: 0.9 }
-      ],
+      tones: ['#2a3319', '#3d4722', '#525D2A', '#656f33'],
+      tip: '#81843f',
+      stalk: '#7a4f30',
+      capsule: '#a06a3c',
+      share: 0.8,
       kept: [[1000, 1], [1500, 0.74], [1900, 0.5], [2300, 0.3], [2700, 0.16]]
     },
     //
@@ -310,8 +301,9 @@ export const CAVE_CFG = {
     // between): `tones`, each a colour as it is to look, laid where a noise
     // over `scale` px passes `from`, `alpha` strong at the most — the `macro`
     // ones (damp, dry and clay ground, 150 … 600 px) and the `medium` ones
-    // (20 … 150 px) as strong as those two numbers say. `brightness` and
-    // `contrast` are of the whole finished ground (the layers panel). Thin
+    // (20 … 150 px) as strong as those two numbers say. `brightness` (times
+    // all those colours) and `contrast` are of the whole finished ground, the
+    // forest's too, but for its moss. Thin
     // crooked cracks (`crack`, `crackAlpha`) in clay and plain soil, `cracks`
     // per 100×100 px, CRACK… of cave-earth.js long.
     //
@@ -320,7 +312,7 @@ export const CAVE_CFG = {
       texture: 0.055,
       grain: 0.055,
       step: 10,
-      brightness: 1,
+      brightness: 1.6,
       contrast: 1,
       macro: 1,
       medium: 1,
@@ -1102,7 +1094,7 @@ export const CAVE_CFG = {
     rootContour: '#201815',
     root: '#593A28',
     rootLight: '#805A3E',
-    soil: '#322722'
+    soil: '#503e36'
   },
   //
   // The depths' stalk-eye over the pit, red as the pool by it

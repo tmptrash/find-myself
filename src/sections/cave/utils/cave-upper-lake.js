@@ -82,24 +82,24 @@ const STONE_CLEAR = 90
 const BANK_CLEAR = 40
 const STONE_SPRITE = 'cave0-upper-lake-bed-v2'
 const STONE_GRAIN_SEED = 7710
-const CHANNEL_SPRITE = 'cave0-upper-lake-channels-v2'
+const CHANNEL_SPRITE = 'cave0-upper-lake-channels-v3'
 const CHANNEL_GRAIN_SEED = 7730
 const CHANNEL_RIM = 0.9
 const CHANNEL_PAD = 12
 const CHANNEL_BAKE = 2
 const G = COLORS.groove
 const GROOVE = [
-  { color: G.wet, alpha: 0.12, share: 1, grow: 8, dx: 0, dy: 1 },
-  { color: G.wet, alpha: 0.16, share: 1, grow: 5.5, dx: 0, dy: 1 },
-  { color: G.wet, alpha: 0.22, share: 1, grow: 3.2, dx: 0, dy: 0.5 },
-  { color: G.lip, alpha: 0.6, share: 1, grow: 1, dx: 0.5, dy: 0.5 },
-  { color: G.shade, alpha: 1, share: 1, grow: 0.3, dx: 0, dy: 0 },
-  { color: G.wall, alpha: 1, share: 0.72, grow: 0, dx: 0.8, dy: 0.4 },
-  { color: G.waterShade, alpha: 1, share: 0.62, grow: 0, dx: 0.1, dy: 0 },
-  { color: COLORS.channel, alpha: 1, share: 0.42, grow: 0, dx: 0.4, dy: 0.2 }
+  { color: G.wet, alpha: 0.08, share: 1, grow: 7, dx: 0, dy: 0.6 },
+  { color: G.wet, alpha: 0.1, share: 1, grow: 4.5, dx: 0, dy: 0.6 },
+  { color: G.wet, alpha: 0.14, share: 1, grow: 2.4, dx: 0, dy: 0.3 },
+  { color: G.lip, alpha: 0.35, share: 1, grow: 0.7, dx: 0.3, dy: 0.3 },
+  { color: G.shade, alpha: 0.9, share: 1, grow: 0.2, dx: 0, dy: 0 },
+  { color: G.wall, alpha: 1, share: 0.76, grow: 0, dx: 0.7, dy: 0.3 },
+  { color: G.waterShade, alpha: 1, share: 0.68, grow: 0, dx: 0.2, dy: 0 },
+  { color: COLORS.channel, alpha: 1, share: 0.5, grow: 0, dx: 0.45, dy: 0.2 }
 ]
 const GLINT = { share: 0.12, grow: 0, dx: 0.1, dy: 0 }
-const GLINT_ALPHA = 0.4
+const GLINT_ALPHA = 0.22
 const GLINT_LEN = 11
 const GLINT_LIT = 0.62
 const GLINT_SEED = 7731

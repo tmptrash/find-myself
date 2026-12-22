@@ -366,11 +366,11 @@ export const CAVE_CFG = {
     //
     groove: {
       wet: '#0f0b0a',
-      lip: '#54402f',
-      shade: '#0d0908',
-      wall: '#4a382b',
-      waterShade: '#0f2527',
-      glint: '#5f978e'
+      lip: '#46352a',
+      shade: '#17110e',
+      wall: '#35281f',
+      waterShade: '#173032',
+      glint: '#44756e'
     },
     paint: {
       light: '#4f9a92',

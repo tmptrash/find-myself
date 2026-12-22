@@ -138,7 +138,7 @@ const ARM_ALARM = 0.12
 // (lunging, holding, letting go) it keeps in mind (pending) and lunges at
 // as soon as it has let go — if that is still in its reach and may still
 // be caught (cfg.mayTake). What it drops anything for (cfg.dropFor: the
-// pit's eye, the hero) it goes for at once, touched by it while busy: it
+// guarding eye, the hero) it goes for at once, touched by it while busy: it
 // lets go of what it holds (or turns from what it lunges at) and lunges.
 // What it seizes even while spent (cfg.restless: the hero, for one that
 // lets him by only asleep) it lunges at in its rest too: thrown back, he

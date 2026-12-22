@@ -516,8 +516,8 @@ export const PLATFORMS = [
 // (GUARD_EYE_X) guards the way into the corridor (`guard`: the side it
 // keeps — every animal it seizes it throws over there; the hero it
 // throws back the way he came, from either side),
-// never dozing — he never slips by it unless it is busy strangling
-// some other prey: that it does not drop for him, and lets him by; the slug falling off
+// never dozing, dropping whatever else it holds for him — he never slips
+// by it; the slug falling off
 // the prong's end onto its eye blinds it for good (`slug`); one on the
 // tongue's root by
 // the hall's end, asleep till he wakes it (`sleeps`) and woken only by

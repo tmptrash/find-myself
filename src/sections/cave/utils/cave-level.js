@@ -1881,14 +1881,14 @@ function flyHero(inst, dt) {
 function overGuard(inst, at) {
   const eye = inst.stalkEyes[inst.guard]
   const sky = Layout.GUARD_SKY
-  return Boolean(eye) && !eye.blind && !holdsOther(eye) && !isRespawnGrace(inst) && shows(inst, Layers.LAYER.STALK_EYE) && at.x >= sky.x1 && at.x <= sky.x2 && at.y >= sky.top
+  return Boolean(eye) && !eye.blind && !isRespawnGrace(inst) && shows(inst, Layers.LAYER.STALK_EYE) && at.x >= sky.x1 && at.x <= sky.x2 && at.y >= sky.top
 }
 //
 // Over the guarding stalk-eye the flies throw him down onto its eye (see
 // GUARD_FALL_LEAST; thrown, pinned: no control till GUARD_PIN s are out —
-// guardDrop), and it goes for him at once and strangles him in its coil,
-// then throws him over to its side — not while it is busy with other
-// prey (holdsOther): the flies carry him over it then.
+// guardDrop), and it goes for him at once — dropping what it holds for
+// him (its dropFor) — and strangles him in its coil, then throws him over
+// to its side.
 //
 function dropOnGuard(inst) {
   setDown(inst)
@@ -2298,7 +2298,7 @@ function createStalkEye(inst, spot, i, floor, getView) {
     findPrey: (x, y, r) => stalkEyePrey(inst, x, y, r),
     shapeOf: (prey, out) => coiledShape(inst, prey, out),
     mayTake: prey => mayCoil(inst, prey, i),
-    dropFor: spot.pit ? prey => prey === COIL_HERO : null,
+    dropFor: spot.guard ? prey => prey === COIL_HERO : null,
     restless: spot.pit ? null : prey => prey === COIL_HERO,
     spares: spot.pit ? prey => prey !== COIL_HERO && pitGnawStarted(inst) : null,
     onCatch: prey => onCoilCatch(inst, prey, i),
@@ -2365,7 +2365,7 @@ function stalkEyePrey(inst, x, y, r) {
 // Whether the woodlice in the pit have begun to gnaw its stalk-eye's
 // roots (gnawing now, or gnawed at all): from then on that eye, twitching
 // at their bites, strangles no animal (StalkEye's `spares`) — the hero it
-// goes for as ever, for as long as it lives: it lets him by never.
+// goes for as ever, for as long as it lives.
 //
 function pitGnawStarted(inst) {
   return Eco.isPitGnawing(inst.eco) || Eco.pitGnawed(inst.eco) > 0
@@ -4032,14 +4032,14 @@ function feelStep(inst, x, y) {
 }
 //
 // The hero touching a stalk-eye (see HERO_TOUCH_R): it goes for him — not
-// one he stands on. The pit's eye lets him by never (heroToEye): just
-// come back, or carried by the flies, he is caught all the same, and it
-// drops whatever it holds for him (dropFor); the chamber's guarding one,
-// busy with other prey (holdsOther), does not feel him at all: he goes by
-// it while it strangles that, and it takes him again once it is free;
-// coming by the pit's, touched
-// or not, he is gone for (barsWay: its stalk bent to a woodlouse, or spent
-// after one, he jumped over it); in its throes (its roots all
+// one he stands on. The pit's eye takes him just come back, or carried by
+// the flies, all the same (heroToEye); touched or not, coming by it he is
+// gone for (barsWay: its stalk spent after a woodlouse, he jumped over it)
+// — but busy with other prey (holdsOther) it does not feel him at all: he
+// goes by it while it strangles that, and it takes him again once it is
+// free. The chamber's guarding one never lets him by: whatever it holds it
+// drops for him (dropFor), as soon as he is within its reach (guardsFrom).
+// The pit's in its throes (its roots all
 // but gnawed through: Eco.isPitDying), when it lunges at nothing, its
 // tossing stalk strikes him dead where he touches it — he ran by under it
 // in those last seconds.
@@ -4048,11 +4048,11 @@ function feelTouch(inst) {
   for (let i = 0; i < inst.stalkEyes.length; i++) {
     const pit = Boolean(Layout.STALK_EYES[i].pit)
     const guard = Boolean(Layout.STALK_EYES[i].guard)
-    const at = guard && holdsOther(inst.stalkEyes[i]) ? null : heroToEye(inst, Layout.STALK_EYES[i])
+    const at = pit && holdsOther(inst.stalkEyes[i]) ? null : heroToEye(inst, Layout.STALK_EYES[i])
     const hit = Boolean(at) && StalkEye.touches(inst.stalkEyes[i], at.x, at.y, HERO_TOUCH_R)
     hit && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
     hit && pit && !inst.dead && Eco.isPitDying(inst.eco) && killHero(inst)
-    at && guard && inst.guardDrop && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
+    at && guard && (inst.guardDrop || guardsFrom(inst.stalkEyes[i], at)) && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
     at && pit && !inst.thrown && Eco.pitGnawed(inst.eco) < 1 && barsWay(inst.stalkEyes[i], at) && StalkEye.touchedBy(inst.stalkEyes[i], COIL_HERO)
   }
 }
@@ -4063,6 +4063,14 @@ function feelTouch(inst) {
 function holdsOther(eye) {
   const held = StalkEye.preyOf(eye)
   return Boolean(held) && held !== COIL_HERO
+}
+//
+// The guarding stalk-eye busy with other prey (a woodlouse in its coil)
+// and the hero within its reach: it drops that for him (its dropFor) — he
+// never slips by it while it holds something else.
+//
+function guardsFrom(eye, at) {
+  return holdsOther(eye) && Math.hypot(at.x - eye.x, at.y - eye.y) <= StalkEye.catchReach(eye)
 }
 //
 // The hero within PIT_BAR_X px across of the living pit eye's foot (and

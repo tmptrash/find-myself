@@ -1,11 +1,9 @@
 //
 // Where the sun lights an eye-berry (forest-eye-berry.js, the cave's
-// stalk-eye, the loader's eyes): data only, with no imports — the loader's
-// eye is drawn off the page's thread too (loader-worker.js), where nothing
-// of the page (window, document) is there to import.
+// stalk-eye): data only.
 //
 // Sun from the upper-left — shaded disc at centre, lit face up-left (berries,
-// loader eye, canopy apples).
+// canopy apples).
 //
 export const FOREST_SUN_LIT_OFFSET_X = -0.14
 export const FOREST_SUN_LIT_OFFSET_Y = -0.22

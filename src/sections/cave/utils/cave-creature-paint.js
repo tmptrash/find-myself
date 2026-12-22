@@ -81,7 +81,7 @@ const TUFT_SPIKE = 0.87
 const TUFT_SPIKE_BASE = 0.56
 //
 // Leaflets on a stalk are round little leaves (their look, LEAF_LOOK:
-// cave-leaf-look.js, the loader's picture draws them by it too); they sit
+// cave-leaf-look.js); they sit
 // where thorns would, leaning toward the tip LEAF_LOOK.lean rad. Every
 // FACE.every-th of them (from FACE.at) faces the viewer instead: on the
 // stalk's near face, its foot on its middle, along it toward its tip

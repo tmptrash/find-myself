@@ -1,5 +1,5 @@
 import { CFG } from '../cfg.js'
-import { parseHex, getColor, bindStartGameKeys } from '../utils/helper.js'
+import { parseHex, getColor, getRGB, bindStartGameKeys } from '../utils/helper.js'
 import { pageHeight, topInset } from '../utils/page-size.js'
 import * as CanvasBackdrop from '../utils/canvas-backdrop.js'
 import * as Sound from '../utils/sound.js'
@@ -124,9 +124,13 @@ const Z_ILLUSTRATION = CFG.visual.zIndex.background + 6
 const Z_TITLE = 15
 //
 // The blind newt on the ground: over the backdrop, behind the eye (it
-// floats over the ground the newt runs along) and the hero.
+// floats over the ground the newt runs along) and the hero. Over it the
+// veil the scene goes out under (drawDepartureVeil); over that the
+// description, which stays.
 //
-const Z_NEWT = Z_ILLUSTRATION - 0.5
+const Z_NEWT = Z_SCENERY + 0.2
+const Z_VEIL = Z_SCENERY + 0.3
+const Z_DESCRIPTION = Z_SCENERY + 0.5
 const Z_SPIDER = 50
 const Z_FRONT_STONES = Z_SPIDER + 1
 const Z_HINT = 100
@@ -262,12 +266,12 @@ const HERO_EYE_CANVAS_Y = 28
 // it walks freezes it in a closed-eyes idle until the input rests again.
 // The scene stays whole till it turns back at the right margin to look at
 // the eye: then everything but the eye, the title and the texts goes out
-// over DEPART_FADE_TIME s (see updateReadyDepartureFade), the newt with it
-// (not drawn once less than NEWT_SEEN of the scene is left).
+// slowly, over DEPART_FADE_TIME s (see updateReadyDepartureFade), the newt
+// with it (its feet unheard once less than NEWT_HEARD of the scene is left).
 //
 const HERO_N_MOUSE_STILL_DELAY = 10
-const DEPART_FADE_TIME = 1.2
-const NEWT_SEEN = 0.5
+const DEPART_FADE_TIME = 4.5
+const NEWT_HEARD = 0.5
 const HERO_N_RUN_SPEED = 42
 const HERO_N_RUN_FRAME_TIME = 0.09
 const HERO_N_RUN_FRAME_COUNT = 8
@@ -303,7 +307,7 @@ const HERO_N_WAKE_PUPIL_FREQ = 0.7
 // walk off-screen while the eye fades out over the same horizontal span.
 //
 const HERO_N_LOOK_LEFT_TRIGGER_MARGIN = 80
-const HERO_N_LOOK_LEFT_DURATION = 5
+const HERO_N_LOOK_LEFT_DURATION = 10
 const HERO_N_LOOK_LEFT_RUN_FRAME = 2
 //
 // Now drawn at the native 96px bake resolution (see HERO_N_SPRITE_SIZE),
@@ -538,7 +542,7 @@ export function sceneReady(k) {
       titleFlicker: 1,
       departureFade: 1
     }
-    const bgPlane = k.add([
+    k.add([
       k.rect(VIEW_W, VIEW_H),
       getColor(k, skyTop()),
       k.pos(0, 0),
@@ -551,15 +555,15 @@ export function sceneReady(k) {
     //
     const title = ReadyTitle.create({ k, size: TITLE_SIZE })
     const ground = buildReadyStaticSprite(k)
-    k.add([k.pos(0, 0), k.z(Z_SKY), { draw() { onDrawBg(k, spiderState, READY_SKY_SPRITE) } }])
-    k.add([k.pos(0, 0), k.z(Z_SCENERY), { draw() { onDrawBg(k, spiderState, READY_STATIC_SPRITE) } }])
-    k.add([k.pos(0, 0), k.z(Z_FRONT_STONES), { draw() { onDrawBg(k, spiderState, READY_STONES_SPRITE) } }])
-    k.add([k.pos(0, 0), k.z(Z_SCENERY + 0.5), { draw() { onDrawDescription(k) } }])
+    k.add([k.pos(0, 0), k.z(Z_SKY), { draw() { spiderState.departureFade > 0 && onDrawBg(k, READY_SKY_SPRITE) } }])
+    k.add([k.pos(0, 0), k.z(Z_SCENERY), { draw() { spiderState.departureFade > 0 && onDrawBg(k, READY_STATIC_SPRITE) } }])
+    k.add([k.pos(0, 0), k.z(Z_FRONT_STONES), { draw() { onDrawBg(k, READY_STONES_SPRITE, spiderState.departureFade) } }])
+    k.add([k.pos(0, 0), k.z(Z_DESCRIPTION), { draw() { onDrawDescription(k) } }])
     //
     // Twinkling star field over the sky.
     //
     const starField = createStarField()
-    k.add([k.pos(0, 0), k.z(Z_STARS), { draw() { drawStarField(k, starField, spiderState) } }])
+    k.add([k.pos(0, 0), k.z(Z_STARS), { draw() { spiderState.departureFade > 0 && drawStarField(k, starField) } }])
     //
     // Wandering fireflies over the whole screen (see FIREFLY_COUNT).
     //
@@ -609,15 +613,16 @@ export function sceneReady(k) {
     // The blind newt darting to and fro over the moss and the stones on the
     // ground (it never bites the hero), the hero walking that ground too.
     //
-    const newt = ReadyNewt.create({ k, w: VIEW_W, h: VIEW_H, ground, scale: creatureScale, sfx: sound, heard: () => spiderState.departureFade > NEWT_SEEN, ear: () => resolveReadyEyeLookTarget(hero) })
+    const newt = ReadyNewt.create({ k, w: VIEW_W, h: VIEW_H, ground, scale: creatureScale, sfx: sound, heard: () => spiderState.departureFade > NEWT_HEARD, ear: () => resolveReadyEyeLookTarget(hero) })
     entry.stopNewt = () => ReadyNewt.destroy(newt)
     hero.walkY = x => ReadyNewt.walkY(newt, x)
     hero.groundAt = x => heroGroundAt(hero, newt, x)
     standOnGround(hero)
     k.add([k.pos(0, 0), k.z(Z_NEWT), {
       update() { ReadyNewt.onUpdate(newt, k.dt()) },
-      draw() { spiderState.departureFade > NEWT_SEEN && ReadyNewt.onDraw(newt) }
+      draw() { spiderState.departureFade > 0 && ReadyNewt.onDraw(newt) }
     }])
+    k.add([k.pos(0, 0), k.z(Z_VEIL), { draw() { drawDepartureVeil(k, spiderState) } }])
     k.add([k.pos(0, 0), k.z(Z_TITLE), { draw() { onDrawTitle(spiderState, title) } }])
     //
     // Shared input-stillness tracker driving the hero departure logic.
@@ -655,7 +660,6 @@ export function sceneReady(k) {
       titleFlickerPhase += dt * TITLE_FLICKER_SPEED
       const titleFlicker = TITLE_FLICKER_MIN + (TITLE_FLICKER_MAX - TITLE_FLICKER_MIN) * (0.5 + 0.5 * Math.sin(titleFlickerPhase))
       spiderState.titleFlicker = titleFlicker
-      bgPlane.opacity = spiderState.departureFade ?? 1
     })
     //
     // Hero draw layer — rendered above all text and title (Z_SPIDER)
@@ -669,7 +673,7 @@ export function sceneReady(k) {
       k.z(Z_FILM_GRAIN),
       {
         draw() {
-          const op = spiderState.departureFade ?? 1
+          const op = spiderState.departureFade
           if (op <= 0.001) return
           drawForestFilmGrainWorldPatch(k, 0, 0, VIEW_W, VIEW_H, 0.14 * op)
         }
@@ -711,19 +715,28 @@ function skyTop() {
   return CFG.visual.colors.ready.skyTop
 }
 //
-// Draws a full-screen baked layer of the background (the scenery or the
-// boulders in front of it), fading with the hero's departure.
+// Draws a full-screen baked layer of the background: the sky, the scenery,
+// or the boulders in front of it (over the hero, so over the veil: they
+// fade by their own opacity).
 //
-function onDrawBg(k, spiderState, sprite) {
-  const op = spiderState?.departureFade ?? 1
-  if (op <= 0.001) return
+function onDrawBg(k, sprite, opacity = 1) {
+  if (opacity <= 0) return
   k.drawSprite({
     sprite,
     pos: k.vec2(-edgeOverscan(), -edgeOverscan()),
     width: VIEW_W + edgeOverscan() * 2,
     height: VIEW_H + edgeOverscan() * 2,
-    opacity: op
+    opacity
   })
+}
+//
+// The night the scene goes out into as the hero leaves: one veil of the
+// backdrop's colour over the sky, the scenery and the newt, so they fade as
+// one picture (with all of them gone the backdrop itself is there).
+//
+function drawDepartureVeil(k, { departureFade }) {
+  if (departureFade <= 0 || departureFade >= 1) return
+  k.drawRect({ width: VIEW_W, height: VIEW_H, color: getRGB(k, skyTop()), opacity: 1 - departureFade })
 }
 //
 // The description under the ground stays while everything else fades with
@@ -932,9 +945,7 @@ function buildStar(x, y, isLarge) {
 // part of their cycle so the field reads as actual stars rather than
 // uniformly flickering dots.
 //
-function drawStarField(k, stars, spiderState) {
-  const sceneOp = spiderState?.departureFade ?? 1
-  if (sceneOp <= 0.001) return
+function drawStarField(k, stars) {
   const time = k.time()
   for (const star of stars) {
     //
@@ -956,7 +967,7 @@ function drawStarField(k, stars, spiderState) {
       pos: k.vec2(star.x, star.y),
       radius,
       color,
-      opacity: alpha * sceneOp
+      opacity: alpha
     })
   }
 }
@@ -1226,7 +1237,13 @@ function updateReadyDepartureFade(runner, spiderState) {
   spiderState.departureFade = 1
   if (!runner) return
   if (runner.heroGone || runner.heroPhase === 'finalWalk') spiderState.departureFade = 0
-  if (runner.heroPhase === 'lookLeft') spiderState.departureFade = Math.max(0, 1 - runner.heroLookLeftTimer / DEPART_FADE_TIME)
+  if (runner.heroPhase === 'lookLeft') spiderState.departureFade = easedLeft(Math.min(1, runner.heroLookLeftTimer / DEPART_FADE_TIME))
+}
+//
+// How much is left at a share of the way, starting and ending gently.
+//
+function easedLeft(gone) {
+  return 1 - gone * gone * (3 - 2 * gone)
 }
 //
 // Hero departure state machine: watch the eye → run bursts / pauses, with

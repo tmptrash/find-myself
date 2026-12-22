@@ -298,19 +298,25 @@ export const CFG = {
         contour: PALETTE.gray0
       },
       //
-      // DOM loader: the Forest chain-buoy stalk-eye lying on its side, in the
-      // very inks of the forest's (forestEyeFlower).
+      // DOM loader: the forest's small eye on its root, in the inks its big
+      // eye is painted with (assets/forest/eye_line.png), a little darker.
       //
       loader: {
         message: PALETTE.gray7,
-        contour: '#000000',         // Black contour round every part (the forest's and the ready screen's loader)
-        berry: PALETTE.gray7,       // Lit eye-berry (white)
-        berryShade: PALETTE.mauve4, // Shaded underside of the berry
-        pupil: PALETTE.gray0,       // Berry pupil
-        stem: PALETTE.red0,         // Its side stems
-        stalk: '#7b4139',           // The stalk itself, as the level's stalk-eyes' (forestEyeFlower.stalk): the same rust red, not the brighter stems'
-        stalkLight: '#a05a4d',      // Lit line along the stalk (forestEyeFlower.stalkLight)
-        stalkContour: '#2a1914'     // Its rim (forestEyeFlower.stalkContour)
+        contour: '#17110b',         // Brown-black line round every part
+        crack: '#33291d',           // Cracks between the bark's strips
+        barkShade: '#483b2d',       // The root's underside
+        bark: '#6b5847',            // Its bark
+        barkLit: '#7f6a56',         // Its lit back
+        barkLight: '#97806a',       // Pale strips of bark
+        mossShade: '#4f4a20',       // Moss, its dark
+        moss: '#80752f',            // Moss
+        mossLight: '#a8954a',       // Its light tips
+        leaf: '#667038',            // Leaves on the root
+        leafShade: '#47522c',       // Their shaded half
+        white: '#d9cab6',           // The eye's white (and the little eyes on stems)
+        whiteShade: '#ad9b87',      // Its shaded rim
+        pupil: '#0e0b08'
       },
       //
       // Ready screen colors. The scene runs on a teal+orange
@@ -345,7 +351,6 @@ export const CFG = {
           { color: "#272423", frac: 0.27 },
           { color: "#191818" }
         ],
-        soilFibre: "#9A8C74",          // The thin rootlets in the soil
         rootAir: "#2A2A2A",            // What the farther roots sink into
         soilDeepShade: 0.2
       },

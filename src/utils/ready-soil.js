@@ -7,8 +7,9 @@ import { parseHex } from './helper.js'
 // torn seams between; crumbs of a stratum stray over its seam. In each:
 // broad soft patches, damp and dry; over them the crumbs, close together,
 // tiny and rough, a little darker or lighter than the earth round them, in
-// drifts of either; and a few loose lumps, each only a heap of crumbs. Over
-// the strata: thin rootlets. All sizes are in the design's px (see `scale`).
+// drifts of either; and a few loose lumps, each only a heap of crumbs. No
+// thin pale rootlets: they read as hairs. All sizes are in the design's px
+// (see `scale`).
 //
 const SEED = 137
 //
@@ -52,9 +53,7 @@ const CLOT = { step: 4, r: 1, rRange: 5, off: 9, corners: 11, uneven: 0.45 }
 // Off the noise's lattice: along one of its whole lines it is nearly flat.
 //
 const OFF_LATTICE = 0.37
-const FIBRE = { area: 3400, len: 9, lenRange: 30, bend: 0.35, bendRange: 0.5, width: 0.7, alpha: 0.22 }
 const HALF = 0.5
-const THIRD = 1 / 3
 const FULL_TURN = Math.PI * 2
 
 /**
@@ -66,7 +65,6 @@ const FULL_TURN = Math.PI * 2
  * @param {number} band.height - Its height
  * @param {number} band.scale - View px in one px of the design
  * @param {Array<{color: string, frac: number}>} band.strata - The strata from the top down: colour and share of the depth (the last fills the rest)
- * @param {string} band.fibre - The rootlets
  */
 export function paint(ctx, band) {
   const area = { w: band.width / band.scale, h: band.height / band.scale }
@@ -80,7 +78,6 @@ export function paint(ctx, band) {
   const seams = laidSeams(area, band.strata)
   const tones = band.strata.map(({ color }) => parseHex(color))
   tones.forEach((rgb, i) => drawStratum(ctx, area, { i, rgb, over: tones[i - 1], seam: seams[i], next: seams[i + 1] }, rng))
-  drawFibres(ctx, area, band.fibre, rng)
   ctx.restore()
 }
 //
@@ -240,23 +237,4 @@ function addLump(paths, x, y, rng) {
     const tone = Math.floor((HALF - down * HALF) * TONES.length + rng() - HALF)
     addCrumb(paths[Math.max(0, Math.min(TONES.length - 1, tone))], x + Math.cos(angle) * far, y + down * r * LUMP.flat, rng)
   }
-}
-function drawFibres(ctx, area, color, rng) {
-  ctx.strokeStyle = color
-  ctx.lineWidth = FIBRE.width
-  ctx.lineCap = 'round'
-  for (let i = area.w * area.h / FIBRE.area; i > 0; i--) {
-    const x = rng() * area.w
-    const y = rng() * area.h
-    const len = FIBRE.len + rng() * FIBRE.lenRange
-    const angle = rng() * Math.PI
-    const bend = (FIBRE.bend + rng() * FIBRE.bendRange) * len * (rng() < HALF ? -1 : 1)
-    const [dx, dy] = [Math.cos(angle) * len, Math.sin(angle) * len]
-    ctx.globalAlpha = FIBRE.alpha * rng()
-    ctx.beginPath()
-    ctx.moveTo(x, y)
-    ctx.bezierCurveTo(x + dx * THIRD - dy / len * bend, y + dy * THIRD + dx / len * bend, x + dx * (1 - THIRD) + dy / len * bend, y + dy * (1 - THIRD) - dx / len * bend, x + dx, y + dy)
-    ctx.stroke()
-  }
-  ctx.globalAlpha = 1
 }

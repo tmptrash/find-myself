@@ -14,8 +14,8 @@ import { get, normalizeSceneName } from './progress.js'
 // ensureLoaderStructure() rebuilds the eye before reuse. It has a level's
 // own watching eye in the middle (loader-center-eye.js: the one of its top
 // right corner) and grows the level's stalk-eye round it (loader-ring.js),
-// the big eye's pupil on the small one: the cave's (cave-loader-eye.js) or
-// the forest's (forest-loader-eye.js). Its level is the one being loaded
+// the big eye's pupil on the small one, in the cave's look or the forest's
+// (loader-root-eye.js). Its level is the one being loaded
 // (setLoaderScene); for any other scene (ready, menu) the one played last
 // (the saved lesson), the forest before any was. The big eye's picture is
 // cut by whoever draws it: the page from the HUD eye's sheet (eye-hud.js),
@@ -52,7 +52,7 @@ export const GAME_CANVASES = `canvas:not(.${LOADER_CANVAS_CLASS})`
 // Bumped when loader eye DOM changes so ensureLoaderStructure() rebuilds
 // instead of keeping an old one from a previous bundle.
 //
-const LOADER_EYE_REVISION = 23
+const LOADER_EYE_REVISION = 24
 //
 // The loader's picture (Ring.VIEW: a square, `zoom` CSS px a unit at full
 // size) stands in a holder of its size. On a small screen it never takes

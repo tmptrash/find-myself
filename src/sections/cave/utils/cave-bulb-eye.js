@@ -1,8 +1,7 @@
 //
-// The shape of the cave stalk-eye's eye, shared by its live drawing
-// (cave-creature-paint.js addBulbEye) and the loader's picture of it
-// (cave-loader-eye.js): a fleshy bulb a little bigger than the eyeball
-// it holds, two lids over the ball.
+// The shape of the cave stalk-eye's eye (drawn by cave-creature-paint.js
+// addBulbEye): a fleshy bulb a little bigger than the eyeball it holds,
+// two lids over the ball.
 //
 // The bulb (BULB_EYE): `bulb` times the eyeball round, set `back` of the
 // ball's radius back behind it (away from where it looks), its lit top

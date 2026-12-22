@@ -1,8 +1,6 @@
 //
 // The look of a stalk's round little leaf (cave-creature-paint.js draws
-// them in the level, cave-loader-eye.js in the loader's picture): data
-// only, with no imports — the loader's eye is drawn off the page's thread
-// too (loader-worker.js), where nothing of the page is there to import.
+// them): data only.
 //
 // A leaf is as wide along it as the LEAF_ROUND power of the sine of how
 // far along (round-bellied, round at both ends; LEAF_SIDE_PTS points a

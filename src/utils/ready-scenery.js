@@ -351,13 +351,13 @@ function drawCrownUp(ctx, side, rng) {
 // The soil with the stones behind the roots.
 //
 function drawSoil(ctx, shadeSoil, stones) {
-  const { soilLayers: strata, soilFibre: fibre } = CFG.visual.colors.ready
+  const { soilLayers: strata } = CFG.visual.colors.ready
   const top = soilTop()
   ctx.save()
   ctx.beginPath()
   ctx.rect(0, top, width, height - top)
   ctx.clip()
-  Soil.paint(ctx, { top, width, height: height - top, scale, strata, fibre })
+  Soil.paint(ctx, { top, width, height: height - top, scale, strata })
   sinkDeep(ctx, shadeSoil)
   ctx.restore()
   drawStones(ctx, stones, layer => sinkStones(layer, shadeSoil))

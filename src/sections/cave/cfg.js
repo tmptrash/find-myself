@@ -975,6 +975,27 @@ export const CAVE_CFG = {
     cut: '#D9C08C'
   },
   //
+  // The loader's small eye on its root (loader-root-eye.js), in the inks the
+  // cave's big eye is painted with (assets/cave0/eye_line.png), a little darker.
+  //
+  loader: {
+    contour: '#120b07',         // Brown-black line round every part
+    crack: '#2c1a11',           // Cracks between the bark's strips
+    barkShade: '#38231a',       // The root's underside
+    bark: '#5c3a2a',            // Its bark, red-brown
+    barkLit: '#724b37',         // Its lit back
+    barkLight: '#8a6149',       // Pale strips of bark
+    mossShade: '#2f3216',       // Moss, its dark
+    moss: '#4f5324',            // Moss
+    mossLight: '#767136',       // Its light tips
+    claw: '#483e37',            // Stone claws
+    clawLit: '#83756a',         // Their lit back
+    white: '#b4bcc4',           // The eye's white, bluish
+    whiteShade: '#7d8790',      // Its shaded rim
+    vein: '#8d4f47',            // The veins in it
+    pupil: '#0b0807'
+  },
+  //
   // The cave's stalk-eye (cave-stalk-eye.js): kin
   // of the forest's stalk-eyes, but hostile: a darker, blood-red stalk set
   // with dark thorns tipped bone-pale (small moss-green leaves in their

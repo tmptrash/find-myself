@@ -1,10 +1,11 @@
-import * as ForestEye from '../sections/forest/utils/forest-loader-eye.js'
-import * as CaveEye from '../sections/cave/utils/cave-loader-eye.js'
+import { CFG } from '../cfg.js'
+import { CAVE_CFG } from '../sections/cave/cfg.js'
+import * as RootEye from './loader-root-eye.js'
 import * as CenterEye from './loader-center-eye.js'
 import * as Ring from './loader-ring.js'
 //
-// What the loader shows (boot-loader.js): its stalk-eye — the forest's
-// (forest-loader-eye.js) or the cave's (cave-loader-eye.js), by `style` —
+// What the loader shows (boot-loader.js): its stalk-eye
+// (loader-root-eye.js) in the forest's look or the cave's, by `style`,
 // and how far its stalk has grown, round that level's own eye
 // (loader-ring.js, loader-center-eye.js): that eye's
 // picture is handed in once it is cut (setPicture; a thread cuts its own,
@@ -31,14 +32,18 @@ import * as Ring from './loader-ring.js'
 // the circle's stalk).
 //
 // The eye is drawn in its picture's units (Ring.VIEW), PAD of them of room
-// round its picture (the cave eye's tufts lean out of it), `scale` canvas
+// round its picture (what grows on the root leans out of it), `scale` canvas
 // px a unit (sizeOf). A frame lasts FRAME_MOST s at the most (a page come
 // back into view, a stall).
 //
 export const STYLE = { FOREST: 'forest', CAVE: 'cave' }
 export const PAD = 24
 export const FULL = 100
-const EYES = { [STYLE.FOREST]: ForestEye, [STYLE.CAVE]: CaveEye }
+const { LEAF, BALL, CLAW } = RootEye.SPROUT
+const LOOKS = {
+  [STYLE.FOREST]: { inks: CFG.visual.colors.loader, sprouts: [LEAF, LEAF, BALL, LEAF, LEAF] },
+  [STYLE.CAVE]: { inks: CAVE_CFG.loader, sprouts: [CLAW] }
+}
 const CENTER_HEIGHT = { [STYLE.FOREST]: 148, [STYLE.CAVE]: 150 }
 const CREEP = { perSec: 22, headroom: 12 }
 const BOOST = { perSec: 20, headroom: 16 }
@@ -56,7 +61,7 @@ const MS_PER_SEC = 1000
 export function create(style) {
   return {
     style,
-    eye: EYES[style].create(),
+    eye: RootEye.create(LOOKS[style]),
     center: CenterEye.create(),
     pictures: {},
     reported: 0,
@@ -86,7 +91,7 @@ export function sizeOf(scale) {
 export function setStyle(inst, style) {
   if (inst.style === style) return
   inst.style = style
-  inst.eye = EYES[style].create()
+  inst.eye = RootEye.create(LOOKS[style])
 }
 
 /**
@@ -206,12 +211,11 @@ export function onUpdate(inst, dt) {
  * @param {CanvasRenderingContext2D} [centerCtx=ctx] - Where the level's eye goes: a canvas of its own under the stalk's (the page's, so the stalk can sway without it)
  */
 export function onDraw(inst, ctx, scale, dt, centerCtx = ctx) {
-  const eye = EYES[inst.style]
   clear(ctx, scale)
   centerCtx === ctx || clear(centerCtx, scale)
-  eye.onUpdate(inst.eye, dt, inst.shown)
-  drawCenter(inst, centerCtx, dt, eye.headAt(inst.eye, inst.shown))
-  eye.onDraw(inst.eye, ctx, inst.shown)
+  RootEye.onUpdate(inst.eye, dt, inst.shown)
+  drawCenter(inst, centerCtx, dt, RootEye.headAt(inst.eye, inst.shown))
+  RootEye.onDraw(inst.eye, ctx, inst.shown)
 }
 //
 // A cleared canvas, set to the picture's units.

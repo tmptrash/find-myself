@@ -118,10 +118,9 @@ export function create(cfg) {
     particles: [],
     posScratch: k.vec2(0, 0),
     whiteColor: k.rgb(255, 255, 255),
-    colorCache: new Map(),
-    drawHook: null
+    colorCache: new Map()
   }
-  inst.drawHook = k.add([
+  k.add([
     k.z(PARTICLE_Z),
     {
       draw() {
@@ -303,12 +302,6 @@ function updateDustParticle(p, dt) {
 //
 // Caption earth crumbs — fall to groundY, rest, then fade (no mid-air dissolve).
 //
-function notifyCrumbleGroundHit(inst) {
-  if (!inst || inst._crumbleGroundHitFired) return
-  inst._crumbleGroundHitFired = true
-  inst._crumbleGroundHitCb?.()
-}
-
 function updateCrumbleParticle(inst, p, dt) {
   if (p.sinking) {
     p.vx *= Math.pow(WATER_SINK_DRAG, dt)
@@ -350,7 +343,6 @@ function updateCrumbleParticle(inst, p, dt) {
   if (floorLine != null && p.y >= floorLine) {
     p.y = p.groundY - p.size
     p.landed = true
-    notifyCrumbleGroundHit(inst)
     p.scatterDone = false
     p.scatterTime = 0
     const side = Math.random() < 0.5 ? -1 : 1

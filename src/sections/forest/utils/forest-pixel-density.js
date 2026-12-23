@@ -3,14 +3,12 @@
 // levels (background 8–12px clusters … focal 1–2px). Not uniform detail.
 //
 const FOREST_PIXEL_DENSITY = {
-  background: { clusterCellPx: 14, detailLeavesMin: 0, detailLeavesMax: 0 },
-  midground: { clusterCellPx: 10, detailLeavesMin: 0, detailLeavesMax: 1 },
-  nearground: { clusterCellPx: 9, detailLeavesMin: 1, detailLeavesMax: 1 },
-  gameplay: { clusterCellPx: 5, detailLeavesMin: 1, detailLeavesMax: 2 },
-  focal: { clusterCellPx: 2, detailLeavesMin: 1, detailLeavesMax: 2 }
+  background: { clusterCellPx: 14 },
+  midground: { clusterCellPx: 10 },
+  nearground: { clusterCellPx: 9 },
+  gameplay: { clusterCellPx: 5 },
+  focal: { clusterCellPx: 2 }
 }
-
-
 
 /**
  * Bush oval scale — coarser silhouettes on deeper rows.

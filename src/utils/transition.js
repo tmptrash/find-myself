@@ -3,7 +3,6 @@ import { parseHex, onPhysicalKeyPress, resetPhysicalInputLayer } from './helper.
 import { set, normalizeSceneName } from './progress.js'
 import * as Sound from './sound.js'
 import * as TouchControls from './touch-controls.js'
-import * as Hero from '../components/hero.js'
 import { goAfterPreparingAssets, goToMenuAfterAssets, prepareSceneAssets, enterPreparedScene, bumpPrepareCancelNonce, onEngineResolutionSwapped } from './lesson-assets.js'
 import * as CanvasBackdrop from './canvas-backdrop.js'
 import * as BootLoader from './boot-loader.js'
@@ -115,11 +114,6 @@ export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
   //
   opts.keepSound || Sound.muteProceduralSounds()
   opts.keepSound || Sound.suspendGlobalAudio()
-  //
-  // Suppress any active hero idle vocalization (visual notes + whistle) until
-  // the next scene starts or the transition is escaped.
-  //
-  Hero.suppressIdleVocalization()
   const originalVolume = k.getVolume()
   opts.keepSound || k.setVolume(0)
   opts.underLoader && BootLoader.holdLoader(true)
@@ -224,7 +218,6 @@ export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
     transitionK.setVolume(inst.originalVolume)
     Sound.unmuteProceduralSounds()
     Sound.resumeGlobalAudio()
-    Hero.unsuppressIdleVocalization()
     holdReboots(false)
     goToMenuAfterAssets(transitionK)
   }
@@ -303,7 +296,6 @@ export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
       cancelTransitionSkipInput(inst)
       transitionInterval?.cancel?.()
       transitionInterval = null
-      Hero.unsuppressIdleVocalization()
       TouchControls.setVisible(true)
       transitionK.setVolume(inst.originalVolume)
       Sound.unmuteProceduralSounds()

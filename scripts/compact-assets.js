@@ -170,7 +170,6 @@ const PICTURES = [
   { src: 'forest/propeller.png', scale: 1 },
   { src: 'forest/right_tree.png', scale: 1 },
   { src: 'forest/stones.png', scale: 0.75, erase: UNCUT.forestStones },
-  { src: 'forest/stones_ground.png', scale: 0.6 },
   { src: 'forest/trees_far.png', scale: 1 },
   { src: 'forest/trees_mid.png', scale: 1 },
   { src: 'forest/tunnel.png', scale: 0.4 },

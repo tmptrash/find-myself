@@ -229,10 +229,6 @@ function drawGround(inst) {
 function buildPainterColors(c) {
   return {
     fern: { contour: c.contour, stem: c.fernDark, dark: c.fernDark, mid: c.fernMid, light: c.fernLight },
-    hill: {
-      contour: c.contour, stoneDark: c.stoneDark, stone: c.stone, stoneLight: c.stoneLight,
-      deep: c.mossDeep, shadow: c.mossShadow, mid: c.mossMid, light: c.mossLight, glint: c.mossGlint
-    },
     rim: {
       soil: c.rimSoil, earth: c.rimEarth, moss: c.rimMoss, dry: c.rimDry
     }

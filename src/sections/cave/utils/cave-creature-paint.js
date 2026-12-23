@@ -340,29 +340,6 @@ export function addStalkVein(batch, line, out, wBase, wTip, vein, phase, color) 
 }
 
 /**
- * Fills pts with an arc: from (x, y) heading `angle`, bending by `bend`
- * rad over its length (shaped by pow), segments of segLen px.
- * @param {Array<{x: number, y: number}>} pts - Points to fill (length = segments + 1)
- * @param {number} x - Root X
- * @param {number} y - Root Y
- * @param {number} angle - Root heading (rad)
- * @param {number} bend - Total turn over the length (rad)
- * @param {number} pow - Bend shape (1 even, > 1 more toward the tip)
- * @param {number} segLen - Segment length
- */
-export function fillArc(pts, x, y, angle, bend, pow, segLen) {
-  const n = pts.length - 1
-  pts[0].x = x
-  pts[0].y = y
-  let a = angle
-  for (let i = 1; i <= n; i++) {
-    a = angle + bend * Math.pow(i / n, pow)
-    pts[i].x = pts[i - 1].x + Math.cos(a) * segLen
-    pts[i].y = pts[i - 1].y + Math.sin(a) * segLen
-  }
-}
-
-/**
  * How close something is, eased: 0 from `far` out, 1 from `near` in.
  * @param {number} far - Distance where it starts
  * @param {number} near - Distance where it is full
@@ -375,7 +352,7 @@ export function closeness(far, near, dist) {
 }
 
 /**
- * Point array for fillArc.
+ * Points of a line, to be filled in place.
  * @param {number} segments - Segment count
  * @returns {Array<{x: number, y: number}>}
  */

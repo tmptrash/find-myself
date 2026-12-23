@@ -3337,7 +3337,6 @@ function killHero(inst, backX = null) {
   backX !== null && comeBackAt(inst, backX)
   inst.respawnAt = k.time() + RESPAWN_DELAY
   hero.controllable = false
-  hero.isDying = true
   char.exists() && k.destroy(char)
   hero.character = null
   releaseGamePhysicalKeys()
@@ -3561,11 +3560,8 @@ function spawnHero(inst, pose) {
     controllable: true,
     sfx: inst.sfx,
     stepSoundScene: SCENE_NAME,
-    suppressDust: true,
-    suppressFootprints: true,
     airAnimDuringFlicker: true,
-    runDuringFlicker: true,
-    idleVocalization: null
+    runDuringFlicker: true
   })
   hero.onPlayStepSound = h => playHeroStep(inst, h, false)
   hero.character.onUpdate(() => afterHeroMove(inst, hero.character))
@@ -4707,7 +4703,6 @@ function takeHero(inst, lake) {
   inst.lakeDeath = lake
   inst.respawnAt = Infinity
   hero.controllable = false
-  hero.isDying = true
   char.exists() && inst.k.destroy(char)
   hero.character = null
   releaseGamePhysicalKeys()

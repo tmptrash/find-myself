@@ -3,15 +3,15 @@ import * as IkChain from '../../../utils/ik-chain.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import * as HeroLegs from '../../../utils/hero-legs.js'
 import { createSeededRandom, nextSeed } from '../../../utils/seeded-random.js'
-import { drawMossyHillToCanvas, mossyHillBounds, mossyHillTopY } from '../../../utils/draw-mossy-hill.js'
+import { hillBounds, hillTopY } from '../../../utils/hill-shape.js'
 import { addEyeBerry, addTaperedPass } from '../utils/forest-eye-berry.js'
 import { FOREST_PAL, forestRgb } from '../utils/forest-palette.js'
 import * as PlantSway from '../utils/forest-plant-sway.js'
 import { ensureStaticDecorSprite, isWorldSpanInView, staticBakeHolder } from '../utils/forest-static-bake.js'
 import * as SoilSeam from '../utils/forest-soil-seam.js'
-import { forestFloorPainterColors } from './forest-floor.js'
 import { drawForestPlant } from '../utils/forest-plants.js'
-import { drawForestMushroom } from '../utils/forest-mushrooms.js'
+import * as IslandStones from '../utils/forest-island-stones.js'
+import * as BakeCache from '../../../utils/bake-cache.js'
 
 //
 // Hill island in the left lake carrying a doll's-eyes bush: a red stalk whose
@@ -20,9 +20,9 @@ import { drawForestMushroom } from '../utils/forest-mushrooms.js'
 // the whole bush bends and stretches to him, and every berry watches him.
 //
 // The island runs off the left edge of the playfield (its left part sits under
-// the frame) and is the same mossy boulder hill as the one right of the tree,
-// mirrored: a flat crest under the frame, then a slope ISLAND_SLOPE_W px
-// wide that slides into the lake instead of a cut bank.
+// the frame) and is a heap of the forest's painted mossy stones
+// (forest-island-stones.js): a flat crest under the frame, then a slope
+// ISLAND_SLOPE_W px wide that slides into the lake instead of a cut bank.
 //
 // The crest reaches ISLAND_GROW_W px further right than it first did, and
 // the bush, the island's plants and the grab's hole (flower-grab.js) moved
@@ -52,7 +52,7 @@ const ISLAND_BAKE_PAD = 4
 const ISLAND_DECOR_UP = 96
 const ISLAND_BAKE_SEED = 0x65796566
 const ISLAND_BAKE_SLOT = 'island'
-const ISLAND_BAKE_KEY = 'v13'
+const ISLAND_BAKE_KEY = 'v14'
 const ISLAND_BAKE_BELOW_WATER = 10
 //
 // Rock-to-soil seam: centred this far under the water line so even its
@@ -63,26 +63,26 @@ const ISLAND_SEAM_BELOW_WATER = 21
 const ISLAND_SEAM_INDEX = 7
 const ISLAND_SEAM_SHORE_BLEND = 24
 //
-// Moss, tufts and plants stop above the lake surface; submerged stones may go lower.
+// Plants stop above the lake surface; the stones go lower.
 //
 const ISLAND_GREENERY_ABOVE_WATER = 12
 //
 // Surface dressing, placed by offset from the lake's left edge (negative = under
-// the frame; all moved ISLAND_GROW_W right). Same painters and colours as the
-// forest floor right of the tree.
+// the frame; all moved ISLAND_GROW_W right). Same painters as the forest floor
+// right of the tree. Each is rooted PLANT_BEHIND px behind the stones' top.
 //
-const KIND = { FERN: 'fern', PLUME: 'plume', MUSHROOMS: 'mushrooms' }
+const KIND = { FERN: 'fern', PLUME: 'plume' }
 const ISLAND_PLANTS = [
   { kind: KIND.FERN, dx: -34, size: 60 },
   { kind: KIND.PLUME, dx: -6, size: 42 },
   { kind: KIND.FERN, dx: 7, size: 48 },
   { kind: KIND.PLUME, dx: 42, size: 36 },
   { kind: KIND.FERN, dx: 53, size: 52 },
-  { kind: KIND.MUSHROOMS, dx: 64 },
   { kind: KIND.PLUME, dx: 69, size: 30 }
 ]
 const ISLAND_TUFT_STEP = 13
 const ISLAND_TUFT_CHANCE = 0.55
+const PLANT_BEHIND = 9
 //
 // Island sits under the lake fill (LAKE_Z = 12) so the water hides its
 // submerged half; the plant draws just behind the hero.
@@ -94,13 +94,12 @@ const PLANT_Z = CFG.visual.zIndex.player - 0.5
 //
 const COLLIDER_H = 10
 //
-// Walkable box extends past the hill crest on the right. Its top sits under
-// the island's crest by no more than a hero's leg (the lake surface lies
-// deeper still): a hero landing on the island sinks into its greenery at
-// most to his hips, not with half his body.
+// Walkable box extends past the hill crest on the right, over the last slab of
+// the heap. Its top sits COLLIDER_DROP px under the crest: the hero stands on
+// the stones, his soles in their moss.
 //
 const COLLIDER_EXTEND_RIGHT = 52
-const COLLIDER_DROP = Math.min(ISLAND_ABOVE_WATER, HeroLegs.LEG_TOP_HEIGHT)
+const COLLIDER_DROP = 3
 //
 // Painted soil line (grab hole, landing crumbs) sits this far under the
 // mossy crest, above the waterline collider.
@@ -109,7 +108,7 @@ const SOIL_LINE_DROP = 14
 const COLLIDER_HIDE_POS = -5000
 const STAND_X_SLACK = 6
 const STAND_ABOVE = 14
-const STAND_BELOW = 14
+const STAND_BELOW = Math.min(ISLAND_ABOVE_WATER, HeroLegs.LEG_TOP_HEIGHT) + 14
 //
 // A swimming centipede's head stops this far past the island's waterline
 // point, so its snout rests right against the slope.
@@ -450,7 +449,7 @@ export function create(cfg) {
   const colliderWalkX2 = walkX2 + COLLIDER_EXTEND_RIGHT
   const colliderTopY = topY + COLLIDER_DROP
   const baseX = x1 + PLANT_BASE_DX
-  const baseY = mossyHillTopY(hill, baseX) + PLANT_BASE_SINK
+  const baseY = hillTopY(hill, baseX) + PLANT_BASE_SINK
   const reachLimitX = cfg.reachTriggerX - REACH_TREE_GAP
   const lakeSpan = cfg.lakeX2 - cfg.lakeX1
   const stemReachMaxX = cfg.lakeX1 + lakeSpan * STEM_LAKE_REACH_FRAC
@@ -531,7 +530,7 @@ export function create(cfg) {
     x: island.x,
     y: island.y,
     holdsGround: true,
-    baseAt: x => x < inst.hill.x2 ? mossyHillTopY(inst.hill, x) : inst.waterY
+    baseAt: x => Math.min(inst.waterY, IslandStones.topAt(islandHeap(inst), x))
   }))
   return inst
 }
@@ -733,7 +732,7 @@ export function landingSurface(inst, x, out) {
  * @returns {number}
  */
 export function soilLineY(inst, x) {
-  return Math.min(inst.waterY, mossyHillTopY(inst.hill, Math.max(inst.x1, x)) + SOIL_LINE_DROP)
+  return Math.min(inst.waterY, hillTopY(inst.hill, Math.max(inst.x1, x)) + SOIL_LINE_DROP)
 }
 
 /**
@@ -743,7 +742,7 @@ export function soilLineY(inst, x) {
  * @returns {number}
  */
 export function surfaceY(inst, x) {
-  return Math.min(inst.waterY, mossyHillTopY(inst.hill, Math.max(inst.x1, x)))
+  return Math.min(inst.waterY, hillTopY(inst.hill, Math.max(inst.x1, x)))
 }
 
 //
@@ -1402,18 +1401,18 @@ function drawIsland(inst) {
 function bakeIsland(inst) {
   if (inst._islandBake && inst._islandBakeK === inst.k) return inst._islandBake
   inst._islandBakeK = inst.k
-  inst._islandBake = ensureStaticDecorSprite(inst.k, staticBakeHolder(inst.k, `eye-flower-island-${inst.x}`), ISLAND_BAKE_SLOT,
+  inst._islandBake = ensureStaticDecorSprite(inst.k, islandHolder(inst), ISLAND_BAKE_SLOT,
     ISLAND_BAKE_KEY, islandBounds(inst), ctx => paintIsland(ctx, inst), ISLAND_BAKE_SEED)
   return inst._islandBake
 }
 
 function islandBounds(inst) {
-  const hillBounds = mossyHillBounds(inst.hill, ISLAND_DECOR_UP)
+  const ground = hillBounds(inst.hill, ISLAND_DECOR_UP)
   return {
-    x1: hillBounds.x1 - ISLAND_BAKE_PAD,
-    y1: hillBounds.y1,
-    x2: hillBounds.x2 + ISLAND_BAKE_PAD,
-    y2: Math.min(hillBounds.y2 + ISLAND_BAKE_PAD, inst.waterY + ISLAND_SEAM_BELOW_WATER + SoilSeam.seamFringeMaxOffset())
+    x1: ground.x1 - ISLAND_BAKE_PAD,
+    y1: ground.y1,
+    x2: ground.x2 + ISLAND_BAKE_PAD,
+    y2: Math.min(ground.y2 + ISLAND_BAKE_PAD, inst.waterY + ISLAND_SEAM_BELOW_WATER + SoilSeam.seamFringeMaxOffset())
   }
 }
 
@@ -1449,50 +1448,44 @@ function cutIslandSeam(ctx, inst) {
 }
 
 //
-// Mossy boulder hill (same painter and colours as the hill right of the tree),
-// then plumes, tufts, ferns and mushrooms rooted on its top line.
+// The plants first, rooted behind the stones, then the heap of stones over
+// their feet: they grow round the stones, none on them.
 //
 function paintIsland(ctx, inst) {
   const rng = createSeededRandom(ISLAND_BAKE_SEED)
-  const colors = forestFloorPainterColors()
-  const greeneryMaxY = inst.waterY - ISLAND_GREENERY_ABOVE_WATER
-  const rootY = x => mossyHillTopY(inst.hill, x)
-  const dryRootY = x => {
-    const y = rootY(x)
-    return y < greeneryMaxY ? y : null
-  }
-  drawMossyHillToCanvas(ctx, {
-    hill: inst.hill,
-    rng,
-    colors: colors.hill,
-    greeneryMaxY
-  })
-  cutIslandSeam(ctx, inst)
+  const heap = islandHeap(inst)
   const lakeX1 = inst.x1 + ISLAND_OFFSCREEN_W + ISLAND_GROW_W
-  ISLAND_PLANTS.filter(p => p.kind === KIND.PLUME).forEach(p => {
-    const baseY = dryRootY(lakeX1 + p.dx)
-    baseY != null &&
-      drawForestPlant(ctx, { x: lakeX1 + p.dx, baseY, size: p.size, rng: createSeededRandom(nextSeed(rng)) })
-  })
+  ISLAND_PLANTS.filter(p => p.kind === KIND.PLUME).forEach(p => paintPlant(ctx, inst, lakeX1 + p.dx, rng, p.size))
   for (let x = inst.hill.x1 + ISLAND_TUFT_STEP; x < inst.walkX2; x += ISLAND_TUFT_STEP) {
-    const baseY = dryRootY(x)
-    baseY != null && rng() < ISLAND_TUFT_CHANCE &&
-      drawForestPlant(ctx, { x, baseY, rng })
+    rng() < ISLAND_TUFT_CHANCE && paintPlant(ctx, inst, x, rng)
   }
-  ISLAND_PLANTS.filter(p => p.kind === KIND.FERN).forEach(p => {
-    const baseY = dryRootY(lakeX1 + p.dx)
-    baseY != null &&
-      drawForestPlant(ctx, { x: lakeX1 + p.dx, baseY, size: p.size, rng: createSeededRandom(nextSeed(rng)) })
-  })
-  ISLAND_PLANTS.filter(p => p.kind === KIND.MUSHROOMS).forEach(p => {
-    const baseY = dryRootY(lakeX1 + p.dx)
-    baseY != null &&
-      drawForestMushroom(ctx, { x: lakeX1 + p.dx, baseY, rng: createSeededRandom(nextSeed(rng)) })
-  })
+  ISLAND_PLANTS.filter(p => p.kind === KIND.FERN).forEach(p => paintPlant(ctx, inst, lakeX1 + p.dx, rng, p.size))
+  ctx.drawImage(heap.canvas, heap.x, heap.y)
+  BakeCache.freeCanvas(heap.canvas)
+  cutIslandSeam(ctx, inst)
+}
+//
+// A plant behind the stones, PLANT_BEHIND px down behind their top.
+//
+function paintPlant(ctx, inst, x, rng, size) {
+  const top = IslandStones.topAt(islandHeap(inst), x)
+  const baseY = Math.min(top, hillTopY(inst.hill, x)) + PLANT_BEHIND
+  baseY < inst.waterY - ISLAND_GREENERY_ABOVE_WATER && drawForestPlant(ctx, { x, baseY, size, rng: createSeededRandom(nextSeed(rng)) })
+}
+//
+// The heap of stones, laid once per live k and place like the island's bake.
+//
+function islandHeap(inst) {
+  const holder = islandHolder(inst)
+  holder.heap ??= IslandStones.create({ lakeX1: inst.x1 + ISLAND_OFFSCREEN_W, waterY: inst.waterY, bounds: islandBounds(inst) })
+  return holder.heap
+}
+function islandHolder(inst) {
+  return staticBakeHolder(inst.k, `eye-flower-island-${inst.x}`)
 }
 
 //
-// Mossy hill shape of the island whose left edge (under the frame) is `x1`:
+// The shape of the island's ground, its left edge (under the frame) at `x1`:
 // its crest starts ISLAND_PAST_FRAME_W further left, the plateau share set
 // so the slope stays ISLAND_SLOPE_W wide.
 //
@@ -1513,7 +1506,7 @@ function buildIslandHill(x1, waterY) {
 //
 function hillXWhereTopReaches(hill, y) {
   for (let x = hill.x1; x <= hill.x2; x += ISLAND_SAMPLE_STEP) {
-    if (mossyHillTopY(hill, x) >= y) return x
+    if (hillTopY(hill, x) >= y) return x
   }
   return hill.x2
 }
@@ -1549,11 +1542,11 @@ function makePoints(count) {
 }
 
 //
-// The collider sits at the waterline but the painted crest (and the stick a
-// rider docks with) is higher — feet anywhere from the crest down count.
+// Feet anywhere from the stick a rider docks with (a little over the crest)
+// down to about the waterline count: he may come down past the stones' side.
 //
 function isInIslandStandBand(inst, footY) {
-  return footY >= inst.topY - STAND_ABOVE && footY <= inst.colliderTopY + STAND_BELOW
+  return footY >= inst.topY - STAND_ABOVE && footY <= inst.topY + STAND_BELOW
 }
 
 function smoothstep(edge0, edge1, v) {

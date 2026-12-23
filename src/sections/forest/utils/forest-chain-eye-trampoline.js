@@ -182,11 +182,10 @@ function tryOneChainEyeBounce(inst, state, pad, hero, char, heroX) {
   hero.jumpPhase = 'jumping'
   hero.jumpCeilingBonk = false
   hero.postLandAirLock = 0
-  hero.landSquashTimer = 0
   hero.isSquashing = false
   hero.squashTimer = 0
   hero.canJump = false
-  inst.sound && !inst.sound._forestSfxMuted && Sound.playJumpSound(inst.sound)
+  inst.sound && Sound.playJumpSound(inst.sound)
   return true
 }
 
@@ -208,7 +207,7 @@ function updateStalkEyeLandBlinks(inst) {
   const footY = char.pos.y + CHAIN_EYE_FOOT_DETECT_Y
   const time = inst.chainBuoys.time ?? 0
   const chain = inst.chainEyeTramp
-  const sound = inst.sound && !inst.sound._forestSfxMuted ? inst.sound : null
+  const sound = inst.sound ?? null
   chain && tryStalkEyeLandBlink(findChainBuoy(inst, CHAIN_EYE_ROLE_SECOND), chain.secondPad, chain.second, heroX, footY, char, time, sound)
   chain && tryStalkEyeLandBlink(findChainBuoy(inst, CHAIN_EYE_ROLE_FIRST), chain.firstPad, chain.first, heroX, footY, char, time, sound)
   const prize = inst.chainBuoys.buoys?.find(b => b.prizeEye)

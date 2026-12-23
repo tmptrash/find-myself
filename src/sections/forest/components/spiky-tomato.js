@@ -163,7 +163,7 @@ export function onDraw(inst, opacity = 1) {
 //
 function joltTomato(inst, tomato) {
   BombTree.shake(inst.earTrees, tomato.index)
-  inst.sfx && !inst.sfx._forestSfxMuted && Sound.playForestEarTreeShake(inst.sfx, Sound.heard(inst.sfx, tomato.x, tomato.y, SHAKE_HEAR), tomato.x)
+  inst.sfx && Sound.playForestEarTreeShake(inst.sfx, Sound.heard(inst.sfx, tomato.x, tomato.y, SHAKE_HEAR), tomato.x)
   tomato.hits += 1
   tomato.hits >= TOMATO_HITS_TO_DROP && (tomato.state = STATE_FALL)
 }
@@ -194,7 +194,7 @@ function explodeTomato(inst, tomato) {
   const x = tomato.x
   const y = inst.groundY - bombHalfHeight(inst, tomato)
   ForestFootParticles.spawnLeafBurst(inst.particles, x, y, burstPalette(), TOMATO_BURST_COUNT, inst.groundY)
-  inst.sfx && !inst.sfx._forestSfxMuted && Sound.playForestTomatoExplosion(inst.sfx, Sound.heard(inst.sfx, x, y, BURST_HEAR), x)
+  inst.sfx && Sound.playForestTomatoExplosion(inst.sfx, Sound.heard(inst.sfx, x, y, BURST_HEAR), x)
   inst.onExplode?.(x, y)
 }
 //

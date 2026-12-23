@@ -495,8 +495,6 @@ export function create(cfg) {
     loops: makePoints(COILS * TURN_PTS + 1),
     front: new Uint8Array(COILS * TURN_PTS + 2),
     loopCount: 0,
-    glowFn: null,
-    glowTint: null,
     run: [],
     tipW: W_TIP * scale,
     surge: -1,

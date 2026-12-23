@@ -261,7 +261,7 @@ function neighbourStepping(inst, index) {
 function onFootPlant(inst, x) {
   const sfx = inst.sfx
   const water = inst.water
-  if (!sfx || sfx._forestSfxMuted || !inst.k || !inst.footHearable || inst.swimming) return
+  if (!sfx || !inst.k || !inst.footHearable || inst.swimming) return
   if (water && x > water.x1 && x < water.x2) return
   const now = inst.k.time()
   if (now < (inst.footSoundUntil ?? 0)) return

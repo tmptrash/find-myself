@@ -1,20 +1,13 @@
 import { CFG } from '../cfg.js'
 import { getRGB, isAnyKeyDown } from '../utils/helper.js'
 import * as TouchControls from '../utils/touch-controls.js'
-import * as Sound from '../utils/sound.js'
 import * as HeroPicture from '../utils/hero-picture.js'
 import * as HeroLegs from '../utils/hero-legs.js'
 import * as HeroSkin from '../utils/hero-skin.js'
 import * as HeroGesture from '../utils/hero-gesture.js'
 import * as FadeLayer from '../utils/fade-layer.js'
 import { applyForestGameplaySharpBake } from '../sections/forest/utils/forest-focus-depth.js'
-import {
-  bindDefaultHeroFootFx,
-  updateHeroFootprints,
-  drawHeroFootprints,
-  playHeroRunStepFx,
-  playHeroLandFx
-} from '../utils/hero-foot-fx.js'
+import { bindDefaultHeroFootFx, playHeroRunStepFx, playHeroLandFx } from '../utils/hero-foot-fx.js'
 //
 // Hero frames are cut from the picture sheet (hero-picture.js) into 96 px
 // sprites drawn at scale 1, so one sprite pixel is one screen pixel.
@@ -140,68 +133,6 @@ const POST_LAND_AIR_LOCK = 0.18
 const EYE_ANIM_MIN_DELAY = 1.5
 const EYE_ANIM_MAX_DELAY = 3.5
 const EYE_EASE_RATE = 6.3
-const FOOTPRINT_Z = 9
-//
-// Idle vocalization: notes drift from the hero's mouth while standing still
-// and a soft humming/whistling note plays in the background. Disabled by
-// passing `idleVocalization: null` (used by scenes that already render
-// another mouth effect, e.g. cold breath in winter levels).
-//
-const IDLE_NOTE_OFFSET_Y = -28          // Mouth height above hero center (pixels)
-const IDLE_NOTE_OFFSET_X = -16          // Notes emerge to the LEFT of the head
-const IDLE_NOTE_LIFETIME = 2.2          // How long each note stays visible (seconds)
-const IDLE_NOTE_RISE_SPEED = 28         // Vertical drift speed (px/s, upward)
-const IDLE_NOTE_DRIFT_AMPLITUDE = 16    // Horizontal sway amplitude (px)
-const IDLE_NOTE_DRIFT_FREQ = 1.4        // Horizontal sway frequency (Hz)
-const IDLE_NOTE_FONT_SIZE = 22          // Glyph size for drawText
-const IDLE_NOTE_Z = 9999                // Render notes in front of every other object
-const IDLE_NOTE_EMIT_MIN = 0.6          // Min seconds between note particles
-const IDLE_NOTE_EMIT_MAX = 1.6          // Max seconds between note particles
-//
-// Glyph set per vocalization mode. The 'sleeping' mode (default for the
-// anti-hero) shows soft "z-Z" letters to imply quiet snoring instead of
-// musical singing.
-//
-const IDLE_NOTE_GLYPHS = {
-  humming: ['♪', '♫', '♩', '♬'],
-  whistling: ['♪', '♫', '♩', '♬'],
-  sleeping: ['z', 'Z', 'z'],
-  childSinging: ['tu', 'ru', 'ruu', 'la', 'laa', 'tu-ru', 'tuuu', 'la-la']
-}
-//
-// Vocalization only starts after the hero has been standing still for
-// this many seconds — keeps the audio quiet during normal play and only
-// kicks in when the player visibly pauses.
-//
-const IDLE_VOCALIZATION_DELAY = 2.0
-//
-// Idle melody the hero hums while standing still — a gentle looping motif
-// over the C-major pentatonic (C5 D5 E5 G5 A5). Each entry is
-// [frequency, beats]; the note emitter waits for the beat length before the
-// next note, so every visible glyph coincides with its pitch and the whole
-// stream reads as one synchronized tune. Only the hero is heard — the
-// anti-hero produces visual notes but stays silent.
-//
-const IDLE_MELODY = [
-  [659.25, 1], [784.0, 1], [880.0, 1.5], [784.0, 0.5],
-  [659.25, 1], [587.33, 1], [523.25, 2],
-  [587.33, 1], [659.25, 1], [784.0, 1.5], [659.25, 0.5],
-  [587.33, 1], [523.25, 1], [587.33, 2]
-]
-const IDLE_MELODY_BEAT = 0.42          // Seconds per beat
-const IDLE_MELODY_GAP = 0.1            // Silence inserted between notes
-const IDLE_MELODY_SUSTAIN = 0.9        // Fraction of the beat the tone rings
-//
-// How fast the per-note lean pulse decays (for mushrooms / other listeners)
-//
-const WHISTLE_PULSE_DECAY = 2.8
-//
-// Module-level kill switch for idle vocalization. Toggled from the scene
-// transition code so the menu hero stops emitting notes while the
-// pre-level overlay is on screen (notes are drawn at a very high z and
-// would otherwise float over the subtitle text).
-//
-let idleVocalizationSuppressed = false
 //
 // Idle look directions: the pupils wander between straight ahead and
 // LOOK_DIRECTIONS points round the eye (every 30°). A look offset shorter
@@ -329,18 +260,13 @@ const turnBodyTonesFor = new WeakMap()
  * @param {string} [config.type='hero'] - Character type ('hero' or 'antiHero')
  * @param {boolean} [config.controllable=true] - Whether controlled by keyboard
  * @param {Object} [config.sfx] - AudioContext for sound effects
- * @param {boolean} [config.footFx=true] - Built-in landing dust, footprints and step sounds
+ * @param {boolean} [config.footFx=true] - Built-in step and landing sounds
  * @param {string|null} [config.stepSoundScene=null] - Scene id for step/land SFX routing
  * @param {boolean} [config.airAnimDuringFlicker=false] - Keep jump anim through brief ungrounded flicker
  * @param {boolean} [config.runDuringFlicker=false] - Keep run cycle through brief ungrounded flicker
- * @param {string} [config.dustColor] - Dust particle color (hex string), defaults to gray
- * @param {boolean} [config.suppressDust=false] - Disable landing and run-start dust
- * @param {boolean} [config.suppressFootprints=false] - Leave no footprints while running
- * @param {boolean} [config.hitboxPadding=0] - Additional padding around collision box (for menu hover/click)
  * @param {boolean} [config.isStatic=false] - If true, no physics/gravity is applied
  * @param {boolean} [config.fixed=config.isStatic] - If true, position is screen-space (HUD indicators); a static
  *   decorative hero left at its default scrolls with the world instead
- * @param {Function} [config.idleNotePostBake] - Grain pass for baked mouth-note glyphs
  * @param {boolean} [config.dozes=false] - Standing still a while, the hero slowly closes his eyes
  * @param {number} [config.drawScale=1] - Draws the whole hero (body and live legs) this much
  *   smaller or bigger round its centre; the hitbox stays as it is (a menu cursor hero)
@@ -360,29 +286,10 @@ export function create(config) {
     stepSoundScene = null,
     airAnimDuringFlicker = false,
     runDuringFlicker = false,
-    dustColor = null,      // Dust particle color (hex string)
-    suppressDust = false,  // Disable landing and run-start dust for this hero
-    suppressFootprints = false, // Leave no footprints while running
     isStatic = false,      // If true, no physics (for indicators / decorative heroes)
     fixed = isStatic,      // If true, position is screen-space (HUD); defaults to isStatic
-    hitboxPadding = 0,     // Additional padding around collision box (for menu hover/click)
-    ambient = false,       // Decorative background character — no collision area
-    idleNotePostBake = null, // Optional grain pass for baked mouth-note glyphs
     dozes = false          // Standing still a while, the hero dozes off
   } = config
-  //
-  // Idle vocalization defaults: the hero whistles a soft tune ('humming'),
-  // the anti-hero shows quiet "z-Z" sleeping glyphs without sound. Scenes
-  // can override by passing an explicit `idleVocalization` (use `null` to
-  // disable entirely — useful when another mouth effect like cold breath
-  // is already rendered).
-  //
-  const defaultVocalization = type === HEROES.ANTIHERO ? 'sleeping' : 'humming'
-  const idleVocalization = config.idleVocalization !== undefined ? config.idleVocalization : defaultVocalization
-  const collisionOffsetX = COLLISION_OFFSET_X - hitboxPadding
-  const collisionOffsetY = COLLISION_OFFSET_Y - hitboxPadding
-  const collisionWidth = COLLISION_WIDTH + hitboxPadding * 2
-  const collisionHeight = COLLISION_HEIGHT + hitboxPadding * 2
   loadHeroSprites(k)
   //
   // His body's options, kept: Kaplay reads them every frame (setCarried).
@@ -391,18 +298,13 @@ export function create(config) {
   const character = k.add([
     k.sprite(RUN_BLANK_SPRITE),
     k.pos(x, y),
-    //
-    // Ambient decorative characters skip collision detection — they only move via manual
-    // position updates and never interact with platforms or other entities. Without k.area()
-    // they remain invisible in Kaplay debug mode (no hitbox outline rendered).
-    //
-    ...(!ambient ? [k.area({
+    k.area({
       shape: new k.Rect(
-        k.vec2(collisionOffsetX, collisionOffsetY),
-        collisionWidth,
-        collisionHeight
+        k.vec2(COLLISION_OFFSET_X, COLLISION_OFFSET_Y),
+        COLLISION_WIDTH,
+        COLLISION_HEIGHT
       )
-    })] : []),
+    }),
     //
     // fixed() pins the character to screen-space (HUD indicators); a static
     // world hero (e.g. a bonus fragment) skips both fixed() and body() so it
@@ -426,7 +328,6 @@ export function create(config) {
     fadeFn: null,
     fadeRect: null,
     controllable,
-    isStatic,
     fixed,
     sfx,
     footFx,
@@ -435,9 +336,6 @@ export function create(config) {
     airAnimDuringFlicker,
     runDuringFlicker,
     spritePrefix: HERO_SPRITE_PREFIX,
-    dustColor,
-    suppressDust,
-    suppressFootprints,
     speed: CFG.game.moveSpeed,
     runCarry: 0,      // Fraction of a pixel his last run step left over (runStep)
     jumpForce: config.jumpForce ?? CFG.game.jumpForce,
@@ -467,8 +365,6 @@ export function create(config) {
     landSnapFrames: 0, // Frames left after touchdown in which the body stands on the ground at once
     landUnfold: 0,    // Tuck share (1 at a jump's top) a hero caught tucked still unfolds from
     landUnfoldFrom: 1, // Tuck share the unfold started at
-    crouchTimer: 0,   // Remaining time the hero is forced into the squat pose
-    isCrouching: false, // True while crouchTimer > 0 and hero is grounded
     eyeOffsetX: 0,
     eyeOffsetY: 0,
     targetEyeX: 0,
@@ -487,9 +383,7 @@ export function create(config) {
     // When true with eyesClosed: closed eyes only while standing still;
     // running still uses the normal run cycle (celebration / calm idle look)
     //
-    awakeOverride: false, // When true, idle vocalization is paused (hero forced awake)
     lookAtPos: null,
-    isDying: false,
     gesture: HeroGesture.create(), // What he does of his own accord standing still, or dizzy
     isSubmerging: false,  // Forest lake sink — scene drives Y; skip physics/anim pipeline
     isSpawned: false,   // Flag to prevent controls before spawn completes
@@ -499,11 +393,10 @@ export function create(config) {
     // Base collision-box params (in local sprite space) cached so the jump
     // leg-tuck can shrink the box from the bottom and restore it on landing.
     //
-    collisionBaseOffsetX: collisionOffsetX,
-    collisionBaseOffsetY: collisionOffsetY,
-    collisionBaseWidth: collisionWidth,
-    collisionBaseHeight: collisionHeight,
-    jumpCollisionScale: 1,      // Current collision height / base height
+    collisionBaseOffsetX: COLLISION_OFFSET_X,
+    collisionBaseOffsetY: COLLISION_OFFSET_Y,
+    collisionBaseWidth: COLLISION_WIDTH,
+    collisionBaseHeight: COLLISION_HEIGHT,
     jumpCollisionLift: 0,       // Upward hitbox shift at jump peak (px)
     jumpCollisionTuck: 0,       // 0..1 how far the feet edge has risen this jump
     jumpTakeoffSpeed: 0,        // |vel.y| at leave-ground — scales peak tuck
@@ -518,29 +411,10 @@ export function create(config) {
     // Head-bonk: full-height collision for the rest of this jump
     //
     jumpCeilingBonk: false,
-    //
-    // After a letter dialog closes on Space, ignore jump until jump keys are released
-    //
-    jumpKeyReleaseGate: false,
     controlsDisabled: false,  // Flag to temporarily disable controls during zone transitions
-    jumpDisabled: false,      // Flag to block only jumping while movement stays free (e.g. intro hints)
-    footprints: [],          // Trail of footprints left by walking, fade out over FOOTPRINT_LIFETIME
-    lastFootprintFoot: 1,    // Alternates between -1 (left foot) and +1 (right foot)
-    //
-    // Idle vocalization state: notes drift up from the mouth and a soft
-    // humming/whistling sound plays while the hero stands still.
-    //
-    idleVocalization,
-    idleNotePostBake,
-    idleNotes: [],
-    idleNoteEmitTimer: IDLE_NOTE_EMIT_MIN + Math.random() * (IDLE_NOTE_EMIT_MAX - IDLE_NOTE_EMIT_MIN),
-    idleMelodyIndex: 0,
-    idleStillTime: 0,
-    whistlePulse: 0,
-    whistleLeanSide: 1
+    jumpDisabled: false       // Flag to block only jumping while movement stays free (e.g. intro hints)
   }
   inst.groundAt = surfaceBelow.bind(null, inst)
-  idleNotePostBake && ensureIdleNoteGlyphSprites(k, idleNotePostBake)
   //
   // Collision handlers require k.area() — skipped for ambient decorative characters
   //
@@ -567,43 +441,7 @@ export function create(config) {
   ])
   controllable && setupControls(inst)
   bindDefaultHeroFootFx(inst, config)
-  const auxLayers = [drawLayer]
-  //
-  // Footprint renderer: a single fixed entity that draws and ages footprints
-  // for this hero. Drawn behind the player so prints sit on the ground.
-  //
-  if (footFx && !suppressFootprints) {
-    auxLayers.push(k.add([
-      k.z(FOOTPRINT_Z),
-      {
-        update() {
-          updateHeroFootprints(inst)
-        },
-        draw() {
-          drawHeroFootprints(k, inst)
-        }
-      }
-    ]))
-  }
-  //
-  // Idle vocalization renderer: drifts music notes above the hero's mouth.
-  // Drawn slightly above the player (z = IDLE_NOTE_Z) so notes never hide
-  // behind the sprite while it animates.
-  //
-  if (idleVocalization) {
-    auxLayers.push(k.add([
-      k.z(IDLE_NOTE_Z),
-      {
-        update() {
-          onUpdateIdleNotes(inst)
-        },
-        draw() {
-          drawIdleNotes(k, inst)
-        }
-      }
-    ]))
-  }
-  inst.auxLayers = auxLayers
+  inst.auxLayers = [drawLayer]
 
   return inst
 }
@@ -759,19 +597,6 @@ export function sitDizzy(inst) {
 }
 
 /**
- * Forces the character awake: idle vocalization stops and eyes shut by the
- * singing reopen on the next update. Used by the menu while the player
- * hovers an anti-hero so the central hero wakes up and watches it; clearing
- * the override lets him doze off and resume the idle tune by himself.
- * @param {Object} inst - Hero instance
- * @param {boolean} awake - True to hold the character awake
- */
-export function setAwakeOverride(inst, awake) {
-  inst.awakeOverride = !!awake
-}
-
-
-/**
  * Toggles the calm "closed eyes" look. While enabled the idle animation holds a
  * baked frame whose eyes are filled with the body colour (no pupils), reading as
  * shut eyes. Disabling resumes normal eye wander/tracking.
@@ -786,14 +611,7 @@ export function setEyesClosed(inst, closed) {
   // idle frame and leave the hero frozen sideways (e.g. landing in water).
   //
   inst.currentEyeSprite = null
-  //
-  // Any external eye-state change overrides a singing-induced closure, so
-  // the idle-notes updater never force-reopens eyes shut by drowning,
-  // meditation or a calm pose.
-  //
-  inst.eyesClosedBySinging = false
 }
-
 
 /**
  * Puts the hero into calm meditation pose: closed eyes, idle frame, jump/run
@@ -804,8 +622,6 @@ export function enterCalmPose(inst) {
   setEyesClosed(inst, true)
   inst.isSquashing = false
   inst.squashTimer = 0
-  inst.isCrouching = false
-  inst.crouchTimer = 0
   inst.jumpPhase = 'none'
   inst.jumpFrame = 0
   inst.isRunning = false
@@ -1019,25 +835,6 @@ export function applyCalmIdleSprite(inst) {
   useHeroSprite(inst, closedName)
 }
 
-
-/**
- * Globally suppresses idle vocalization (visual notes + whistle sounds)
- * for every hero/anti-hero instance. Used by the pre-level transition
- * overlay so the menu hero's notes don't bleed in front of the subtitle.
- */
-export function suppressIdleVocalization() {
-  idleVocalizationSuppressed = true
-}
-
-/**
- * Re-enables idle vocalization after a previous suppressIdleVocalization()
- * call. Pre-existing per-instance settings (idleVocalization: null) are
- * unaffected — only the module-level kill switch is released.
- */
-export function unsuppressIdleVocalization() {
-  idleVocalizationSuppressed = false
-}
-
 /**
  * Reveals the hero at the spawn point with invulnerability and clean jump state.
  * @param {Object} inst - Hero instance
@@ -1134,8 +931,7 @@ function onUpdate(inst) {
       runStep(inst, 1)
     }
     //
-    // Effective movement this frame, read by idle vocalization and the
-    // horizontal-fall twig
+    // Effective movement this frame, read by the horizontal-fall twig
     //
     inst._effectivelyMoving = isMovingLeft || isMovingRight
     pollJumpInput(inst)
@@ -1167,26 +963,6 @@ function onUpdate(inst) {
   // Post-land air lock — log snaps / hitbox resize must not restart jump/land
   //
   inst.postLandAirLock > 0 && (inst.postLandAirLock = Math.max(0, inst.postLandAirLock - inst.k.dt()))
-  //
-  // Clear dialog Space gate only after jump keys have been fully released
-  // for a beat — prevents key-repeat / same-frame Space from re-crouching.
-  //
-  if (inst.jumpKeyReleaseGate) {
-    const jumpHeld = isAnyKeyDown(inst.k, CFG.controls.jump)
-    if (jumpHeld) {
-      inst.jumpKeyReleaseHold = 0
-    } else {
-      inst.jumpKeyReleaseHold = (inst.jumpKeyReleaseHold || 0) + inst.k.dt()
-      //
-      // Hold the gate longer so dialog Space cannot chain into wood jumps
-      //
-      if (inst.jumpKeyReleaseHold >= 0.22) {
-        inst.jumpKeyReleaseGate = false
-        inst.jumpKeyReleaseHold = 0
-        inst.canJump = true
-      }
-    }
-  }
   //
   // Wood platforms: pre-jump squash can briefly unground — abort only that
   // orphaned squash so it cannot loop crouch↔air. Never cancel an intentional
@@ -1222,34 +998,14 @@ function onUpdate(inst) {
     }
   }
   //
-  // Forced crouch pose (e.g. bug touch reaction). Holds the hero in the
-  // squat sprite for a short duration and blocks the rest of the animation
-  // pipeline so running/idle frames don't immediately override it.
-  //
-  if (inst.crouchTimer > 0 && isGrounded) {
-    inst.crouchTimer -= inst.k.dt()
-    if (inst.crouchTimer <= 0) {
-      inst.crouchTimer = 0
-      inst.isCrouching = false
-    } else {
-      inst.isCrouching = true
-      if (inst.jumpFrame !== 0) {
-        inst.jumpFrame = 0
-        useHeroSprite(inst, heroJumpSpriteName(0))
-      }
-      inst.character.flipX = inst.direction === -1
-      return
-    }
-  }
-  //
   // Handle pre-jump squash animation (only when grounded)
   //
   if (inst.isSquashing && isGrounded) {
     inst.landUnfold = 0
     //
-    // Dialog Space must never finish a crouch→launch on wood platforms
+    // A hero no longer told what to do never finishes a crouch→launch
     //
-    if (inst.jumpKeyReleaseGate || inst.controlsDisabled || inst.jumpDisabled || !inst.controllable) {
+    if (inst.controlsDisabled || inst.jumpDisabled || !inst.controllable) {
       cancelJumpSquash(inst)
       updateIdleAnimation(inst)
       inst.character.flipX = inst.direction === -1
@@ -1466,13 +1222,7 @@ function onUpdate(inst) {
   }
 
   if (isMoving) {
-    if (!inst.isRunning && !inst.wasJumping) {
-      inst.runPhase = 0
-      //
-      // Create dust particles when starting to run (skip in water)
-      //
-      !inst.suppressDust && inst.onSpawnRunStartDust?.(inst, inst.direction)
-    }
+    !inst.isRunning && !inst.wasJumping && (inst.runPhase = 0)
     //
     // Running (also straight out of a landing): the run pass draws the
     // body and legs over a blank hitbox sprite
@@ -1574,7 +1324,6 @@ function syncJumpCollision(inst) {
   if (tuckKey === inst.jumpCollisionTuck && liftKey === inst.jumpCollisionLift) return
   const prevTuck = Math.max(0, inst.jumpCollisionTuck || 0)
   const scale = 1 - tuck
-  inst.jumpCollisionScale = scale
   inst.jumpCollisionLift = liftKey
   inst.jumpCollisionTuck = tuckKey
   const height = Math.max(8, Math.round(inst.collisionBaseHeight * scale))
@@ -1719,201 +1468,6 @@ function setupControls(inst) {
   //
   TouchControls.registerVirtualJumpHandler(() => attemptHeroJump(inst))
 }
-
-//
-// True when the hero/anti-hero meets all conditions to emit idle notes
-// and (for the hero only) the whistle sound. The sfx gate is intentionally
-// lenient so the anti-hero still shows visual notes even when no audio
-// instance is passed in. Decorative (non-controllable / static) characters
-// — e.g. the central hero on the main menu — bypass the spawn/ground
-// checks so they can vocalize without needing a level scene around them.
-//
-function canVocalize(inst) {
-  if (idleVocalizationSuppressed) return false
-  if (inst.awakeOverride) return false
-  if (HeroGesture.isDizzy(inst.gesture) || HeroGesture.isLooking(inst.gesture)) return false
-  if (!inst.idleVocalization) return false
-  if (!inst.character?.exists?.()) return false
-  if (inst.isDying) return false
-  if (inst.controlsDisabled) return false
-  if (inst.isRunning || inst.wasJumping) return false
-  //
-  // Held movement keys also block vocalization: while the closed-eyes hold
-  // suppresses the run animation, isRunning stays false even though the hero
-  // is moving — without this check the singing (and the shut eyes) would
-  // never end once movement starts, freezing the idle frame during a run.
-  //
-  if (inst._effectivelyMoving) return false
-  const isDecorative = inst.controllable === false || inst.isStatic === true
-  if (!isDecorative) {
-    if (!inst.isSpawned) return false
-    if (!inst.character.isGrounded?.()) return false
-  }
-  return true
-}
-
-//
-// Updates floating note particles and schedules new emissions + hum sounds.
-// Run every frame; cheap when no notes are alive and vocalization is off.
-//
-function onUpdateIdleNotes(inst) {
-  const dt = inst.k.dt()
-  decayWhistlePulse(inst)
-  const active = canVocalize(inst)
-  //
-  // Track how long the hero has been continuously idle. Moving, jumping,
-  // dying, etc. all reset the timer so the singing only starts after a
-  // visible pause.
-  //
-  if (active) {
-    inst.idleStillTime += dt
-    } else {
-    inst.idleStillTime = 0
-  }
-  //
-  // The singing hero keeps his eyes serenely shut while notes flow from his
-  // mouth. Only a closure made HERE is reopened when the song ends — eyes
-  // shut externally (drowning, meditation, calm pose) are left untouched.
-  //
-  const singing = active && inst.idleStillTime >= IDLE_VOCALIZATION_DELAY
-  if (singing && !inst.eyesClosed) {
-    inst.eyesClosed = true
-    inst.eyesClosedBySinging = true
-  } else if (!singing && inst.eyesClosedBySinging) {
-    inst.eyesClosedBySinging = false
-    inst.eyesClosed = false
-  }
-  //
-  // The melody restarts from its first note whenever the song is interrupted.
-  //
-  !singing && (inst.idleMelodyIndex = 0)
-  //
-  // Always age + drift existing notes so they fade out naturally if the
-  // hero starts moving mid-emission.
-  //
-  for (const note of inst.idleNotes) {
-    note.age += dt
-    note.x = note.baseX + Math.sin((note.age + note.driftPhase) * IDLE_NOTE_DRIFT_FREQ * Math.PI * 2) * IDLE_NOTE_DRIFT_AMPLITUDE * (note.age / IDLE_NOTE_LIFETIME)
-    note.y -= IDLE_NOTE_RISE_SPEED * dt
-  }
-  inst.idleNotes = inst.idleNotes.filter(n => n.age < IDLE_NOTE_LIFETIME)
-  //
-  // Only emit fresh notes/sounds after the idle warm-up has elapsed.
-  //
-  if (!active) return
-  if (inst.idleStillTime < IDLE_VOCALIZATION_DELAY) return
-  //
-  // Single timer drives both the visual glyph and (for the hero) the
-  // whistle note, so every note the player sees coincides with the
-  // matching pitch in the audio. The timer follows the melody rhythm: each
-  // note holds for its beat count before the next one is emitted.
-  //
-  inst.idleNoteEmitTimer -= dt
-  if (inst.idleNoteEmitTimer <= 0) {
-    const [, beats] = IDLE_MELODY[inst.idleMelodyIndex % IDLE_MELODY.length]
-    spawnIdleNote(inst)
-    playIdleVocalNote(inst)
-    //
-    // Pulse for listeners (e.g. L1 mushrooms leaning with each whistle note)
-    //
-    inst.whistlePulse = 1
-    inst.whistleLeanSide = (inst.idleMelodyIndex % 2 === 0) ? 1 : -1
-    inst.idleNoteEmitTimer = beats * IDLE_MELODY_BEAT + IDLE_MELODY_GAP
-    inst.idleMelodyIndex = (inst.idleMelodyIndex + 1) % IDLE_MELODY.length
-  }
-}
-//
-// Decays the whistle lean pulse each frame (mushrooms / other listeners read it)
-//
-function decayWhistlePulse(inst) {
-  if (!inst.whistlePulse) return
-  inst.whistlePulse = Math.max(0, inst.whistlePulse - inst.k.dt() * WHISTLE_PULSE_DECAY)
-}
-
-//
-// Pushes a new note particle beside the hero's mouth — offset to the LEFT
-// of the head so the stream never covers the face.
-//
-function spawnIdleNote(inst) {
-  const ch = inst.character
-  if (!ch?.pos) return
-  const mouthX = ch.pos.x + IDLE_NOTE_OFFSET_X
-  const mouthY = ch.pos.y + IDLE_NOTE_OFFSET_Y
-  const glyphs = IDLE_NOTE_GLYPHS[inst.idleVocalization] || IDLE_NOTE_GLYPHS.humming
-  inst.idleNotes.push({
-    baseX: mouthX,
-    x: mouthX,
-    y: mouthY,
-    age: 0,
-    driftPhase: Math.random(),
-    glyph: glyphs[Math.floor(Math.random() * glyphs.length)],
-    angle: (Math.random() - 0.5) * 18
-  })
-}
-
-//
-// Picks a pleasant pitch from the hero's scale and triggers a soft whistle
-// note through the shared sound system. The anti-hero and any "sleeping"
-// vocalization stay silent on purpose — only the hero is heard, while
-// other characters still get visual glyphs for atmosphere.
-//
-function playIdleVocalNote(inst) {
-  if (!inst.sfx) return
-  if (inst.type === HEROES.ANTIHERO) return
-  if (inst.idleVocalization === 'sleeping') return
-  //
-  // Pitch and length come from the current melody step so the audio follows
-  // the same tune the floating note glyphs visualize.
-  //
-  const [frequency, beats] = IDLE_MELODY[inst.idleMelodyIndex % IDLE_MELODY.length]
-  Sound.playIdleHumNote(inst.sfx, {
-    frequency,
-    duration: beats * IDLE_MELODY_BEAT * IDLE_MELODY_SUSTAIN,
-    whistleMode: true
-  })
-}
-
-//
-// Renders the live note glyphs above the hero. Notes fade from full opacity
-// at birth to zero just before they expire.
-//
-function drawIdleNotes(k, inst) {
-  if (!inst.idleNotes?.length) return
-  const fontName = CFG?.visual?.fonts?.regularFull
-  const useSprites = Boolean(inst.idleNotePostBake && k._idleNoteGlyphMap)
-  for (const note of inst.idleNotes) {
-    const fade = 1 - note.age / IDLE_NOTE_LIFETIME
-    const alpha = Math.max(0, Math.min(1, fade))
-    const opacity = alpha * 0.85
-    if (useSprites) {
-      const baked = k._idleNoteGlyphMap[note.glyph]
-      baked && k.drawSprite({
-        sprite: baked.name,
-        pos: k.vec2(note.x, note.y),
-        anchor: 'center',
-        angle: note.angle,
-        color: k.rgb(255, 255, 255),
-        opacity,
-        //
-        // Native bake dimensions — squashing into a square would shrink glyphs vs drawText.
-        //
-        width: baked.width,
-        height: baked.height
-      })
-    } else {
-      k.drawText({
-        text: note.glyph,
-        pos: k.vec2(note.x, note.y),
-        size: IDLE_NOTE_FONT_SIZE,
-        anchor: 'center',
-        color: k.rgb(255, 255, 255),
-        opacity,
-        angle: note.angle,
-        font: fontName
-      })
-    }
-  }
-}
 /**
  * Handle collision with platform
  * @param {Object} inst - Hero instance
@@ -1925,7 +1479,7 @@ function onCollisionPlatform(inst) {
   const wasInAir = !inst.canJump
   inst.canJump = true
   //
-  // Play landing sound and create dust if was in air (once per cooldown)
+  // Play landing sound if was in air (once per cooldown)
   //
   const noBuiltInFootFx = inst.footFx === false || !inst.footEffectsEnabled
   //
@@ -1943,9 +1497,6 @@ function onCollisionPlatform(inst) {
     playHeroLandFx(inst, inst.wasJumping)
   }
 }
-
-
-
 
 /**
  * Resets jump tuck and animation after manual platform snap (log platforms).
@@ -2122,7 +1673,6 @@ export function snapPosToPixels(inst) {
   }
 }
 
-
 //
 // Counts the blink down, pulsing the hero's opacity by a cosine of the time
 // left, so it is full again exactly at its end.
@@ -2135,13 +1685,13 @@ function tickBlink(inst) {
   ch.opacity = BLINK_LOW_OPACITY + (1 - BLINK_LOW_OPACITY) * wave
 }
 //
-// Moves the gait on; a foot plants
-// RUN_STEPS_PER_CYCLE times a cycle (step sound + footprint each time).
+// Moves the gait on; a foot plants RUN_STEPS_PER_CYCLE times a cycle (its
+// step heard each time).
 //
 function advanceRunPhase(inst) {
   const before = Math.floor(inst.runPhase * RUN_STEPS_PER_CYCLE)
   inst.runPhase = (inst.runPhase + inst.k.dt() / HeroLegs.RUN_CYCLE_SEC) % 1
-  Math.floor(inst.runPhase * RUN_STEPS_PER_CYCLE) !== before && playHeroRunStepFx(inst, 0)
+  Math.floor(inst.runPhase * RUN_STEPS_PER_CYCLE) !== before && playHeroRunStepFx(inst)
 }
 //
 // Poses the legs while the hitbox shows the blank run sprite: the pass
@@ -2753,10 +2303,6 @@ function attemptHeroJump(inst) {
   // controllable=false: no crouch→jump.
   //
   if (!inst.isSpawned || inst.controlsDisabled || inst.jumpDisabled || !inst.controllable || HeroGesture.isDizzy(inst.gesture)) return
-  //
-  // Dialog Space must not chain into a jump — wait until jump keys are up
-  //
-  if (inst.jumpKeyReleaseGate) return
   if (isJumpCeilingBlocked(inst)) return
   if (inst.canJump && !inst.isSquashing) {
     inst.isSquashing = true
@@ -2819,50 +2365,6 @@ function useHeroSprite(inst, spriteName) {
   const name = heroSpriteExistsOnK(inst.k, spriteName) ? spriteName : `${HERO_SPRITE_PREFIX}_0_0`
   if (!heroSpriteExistsOnK(inst.k, name)) return
   inst.currentEyeSprite = name
-}
-//
-// Bakes mouth-note glyphs once per Kaplay instance for forest grain.
-//
-function ensureIdleNoteGlyphSprites(k, postBake) {
-  if (k._idleNoteGlyphMap) return
-  k._idleNoteGlyphMap = {}
-  const glyphs = new Set()
-  Object.values(IDLE_NOTE_GLYPHS).forEach(arr => arr.forEach(g => glyphs.add(g)))
-  const fontFamily = CFG.visual.fonts.regularFull.replace(/'/g, '')
-  let i = 0
-  glyphs.forEach(glyph => {
-    const canvas = bakeIdleNoteGlyphCanvas(glyph, fontFamily)
-    postBake?.(canvas, 7400 + i)
-    const name = 'idle-note-glyph-' + i
-    const width = canvas.width
-    const height = canvas.height
-    k.loadSprite(name, canvas)
-    canvas.width = 0
-    canvas.height = 0
-    k._idleNoteGlyphMap[glyph] = { name, width, height }
-    i++
-  })
-}
-//
-// Draws one note glyph centred on a small white canvas.
-//
-function bakeIdleNoteGlyphCanvas(glyph, fontFamily) {
-  const pad = 4
-  const size = IDLE_NOTE_FONT_SIZE
-  const probe = document.createElement('canvas').getContext('2d')
-  probe.font = `${size}px ${fontFamily}`
-  const w = Math.ceil(probe.measureText(glyph).width + pad * 2)
-  const h = Math.ceil(size * 1.3 + pad * 2)
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, w)
-  canvas.height = Math.max(1, h)
-  const ctx = canvas.getContext('2d')
-  ctx.font = `${size}px ${fontFamily}`
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillStyle = '#ffffff'
-  ctx.fillText(glyph, canvas.width / 2, canvas.height / 2)
-  return canvas
 }
 //
 // Runs his gestures on: he stands still while he is on the ground (spawned,

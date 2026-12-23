@@ -61,7 +61,6 @@ export const COMPACT_ASSETS = {
   'forest/compact/propeller.webp': { w: 1448, h: 1086, x: 37, y: 15, cw: 1387, ch: 1059 },
   'forest/compact/right_tree.webp': { w: 1536, h: 1024, x: 0, y: 0, cw: 1422, ch: 1014 },
   'forest/compact/stones.webp': { w: 2172, h: 724, x: 0, y: 0, cw: 2172, ch: 724 },
-  'forest/compact/stones_ground.webp': { w: 1672, h: 941, x: 0, y: 0, cw: 1672, ch: 941 },
   'forest/compact/trees_far.webp': { w: 2172, h: 724, x: 0, y: 17, cw: 2172, ch: 692 },
   'forest/compact/trees_mid.webp': { w: 2048, h: 682, x: 0, y: 20, cw: 2048, ch: 651 },
   'forest/compact/tunnel.webp': { w: 1754, h: 897, x: 0, y: 45, cw: 1739, ch: 772 },

@@ -283,7 +283,7 @@ const JUMP_FREQ_END = 400
 const JUMP_FADE_END = 0.001
 /**
  * Create sound instance with AudioContext and all audio resources
- * @returns {Object} Sound instance with context, gains, and ambient state
+ * @returns {Object} Sound instance with context and gains
  */
 export function create() {
   const ctx = getAudioContext()
@@ -323,15 +323,7 @@ export function create() {
     spawnGain,
     forestSfxGain,
     woodTakes: Takes.create(ctx, WOOD_TAKES),
-    waterTakes: Takes.create(ctx, [WATER_STEPS_URL]),
-    // Ambient music state
-    ambientOscillators: [],
-    ambientGains: [],
-    ambientMasterGain: null,
-    ambientSide: null,
-    ambientIsPlaying: false,
-    ambientNoiseNode: null,
-    ambientFilterNode: null
+    waterTakes: Takes.create(ctx, [WATER_STEPS_URL])
   }
 }
 /**
@@ -424,134 +416,6 @@ export async function resumeAudioContext(inst) {
     await ctx.resume()
   }
 }
-// ============================================
-// AMBIENT MUSIC FUNCTIONS
-// ============================================
-/**
- * Start ambient music
- * @param {Object} instance - Sound instance
- */
-export async function startAmbient(instance) {
-  initAmbient(instance)
-  // Remember if context was suspended
-  const wasSuspended = isAsleep(instance.audioContext)
-  // Make sure context is started
-  if (wasSuspended) {
-    try {
-      await resumeAudioContext(instance)
-    } catch (e) {
-      // Set flag that music is NOT playing
-      instance.ambientIsPlaying = false
-      return
-    }
-  }
-  // CRITICAL CHECK: if context is still not running after resume,
-  // DON'T create oscillators (they will wait and start on first interaction)
-  if (instance.audioContext.state !== 'running') {
-    instance.ambientIsPlaying = false
-    return
-  }
-  // If music is actually playing (not just flag, but really), don't restart
-  if (isAmbientPlaying(instance) && !wasSuspended) {
-    return
-  }
-  // If context was suspended or there are "dead" oscillators, clean them
-  if (instance.ambientOscillators.length > 0) {
-    stopAmbient(instance)
-    // Small delay for cleanup
-    await new Promise(resolve => setTimeout(resolve, 50))
-  }
-
-  instance.ambientIsPlaying = true
-  //
-  // Low drone (foundation) - use config
-  //
-  createDrone(instance, 55, CFG.audio.ambient.bass)
-  createDrone(instance, 82.5, CFG.audio.ambient.bass * 0.75)
-  createDrone(instance, 110, CFG.audio.ambient.bass * 0.625)
-  //
-  // Mid tones (mystery) - use config
-  //
-  createOscillatingDrone(instance, 220, CFG.audio.ambient.mid, 0.002)
-  createOscillatingDrone(instance, 329.63, CFG.audio.ambient.mid * 0.67, 0.003)
-  //
-  // High ghostly tones - use config
-  //
-  createOscillatingDrone(instance, 440, CFG.audio.ambient.high, 0.001)
-  createOscillatingDrone(instance, 554.37, CFG.audio.ambient.high * 0.67, 0.0015)
-  //
-  // Add noise for atmosphere (electric tension sound)
-  //
-  createNoise(instance)
-}
-/**
- * Stop ambient music
- * @param {Object} instance - Sound instance
- */
-export function stopAmbient(instance) {
-  instance.ambientIsPlaying = false
-  // Immediately stop all oscillators
-  instance.ambientOscillators.forEach(osc => {
-    try {
-      osc.stop()
-      osc.disconnect()
-    } catch (e) {
-      // Oscillator already stopped
-    }
-  })
-
-  if (instance.ambientNoiseNode) {
-    try {
-      instance.ambientNoiseNode.stop()
-      instance.ambientNoiseNode.disconnect()
-    } catch (e) {
-      // Node already stopped
-    }
-  }
-  // Disconnect all gain nodes
-  instance.ambientGains.forEach(gain => {
-    try {
-      gain.disconnect()
-    } catch (e) {
-      // Gain already disconnected
-    }
-  })
-  // Reset master channel volume (from config)
-  if (instance.ambientMasterGain) {
-    instance.ambientMasterGain.gain.cancelScheduledValues(instance.audioContext.currentTime)
-    instance.ambientMasterGain.gain.value = CFG.audio.ambient.volume
-  }
-
-  instance.ambientOscillators = []
-  instance.ambientGains = []
-  instance.ambientNoiseNode = null
-}
-/**
- * Set ambient volume
- * @param {Object} instance - Sound instance
- * @param {number} volume - Volume level (0-1)
- * @param {number} [x] - World X it sounds from (none: left where it is)
- */
-export function setAmbientVolume(instance, volume, x) {
-  if (instance.ambientMasterGain) {
-    instance.ambientMasterGain.gain.value = volume
-    Side.turn(instance.sides, instance.ambientSide, x)
-  }
-}
-/**
- * Check if ambient music is actually playing
- * @param {Object} instance - Sound instance
- * @returns {boolean} True if music is actively playing
- */
-export function isAmbientPlaying(instance) {
-  return instance.ambientIsPlaying &&
-         instance.audioContext &&
-         instance.audioContext.state === 'running' &&
-         instance.ambientOscillators.length > 0
-}
-// ============================================
-// AMBIENT MUSIC INTERNAL FUNCTIONS
-// ============================================
 /**
  * Create drone with frequency modulation
  * @param {Object} instance - Sound instance
@@ -595,7 +459,6 @@ function resumeAudioContextIfSuspended(instance) {
 export function playLandSound(instance, currentLevel = null) {
   resumeAudioContextIfSuspended(instance)
   if (!instance?.audioContext || instance.audioContext.state !== 'running') return
-  if (instance._forestSfxMuted) return
   const now = instance.audioContext.currentTime
   const isForestSection = currentLevel && currentLevel.startsWith('lesson-forest.')
   if (isForestSection) {
@@ -636,7 +499,6 @@ export function playLandSound(instance, currentLevel = null) {
  */
 export function playJumpSound(instance) {
   resumeAudioContextIfSuspended(instance)
-  if (instance?._forestSfxMuted) return
   const now = instance.audioContext.currentTime
   const jump = instance.audioContext.createOscillator()
   const envelope = instance.audioContext.createGain()
@@ -657,7 +519,6 @@ export function playJumpSound(instance) {
  */
 export function playStepSound(instance, currentLevel = null) {
   resumeAudioContextIfSuspended(instance)
-  if (instance?._forestSfxMuted) return
   const now = instance.audioContext.currentTime
   const isForestSection = currentLevel && currentLevel.startsWith('lesson-forest.')
   if (isForestSection) {
@@ -788,7 +649,7 @@ export function turnForestPredatorFoot(instance, x) {
  */
 export function setForestPredatorHiss(instance, near, x) {
   if (!instance) return
-  const level = globalMuteProceduralSounds || instance._forestSfxMuted ? 0 : near
+  const level = globalMuteProceduralSounds ? 0 : near
   level > 0 && !instance._predatorHiss && startPredatorHiss(instance, x)
   const hiss = instance._predatorHiss
   if (!hiss) return
@@ -1081,7 +942,6 @@ export function playMenuClickSound(instance) {
  * @param {Object} instance - Sound instance
  */
 export function playGentleLifeSound(instance) {
-  if (instance?._forestSfxMuted) return
   const { audioContext } = instance
   const now = audioContext.currentTime
   //
@@ -1109,7 +969,6 @@ export function playGentleLifeSound(instance) {
  * @param {Object} instance - Sound instance from create()
  */
 export function playLetterPickupSoft(instance) {
-  if (instance?._forestSfxMuted) return
   const now = instance.audioContext.currentTime
   const duration = 0.55
   //
@@ -1234,190 +1093,6 @@ function ignoreWakeError() {
 function isAsleep(ctx) {
   return ctx.state !== 'running' && ctx.state !== 'closed'
 }
-/**
- * Initialize ambient music (internal)
- * @param {Object} instance - Sound instance
- */
-function initAmbient(instance) {
-  if (instance.ambientMasterGain) return
-  //
-  // Master volume control (from config)
-  //
-  instance.ambientMasterGain = instance.audioContext.createGain()
-  instance.ambientMasterGain.gain.value = CFG.audio.ambient.volume
-  instance.ambientSide = Side.own(instance.sides)
-  instance.ambientMasterGain.connect(instance.ambientSide.out)
-}
-/**
- * Create simple drone
- * @param {Object} instance - Sound instance
- * @param {number} frequency - Frequency in Hz
- * @param {number} volume - Volume level
- */
-function createDrone(instance, frequency, volume) {
-  try {
-    const oscillator = instance.audioContext.createOscillator()
-    const gain = instance.audioContext.createGain()
-
-    oscillator.type = 'sine'
-    oscillator.frequency.value = frequency
-
-    gain.gain.value = 0
-    gain.gain.linearRampToValueAtTime(volume, instance.audioContext.currentTime + CFG.audio.ambient.fadeInTime)
-
-    oscillator.connect(gain)
-    gain.connect(instance.ambientMasterGain)
-
-    oscillator.start()
-
-    instance.ambientOscillators.push(oscillator)
-    instance.ambientGains.push(gain)
-  } catch (e) {
-    // Ignore errors
-  }
-}
-/**
- * Create drone with frequency modulation
- * @param {Object} instance - Sound instance
- * @param {number} baseFrequency - Base frequency in Hz
- * @param {number} volume - Volume level
- * @param {number} modulationDepth - Modulation depth
- */
-function createOscillatingDrone(instance, baseFrequency, volume, modulationDepth) {
-  const oscillator = instance.audioContext.createOscillator()
-  const gain = instance.audioContext.createGain()
-  const lfo = instance.audioContext.createOscillator()
-  const lfoGain = instance.audioContext.createGain()
-
-  oscillator.type = 'triangle'
-  oscillator.frequency.value = baseFrequency
-  // LFO for frequency modulation
-  lfo.type = 'sine'
-  lfo.frequency.value = Math.random() * 0.3 + 0.1 // 0.1-0.4 Hz
-  lfoGain.gain.value = baseFrequency * modulationDepth
-
-  lfo.connect(lfoGain)
-  lfoGain.connect(oscillator.frequency)
-
-  gain.gain.value = 0
-  gain.gain.linearRampToValueAtTime(volume, instance.audioContext.currentTime + CFG.audio.ambient.fadeInTime)
-
-  oscillator.connect(gain)
-  gain.connect(instance.ambientMasterGain)
-
-  oscillator.start()
-  lfo.start()
-
-  instance.ambientOscillators.push(oscillator)
-  instance.ambientOscillators.push(lfo)
-  instance.ambientGains.push(gain)
-}
-/**
- * Create white noise
- * @param {Object} instance - Sound instance
- */
-function createNoise(instance) {
-  // Create white noise
-  const bufferSize = instance.audioContext.sampleRate * 2
-  const buffer = instance.audioContext.createBuffer(1, bufferSize, instance.audioContext.sampleRate)
-  const data = buffer.getChannelData(0)
-
-  for (let i = 0; i < bufferSize; i++) {
-    data[i] = Math.random() * 2 - 1
-  }
-
-  instance.ambientNoiseNode = instance.audioContext.createBufferSource()
-  instance.ambientNoiseNode.buffer = buffer
-  instance.ambientNoiseNode.loop = true
-  // Filter for noise
-  instance.ambientFilterNode = instance.audioContext.createBiquadFilter()
-  instance.ambientFilterNode.type = 'lowpass'
-  instance.ambientFilterNode.frequency.value = 200
-  instance.ambientFilterNode.Q.value = 0.5
-
-  const noiseGain = instance.audioContext.createGain()
-  noiseGain.gain.value = CFG.audio.ambient.noise
-
-  instance.ambientNoiseNode.connect(instance.ambientFilterNode)
-  instance.ambientFilterNode.connect(noiseGain)
-  noiseGain.connect(instance.ambientMasterGain)
-
-  instance.ambientNoiseNode.start()
-}
-
-
-/**
- * Soft humming/whistling note used as the default hero idle vocalization.
- * One note plays per call — schedule several to imply a slow tune. A flute-like
- * triangle wave with a vibrato adds the "humming" quality, while the
- * `whistleMode` flag swaps it for a thinner, breathy sine + filtered noise so
- * the hero appears to be lightly whistling in tutorial scenes.
- * @param {Object} inst - Sound instance from create()
- * @param {Object} [config] - Note parameters
- * @param {number} [config.delay=0] - Schedule offset in seconds
- * @param {number} [config.frequency=440] - Base pitch (Hz)
- * @param {number} [config.duration=0.55] - Note length in seconds
- * @param {boolean} [config.whistleMode=false] - Use a breathier whistle timbre
- * @param {number} [config.volume=1] - Per-note gain multiplier
- */
-export function playIdleHumNote(inst, config = {}) {
-  if (!inst?.audioContext || inst._forestSfxMuted) return
-  const ctx = inst.audioContext
-  wakeAudioContext(ctx)
-  const {
-    delay = 0,
-    frequency = 440,
-    duration = 0.55,
-    whistleMode = false,
-    volume = 1
-  } = config
-  const now = ctx.currentTime + delay
-  //
-  // Master keeps the idle humming quiet enough to sit under sfx and ambience.
-  //
-  const master = ctx.createGain()
-  master.gain.setValueAtTime((whistleMode ? 0.05 : 0.07) * volume, now)
-  master.connect(ctx.destination)
-  //
-  // Soft low-pass smooths digital harshness for the humming variant.
-  //
-  const filter = ctx.createBiquadFilter()
-  filter.type = whistleMode ? 'bandpass' : 'lowpass'
-  filter.frequency.setValueAtTime(whistleMode ? frequency * 1.2 : 1800, now)
-  filter.Q.value = whistleMode ? 8 : 0.6
-  filter.connect(master)
-  //
-  // LFO adds a tiny vibrato so the note feels human instead of mechanical.
-  //
-  const lfo = ctx.createOscillator()
-  lfo.type = 'sine'
-  lfo.frequency.setValueAtTime(whistleMode ? 6 : 4.5, now)
-  const lfoGain = ctx.createGain()
-  lfoGain.gain.setValueAtTime(whistleMode ? 6 : 3, now)
-  lfo.connect(lfoGain)
-  //
-  // Carrier — whistle uses a pure sine, humming uses triangle for warmth.
-  //
-  const osc = ctx.createOscillator()
-  osc.type = whistleMode ? 'sine' : 'triangle'
-  osc.frequency.setValueAtTime(frequency, now)
-  lfoGain.connect(osc.frequency)
-  //
-  // Smooth bell-shaped envelope: gentle attack, hold, soft release.
-  //
-  const env = ctx.createGain()
-  env.gain.setValueAtTime(0, now)
-  env.gain.linearRampToValueAtTime(1, now + 0.12)
-  env.gain.linearRampToValueAtTime(0.85, now + duration * 0.7)
-  env.gain.exponentialRampToValueAtTime(0.001, now + duration)
-  osc.connect(env)
-  env.connect(filter)
-  osc.start(now)
-  osc.stop(now + duration + 0.05)
-  lfo.start(now)
-  lfo.stop(now + duration + 0.05)
-}
-
 
 
 /**
@@ -1577,8 +1252,7 @@ export function playWaterStroke(instance, volume, x) {
  */
 export function setPropellerHum(instance, volume, rate, x) {
   if (!instance) return
-  const muted = globalMuteProceduralSounds || instance._forestSfxMuted
-  const level = muted ? 0 : volume
+  const level = globalMuteProceduralSounds ? 0 : volume
   level > 0 && !instance._propellerHum && startPropellerHum(instance, x)
   const hum = instance._propellerHum
   if (!hum) return

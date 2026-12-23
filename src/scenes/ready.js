@@ -532,10 +532,6 @@ export function sceneReady(k) {
     loadHeroSprites(k)
     CanvasBackdrop.applyCanvasBackdrop(k, skyTop())
     k.onSceneLeave(() => CanvasBackdrop.clearCanvasBackdrop(k))
-    k.get("word-pile-text").forEach(obj => obj.destroy())
-    k.get("word-pile-outline").forEach(obj => obj.destroy())
-    k.get("flying-word").forEach(obj => obj.destroy())
-    k.flyingWordsInstance = null
     const centerX = VIEW_W / 2
     const sound = Sound.create()
     Sound.startAudioContext(sound)
@@ -1038,7 +1034,6 @@ function createReadyHero(k) {
 // inside the returned field object — no module-level mutation.
 //
 
-
 /**
  * Builds a wandering-firefly field. Each firefly has a 2D position,
  * a velocity that periodically retargets to a new random direction,
@@ -1174,7 +1169,6 @@ function endAmbient(ambient) {
   ambient.carry = null
   ambient.dropWatch()
   NightSounds.stop(ambient.night)
-  Sound.stopAmbient(ambient.sound)
 }
 //
 // Drawn last each frame: once the menu is asked for, the frame just drawn

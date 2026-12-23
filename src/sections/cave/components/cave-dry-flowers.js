@@ -259,28 +259,6 @@ export function chew(inst, spot) {
 }
 
 /**
- * The flower whose head is nearest a point and in view.
- * @param {Object} inst - Dry flowers inst
- * @param {number} x - World X
- * @param {number} y - World Y
- * @param {number} r - How far off at the most (px)
- * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
- * @param {(i: number) => boolean} isFree - Whether the i-th one may be sat on
- * @returns {number} Which one (-1: none)
- */
-export function nearest(inst, x, y, r, view, isFree) {
-  let best = -1
-  let near = r
-  for (let i = 0; i < inst.flowers.length; i++) {
-    const head = headOf(inst, i)
-    if (head.x < view.left || head.x > view.right || head.y < view.top || head.y > view.bottom) continue
-    const d = Math.hypot(head.x - x, head.y - y)
-    d <= near && isFree(i) && (near = d, best = i)
-  }
-  return best
-}
-
-/**
  * How far a point is from the place on a flower's head nearest to it that
  * can be sat on (see SEAT_SIDE).
  * @param {Object} inst - Dry flowers inst

@@ -224,16 +224,6 @@ export function holds(inst, x, y) {
 }
 
 /**
- * The surface at a world X this moment (where a drop meets it).
- * @param {Object} inst - Pool instance
- * @param {number} x - World X
- * @returns {number} World Y
- */
-export function surfaceAt(inst, x) {
-  return Water.surfaceAt(inst.water, x)
-}
-
-/**
  * Draws the soil of its banks under its level (see BANK_MARGIN): where
  * the hero wading in it is hidden.
  * @param {Object} inst - Pool instance

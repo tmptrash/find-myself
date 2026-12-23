@@ -934,7 +934,6 @@ function makeTwigState(x, y, index, hangRot) {
     x,
     y,
     rot: hangRot,
-    hangRot,
     phase: 'idle',
     vy: 0,
     vx: 0,
@@ -1208,11 +1207,4 @@ function stepShake(shake, dt) {
   shake.angle = 0
   shake.velocity = 0
 }
-
-
-
-
-
-
-
 

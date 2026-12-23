@@ -206,16 +206,8 @@ const SLOPE_FADE = 0.12
 const SLOPE_KEEP = 0.58
 const SLOPE_GONE = 0.8
 //
-// A scattered stone's footprint radius (share of its smaller side), its
-// turn either way; the deeper stones are laid denser (Strata.depthDensity),
-// each extra try of a spot at a depth within COPY_SPREAD px of its Y; a
-// layer reaches LAYER_PAD past the body.
+// A layer reaches LAYER_PAD past the body.
 //
-const RADIUS_SHARE = 0.46
-const TURN = 0.28
-const COPY_SPREAD = 80
-const GRID_CELL = 48
-const GRID_REACH = 3
 const LAYER_PAD = 60
 //
 // Shade over a mass, so it stays behind the platforms: an even pull toward
@@ -476,40 +468,6 @@ export function seatStone(stone, groundAt) {
   const sink = StoneSeat.sinkFor(canvas, stone.h, i => groundAt(x + i) - y)
   canvas.width = 0
   return { ...turned, foot: stone.foot + sink }
-}
-
-/**
- * Stones of mixed sizes scattered at random over a box (big ones first,
- * then smaller ones into the gaps), each at a height in its class but
- * never bigger than on its sheet, turned and maybe mirrored; sorted top
- * to bottom.
- * @param {function(): number} rng - Seeded random
- * @param {{x1: number, y1: number, w: number, h: number}} box - Area
- * @param {Array<string>} names - Stone pieces to pick from
- * @param {Array<{hMin: number, hRange: number, density: number}>} sizes - Size classes (height in px, tries per 100×100 px), big to small
- * @param {number} closest - How close two may come (share of their summed radii)
- * @param {function(number, number, number): boolean} inside - Whether a stone at (x, y) with radius r may stay
- * @returns {Array<{name: string, x: number, y: number, h: number, flip: boolean, angle: number}>}
- */
-export function scatter(rng, box, names, sizes, closest, inside) {
-  const grid = new Map()
-  const stones = []
-  sizes.forEach(size => {
-    const tries = Math.round(box.w * box.h / AREA_UNIT * size.density)
-    for (let i = 0; i < tries; i++) {
-      const y = box.y1 + rng() * box.h
-      for (let copy = Strata.depthCopies(rng, y); copy > 0; copy--) {
-        const name = names[Math.floor(rng() * names.length)]
-        const h = Math.min(Atlas.naturalHeight(name), size.hMin + rng() * size.hRange)
-        const stone = { name, h, x: box.x1 + rng() * box.w, y: copy > 1 ? y + (rng() - HALF) * COPY_SPREAD : y, flip: rng() < 0.5, angle: (rng() * 2 - 1) * TURN }
-        stone.r = Math.min(h, Atlas.widthAt(name, h)) * RADIUS_SHARE
-        if (!inside(stone.x, stone.y, stone.r) || crowds(grid, stone, closest)) continue
-        addToGrid(grid, stone)
-        stones.push(stone)
-      }
-    }
-  })
-  return stones.sort((p, q) => p.y - q.y)
 }
 
 /**
@@ -1315,22 +1273,6 @@ function tracePoly(ctx, poly) {
 }
 function hexAlpha(hex, alpha) {
   return hex + Math.round(alpha * BYTE_MAX).toString(HEX_RADIX).padStart(2, '0')
-}
-function crowds(grid, stone, closest) {
-  const cx = Math.floor(stone.x / GRID_CELL)
-  const cy = Math.floor(stone.y / GRID_CELL)
-  for (let gx = cx - GRID_REACH; gx <= cx + GRID_REACH; gx++) {
-    for (let gy = cy - GRID_REACH; gy <= cy + GRID_REACH; gy++) {
-      const cell = grid.get(`${gx},${gy}`)
-      if (cell && cell.some(o => Math.hypot(o.x - stone.x, o.y - stone.y) < (o.r + stone.r) * closest)) return true
-    }
-  }
-  return false
-}
-function addToGrid(grid, stone) {
-  const key = `${Math.floor(stone.x / GRID_CELL)},${Math.floor(stone.y / GRID_CELL)}`
-  grid.has(key) || grid.set(key, [])
-  grid.get(key).push(stone)
 }
 //
 // Shade over everything painted in the layer, deepening toward its

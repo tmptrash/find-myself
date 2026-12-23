@@ -1,8 +1,8 @@
 //
-// Bakes the static sprites drawn over the earth band under the ground line
-// (tree roots, the bug's burrow, buoy stalks) into one sprite, once per live
-// Kaplay instance: one draw for them all. The band stays apart: the parallax
-// rows' roots (forest-far-roots.js) move between the two.
+// Bakes the static earth band and the static sprites drawn over it under the
+// ground line (tree roots, the bug's burrow, buoy stalks) into
+// one sprite, once per live Kaplay instance. Each of those sprites otherwise
+// covers its rect of the screen again every frame on top of the band.
 //
 const MERGED_SPRITE = 'forest-earth-merged'
 const RGBA = 4
@@ -10,8 +10,8 @@ const ALPHA_MAX = 255
 const mergedByK = new WeakMap()
 
 /**
- * Merges the given layers (back to front, in the order the game drew them)
- * into one sprite as wide as the level. The sprite starts at the highest layer top, so
+ * Merges the band and the given layers (back to front, in the order the game
+ * drew them) into one sprite. The sprite starts at the highest layer top, so
  * rows of a layer tucked above the band's top edge survive. Pixels are read
  * back from the layers' textures, so callers keep their usual bakes. A layer
  * whose texture cannot be read stays out of the merge and keeps being drawn
@@ -20,26 +20,27 @@ const mergedByK = new WeakMap()
  * engine (the menu) draw the same sprites on their own.
  * @param {Object} cfg - Merge configuration
  * @param {Object} cfg.k - Kaplay instance
- * @param {number} cfg.width - The level's width (the sprite's left edge is world x 0)
- * @param {number} cfg.bandY - World Y of the earth band's top edge
- * @param {number} cfg.bandH - The band's height
+ * @param {string} cfg.band - Earth band sprite name
+ * @param {number} cfg.bandY - World Y of the band's top edge (its left edge is world x 0)
  * @param {Array<{sprite: string, x: number, y: number, opacity?: number}>} cfg.layers - Static layers over the band
  * @param {Array<{x1: number, x2: number}>} [cfg.excludeSpans=[]] - World X spans where something live draws between the band and the layers
- * @returns {{sprite: string, y: number, h: number, spans: Array<{x1: number, x2: number}>, merged: Set<string>}|null} Merged sprite, its world top and height, the stretches of it with anything in them
+ * @returns {{sprite: string, y: number, h: number, merged: Set<string>}|null} Merged sprite, its world top and height
  */
 export function create(cfg) {
-  const { k, width, bandY, bandH, layers, excludeSpans = [] } = cfg
+  const { k, band, bandY, layers, excludeSpans = [] } = cfg
   const cached = mergedByK.get(k)
   if (cached) return cached
+  const bandCanvas = readSpriteCanvas(k, band)
+  if (!bandCanvas) return null
   const parts = layers
     .map(layer => ({ layer, canvas: readSpriteCanvas(k, layer.sprite) }))
     .filter(part => part.canvas && !excludeSpans.some(span => overlapsSpan(part, span)))
-  if (!parts.length) return null
   const topY = Math.min(bandY, ...parts.map(part => Math.round(part.layer.y)))
   const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = bandH + bandY - topY
+  canvas.width = bandCanvas.width
+  canvas.height = bandCanvas.height + bandY - topY
   const ctx = canvas.getContext('2d')
+  ctx.drawImage(bandCanvas, 0, bandY - topY)
   parts.forEach(part => {
     ctx.globalAlpha = part.layer.opacity ?? 1
     ctx.drawImage(part.canvas, Math.round(part.layer.x), Math.round(part.layer.y) - topY)
@@ -49,10 +50,10 @@ export function create(cfg) {
     sprite: MERGED_SPRITE,
     y: topY,
     h: canvas.height,
-    spans: spansOf(parts, width),
     merged: new Set(parts.map(part => part.layer.sprite))
   }
   parts.forEach(part => { part.canvas.width = 0 })
+  bandCanvas.width = 0
   canvas.width = 0
   mergedByK.set(k, inst)
   return inst
@@ -97,20 +98,6 @@ export function readSpritePixels(k, name) {
   const h = Math.round(frame.q.h * tex.height)
   if (!(w > 0 && h > 0)) return null
   return { w, h, pixels: readTexturePixels(tex.ctx.gl, tex.glTex, x, y, w, h) }
-}
-//
-// The stretches of the level the parts cover, those that overlap as one.
-//
-function spansOf(parts, width) {
-  const spans = []
-  parts
-    .map(part => ({ x1: Math.max(0, Math.round(part.layer.x)), x2: Math.min(width, Math.round(part.layer.x) + part.canvas.width) }))
-    .sort((a, b) => a.x1 - b.x1)
-    .forEach(span => {
-      const last = spans[spans.length - 1]
-      last && span.x1 <= last.x2 ? last.x2 = Math.max(last.x2, span.x2) : spans.push(span)
-    })
-  return spans
 }
 //
 // Copies one sprite's frame out of its (possibly shared atlas) texture into a

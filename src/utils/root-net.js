@@ -8,20 +8,11 @@ import * as Rootlet from './rootlet.js'
 // aside), and no line turns a corner: every bend of those is rounded off
 // into an arc (ROUND_R px either side of it at the most, never more than
 // ROUND_SHARE of either side, ROUND_PTS points; a bend gentler than
-// ROUND_STRAIGHT, as a cosine, is left). Each stalk-eye's own root comes
-// out of its very foot (TOP_IN px up under it, then ROOT_DIP px down) and
-// sweeps round in one arc into a trunk's line: leaving the foot down, it
-// comes into the line the way that runs, ARC_REACH of its depth on past
-// the line's point under the foot (a cubic curve, its handles
-// ARC_HANDLE..+ARC_HANDLE_RANGE of the way between its ends, each swung
-// ARC_SWAY of that aside its own way — a lopsided, wilful sweep —, grown
-// through a point every ARC_STEP px of it); there it runs on along the
-// line JOIN_RUN px (as one pipe runs into another: no seam, no corner —
-// the join rounded off: its JOIN_ROUND points either side of it eased
-// JOIN_PASSES times toward their neighbours). All of them put out
-// rootlets that fork on twice over (ROOTLETS: see rootlet.js; none on an
-// eye's root's first NECK px) — a fork whose parent was cut short before
-// it is dropped with it. An eye's root is the stalk itself going on down into the ground:
+// ROUND_STRAIGHT, as a cosine, is left). Each stalk-eye's own root into a line
+// is laid by stalk-root.js. All of them put out rootlets that fork on twice
+// over (ROOTLETS: see rootlet.js; none on an eye's root's first NECK px) — a
+// fork whose parent was cut short before it is dropped with it. An eye's root
+// is the stalk itself going on down into the ground:
 // as thick as the stalk's foot, its inks the stalk's turning to the
 // root's own over NECK px, narrowing to the trunk's width where it meets
 // it. Every line grows from point to point (TOWARD of the way to the next
@@ -41,11 +32,6 @@ const ROUND_R = 110
 const ROUND_SHARE = 0.45
 const ROUND_PTS = 8
 const ROUND_STRAIGHT = 0.995
-const ARC_REACH = 0.9
-const ARC_HANDLE = 0.38
-const ARC_HANDLE_RANGE = 0.3
-const ARC_SWAY = 0.45
-const ARC_STEP = 30
 const ROAM_STEP = 220
 const ROAM = 55
 const STEP = 9
@@ -53,12 +39,6 @@ const WOBBLE = 0.42
 const TOWARD = 0.22
 const NEAR = 14
 const MOST_STEPS = 600
-const TOP_IN = 4
-const ROOT_DIP = 10
-const JOIN_RUN = 40
-const START_NEAR = 80
-const JOIN_ROUND = 3
-const JOIN_PASSES = 3
 const STEER = 0.15
 const STEER_TRIES = 7
 export const CONTOUR = 2
@@ -146,28 +126,6 @@ export function widen(pts, from, to) {
 }
 
 /**
- * Lays an eye's root: out of the stalk's foot, round into a trunk's line
- * and on along it JOIN_RUN px (see the module's note).
- * @param {() => number} rng - Seeded random
- * @param {number} x - The stalk's foot X (world)
- * @param {number} y - The stalk's foot Y (the ground line)
- * @param {number} w - The stalk's width at its foot
- * @param {Array<{x: number, y: number, s: number, w: number}>} line - The trunk's line it runs into
- * @param {(x: number, y: number) => boolean} soil - Whether a root may step to a point
- * @returns {{main: Array<Object>, last: number}} Its points (as a line's), the index of the trunk's point it runs on along it to
- */
-export function layRoot(rng, x, y, w, line, soil) {
-  const main = [{ x, y: y - TOP_IN, s: 0, w: 0 }, { x, y: y + ROOT_DIP, s: TOP_IN + ROOT_DIP, w: 0 }]
-  const j = joinOf(line, x, y)
-  arcTo(rng, main, line, j, y + ROOT_DIP, soil)
-  widen(main, w, line[j].w)
-  const join = main.length - 1
-  joinRun(main, line, j)
-  roundJoin(main, join)
-  return { main, last: j + main.length - 1 - join }
-}
-
-/**
  * Lays the rootlets along lines (past `from` px along each), each cut
  * short where it would leave its soil (dropped with fewer than two points
  * left).
@@ -247,89 +205,6 @@ export function paint(ctx, net, inks, ox, oy, look = PLAIN) {
 function trimTop(ctx, pts, ox, oy) {
   const half = pts[1].w * HALF + CONTOUR
   ctx.clearRect(pts[0].x - ox - half, pts[0].y - oy - half, half * 2, half)
-}
-//
-// Where an eye's root comes into its trunk's line: past the line's point
-// under its foot, the way the line runs, ARC_REACH of the line's depth
-// under the foot along it (no farther than its last point) — but into
-// the line's very start where the foot stands over that (the line's point
-// under it no more than START_NEAR px along it, or past its start): the
-// line then begins in the eye, no end of it left lying loose in the soil.
-//
-function joinOf(line, x, y) {
-  const under = nearestOf(line, x)
-  if (line[under].s <= START_NEAR) return 0
-  const reach = Math.abs(line[under].y - y) * ARC_REACH
-  let j = under
-  while (j < line.length - 1 && line[j].s - line[under].s < reach) j++
-  return j
-}
-//
-// An eye's root grown on from its last point round into the trunk's line
-// at its point j (see ARC_REACH): along a cubic leaving straight down and
-// coming in the way the line runs there.
-//
-function arcTo(rng, pts, line, j, floor, soil) {
-  const a = pts[pts.length - 1]
-  const b = line[j]
-  const prev = line[Math.max(0, j - 1)]
-  const next = line[Math.min(line.length - 1, j + 1)]
-  const run = Math.hypot(next.x - prev.x, next.y - prev.y) || 1
-  const far = Math.hypot(b.x - a.x, b.y - a.y)
-  const h1 = far * (ARC_HANDLE + rng() * ARC_HANDLE_RANGE)
-  const h2 = far * (ARC_HANDLE + rng() * ARC_HANDLE_RANGE)
-  const tx = (next.x - prev.x) / run
-  const ty = (next.y - prev.y) / run
-  const sway1 = (rng() * 2 - 1) * ARC_SWAY * h1
-  const sway2 = (rng() * 2 - 1) * ARC_SWAY * h2
-  const c1 = { x: a.x + sway1, y: a.y + h1 }
-  const c2 = { x: b.x - tx * h2 - ty * sway2, y: b.y - ty * h2 + tx * sway2 }
-  const long = (Math.hypot(c1.x - a.x, c1.y - a.y) + Math.hypot(c2.x - c1.x, c2.y - c1.y) + Math.hypot(b.x - c2.x, b.y - c2.y) + Math.hypot(b.x - a.x, b.y - a.y)) * HALF
-  const n = Math.max(1, Math.ceil(long / ARC_STEP))
-  for (let i = 1; i < n; i++) growTo(rng, pts, cubicAt(a, c1, c2, b, i / n), floor, soil)
-  growTo(rng, pts, b, floor, soil)
-}
-function cubicAt(a, c1, c2, b, t) {
-  const u = 1 - t
-  return {
-    x: u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x,
-    y: u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y
-  }
-}
-//
-// A root's turn into the trunk (at its point `at`) rounded off: the
-// points round it eased toward their neighbours (see JOIN_ROUND), its last
-// point left on the trunk.
-//
-function roundJoin(pts, at) {
-  const from = Math.max(1, at - JOIN_ROUND)
-  const to = Math.min(pts.length - 2, at + JOIN_ROUND)
-  for (let pass = 0; pass < JOIN_PASSES; pass++) {
-    for (let i = from; i <= to; i++) {
-      pts[i].x = (pts[i - 1].x + pts[i].x * 2 + pts[i + 1].x) * HALF * HALF
-      pts[i].y = (pts[i - 1].y + pts[i].y * 2 + pts[i + 1].y) * HALF * HALF
-    }
-  }
-}
-//
-// The index of a line's point nearest a world X.
-//
-function nearestOf(pts, x) {
-  let best = 0
-  for (let i = 1; i < pts.length; i++) Math.abs(pts[i].x - x) < Math.abs(pts[best].x - x) && (best = i)
-  return best
-}
-//
-// A root come to the trunk's line at its point j runs on along it the way
-// it runs, JOIN_RUN px (its points the line's own, as wide as it is).
-//
-function joinRun(pts, line, j) {
-  let last = pts[pts.length - 1]
-  for (let i = j + 1; i < line.length && line[i].s - line[j].s <= JOIN_RUN; i++) {
-    const p = line[i]
-    last = { ...p, s: last.s + Math.hypot(p.x - last.x, p.y - last.y) }
-    pts.push(last)
-  }
 }
 //
 // A line's knots with every stretch longer than ROAM_STEP px roaming off

@@ -418,7 +418,6 @@ export const CFG = {
         //
         forestShadow: PALETTE.teal0,
         lightGray: PALETTE.gray6,
-        heroBodyGray: PALETTE.gray6,
         //
         // Lighter outline used across the Forest level's own hero/decor/rock
         // silhouettes in place of the harsher, near-black heroOutline/void —
@@ -641,15 +640,7 @@ export const CFG = {
           fernDark: PALETTE.teal0,     // Back fronds (dark teal like the reference)
           fernMid: PALETTE.teal1,      // Front fronds
           fernLight: PALETTE.teal2,    // Lit leaflets
-          mossDeep: PALETTE.teal0,     // Cool shadow under the moss
-          mossShadow: PALETTE.green0,  // Moss shadow mass
-          mossMid: PALETTE.green1,     // Moss base mass
-          mossLight: PALETTE.green2,   // Sunlit clover clumps
-          mossGlint: PALETTE.green3,   // Rare brightest moss tips
           grass: PALETTE.green1,       // Hill grass blades
-          stone: PALETTE.sand1,        // Warm grey-brown boulders that make up the hill
-          stoneLight: PALETTE.sand2,   // Boulder lit face (upper left)
-          stoneDark: PALETTE.sand0,    // Boulder shadow face and gaps between stones
           rimSoil: PALETTE.brown0,     // Dark soil lip under the ground line
           rimEarth: PALETTE.brown1,    // Crumbly earth bumps on the lip
           //
@@ -687,16 +678,6 @@ export const CFG = {
           lit: PALETTE.green3,         // Lit edge down the blade
           tip: PALETTE.green4,         // Pale blade tip
           dry: PALETTE.gold2           // Rare dry golden tip
-        },
-        //
-        // Extra colour-world underground props (cobble beds, voids, pebbles, grit).
-        //
-        forestUnderground: {
-          stone: PALETTE.gray1,        // Deep-clay stone body (dark stone gray)
-          stoneLight: PALETTE.gray2,   // Stone lit cap and face speckles
-          contour: PALETTE.gray0,      // Cobble contour and dark voids
-          grit: PALETTE.brown2,        // Tiny soil specks and void lips
-          pebble: PALETTE.rose2        // Warm pebbles in the topsoil
         },
         //
         // Spiky tomato grenade on the lip-trees — danger red, green spikes.
@@ -852,7 +833,6 @@ export const CFG = {
         //
         log: {
           bark: PALETTE.brown2,
-          barkLight: PALETTE.brown3,
           ring: PALETTE.sand2,
           core: PALETTE.sand3
         }
@@ -874,14 +854,6 @@ export const CFG = {
     //
     // Ambient music (splash/menu) - volumes relative to masterVolume
     //
-    ambient: {
-      volume: MASTER_VOLUME * 1.11,
-      bass: MASTER_VOLUME * 0.149,
-      mid: MASTER_VOLUME * 0.056,
-      high: MASTER_VOLUME * 0.028,
-      noise: MASTER_VOLUME * 0.484,
-      fadeInTime: 0.5
-    },
     //
     // Background music volumes for different sections
     //

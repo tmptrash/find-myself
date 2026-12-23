@@ -282,6 +282,10 @@ const TONGUE_RIPPLE = 0.9
 const TONGUE_WAVE = 11
 const TONGUE_SLACK_AT_ONCE = 0.2
 const TONGUE_MIN_AHEAD = 6
+//
+// No foot steps nearer to the lake's edge than this: the ground ends there.
+//
+const SHORE_FOOT = 3
 const SHOT_CROUCH = 2.6
 const SHOT_NOSE_UP = -0.13
 const FLICK_LEN = 12
@@ -445,7 +449,6 @@ export function create(cfg) {
     groundLine,
     surfaceY: groundY,
     mouthX,
-    tunnelX,
     tunnelPos: k.vec2(Math.round(tunnelX + tunnel.dx), Math.round(tunnelTopY + tunnel.dy)),
     tunnelFloor: tunnel.floor.map(p => ({ x: tunnelX + p.x, y: tunnelTopY + p.y })),
     restX: tunnelX + tunnel.restX,
@@ -464,12 +467,14 @@ export function create(cfg) {
     meal: null,
     bitesLeft: 0,
     biteT: 0,
-    standX: lakeX2 + PARAMS.lakeStandGap,
+    lakeX2,
+    standX: lakeX2 + PARAMS.lakeStandMin,
+    standLeft: 0,
     fieldTrampX,
     dodgeBack: null,
-    huntX: lakeX2 + PARAMS.lakeStandGap,
+    huntX: lakeX2 + PARAMS.lakeStandMin,
     huntFacing: -1,
-    wanderX1: lakeX2 + PARAMS.lakeStandGap,
+    wanderX1: lakeX2 + PARAMS.lakeStandMax,
     lipX1: holeX + tunnel.lip.x1,
     lipX2: holeX + tunnel.lip.x2,
     wanderX2: Math.max(treeX + PARAMS.wanderReach, fieldTrampX === null ? -Infinity : fieldTrampX + FIELD_WANDER_PAST),
@@ -793,7 +798,7 @@ function tickEmerge(inst, dt) {
 //
 // Walks to its hunting spot (on the shore facing the lake, or past the
 // trampoline mushroom facing east), and catches midges until it has had
-// enough.
+// enough, by the lake now nearer to the water, now farther from it.
 //
 function tickHunt(inst, dt) {
   if (claimApple(inst) || startToDrop(inst)) return
@@ -803,8 +808,22 @@ function tickHunt(inst, dt) {
   if (!walk(inst, dt, PARAMS.stroll)) return
   if (inst.facing !== inst.huntFacing) return startTurn(inst, inst.huntFacing)
   if (inst.turnT < 1 || inst.tongue.phase !== TONGUE.IDLE) return
+  inst.standLeft -= dt
+  if (inst.plan === PLANS.LAKE && inst.standLeft <= 0 && inst.chewLeft <= 0) return moveStand(inst)
   inst.tongue.waitLeft -= dt
   inst.tongue.waitLeft <= 0 && inst.chewLeft <= 0 && shootTongue(inst)
+}
+//
+// On to another spot by the lake: any one lakeStandApart px or more off this one.
+//
+function moveStand(inst) {
+  const from = inst.huntX - inst.lakeX2
+  const { lakeStandMin: min, lakeStandMax: max, lakeStandApart: apart } = PARAMS
+  const below = Math.max(0, from - apart - min)
+  const above = Math.max(0, max - from - apart)
+  const at = Math.random() * (below + above)
+  inst.huntX = inst.lakeX2 + (at < below ? min + at : from + apart + at - below)
+  inst.standLeft = randomIn(PARAMS.standMin, PARAMS.standMax)
 }
 //
 // Dashes from spot to spot round the tree's foot, now and then tasting
@@ -1205,13 +1224,14 @@ function pickOutingPlan(inst) {
   return Math.random() < PARAMS.lakeShare ? PLANS.LAKE : PLANS.WANDER
 }
 //
-// Off to hunt where the plan says: the lake's shore facing west, or past
+// Off to hunt where the plan says: the lake's very edge facing west, or past
 // the trampoline facing east.
 //
 function startHunt(inst) {
   const field = inst.plan === PLANS.FIELD
   inst.huntX = field ? inst.fieldTrampX + randomIn(FIELD_STAND_MIN, FIELD_STAND_MAX) : inst.standX
   inst.huntFacing = field ? 1 : -1
+  inst.standLeft = randomIn(PARAMS.standMin, PARAMS.standMax)
   inst.stateLeft = randomIn(PARAMS.huntMin, PARAMS.huntMax)
   inst.state = STATES.HUNT
 }
@@ -1934,6 +1954,7 @@ function updateLegs(inst, dt) {
 function stepLeg(inst, leg, dt, lead) {
   leg.stepT = Math.min(1, leg.stepT + dt / PARAMS.stepDuration)
   leg.toU = inst.u + legRest(inst, leg) + lead
+  !inst.floor && (leg.toU = Math.max(inst.lakeX2 + SHORE_FOOT, leg.toU))
   leg.footU = leg.fromU + (leg.toU - leg.fromU) * leg.stepT
   leg.footLift = Math.sin(Math.PI * leg.stepT) * PARAMS.stepLift
   leg.stepT >= 1 && (leg.stepping = false, leg.footLift = 0)

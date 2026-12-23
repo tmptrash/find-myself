@@ -396,11 +396,9 @@ export function sceneMenu(k) {
       type: Hero.HEROES.HERO,
       controllable: false,
       isStatic: true,
-      idleVocalization: null,
       sfx: sound,
       drawScale: layout.heroScale
     })
-    Hero.setAwakeOverride(heroInst, true)
     const forestLayout = forestMenuLayout(k.width(), k.height())
     const forestPieces = loadMenuForestLayerSprites(k)
     const inst = {
@@ -414,7 +412,6 @@ export function sceneMenu(k) {
       frame,
       levels,
       selected,
-      lastLevel,
       heroInst,
       lastMouse: { x: k.mousePos().x, y: k.mousePos().y },
       cell: { i: 0, focus: 0, rect: { x: 0, y: 0, w: 0, h: 0 } },

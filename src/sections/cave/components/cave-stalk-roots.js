@@ -200,7 +200,6 @@ const DRY_GRAIN = 1
 const CELLS_BAKE = '-cells'
 const DRY_SPRITE = 'cave0-stalk-roots-dry'
 const SOLID = '#000000'
-const NONE = 'rgba(0, 0, 0, 0)'
 //
 // Impulses along the roots — the eye's alarm. One sets off by itself now
 // and then (every PULSE.every s while the hero is within PULSE.near px of

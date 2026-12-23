@@ -455,7 +455,7 @@ function tickHiss(inst, dt) {
 function tickStrokes(inst, dt) {
   const stroking = inst.swimming && Math.abs(inst.vx) >= STROKE_MIN_SPEED
   inst.strokeIn = stroking ? inst.strokeIn - dt : 0
-  if (!stroking || inst.strokeIn > 0 || !inst.sfx || inst.sfx._forestSfxMuted || inst.obj.hidden) return
+  if (!stroking || inst.strokeIn > 0 || !inst.sfx || inst.obj.hidden) return
   inst.strokeIn = STROKE_EVERY * (1 + (Math.random() * 2 - 1) * STROKE_EVERY_JITTER)
   const near = Sound.heard(inst.sfx, inst.x, inst.y, STROKE_HEAR)
   near > 0 && Sound.playWaterStroke(inst.sfx, STROKE_VOLUME * near, inst.x)

@@ -519,7 +519,6 @@ const LIE_SPAN = 40
 const BALL_PASSES = 4
 const PART_PASSES = 2
 const LEAN_SLACK = 4
-const PERF_EASE = 0.05
 const TIE = 0.05
 const HALF = 0.5
 
@@ -614,8 +613,7 @@ export function create(cfg) {
     onBiteHero: cfg.onBiteHero ?? null,
     biter: null,
     onThud: cfg.onThud ?? null,
-    onCrunch: cfg.onCrunch ?? null,
-    stats: { eaten: { aphid: 0, worm: 0, louse: 0, runner: 0, hopper: 0, byBeast: 0 }, arrived: 0, flips: 0, curls: 0, fights: 0, updateMs: 0, drawMs: 0, newtsMs: 0 }
+    onCrunch: cfg.onCrunch ?? null
   }
   inst.tunnels = inst.holes.flatMap((hole, i) => (hole.tunnel && hole.kind === Burrow.HOLE_KIND.LOUSE ? [{ den: i, wait: TUNNEL_EVERY }] : []))
   layLitter(inst)
@@ -652,7 +650,6 @@ export function keep(inst) {
  * @param {Object} now - What is not its own: the hero (now.hero: null while he is gone; else x, y of his middle, feet, vx, grounded, the id of what he stands on, whether the flies carry him), the climber's head (now.beast: null or x, y), the world rect in sight (now.view)
  */
 export function onUpdate(inst, dt, now) {
-  const started = performance.now()
   inst.time += dt
   take(inst, now)
   markBurrows(inst)
@@ -677,7 +674,6 @@ export function onUpdate(inst, dt, now) {
   clear(inst.lice)
   clear(inst.newts)
   tellBeings(inst)
-  inst.stats.updateMs += (performance.now() - started - inst.stats.updateMs) * PERF_EASE
 }
 
 /**
@@ -690,13 +686,11 @@ export function onUpdate(inst, dt, now) {
  */
 export function onDraw(inst, view) {
   if (!inst.parts) return
-  const started = performance.now()
   const k = inst.k
   const shown = inst.shown
   for (let i = 0; i < inst.worms.length && shown.worm; i++) Worm.onDraw(inst.worms[i], k, inst.parts, view)
   for (let i = 0; i < inst.lice.length && shown.louse; i++) inst.lice[i].coiled || isAmongStakes(inst, inst.lice[i]) || Woodlouse.onDraw(inst.lice[i], k, inst.parts, view)
   for (let i = 0; i < inst.aphids.length && shown.glowAphid; i++) Aphid.onDraw(inst.aphids[i], k, inst.parts, view, inst.time)
-  inst.stats.drawMs += (performance.now() - started - inst.stats.drawMs) * PERF_EASE
 }
 
 /**
@@ -745,10 +739,8 @@ export function onDrawRay(inst, view) {
  */
 export function onDrawNewts(inst, view, burrowed) {
   if (!inst.parts) return
-  const started = performance.now()
   for (let i = 0; i < inst.newts.length && inst.shown.blindNewt; i++) inst.newts[i] === inst.biter || Newt.isInBore(inst.newts[i]) !== burrowed || drawNewt(inst, inst.newts[i], view)
   drawHeldPrey(inst, burrowed)
-  inst.stats.newtsMs += (performance.now() - started - inst.stats.newtsMs) * PERF_EASE
 }
 
 /**
@@ -982,14 +974,11 @@ export function heroLanded(inst, x, y, on, air) {
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
     const d = Math.abs(louse.x - x)
-    const walking = louse.state === Woodlouse.STATE.WALK || louse.state === Woodlouse.STATE.ESCAPE
     if (louse.floor !== floor || d > CURL_R || !Woodlouse.isAbout(louse)) continue
     if (d > FLIP_R || air < HARD_AIR) {
-      inst.stats.curls += walking ? 1 : 0
       Woodlouse.startle(louse, inst.floors[louse.floor])
       continue
     }
-    inst.stats.flips += walking ? 1 : 0
     Woodlouse.jolt(louse, inst.floors[louse.floor])
   }
 }
@@ -1053,7 +1042,6 @@ export function seize(inst, prey) {
   if (!animal?.live) return false
   prey.held = { louse: prey.louse, energy: animal.energy, bittenAt: -1, woundX: 0, woundY: 0, woundAt: -Infinity, dripAt: 0, drawnAt: -Infinity }
   prey.louse ? Woodlouse.remove(animal) : (animal.live = false)
-  inst.stats.eaten.byBeast++
   return true
 }
 
@@ -1692,7 +1680,7 @@ function renewWorms(inst, dt) {
     lost.wait -= dt
     if (lost.wait > 0 || isNetSeen(inst, inst.nets[lost.net])) continue
     inst.wormsLost.splice(i, 1)
-    inst.worms.length < inst.pops.worm.most && addWormTo(inst, lost.net) && inst.stats.arrived++
+    inst.worms.length < inst.pops.worm.most && addWormTo(inst, lost.net)
   }
 }
 function isNetSeen(inst, net) {
@@ -1711,7 +1699,6 @@ function dropWorm(worm) {
 function loseWorm(inst, worm) {
   const [least, range] = E.population.worm.every
   dropWorm(worm)
-  inst.stats.eaten.worm++
   inst.wormsLost.push({ net: worm.index, wait: least + Math.random() * range })
 }
 function placeWorm(inst, index, at) {
@@ -2215,7 +2202,7 @@ function throughTunnel(inst, tunnel) {
   tunnel.wait -= TEND
   if (tunnel.wait > 0) return
   tunnel.wait = pen.every ?? TUNNEL_EVERY
-  placeLouse(inst, slotFor(inst, true), { floor: hole.floor, x: hole.x, den: tunnel.den, fromOut: true, pen }) && inst.stats.arrived++
+  placeLouse(inst, slotFor(inst, true), { floor: hole.floor, x: hole.x, den: tunnel.den, fromOut: true, pen })
 }
 //
 // The woodlice's pen a hole lies in (undefined: none).
@@ -2517,7 +2504,6 @@ function feedLouse(inst, louse) {
     const aphid = inst.aphids[i]
     if (!aphid.live || !inst.shown.louse || !inst.shown.glowAphid || aphid.floor !== louse.floor || Math.abs(aphid.x - louse.x) > LITTER_REACH * HALF || !isInReach(inst, aphid)) continue
     Aphid.remove(aphid)
-    inst.stats.eaten.aphid++
     return Woodlouse.feed(louse, diet.aphid)
   }
   const litter = litterNear(inst, louse.floor, louse.x, LITTER_REACH)
@@ -2617,7 +2603,6 @@ function settleFight(inst, newt) {
   Blood.spill(inst.blood, newt.x, newt.y, FIGHT_BLOOD)
   Newt.scatter(newt, rival.x, inst)
   Newt.scatter(rival, newt.x, inst)
-  inst.stats.fights++
   inst.onFight?.(newt.x, newt.y)
 }
 function touches(x, y, newt) {
@@ -2968,7 +2953,6 @@ function swallowHopper(inst, newt, hopper) {
   Newt.feed(newt, E.diet.newt.hopper)
   Blood.spill(inst.blood, mouth.x, mouth.y, HOPPER_BLOOD, false, Blood.KIND.SAP)
   inst.onCrunch?.(newt.x, newt.y, 1)
-  inst.stats.eaten.hopper++
 }
 //
 // A newt has bitten: what its mouth was on is taken — if it still can be
@@ -2990,7 +2974,6 @@ function settleBite(inst, newt) {
   const mouthful = MOUTHFUL[kind]
   Newt.takeMouthful(newt, mouthful.body, mouthful.bit, mouthful.scale, mouthful.bitScale)
   Aphid.remove(prey)
-  inst.stats.eaten[kind]++
   Newt.feed(newt, diet[kind])
 }
 //
@@ -3093,7 +3076,6 @@ function tearOffHopper(inst, newt, hopper, worth) {
   Newt.feed(newt, worth * HOPPER_PIECE)
   piece.dryAt < FRESH && Blood.spill(inst.blood, mouth.x, mouth.y, HOPPER_BLOOD, false, Blood.KIND.SAP)
   inst.onCrunch?.(newt.x, newt.y, 1)
-  piece.bite >= HOPPER_BITES && inst.stats.eaten.hopper++
 }
 //
 // The piece a newt pulled at has torn off the woodlouse: held in its jaws
@@ -3109,7 +3091,6 @@ function biteLouse(inst, newt, louse, worth) {
   inst.onCrunch?.(newt.x, newt.y, 1)
   if (louse.left > 0) return
   Woodlouse.remove(louse)
-  inst.stats.eaten[PREY.LOUSE]++
 }
 //
 // The woodlouse lying on its back a newt goes for (newt.flipped): the
@@ -3253,7 +3234,6 @@ function biteRunner(inst, newt, runner) {
   Runner.snatch(runner, Runner.backSpot(runner), null)
   Newt.takeMouthful(newt, mouthful.body, mouthful.bit, mouthful.scale, mouthful.bitScale, runner)
   Blood.spill(inst.blood, newt.x, newt.y, RUNNER_BLOOD, false, Blood.KIND.SAP)
-  inst.stats.eaten.runner++
   Newt.feed(newt, E.diet.newt.runner)
   inst.onCrunch?.(newt.x, newt.y, 1)
 }
@@ -3539,14 +3519,14 @@ function welcome(inst, dt) {
   const pop = inst.pops
   const plants = inst.hosts.filter(host => !Aphid.isPerch(host))
   const green = plants.reduce((sum, host) => sum + host.food, 0) / (plants.length || 1)
-  arriveIf(inst, dt, 'glowAphid', pop.glowAphid, inst.aphids.length, green >= E.needs.green) && addAphid(inst, false) && inst.stats.arrived++
-  arriveIf(inst, dt, 'louse', pop.louse, unpenned(inst.lice), inst.aphids.length >= E.needs.aphidsForLouse) && addLouse(inst, true) && inst.stats.arrived++
-  arriveIf(inst, dt, 'blindNewt', pop.blindNewt, unpenned(inst.newts), inst.aphids.length >= E.needs.aphidsForNewt) && addNewt(inst, true) && inst.stats.arrived++
+  arriveIf(inst, dt, 'glowAphid', pop.glowAphid, inst.aphids.length, green >= E.needs.green) && addAphid(inst, false)
+  arriveIf(inst, dt, 'louse', pop.louse, unpenned(inst.lice), inst.aphids.length >= E.needs.aphidsForLouse) && addLouse(inst, true)
+  arriveIf(inst, dt, 'blindNewt', pop.blindNewt, unpenned(inst.newts), inst.aphids.length >= E.needs.aphidsForNewt) && addNewt(inst, true)
   for (let i = 0; i < Layout.LOUSE_PENS.length; i++) {
     const pen = Layout.LOUSE_PENS[i]
-    arriveIf(inst, dt, PEN_KEY + i, penPop(pen, pop.louse), pennedLice(inst, pen), true) && addPenLouse(inst, pen, true) && inst.stats.arrived++
+    arriveIf(inst, dt, PEN_KEY + i, penPop(pen, pop.louse), pennedLice(inst, pen), true) && addPenLouse(inst, pen, true)
   }
-  arriveIf(inst, dt, NEWT_PEN_KEY, penPop(Layout.NEWT_PEN, pop.blindNewt), pennedNewts(inst), true) && addPenNewt(inst, true) && inst.stats.arrived++
+  arriveIf(inst, dt, NEWT_PEN_KEY, penPop(Layout.NEWT_PEN, pop.blindNewt), pennedNewts(inst), true) && addPenNewt(inst, true)
 }
 //
 // One kind's clock: true when a newcomer is due now.

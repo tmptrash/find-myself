@@ -122,13 +122,19 @@ const APPLE_BUG = {
   peekSpeed: 90,
   lakeShare: 0.6,                   // Share of its outings spent hunting at the lake
   //
-  // Lake hunt: it stands lakeStandGap past the lake's edge, its front feet
-  // still on the flat ground before the bank dips to the water, and
-  // catches midges over the lake with its tongue.
+  // Lake hunt: it goes up to the very edge of the lake first (lakeStandMin
+  // past it: its front feet on the last of the ground, its snout over the
+  // water) and catches midges there with its tongue; every
+  // standMin..standMax s it moves to another spot, up to lakeStandMax from
+  // the edge and lakeStandApart from the one before.
   //
-  lakeStandGap: 108,
-  huntMin: 7,
-  huntMax: 12,
+  lakeStandMin: 30,
+  lakeStandMax: 135,
+  lakeStandApart: 28,
+  standMin: 2.4,
+  standMax: 4.6,
+  huntMin: 10,
+  huntMax: 16,
   tongueReach: 140,
   //
   // Like a chameleon's: it aims (crouching, head up), the tongue flies out

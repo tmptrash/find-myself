@@ -629,7 +629,6 @@ function captureHero(hero, char) {
   hero.controllable = false
   hero.controlsDisabled = true
   hero.jumpDisabled = true
-  hero.suppressDust = true
   hero.isSubmerging = true
   char.has('body') && char.unuse('body')
   char.gravityScale = 0

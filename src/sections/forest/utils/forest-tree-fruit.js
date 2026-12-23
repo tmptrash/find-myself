@@ -452,8 +452,7 @@ function drawForestTreeFruits(inst) {
       }
     }
     const { bodyA, bodyB, shadeRgb, contourRgb, stem, highlight } = fallbackColors
-    const t = fruit.hue ?? 0.5
-    const rgb = lerpRgb(bodyA, bodyB, t)
+    const rgb = lerpRgb(bodyA, bodyB, 0.5)
     const col = k.rgb(rgb.r, rgb.g, rgb.b)
     const stemCol = k.rgb(stem.r, stem.g, stem.b)
     const leaves = fruit.leaves ?? []
@@ -810,13 +809,8 @@ function buildRaggedFruitPolygon(k, cx, cy, r, biteMarks, seed) {
 // Short stem from the twig tip to the top of the fruit, contoured like it.
 //
 function drawFruitStem(k, fruit, stemCol, contourCol, op) {
-  const sx = fruit.stemX ?? fruit.x
-  const sy = fruit.stemY ?? fruit.y - fruit.r - FRUIT_STEM_LEN
-  const dx = sx - fruit.x
-  const dy = sy - fruit.y
-  const len = Math.hypot(dx, dy) || 1
-  const p1 = k.vec2(fruit.x + dx / len * fruit.r * 0.8, fruit.y + dy / len * fruit.r * 0.8)
-  const p2 = k.vec2(sx, sy)
+  const p1 = k.vec2(fruit.x, fruit.y - fruit.r * 0.8)
+  const p2 = k.vec2(fruit.x, fruit.y - fruit.r - FRUIT_STEM_LEN)
   k.drawLine({ p1, p2, width: FRUIT_STEM_W + FRUIT_STEM_CONTOUR_W * 2, color: contourCol, opacity: op })
   k.drawLine({ p1, p2, width: FRUIT_STEM_W, color: stemCol, opacity: op })
 }

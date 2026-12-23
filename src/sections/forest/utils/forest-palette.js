@@ -26,16 +26,6 @@ export function forestRgb(keyOrHex) {
   }
 }
 
-/**
- * Forest contour ink by role (forest / eye / platform / gameplay).
- * @param {'forest'|'eye'|'platform'|'gameplay'} [role='forest']
- * @returns {{ r: number, g: number, b: number }}
- */
-export function forestContourRgb(role = 'forest') {
-  return forestRgb(FOREST_PAL.forestContour[role])
-}
-
-
 //
 // Where on the sky ramp the even sky colour is taken (near its top).
 //
@@ -114,7 +104,6 @@ export function snapToPalette(c) {
   return { r: best.r, g: best.g, b: best.b }
 }
 
-
 /**
  * Colour main-tree palette with nearground parallax foliage for one screen corner.
  * @param {string} parallaxCornerKey
@@ -138,15 +127,6 @@ export function lerpForestRgb(a, b, t) {
   if (isIdentityWhite(a) || isIdentityWhite(b)) return mixed
   return snapToPalette(mixed)
 }
-
-
-
-
-
-
-
-
-
 
 function nearestPaletteSwatch(c) {
   let best = PALETTE_RGBS[0]

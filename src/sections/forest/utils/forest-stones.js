@@ -6,13 +6,10 @@ import { loadForestGroundElements } from './forest-ground-element.js'
 // Stones of forest level 0, cut from assets/forest/stones.png (its stray
 // backdrop fringe wiped). Bare stones lie on the lake's bed; mossy ones and
 // the ones with plants stand on the ground. The sheet's row of rectangular dry-stone wall pieces
-// is not used. The stones round the
-// open cave come from assets/forest/stones_ground.png. The sheets load
-// once first asked for (lazyPicture) and are cut once per page; sprites
-// are baked per live k.
+// is not used. The sheet loads once first asked for (lazyPicture) and is cut
+// once per page; sprites are baked per live k.
 //
 const URL = 'forest/compact/stones.webp'
-const GROUND_URL = 'forest/compact/stones_ground.webp'
 //
 // Each stone is cut from its rect plus CROP_PAD; what touches that crop's
 // border, apart from the stone itself (the biggest piece), belongs to a
@@ -23,7 +20,7 @@ const SOLID_SHARE = 0.5
 export const STONE_KIND = { BARE: 'bare', MOSSY: 'mossy' }
 //
 // The stones on the sheet (px), left to right, row by row (the lake's
-// lists below pick them by their index here).
+// lists below and its island, forest-island-stones.js, pick them by their index here).
 //
 const STONES = [
   { x: 12, y: 6, w: 379, h: 228, kind: STONE_KIND.MOSSY },
@@ -92,98 +89,8 @@ const LAKE_BED = [
   { id: 26, t: 1.1, depth: 0.95 },
   { id: 21, t: 0.96, depth: 0.98 }
 ]
-//
-// The cave's stones on their sheet (px), smallest first.
-//
-const GROUND_STONES = [
-  { x: 1104, y: 25, w: 24, h: 27 },
-  { x: 27, y: 32, w: 36, h: 20 },
-  { x: 452, y: 31, w: 34, h: 21 },
-  { x: 585, y: 28, w: 35, h: 21 },
-  { x: 144, y: 30, w: 33, h: 23 },
-  { x: 840, y: 26, w: 38, h: 27 },
-  { x: 88, y: 25, w: 32, h: 28 },
-  { x: 1148, y: 24, w: 32, h: 28 },
-  { x: 268, y: 24, w: 30, h: 31 },
-  { x: 712, y: 25, w: 35, h: 30 },
-  { x: 971, y: 22, w: 37, h: 30 },
-  { x: 900, y: 24, w: 42, h: 28 },
-  { x: 388, y: 25, w: 40, h: 31 },
-  { x: 1206, y: 23, w: 40, h: 31 },
-  { x: 320, y: 23, w: 41, h: 34 },
-  { x: 773, y: 23, w: 41, h: 34 },
-  { x: 1350, y: 23, w: 47, h: 30 },
-  { x: 644, y: 19, w: 42, h: 40 },
-  { x: 1424, y: 21, w: 48, h: 30 },
-  { x: 1035, y: 22, w: 46, h: 32 },
-  { x: 198, y: 20, w: 45, h: 39 },
-  { x: 1272, y: 16, w: 49, h: 39 },
-  { x: 509, y: 19, w: 49, h: 40 },
-  { x: 484, y: 83, w: 54, h: 41 },
-  { x: 393, y: 82, w: 61, h: 36 },
-  { x: 659, y: 80, w: 55, h: 41 },
-  { x: 120, y: 81, w: 54, h: 41 },
-  { x: 566, y: 80, w: 63, h: 38 },
-  { x: 1497, y: 16, w: 66, h: 42 },
-  { x: 1589, y: 15, w: 58, h: 45 },
-  { x: 740, y: 80, w: 60, h: 44 },
-  { x: 827, y: 79, w: 65, h: 43 },
-  { x: 199, y: 79, w: 61, h: 45 },
-  { x: 1580, y: 81, w: 66, h: 46 },
-  { x: 1365, y: 76, w: 70, h: 44 },
-  { x: 24, y: 77, w: 73, h: 46 },
-  { x: 919, y: 74, w: 84, h: 47 },
-  { x: 286, y: 77, w: 80, h: 54 },
-  { x: 1140, y: 75, w: 86, h: 57 },
-  { x: 1251, y: 71, w: 88, h: 60 },
-  { x: 1028, y: 75, w: 86, h: 57 },
-  { x: 1461, y: 77, w: 94, h: 55 },
-  { x: 266, y: 152, w: 95, h: 66 },
-  { x: 1410, y: 155, w: 95, h: 69 },
-  { x: 882, y: 145, w: 107, h: 64 },
-  { x: 1143, y: 152, w: 110, h: 66 },
-  { x: 752, y: 149, w: 105, h: 64 },
-  { x: 509, y: 147, w: 98, h: 75 },
-  { x: 1011, y: 152, w: 112, h: 61 },
-  { x: 387, y: 149, w: 99, h: 77 },
-  { x: 631, y: 144, w: 101, h: 72 },
-  { x: 1276, y: 150, w: 108, h: 72 },
-  { x: 18, y: 150, w: 104, h: 75 },
-  { x: 142, y: 147, w: 104, h: 79 },
-  { x: 1526, y: 149, w: 128, h: 75 },
-  { x: 401, y: 249, w: 135, h: 89 },
-  { x: 657, y: 365, w: 164, h: 89 },
-  { x: 1241, y: 364, w: 165, h: 97 },
-  { x: 1040, y: 377, w: 176, h: 82 },
-  { x: 449, y: 372, w: 180, h: 90 },
-  { x: 846, y: 364, w: 170, h: 94 },
-  { x: 202, y: 245, w: 176, h: 93 },
-  { x: 258, y: 365, w: 166, h: 96 },
-  { x: 18, y: 250, w: 160, h: 91 },
-  { x: 1287, y: 241, w: 161, h: 104 },
-  { x: 756, y: 232, w: 157, h: 114 },
-  { x: 1098, y: 242, w: 178, h: 104 },
-  { x: 552, y: 244, w: 189, h: 103 },
-  { x: 1466, y: 244, w: 173, h: 103 },
-  { x: 932, y: 230, w: 146, h: 127 },
-  { x: 1430, y: 369, w: 231, h: 97 },
-  { x: 16, y: 363, w: 211, h: 106 },
-  { x: 11, y: 482, w: 232, h: 148 },
-  { x: 815, y: 475, w: 264, h: 143 },
-  { x: 257, y: 474, w: 243, h: 156 },
-  { x: 1116, y: 476, w: 263, h: 154 },
-  { x: 535, y: 469, w: 249, h: 164 },
-  { x: 1404, y: 474, w: 258, h: 173 },
-  { x: 340, y: 655, w: 277, h: 234 },
-  { x: 992, y: 654, w: 284, h: 229 },
-  { x: 1270, y: 672, w: 392, h: 215 },
-  { x: 8, y: 638, w: 326, h: 256 },
-  { x: 635, y: 623, w: 351, h: 278 }
-]
 const sheet = lazyPicture(URL, img => cutSheet(img, STONES), true)
-const groundSheet = lazyPicture(GROUND_URL, img => cutSheet(img, GROUND_STONES).map(c => c.canvas), true)
 let cuts = null
-let groundCuts = null
 
 /**
  * Cuts the stones out of the sheet (once per page; waits for it to load) —
@@ -193,19 +100,9 @@ let groundCuts = null
  */
 export async function loadForestStones() {
   if (cuts) return cuts
-  const [stones, buried] = await Promise.all([pictureOf(sheet), pictureOf(groundSheet), loadForestGroundElements()])
+  const [stones] = await Promise.all([pictureOf(sheet), loadForestGroundElements()])
   cuts = stones
-  groundCuts = buried
   return cuts
-}
-
-/**
- * The stones round the open cave, cut at sheet size, smallest first;
- * empty until loadForestStones() has resolved.
- * @returns {Array<HTMLCanvasElement>}
- */
-export function forestBuriedStones() {
-  return groundCuts ?? []
 }
 
 /**
@@ -226,6 +123,16 @@ export function forestGroundStones() {
  */
 export function forestBareStones() {
   return (cuts ?? []).filter(s => s.kind === STONE_KIND.BARE)
+}
+
+/**
+ * One stone of the sheet, cut at sheet size; null until loadForestStones()
+ * has resolved.
+ * @param {number} id - Its index on the sheet (STONES)
+ * @returns {HTMLCanvasElement|null}
+ */
+export function forestStone(id) {
+  return cuts?.[id]?.canvas ?? null
 }
 
 /**

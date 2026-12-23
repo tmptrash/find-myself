@@ -182,10 +182,9 @@ const BOB = 1.5
 const HALF = HeroPicture.FRAME_SIZE / 2
 //
 // For surfaces built for the feet: how high a leg's top (where it joins the
-// body) stands over the feet line, and half a foot's width.
+// body) stands over the feet line.
 //
 export const LEG_TOP_HEIGHT = HeroPicture.FEET_Y - Math.min(...HeroPicture.RUN_HIP_POINTS.map(hip => hip.y))
-export const FOOT_HALF_W = FOOT_R
 //
 // The body follows the surface under the planted feet: it moves by the mean
 // height of their surfaces against the hitbox's ground line — up by as much

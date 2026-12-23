@@ -12,7 +12,7 @@ import * as CanvasBackdrop from '../../../utils/canvas-backdrop.js'
 import * as LevelIndicator from '../../../components/lesson-indicator.js'
 import * as TrampMushroom from '../utils/forest-tramp-mushroom.js'
 import * as Predator from '../components/predator.js'
-import { toCanvas, getRGB, createCanvasAtlasBuilder, shuffledCopy, bindBackToMenuKeys, bindStartGameKeys, releaseGamePhysicalKeys } from '../../../utils/helper.js'
+import { toCanvas, createCanvasAtlasBuilder, shuffledCopy, bindBackToMenuKeys, bindStartGameKeys, releaseGamePhysicalKeys } from '../../../utils/helper.js'
 import {
   GROUND_RIGHT_STRIP_COUNT,
   groundRightStripIndexForX,
@@ -21,7 +21,6 @@ import {
 import {
   FOREST_PAL,
   forestRgb,
-  forestContourRgb,
   snapToPalette,
   getForestLightRgb,
   forestFlatSkyRgb
@@ -118,15 +117,10 @@ import {
 //
 const VOID = forestRgb('void')
 const OUTER = forestRgb('playfieldOuter')
-const FOREST_GOLD_HEX = FOREST_PAL.gold
 //
 // Colour-world backdrop split: sky above the ground line, dark earth below.
 //
 const GROUND_DARK = forestRgb('groundDark')
-//
-// Forest contour ink for trees, mushrooms, rocks, letters (not pure black).
-//
-const DECOR_OUTLINE_RGB = forestContourRgb('forest')
 //
 // Layout. Forest runs on its own native-resolution engine (see game-engine.js /
 // engine-switch.js): one world pixel is one screen pixel, never scaled. The
@@ -403,7 +397,7 @@ const HERO_PREDATOR_RESPAWN_FALLBACK_SPAN = 200
 const BG_PAR_TREE3_COLOR = 'forest0-bg-par-tree3-color'
 const BG_PAR_TREE2_COLOR = 'forest0-bg-par-tree2-color'
 const BG_PAR_TREE1_COLOR = 'forest0-bg-par-tree1-color'
-const BG_STATIC_COLOR = 'forest0-bg-static-color-v14'
+const BG_STATIC_COLOR = 'forest0-bg-static-color-v15'
 //
 // The earth band carried on EDGE_EARTH_W px past the playfield's left side.
 // Only a film's camera (Valera on the island) looks out there, never past it:
@@ -430,7 +424,7 @@ const PAR_SKY_WORLD_H = FLOOR_Y - TOP_MARGIN
 const PAR_STATIC_WORLD_Y = FLOOR_Y
 const PAR_STATIC_WORLD_H = CAVE_BAND_H
 //
-// The plain earth band, under the parallax rows' roots and the merged decor.
+// The plain earth band, drawn until (or if) the merged earth sprite exists.
 //
 const FOREST_PLAIN_EARTH = { sprite: BG_STATIC_COLOR, y: PAR_STATIC_WORLD_Y, h: PAR_STATIC_WORLD_H }
 //
@@ -660,7 +654,6 @@ const PAR_LAYER_NEAR = {
   worldY: parTreeRowWorldY(),
   worldH: parTreeRowWorldH()
 }
-const PAR_ROWS = [PAR_LAYER_FAR, PAR_LAYER_MID, PAR_LAYER_NEAR]
 const OUTER_BG_HEX = FOREST_PAL.playfieldOuter
 const WALL_BORDER_R = OUTER.r
 const WALL_BORDER_G = OUTER.g
@@ -1184,11 +1177,6 @@ const SPOT_SHORE_GAP = 60
 //
 const HERO_STILL_EPS = 0.5
 //
-// Decor mushrooms lean with the heroine's idle whistle
-//
-const FOREST_MUSHROOM_WHISTLE_AMP_DEG = 14
-const FOREST_MUSHROOM_WHISTLE_SMOOTH = 7
-//
 // Hero foot offset — matches COLLISION_HEIGHT/2 + COLLISION_OFFSET_Y in hero.js.
 //
 const SURFACE_DETECT_Y = 38
@@ -1515,7 +1503,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     // the seam at its foot (none if the picture failed to load). Its roots
     // go into the merged earth sprite (mergeForestEarth).
     //
-    const treeObj = leftTree && k.add([
+    leftTree && k.add([
       k.sprite(leftTree.crown.sprite),
       k.pos(leftTree.crown.x, leftTree.crown.y),
       k.z(CFG.visual.zIndex.platforms - 2)
@@ -1603,10 +1591,8 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     //
     // Forest SFX and birds.mp3 from the first frame (see syncForestWorldBirdsVolume).
     //
-    sound._forestSfxMuted = false
     sound.forestSfxGain && (sound.forestSfxGain.gain.value = 1)
     k.onSceneLeave(() => {
-      Sound.stopAmbient(sound)
       k.setCamScale(1)
     })
     if (forestInitStale(session)) return
@@ -1617,16 +1603,8 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       sfx: sound,
       footFx: false,
       stepSoundScene: 'lesson-forest.0',
-      suppressFootprints: true,
       airAnimDuringFlicker: true,
       runDuringFlicker: true,
-      suppressDust: true,
-      //
-      // No idle humming until the level's late-game beats — keeps the early
-      // world quiet while the hero learns to see.
-      //
-      idleVocalization: null,
-      idleNotePostBake: applyForestGameplaySharpBake,
       dozes: true
     }
     const heroInst = Hero.create({
@@ -1666,7 +1644,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     // footFx stays off (no dust) but run-step sounds still route through forest
     // ground/wood detection via sound._forestSurface.
     //
-    bindForestHeroFootSounds(heroInst, sound)
+    bindForestHeroFootSounds(heroInst)
     branchPlatBundle.plats.forEach(plat => tagWoodPlatform(plat, sound))
     tagGroundPlatform(floorPlat, sound)
     const trampBundle = createMushroomTrampoline(k, trampX, FLOOR_Y, zones, {
@@ -1744,7 +1722,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     if (await forestBootstrapPause(bootstrap, 74, session)) return
     initTouchInput(k)
     TouchControls.create(k)
-    const goldRgb = getRGB(k, FOREST_GOLD_HEX)
     const levelIndicator = createForestLevelIndicator(k)
     LevelIndicator.bindEyeHudLookAtHero(levelIndicator, heroInst)
     LevelIndicator.revealLifeHud(levelIndicator)
@@ -1755,8 +1732,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     if (await forestBootstrapPause(bootstrap, 82, session)) return
     trampBundle.state.homeX = trampX
     trampBundle.state.x = trampX
-    trampBundle.state.hasLegs = false
-    trampBundle.state.walkDir = 0
     //
     // Thin solid pad under the right mushroom cap (bounce collider).
     //
@@ -1789,7 +1764,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       groundLine,
       relief,
       zones,
-      treeObj,
       treeData,
       treeStripEndX: WORLD_W - RIGHT_MARGIN - 20,
       wallObjs: floorBounds.walls,
@@ -1825,7 +1799,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       lakeX1,
       lakeX2,
       lastHeroX: heroSpawnX,
-      heroSpawnX,
       forestFirstStartGroundSpawnX,
       logHoverFrames: 0,
       wasGrounded: false,
@@ -1843,7 +1816,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       drownSinkFromY: null,
       drownSinkEndY: null,
       levelIndicator,
-      goldRgb,
       //
       // Thought bubble with the controls (introLock: it is on screen).
       //
@@ -2094,7 +2066,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     get(KEY_RESPAWN_GRACE, false) && startForestRespawnGrace(inst)
     spawnElevated && releaseForestHeroOnElevatedSpawn(inst, heroSpawnY)
     bindForestUnloadPersist(inst)
-    Hero.suppressIdleVocalization()
     ensureForestBirdsBackgroundPlaying(inst)
     inst._forestBirdsBootstrapKick = true
     registerForestNativeTeardown(() => {
@@ -2296,7 +2267,6 @@ function loadForestZones() {
     rightTrampRevealed: true,
     rightTrampBounceLive: true,
     water: false,
-    waterDiscovered: true,
     branchTrampRevealed: true
   }
 }
@@ -3074,7 +3044,7 @@ async function buildParallaxSprites(k, onStep, isStale = null) {
         heightScale: BUSH_FARTHEST_HEIGHT_SCALE
       })
       far.plants = FarRoots.scatter(LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FAR_BUSH_SIZE, FAR_BUSH_GAP)
-    }, { blurRadius: forestDepthBlurRadiusPx('background'), grade: FOREST_LAYER_GRADE.far }, far)
+    }, { blurRadius: forestDepthBlurRadiusPx('background'), grade: FOREST_LAYER_GRADE.far })
   onStep && await onStep(1, 4)
   if (isStale?.()) return
   const mid = { trees: [], plants: [], depth: 'midground', grade: 'mid' }
@@ -3082,7 +3052,7 @@ async function buildParallaxSprites(k, onStep, isStale = null) {
     parTreeRowWorldY(), parTreeRowWorldH(), (ctx, pad) => {
       mid.trees = drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_FAR_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_MID), PAR_TRUNK_BOTTOM_Y, PAR_MID_TREE_SCALE)
       mid.plants = drawForestPictureBushes(ctx, BUSH_SHEET.MID, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FLOOR_Y, PAR_MID_BUSH_SCALE)
-    }, { blurRadius: forestDepthBlurRadiusPx('midground'), grade: FOREST_LAYER_GRADE.mid }, mid)
+    }, { blurRadius: forestDepthBlurRadiusPx('midground'), grade: FOREST_LAYER_GRADE.mid })
   onStep && await onStep(2, 4)
   if (isStale?.()) return
   const near = { trees: [], plants: [], depth: 'nearground', grade: 'near' }
@@ -3090,10 +3060,12 @@ async function buildParallaxSprites(k, onStep, isStale = null) {
     parTreeRowWorldY(), parTreeRowWorldH(), (ctx, pad) => {
       near.trees = drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_BIG_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_NEAR), PAR_TRUNK_BOTTOM_Y, PAR_NEAR_TREE_SCALE)
       near.plants = drawForestPictureBushes(ctx, BUSH_SHEET.NEAR, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FLOOR_Y, PAR_NEAR_BUSH_SCALE)
-    }, { blurRadius: forestDepthBlurRadiusPx('nearground'), grade: FOREST_LAYER_GRADE.near }, near)
-  FarRoots.release()
+    }, { blurRadius: forestDepthBlurRadiusPx('nearground'), grade: FOREST_LAYER_GRADE.near })
   onStep && await onStep(3, 4)
   if (isStale?.()) return
+  const roots = FarRoots.picture([far, mid, near], { x1: LEFT_MARGIN - EDGE_EARTH_W, x2: LEFT_MARGIN + GAME_W, groundY: FLOOR_Y })
+  FarRoots.release()
+  cutRootsOverLake(roots.ctx)
   const staticColor = document.createElement('canvas')
   staticColor.width = WORLD_W
   staticColor.height = PAR_STATIC_WORLD_H
@@ -3101,21 +3073,23 @@ async function buildParallaxSprites(k, onStep, isStale = null) {
   staticColorCtx.translate(0, -PAR_STATIC_WORLD_Y)
   const stones = Soil.paint(staticColorCtx, { x1: LEFT_MARGIN, y1: FLOOR_Y, x2: LEFT_MARGIN + GAME_W, y2: PLAYFIELD_EARTH_BOTTOM_Y })
   soilFrontsByK.set(k, Earth.pickFronts(staticColorCtx, 0, PAR_STATIC_WORLD_Y, stones))
+  FarRoots.lay(staticColorCtx, roots)
   cutEarthOverLake(staticColorCtx)
   applyForestFilmGrainToCanvas(staticColor, EARTH_GRAIN_SEED)
   k.loadSprite(BG_STATIC_COLOR, staticColor)
   staticColor.width = 0
   staticColor.height = 0
-  bakeEdgeEarth(k)
+  bakeEdgeEarth(k, roots)
+  roots.canvas.width = 0
   Soil.release()
   onStep && await onStep(4, 4)
 }
 //
 // Bakes the earth band's strip left of the playfield (see EDGE_EARTH_W) with
-// the band's own soil in world coordinates, so it runs on from the band's
-// without a join.
+// the band's own soil and the rows' roots in world coordinates, so it runs on
+// from the band's without a join.
 //
-function bakeEdgeEarth(k) {
+function bakeEdgeEarth(k, roots) {
   const x0 = LEFT_MARGIN - EDGE_EARTH_W
   const canvas = document.createElement('canvas')
   canvas.width = EDGE_EARTH_W
@@ -3123,6 +3097,7 @@ function bakeEdgeEarth(k) {
   const ctx = canvas.getContext('2d')
   ctx.translate(-x0, -PAR_STATIC_WORLD_Y)
   Soil.paint(ctx, { x1: x0, y1: FLOOR_Y, x2: LEFT_MARGIN, y2: PLAYFIELD_EARTH_BOTTOM_Y })
+  FarRoots.lay(ctx, roots)
   applyForestFilmGrainToCanvas(canvas, EDGE_EARTH_GRAIN_SEED)
   k.loadSprite(BG_EDGE_EARTH, canvas)
   canvas.width = 0
@@ -3155,10 +3130,9 @@ function bakeParallaxBushes(ctx, pad, stripCfg) {
 //
 // Bakes one parallax depth layer with horizontal padding so it never gaps at
 // either scroll limit. Optional postFxCfg bakes depth blur and film grain
-// after trees and bushes are painted. `feet`: where drawFn has left what it
-// stood on the row; its roots are baked too (forest-far-roots.js).
+// after trees and bushes are painted.
 //
-function bakeParallaxLayer(k, name, speed, maxScroll, horizBleed, worldY, worldH, drawFn, postFxCfg, feet) {
+function bakeParallaxLayer(k, name, speed, maxScroll, horizBleed, worldY, worldH, drawFn, postFxCfg) {
   const pad = Math.ceil(maxScroll * (1 - speed)) + horizBleed
   const canvasW = WORLD_W + pad * 2
   const canvasH = worldH
@@ -3174,7 +3148,6 @@ function bakeParallaxLayer(k, name, speed, maxScroll, horizBleed, worldY, worldH
   loadParallaxTiles(k, name, canvas)
   canvas.width = 0
   canvas.height = 0
-  FarRoots.bake(k, name, { ...feet, x1: -pad, width: canvasW, groundY: FLOOR_Y })
 }
 //
 // Loads a baked parallax canvas as PAR_TILE_W wide tile sprites.
@@ -3279,6 +3252,22 @@ function cutEarthOverLake(ctx) {
   for (let x = Math.ceil(EyeFlower.islandShoreWorldX(LEFT_MARGIN, WATER_SURFACE_Y)); x < x2; x++) {
     ctx.clearRect(x, FLOOR_Y, 1, WATER_SURFACE_Y - FLOOR_Y + Math.min(Lake.LAKE_OPAQUE_SKIN_PX, depthAt(x)))
   }
+}
+//
+// The parallax rows' roots begin under the lake's bed.
+//
+function cutRootsOverLake(ctx) {
+  const depthAt = Lake.depthsFor(forestLakeCfg())
+  const x1 = EyeFlower.islandShoreWorldX(LEFT_MARGIN, WATER_SURFACE_Y)
+  const x2 = forestLakeOpenEndX()
+  ctx.save()
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.beginPath()
+  ctx.moveTo(x1, FLOOR_Y)
+  for (let x = Math.ceil(x1); x < x2; x++) ctx.lineTo(x, WATER_SURFACE_Y + depthAt(x))
+  ctx.lineTo(x2, FLOOR_Y)
+  ctx.fill()
+  ctx.restore()
 }
 //
 // Where the lake's open water ends at its right bank: the lake's right end
@@ -3742,7 +3731,6 @@ function syncForestEar(inst) {
 // collision often lags the visible foot plant by a frame.
 //
 function maybePlayForestEarlyLandSfx(inst, char, hero, footY, grounded) {
-  if (inst.sound?._forestSfxMuted) return
   if (grounded) {
     inst._forestEarlyLandSfxDone = false
     return
@@ -3772,7 +3760,7 @@ function maybePlayForestEarlyLandSfx(inst, char, hero, footY, grounded) {
 function playForestWoodLand(inst) {
   const now = inst.k.time()
   inst.expectBranchWoodLandSound = false
-  if (inst.sound._forestSfxMuted || now - inst.woodLandAt < WOOD_LAND_MIN_GAP) return
+  if (now - inst.woodLandAt < WOOD_LAND_MIN_GAP) return
   inst.woodLandAt = now
   inst.heroInst && (inst.heroInst.landFxCooldown = WOOD_LAND_FX_COOLDOWN)
   inst.sound._forestSurface = 'wood'
@@ -3822,7 +3810,7 @@ function tickForestWoodPerchLanding(inst, char) {
 // forgotten here — down from a branch he lands on earth, not on wood.
 //
 function onForestHeroLandSound(inst, hero) {
-  if (!hero.sfx || inst.sound._forestSfxMuted) return
+  if (!hero.sfx) return
   if (hero.character?.pos && isHeroOnForestWoodPerch(inst, hero.character)) return
   inst.sound._forestSurface = 'ground'
   Sound.playStepSound(hero.sfx, hero.stepSoundScene)
@@ -3985,7 +3973,6 @@ function drawDecorAtlasSprite(k, baked, pos, anchor, angle, opacity, color) {
 }
 function tagGroundPlatform(platform, sound) {
   platform.onCollide('player', () => {
-    sound._l2Surface = null
     sound._forestSurface = 'ground'
   })
 }
@@ -3994,7 +3981,6 @@ function tagGroundPlatform(platform, sound) {
 //
 function tagWoodPlatform(platform, sound) {
   platform.onCollide('player', () => {
-    sound._l2Surface = 'wood'
     sound._forestSurface = 'wood'
   })
 }
@@ -4248,9 +4234,6 @@ function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, decorA
     })
     applyForestGameplaySharpBake(mushColorCanvas, posX * 2 + 2 | 0)
     const baked = decorAtlas.register(mushColorCanvas)
-    //
-    // Anchor at the base so whistle lean rotates around the ground, not the cap
-    //
     const baseX = posX
     const baseY = FLOOR_Y + MUSHROOM_EXTRA_LOWER - Math.round(GroundRelief.riseAt(relief, posX))
     const halfW = totalW * 0.5
@@ -4261,7 +4244,6 @@ function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, decorA
       opacity: 1,
       color: k.rgb(255, 255, 255),
       angle: 0,
-      leanAngle: 0,
       anchor: 'bot',
       _baked: baked,
       _side: posX >= TREE_X + TRUNK_EXCLUDE_HALF ? 'right' : 'left',
@@ -4271,7 +4253,6 @@ function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, decorA
       _cullX1: baseX - halfW - 6,
       _cullX2: baseX + halfW + 6,
       _detailRank: capW < 28 ? 'small' : 'large',
-      _glowPhase: rng() * Math.PI * 2,
       exists() {
         return true
       },
@@ -4292,8 +4273,7 @@ function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, decorA
 //
 // Mushroom trampoline — a mushroom picture (opts.mushroom, one of
 // TrampMushroom.TRAMP_MUSHROOM) with its cap TRAMP_CAP_TOP_H over its foot.
-// It squashes down as the hero lands on it (state.squash) and shakes while
-// it endures.
+// It squashes down as the hero lands on it (state.squash).
 //
 function createMushroomTrampoline(k, trampX, floorY, zones, opts = {}) {
   const pitCaveTramp = Boolean(opts.pitCaveTramp)
@@ -4306,12 +4286,8 @@ function createMushroomTrampoline(k, trampX, floorY, zones, opts = {}) {
     x: trampX,
     homeX: trampX,
     floorY,
-    pitCaveTramp,
-    hasLegs: false,
-    walkPhase: 0,
-    leanAngle: 0
+    pitCaveTramp
   }
-  const colliderHome = { x: trampX - TRAMP_CAP_W / 2, y: floorY - TRAMP_TOTAL_H }
   const drawLayer = k.add([
     k.z(opts.drawZ ?? 6),
     {
@@ -4325,42 +4301,31 @@ function createMushroomTrampoline(k, trampX, floorY, zones, opts = {}) {
     : gateBranchTramp
       ? !isBranchTrampolineVisible(zones)
       : !isRightTrampolineVisible(zones)
-  return { state, drawLayer, colliderHome, gateBranchTramp, pitCaveTramp, homeZ: drawLayer.z }
+  return { state, drawLayer, gateBranchTramp, pitCaveTramp, homeZ: drawLayer.z }
 }
 //
 // The mushroom picture standing on its foot, squashed down while the
-// landing presses it (or by the endure shake), leaning with its state.
+// landing presses it.
 //
 function drawTrampoline(k, zones, state, sprite, kind) {
   if (!sprite) return
-  if (kind.pitCaveTramp) {
-  } else if (kind.gateBranchTramp) {
-    if (!isBranchTrampolineVisible(zones)) return
-  } else if (!isRightTrampolineVisible(zones)) {
-    return
-  }
+  const isShown = kind.pitCaveTramp || (kind.gateBranchTramp ? isBranchTrampolineVisible(zones) : isRightTrampolineVisible(zones))
+  if (!isShown) return
   const view = forestCameraViewXRange(k, zones._sceneRef, TRAMP_CAP_W)
   if (view && (state.x < view.x1 || state.x > view.x2)) return
-  const enduring = Boolean(state.enduring)
-  const angle = enduring ? 0 : (state.leanAngle || 0)
   const look = TrampMushroom.squeezeLook(sprite, state, state._lookScratch ?? (state._lookScratch = { sprite, frame: 0 }))
-  const scaleY = enduring
-    ? (state.endureScaleY || 1)
-    : (state.squash > 0.01 ? 1 - state.squash * TRAMP_SQUASH_DRAW : 1)
-  state.hasLegs && drawTrampolineLegs(k, state, state.floorY)
   const pos = state._posScratch ?? (state._posScratch = k.vec2(0, 0))
   const scaleVec = state._scaleScratch ?? (state._scaleScratch = k.vec2(1, 1))
-  pos.x = state.x + (state.endureShakeX || 0)
+  pos.x = state.x
   pos.y = state.floorY + TRAMP_SINK_Y
   scaleVec.x = 1
-  scaleVec.y = scaleY
+  scaleVec.y = state.squash > 0.01 ? 1 - state.squash * TRAMP_SQUASH_DRAW : 1
   k.drawSprite({
-    sprite: enduring ? sprite : look.sprite,
-    frame: enduring ? 0 : look.frame,
+    sprite: look.sprite,
+    frame: look.frame,
     pos,
     anchor: 'bot',
-    scale: scaleVec,
-    angle
+    scale: scaleVec
   })
 }
 //
@@ -4373,43 +4338,6 @@ function tickTrampIdleSqueeze(k, inst, state, visible) {
   const view = forestCameraViewXRange(k, inst, 0)
   const onScreen = !view || (state.x > view.x1 && state.x < view.x2)
   onScreen && Sound.playTrampMushroomSnap(inst.sound, Sound.heard(inst.sound, state.x, state.floorY, TRAMP_SNAP_HEAR), state.x)
-}
-//
-// Walking legs — alternating stride with a short shin kick
-//
-function drawTrampolineLegs(k, state, floorY) {
-  const phase = state.walkPhase || 0
-  const stride = Math.sin(phase)
-  const stride2 = Math.sin(phase + Math.PI)
-  const legC = k.rgb(DECOR_OUTLINE_RGB.r, DECOR_OUTLINE_RGB.g, DECOR_OUTLINE_RGB.b)
-  const footC = k.rgb(VOID.r, VOID.g, VOID.b)
-  const s = TRAMP_SIZE_SCALE
-  drawOneTrampLeg(k, state.x - 9 * s, floorY, stride, legC, footC, s)
-  drawOneTrampLeg(k, state.x + 9 * s, floorY, stride2, legC, footC, s)
-}
-function drawOneTrampLeg(k, hipX, floorY, stride, legC, footC, scale = 1) {
-  const kneeX = hipX + stride * 5 * scale
-  const kneeY = floorY - 10 * scale - Math.max(0, -stride) * 4 * scale
-  const footX = hipX + stride * 9 * scale
-  const footY = floorY - 1
-  k.drawLine({
-    p1: k.vec2(hipX, floorY - 14 * scale),
-    p2: k.vec2(kneeX, kneeY),
-    width: 3.2 * scale,
-    color: legC
-  })
-  k.drawLine({
-    p1: k.vec2(kneeX, kneeY),
-    p2: k.vec2(footX, footY),
-    width: 2.6 * scale,
-    color: legC
-  })
-  k.drawEllipse({
-    pos: k.vec2(footX + 2 * scale, footY),
-    radiusX: 5.5 * scale,
-    radiusY: 2.4 * scale,
-    color: footC
-  })
 }
 //
 // Water — see-through fill bounded by the wave polygon, over the bed layer
@@ -4959,9 +4887,9 @@ function enableCanvasLinearFilter(canvas) {
   tex.unbind()
 }
 //
-// Merges the static decor under the ground line into one sprite over the
-// earth band (forest-earth-merge.js), back to front in the order their z drew
-// it: buoy stalks, left tree and stump roots, the bug's tunnel,
+// Merges the earth band and the static decor under the ground line into one
+// sprite (forest-earth-merge.js), back to front in the order their z drew
+// them: buoy stalks, left tree and stump roots, the bug's tunnel,
 // bomb tree roots, shore tree roots. Decor over the open cave stays apart.
 //
 function mergeForestEarth(inst, leftTree) {
@@ -4973,9 +4901,8 @@ function mergeForestEarth(inst, leftTree) {
   const bombRoots = BombTree.undergroundLayers(inst.earTrees)
   const earth = EarthMerge.create({
     k,
-    width: WORLD_W,
+    band: BG_STATIC_COLOR,
     bandY: PAR_STATIC_WORLD_Y,
-    bandH: PAR_STATIC_WORLD_H,
     layers: [
       ...ChainBuoy.undergroundLayers(inst.chainBuoys),
       ...leftTreeRootLayers(leftTree),
@@ -5053,40 +4980,9 @@ function onDrawWorld(inst) {
   // the baked static earth+underground sprite covers that bleed in one draw.
   //
   shows(inst, Layers.LAYER.BACKDROP) && drawForestParallaxRows(inst)
-  drawWorldSpriteClipped(k, inst, FOREST_PLAIN_EARTH, 1)
+  drawWorldSpriteClipped(k, inst, inst.earth ?? FOREST_PLAIN_EARTH, 1)
   drawEdgeEarth(inst)
-  shows(inst, Layers.LAYER.BACKDROP) && drawFarRoots(inst)
-  inst.earth && drawEarthDecor(inst)
   inst.pit && ForestCave.onDraw(inst.pit)
-}
-//
-// The parallax rows' roots in the soil, the farthest first, each where its row
-// stands now.
-//
-function drawFarRoots(inst) {
-  const view = visibleWorldXRange(inst)
-  view.left = Math.max(LEFT_MARGIN - EDGE_EARTH_W, view.left)
-  view.right = Math.min(WORLD_W, view.right)
-  inst._lakeTops ??= forestLakeTops()
-  PAR_ROWS.forEach(row => FarRoots.onDraw(inst.k, row.color, ForestCamera.getParallaxDrawX(inst.camera, row.speed, row.bleed), view, inst._lakeTops))
-}
-//
-// Where the soil begins under the lake's open water.
-//
-function forestLakeTops() {
-  const depthAt = Lake.depthsFor(forestLakeCfg())
-  return FarRoots.lakeTops(EyeFlower.islandShoreWorldX(LEFT_MARGIN, WATER_SURFACE_Y), forestLakeOpenEndX(), x => WATER_SURFACE_Y + depthAt(x))
-}
-//
-// The merged decor under the ground line, where there is any.
-//
-function drawEarthDecor(inst) {
-  const { left, right } = visibleWorldXRange(inst)
-  inst.earth.spans.forEach(span => {
-    const x1 = Math.max(span.x1, left)
-    const x2 = Math.min(span.x2, right)
-    x2 > x1 && drawWorldSpriteSlice(inst.k, x1, x2, inst.earth)
-  })
 }
 //
 // The forest behind the level: the far rows, then the near one.
@@ -5179,48 +5075,6 @@ function updatePlayfieldBorderColors(inst) {
   inst.wallObjs.forEach(wall => {
     wall.color = inst.k.rgb(c.r, c.g, c.b)
   })
-}
-//
-// Smooth lean toward each whistle note while the heroine sings idle
-//
-function updateMushroomWhistleLean(inst) {
-  const dt = inst.k.dt()
-  const lifeMul = 1
-  //
-  // Lean while the idle melody is active — including O-meditation countdown
-  // (setEyesClosed clears eyesClosedBySinging, but the whistle keeps playing).
-  //
-  const singing = false
-  const pulse = 0
-  const side = 1
-  const tramp = inst.trampState
-  inst.mushObjs.forEach(obj => {
-    if (obj.hidden) {
-      obj.leanAngle = 0
-      obj.angle = 0
-      return
-    }
-    const target = singing
-      ? side * FOREST_MUSHROOM_WHISTLE_AMP_DEG * pulse *
-        (0.7 + 0.3 * Math.sin(obj._glowPhase || 0)) * lifeMul
-      : 0
-    obj.leanAngle += (target - obj.leanAngle) * Math.min(1, dt * FOREST_MUSHROOM_WHISTLE_SMOOTH)
-    if (!singing && Math.abs(obj.leanAngle) < 0.15) obj.leanAngle = 0
-    obj.angle = obj.leanAngle
-  })
-  //
-  // Right trampoline stays still while the hero sings
-  //
-  tramp && (tramp.leanAngle = 0)
-  const branchTramp = inst.branchTrampState
-  if (branchTramp) {
-    const target = singing
-      ? side * FOREST_MUSHROOM_WHISTLE_AMP_DEG * pulse * 0.75 * lifeMul
-      : 0
-    branchTramp.leanAngle = (branchTramp.leanAngle ?? 0) +
-      (target - (branchTramp.leanAngle ?? 0)) * Math.min(1, dt * FOREST_MUSHROOM_WHISTLE_SMOOTH)
-    if (!singing && Math.abs(branchTramp.leanAngle) < 0.15) branchTramp.leanAngle = 0
-  }
 }
 //
 // Midge fill: warm gold.
@@ -5336,11 +5190,10 @@ function tryMushroomTrampBounce(inst, state, boostMult, hero, char, heroX, after
   hero.jumpPhase = 'jumping'
   hero.jumpCeilingBonk = false
   hero.postLandAirLock = 0
-  hero.landSquashTimer = 0
   hero.isSquashing = false
   hero.squashTimer = 0
   hero.canJump = false
-  inst.sound && !inst.sound._forestSfxMuted && Sound.playJumpSound(inst.sound)
+  inst.sound && Sound.playJumpSound(inst.sound)
   afterBounce?.()
   return true
 }
@@ -5592,7 +5445,6 @@ function isBranchHitFromBelow(k, other, plat) {
 // Short chime when a new world segment unlocks.
 //
 function playSegmentRevealSound(inst) {
-  if (inst.sound?._forestSfxMuted) return
   Sound.playLetterPickupSoft(inst.sound)
 }
 //
@@ -5750,7 +5602,7 @@ function registerDrownLateSink(inst) {
     inst.drowning && !inst.deathHandled && (inst.drownLook = Hero.panicSprite(inst.heroInst, inst.k.dt()))
     inst.drowning && !inst.deathHandled && (inst.drownShake = Hero.panicShake(inst.heroInst, inst.k.dt()))
   })
-  inst.drownCharSink = char?.onUpdate(() => {
+  char?.onUpdate(() => {
     if (!inst.forestDrownHeroClipLock) return
     char.hidden = true
     inst.drowning && !inst.deathHandled && applyDrownSinkPose(inst)
@@ -5774,7 +5626,6 @@ function startDrowning(inst) {
   // Block jump/move key handlers — drowning is not a controllable state.
   //
   inst.heroInst.controlsDisabled = true
-  inst.heroInst.suppressDust = true
   //
   // The sinking hero drops into a clean idle pose (drawn with his eyes
   // darting about in a panic: drownSprite) — enterCalmPose clears any
@@ -5921,7 +5772,6 @@ function triggerForestTouchDeath(inst, cause) {
   inst.touchDeathHandled = true
   const deathX = char.pos.x
   const deathY = char.pos.y
-  hero.isDying = true
   hero.controllable = false
   hero.controlsDisabled = true
   destroyStrayForestHeroBody(inst.k, char)
@@ -5938,7 +5788,7 @@ function triggerForestTouchDeath(inst, cause) {
 //
 function biteForestHero(inst, x, y) {
   const pred = inst.predator
-  inst.sound._forestSfxMuted || CaveSound.playBite(inst.deathSound, DEATH_BITE_LOUD)
+  CaveSound.playBite(inst.deathSound, DEATH_BITE_LOUD)
   BittenHero.start(inst.bittenHero, x, y, pred ? pred.y - y : 0, pred && pred.x > x ? 1 : -1)
 }
 //
@@ -5948,7 +5798,7 @@ function biteForestHero(inst, x, y) {
 function tickForestBittenHero(inst) {
   const end = BittenHero.onUpdate(inst.bittenHero, inst.k.dt())
   if (!end) return
-  inst.sound._forestSfxMuted || CaveSound.playSparkBurst(inst.deathSound)
+  CaveSound.playSparkBurst(inst.deathSound)
   DeathFireflies.burst(inst.deathFlies, end.x, end.y, DEATH_FIREFLY_COUNT)
 }
 //
@@ -6087,12 +5937,12 @@ function slideForestPredatorRespawnClearOfBody(pred, spawnX, footY, sign, minX, 
 //
 // Forest routes landings through the same step timbre as running (footFx is off).
 //
-function bindForestHeroFootSounds(heroInst, sound) {
+function bindForestHeroFootSounds(heroInst) {
   heroInst.onPlayStepSound = (h) => {
-    h.sfx && !sound._forestSfxMuted && Sound.playStepSound(h.sfx, h.stepSoundScene)
+    h.sfx && Sound.playStepSound(h.sfx, h.stepSoundScene)
   }
   heroInst.onPlayLandSound = (h) => {
-    h.sfx && !sound._forestSfxMuted && Sound.playStepSound(h.sfx, h.stepSoundScene)
+    h.sfx && Sound.playStepSound(h.sfx, h.stepSoundScene)
   }
 }
 //
@@ -6193,7 +6043,6 @@ function revealWaterZone(inst) {
     return
   }
   inst.zones.water = true
-  inst.zones.waterDiscovered = true
   set(KEY_REVEALED_WATER, true)
   revealGroundDecorLeft(inst, true)
   syncForestAtmosphereZones(inst)
@@ -6265,7 +6114,6 @@ function refreshForestBranchJumpState(inst, char) {
     inst._pitMushroomBranchLaunchLatch = false
   }
   hero.canJump = true
-  hero.jumpKeyReleaseGate = false
   hero.jumpDisabled = false
   hero.controllable = true
   hero.controlsDisabled = false
@@ -6283,7 +6131,7 @@ function refreshForestMainGroundJumpState(inst, char, grounded, footY) {
   if (isOnTrampolineCap(inst, char, inst.trampState)) return
   if (isOnTrampolineCap(inst, char, inst.branchTrampState)) return
   const hero = inst.heroInst
-  if (!hero || hero.isSquashing || forestHeroInTrampLandingPose(hero)) return
+  if (!hero || forestHeroInTrampLandingPose(hero)) return
   const velY = char.vel?.y ?? 0
   if (Math.abs(velY) > 48) return
   if (grounded && inst._pitMushroomBranchLaunchLatch) {
@@ -6293,7 +6141,6 @@ function refreshForestMainGroundJumpState(inst, char, grounded, footY) {
     hero.postLandAirLock = 0
     inst._pitMushroomBranchLaunchLatch = false
     hero.canJump = true
-    hero.jumpKeyReleaseGate = false
     hero.jumpDisabled = false
     hero.controllable = true
     hero.controlsDisabled = false
@@ -6461,10 +6308,6 @@ function onUpdate(inst) {
     return
   }
   updateForestIntroBubble(inst, k.dt())
-  if (inst._mushroomLeanActive) {
-    updateMushroomWhistleLean(inst)
-    inst._mushroomLeanActive = inst.mushObjs.some(obj => !obj.hidden && Math.abs(obj.leanAngle ?? 0) > 0.2)
-  }
   syncShoreBranchPlatform(inst)
   ChainEyeTramp.syncChainEyeTrampPads(inst)
   inst.trampState.cooldown > 0 && (inst.trampState.cooldown = Math.max(0, inst.trampState.cooldown - k.dt()))
@@ -6483,10 +6326,6 @@ function onUpdate(inst) {
   const hero = inst.heroInst
   const char = hero?.character
   if (!char?.pos) return
-  //
-  // Forest owns all foot FX — block hero.js dust for the whole frame.
-  //
-  hero.suppressDust = true
   //
   // The hero is playable from the first frame, the controls bubble included.
   //
@@ -6538,7 +6377,6 @@ function onUpdate(inst) {
   // Bounce is the main L-log trigger; a jump-land on the cap is the backup.
   //
   const surface = detectForestSurface(inst)
-  inst.sound._l2Surface = surface === 'wood' ? 'wood' : null
   if (surface === 'wood' || surface === 'ground') {
     inst.sound._forestSurface = surface
   }
@@ -6550,7 +6388,6 @@ function onUpdate(inst) {
   // landing) fires both, smearing a single thump into an audible double-hit.
   //
   if (justLanded && !inst._forestEarlyLandSfxDone && (surface === 'wood' || surface === 'ground') &&
-    !inst.sound._forestSfxMuted &&
     !inst.expectBranchWoodLandSound && !isHeroOnForestWoodPerch(inst, char)) {
     if ((hero.landFxCooldown || 0) <= 0) {
       hero.landFxCooldown = 0.2
@@ -6561,8 +6398,7 @@ function onUpdate(inst) {
   }
   //
   // A small puff also kicks up right as the hero starts running from a
-  // standstill, not just on landing — hero.js's own run-start dust is
-  // suppressed for forest (suppressDust), so it needs its own trigger here.
+  // standstill, not just on landing.
   //
   const startedRunning = grounded && hero.isRunning && !inst.wasHeroRunning
   inst.wasHeroRunning = hero.isRunning
@@ -7176,11 +7012,10 @@ function triggerForestCameraShake(inst) {
   inst.camera && ForestCamera.triggerShake(inst.camera, FOREST_CAMERA_SHAKE_AMP, FOREST_CAMERA_SHAKE_DURATION)
 }
 //
-// True while hero.js holds the landing crouch (jump-6) or pre-jump squash.
+// True while hero.js holds the pre-jump squash.
 //
 function forestHeroInTrampLandingPose(hero) {
-  if (!hero) return false
-  return (hero.landSquashTimer ?? 0) > 0 || hero.isSquashing
+  return Boolean(hero?.isSquashing)
 }
 //
 // True when the hero should launch from a mushroom cap (not stroll past on
@@ -7192,7 +7027,7 @@ function forestHeroInTrampLandingPose(hero) {
 // height too — so nothing here needs an extra "was this a real air landing"
 // guard, and adding one (a wasGroundedRef / hero.jumpPhase check) only
 // re-introduces the "hero can stand motionless on part of the cap without
-// bouncing" bug: once landSquashTimer/jumpPhase reset a few frames after
+// bouncing" bug: once jumpPhase resets a few frames after
 // settling, such a guard silently stops firing again for as long as the hero
 // stays there, exactly the "no dead zones — the whole cap must always work
 // as a trampoline" requirement this must not regress.
@@ -7584,7 +7419,7 @@ function snapHeroToLogPlatforms(inst, char) {
     //
     const stuckOnContact = !isStartBranch && !grounded && velY >= 0 && velY < LOG_SNAP_FALL_VEL &&
       footY >= platTop - LOG_SNAP_TOLERANCE && footY <= platTop + LOG_SNAP_DEEP_SINK &&
-      (hero?.jumpPhase === 'jumping' || hero?.wasJumping || (hero?.landSquashTimer ?? 0) > 0)
+      (hero?.jumpPhase === 'jumping' || hero?.wasJumping)
     if (stuckOnContact) {
       settleHeroOnLog(inst, char, platTop)
       inst.trampBounceAir = false
@@ -7849,7 +7684,6 @@ function syncForestBranchJumpReady(inst, char, grounded) {
     hero.postLandAirLock = 0
   }
   hero.canJump = true
-  hero.jumpKeyReleaseGate = false
   hero.jumpDisabled = false
 }
 //
@@ -7950,7 +7784,6 @@ function setupForestPitCaveTrampoline(inst) {
     drawZ: PIT_CAVE_FRONT_STONES_Z - 0.5,
     mushroom: TrampMushroom.TRAMP_MUSHROOM.CAVE
   })
-  inst.pitCaveTrampBundle = bundle
   inst.pitCaveTrampState = bundle.state
   inst.pitCaveTrampPad = k.add([
     k.rect(TRAMP_PAD_W, TRAMP_PAD_H),
@@ -8013,7 +7846,7 @@ function launchHeroFromPitCaveMushroom(inst) {
   inst._pitMushroomBranchLaunchLatch = true
   snapForestCameraToHero(inst.camera, inst.heroInst)
   updateForestCamera(inst)
-  inst.sound && !inst.sound._forestSfxMuted && Sound.playJumpSound(inst.sound)
+  inst.sound && Sound.playJumpSound(inst.sound)
   applyZoneVisibility(inst)
   syncForestAtmosphereZones(inst)
 }

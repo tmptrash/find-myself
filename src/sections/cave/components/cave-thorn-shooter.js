@@ -1452,14 +1452,14 @@ function addFlying(inst, thorn) {
   const n = thorn.spans ? thorn.spans.length : openSpans(inst, thorn)
   const c = Math.cos(thorn.a)
   const s = Math.sin(thorn.a)
-  thorn.entry >= 0 && addWound(inst, thorn, len)
+  thorn.entry >= 0 && addWound(inst, thorn)
   for (let i = 0; i < n; i += 2) addPiece(inst, thorn.x - c * len, thorn.y - s * len, thorn.a, len, spans[i], spans[i + 1])
 }
 //
 // The wound a lodged fang went in at (see WOUND_PAD): where it entered the
 // body, `entry` px back from its tip.
 //
-function addWound(inst, thorn, len) {
+function addWound(inst, thorn) {
   const r = Math.max(WOUND_LEAST, Math.min(WOUND_MOST, THORN_W * HALF * thorn.entry + WOUND_PAD))
   const back = thorn.entry - r * WOUND_IN
   const x = thorn.x - Math.cos(thorn.a) * back

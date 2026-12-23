@@ -84,14 +84,6 @@ export function spot(inst) {
 }
 
 /**
- * Drops the bite going on, if any (the level is left, he comes back).
- * @param {Object} inst - Bitten hero instance
- */
-export function stop(inst) {
-  inst.bite = null
-}
-
-/**
  * Runs the bite on.
  * @param {Object} inst - Bitten hero instance
  * @param {number} dt - Frame time (s)

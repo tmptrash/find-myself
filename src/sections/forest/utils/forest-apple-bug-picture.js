@@ -1,70 +1,104 @@
 import { forgetPicture, lazyPicture, pictureOf, cutPicture, cutSheetPieces } from './forest-picture.js'
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
 import { createCanvasAtlasBuilder } from '../../../utils/helper.js'
+import { FOREST_PAL } from './forest-palette.js'
 import * as TurnedView from './forest-turned-view.js'
 import * as Pose from './forest-apple-bug-pose.js'
 
 //
-// Parts of the apple bug — a lizard with a row of golden-tipped spikes on its
-// tail — cut from assets/forest/apple_bug.png (it lies there stretched out
-// straight, its legs, its head's golden leaves and its tongue apart). Baked
-// BAKE times their world size into one smooth atlas once per live k, graded
-// and grained like the forest's other baked material. The picture loads once
-// first asked for (lazyPicture).
+// Parts of the apple bug — a lizard — cut from assets/forest/apple_bug.png
+// (its body in one piece, its tail's tip and its neck held up; its legs and
+// its tongue apart). Baked BAKE times their world size into one smooth atlas
+// once per live k, graded and grained like the forest's other baked material.
+// The picture loads once first asked for (lazyPicture).
 //
-// Its skin from the tail to the neck is one strip (SKIN: where on the
-// creature's box) with its edges pulled straight, laid along the body's line
+// Its skin from the tail's tip to the neck is one strip, pulled straight along
+// the painted body's middle line (SPINE) and laid along the body's line
 // (forest-apple-bug-pose.js) each frame; its head is a part of its own that
-// turns on the neck's joint, `skin` fading into the strip over HEAD_FADE px.
-// The spikes along the sheet's tail are parts of their own: they stand on the
-// tail's line whatever way it bends.
+// turns on the neck's joint, fading into the strip over the px of its middle
+// line that HEAD_FADE says (back from the joint).
 //
 const URL = 'forest/compact/apple_bug.webp'
-const ATLAS = 'forest0-apple-bug-v10'
+const ATLAS = 'forest0-apple-bug-v11'
 const GRAIN_SEED = 6501
 const BAKE = 2
-const CREATURE = { x: 28, y: 124, w: 1580, h: 194 }
-const SKIN = { x1: 318, x2: 1395 }
+const CREATURE = { x: 36, y: 20, w: 1576, h: 390 }
 const SKIN_PAD = 2
 const SOLID_ALPHA = 60
 //
+// The painted body's middle line from its tail's tip to the neck's joint, with
+// half its thickness across that line (sheet px).
+//
+const SPINE = [
+  { x: 54, y: 196, half: 11 },
+  { x: 80, y: 237, half: 31.2 },
+  { x: 118, y: 267, half: 37.5 },
+  { x: 160, y: 290, half: 42 },
+  { x: 206, y: 305, half: 46 },
+  { x: 253, y: 315, half: 49 },
+  { x: 301, y: 320, half: 52.5 },
+  { x: 349, y: 322, half: 56.2 },
+  { x: 397, y: 322, half: 62 },
+  { x: 445, y: 317, half: 69.2 },
+  { x: 493, y: 313, half: 78 },
+  { x: 540, y: 303, half: 88.5 },
+  { x: 588, y: 299, half: 101 },
+  { x: 635, y: 286, half: 112 },
+  { x: 682, y: 276, half: 123.2 },
+  { x: 724, y: 271, half: 130.2 },
+  { x: 772, y: 268, half: 135 },
+  { x: 820, y: 264, half: 139.5 },
+  { x: 868, y: 261, half: 142.5 },
+  { x: 964, y: 258, half: 144.2 },
+  { x: 1060, y: 257, half: 141.2 },
+  { x: 1108, y: 255, half: 137.5 },
+  { x: 1156, y: 250, half: 133.2 },
+  { x: 1203, y: 240, half: 128.8 },
+  { x: 1262, y: 220, half: 128 }
+]
+//
+// The way of that line at a place is read over SPINE_SPAN px to either side.
+//
+const SPINE_SPAN = 24
+//
 // The head on the creature (sheet px): its box, the joint it turns on, its
 // eye (the white's middle and radius; the pupil on it is drawn live), the
-// lips' front and the throat its tongue comes from.
+// front of its open mouth and the throat its tongue comes from.
 //
-const HEAD = { x: 1360, y: 124, w: 248, h: 194 }
-const HEAD_FADE = 34
-const JOINT = { x: 1395, y: 242 }
-const EYE = { x: 1507, y: 193, r: 38 }
-const PUPIL_R = 15
-const LIPS = { x: 1578, y: 254 }
-const THROAT = { x: 1534, y: 268 }
+const HEAD = { x: 1130, y: 20, w: 482, h: 390 }
+const HEAD_FADE = { from: 80, to: 22 }
+const JOINT = { x: 1262, y: 220 }
+const EYE = { x: 1433, y: 125, r: 57 }
+const PUPIL_R = 23
+const LIPS = { x: 1580, y: 232 }
+const THROAT = { x: 1490, y: 232 }
 //
-// The sheet's neck is thinner than the body the head is put on: the head's
-// back is widened to it, all of it up to `from`, less and less up to `to`
-// (the eye's rim). `y`, `half`: the painted neck's middle and half its
-// thickness; `room`: clear px under the head for its wider throat.
+// Its mouth is painted shut: opened, every column of the head from the
+// mouth's corner to the snout is parted along the line between its lips
+// (MOUTH). The lower jaw goes down by up to GAPE px at the snout, the upper lip
+// up by LIP_UP of that from LIP_UP_FROM on, past the eye's rim; the chin under
+// it starts going down at CHIN.from already, by a soft bend (CHIN.bend), so it
+// stays one smooth line. Between the lips shows the inside of the mouth, ending
+// before the snout in a hollow edge (MOUTH_HOLLOW: how far to the front that
+// comes in its middle), rimmed MOUTH_RIM px wide. JAWS: how far open each baked
+// head is.
 //
-const NAPE = { from: 1395, to: 1468, y: 250.5, half: 62, room: 32 }
-//
-// Its mouth is painted open: shut, every column of its lower jaw is pushed
-// up to the upper lip and the front of that a little down (LIP_DOWN of the
-// gap, past the eye's rim); the chin itself rises by CHIN_UP of the gap only,
-// the jaw over it stretched, so it stays one smooth line. The lips' inner edges, from the mouth's corner
-// to the snout; JAWS: how far open each baked head is.
-//
-const UPPER_LIP = [[1515, 264], [1530, 253], [1549, 241], [1573, 224], [1588, 213], [1602, 205]]
-const LOWER_LIP = [[1515, 265], [1524, 277], [1536, 285], [1556, 290], [1574, 290], [1588, 285], [1602, 279]]
-const LIP_DOWN = { from: 1552, to: 1590, share: 0.4 }
-const CHIN_UP = 0.3
+const MOUTH = [[1438, 219], [1466, 218], [1502, 218], [1526, 212], [1550, 206], [1574, 203], [1604, 208]]
+const SNOUT_X = 1596
+const GAPE = 95
+const LIP_UP = 0.25
+const LIP_UP_FROM = 1500
+const CHIN = { from: 1370, bend: 1.6 }
+const MOUTH_END = 1578
+const MOUTH_HOLLOW = 0.5
+const MOUTH_RIM = 5
 const JAWS = [0, 0.34, 0.67, 1]
 //
 // How large the parts are over the drawing the pose is measured on
-// (forest-apple-bug-pose.js): the head, the legs, the head's leaves.
+// (forest-apple-bug-pose.js): the head (and the skin), the legs.
 //
-const HEAD_SIZE = 0.86
+const HEAD_SIZE = 0.595
 const LEG_SIZE = 0.66
-const GILL_SIZE = 0.5
 //
 // Its legs' pieces (thigh, shin, foot) near and far, each with its joint a
 // nearer the body and b farther off (a foot's: under its ankle, on the
@@ -72,73 +106,54 @@ const GILL_SIZE = 0.5
 //
 const LEG_PIECES = {
   near: [
-    { x: 17, y: 452, w: 148, h: 144, a: { x: 122, y: 491 }, b: { x: 58, y: 558 } },
-    { x: 166, y: 459, w: 98, h: 166, a: { x: 226, y: 489 }, b: { x: 236, y: 599 } },
-    { x: 265, y: 529, w: 127, h: 97, a: { x: 294, y: 560 }, b: { x: 294, y: 618 } }
+    { x: 13, y: 447, w: 147, h: 143, a: { x: 118, y: 486 }, b: { x: 54, y: 552 } },
+    { x: 151, y: 452, w: 104, h: 170, a: { x: 217, y: 487 }, b: { x: 223, y: 590 } },
+    { x: 256, y: 527, w: 135, h: 104, a: { x: 285, y: 558 }, b: { x: 285, y: 618 } }
   ],
   far: [
-    { x: 844, y: 454, w: 138, h: 135, a: { x: 941, y: 489 }, b: { x: 882, y: 552 } },
-    { x: 984, y: 459, w: 98, h: 160, a: { x: 1044, y: 487 }, b: { x: 1051, y: 594 } },
-    { x: 1084, y: 531, w: 126, h: 95, a: { x: 1113, y: 560 }, b: { x: 1113, y: 618 } }
+    { x: 830, y: 446, w: 145, h: 144, a: { x: 935, y: 485 }, b: { x: 870, y: 551 } },
+    { x: 976, y: 452, w: 100, h: 167, a: { x: 1034, y: 487 }, b: { x: 1044, y: 589 } },
+    { x: 1077, y: 528, w: 130, h: 103, a: { x: 1105, y: 558 }, b: { x: 1105, y: 618 } }
   ]
 }
 //
-// Its four legs on the drawing: the hip, where its ankle rests, and the step
-// group (the legs across from each other step in turn). The far ones stand
-// FAR_UP px higher: farther off on the ground.
+// Its four legs on the drawing: the hip, where its ankle rests, the step
+// group (the legs across from each other step together) and which way its
+// knee points: a lizard's hind knees ahead, its elbows back. The far ones
+// stand FAR_UP px higher: farther off on the ground.
 //
 const LEGS = [
-  { hip: [262, 612], ankle: 186, far: false, group: 0 },
-  { hip: [506, 596], ankle: 506, far: false, group: 1 },
-  { hip: [300, 604], ankle: 272, far: true, group: 1 },
-  { hip: [566, 596], ankle: 588, far: true, group: 0 }
+  { hip: [262, 612], ankle: 226, far: false, group: 0, knee: 1 },
+  { hip: [506, 596], ankle: 518, far: false, group: 1, knee: -1 },
+  { hip: [300, 604], ankle: 280, far: true, group: 1, knee: 1 },
+  { hip: [566, 596], ankle: 584, far: true, group: 0, knee: -1 }
 ]
 const FAR_UP = 14
-//
-// The golden leaves on either side of its head: their piece (its stem's end
-// a, its tip b), and each one's stem right behind the eye, from the neck's
-// joint, and the way it points on the drawing with the head held level.
-//
-const GILL = { x: 328, y: 684, w: 216, h: 101, a: { x: 536, y: 694 }, b: { x: 336, y: 767 } }
-const GILLS = [{ x: 64, y: -60, a: 3.3 }, { x: 57, y: -38, a: 3.02 }, { x: 60, y: -15, a: 2.72 }]
-//
-// The tail's spikes, tip to root: each one's stalk on the sheet (its middle,
-// and the tail's top edge under it), cut SPIKE_W px wide from SPIKE_TOP down
-// to SPIKE_ROOT px into the tail; where each stands along the tail (share of
-// it from its tip).
-//
-const SPIKES = [{ x: 54, y: 239 }, { x: 110, y: 237 }, { x: 165, y: 234 }, { x: 222, y: 230 }, { x: 283, y: 224 }]
-const SPIKE_W = 34
-const SPIKE_TOP = 174
-const SPIKE_ROOT = 6
-const SPIKE_SIZE = 1.05
-const SPIKE_FROM = 0.04
-const SPIKE_STEP = 0.19
 //
 // The tongue: its strand (it is stretched to any length) and the sticky
 // bulb at its end, by its neck.
 //
-const STRAND = { x: 236, y: 848, w: 1270, h: 82 }
-const BULB = { x: 50, y: 848, w: 186, h: 82, neck: { x: 230, y: 888 }, tip: { x: 57, y: 889 } }
+const STRAND = { x: 224, y: 844, w: 1290, h: 90 }
+const BULB = { x: 38, y: 844, w: 186, h: 90, neck: { x: 218, y: 890 }, tip: { x: 46, y: 889 } }
 const BULB_SIZE = 0.72
 const STRAND_BAKE_W = 96
 const STRAND_BAKE_H = 12
 //
 // Turning round towards the viewer: its head seen from TURN_VIEWS angles
 // between its side view and its front, HEAD_DEPTH deep (half its breadth,
-// drawing px). Its hips stand HIP_OUT, its feet FOOT_OUT, its eyes EYE_OUT and
-// its leaves GILL_OUT off its middle line. The skin's strip is as high as the
+// drawing px). Its hips stand HIP_OUT, its feet FOOT_OUT and its eyes EYE_OUT
+// off its middle line. The skin's strip is as high as the
 // trunk is thick (TRUNK_HALF: half of that), SKIN_BAKE times the bake's size.
 //
 const TURN_VIEWS = 8
 const SKIN_BAKE = 2
-const TRUNK_HALF = 84
-const HEAD_DEPTH = 66
-const EYE_OUT = 49
-const GILL_OUT = 64
+const TRUNK_HALF = 86
+const HEAD_DEPTH = 84
+const EYE_OUT = 62
 const HIP_OUT = 24
 const FOOT_OUT = 84
 const BOX = { x1: 10, x2: 760, y1: 372 }
+const COLORS = FOREST_PAL.appleBug
 const image = lazyPicture(URL)
 const bakedByK = new WeakMap()
 
@@ -152,8 +167,8 @@ const bakedByK = new WeakMap()
  * @returns {Promise<Object|null>} The parts (null if the picture failed to
  *   load): `skin` its strip and `along` the stations' places on it, `skinFill`
  *   the share of the strip's height that is body; `heads` by how far their
- *   mouth is open, `headTurns` its views from the side to the front; `spikes` [{part, at}] by their place along the tail (stations
- *   from its tip); `gill`, `strand`, `bulb`; the legs; the lips,
+ *   mouth is open, `headTurns` its views from the side to the front;
+ *   `strand`, `bulb`; the legs; the lips,
  *   throat and eye from the neck's joint; `reach` how far ahead its mouth is
  *   {low, raised}; `box` round it
  */
@@ -163,7 +178,7 @@ export async function load(k, length, lift) {
   const img = await pictureOf(image)
   if (!img) return null
   const unit = Pose.unitFor(length)
-  const rects = [CREATURE, ...LEG_PIECES.near, ...LEG_PIECES.far, GILL, { ...STRAND, x: BULB.x, w: STRAND.x + STRAND.w - BULB.x }]
+  const rects = [CREATURE, ...LEG_PIECES.near, ...LEG_PIECES.far, { ...STRAND, x: BULB.x, w: STRAND.x + STRAND.w - BULB.x }]
   const [creature, ...cuts] = cutSheetPieces(img, rects)
   const atlas = createCanvasAtlasBuilder(ATLAS, { filter: 'linear' })
   const pose = Pose.create(unit, lift)
@@ -171,11 +186,9 @@ export async function load(k, length, lift) {
   const along = Pose.skinPlaces(pose)
   const skin = straightSkin(creature, unit)
   const headScale = unit * HEAD_SIZE
-  const neckHalf = pose.line[Pose.STATIONS - 1].half / headScale
-  const heads = JAWS.map(open => headOf(creature, open, neckHalf))
+  const heads = JAWS.map(open => headOf(creature, open))
   const joint = { x: JOINT.x - HEAD.x, y: JOINT.y - HEAD.y }
   const tongue = cuts.pop()
-  const gill = cuts.pop()
   const pieces = [...LEG_PIECES.near, ...LEG_PIECES.far].map((piece, i) => legPiece(atlas, cuts[i], piece, unit * LEG_SIZE, GRAIN_SEED + i))
   const legs = { near: pieces.slice(0, LEG_PIECES.near.length), far: pieces.slice(LEG_PIECES.near.length) }
   const out = {
@@ -184,10 +197,6 @@ export async function load(k, length, lift) {
     skinFill: 1 - SKIN_PAD * 2 / skin.height,
     headTurns: turnsOf(atlas, heads[0], headScale, joint, HEAD_DEPTH / HEAD_SIZE, GRAIN_SEED + 21),
     heads: heads.map((canvas, i) => part(atlas, canvas, headScale, joint, GRAIN_SEED + 30 + i)),
-    spikes: SPIKES.map((spike, i) => spikeOf(atlas, creature, spike, i, unit * SPIKE_SIZE)),
-    gill: axisPart(atlas, gill, GILL, unit * GILL_SIZE, GRAIN_SEED + 41),
-    gills: GILLS.map(({ x, y, a }) => ({ x: x * unit, y: y * unit, a })),
-    gillOut: GILL_OUT * unit,
     bulb: bulbOf(atlas, tongue, unit),
     strand: strandOf(atlas, tongue),
     skin: { tile: atlas.register(graded(skin, GRAIN_SEED + 20)) },
@@ -247,49 +256,73 @@ function axisPart(atlas, cut, piece, size, seed) {
     len: Math.hypot(b.x - a.x, b.y - a.y) * size
   }
 }
-//
-// A spike of the tail, cut off the creature, drawn round its stalk's root.
-//
-function spikeOf(atlas, creature, { x, y }, i, size) {
-  const cut = cutPicture(creature, { x: x - SPIKE_W / 2 - CREATURE.x, y: SPIKE_TOP - CREATURE.y, w: SPIKE_W, h: y + SPIKE_ROOT - SPIKE_TOP }, 1)
-  return {
-    part: part(atlas, cut, size, { x: SPIKE_W / 2, y: y - SPIKE_TOP }, GRAIN_SEED + 50 + i),
-    at: (SPIKE_FROM + SPIKE_STEP * i) * (Pose.TAIL_STATIONS - 1)
-  }
-}
 function legPiece(atlas, cut, piece, size, seed) {
   return axisPart(atlas, cut, piece, size, seed)
 }
-function legOf({ hip, ankle, far, group }, pieces, pose) {
+function legOf({ hip, ankle, far, group, knee }, pieces, pose) {
   return {
     hip: Pose.fromDrawing(pose, hip[0], hip[1]),
     rest: Pose.fromDrawing(pose, ankle, 0).x,
     up: far ? FAR_UP * pose.unit : 0,
     far,
     group,
+    knee,
     pieces
   }
 }
 //
-// The creature's skin from its tail to its neck with its edges pulled
-// straight: every column of it stretched over the strip's whole height
-// (SKIN_PAD clear px at either edge, for a soft rim).
+// The creature's skin from its tail to its neck pulled straight: every column
+// of the strip is a slice of the body across its middle line, stretched over
+// the strip's whole height (SKIN_PAD clear px at either edge, for a soft rim).
 //
 function straightSkin(creature, unit) {
-  const { width, height } = creature
-  const px = creature.getContext('2d').getImageData(0, 0, width, height).data
+  const far = spineLengths()
+  const long = far[far.length - 1]
   const canvas = document.createElement('canvas')
-  canvas.width = Math.round((SKIN.x2 - SKIN.x1) * HEAD_SIZE * unit * BAKE * SKIN_BAKE)
+  canvas.width = Math.round(long * HEAD_SIZE * unit * BAKE * SKIN_BAKE)
   canvas.height = Math.round(TRUNK_HALF * 2 * unit * BAKE * SKIN_BAKE)
   const ctx = canvas.getContext('2d')
   ctx.imageSmoothingQuality = 'high'
-  const step = (SKIN.x2 - SKIN.x1) / canvas.width
-  for (let x = 0; x < canvas.width; x++) {
-    const from = SKIN.x1 - CREATURE.x + x * step
-    const { top, bottom } = edgesOf(px, width, height, Math.floor(from))
-    ctx.drawImage(creature, from, top, step, bottom - top, x, SKIN_PAD, 1, canvas.height - SKIN_PAD * 2)
-  }
+  const step = canvas.width / long
+  for (let x = 0; x < canvas.width; x++) drawSlice(ctx, creature, far, (x + 0.5) / step, x, step)
   return canvas
+}
+function drawSlice(ctx, creature, far, s, x, step) {
+  const { height } = ctx.canvas
+  const at = spineAt(far, s)
+  const back = spineAt(far, s - SPINE_SPAN)
+  const ahead = spineAt(far, s + SPINE_SPAN)
+  const long = Math.hypot(ahead.x - back.x, ahead.y - back.y)
+  const c = (ahead.x - back.x) / long
+  const d = (ahead.y - back.y) / long
+  const tall = (height / 2 - SKIN_PAD) / at.half
+  const px = at.x - CREATURE.x
+  const py = at.y - CREATURE.y
+  const from = Math.max(0, Math.floor(px - at.half - SPINE_SPAN))
+  const wide = Math.min(creature.width, Math.ceil(px + at.half + SPINE_SPAN)) - from
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(x, SKIN_PAD, 1, height - SKIN_PAD * 2)
+  ctx.clip()
+  ctx.setTransform(c * step, -d * tall, d * step, c * tall, x + 0.5 - (px * c + py * d) * step, height / 2 + (px * d - py * c) * tall)
+  ctx.drawImage(creature, from, 0, wide, creature.height, from, 0, wide, creature.height)
+  ctx.restore()
+}
+//
+// How far along the body's middle line each point of SPINE lies.
+//
+function spineLengths() {
+  const far = [0]
+  for (let i = 1; i < SPINE.length; i++) far.push(far[i - 1] + Math.hypot(SPINE[i].x - SPINE[i - 1].x, SPINE[i].y - SPINE[i - 1].y))
+  return far
+}
+function spineAt(far, s) {
+  const next = far.findIndex(at => at >= s)
+  const i = next < 0 ? SPINE.length - 1 : Math.max(1, next)
+  const a = SPINE[i - 1]
+  const b = SPINE[i]
+  const u = Math.max(0, Math.min(1, (s - far[i - 1]) / (far[i] - far[i - 1])))
+  return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, half: a.half + (b.half - a.half) * u }
 }
 function edgesOf(px, width, height, x) {
   let top = 0
@@ -299,17 +332,25 @@ function edgesOf(px, width, height, x) {
   return { top, bottom }
 }
 //
-// The head with its mouth `open` so far, its back widened to a neck of
-// `neckHalf` px and its edge fading out over that.
+// The head with its mouth `open` so far, its back fading out over the neck,
+// straight across the neck's middle line.
 //
-function headOf(creature, open, neckHalf) {
+function headOf(creature, open) {
   const canvas = document.createElement('canvas')
   canvas.width = HEAD.w
-  canvas.height = HEAD.h + NAPE.room
+  canvas.height = HEAD.h
   const ctx = canvas.getContext('2d')
-  for (let x = 0; x < HEAD.w; x++) shutColumn(ctx, creature, x, 1 - open, neckHalf)
+  const px = creature.getContext('2d').getImageData(0, 0, creature.width, creature.height).data
+  open > 0 && paintMouth(ctx, open)
+  for (let x = 0; x < HEAD.w; x++) partColumn(ctx, creature, px, x, open)
   ctx.globalCompositeOperation = 'destination-in'
-  const fade = ctx.createLinearGradient(0, 0, HEAD_FADE, 0)
+  const back = SPINE[SPINE.length - 2]
+  const neck = Math.hypot(JOINT.x - back.x, JOINT.y - back.y)
+  const c = (JOINT.x - back.x) / neck
+  const d = (JOINT.y - back.y) / neck
+  const x = JOINT.x - HEAD.x
+  const y = JOINT.y - HEAD.y
+  const fade = ctx.createLinearGradient(x - c * HEAD_FADE.from, y - d * HEAD_FADE.from, x - c * HEAD_FADE.to, y - d * HEAD_FADE.to)
   fade.addColorStop(0, 'rgba(0, 0, 0, 0)')
   fade.addColorStop(1, 'rgba(0, 0, 0, 1)')
   ctx.fillStyle = fade
@@ -317,35 +358,53 @@ function headOf(creature, open, neckHalf) {
   return canvas
 }
 //
-// One column of the head, its lips brought together by `shut` of the gap
-// between them; behind the mouth it is widened to the neck (NAPE).
+// One column of the head, parted at the mouth's line (behind the mouth only
+// its throat is let down a little: CHIN).
 //
-function shutColumn(ctx, creature, x, shut, neckHalf) {
-  const from = HEAD.x - CREATURE.x + x
+function partColumn(ctx, creature, px, x, open) {
   const at = HEAD.x + x
+  const from = at - CREATURE.x
   const column = (y, h, to, toH) => h > 0 && toH > 0 && ctx.drawImage(creature, from, y, 1, h, x, to, 1, toH)
-  if (at < UPPER_LIP[0][0]) {
-    const wide = napeShare(at)
-    const size = 1 + (neckHalf / NAPE.half - 1) * wide
-    const middle = NAPE.y - HEAD.y
-    column(0, HEAD.h, middle + (JOINT.y - NAPE.y) * wide - middle * size, HEAD.h * size)
-    return
-  }
-  const upper = lipAt(UPPER_LIP, at) - HEAD.y
-  const lower = lipAt(LOWER_LIP, at) - HEAD.y
-  const gap = (lower - upper) * shut
-  const down = gap * LIP_DOWN.share * Math.max(0, Math.min(1, (at - LIP_DOWN.from) / (LIP_DOWN.to - LIP_DOWN.from)))
-  column(upper, lower - upper, upper + down, lower - upper - gap)
-  column(0, upper, down, upper)
-  column(lower, HEAD.h - lower, lower - gap + down, HEAD.h - lower + gap * (1 - CHIN_UP) - down)
+  if (open === 0 || at < CHIN.from || from >= creature.width) return column(0, HEAD.h, 0, HEAD.h)
+  const line = Math.round(lipAt(MOUTH, Math.max(MOUTH[0][0], at)) - HEAD.y)
+  const { up, down } = partedAt(at, open)
+  const { bottom } = edgesOf(px, creature.width, creature.height, from)
+  const chin = GAPE * open * Math.pow(Math.min(1, (at - CHIN.from) / (SNOUT_X - CHIN.from)), CHIN.bend) - up
+  column(0, Math.min(line, bottom), -up, Math.min(line, bottom))
+  column(line, bottom - line, line + down, bottom + chin - line - down)
 }
 //
-// How much of the neck's width a column of the head takes: 1 at the joint,
-// easing to 0 at the eye.
+// How far the upper lip has gone up and the lower one down there.
 //
-function napeShare(x) {
-  const u = Math.max(0, Math.min(1, (NAPE.to - x) / (NAPE.to - NAPE.from)))
-  return u * u * (3 - 2 * u)
+function partedAt(at, open) {
+  const gap = GAPE * open * Math.max(0, Math.min(1, (at - MOUTH[0][0]) / (SNOUT_X - MOUTH[0][0])))
+  const up = gap * LIP_UP * Math.max(0, Math.min(1, (at - LIP_UP_FROM) / (SNOUT_X - LIP_UP_FROM)))
+  return { up, down: gap - up }
+}
+//
+// The inside of the open mouth, dark at its corner.
+//
+function paintMouth(ctx, open) {
+  const corner = MOUTH[0][0]
+  const lip = (at, way) => {
+    const { up, down } = partedAt(at, open)
+    return lipAt(MOUTH, at) - HEAD.y + (way < 0 ? -up : down)
+  }
+  ctx.beginPath()
+  for (let at = corner; at <= MOUTH_END; at++) ctx.lineTo(at - HEAD.x, lip(at, -1))
+  const top = lip(MOUTH_END, -1)
+  const bottom = lip(MOUTH_END, 1)
+  ctx.quadraticCurveTo(corner + (MOUTH_END - corner) * MOUTH_HOLLOW - HEAD.x, (top + bottom) / 2, MOUTH_END - HEAD.x, bottom)
+  for (let at = MOUTH_END; at >= corner; at--) ctx.lineTo(at - HEAD.x, lip(at, 1))
+  ctx.closePath()
+  const inside = ctx.createLinearGradient(corner - HEAD.x, 0, MOUTH_END - HEAD.x, 0)
+  inside.addColorStop(0, COLORS.throat)
+  inside.addColorStop(1, COLORS.mouth)
+  ctx.fillStyle = inside
+  ctx.fill()
+  ctx.lineWidth = MOUTH_RIM
+  ctx.strokeStyle = COLORS.lip
+  ctx.stroke()
 }
 function lipAt(lip, x) {
   const i = Math.max(1, lip.findIndex(p => p[0] >= x))

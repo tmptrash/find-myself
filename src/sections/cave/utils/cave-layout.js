@@ -541,12 +541,11 @@ export const THORN_SHOOTERS = [
 //
 export const CORRIDOR_LEFT_END = { on: 'passage', x: SHAFT_X }
 //
-// The dry flowers (cave-dry-flowers.js): ordinary flowers gone to straw,
+// The dry flowers (cave-dry-flowers.js): flowers gone to straw,
 // `tall` px high, leaning `lean` (-1: left, 1: right), each of one of the
-// two painted ones (`look`; mirrored where it leans the other way) and no
+// painted kinds (`look`: FLOWER; mirrored where it leans the other way) and no
 // two of one shape: its stalk bowed `bow` px more to its lean at the top
-// (under 0: straighter), its head `head` times as big, a smaller flower
-// branching off it `twin` of its height up, a second root arching out over
+// (under 0: straighter), its head `head` times as big, a second root arching out over
 // the ground past its first one on the sides `outer` (none where another
 // flower, a burrow's mouth or a worm's is by). Their roots are in the soil,
 // where the woodlice come to gnaw them (cave-eco.js). Most stand along the
@@ -556,20 +555,21 @@ export const CORRIDOR_LEFT_END = { on: 'passage', x: SHAFT_X }
 // three in the depths. No cluster of stones lies within DRY_FLOWER_CLEAR px
 // of one (cave-platform.js): a woodlouse gnawing behind a stone was not seen.
 //
+export const FLOWER = { LANTERN: 'lantern', BELLS: 'bells', ROSETTE: 'rosette', FAN: 'fan', BUD: 'bud', HOOD: 'hood', CONE: 'cone', PODS: 'pods' }
 export const DRY_FLOWERS = [
-  { on: 'passage', x: 556, tall: 58, lean: 1, look: 1, bow: -3, head: 0.85, outer: [-1], seed: 311 },
-  { on: 'passage', x: 662, tall: 92, lean: -1, look: 1, bow: 4, head: 1.1, twin: 0.42, outer: [1], seed: 327 },
-  { on: 'passage', x: 1190, tall: 102, lean: 1, look: 0, bow: 6, head: 1.2, outer: [-1, 1], seed: 331 },
-  { on: 'passage', x: 1500, tall: 46, lean: -1, look: 1, bow: 0, head: 1, outer: [-1, 1], seed: 337 },
-  { on: 'passage', x: 1925, tall: 76, lean: 1, look: 0, bow: 0, head: 1, outer: [-1], seed: 343 },
-  { on: 'passage', x: 2140, tall: 52, lean: -1, look: 0, bow: -4, head: 0.8, outer: [-1, 1], seed: 349 },
-  { on: 'passage', x: 2360, tall: 88, lean: -1, look: 0, bow: 3, head: 1.05, twin: 0.5, outer: [1], seed: 359 },
-  { on: 'passage', x: 2690, tall: 68, lean: 1, look: 1, bow: 0, head: 1, outer: [-1], seed: 373 },
-  { on: 'passage', x: 2800, tall: 42, lean: -1, look: 1, bow: 2, head: 0.9, outer: [1], seed: 379 },
-  { on: 'passage', x: 3582, tall: 72, lean: -1, look: 0, bow: 5, head: 1.15, outer: [-1], seed: 383 },
-  { on: 'depths', x: 1560, tall: 84, lean: 1, look: 1, bow: 5, head: 1.1, twin: 0.45, outer: [1], seed: 389 },
-  { on: 'depths', x: 2780, tall: 62, lean: -1, look: 0, bow: -3, head: 1, outer: [-1, 1], seed: 397 },
-  { on: 'depths', x: 3120, tall: 94, lean: 1, look: 0, bow: 2, head: 0.95, outer: [-1], seed: 401 }
+  { on: 'passage', x: 556, tall: 52, lean: 1, look: FLOWER.PODS, bow: -2, head: 0.95, outer: [-1], seed: 311 },
+  { on: 'passage', x: 662, tall: 94, lean: -1, look: FLOWER.BELLS, bow: 3, head: 1.05, outer: [1], seed: 327 },
+  { on: 'passage', x: 1190, tall: 102, lean: 1, look: FLOWER.HOOD, bow: 4, head: 1.05, outer: [-1, 1], seed: 331 },
+  { on: 'passage', x: 1500, tall: 46, lean: -1, look: FLOWER.ROSETTE, bow: 0, head: 1, outer: [-1, 1], seed: 337 },
+  { on: 'passage', x: 1925, tall: 84, lean: 1, look: FLOWER.FAN, bow: 0, head: 1, outer: [-1], seed: 343 },
+  { on: 'passage', x: 2140, tall: 56, lean: -1, look: FLOWER.CONE, bow: -2, head: 0.9, outer: [-1, 1], seed: 349 },
+  { on: 'passage', x: 2360, tall: 92, lean: -1, look: FLOWER.BUD, bow: 2, head: 1, outer: [1], seed: 359 },
+  { on: 'passage', x: 2690, tall: 70, lean: 1, look: FLOWER.LANTERN, bow: 0, head: 1.05, outer: [-1], seed: 373 },
+  { on: 'passage', x: 2800, tall: 36, lean: -1, look: FLOWER.ROSETTE, bow: 0, head: 0.95, outer: [1], seed: 379 },
+  { on: 'passage', x: 3582, tall: 80, lean: -1, look: FLOWER.PODS, bow: 3, head: 1.1, outer: [-1], seed: 383 },
+  { on: 'depths', x: 1560, tall: 90, lean: 1, look: FLOWER.CONE, bow: 4, head: 1.05, outer: [1], seed: 389 },
+  { on: 'depths', x: 2780, tall: 62, lean: -1, look: FLOWER.BELLS, bow: -2, head: 0.95, outer: [-1, 1], seed: 397 },
+  { on: 'depths', x: 3120, tall: 98, lean: 1, look: FLOWER.LANTERN, bow: 2, head: 1.1, outer: [-1], seed: 401 }
 ]
 export const DRY_FLOWER_CLEAR = 80
 //

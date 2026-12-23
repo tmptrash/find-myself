@@ -182,7 +182,7 @@ const SHEETS = {
   [SHEET.SOIL_STONES]: { url: 'cave0/compact/stones_all.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } }
 }
 const BLOCK_URL = 'cave0/compact/ground_block.webp'
-const FLOWERS_URL = 'cave0/compact/dry_flowers.webp'
+const FLOWERS_URL = 'cave0/compact/wilted_flowers.webp'
 //
 // The painted burrows (cave-burrow.js ARTS) by name: the pit under the
 // depths' stalk-eye (hole0.png), the newts' burrow on the slope left of
@@ -1305,7 +1305,7 @@ export function soilBlock() {
 }
 
 /**
- * The painted dry flowers (dry_flowers.png, cave-dry-flowers.js), at the
+ * The painted dry flowers (wilted_flowers.png, cave-dry-flowers.js), at the
  * original's size.
  * @returns {HTMLCanvasElement|HTMLImageElement|null} The sheet (null before load())
  */

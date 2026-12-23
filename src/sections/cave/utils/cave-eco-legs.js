@@ -40,6 +40,12 @@ import * as Rays from './cave-eco-ray.js'
 // A leg may be drawn out a little to reach its foot (cfg.stretch: up to
 // that many times its length; 1: never) — both its bones grow alike —
 // before the foot is given up and put under its hip again.
+// A body turning round towards the viewer (pose.round) shows its breadth:
+// its hips stand apart to either side of its middle and its feet wider yet,
+// its legs' bones are seen shorter the more they point at the viewer, their
+// knees out to their own side. Its feet step after its hips whichever way
+// those are carried (ROUND_DUE of a stride behind), and none is put under
+// its hip at once.
 //
 const DROP = 0.8
 const BEHIND = 0.45
@@ -52,6 +58,8 @@ const STEP_MAX = 0.22
 const SLACK = 0.02
 const PLANTED = 1
 const URGENT = 0.92
+const ROUND_DUE = 0.35
+const ROUND_LEAD = 0.4
 //
 // A foot with no hand (its shin's rounded end: cfg.sole 0) stands TIP_PAD
 // px past its joint: such a foot is set that much higher over the ground,
@@ -123,7 +131,7 @@ export function place(inst, pose) {
  * Carries the body on over its feet: hips follow it, feet left behind
  * step on, knees are solved.
  * @param {Object} inst - Legs
- * @param {Object} pose - The body: its middle (x, y), the way it heads (fx, fy: a unit vector), `side` (1: the ground is to the right of that way, as for an animal headed right on a floor; -1: to its left), its speed (px/s), whether it feels the ground with rays (`rays`; false: its feet hold where they are put), and — in a low place — how far under its hips its feet rest (`drop`: of the leg's length; left out: DROP) and how far ahead of them (`reach`: of the leg's length, left out: 0); how much higher than its rays land its ground is drawn (`up`, px; left out: 0)
+ * @param {Object} pose - The body: its middle (x, y), the way it heads (fx, fy: a unit vector), `side` (1: the ground is to the right of that way, as for an animal headed right on a floor; -1: to its left), its speed (px/s), whether it feels the ground with rays (`rays`; false: its feet hold where they are put), and — in a low place — how far under its hips its feet rest (`drop`: of the leg's length; left out: DROP) and how far ahead of them (`reach`: of the leg's length, left out: 0); how much higher than its rays land its ground is drawn (`up`, px; left out: 0); for a body turning round, `round`: how much of its length is seen (`c`, 0 … 1), how much of its breadth the way it heads on the screen (`out`, signed), px of its hips and its feet off its middle to either side (`wide`, `splay`), which leg was the near one as the turn began (`near`) and how fast its hips are carried the way it heads (`v`, px/s)
  * @param {number} dt - Frame time (s)
  */
 export function onUpdate(inst, pose, dt) {
@@ -139,9 +147,26 @@ export function onUpdate(inst, pose, dt) {
 // A leg's hip in the world.
 //
 function setHip(inst, pose, i) {
-  const [ahead, down] = inst.hips[i]
+  const [long, down] = inst.hips[i]
+  const { round } = pose
+  const ahead = round ? long * round.c + round.wide * outOf(round, i) : long
   inst.hx[i] = pose.x + pose.fx * ahead - pose.fy * pose.side * down
   inst.hy[i] = pose.y + pose.fy * ahead + pose.fx * pose.side * down
+}
+//
+// How much of the breadth of a body turning round is seen to a leg's own
+// side, the way the body heads on the screen (signed).
+//
+function outOf(round, i) {
+  return i === round.near ? round.out : -round.out
+}
+//
+// How far ahead of its hip a foot rests: splayed along the body in a low
+// place, off to its own side on a body turning round.
+//
+function reachOf(inst, pose, i) {
+  const along = (inst.thigh + inst.shin) * (pose.reach ?? 0)
+  return pose.round ? along * pose.round.c + pose.round.splay * outOf(pose.round, i) : along
 }
 //
 // A foot's rest spot `lead` px ahead of right under its hip (before it
@@ -149,11 +174,11 @@ function setHip(inst, pose, i) {
 //
 function restX(inst, pose, i, lead) {
   const long = inst.thigh + inst.shin
-  return inst.hx[i] + pose.fx * (lead + long * (pose.reach ?? 0)) - pose.fy * pose.side * long * (pose.drop ?? DROP)
+  return inst.hx[i] + pose.fx * (lead + reachOf(inst, pose, i)) - pose.fy * pose.side * long * (pose.drop ?? DROP)
 }
 function restY(inst, pose, i, lead) {
   const long = inst.thigh + inst.shin
-  return inst.hy[i] + pose.fy * (lead + long * (pose.reach ?? 0)) + pose.fx * pose.side * long * (pose.drop ?? DROP)
+  return inst.hy[i] + pose.fy * (lead + reachOf(inst, pose, i)) + pose.fx * pose.side * long * (pose.drop ?? DROP)
 }
 //
 // Where a foot set at (x, y) comes down: `sole` px (with none, TIP_PAD)
@@ -174,6 +199,7 @@ function plant(inst, pose, i, reach) {
   const rx = restX(inst, pose, i, 0)
   const ry = restY(inst, pose, i, 0)
   const behind = (rx - inst.fx[i]) * pose.fx + (ry - inst.fy[i]) * pose.fy
+  if (pose.round) return Math.abs(behind) >= inst.stride * ROUND_DUE && setOut(inst, pose, i, roundLead(inst, pose))
   if (Math.hypot(inst.fx[i] - inst.hx[i], inst.fy[i] - inst.hy[i]) > reach) {
     inst.fx[i] = rx
     inst.fy[i] = groundY(inst, pose, i, rx, ry)
@@ -183,8 +209,20 @@ function plant(inst, pose, i, reach) {
   const free = urgent || ((i === 0 || inst.t[i - 1] >= PLANTED) && (i === inst.n - 1 || inst.t[i + 1] >= PLANTED))
   const still = pose.speed < STILL
   const due = still ? Math.hypot(rx - inst.fx[i], ry - inst.fy[i]) >= inst.stride * SETTLE : behind >= inst.stride * BEHIND
-  if (!due || !free) return
-  const lead = still ? 0 : inst.stride * AHEAD
+  due && free && setOut(inst, pose, i, still ? 0 : inst.stride * AHEAD)
+}
+//
+// How far past its rest spot a foot of a body turning round is put: where
+// that spot will be as the foot comes down.
+//
+function roundLead(inst, pose) {
+  const most = inst.stride * ROUND_LEAD
+  return Math.max(-most, Math.min(most, pose.round.v * inst.stepTime))
+}
+//
+// A foot sets out for the ground `lead` px ahead of its rest spot.
+//
+function setOut(inst, pose, i, lead) {
   inst.fromX[i] = inst.fx[i]
   inst.fromY[i] = inst.fy[i]
   inst.toX[i] = restX(inst, pose, i, lead)
@@ -223,7 +261,9 @@ function solve(inst, pose, i) {
   const b = inst.shin * grow
   const d = Math.max(Math.abs(a - b) + SLACK, Math.min(a + b - SLACK, far))
   const turn = Math.acos(Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d))))
-  const way = Math.atan2(dy, dx) - turn * inst.bend * pose.side
-  inst.kx[i] = inst.hx[i] + Math.cos(way) * a
-  inst.ky[i] = inst.hy[i] + Math.sin(way) * a
+  const way = Math.atan2(dy, dx)
+  const along = Math.cos(turn) * a
+  const off = -Math.sin(turn) * a * inst.bend * pose.side * (pose.round ? Math.min(1, pose.round.c - outOf(pose.round, i)) : 1)
+  inst.kx[i] = inst.hx[i] + Math.cos(way) * along - Math.sin(way) * off
+  inst.ky[i] = inst.hy[i] + Math.sin(way) * along + Math.cos(way) * off
 }

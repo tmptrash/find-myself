@@ -491,6 +491,9 @@ export const CFG = {
           pupil: '#211C1B',
           glint: '#F6F1EA',
           farTint: '#D2D2D2',          // Its far legs, darker than the near ones
+          mouth: '#7A3A3C',            // The inside of its open mouth
+          throat: '#3E1C1E',           // The same deep in it
+          lip: '#4A2A16',              // Its rim
           deep: PALETTE.gray0
         },
         //

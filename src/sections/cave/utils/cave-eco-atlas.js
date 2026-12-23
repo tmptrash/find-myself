@@ -115,17 +115,28 @@ const CENTER = 'center'
 const STRIP_FOLD = 0.9
 const PIECE_FOLD = 1
 //
-// A body turning round toward the eye goes round on the ground: on the
-// screen its line runs up or down for a moment at the bend, but its back
-// stays up all the way. So (drawStrip's `stand`) a cross leans off the
-// upright as its line does only as far as the line goes on across the
-// screen there: at the bend it stands upright. Laid across the line, the
-// crosses lay on their sides there, and its back, on the inside of the
-// bend, was drawn in to nothing: a notch. The nearer piece's first
-// NEAR_LIT points are as light as it is past them: darkened as what lies
-// behind it is, its rounded end stood out as a stump put on it.
+// A body turning round towards the viewer (layRound) is no flat strip but a
+// round one: rings of ROUND_ROWS points a flank round its spine, its picture
+// laid on both its flanks, from its back over its side to its belly. Its
+// breadth is a share of its height (ROUND_TAIL at its thin tail's tip, all
+// of ROUND_BODY from ROUND_FULL of its length on), so its snout is as round
+// seen from above as from its side (ROUND_TIP: more rings there). Its flanks
+// are only what is solid of its picture (more than ROUND_ALPHA), ROUND_INSET
+// of the way out to its edge: the soft rim would be a see-through seam down
+// its face. Where its flank turns away from the viewer it is darker, by
+// ROUND_EDGE at most.
 //
-const NEAR_LIT = 5
+const ROUND_ROWS = 11
+const ROUND_TAIL = 0.35
+const ROUND_BODY = 0.9
+const ROUND_FULL = 0.45
+const ROUND_TIP = [0.4, 0.7, 0.9]
+const ROUND_EDGE = 0.14
+const ROUND_COLS = 160
+const ROUND_ALPHA = 200
+const ROUND_INSET = 0.96
+const ROUND_RINGS = STRIP_MAX + ROUND_TIP.length
+const FLANKS = 2
 const CAP_STEPS = 6
 const CAP_CORE = 0.62
 const CAP_LEAST = 0.5
@@ -489,11 +500,9 @@ function tatter(k, torn, color, x, y, nx, ny, tx, ty, at, wide, out, lean, opaci
  * @param {number} [tornHead=0] - How deep its head end is
  * @param {number} [seed=0] - The bite's own (its teeth)
  * @param {Object} [tint] - A colour its picture is multiplied by (see drawPart; not with `shade`)
- * @param {{x: Float32Array, y: Float32Array, hold: Float32Array, step: number}|null} [stand=null] - For a body turning round toward the eye, its side given point by point: which way is up at each point (a unit vector), how far its cross is held to it through the bend (0 … 1, see NEAR_LIT) and how far apart its points lie
  */
-export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 1, uTo = 1, shade = null, uFrom = 0, tornTail = 0, tornHead = 0, seed = 0, tint = undefined, stand = null) {
+export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 1, uTo = 1, shade = null, uFrom = 0, tornTail = 0, tornHead = 0, seed = 0, tint = undefined) {
   const own = bakedFor.get(k)
-  own.stand = stand
   own.uFrom = uFrom
   const frame = k.getSprite(SPRITE)?.data?.frames?.[0]
   if (!frame) return
@@ -508,6 +517,157 @@ export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 
   typeof side === 'number' && tornTail > 0 && addTeeth(own, xs, ys, count, 0, tornTail, seed)
   typeof side === 'number' && tornHead > 0 && addTeeth(own, xs, ys, count, crosses - 2, tornHead, seed + 1)
   k.drawPolygon({ pts: own.pts, uv: own.uv, indices: own.idx, tex: frame.tex, opacity, colors: shade ? own.colors : undefined, color: tint })
+}
+
+/**
+ * Lays a strip part on a round body that is turning round towards the
+ * viewer, to be drawn piece by piece (drawRound), tail first: what comes
+ * later lies nearer.
+ * @param {Object} k - Kaplay instance
+ * @param {Object} part - A strip part with its body's bands
+ * @param {Object} body - Its spine, tail first
+ * @param {number} body.count - How many points (at most STRIP_MAX)
+ * @param {Float32Array} body.xs - World X of them
+ * @param {Float32Array} body.ys - World Y of them
+ * @param {Float32Array} body.nx - The way up out of its back on the screen, X (as long as it is seen)
+ * @param {Float32Array} body.ny - Y of it
+ * @param {Float32Array} body.wayX - The way it headed on the screen before the turn, X (a unit vector)
+ * @param {Float32Array} body.wayY - Y of it
+ * @param {Float32Array} body.c - How far each point heads that way now (1 … -1)
+ * @param {Float32Array} body.s - How far each point heads towards the viewer (0 … 1)
+ * @param {Float32Array} body.shade - How much darker it is drawn at each point (0 … 1: black)
+ */
+export function layRound(k, part, body) {
+  const own = bakedFor.get(k)
+  const frame = k.getSprite(SPRITE)?.data?.frames?.[0]
+  own.round ??= newRound(k)
+  own.round.frame = frame ?? null
+  if (!frame) return
+  own.round.count = body.count
+  own.round.hand = body.wayY[0] * body.nx[0] - body.wayX[0] * body.ny[0] < 0 ? -1 : 1
+  for (let ring = 0; ring < body.count + ROUND_TIP.length; ring++) layRing(own.round, part, frame.q, body, ring, ringAt(body.count, ring))
+}
+
+/**
+ * Draws the round body laid last (layRound) between two points of its spine:
+ * of both its flanks what is turned to the viewer.
+ * @param {Object} k - Kaplay instance
+ * @param {number} from - First point
+ * @param {number} to - Last point (the last of all: its snout with it)
+ */
+export function drawRound(k, from, to) {
+  const { round } = bakedFor.get(k)
+  if (!round.frame || to <= from) return
+  const last = to >= round.count - 1 ? to + ROUND_TIP.length : to
+  round.idx.length = 0
+  for (let ring = from; ring < last; ring++) {
+    for (let flank = 0; flank < FLANKS; flank++) {
+      const seen = flank === 0 ? round.hand : -round.hand
+      for (let row = 0; row < ROUND_ROWS - 1; row++) addFacing(round, roundCorner(ring, flank, row), seen)
+    }
+  }
+  round.idx.length && k.drawPolygon({ pts: round.pts, uv: round.uv, colors: round.colors, indices: round.idx, tex: round.frame.tex })
+}
+
+/**
+ * The colour a leg's pictures are multiplied by on an animal turning round:
+ * its far side's tint and its near side's none, and between them as the leg
+ * comes round from the one to the other.
+ * @param {Object} k - Kaplay instance
+ * @param {number} near - How far it is on the near side, 0 … 1
+ * @param {number} dark - How much darker it is (0 … 1: black)
+ * @returns {Object} The colour (the same object every time)
+ */
+export function sideTint(k, near, dark) {
+  const { far, side } = bakedFor.get(k)
+  side.r = (far.r + (BYTE_MAX - far.r) * near) * (1 - dark)
+  side.g = (far.g + (BYTE_MAX - far.g) * near) * (1 - dark)
+  side.b = (far.b + (BYTE_MAX - far.b) * near) * (1 - dark)
+  return side
+}
+//
+// A round body's corners (layRound), made once per live k.
+//
+function newRound(k) {
+  const corners = Array.from({ length: ROUND_RINGS * FLANKS * ROUND_ROWS })
+  return {
+    frame: null,
+    count: 0,
+    hand: 1,
+    pts: corners.map(() => k.vec2(0, 0)),
+    uv: corners.map(() => k.vec2(0, 0)),
+    colors: corners.map(() => k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)),
+    idx: []
+  }
+}
+function roundCorner(ring, flank, row) {
+  return (ring * FLANKS + flank) * ROUND_ROWS + row
+}
+//
+// The point of the spine a ring lies at: one ring a point, and more of them
+// just before its last one (its snout's round end).
+//
+function ringAt(count, ring) {
+  if (ring < count - 1) return ring
+  return ring - (count - 1) < ROUND_TIP.length ? count - 2 + ROUND_TIP[ring - (count - 1)] : count - 1
+}
+//
+// One ring: on either flank a corner on its picture's top edge, a row of
+// them from its back over its side to its belly, and one on its picture's
+// bottom edge.
+//
+function layRing(round, part, q, body, ring, at) {
+  const { count } = body
+  const i = Math.min(count - 2, Math.floor(at))
+  const f = at - i
+  const u = at / (count - 1)
+  const { solid } = part
+  const mid = bandAt(solid.mids, u)
+  const half = bandAt(solid.halves, u)
+  const x = between(body.xs, i, f)
+  const y = between(body.ys, i, f)
+  const nx = between(body.nx, i, f)
+  const ny = between(body.ny, i, f)
+  const s = between(body.s, i, f)
+  const shade = between(body.shade, i, f)
+  const wide = half * part.h * breadthOf(u) * s
+  const uvX = q.x + (part.quad.x + part.quad.w * u) * q.w
+  for (let row = 0; row < ROUND_ROWS; row++) {
+    const inside = row > 0 && row < ROUND_ROWS - 1
+    const turn = Math.PI * (row - 1) / (ROUND_ROWS - 3)
+    const v = inside ? mid - half * Math.cos(turn) : row / (ROUND_ROWS - 1)
+    const out = inside ? Math.sin(turn) : 0
+    const up = (HALF - v) * part.h
+    for (let flank = 0; flank < FLANKS; flank++) {
+      const n = roundCorner(ring, flank, row)
+      const aside = (flank === 0 ? -wide : wide) * out
+      round.pts[n].set(x + nx * up + body.wayX[i] * aside, y + ny * up + body.wayY[i] * aside)
+      round.uv[n].set(uvX, q.y + (part.quad.y + part.quad.h * v) * q.h)
+      lit(round.colors[n], 1 - (1 - shade) * (1 - ROUND_EDGE * out * s * s))
+    }
+  }
+}
+function between(values, i, f) {
+  return values[i] + (values[i + 1] - values[i]) * f
+}
+//
+// A round body's breadth as a share of its height, `u` of the way to its
+// snout.
+//
+function breadthOf(u) {
+  return ROUND_TAIL + (ROUND_BODY - ROUND_TAIL) * Math.min(1, u / ROUND_FULL)
+}
+//
+// The four-cornered piece from corner `a` to the next ring's and the next
+// row's, if it is turned to the viewer: its corners run round that way
+// (`seen`: 1 or -1) on the screen.
+//
+function addFacing(round, a, seen) {
+  const { pts, idx } = round
+  const b = a + ROUND_ROWS * FLANKS
+  const p = pts[a]
+  const area = (pts[b + 1].x - p.x) * (pts[a + 1].y - pts[b].y) - (pts[b + 1].y - p.y) * (pts[a + 1].x - pts[b].x)
+  area * seen > 0 && idx.push(a, b, a + 1, b, b + 1, a + 1)
 }
 //
 // A torn end's teeth (see TEETH): on the end cross at `cross` (0: the
@@ -597,22 +757,12 @@ function drawPieces(own, part, q, xs, ys, count, sides, girth, uTo, shade) {
   while (from < count && own.pts.length + (count + CAP_STEPS * 2) * (PIECE_ROWS + 1) <= STRIP_CORNERS) {
     let to = from
     while (to + 1 < count && sides[to + 1] === sides[from]) to++
-    drawPiece(own, part, q, sx, sy, count, girth, sides[from], uTo, own.stand && shade ? litNear(own, shade, from, to) : shade, from, to)
+    drawPiece(own, part, q, sx, sy, count, girth, sides[from], uTo, shade, from, to)
     from = to + 1
   }
 }
 //
-// How dark a piece is, points from..to (own.dark): as given, but for the
-// first ones of a piece another comes before (see NEAR_LIT).
-//
-function litNear(own, shade, from, to) {
-  const most = from > 0 ? shade[Math.min(to, from + NEAR_LIT)] : 1
-  for (let i = from; i <= to; i++) own.dark[i] = i < from + NEAR_LIT ? Math.min(shade[i], most) : shade[i]
-  return own.dark
-}
-//
-// The spine a strip in pieces is laid on (own.sx, sy): its own (all of
-// it where its crosses stay up: its belly is down on both sides) — but
+// The spine a strip in pieces is laid on (own.sx, sy): its own — but
 // about a swap where its body lies off its picture's middle by more than
 // half its thickness (a strip with its body's bands: a newt's thin tail,
 // hanging low in it), each piece's picture moved toward its back by as
@@ -627,7 +777,7 @@ function meetAtSwaps(own, part, xs, ys, count, sides, girth, uTo) {
     sx[i] = xs[i]
     sy[i] = ys[i]
   }
-  if (!part.mids || own.stand) return own
+  if (!part.mids) return own
   for (let i = 1; i < count; i++) {
     if (sides[i] === sides[i - 1]) continue
     const along = uTo * i / (count - 1)
@@ -664,12 +814,12 @@ function drawPiece(own, part, q, xs, ys, count, girth, up, uTo, shade, start, en
   const hi = end > start ? end : count - 1
   let prev = -1
   if (start > 0) {
-    const { tx, ty } = wayAt(own, xs, ys, start, lo, hi, up)
+    const { tx, ty } = wayAt(own, xs, ys, start, lo, hi)
     for (let n = CAP_STEPS; n >= 1; n--) prev = linkRows(own, prev, capStep(own, part, q, xs, ys, start, count, girth, up, uTo, shade, -tx, -ty, n, lo, hi))
   }
   for (let i = start; i <= end; i++) prev = linkRows(own, prev, addCross(own, part, q, xs, ys, i, count, girth, up, uTo, shade, lo, hi))
   if (end >= count - 1) return
-  const { tx, ty } = wayAt(own, xs, ys, end, lo, hi, up)
+  const { tx, ty } = wayAt(own, xs, ys, end, lo, hi)
   for (let n = 1; n <= CAP_STEPS; n++) prev = linkRows(own, prev, capStep(own, part, q, xs, ys, end, count, girth, up, uTo, shade, tx, ty, n, lo, hi))
 }
 //
@@ -725,22 +875,15 @@ function rowCorner(at, r) {
 }
 //
 // The way a spine runs at point i, its points lo..hi only (a unit vector,
-// written to own.way) — square to its cross there where that stays up.
+// written to own.way).
 //
-function wayAt(own, xs, ys, i, lo, hi, up) {
+function wayAt(own, xs, ys, i, lo, hi) {
   const out = own.way
   const a = Math.max(lo, i - 1)
   const b = Math.min(hi, i + 1)
   const len = Math.hypot(xs[b] - xs[a], ys[b] - ys[a]) || 1
   out.tx = (xs[b] - xs[a]) / len
   out.ty = (ys[b] - ys[a]) / len
-  if (!own.stand) return out
-  const c = own.cross
-  c.nx = out.ty * up
-  c.ny = -out.tx * up
-  standUp(c, own.stand, xs, ys, i, a, b)
-  out.tx = -c.ny * up
-  out.ty = c.nx * up
   return out
 }
 //
@@ -758,7 +901,7 @@ function wayAt(own, xs, ys, i, lo, hi, up) {
 // there. Returns its first corner's index.
 //
 function capStep(own, part, q, xs, ys, i, count, girth, up, uTo, shade, tx, ty, n, lo, hi) {
-  const c = crossOf(part, xs, ys, i, count, girth, up, own.cross, lo, hi, own.stand)
+  const c = crossOf(part, xs, ys, i, count, girth, up, own.cross, lo, hi)
   const angle = n / CAP_STEPS * Math.PI * HALF
   const along = uTo * i / (count - 1)
   const scale = part.h * (girth ? girth[i] : 1)
@@ -812,7 +955,7 @@ function startSide(xs, count) {
 // bend's radius. Returns the first corner's index.
 //
 function addCross(own, part, q, xs, ys, i, count, girth, up, uTo, shade, lo = 0, hi = count - 1) {
-  const { nx, ny, top, bottom } = crossOf(part, xs, ys, i, count, girth, up, own.cross, lo, hi, own.stand)
+  const { nx, ny, top, bottom } = crossOf(part, xs, ys, i, count, girth, up, own.cross, lo, hi)
   const at = own.pts.length
   const quad = part.quad
   own.cross.vTop = q.y + quad.y * q.h
@@ -834,10 +977,9 @@ function addCross(own, part, q, xs, ys, i, count, girth, up, uTo, shade, lo = 0,
 // there, right to the bend's middle: PIECE_FOLD). A piece's end at a
 // swap is drawn in as the point next to it is (drawn out to its full
 // width beside its drawn-in neighbour it would fold back over it); the
-// strip's own ends are not; nor is one held upright (`stand`), as far as
-// it is held: they do not close in on each other. Written to `out`.
+// strip's own ends are not. Written to `out`.
 //
-function crossOf(part, xs, ys, i, count, girth, up, out, lo = 0, hi = count - 1, stand = null) {
+function crossOf(part, xs, ys, i, count, girth, up, out, lo = 0, hi = count - 1) {
   const a = Math.max(lo, i - 1)
   const b = Math.min(hi, i + 1)
   const tx = xs[b] - xs[a]
@@ -853,7 +995,6 @@ function crossOf(part, xs, ys, i, count, girth, up, out, lo = 0, hi = count - 1,
   out.bottom = half
   out.upFull = half
   out.downFull = half
-  stand && standUp(out, stand, xs, ys, i, a, b)
   const j = i === lo && lo > 0 ? i + 1 : (i === hi && hi < count - 1 ? i - 1 : i)
   if (j - 1 < lo || j + 1 > hi) return out
   const ax = xs[j] - xs[j - 1]
@@ -864,25 +1005,9 @@ function crossOf(part, xs, ys, i, count, girth, up, out, lo = 0, hi = count - 1,
   const radius = (Math.hypot(ax, ay) + Math.hypot(bx, by)) * HALF / Math.max(Math.abs(turn), 1e-4)
   const topInside = (turn > 0 ? 1 : -1) * (-ty * out.nx + tx * out.ny) > 0
   const most = radius * out.fold
-  const drawnIn = Math.max(0, half - most) * (stand ? 1 - stand.hold[i] : 1)
+  const drawnIn = Math.max(0, half - most)
   topInside ? (out.top = half - drawnIn) : (out.bottom = half - drawnIn)
   return out
-}
-//
-// A cross's way up (nx, ny) turned to the upright at point i, the more the
-// less its line goes on across there (from point a to b); its sides not
-// drawn in as far as it is held so (see NEAR_LIT).
-//
-function standUp(cross, stand, xs, ys, i, a, b) {
-  const ux = stand.x[i]
-  const uy = stand.y[i]
-  const on = Math.abs((ys[b] - ys[a]) * ux - (xs[b] - xs[a]) * uy)
-  const held = stand.hold[i] * (1 - Math.min(1, on / (stand.step * Math.max(1, b - a))))
-  const lean = Math.atan2(ux * cross.ny - uy * cross.nx, ux * cross.nx + uy * cross.ny) * (1 - held)
-  const c = Math.cos(lean)
-  const s = Math.sin(lean)
-  cross.nx = ux * c - uy * s
-  cross.ny = ux * s + uy * c
 }
 //
 // A strip corner's colour: its picture as it is, darkened by `dark`.
@@ -913,7 +1038,7 @@ function rooted(prefix, size, root) {
 function loadOn(k, baked, newtsOnly) {
   k.loadSprite(SPRITE, baked.canvas, { singular: true, filter: 'linear' })
   const parts = Object.fromEntries(Object.entries(baked.parts).map(([name, part]) => [name, { ...part, anchor: k.vec2(part.ax, part.ay), anchorMirrored: k.vec2(-part.ax, part.ay) }]))
-  bakedFor.set(k, { newtsOnly, parts, v: k.vec2(0, 0), far: getRGB(k, COLORS.farLeg), torn: { flesh: getRGB(k, COLORS.louseFlesh), rim: getRGB(k, COLORS.louseTorn), p: [k.vec2(0, 0), k.vec2(0, 0), k.vec2(0, 0)] }, pts: [], uv: [], idx: [], colors: [], uFrom: 0, stand: null, cross: { x: 0, y: 0, nx: 0, ny: 0, full: 0, top: 0, bottom: 0, upFull: 0, downFull: 0, vTop: 0, vBot: 0, vMid: 0, fold: STRIP_FOLD }, way: { tx: 1, ty: 0 }, sx: new Float32Array(STRIP_MAX), sy: new Float32Array(STRIP_MAX), dark: new Float32Array(STRIP_MAX), pool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), uvPool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), colorPool: Array.from({ length: STRIP_CORNERS }, () => k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)) })
+  bakedFor.set(k, { newtsOnly, parts, v: k.vec2(0, 0), far: getRGB(k, COLORS.farLeg), torn: { flesh: getRGB(k, COLORS.louseFlesh), rim: getRGB(k, COLORS.louseTorn), p: [k.vec2(0, 0), k.vec2(0, 0), k.vec2(0, 0)] }, pts: [], uv: [], idx: [], colors: [], uFrom: 0, cross: { x: 0, y: 0, nx: 0, ny: 0, full: 0, top: 0, bottom: 0, upFull: 0, downFull: 0, vTop: 0, vBot: 0, vMid: 0, fold: STRIP_FOLD }, way: { tx: 1, ty: 0 }, sx: new Float32Array(STRIP_MAX), sy: new Float32Array(STRIP_MAX), round: null, side: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), pool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), uvPool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), colorPool: Array.from({ length: STRIP_CORNERS }, () => k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)) })
   return parts
 }
 //
@@ -971,6 +1096,7 @@ function build(specs, spots) {
       mids: item.mids ?? null,
       backs: item.backs ?? null,
       tailFrom: item.tailFrom ?? 0,
+      solid: item.solid ?? null,
       jaw: item.jaw ?? null
     }
   })
@@ -1002,6 +1128,7 @@ function itemOf(spec) {
   bands && (item.mids = bands.mids)
   bands && (item.backs = bands.backs)
   bands && (item.tailFrom = bands.tailFrom)
+  bands && (item.solid = bands.solid)
   spec.jaw && (item.jaw = spec.jaw)
   return item
 }
@@ -1081,12 +1208,30 @@ function bodyBands(src) {
   for (let c = 0; c < MID_COLS; c++) {
     const x1 = Math.floor(c * w / MID_COLS)
     const x2 = Math.max(x1 + 1, Math.floor((c + 1) * w / MID_COLS))
-    const band = solidRows(data, w, h, x1, x2)
+    const band = solidRows(data, w, h, x1, x2, MID_ALPHA)
     band && (mids[c] = (band.top + band.bottom + 1) * HALF / h)
     band && (backs[c] = band.top / h)
   }
   const first = mids.findIndex(v => !Number.isNaN(v))
-  return { mids: softened(mids), backs: softened(backs), tailFrom: Math.max(0, first) / (MID_COLS - 1) }
+  return { mids: softened(mids), backs: softened(backs), tailFrom: Math.max(0, first) / (MID_COLS - 1), solid: solidBands(data, w, h) }
+}
+//
+// The solid middle of a strip's body down ROUND_COLS columns of its picture
+// (shares of its height): its middle and half its height — none past its
+// ends, there its end's middle (see ROUND_ROWS).
+//
+function solidBands(data, w, h) {
+  const mids = new Float32Array(ROUND_COLS).fill(NaN)
+  const halves = new Float32Array(ROUND_COLS)
+  for (let c = 0; c < ROUND_COLS; c++) {
+    const x = Math.round(c * (w - 1) / (ROUND_COLS - 1))
+    const band = solidRows(data, w, h, x, x + 1, ROUND_ALPHA)
+    if (!band) continue
+    mids[c] = (band.top + band.bottom + 1) * HALF / h
+    halves[c] = (band.bottom + 1 - band.top) * HALF / h * ROUND_INSET
+  }
+  for (let c = 0; c < ROUND_COLS; c++) Number.isNaN(mids[c]) && (mids[c] = nearestSet(mids, c))
+  return { mids, halves }
 }
 //
 // A band's values over the picture's columns, gaps filled from the
@@ -1111,20 +1256,20 @@ function softened(raw) {
 // A band's value `u` of the way along its picture.
 //
 function bandAt(values, u) {
-  const at = Math.max(0, Math.min(1, u)) * (MID_COLS - 1)
-  const i = Math.min(MID_COLS - 2, Math.floor(at))
+  const at = Math.max(0, Math.min(1, u)) * (values.length - 1)
+  const i = Math.min(values.length - 2, Math.floor(at))
   return values[i] + (values[i + 1] - values[i]) * (at - i)
 }
 //
-// The first and the last row with a pixel more solid than MID_ALPHA
+// The first and the last row with a pixel more solid than `alpha`
 // between columns x1 and x2 (null: none).
 //
-function solidRows(data, w, h, x1, x2) {
+function solidRows(data, w, h, x1, x2, alpha) {
   let top = -1
   let bottom = -1
   for (let y = 0; y < h; y++) {
     for (let x = x1; x < x2; x++) {
-      if (data[(y * w + x) * RGBA + 3] <= MID_ALPHA) continue
+      if (data[(y * w + x) * RGBA + 3] <= alpha) continue
       top < 0 && (top = y)
       bottom = y
       break

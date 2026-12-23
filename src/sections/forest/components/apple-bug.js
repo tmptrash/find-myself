@@ -16,14 +16,15 @@ import * as EarthMerge from '../utils/forest-earth-merge.js'
 import { getRGB } from '../../../utils/helper.js'
 
 //
-// The apple bug: a small lizard with golden-tipped spikes on its tail,
-// living in a burrow between the lake and the left big tree. It hides in the
+// The apple bug: a small lizard living in a burrow between the lake and the left big tree. It hides in the
 // burrow for a while, comes out and, turn by turn, catches midges over the
 // lake with its long sticky tongue from the shore (it is afraid of the water
 // and never steps in) or strolls round the tree's foot. It goes back in only
-// with an apple or when something scares it. It moves in jerky dashes with a
-// new pose after each, its legs stepping two at a time across from each
-// other, every leg placed by inverse kinematics from its hip to its foot.
+// with an apple or when something scares it. It moves in dashes as a lizard
+// does: off at once, at an even pace, dead still again, with a new pose after
+// each. Its legs step two at a time across from each other, every leg placed
+// by inverse kinematics from its hip to its foot, and its body bends from side
+// to side in time with them (see GAIT).
 //
 // Its skin from the tail to the neck is one strip laid along its body's line
 // (forest-apple-bug-pose.js): standing it holds its neck up and its tail
@@ -31,7 +32,7 @@ import { getRGB } from '../../../utils/helper.js'
 // The body lies along the ground under every bit of it, as the cave's newts'
 // do: over a stone, down the burrow's lip and round the shaft's foot it bends
 // from its head to its tail, each part turned the way the ground is turned
-// there, and a lizard's wave runs down it as it goes.
+// there.
 //
 // An apple falling or lying by the tree makes it turn sharply and run for
 // it; it grabs the apple in its mouth and carries it home. The flower's
@@ -167,66 +168,77 @@ const NECK_SHARE = 0.55
 const NECK_MOST = 0.6
 const HEAD_GRAB_DIP = 0.4
 //
-// Legs: a foot steps once it lags STEP_TRIGGER behind its rest spot (or
-// SETTLE_TRIGGER at rest), landing STEP_LEAD ahead while moving; lifted, its
-// toes droop (TOE_DROOP rad per px). Every knee points back (KNEE_SIDE).
+// A dash: it is at its even pace after DASH_RAMP of its time and slows down
+// over as much at its end; that pace is DASH_PACE of the dash's peak speed.
+//
+const DASH_RAMP = 0.15
+const DASH_PACE = 0.75
+//
+// Its gait, a lizard's trot: a front leg and the hind one across from it step
+// together, the other two half a stride later. A foot stands where it is for
+// `ground` of a stride while the body goes on over it, then swings ahead to as
+// far before its rest spot as it was left behind it. A stride is `stride` px
+// long and `longer` more a px/s, up to `most`; faster its feet are down for
+// less of it, `groundLost` less at `lostAt` px/s. It goes so from `from` px/s
+// on; its pace is read smoothed (`snap` per second).
+// With every stride its body bends once to either side (forest-apple-bug-
+// pose.js), its flank out where the front foot is far ahead, its shoulders and
+// hips carrying their legs' roots with them by TWIST px; the bend comes by
+// BEND_SNAP and goes, as it stands still, by BEND_REST a second. A dash begun
+// with less than BEND_KEPT of it left starts with a step anew.
+//
+const GAIT = { stride: 26, longer: 0.06, most: 44, ground: 0.64, groundLost: 0.24, lostAt: 300, from: 10, snap: 14 }
+const TWIST = 6
+const BEND_AT = 70
+const BEND_SNAP = 9
+const BEND_REST = 2.5
+const BEND_KEPT = 0.3
+//
+// Legs: standing or turning round, a foot steps once it lags STEP_TRIGGER
+// (turning) or SETTLE_TRIGGER behind its rest spot, going once it lags LAG_MOST
+// whatever the gait; lifted, its toes droop (TOE_DROOP rad per px).
 //
 const STEP_TRIGGER = 6
 const SETTLE_TRIGGER = 1.8
-const STEP_LEAD = 5
+const LAG_MOST = 15
 const TOE_DROOP = 0.11
-const KNEE_SIDE = -1
 const FOOT_MIN_NARROW = 0.55
 const IK_SLACK = 0.01
 //
 // Its body's pose (0 … 1 each: forest-apple-bug-pose.js): how high it holds
 // its neck — RAISE by what it does, all of it when it stands or hunts —, and
-// how far its tail is curled up, less by its speed (at
-// CURL_LOST_AT px/s by CURL_LOST), all let out on the shaft's wall. Both ease
-// (per second). Its tail sways, and lags behind its run (TAIL_DRAG); its
-// spikes tremble by SPIKE_SWAY rad, one after another (SPIKE_LAG).
+// how far its tail is curled up: let out low behind it as it goes (all of it
+// at CURL_LOST_AT px/s) and on the shaft's wall. Both ease (per second; the
+// tail curls up again slowly, by CURL_BACK). Its tail sways, and lags behind
+// its run (TAIL_DRAG).
 //
-const RAISE = { WALK: 0.72, CARRY: 0.12, RUN: 0.25, LOW: 0 }
+const RAISE = { WALK: 0.3, CARRY: 0.12, RUN: 0.25, LOW: 0 }
 const RAISE_SNAP = 9
 const CURL_SNAP = 8
-const CURL_LOST = 0.6
-const CURL_LOST_AT = 300
+const CURL_BACK = 1.6
+const CURL_LOST_AT = 80
 const CURL_CROUCHED = 0.55
 const TAIL_SWAY = 2.4
 const TAIL_SPEED = 1.7
 const TAIL_DRAG = 0.012
 const TAIL_SNAP = 7
-const SPIKE_SWAY = 0.1
-const SPIKE_SPEED = 3.4
-const SPIKE_LAG = 0.8
-const SPIKE_MIN_NARROW = 0.5
-//
-// The wave down its body as it goes: its tail's tip swings by WAVE px at
-// WAVE_AT px/s and faster (eased by WAVE_SNAP a second), one wave every
-// WAVE_STRIDE px of its way.
-//
-const WAVE = 8
-const WAVE_AT = 80
-const WAVE_SNAP = 8
-const WAVE_STRIDE = 62
 const BREATH = 0.045
 const BREATH_SPEED = 2.4
 //
 // Its trunk is soft. It hangs between the legs on a spring (SOFT: stiffness
-// and damping): every step sinks it by STEP_SAG px as far as it walks at its
-// full wave, a breath by BREATH_SAG, and setting off or stopping throws it by
-// PACE_SAG px a px/s of the change; standing, a slow wave REST_WAVE px high
-// goes on through it, REST_WAVE_SPEED rad/s. A step also draws it together
-// and lets it out again by STEP_STRETCH of its length.
+// and damping): every step sinks it by STEP_SAG px, a breath by BREATH_SAG, and
+// setting off or stopping throws it by PACE_SAG px a px/s of the change;
+// standing, a slow wave REST_WAVE px high goes on through it, REST_WAVE_SPEED
+// rad/s (it comes and goes by WAVE_SNAP a second).
 //
 const SOFT = { stiff: 150, damp: 9 }
-const STEP_SAG = 2.6
+const STEP_SAG = 1
 const BREATH_SAG = 0.9
-const PACE_SAG = 0.05
+const PACE_SAG = 0.03
 const SAG_MOST = 5
 const REST_WAVE = 1.5
 const REST_WAVE_SPEED = 1.3
-const STEP_STRETCH = 0.05
+const WAVE_SNAP = 8
 //
 // How far its mouth is open (0 … 1): a little round an apple it holds, wide
 // as it bites or shoots its tongue.
@@ -258,7 +270,6 @@ const GLINT_AT = { x: -0.32, y: -0.36 }
 const GLINT_R = 0.28
 const FAR_EYE_YAW = 1
 const EYE_MIN_NARROW = 0.55
-const GILL_MIN_NARROW = 0.45
 //
 // Tongue, a chameleon's: a fleshy strand out of its throat (half as wide as
 // TONGUE_ROOT_HALF — TONGUE_TIP of that where it starts, all of it a
@@ -346,10 +357,12 @@ const FAR_DARK = 0.016
 // is), its far legs' knees point out as the near ones' do. Where it goes round
 // the bend its flank bulges out to TUBE_BULGE of half its height, drawn in
 // towards its back and its belly (a true round there read as a body cut off
-// plumb), and darkens by up to EDGE_DARK towards that outer edge.
+// plumb), and darkens by up to EDGE_DARK towards that outer edge. The neck's
+// end bulges the other way, into the head, by NECK_BULGE: no gap between them.
 //
 const TUBE_ROWS = 11
 const TUBE_BULGE = 1.2
+const NECK_BULGE = 0.7
 const EDGE_DARK = 0.42
 const KNEE_OUT = 0.7
 const HURRIED = new Set([STATES.FLEE, STATES.DODGE, STATES.CARRY])
@@ -534,6 +547,7 @@ export function create(cfg) {
     sway: 0,
     wave: 0,
     wavePhase: 0,
+    gait: { at: 0, pace: 0, on: false, stride: GAIT.stride, ground: GAIT.ground, bend: 0 },
     sag: { at: 0, speed: 0, pace: 0 },
     jaw: JAW.SHUT,
     gaze: { x: GAZE_REST.x, y: GAZE_REST.y, toX: GAZE_REST.x, toY: GAZE_REST.y, waitLeft: 0 },
@@ -1652,7 +1666,7 @@ function walk(inst, dt, mode) {
   const u = Math.min(1, dash.t / dash.dur)
   const start = mode.dashStart ?? 0
   const speed = mode.speed * inst.slopeCos
-  const step = Math.min(Math.abs(gap), speed * Math.sin(Math.PI * (start + (1 - start) * u)) * dt)
+  const step = Math.min(Math.abs(gap), speed * dashPace(start + (1 - start) * u) * dt)
   inst.x += dir * step
   inst.vx = dir * step / dt
   if (u < 1 && Math.abs(inst.goalX - inst.x) > ARRIVE_DIST) return false
@@ -1660,6 +1674,13 @@ function walk(inst, dt, mode) {
   dash.pauseLeft = randomIn(mode.pauseMin, mode.pauseMax)
   newPose(inst)
   return false
+}
+//
+// Its pace over a dash (u: how much of it is gone), as a share of its peak.
+//
+function dashPace(u) {
+  const ramp = Math.min(1, Math.min(u, 1 - u) / DASH_RAMP)
+  return DASH_PACE * Math.sin(ramp * QUARTER_TURN)
 }
 function newPose(inst) {
   inst.liftTarget = PARAMS.bodyLift + randomIn(-POSE_LIFT_RANGE, POSE_LIFT_RANGE)
@@ -1791,20 +1812,23 @@ function updatePose(inst, dt) {
 }
 //
 // The body's line for this frame: the neck and the tail ease to what it does,
-// the tail sways, the trunk breathes, the wave of its walk runs down it; its
-// mouth and its eye with them.
+// the tail sways, the trunk breathes and bends with its walk; its mouth and its
+// eye with them.
 //
 function updateBody(inst, dt) {
   const ease = snap => Math.min(1, dt * snap)
   const pace = paceOf(inst)
   const drag = pace * TAIL_DRAG
   inst.raise += (raiseTarget(inst) - inst.raise) * ease(RAISE_SNAP)
-  inst.curl += (curlTarget(inst) - inst.curl) * ease(CURL_SNAP)
+  const curl = curlTarget(inst)
+  inst.curl += (curl - inst.curl) * ease(curl > inst.curl ? CURL_BACK : CURL_SNAP)
   inst.sway += (TAIL_SWAY * Math.sin(inst.time * TAIL_SPEED) + drag - inst.sway) * ease(TAIL_SNAP)
-  const going = Math.min(1, pace / WAVE_AT)
-  inst.wave += (REST_WAVE + (WAVE - REST_WAVE) * going - inst.wave) * ease(WAVE_SNAP)
-  inst.wavePhase += (pace / WAVE_STRIDE * Math.PI * 2 + REST_WAVE_SPEED * (1 - going)) * dt
-  updateSag(inst, pace, going, dt)
+  updateGait(inst, dt)
+  const { gait } = inst
+  const bent = Math.PI * 2 * (gait.at + gait.ground - 0.5)
+  inst.wave += ((gait.on ? 0 : REST_WAVE) - inst.wave) * ease(WAVE_SNAP)
+  inst.wavePhase += REST_WAVE_SPEED * dt
+  updateSag(inst, pace, bent, dt)
   inst.chewLeft = Math.max(0, inst.chewLeft - dt)
   inst.jaw += (jawTarget(inst) - inst.jaw) * ease(JAW_SNAP)
   Pose.solve(inst.pose, {
@@ -1815,19 +1839,39 @@ function updateBody(inst, dt) {
     pitch: inst.pitch,
     wave: inst.wave,
     phase: inst.wavePhase,
+    side: gait.bend,
+    sidePhase: bent,
     sag: inst.sag.at,
-    stretch: STEP_STRETCH * going * Math.sin(inst.wavePhase),
     crane: inst.crane
   })
   layTurn(inst)
   updateGaze(inst, dt)
 }
 //
+// How far it has come through its strides (see GAIT). A dash begins with a
+// pair of its legs lifting; stopped short, it stands still in the middle of a
+// bend, which goes out of it bit by bit.
+//
+function updateGait(inst, dt) {
+  const { gait } = inst
+  const pace = inst.turnT < 1 ? 0 : Math.abs(inst.vx)
+  const wasOn = gait.on
+  gait.on = pace > GAIT.from
+  const to = gait.on ? Math.min(1, pace / BEND_AT) : 0
+  !wasOn && gait.on && gait.bend < BEND_KEPT && (gait.at = Math.ceil(gait.at * 2) / 2)
+  gait.bend += (to - gait.bend) * Math.min(1, dt * (gait.on ? BEND_SNAP : BEND_REST))
+  if (!gait.on) return
+  gait.pace += (pace - gait.pace) * Math.min(1, dt * GAIT.snap)
+  gait.stride = Math.min(GAIT.most, GAIT.stride + gait.pace * GAIT.longer)
+  gait.ground = GAIT.ground - GAIT.groundLost * Math.min(1, gait.pace / GAIT.lostAt)
+  gait.at += pace * dt / gait.stride
+}
+//
 // The trunk hanging on its spring: thrown by a change of pace, drawn down
 // by each step and each breath.
 //
-function updateSag({ sag, time, wavePhase }, pace, going, dt) {
-  const rest = STEP_SAG * going * Math.sin(wavePhase * 2) + BREATH_SAG * Math.sin(time * BREATH_SPEED)
+function updateSag({ sag, time, gait }, pace, bent, dt) {
+  const rest = STEP_SAG * gait.bend * Math.cos(bent * 2) + BREATH_SAG * Math.sin(time * BREATH_SPEED)
   sag.speed += Math.max(-SAG_MOST, Math.min(SAG_MOST, (sag.pace - pace) * PACE_SAG)) * SOFT.damp
   sag.pace = pace
   sag.speed += ((rest - sag.at) * SOFT.stiff - sag.speed * SOFT.damp) * dt
@@ -1855,7 +1899,7 @@ function raiseTarget(inst) {
 function curlTarget(inst) {
   if (inst.wall) return 1 - Math.abs(inst.wayScratch.a) / QUARTER_TURN
   if (inst.wary === WARY.CROUCH || inst.bombCowerLeft > 0) return CURL_CROUCHED
-  return 1 - CURL_LOST * Math.min(1, paceOf(inst) / CURL_LOST_AT)
+  return 1 - Math.min(1, paceOf(inst) / CURL_LOST_AT)
 }
 function jawTarget(inst) {
   const { phase } = inst.tongue
@@ -1896,8 +1940,8 @@ function glance(gaze) {
 }
 //
 // Legs in two step groups (the picture's: those across from each other):
-// a lagging foot steps only while no leg of the other group is in the air,
-// landing a little ahead of its rest spot.
+// going, each steps in its turn of the gait; standing or turning round, a
+// lagging foot steps only while no leg of the other group is in the air.
 //
 function createLeg(inst, leg) {
   const out = {
@@ -1906,6 +1950,7 @@ function createLeg(inst, leg) {
     footLift: 0,
     stepping: false,
     stepT: 0,
+    stride: 0,
     fromU: 0,
     toU: 0
   }
@@ -1938,24 +1983,41 @@ function outOf(leg) {
   return leg.far ? -1 : 1
 }
 function updateLegs(inst, dt) {
-  const moving = inst.vx !== 0
-  const lead = moving ? Math.sign(inst.vx) * STEP_LEAD : 0
-  inst.legs.forEach(leg => leg.stepping && stepLeg(inst, leg, dt, lead))
+  const { gait } = inst
+  const lead = gait.on ? Math.sign(inst.vx) * gait.stride * gait.ground / 2 : 0
+  const share = gait.on ? Math.abs(inst.vx) * dt / gait.stride / (1 - gait.ground) : dt / PARAMS.stepDuration
+  inst.legs.forEach(leg => leg.stepping && stepLeg(inst, leg, share, lead))
   for (const leg of inst.legs) {
-    if (leg.stepping) continue
-    const lag = Math.abs(leg.footU - inst.u - legRest(inst, leg))
-    if (lag <= (moving || inst.turnT < 1 ? STEP_TRIGGER : SETTLE_TRIGGER)) continue
-    if (inst.legs.some(other => other.stepping && other.group !== leg.group)) continue
+    if (leg.stepping || !(gait.on ? stepsNow(inst, leg) : settlesNow(inst, leg))) continue
     leg.stepping = true
     leg.stepT = 0
     leg.fromU = leg.footU
   }
 }
-function stepLeg(inst, leg, dt, lead) {
-  leg.stepT = Math.min(1, leg.stepT + dt / PARAMS.stepDuration)
+//
+// Going, a foot lifts as its turn in the stride comes, once a stride.
+//
+function stepsNow(inst, leg) {
+  const { gait } = inst
+  const at = gait.at + leg.group / 2
+  const stride = Math.floor(at)
+  const due = leg.stride !== stride && at - stride < 1 - gait.ground
+  if (!due && lagOf(inst, leg) <= LAG_MOST) return false
+  leg.stride = stride
+  return true
+}
+function settlesNow(inst, leg) {
+  if (lagOf(inst, leg) <= (inst.turnT < 1 ? STEP_TRIGGER : SETTLE_TRIGGER)) return false
+  return !inst.legs.some(other => other.stepping && other.group !== leg.group)
+}
+function lagOf(inst, leg) {
+  return Math.abs(leg.footU - inst.u - legRest(inst, leg))
+}
+function stepLeg(inst, leg, share, lead) {
+  leg.stepT = Math.min(1, leg.stepT + share)
   leg.toU = inst.u + legRest(inst, leg) + lead
   !inst.floor && (leg.toU = Math.max(inst.lakeX2 + SHORE_FOOT, leg.toU))
-  leg.footU = leg.fromU + (leg.toU - leg.fromU) * leg.stepT
+  leg.footU = leg.fromU + (leg.toU - leg.fromU) * leg.stepT * leg.stepT * (3 - 2 * leg.stepT)
   leg.footLift = Math.sin(Math.PI * leg.stepT) * PARAMS.stepLift
   leg.stepT >= 1 && (leg.stepping = false, leg.footLift = 0)
 }
@@ -2104,7 +2166,7 @@ function sideOf(inst) {
   return Math.sign(inst.f) || inst.facing
 }
 //
-// A stiff part of it (its head, a leg, a spike) has a frame: a place on the
+// A stiff part of it (its head, a leg) has a frame: a place on the
 // body, how far it is turned there and which way it is headed (`side`). A point
 // of the frame (local px from that place) in the world, and back.
 //
@@ -2234,10 +2296,11 @@ function layFlanks(inst) {
 function layRing(inst, flank, i, spot, way) {
   const p = inst.pose.line[i]
   const half = p.half / inst.bug.skinFill * (1 - Math.max(0, spot.far) * FAR_THIN)
+  const bulge = i === inst.pose.line.length - 1 ? -NECK_BULGE : TUBE_BULGE
   for (let row = 0; row < TUBE_ROWS; row++) {
     const up = 1 - 2 * row / (TUBE_ROWS - 1)
     const out = 1 - up * up
-    const across = half * (up * p.nx * spot.c + out * TUBE_BULGE * way * spot.s)
+    const across = half * (up * p.nx * spot.c + out * bulge * way * spot.s)
     TubeMesh.setPoint(flank, i, row, placeOf(inst, spot.along + across, p.y + half * up * p.ny - spot.far * FAR_LIFT, inst.topScratch))
     TubeMesh.setTint(flank, i, row, inst.tint, lightOf(spot) * (1 - EDGE_DARK * out * spot.s * spot.s))
   }
@@ -2256,25 +2319,22 @@ function dimmed(inst, color, spot) {
   return inst.shadeScratch
 }
 //
-// From the side: the far legs, the tail's spikes, the whole skin, the head, the
-// golden leaves behind its eye and the near legs.
+// From the side: the far legs, the whole skin, the head and the near legs.
 //
 function drawSide(inst, legs, head) {
   const { bug } = inst
   layBody(inst)
   drawLegs(inst, legs, true)
-  drawSpikes(inst)
   StripMesh.onDraw(inst.skin, bug.skin.tile, inst.tint)
   drawPart(inst, head, bug.heads[Math.round(inst.jaw * (bug.heads.length - 1))], ORIGIN, headAngle(inst), inst.tint)
   inst.chewLeft > 0 && drawChewed(inst, head)
   drawEye(inst, head, 1)
-  drawGills(inst, head, 1)
   drawLegs(inst, legs, false)
 }
 //
-// Turning round: what still lies the old way behind (its far legs, its spikes,
-// its skin, its near legs), over it what has come round, and the head over all
-// of it but its near leaves (behind it once it faces the viewer).
+// Turning round: what still lies the old way behind (its far legs, its
+// skin, its near legs), over it what has come round, and the head over all of
+// it.
 //
 function drawTurning(inst, legs, head) {
   const { bug, flanks } = inst
@@ -2282,19 +2342,14 @@ function drawTurning(inst, legs, head) {
   const last = layFlanks(inst)
   const end = inst.pose.line.length - 1
   drawLegs(inst, legs, true, false)
-  drawSpikes(inst, false)
   TubeMesh.onDraw(flanks[0], bug.skin.tile, 0, Math.min(last + 1, end))
   drawLegs(inst, legs, false, false)
   drawLegs(inst, legs, true, true)
-  drawSpikes(inst, true)
   last < end && TubeMesh.onDraw(flanks[1], bug.skin.tile, Math.max(0, last), end)
   drawLegs(inst, legs, false, true)
   const facesViewer = inst.yaw > FAR_EYE_YAW
-  facesViewer && drawGills(inst, head, -1)
-  facesViewer && drawGills(inst, head, 1)
   const view = Math.round(inst.yaw / QUARTER_TURN * bug.headTurns.length)
   drawPart(inst, head, view > 0 ? bug.headTurns[view - 1] : bug.heads[0], ORIGIN, headAngle(inst) * cos, inst.tint)
-  facesViewer || drawGills(inst, head, 1)
   facesViewer && drawEye(inst, head, -1)
   drawEye(inst, head, 1)
 }
@@ -2307,31 +2362,6 @@ function drawLegs(inst, legs, far, turned = true) {
     drawLeg(inst, inst.legs[i], solved, dimmed(inst, far ? inst.farShade : inst.tint, solved.spot)))
 }
 //
-// The spikes along the tail's back, their roots under its skin (drawn after
-// them), each trembling a little after the last: those where it has come round
-// to its new way, or where it has not (`turned`).
-//
-function drawSpikes(inst, turned = true) {
-  const { spikes } = inst.bug
-  const { line } = inst.pose
-  for (let i = 0; i < spikes.length; i++) {
-    const { part, at } = spikes[i]
-    const n = Math.floor(at)
-    const u = at - n
-    const a = line[n]
-    const b = line[n + 1]
-    const nx = a.nx + (b.nx - a.nx) * u
-    const ny = a.ny + (b.ny - a.ny) * u
-    const half = a.half + (b.half - a.half) * u
-    const spot = spotOf(inst, a.x + (b.x - a.x) * u)
-    if (spot.turned !== turned) continue
-    const root = spotPlace(inst, spot, nx * half * spot.c, a.y + (b.y - a.y) * u + ny * half)
-    const narrow = Math.max(SPIKE_MIN_NARROW, Math.abs(spot.c))
-    const tremble = SPIKE_SWAY * Math.sin(inst.time * SPIKE_SPEED - i * SPIKE_LAG)
-    drawPart(inst, root, part, ORIGIN, Math.atan2(ny, nx * Math.abs(spot.c)) + QUARTER_TURN + tremble, dimmed(inst, inst.tint, spot), narrow)
-  }
-}
-//
 // The midge it chews, between its lips (see CHEW_TIME).
 //
 function drawChewed(inst, head) {
@@ -2340,19 +2370,6 @@ function drawChewed(inst, head) {
   if (left <= 0) return
   const at = headPoint(inst, { x: throat.x + (lips.x - throat.x) * CHEW_AT, y: throat.y + (lips.y - throat.y) * CHEW_AT })
   k.drawCircle({ pos: vecOf(k, framePoint(inst, head, at)), radius: chewed.radius * left * Math.min(1, inst.jaw / CHEW_OPEN), color: Atmosphere.forestMidgeColor(k, inst.midges) })
-}
-//
-// The head's leaves on one side of it (side 1: towards the viewer), turned
-// with it.
-//
-function drawGills(inst, head, side) {
-  const { gill, gills, gillOut } = inst.bug
-  const narrow = side * Math.max(GILL_MIN_NARROW, Math.cos(inst.yaw))
-  const turn = headAngle(inst) * Math.cos(inst.yaw) - gill.axis
-  for (let i = 0; i < gills.length; i++) {
-    const stem = headPoint(inst, gills[i], side * gillOut)
-    drawPart(inst, head, gill, stem, side * (gills[i].a + turn), inst.tint, narrow)
-  }
 }
 //
 // The pupil on one eye's white with its glint; seen from its side it is
@@ -2402,16 +2419,17 @@ function drawPart(inst, frame, part, at, angle, color, narrow = 1) {
 //
 function solveLeg(inst, leg) {
   const hip = bodyPoint(inst, leg.hip)
+  hip.x += outOf(leg) * TWIST * Pose.twistAt(inst.pose, hip.x)
   const floor = footPlace(inst, leg)
   const spot = spotOf(inst, hip.x)
   const frame = spotPlace(inst, spot, outOf(leg) * flankOf(inst, spot) * inst.bug.hipOut, hip.y)
   const up = (leg.footLift + leg.up + leg.pieces[FOOT].len + spot.far * FAR_LIFT) * inst.zoom
   const ankle = { x: floor.x + Math.sin(floor.a) * up, y: floor.y - Math.cos(floor.a) * up }
-  const knee = leg.far && spot.s > KNEE_OUT ? -KNEE_SIDE : KNEE_SIDE
+  const knee = leg.far && spot.s > KNEE_OUT ? -leg.knee : leg.knee
   return { frame, spot, joints: bendLeg(leg, ORIGIN, inFrame(inst, frame, ankle), knee), footA: floor.a }
 }
 //
-// A hip on the body: its pitch and the wave down it included.
+// A hip on the body: its pitch and its waves included.
 //
 function bodyPoint(inst, p) {
   const c = Math.cos(inst.pitch)

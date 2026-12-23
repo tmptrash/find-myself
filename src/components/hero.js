@@ -1777,7 +1777,7 @@ function poseIdle(inst, landed) {
   inst.standLegsOn || (inst.standLegs.shift = inst.standDy)
   inst.standLegsOn = true
   inst.surfaceCandidates = inst.k.get(CFG.game.platformName)
-  HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt(), facing: ch.flipX ? -1 : 1, sit: HeroGesture.sitShare(inst.gesture), lean: inst.gesture.lean * inst.direction, turn: turnOf(inst) })
+  HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt(), facing: ch.flipX ? -1 : 1, sit: HeroGesture.sitShare(inst.gesture), rise: HeroGesture.riseOf(inst.gesture), lean: inst.gesture.lean * inst.direction, turn: turnOf(inst) })
   inst.standDy = inst.standLegs.bodyDy
 }
 //
@@ -1948,7 +1948,7 @@ function drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, opacity, look = nul
   HeroLegs.drawBehind(legs, opacity, legsLook(look, legs))
   k.drawSprite({
     sprite,
-    pos: leaned(k, x, y + legs.bodyDy, legs.lean, (SPRITE_SIZE - cut) / 2),
+    pos: leaned(k, x + legs.bodyDx, y + legs.bodyDy, legs.lean, (SPRITE_SIZE - cut) / 2),
     angle: legs.lean,
     anchor: 'center',
     width: SPRITE_SIZE,

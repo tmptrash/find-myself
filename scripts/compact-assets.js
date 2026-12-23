@@ -126,7 +126,6 @@ const HERO_FIGURE = [1980, 470, 104, 168]
 const PICTURES = [
   { src: 'cave0/aphid_light.png', scale: 0.1, erase: [[1144, 540, 1292, 768], [740, 540, 884, 768], [944, 540, 1084, 768], [1156, 804, 1268, 1032], [744, 804, 856, 1032], [948, 804, 1056, 1032]] },
   { src: 'cave0/corners.png', scale: 0.5, quality: NEAR_LOSSLESS },
-  { src: 'cave0/dry_flowers.png', scale: 0.7 },
   { src: 'cave0/dirty_mushrooms.png', scale: 0.4, keep: [[1112, 23, 313, 321], [712, 717, 293, 340]] },
   { src: 'cave0/ground_block.png', scale: 0.5, quality: NEAR_LOSSLESS },
   { src: 'cave0/ground_stones.png', scale: 0.95 },
@@ -156,6 +155,7 @@ const PICTURES = [
   { src: 'cave0/stones_all.png', scale: 0.6 },
   { src: 'cave0/strider.png', scale: 0.25 },
   { src: 'cave0/triton_no_eyes.png', scale: 0.25 },
+  { src: 'cave0/wilted_flowers.png', scale: 0.8 },
   { src: 'cave0/woodlouse.png', scale: 0.15, checker: true },
   { src: 'cave0/worm.png', scale: 0.1 },
   { src: 'forest/apple_bug.png', scale: 0.7 },

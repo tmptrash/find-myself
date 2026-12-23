@@ -1,13 +1,13 @@
 import { createSeededRandom } from './seeded-random.js'
 import * as Samples from './sound-samples.js'
 //
-// Wet munching with the mouth open (the forest's apple bug, the cave's newts), a few takes of it made once an audio
-// context and played as recorded ones are (sound-takes.js). The jaws come
-// shut on something juicy (SQUASH): noise through two bands, as a mouth has,
-// gliding up as it is squeezed and down again, broken up by the juice (GARGLE:
-// its loudness jumps so many times a second). Then the lips part (PART.at s
-// on) with a smack: a pop of sucked-in air and a short hiss after it. All
-// along, bubbles of spit burst (SPIT).
+// Wet munching with the mouth open (the cave's newts), a few takes of it made
+// once an audio context and played as recorded ones are (sound-takes.js). The
+// jaws come shut on something juicy (SQUASH): noise through two bands, as a
+// mouth has, gliding up as it is squeezed and down again, broken up by the
+// juice (GARGLE: its loudness jumps so many times a second). Then the lips
+// part (PART.at s on) with a smack: a pop of sucked-in air and a short hiss
+// after it. All along, bubbles of spit burst (SPIT).
 //
 const VARIANTS = 6
 const LONG = 0.3

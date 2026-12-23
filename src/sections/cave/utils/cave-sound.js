@@ -5,6 +5,7 @@ import * as Side from '../../../utils/sound-side.js'
 import * as Takes from '../../../utils/sound-takes.js'
 import { versioned } from '../../../utils/asset-url.js'
 import { freeOnEnd } from '../../../utils/audio-free.js'
+import * as Gulp from './cave-gulp-sound.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
 //
@@ -118,11 +119,10 @@ const SLOSH_GULP_FROM = 0.08
 const SLOSH_GULP_SPREAD = 0.35
 const SLOSH_GULP_GAIN = 0.8
 //
-// A gulp of the lurker's: a tone sinking from `from` to `to` Hz under a wet
-// band of noise sinking too (`wet` as loud), over `time` s; the last one
-// `last` of the pitch and so much longer, with a bubble after it.
+// A gulp of the lurker's (cave-gulp-sound.js): how loud, and how far off its
+// own pitch it may be, either way.
 //
-const GULP = { from: 210, to: 85, attack: 0.03, time: 0.2, wetFrom: 900, wetTo: 260, q: 1.4, wet: 1.6, bubble: 0.7, last: 0.72, vary: 0.1, gain: 0.16 }
+const GULP = { gain: 0.3, vary: 0.08 }
 const DRIP_PERIOD_JITTER = 0.55
 const DRIP_PERIOD_SCALE = 2.5
 const DRIP_VOLUME = 0.085
@@ -642,9 +642,9 @@ const CRUNCH_BAND_RANGE = 1200
 const CRUNCH_TIME = 0.024
 const CRUNCH_TICK_SHARE = 0.6
 //
-// A newt's munch (playMunch): the wet smacking of the forest's apple bug
-// (munch-sound.js), MUNCH.pitch as high — a longer, wider mouth —, off that
-// by up to MUNCH.vary either way, MUNCH.gain loud right by the hero.
+// A newt's munch (playMunch): wet smacking (munch-sound.js), MUNCH.pitch as
+// high as it is made, off that by up to MUNCH.vary either way, MUNCH.gain loud
+// right by the hero.
 //
 const MUNCH = { gain: 0.26, pitch: 0.82, vary: 0.12 }
 //
@@ -768,6 +768,7 @@ export function create(sfx, volume = 1) {
     brown: noiseBuffer(ctx, true),
     white: noiseBuffer(ctx, false),
     swamp: loadSwamp(ctx),
+    gulps: Gulp.create(ctx),
     buzz: [],
     wings: [],
     rustles: null,
@@ -1223,21 +1224,15 @@ export function playSnap(inst, near, x) {
 }
 
 /**
- * The lurker's throat drawing the hero down (right by the listener): a low
- * wet squeeze, sinking; the last gulp longer and deeper, a bubble after it.
+ * The lurker's slimy throat drawing the hero down (right by the listener);
+ * the last gulp longer and lower, slow bubbles after it.
  * @param {Object} inst - Cave sound instance
  * @param {boolean} last - The last gulp: all of him is in
  * @param {number} [x] - World X it sounds from (none: the middle)
  */
 export function playGulp(inst, last, x) {
   if (!ready(inst)) return
-  const at = inst.ctx.currentTime
-  const side = Side.at(inst.sides, x)
-  const pitch = vary(GULP.vary) * (last ? GULP.last : 1)
-  const time = GULP.time / pitch
-  padTone(inst, at, GULP.from * pitch, GULP.to * pitch, GULP.attack, time, GULP.gain, side)
-  sweep(inst, at, GULP.wetFrom * pitch, GULP.wetTo * pitch, GULP.q, GULP.attack, time, GULP.gain * GULP.wet, side)
-  last && dropRing(inst, at + time, SLOSH_GULP_PITCH, SLOSH_GULP_GLIDE, SLOSH_GULP_TAU, GULP.gain * GULP.bubble, side)
+  Takes.play(last ? inst.gulps.last : inst.gulps.gulp, inst.ctx, Side.at(inst.sides, x).out, GULP.gain, GULP.vary)
 }
 
 /**

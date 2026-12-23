@@ -812,11 +812,11 @@ export const CFG = {
         pluckVolume: MASTER_VOLUME * 0.05
       },
       //
-      // The apple bug's wet munching: how loud, and how far off its own pitch
-      // a munch may be, either way.
+      // The apple bug's jaws clapping shut as it eats: how loud, and how far
+      // off its own pitch a clap may be, either way.
       //
       bugChew: {
-        volume: MASTER_VOLUME * 0.2,
+        volume: MASTER_VOLUME * 0.24,
         vary: 0.14
       }
       },

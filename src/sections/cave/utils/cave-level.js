@@ -1007,11 +1007,10 @@ const SWARM_DELAY = 0.12
 //
 // The hero snatched by the lurker: it swallows him whole (it draws him till he
 // is in its throat); he is back on the bank by the lantern EATEN_RESPAWN s
-// after that, the lump he makes gone down its neck. The jaws closing on him
-// as he comes down into them are heard GULP_CATCH of a bite on the bank.
+// after that, the lump he makes gone down its neck.
 //
 const EATEN_RESPAWN = 1.4
-const GULP_CATCH = 0.6
+const GULP_EVENTS = [Swallow.EVENT.CATCH, Swallow.EVENT.GULP, Swallow.EVENT.IN]
 const LURKER_DRIP = 0.3
 //
 // The trumpeter's gulp of a fish sounds TRUMPET_GULP of a fish's splash.
@@ -4720,12 +4719,11 @@ function onLurkerSwallow(inst, prey, at) {
   inst.respawnAt = inst.k.time() + EATEN_RESPAWN
 }
 //
-// The lurker swallowing him is heard: its jaws catching him, each gulp of its
-// throat, the last one deeper.
+// The lurker swallowing him is heard: he slides into its throat as its jaws
+// catch him, then each gulp, the last one deeper.
 //
 function onLurkerGulp(inst, at, event) {
-  if (event === Swallow.EVENT.CATCH) CaveSound.playSnap(inst.caveSound, GULP_CATCH, at.x)
-  if (event === Swallow.EVENT.GULP || event === Swallow.EVENT.IN) CaveSound.playGulp(inst.caveSound, event === Swallow.EVENT.IN, at.x)
+  if (GULP_EVENTS.includes(event)) CaveSound.playGulp(inst.caveSound, event === Swallow.EVENT.IN, at.x)
 }
 //
 // Whether the hero stands on the lurker's jaws (on the step laid along

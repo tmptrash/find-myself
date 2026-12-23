@@ -80,20 +80,23 @@ const BOX_LEFT = -440
 const BOX_TOP = -14
 const BOX_BOTTOM = DEPTH + 66
 //
-// Little things in it: ferns by its walls, stones on the floor (radius, px),
-// roots hanging from its roof; and the low growth in front of the hero.
+// Little things in it: stones on the floor (radius, px), roots hanging from
+// its roof; and what grows in front of the hero: ferns by its walls and the
+// low growth between them (`seed`: which of the forest's plants it is, `sink`:
+// px of its foot under the floor's line).
 //
-const PLANTS = [{ x: -362, size: 38 }, { x: -339, size: 25 }, { x: -92, size: 24 }, { x: 22, size: 34 }, { x: -222, size: 17 }]
-const LOW_PLANTS = [{ x: -262, size: 12 }, { x: -184, size: 11 }, { x: -128, size: 14 }, { x: -66, size: 15 }, { x: -26, size: 12 }]
-const LOW_SINK = 2
-const PLANT_SINK = 3
+const PLANTS = [{ x: -362, size: 38, seed: 5113, sink: 3 }, { x: 22, size: 34, seed: 5116, sink: 3 }]
+const LOW_PLANTS = [
+  { x: -339, size: 25, seed: 5114, sink: 3 }, { x: -92, size: 24, seed: 5115, sink: 3 }, { x: -222, size: 17, seed: 5117, sink: 3 },
+  { x: -262, size: 12, seed: 5118, sink: 2 }, { x: -184, size: 11, seed: 5119, sink: 2 }, { x: -128, size: 14, seed: 5120, sink: 2 },
+  { x: -66, size: 15, seed: 5121, sink: 2 }, { x: -26, size: 12, seed: 5122, sink: 2 }
+]
 const FAR_MOSS = [{ x1: -236, x2: -204 }, { x1: -186, x2: -166 }, { x1: -150, x2: -108 }]
 const STONES = [{ x: -348, r: 9 }, { x: -243, r: 5 }, { x: -168, r: 7 }, { x: -76, r: 6 }, { x: 4, r: 11 }, { x: 60, r: 14 }]
 const FRONT_STONES = [{ x: -318, r: 6 }, { x: -205, r: 5 }, { x: -139, r: 4 }, { x: -18, r: 6 }]
 const STONE_SINK = 0.35
 const HAIRS = [{ x: -262, y: 27, len: 28 }, { x: -281, y: 31, len: 19 }, { x: -309, y: 39, len: 32 }, { x: -336, y: 45, len: 21 }, { x: -72, y: 23, len: 17 }, { x: -16, y: 31, len: 19 }]
 const HAIR = { w: 1.7, sway: 7, side: 0.45, fork: 0.55 }
-const PLANT_SEED = 5113
 
 /**
  * How high the cave's floor stands over the flat ground the hero's body
@@ -148,11 +151,11 @@ export function paint(ctx, right, origin) {
 }
 
 /**
- * Paints the ferns standing on its floor behind the hero.
+ * Paints the ferns standing on its floor in front of the hero.
  * @param {CanvasRenderingContext2D} ctx - As paint's
  */
 export function paintPlants(ctx) {
-  PLANTS.forEach((plant, i) => paintPlant(ctx, plant, i, PLANT_SINK))
+  PLANTS.forEach(plant => paintPlant(ctx, plant))
 }
 
 /**
@@ -168,7 +171,7 @@ export function paintFront(ctx) {
  * @param {CanvasRenderingContext2D} ctx - As paint's
  */
 export function paintLow(ctx) {
-  LOW_PLANTS.forEach((plant, i) => paintPlant(ctx, plant, PLANTS.length + i, LOW_SINK))
+  LOW_PLANTS.forEach(plant => paintPlant(ctx, plant))
 }
 //
 // The soil round the hollow with its torn edge and the moss on it, on a
@@ -378,8 +381,8 @@ function clipOverFloor(ctx, x1, x2) {
   ctx.lineTo(x2, 0)
   ctx.clip()
 }
-function paintPlant(ctx, { x, size }, i, sink) {
-  drawForestPlant(ctx, { x, baseY: DEPTH - floorRise(x) + sink, size, rng: createSeededRandom(PLANT_SEED + i) })
+function paintPlant(ctx, { x, size, seed, sink }) {
+  drawForestPlant(ctx, { x, baseY: DEPTH - floorRise(x) + sink, size, rng: createSeededRandom(seed) })
 }
 //
 // A thin root out of the roof, forking once.

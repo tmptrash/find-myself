@@ -80,6 +80,7 @@ export function put(page, x, y) {
     level.stepPlatform = null
     level.hangs = false
     level.fallsIn = false
+    level.prevBottom = null
     level.step.pos = level.k.vec2(0, PARKED_Y)
     level.graceUntil = level.k.time() + 1e6
     hero.pos = level.k.vec2(x, y)

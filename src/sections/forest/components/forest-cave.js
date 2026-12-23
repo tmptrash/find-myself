@@ -32,22 +32,24 @@ const WALL = { x1: -386, x2: -364, y1: 50 }
 //
 const TRAMP_X = -296
 const BAKE_ID = 'forest-cave'
-const BAKE_KEY = 'v7'
+const BAKE_KEY = 'v8'
 const LAYERS = {
   back: { paint: CavePicture.paint, seed: 0.71 },
   plants: { paint: CavePicture.paintPlants, seed: 0.63, up: 78 },
   front: { paint: CavePicture.paintFront, seed: 0.57, up: 34 },
-  low: { paint: CavePicture.paintLow, seed: 0.49, up: 34 }
+  low: { paint: CavePicture.paintLow, seed: 0.49, up: 50 }
 }
 const EDGE_OVER = 24
 const FLOOR_DOWN = 16
 const VIEW_PAD = 80
 //
-// The hero brushing past its plants: how far he reaches (px) and the speed
-// he bends them with all his strength at (px/s).
+// The hero brushing past its plants: how far he reaches (px), the speed he
+// bends them with all his strength at (px/s), and how many times harder than
+// the forest's grass he does it: there are few of them, each one is seen.
 //
 const BRUSH_REACH = 20
 const BRUSH_FULL_SPEED = 300
+const BRUSH_PUSH = 3.8
 //
 // The hero counts as under the ground once his feet are FEET_IN px under its
 // line and he is within the hollow; a body fallen SUNK px through the floor
@@ -221,16 +223,16 @@ export function onUpdate(inst, heroInst) {
 export function onDraw(inst) {
   if (!isInView(inst)) return
   drawStaticDecorSprite(inst.k, inst.back)
-  PlantSway.drawRow(inst.plants)
 }
 
 /**
- * Draws what lies along its floor in front of the hero.
+ * Draws what lies and grows along its floor in front of the hero.
  * @param {Object} inst - Cave inst
  */
 export function onDrawFront(inst) {
   if (!isInView(inst)) return
   drawStaticDecorSprite(inst.k, inst.front)
+  PlantSway.drawRow(inst.plants)
   PlantSway.drawRow(inst.low)
 }
 
@@ -247,8 +249,8 @@ export function paintStill(ctx, right, origin) {
   CavePicture.paintLow(ctx)
 }
 //
-// Its pictures, kept as long as the live k is: the hollow, the stones in
-// front of the hero, and the plants behind and before him, which sway.
+// Its pictures, kept as long as the live k is: the hollow, and in front of the
+// hero the stones and the plants, which sway.
 //
 function bake(inst) {
   inst.back = bakeLayer(inst, 'back')
@@ -285,7 +287,7 @@ function brushPlants(inst, char) {
   const [mover] = inst.brush
   const x = char?.pos?.x ?? mover.x
   mover.vx = mover.reach ? (x - mover.x) / dt : 0
-  mover.share = Math.min(1, Math.abs(mover.vx) / BRUSH_FULL_SPEED)
+  mover.share = Math.min(1, Math.abs(mover.vx) / BRUSH_FULL_SPEED) * BRUSH_PUSH
   mover.x = x
   mover.reach = char?.pos && char.pos.y + HERO_FEET_DY > inst.bottomY - FEET_IN ? BRUSH_REACH : 0
   PlantSway.onUpdate(inst.sway, inst.brush, inst.brush.length, dt, null)

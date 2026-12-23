@@ -539,11 +539,15 @@ function dipOf(turn) {
 //
 // A sitting hero's leg (`sit`: how far down he is): stretched out towards the
 // player, straight, its foot out to its own side and a little lower on the
-// screen than where he stood.
+// screen than where he stood — never longer than a leg is: over a slope or a
+// ledge, where the ground lies farther down, it hangs.
 //
 function stretchOut(leg, footY, side, sit) {
-  leg.fx += side * SIT_SPREAD * sit
-  leg.fy = footY + SIT_DOWN * sit
+  const dx = leg.fx + side * SIT_SPREAD * sit - leg.hx
+  const dy = footY + SIT_DOWN * sit - leg.hy
+  const share = Math.min(1, REACH / Math.hypot(dx, dy))
+  leg.fx = leg.hx + dx * share
+  leg.fy = leg.hy + dy * share
   leg.kx = (leg.hx + leg.fx) / 2
   leg.ky = (leg.hy + leg.fy) / 2
 }

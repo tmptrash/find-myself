@@ -230,7 +230,7 @@ const LIGHT_GLOWS = [{ r: 7.5, opacity: 0.14 }, { r: 4.2, opacity: 0.34 }]
 // straight up again (a mushroom's cap) sits him down nowhere. Put elsewhere
 // at once (over FALL_SNAP px in a frame) he has not fallen.
 //
-const FALL_HEIGHTS = 3
+const FALL_HEIGHTS = 4
 const FALL_HOLD = 0.05
 const FALL_SNAP = 120
 const LIGHT_BACK_SHARE = 0.6

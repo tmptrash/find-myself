@@ -937,7 +937,7 @@ function onUpdate(inst) {
   //
   // Handle movement input (check if spawned first)
   //
-  const isTold = inst.isSpawned && !inst.controlsDisabled && !HeroGesture.isDizzy(inst.gesture)
+  const isTold = inst.isSpawned && !inst.controlsDisabled
   isTold || (inst._effectivelyMoving = false)
   if (isTold) {
     let isMovingLeft = false
@@ -2340,7 +2340,7 @@ function attemptHeroJump(inst) {
   //
   // controllable=false: no crouch→jump.
   //
-  if (!inst.isSpawned || inst.controlsDisabled || inst.jumpDisabled || !inst.controllable || HeroGesture.isDizzy(inst.gesture)) return
+  if (!inst.isSpawned || inst.controlsDisabled || inst.jumpDisabled || !inst.controllable) return
   if (isJumpCeilingBlocked(inst)) return
   if (inst.canJump && !inst.isSquashing) {
     inst.isSquashing = true
@@ -2423,11 +2423,12 @@ function trackFall(inst, isGrounded) {
 }
 //
 // Runs his gestures on: he stands still while he is on the ground (spawned,
-// not jumping, eyes not shut by something else) and does nothing.
+// not jumping, eyes not shut by something else) and does nothing. Told to run
+// or jump, he drops what he was at, sitting dizzy too.
 //
 function tickGesture(inst, isMoving, isGrounded) {
   const still = inst.isSpawned && !isMoving && isGrounded && inst.jumpPhase === 'none' && !inst.isSquashing && !inst.eyesClosed
-  HeroGesture.onUpdate(inst.gesture, still && !inst.panic && !inst.controlsDisabled && !inst.carrierPinned, inst.k.dt())
+  HeroGesture.onUpdate(inst.gesture, still && !inst.panic && !inst.controlsDisabled && !inst.carrierPinned, isMoving || inst.isSquashing, inst.k.dt())
   inst.dozeStill = still
 }
 //

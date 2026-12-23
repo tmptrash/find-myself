@@ -17,9 +17,10 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 // (DASH..+RANGE s on, PAUSE..+RANGE s still; hunting, fighting or
 // fleeing it hardly pauses), lifting its head to look about while it
 // stands.
-// Its body is one whole, never broken nor drawn out: a chain of SPINE
-// points (never more than MAX_STRETCH of their step apart) laid along
-// its head's own trail — every point where the head was that far back
+// Its body is one whole, never broken, drawn out nor squeezed: a chain of
+// SPINE points, always a step apart (holdLength), laid along
+// its head's own trail — every point where the head was that far back,
+// measured along the ground it lies on, not across the screen (evenOut)
 // (the head's way is kept every TRAIL_STEP px of it, at most TRAIL_MOST
 // places: along a floor or down a burrow, and how far from the eye). It
 // never walks backward. It turns round as a real one does, where it lies
@@ -34,7 +35,7 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 // What lies farther from the viewer than its nearest part is drawn FAR_LIFT
 // as much higher and darker by FAR_DARK (FAR_DARKEST at the most); its legs
 // step after its hips, the far pair coming round to be the near one
-// (nearLeg). // Its head never bends: its last HEAD_LEN px lie
+// (nearLeg). Its head never bends: its last HEAD_LEN px lie
 // straight, the way the head points, and its back's side never swaps
 // within it. In sight, with all of it out on a floor, the
 // ground under it is felt by a ray at every RAY_EVERY-th of its points
@@ -179,6 +180,14 @@ const TURN_QUICK = 0.6
 // the way it headed, and needs TURN_PAD px more room than it takes.
 //
 const TURN_PAD = 12
+//
+// Turning round on a floor its body is laid out along the ground's line,
+// uphill and down: how far across that takes each TURN_STEP px of it is
+// worked out as the turn starts (measureLine), TURN_REACH such steps to
+// either side of where its head was.
+//
+const TURN_STEP = 3
+const TURN_REACH = Math.ceil(LENGTH / TURN_STEP) + 2
 const TURN_GAP = 50
 const FAR_LIFT = 0.1
 const FAR_DARK = 0.004
@@ -230,7 +239,6 @@ const BEZIER_ARM = 1 / 3
 const SIDE_RUN = 8
 const HEAD_PTS = Math.round(HEAD_LEN / (LENGTH / (SPINE - 1)))
 const RAY_EVERY = 5
-const MAX_STRETCH = 1.1
 //
 // Its spine (xs, ys) runs along the middle of its picture's height, which
 // its strip is drawn about; the middle of its body (mx, my: its tail
@@ -523,12 +531,12 @@ const HISS_EVERY_RANGE = 0.6
 const HISS_JOIN = 0.5
 //
 // Each hiss is a strike (strikeAhead): its head and forebody thrown STRIKE.reach
-// px toward the one it hisses at in STRIKE.out s (its tail end STRIKE.tail
-// of that), held STRIKE.hold s, then drawn back to where it stood over
+// px toward the one it hisses at in STRIKE.out s (all of its body after it:
+// it is never drawn out), held STRIKE.hold s, then drawn back to where it stood over
 // STRIKE.back s — its mouth gaping STRIKE.gape rad wide all the while the
 // strike is out. The sound starts with the strike (hisses).
 //
-const STRIKE = { out: 0.1, hold: 0.14, back: 0.45, reach: 16, tail: 0.3, gape: 0.85 }
+const STRIKE = { out: 0.1, hold: 0.14, back: 0.45, reach: 16, gape: 0.85 }
 const STRIKE_TIME = STRIKE.out + STRIKE.hold + STRIKE.back
 //
 // A grasshopper stirring near it (cave-eco.js tells it: flinch) makes it
@@ -784,7 +792,7 @@ export function create(cfg) {
     speed: 0,
     rush: false,
     pen: null,
-    turn: { on: false, u: 0, time: TURN_TIME, kind: FLOOR, side: 1, start: 0, way: 1, dir: 1, pivot: 0, endedAt: -Infinity, shape: TurnShape.create(SPINE, LENGTH, HEAD_LEN) },
+    turn: { on: false, u: 0, time: TURN_TIME, kind: FLOOR, side: 1, start: 0, way: 1, dir: 1, pivot: 0, sloped: false, across: new Float32Array(TURN_REACH * 2 + 1), endedAt: -Infinity, shape: TurnShape.create(SPINE, LENGTH, HEAD_LEN) },
     round: { count: SPINE, xs: null, ys: null, nx: new Float32Array(SPINE), ny: new Float32Array(SPINE), wayX: new Float32Array(SPINE), wayY: new Float32Array(SPINE), c: null, s: null, shade: null },
     nearLeg: 1,
     roundLegs: { c: 1, out: 0, wide: HIP_WIDE, splay: FOOT_WIDE, near: 1, v: 0 },
@@ -888,6 +896,7 @@ export function create(cfg) {
     oy: new Float32Array(SPINE),
     girth: new Float32Array(SPINE).fill(1),
     lieLens: new Float32Array(SPINE),
+    even: newEven(),
     shade: new Float32Array(SPINE),
     drawn: false,
     pden: new Int16Array(SPINE),
@@ -2378,7 +2387,7 @@ function run(inst, dt, eco, floor) {
   if (!going) return inst.into >= 0 && Math.abs(inst.holes[inst.into].x - inst.x) <= ARRIVE && atMouth(inst, eco, floor)
   inst.passing && Math.abs(dx) <= ARRIVE && backToMouth(inst)
   const back = Math.sign(dx) !== inst.dir
-  if (back && canTurn(inst) && isOut(inst)) return startTurn(inst, pivotOf(inst, floor, dx))
+  if (back && canTurn(inst) && isOut(inst)) return startTurn(inst, pivotOf(inst, floor, dx), floor)
   const step = back ? top * dt : Math.min(Math.abs(dx), top * dt)
   inst.x = barStep(inst, floor, inst.x, Habitat.dryStep(floor, inst.x, Math.max(floor.x1, Math.min(floor.x2, inst.x + inst.dir * step)), POOL_SHORE))
   inst.dist += step
@@ -2478,9 +2487,9 @@ function pivotOf(inst, floor, dx) {
 //
 // It starts to turn round where it lies, about the point `pivot` px back
 // from its head, along the line it lies on (kind: its floor, its burrow's
-// way, the outline).
+// way, the outline). On a floor (`floor`) it is measured along the ground.
 //
-function startTurn(inst, pivot) {
+function startTurn(inst, pivot, floor = null) {
   const t = inst.turn
   t.on = true
   t.u = 0
@@ -2491,8 +2500,38 @@ function startTurn(inst, pivot) {
   t.way = wayOnLine(inst)
   t.dir = inst.dir
   t.pivot = pivot
+  t.sloped = floor !== null
+  floor && measureLine(inst, floor)
   TurnShape.pose(t.shape, 0, pivot)
   inst.mouthful.left = 0
+}
+//
+// How far across the floor every TURN_STEP px along its ground reach from
+// where its head is as the turn starts: ahead of it (the first half of
+// t.across) and back along its body (the second).
+//
+function measureLine(inst, floor) {
+  const { across, start, way } = inst.turn
+  across[TURN_REACH] = 0
+  for (const side of [-1, 1]) {
+    for (let n = 1; n <= TURN_REACH; n++) {
+      const from = across[TURN_REACH + side * (n - 1)]
+      const x = start - way * from
+      const rise = Habitat.walkY(floor, x - way * side * TURN_STEP) - Habitat.walkY(floor, x)
+      across[TURN_REACH + side * n] = from + side * TURN_STEP * TURN_STEP / Math.hypot(TURN_STEP, rise)
+    }
+  }
+}
+//
+// The place on the line it turns on that lies `back` px along it behind
+// where its head was as the turn started (below 0: ahead of that).
+//
+function turnedTo(inst, back) {
+  const { across, start, way, sloped } = inst.turn
+  if (!sloped) return start - way * back
+  const at = Math.max(0, Math.min(TURN_REACH * 2, back / TURN_STEP + TURN_REACH))
+  const n = Math.min(TURN_REACH * 2 - 1, Math.floor(at))
+  return start - way * (across[n] + (across[n + 1] - across[n]) * (at - n))
 }
 //
 // Which way along its line its head points: on along its burrow's way as
@@ -2557,7 +2596,7 @@ function turnOn(inst, dt) {
   const t = inst.turn
   t.u = Math.min(1, t.u + dt / t.time)
   TurnShape.pose(t.shape, t.u, t.pivot)
-  headTo(inst, t.start + t.way * (t.shape.at[SPINE - 1] - t.pivot), t.shape.c[SPINE - 1] < 0)
+  headTo(inst, turnedTo(inst, t.pivot - t.shape.at[SPINE - 1]), t.shape.c[SPINE - 1] < 0)
   t.u >= 1 && endTurn(inst)
 }
 //
@@ -2576,7 +2615,7 @@ function headTo(inst, v, round) {
 }
 function endTurn(inst) {
   const t = inst.turn
-  const head = t.start - t.way * t.pivot * 2
+  const head = turnedTo(inst, t.pivot * 2)
   headTo(inst, head, true)
   t.on = false
   t.endedAt = inst.dist
@@ -3538,6 +3577,7 @@ function lay(inst, floor, seen, dt = 0) {
   feelGround(inst, floor, seen && !inst.bare, mouth)
   for (let i = 0; i < SPINE; i++) inst.fixed[i] || layOnFloor(inst, i, mouth, look)
   smoothBack(inst)
+  mouth || evenOut(inst)
   settle(inst, dt)
   relaxLying(inst)
   for (let i = 0; i < SPINE; i++) inst.fixed[i] || inst.pden[i] >= 0 || keepBelly(inst, i, mouth)
@@ -3545,8 +3585,8 @@ function lay(inst, floor, seen, dt = 0) {
   inst.pden[SPINE - 1 - HEAD_PTS] >= 0 && holdNeck(inst)
   easeNeck(inst)
   easeBends(inst)
-  holdTogether(inst)
   drawBack(inst, dt)
+  holdLength(inst)
   keepDrawn(inst)
   strikeAhead(inst)
   twitchBody(inst)
@@ -3571,11 +3611,11 @@ function smoothBack(inst) {
 // and darker (FAR_DARK), its tail carried high (TAIL_ALOFT).
 //
 function layTurn(inst, floor, seen, dt, look) {
-  const { shape, start, way, pivot, u } = inst.turn
+  const { shape, pivot, u } = inst.turn
   const neck = SPINE - 1 - HEAD_PTS
   let mouth = null
   for (let i = 0; i < SPINE; i++) {
-    onLine(inst, i, start - way * (pivot - shape.at[i]))
+    onLine(inst, i, turnedTo(inst, pivot - shape.at[i]))
     inst.pden[i] >= 0 && (mouth = inst.holes[inst.pden[i]])
     placeAt(inst, i, floor)
     lineWay(inst, i)
@@ -3600,6 +3640,7 @@ function layTurn(inst, floor, seen, dt, look) {
     inst.shade[i] = Math.min(FAR_DARKEST, far * FAR_DARK)
   }
   settle(inst, dt)
+  holdLength(inst, shape.z)
   keepDrawn(inst)
   facing(inst)
   crossTurn(inst)
@@ -3696,19 +3737,15 @@ function strikeOn(inst, dt) {
   inst.strikeAmp = t < STRIKE.out ? smooth(t / STRIKE.out) : t < STRIKE.out + STRIKE.hold ? 1 : smooth(1 - (t - STRIKE.out - STRIKE.hold) / STRIKE.back)
 }
 //
-// Its body thrown toward what it hisses at, as far as the strike is out
-// (from the tail's end STRIKE.tail of the head's reach, rising along the
-// body to all of it): drawn after the body is eased, so it neither drags
+// Its body thrown toward what it hisses at, as far as the strike is out,
+// all of it alike: drawn after the body is eased, so it neither drags
 // the laid body along nor drifts. Not in a burrow, on a wall or in a
 // turn (a body swinging round is no place for it).
 //
 function strikeAhead(inst) {
   if (inst.strikeAmp <= 0 || inst.den >= 0 || inst.run >= 0 || inst.turn.on) return
   const reach = inst.dir * STRIKE.reach * inst.strikeAmp
-  for (let i = 0; i < SPINE; i++) {
-    const along = i / (SPINE - 1)
-    inst.xs[i] += reach * (STRIKE.tail + (1 - STRIKE.tail) * along * along)
-  }
+  for (let i = 0; i < SPINE; i++) inst.xs[i] += reach
 }
 //
 // Its head drawn back as it tears at a piece (see PULL_BACK), along the
@@ -3999,18 +4036,81 @@ function easeNeck(inst) {
   }
 }
 //
-// No piece of its body drawn out: from its head back, a point farther
-// than MAX_STRETCH of a step from the one before it is drawn in to that.
+// Its points set a step apart along the line they were laid on, from its
+// head back: found on its trail they lie a step apart across the screen,
+// so uphill and down, and round a corner of a wall, they lay farther apart
+// and drew its body out. All that is known of a place goes with it. Not
+// with any of it down a burrow: its way is measured along itself, and cut
+// across the corner at its mouth the tail flicked as it went over that.
 //
-function holdTogether(inst) {
-  const most = LENGTH / (SPINE - 1) * MAX_STRETCH
+function evenOut(inst) {
+  const { even, xs, ys, pnx, pny, ground, pden, pv, fixed } = inst
+  const step = LENGTH / (SPINE - 1)
+  even.xs.set(xs)
+  even.ys.set(ys)
+  even.pnx.set(pnx)
+  even.pny.set(pny)
+  even.ground.set(ground)
+  even.pden.set(pden)
+  even.pv.set(pv)
+  even.fixed.set(fixed)
+  let n = SPINE - 1
+  let gone = 0
+  let long = Math.hypot(even.xs[n] - even.xs[n - 1], even.ys[n] - even.ys[n - 1])
   for (let i = SPINE - 2; i >= 0; i--) {
-    const dx = inst.xs[i] - inst.xs[i + 1]
-    const dy = inst.ys[i] - inst.ys[i + 1]
-    const d = Math.hypot(dx, dy)
-    if (d <= most) continue
-    inst.xs[i] = inst.xs[i + 1] + dx * most / d
-    inst.ys[i] = inst.ys[i + 1] + dy * most / d
+    const want = (SPINE - 1 - i) * step
+    while (n > 1 && gone + long < want) {
+      gone += long
+      n--
+      long = Math.hypot(even.xs[n] - even.xs[n - 1], even.ys[n] - even.ys[n - 1])
+    }
+    const t = Math.min(1, (want - gone) / (long || 1))
+    const near = t < HALF ? n : n - 1
+    xs[i] = even.xs[n] + (even.xs[n - 1] - even.xs[n]) * t
+    ys[i] = even.ys[n] + (even.ys[n - 1] - even.ys[n]) * t
+    pnx[i] = even.pnx[n] + (even.pnx[n - 1] - even.pnx[n]) * t
+    pny[i] = even.pny[n] + (even.pny[n - 1] - even.pny[n]) * t
+    ground[i] = even.ground[n] + (even.ground[n - 1] - even.ground[n]) * t
+    pden[i] = even.pden[near]
+    pv[i] = even.pv[near]
+    fixed[i] = even.fixed[near]
+  }
+}
+function newEven() {
+  const line = () => new Float32Array(SPINE)
+  return { xs: line(), ys: line(), pnx: line(), pny: line(), ground: line(), pv: line(), pden: new Int16Array(SPINE), fixed: new Uint8Array(SPINE) }
+}
+//
+// Its length held: from its head back every point is set just a step from
+// the one before it, the way it lies from that — turning round (`z`: how
+// near the viewer each lies) counted towards the viewer too. Two points in
+// one place go on the way the body ran there.
+//
+function holdLength(inst, z = null) {
+  const { xs, ys } = inst
+  const step = LENGTH / (SPINE - 1)
+  let wasX = xs[SPINE - 1]
+  let wasY = ys[SPINE - 1]
+  let wasZ = z ? z[SPINE - 1] : 0
+  let ux = -inst.dir
+  let uy = 0
+  let uz = 0
+  for (let i = SPINE - 2; i >= 0; i--) {
+    const dx = xs[i] - wasX
+    const dy = ys[i] - wasY
+    const dz = z ? z[i] - wasZ : 0
+    const d = Math.hypot(dx, dy, dz)
+    wasX = xs[i]
+    wasY = ys[i]
+    wasZ = z ? z[i] : 0
+    if (d > 0) {
+      ux = dx / d
+      uy = dy / d
+      uz = dz / d
+    }
+    xs[i] = xs[i + 1] + ux * step
+    ys[i] = ys[i + 1] + uy * step
+    z && (z[i] = z[i + 1] + uz * step)
   }
 }
 //

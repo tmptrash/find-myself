@@ -331,7 +331,7 @@ const PREY = { APHID: 'aphid', WORM: 'worm', LOUSE: 'louse', RUNNER: 'runner', H
 // while the newt chases it (it is quick). Held in the newt's jaws it is
 // drawn by its front (RUNNER_HELD of its size), its head in the mouth,
 // bitten shorter with every chew, kicking the less the more is eaten; the
-// bite and every chew crunch (onCrunch: CHEW_CRUNCH as hard as the bite).
+// bite and every chew are heard (onCrunch: CHEW_CRUNCH as hard as the bite).
 //
 const RUNNER_ON_TOP = 0.7
 const RUNNER_FLOOR = 30

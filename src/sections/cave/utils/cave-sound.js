@@ -1,6 +1,8 @@
 import { CFG } from '../../../cfg.js'
 import * as Hearing from '../../../utils/hearing.js'
+import * as Munch from '../../../utils/munch-sound.js'
 import * as Side from '../../../utils/sound-side.js'
+import * as Takes from '../../../utils/sound-takes.js'
 import { versioned } from '../../../utils/asset-url.js'
 import { freeOnEnd } from '../../../utils/audio-free.js'
 import * as Layout from './cave-layout.js'
@@ -639,6 +641,12 @@ const CRUNCH_BAND = 1500
 const CRUNCH_BAND_RANGE = 1200
 const CRUNCH_TIME = 0.024
 const CRUNCH_TICK_SHARE = 0.6
+//
+// A newt's munch (playMunch): the wet smacking of the forest's apple bug
+// (munch-sound.js), MUNCH.pitch as high — a longer, wider mouth —, off that
+// by up to MUNCH.vary either way, MUNCH.gain loud right by the hero.
+//
+const MUNCH = { gain: 0.26, pitch: 0.82, vary: 0.12 }
 //
 // A woodlouse chewing at a root (playGnaw): a short dry rasp — white
 // noise through a band round GNAW_BAND Hz (GNAW_Q), GNAW_TIME s, its
@@ -1376,6 +1384,17 @@ export function playCrunch(inst, near, strength, time, squash = true, x) {
   const cracks = Math.max(CRUNCH_MIN_CRACKS, Math.round(CRUNCH_CRACKS * strength * vary(CRUNCH_COUNT_VARY)))
   squash && softBurst(inst, inst.brown, at, 'lowpass', CRUNCH_SQUASH_LP * tint, 1, Math.max(CRUNCH_SQUASH_MIN, time), gain * CRUNCH_SQUASH_SHARE, side)
   crackle(inst, at, cracks, time, CRUNCH_BAND * tint, CRUNCH_BAND_RANGE * tint, CRUNCH_TIME * vary(CRUNCH_TIME_VARY), gain * CRUNCH_TICK_SHARE, side)
+}
+
+/**
+ * A newt munching with its mouth open: wet, smacking (see MUNCH).
+ * @param {Object} inst - Cave sound instance
+ * @param {number} near - 1 by the hero, falling off with distance
+ * @param {number} [x] - World X it sounds from (none: the middle)
+ */
+export function playMunch(inst, near, x) {
+  if (!ready(inst) || near <= 0) return
+  Takes.play(Munch.create(inst.ctx), inst.ctx, Side.at(inst.sides, x).out, MUNCH.gain * near, MUNCH.vary, MUNCH)
 }
 
 /**

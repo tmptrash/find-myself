@@ -4518,13 +4518,15 @@ function drawBittenByNewt(inst) {
   spot && hero && BittenHero.onDraw(inst.bittenHero, `${hero.spritePrefix}_closed`, Mud.lookOf(inst.mud, spot.y))
 }
 //
-// A newt's jaws on what it eats (a runner, a woodlouse's pieces): the
-// crackle of the climber's crunch alone (no squashed body under it),
-// NEWT_CRUNCH as loud (a small mouth), heard as far as a splash.
+// A newt's jaws on what it eats (a runner, a woodlouse's pieces), heard as
+// far as a splash: a wet munch at every chew, and as it bites the crackle of
+// the climber's crunch on top (no squashed body under it), NEWT_CRUNCH as
+// loud (a small mouth).
 //
 function onNewtCrunch(inst, x, y, strength) {
-  const near = CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR) * NEWT_CRUNCH
-  CaveSound.playCrunch(inst.caveSound, near, strength, HaggyPrey.crunchTime(strength), false, x)
+  const near = CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR)
+  CaveSound.playMunch(inst.caveSound, near, x)
+  strength >= 1 && CaveSound.playCrunch(inst.caveSound, near * NEWT_CRUNCH, strength, HaggyPrey.crunchTime(strength), false, x)
 }
 //
 // A falling woodlouse has hit the ground: the same quiet rustle, louder

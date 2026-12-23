@@ -1916,7 +1916,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       onExplode: (x, y) => onForestTomatoExplode(inst, x, y)
     })
     inst.heroGaze = createForestHeroGaze(inst)
-    inst.lookSpots = ForestLookSpots.create({ branches: forestBranchGoals(inst), lakeX2, burrowX: BUG_HOLE_X, worldW: WORLD_W, floorY: FLOOR_Y })
+    inst.lookSpots = ForestLookSpots.create({ branches: forestBranchGoals(inst), lakeX2, worldW: WORLD_W, floorY: FLOOR_Y })
     inst.propellerBud = createForestPropellerBud(inst)
     inst.budCine = inst.propellerBud ? BudCine.create({ bud: inst.propellerBud }) : null
     createForestChainBuoyLayer(k, zones)
@@ -6538,17 +6538,25 @@ function grantForestTomatoBurstHeroSafety(inst, burstX, burstY) {
 }
 //
 // The big trees' branches he is to climb, left to right, for where he looks as
-// he stands (forest-look-spots.js): whether he has been on each is saved.
+// he stands (forest-look-spots.js): whether he has been on each is saved. One
+// he is past counts as reached too: he has been on the next.
 //
 function forestBranchGoals(inst) {
   inst.branchGoals = [
     { branch: inst.startBranch, key: KEY_LEFT_BRANCH_REACHED, isOn: isHeroOnStartBranch },
     { branch: inst.shoreTree?.treeData?.horizBranch, key: KEY_RIGHT_BRANCH_REACHED, isOn: isHeroOnShoreBranch }
   ].filter(goal => goal.branch).map(goal => ({ ...goal, reached: get(goal.key, false) }))
-  return inst.branchGoals.map(goal => ({ at: (goal.branch.x1 + goal.branch.x2) / 2, isReached: () => goal.reached }))
+  return inst.branchGoals.map((goal, i) => ({
+    at: (goal.branch.x1 + goal.branch.x2) / 2,
+    isReached: () => inst.branchGoals.slice(i).some(({ reached }) => reached)
+  }))
 }
+//
+// Notes the branch he stands on. The stick lying on the centipede's back fell
+// off the right one under him: he has been on it, whatever is saved.
+//
 function noteForestBranches(inst, char) {
-  const goal = inst.branchGoals.find(({ reached, isOn }) => !reached && isOn(inst, char))
+  const goal = inst.branchGoals.find(({ key, reached, isOn }) => !reached && (isOn(inst, char) || (key === KEY_RIGHT_BRANCH_REACHED && HorizFallTwig.isTwigOnPredator(inst.shoreFallTwigs))))
   if (!goal) return
   goal.reached = true
   set(goal.key, true)

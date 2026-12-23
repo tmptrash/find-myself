@@ -1331,7 +1331,7 @@ function updateHeroN(spider, state, sound, dt) {
   if (spider.heroPhase === 'lookLeft') {
     spider.heroLookLeftTimer += dt
     spider.heroLookLeftTimer >= HERO_N_LOOK_LEFT_DURATION && HeroGesture.setLook(spider.heroGesture, null)
-    HeroGesture.onUpdate(spider.heroGesture, true, dt)
+    HeroGesture.onUpdate(spider.heroGesture, true, false, dt)
     HeroGesture.isLooking(spider.heroGesture) || startHeroNFinalWalk(spider)
     return
   }

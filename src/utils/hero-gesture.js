@@ -11,13 +11,13 @@
 // meanwhile, he leans over to it at TILT_RATE.
 // DIZZY: fallen from high, he sits down on the ground over DOWN_SEC, his eyes
 // going round and white fireflies circling over his head, then gets up over
-// RISE_SEC (see RISE). Nothing he is told to do reaches him meanwhile (isDizzy).
+// RISE_SEC (see RISE).
 // REST: he sits down so of his own accord, at a random moment, with no
 // fireflies and his eyes as ever (WAIT s of
 // standing still: a dream he has dozed off into, a level's hint, has been seen
 // by then, dream-bubble.js).
 //
-// LOOK and REST end the moment he moves.
+// Any of them ends the moment he is told to run or jump: he does it at once.
 //
 const KIND = { LOOK: 'look', DIZZY: 'dizzy', REST: 'rest' }
 const LEAN = { down: 9, up: -9 }
@@ -92,12 +92,13 @@ export function create() {
  * Runs the gesture on for a frame.
  * @param {Object} inst - Gesture inst
  * @param {boolean} still - Whether the hero stands still on the ground, told nothing
+ * @param {boolean} told - Whether he is told to run or jump now
  * @param {number} dt - Frame delta
  */
-export function onUpdate(inst, still, dt) {
+export function onUpdate(inst, still, told, dt) {
   inst.still = still
   inst.t += dt
-  if (!still && !isDizzy(inst)) {
+  if (told || (!still && !isDizzy(inst))) {
     end(inst)
     return
   }
@@ -142,7 +143,7 @@ export function isSitting(inst) {
 }
 
 /**
- * Whether the hero is dizzy after a fall (he does nothing he is told).
+ * Whether the hero is dizzy after a fall.
  * @param {Object} inst - Gesture inst
  * @returns {boolean}
  */

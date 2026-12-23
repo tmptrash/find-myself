@@ -37,7 +37,7 @@ const STRAIGHTEN_SEC = 0.3
 // and what the rubbing foot does: how far over to the other leg it is, how
 // high, and how much of both a stroke takes; where he looks meanwhile.
 //
-const STAND_AHEAD = [-0.5, 2.5]
+const STAND_AHEAD = [0.7, 1.2]
 const RUB = { over: 9, overReach: 1.5, lift: 4.5, liftReach: 2 }
 export const SCRATCH_LOOK = { x: 0.25, y: 0.9 }
 const DOWN_SEC = 0.16

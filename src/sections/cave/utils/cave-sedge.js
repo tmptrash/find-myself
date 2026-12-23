@@ -31,7 +31,7 @@ const BEND = 0.5
 const BLADE_LEAST = 0.5
 const EDGE_SHRINK = 0.55
 const ALPHA = 0.9
-let tufts = null
+let placed = null
 
 /**
  * Paints the blades that reach into a world rect (placed once per page).
@@ -39,13 +39,29 @@ let tufts = null
  * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect
  */
 export function paint(ctx, rect) {
-  tufts ??= place()
-  ctx.save()
-  ctx.globalAlpha = ALPHA
-  tufts.forEach(tuft => meets(tuft, rect) && tuft.blades.forEach(blade => paintBlade(ctx, tuft, blade)))
-  ctx.restore()
+  placed ??= place()
+  placed.forEach(tuft => meets(tuft, rect) && paintTuft(ctx, tuft))
 }
 
+/**
+ * The tufts, in the order they are painted (cave-front.js draws them: they
+ * sway).
+ * @returns {Array<{x: number, y: number, h: number, box: Object, paint: (ctx: CanvasRenderingContext2D) => void}>} Each with its foot, its world box and what paints it (world-translated context)
+ */
+export function tufts() {
+  placed ??= place()
+  return placed.map(tuft => ({ x: tuft.x, y: tuft.y, h: tuft.h, box: boxOf(tuft), paint: ctx => paintTuft(ctx, tuft) }))
+}
+function paintTuft(ctx, tuft) {
+  ctx.save()
+  ctx.globalAlpha = ALPHA
+  tuft.blades.forEach(blade => paintBlade(ctx, tuft, blade))
+  ctx.restore()
+}
+function boxOf({ x, y, h, blades }) {
+  const tips = blades.map(blade => tipX(x, h * blade.size, blade))
+  return { x1: Math.min(x, ...tips) - BLADE_W, y1: y - h, x2: Math.max(x, ...tips) + BLADE_W, y2: y }
+}
 function meets({ x, y, h }, rect) {
   return x + h >= rect.x1 && x - h <= rect.x2 && y >= rect.y1 && y - h <= rect.y2
 }
@@ -90,15 +106,18 @@ function bladesOf(rng, kind) {
 //
 // One blade: from its foot along its lean, its tip bent on over.
 //
-function paintBlade(ctx, { x, y, h }, { lean, bend, size, color }) {
+function paintBlade(ctx, { x, y, h }, blade) {
+  const { lean, size, color } = blade
   const len = h * size
   const midX = x + lean * len / 2
   const midY = y - len / 2
-  const tipX = x + (lean + bend * Math.sign(lean) * Math.sign(bend)) * len
   ctx.fillStyle = color
   ctx.beginPath()
   ctx.moveTo(x - BLADE_W / 2, y)
-  ctx.quadraticCurveTo(midX - BLADE_W / 2, midY, tipX, y - len)
+  ctx.quadraticCurveTo(midX - BLADE_W / 2, midY, tipX(x, len, blade), y - len)
   ctx.quadraticCurveTo(midX + BLADE_W / 2, midY, x + BLADE_W / 2, y)
   ctx.fill()
+}
+function tipX(x, len, { lean, bend }) {
+  return x + (lean + bend * Math.sign(lean) * Math.sign(bend)) * len
 }

@@ -178,12 +178,13 @@ export function onDrawGlow(inst) {
 }
 
 /**
- * Swims its fish on.
+ * Swims its fish on, its algae giving way to them.
  * @param {Object} inst - Upper lake instance
  * @param {number} dt - Seconds since the last frame
  */
 export function onUpdate(inst, dt) {
   inst.fish.forEach(fish => UpperFish.onUpdate(fish, dt))
+  Lake.brushAlgae(inst.algae, inst.fish.map(UpperFish.bodyOf), dt)
 }
 
 /**

@@ -614,21 +614,9 @@ export const CFG = {
         // Tunnel the flower's roots tear through the island when they drag
         // the hero under: an open soil cut, warm light at the lip, darkness below.
         //
-        //
-        // Broken rock and packed earth round the holes in the soil
-        // (utils/rock-rim.js): the root tunnel's walls, as round the cave under
-        // it (CAVE_CFG.peek).
-        //
-        rockRim: {
-          gap: '#241a17',              // Gaps between the stones
-          earth: '#4b3630',            // Packed earth they lie in
-          tones: ['#33272a', '#43332f', '#55423a', '#685247', '#7d6556', '#968071'] // Stones, shade to light
-        },
         forestRootTunnel: {
           contour: PALETTE.gray0,      // Clod, stone and root contours
           wall: PALETTE.brown1,        // Crumbs and clods of the torn soil
-          wallLight: PALETTE.rose2,    // Forest light caught on the torn upper lip
-          wallRim: PALETTE.orange2,    // Hot rim right under the opening
           cavity: PALETTE.rose0,       // Tunnel interior
           cavityGlow: PALETTE.rose1,   // Daylight spilling into the crack
           cavityDeep: PALETTE.gray0,   // Interior darkens with depth
@@ -639,7 +627,6 @@ export const CFG = {
           root: PALETTE.brown3,        // Thin roots in the soil cut
           rootDark: PALETTE.rose1,     // Torn root ends hanging into the cavity
           turf: PALETTE.green1,        // Torn turf on the lip
-          turfLight: PALETTE.green2,   // Lit turf edge
           clod: PALETTE.brown1,        // Chipped clods on the lip
           puller: PALETTE.brown3,      // Living roots that drag the hero down
           pullerLight: PALETTE.brown4, // Lit ridge of the living roots
@@ -681,6 +668,12 @@ export const CFG = {
           soil: '#503e36',             // The soil the lesser of the trees' roots pale into
           redBark: { rootContour: '#281814', root: '#653b28', rootLight: '#8f5a3e' },    // The green trees' and the stump's: between their bark and the stalk-eyes' roots — dark edge, body, lit side
           paleBark: { rootContour: '#2a1f18', root: '#735947', rootLight: '#9b7d66' }    // The bomb trees'
+        },
+        forestFarRoots: {
+          soil: '#48372f',             // The soil the parallax rows' roots pale into, the farther the more
+          rootContour: '#2c1f1a',      // Their rim
+          root: '#664a3c',             // Their body: the trees' roots, muted
+          rootLight: '#7e6050'         // Their lit top
         },
         forestPlantRoots: {
           rootContour: '#4d372f',      // Small roots of grass and bushes: their rim, a little darker than the soil
@@ -924,7 +917,7 @@ export const CFG = {
       landFreqStart: 180,
       landFreqEnd: 60,
       loaderBark: MASTER_VOLUME * 0.4, // Dry bark rubbed and crunching under the forest's loader (loader-sound.js)
-      loaderScrape: MASTER_VOLUME * 0.5, // A stone dragged over the soil under the cave's
+      loaderScrape: MASTER_VOLUME * 0.25, // A stone dragged over the soil under the cave's
       step: MASTER_VOLUME * 0.75,
       stepFade: MASTER_VOLUME * 0.075,
       stepDuration: 0.05,

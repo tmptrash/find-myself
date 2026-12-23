@@ -837,10 +837,14 @@ function leaveForLevel(inst, section, lesson) {
 // The menu goes: one more frame of the backdrop alone (no frame, hero or
 // cover: `snap`) is drawn and kept for that level's loader
 // (BootLoader.setLevelBackdrop) once the frame is through, then the
-// transition starts.
+// transition starts. A level chosen and entered at once is still fading in, or
+// the one before it out: its backdrop is shown whole for that frame.
 //
 function snapForLevel(inst, section, lesson) {
   beginMenuSceneLeave(inst)
+  const { backdrop } = inst.levels.find(level => level.section === section)
+  Object.keys(inst.bgOpacity).forEach(key => (inst.bgOpacity[key] = Number(key === backdrop)))
+  showForestLife(inst, 0)
   inst.snap = { section, lesson, asked: false }
 }
 //
@@ -959,6 +963,7 @@ function onUpdate(inst) {
   ChainBuoy.onUpdate(inst.forestEyes, hero.pos.x, hero.pos.y, dt, ChainBuoy.collectSights(inst.forestEyes, inst.crawler, inst.forestLife?.bud), true, inst.crawler)
   BombTree.onUpdate(inst.earTrees, dt)
   SpikyTomato.onUpdate(inst.tomatoes, dt)
+  showForestLife(inst, dt)
   updateMenuCrawler(inst, dt)
   updateMenuForestLife(inst, dt)
   updateMenuMusic(inst, dt)
@@ -991,12 +996,11 @@ function updateBackdropFade(inst, shown, dt) {
   inst.bgOpacity[shown] = Math.min(1, inst.bgOpacity[shown] + dt / BG_FADE_IN_TIME)
 }
 //
-// The crawler is shown with the forest only; while shown it heads for a new
+// The crawler heads for a new
 // random spot of its strip every few seconds.
 //
 function updateMenuCrawler(inst, dt) {
   const crawler = inst.crawler
-  crawler.obj.hidden = inst.bgOpacity[BACKDROP_FOREST] <= MENU_FADE_EPS
   inst.crawlerT -= dt
   if (inst.crawlerT <= 0) {
     inst.crawlerT = MENU_CRAWLER_RETARGET_MIN + Math.random() * MENU_CRAWLER_RETARGET_RANGE
@@ -1005,25 +1009,32 @@ function updateMenuCrawler(inst, dt) {
   Predator.update(crawler, dt)
 }
 //
-// The lake's water, the tree's apples, the bug, the flower and the midges
-// live all the while; they show with the forest only (the veil fades them
-// with it).
+// The crawler and all that lives in the forest shows with it only (the veil
+// fades them with it).
 //
-function updateMenuForestLife(inst, dt) {
-  inst.lake && Lake.onUpdate(inst.lake)
+function showForestLife(inst, dt) {
+  const hidden = inst.bgOpacity[BACKDROP_FOREST] <= MENU_FADE_EPS
+  inst.crawler.obj.hidden = hidden
   const life = inst.forestLife
   if (!life) return
-  const forest = inst.bgOpacity[BACKDROP_FOREST]
-  const hidden = forest <= MENU_FADE_EPS
   inst.menuTramps.forEach(t => updateMenuTramp(inst, t, dt, hidden))
   AppleBug.setHidden(life.bug, hidden)
   WaterFlower.setHidden(life.flower, hidden)
   life.fruitLayer.hidden = hidden
   updateForestMidges(life.midges, dt, hidden ? 0 : OPAQUE)
+}
+//
+// The lake's water, the tree's apples, the bug, the flower and the midges
+// live all the while.
+//
+function updateMenuForestLife(inst, dt) {
+  inst.lake && Lake.onUpdate(inst.lake)
+  const life = inst.forestLife
+  if (!life) return
   //
   // An apple falls with the level's soft thud, heard with the forest only.
   //
-  life.orchard.sound = hidden ? null : inst.sound
+  life.orchard.sound = life.fruitLayer.hidden ? null : inst.sound
   TreeFruit.tickForestTreeFruits(life.orchard, dt, inst.forestLayout.groundY)
   updateMenuWaterCycle(life, dt)
 }

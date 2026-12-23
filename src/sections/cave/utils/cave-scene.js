@@ -96,7 +96,7 @@ let soilLaid = false
  * @param {CanvasRenderingContext2D} ctx - World-translated context
  * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect to cover
  * @param {boolean} [withLake=false] - Tint what lies under the lake's surface
- * @param {boolean} [withPlants=true] - Paint its plants too (the layers panel may leave them out)
+ * @param {boolean} [withPlants=true] - Paint its plants too (a level draws them alive, cave-front.js: not in its terrain)
  * @param {CanvasRenderingContext2D|null} [mossCtx=null] - World-translated context its moss alone is painted on too
  */
 export function paintTerrain(ctx, rect, withLake = false, withPlants = true, mossCtx = null) {
@@ -105,7 +105,7 @@ export function paintTerrain(ctx, rect, withLake = false, withPlants = true, mos
   paintGround(ctx, rect, mossCtx)
   withPlants && Plants.paint(ctx, rect)
   inLake && paintSubmersion(ctx)
-  inLake && LakeBed.paint(ctx, rect)
+  inLake && LakeBed.paint(ctx, rect, withPlants)
   withPlants && Sedge.paint(ctx, rect)
 }
 

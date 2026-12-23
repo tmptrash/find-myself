@@ -2,6 +2,7 @@ import { CFG } from '../cfg.js'
 import { applyForestGameplaySharpBake } from '../sections/forest/utils/forest-focus-depth.js'
 import * as SoilSeam from '../sections/forest/utils/forest-soil-seam.js'
 import { FOREST_CFG } from '../sections/forest/cfg.js'
+import * as BentPlant from '../utils/bent-plant.js'
 import { getRGB } from '../utils/helper.js'
 import * as PolyBatch from '../utils/poly-batch.js'
 import * as LakeSand from './lake-sand.js'
@@ -208,6 +209,12 @@ const LAKE_ALGAE_ROOT_W_MIN = 1
 const LAKE_ALGAE_ROOT_TIP_PX = 0.5
 const LAKE_ALGAE_ROOT_SEED = 7723
 const LAKE_ALGAE_TINT_SEED = 7727
+//
+// A body swimming through a blade (LAKE_ALGAE_TOUCH_PX px either side of it)
+// bends it its way, each blade in its own measure (LAKE_ALGAE_GIVE_SEED).
+//
+const LAKE_ALGAE_TOUCH_PX = 3
+const LAKE_ALGAE_GIVE_SEED = 7729
 //
 // The tufts stand all over the floor face, not along its near edge: each
 // from LAKE_ALGAE_NEAR.least (by the far rim) to +range of the way down the
@@ -434,6 +441,25 @@ export function createAlgaeField(k, cfg) {
   field.x1 = cfg.x1
   field.x2 = cfg.x2
   return field
+}
+
+/**
+ * Bends an algae field's blades where bodies swim or wade through them, and
+ * swings those still going after them.
+ * @param {Object} field - Algae field (a lake's, or createAlgaeField's)
+ * @param {Array<Object>} bodies - The fish, the hero (BentPlant.pushOn's)
+ * @param {number} dt - Frame time (s)
+ */
+export function brushAlgae(field, bodies, dt) {
+  const near = field.near
+  near.length = 0
+  for (let i = 0; i < bodies.length; i++) isAmong(field.box, bodies[i]) && near.push(bodies[i])
+  if (!near.length && !field.swings) return
+  field.swings = false
+  for (let i = 0; i < field.blades.length; i++) {
+    const blade = field.blades[i]
+    BentPlant.onUpdate(blade.spring, blade.give, BentPlant.pushOn(blade.box, near), dt) && (field.swings = true)
+  }
 }
 
 /**
@@ -982,6 +1008,7 @@ function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS, tints = [[
   const rng = lakeBedBakeRng(LAKE_ALGAE_LAYOUT_SEED)
   const rootRng = lakeBedBakeRng(LAKE_ALGAE_ROOT_SEED)
   const tintRng = lakeBedBakeRng(LAKE_ALGAE_TINT_SEED)
+  const giveRng = lakeBedBakeRng(LAKE_ALGAE_GIVE_SEED)
   const rootTone = getRGB(k, paint.algaeRoot)
   tufts.forEach((tuft, i) => {
     const tones = sets[Math.floor(tintRng() * sets.length)]
@@ -1027,6 +1054,9 @@ function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS, tints = [[
         midrib: tones[tones.length - 1],
         roots: bladeRoots(rootRng, root, width),
         rootW: Math.max(LAKE_ALGAE_ROOT_W_MIN, width * LAKE_ALGAE_ROOT_W),
+        box: { x1: Math.min(worldX, worldX + lean * h) - LAKE_ALGAE_TOUCH_PX, y1: worldY - h, x2: Math.max(worldX, worldX + lean * h) + LAKE_ALGAE_TOUCH_PX, y2: worldY },
+        spring: BentPlant.createSpring(),
+        give: BentPlant.varied(giveRng, BentPlant.SWAY_IN.WATER),
         baseX,
         baseY,
         halfW,
@@ -1036,7 +1066,23 @@ function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS, tints = [[
     }
   })
   fronds.sort((a, b) => a.near - b.near)
-  return { blades: fronds, indices: lakeAlgaeStripIndices(), batch: PolyBatch.create(), rootColor: k.rgb(rootTone.r, rootTone.g, rootTone.b), x1: 0, x2: 0 }
+  return { blades: fronds, box: boxRound(fronds), near: [], swings: false, indices: lakeAlgaeStripIndices(), batch: PolyBatch.create(), rootColor: k.rgb(rootTone.r, rootTone.g, rootTone.b), x1: 0, x2: 0 }
+}
+//
+// The box round all the blades.
+//
+function boxRound(blades) {
+  const box = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity }
+  blades.forEach(({ box: one }) => {
+    box.x1 = Math.min(box.x1, one.x1)
+    box.y1 = Math.min(box.y1, one.y1)
+    box.x2 = Math.max(box.x2, one.x2)
+    box.y2 = Math.max(box.y2, one.y2)
+  })
+  return box
+}
+function isAmong(box, body) {
+  return body.x2 > box.x1 && body.x1 < box.x2 && body.y2 > box.y1 && body.y1 < box.y2
 }
 //
 // A blade's small roots (see LAKE_ALGAE_ROOTS_MIN): each a line of three
@@ -1091,9 +1137,10 @@ function updateLakeAlgaeBlade(blade, time) {
   const sinA = Math.sin(baseAngle)
   const cosA = Math.cos(baseAngle)
   const { baseX, baseY, halfW, spine, poly, swing } = blade
+  const aside = blade.spring.bend * blade.h
   const last = poly.length - 1
   for (let s = 0; s <= LAKE_ALGAE_SEGMENTS; s++) {
-    const sway = (sinA * LAKE_ALGAE_COS_LAG[s] - cosA * LAKE_ALGAE_SIN_LAG[s]) * swing
+    const sway = (sinA * LAKE_ALGAE_COS_LAG[s] - cosA * LAKE_ALGAE_SIN_LAG[s]) * swing + aside * BentPlant.shareAt(s / LAKE_ALGAE_SEGMENTS)
     const x = baseX[s] + sway
     const y = baseY[s]
     const half = halfW[s]

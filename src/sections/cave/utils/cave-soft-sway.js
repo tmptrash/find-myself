@@ -1,6 +1,6 @@
 //
 // The soft sway of what grows out of the cave's soil and gives way to the
-// hero and the newts going by: the dry flowers (cave-dry-flowers.js) and the root over
+// hero and the animals going by: the dry flowers (cave-dry-flowers.js) and the root over
 // the red pool (cave-pool-root.js). The whole of it leans from its foot: its
 // top `bend` px aside, on a soft spring (STIFF, DAMP: slow, all but spent
 // after one swing) toward its rest — a slow breath (BREATH of its height, BREATH_HZ)
@@ -38,7 +38,7 @@ export function create(cfg) {
 /**
  * Runs the sway on by a frame.
  * @param {Object} inst - Sway inst
- * @param {Array<{x: number, y: number, vx: number, half: number, full: number}>} swayers - Who is about: feet and pace (px/s), half width (px), the pace that pushes hardest
+ * @param {Array<{x: number, y1: number, y2: number, vx: number, half: number, full: number}>} swayers - Who is about: middle, top and foot, pace (px/s), half width (px), the pace that pushes hardest
  * @param {{x1: number, y1: number, x2: number, y2: number}} span - Where their feet are when they are at it (world rect)
  * @param {number} dt - Frame time (s)
  * @param {number} time - The scene's time (s)
@@ -133,7 +133,7 @@ export function draw(mesh, sway, foot, pic, opacity = 1) {
 // How hard one going by pushes it (-1 … 1, over 0: to the right).
 //
 function pushOf(who, span) {
-  if (who.y <= span.y1 || who.y >= span.y2) return 0
+  if (who.y2 <= span.y1 || who.y1 >= span.y2) return 0
   const off = Math.max(span.x1 - who.x - who.half, who.x - who.half - span.x2, 0)
   return Math.max(0, 1 - off / BRUSH_R) * Math.max(-1, Math.min(1, who.vx / who.full))
 }

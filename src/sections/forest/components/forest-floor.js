@@ -125,6 +125,7 @@ export function paintForestFloorHill(ctx, x1, floorY, scale = 1) {
  * @param {Object} cfg.relief - The ground's uneven top (forest-ground-relief.js)
  * @param {Array<{x1: number, x2: number}>} cfg.rimSpans - Ground runs that get the ragged rim
  * @param {Function} cfg.isSpotFree - (x, halfW) => boolean, false over water, trampolines, trunks, cave
+ * @param {Function} cfg.isOnStone - (x) => boolean, a stone lies there: nothing low grows on it
  * @param {number[]} [cfg.accentXs] - World X of red accent plants (ear-trees) that fern / spike patches keep clear of
  * @param {Object} cfg.sway - The level's swaying plants (forest-plant-sway.js)
  * @param {Function} cfg.getOpacity - () => number, 0 outside the colour world
@@ -134,13 +135,14 @@ export function paintForestFloorHill(ctx, x1, floorY, scale = 1) {
  * @returns {Object} Forest-floor inst
  */
 export function create(cfg) {
-  const { k, floorY, xMin, xMax, hillX1, edgeX, relief, rimSpans, isSpotFree, getOpacity, backZ, groundZ, frontZ } = cfg
+  const { k, floorY, xMin, xMax, hillX1, edgeX, relief, rimSpans, isSpotFree, isOnStone, getOpacity, backZ, groundZ, frontZ } = cfg
   const inst = {
     k,
     floorY,
     relief,
     getOpacity,
     isSpotFree,
+    isOnStone,
     sway: cfg.sway,
     accentXs: cfg.accentXs ?? [],
     colors: { ...forestFloorPainterColors(), contactShadow: forestContactShadowRgb() },
@@ -256,7 +258,7 @@ function buildRimItems(rimSpans, rng) {
 function buildBackItems(inst, rng, xMin, xMax) {
   const items = [{ kind: KIND.HILL, x: inst.hill.x1, seed: nextSeed(rng) }]
   for (let x = xMin + rng() * MUSH_STEP_MIN; x < xMax; x += MUSH_STEP_MIN + rng() * MUSH_STEP_RANGE) {
-    if (isInHill(inst, x, MUSH_GROUP_HALF_W) || !inst.isSpotFree(x, MUSH_GROUP_HALF_W)) continue
+    if (isInHill(inst, x, MUSH_GROUP_HALF_W) || !inst.isSpotFree(x, MUSH_GROUP_HALF_W) || inst.isOnStone(x)) continue
     items.push({ kind: KIND.MUSHROOMS, x, seed: nextSeed(rng), front: true })
   }
   return items
@@ -291,7 +293,9 @@ function buildPatchPlant(inst, rng, x, isPlume, edge, front) {
   const size = front ? Math.min(grown, FRONT_PLANT_MAX_H) : grown
   const seed = nextSeed(rng)
   if (isInHill(inst, x, halfW) || !inst.isSpotFree(x, halfW) || isNearAccent(inst, x, halfW)) return null
-  return { kind: isPlume ? KIND.PLUME : KIND.FERN, x, size, seed, front: front || size <= SMALL_PLANT_MAX_H }
+  const isInFront = front || size <= SMALL_PLANT_MAX_H
+  if (isInFront && inst.isOnStone(x)) return null
+  return { kind: isPlume ? KIND.PLUME : KIND.FERN, x, size, seed, front: isInFront }
 }
 //
 // Whether a piece in front of the hero is low enough to sway as grass does.

@@ -58,6 +58,12 @@ const FAN_SQUEEZE = 0.22
 const WAG_FROM = 0.35
 const WAG = 1.1
 const WAG_LAG = 2.4
+//
+// It pushes the algae it swims through: BODY_TALL of its length up and down
+// its middle, hardest at PUSH_SPEED px/s.
+//
+const BODY_TALL = 0.2
+const PUSH_SPEED = 45
 const LEAST_DX = 0.01
 const MAX_TILT = 0.9
 const DEG = 180 / Math.PI
@@ -101,6 +107,7 @@ export function create(cfg) {
     quads: Array.from({ length: STRIPS }, (_, i) => k.quad(1 - (i + 1) / STRIPS, 0, 1 / STRIPS, 1)),
     edges: Array.from({ length: STRIPS + 1 }, () => ({ x: 0, y: 0 })),
     raw: { x: 0, y: 0 },
+    body: { x1: 0, x2: 0, y1: 0, y2: 0, vx: 0, vy: 0, full: PUSH_SPEED },
     pos: k.vec2(0, 0)
   }
   pickRoam(inst)
@@ -119,6 +126,23 @@ export function onUpdate(inst, dt) {
   keepInWater(inst)
   Swim.followSpine(inst.joints, inst.h, inst.len / SEGS, MAX_BEND)
   inst.facing = Swim.facingOf(inst.joints, inst.facing, inst.len * FACING_EDGE)
+}
+
+/**
+ * Its body as the algae feel it.
+ * @param {Object} inst - Fish instance
+ * @returns {{x1: number, x2: number, y1: number, y2: number, vx: number, vy: number, full: number}} World box, pace, the pace that pushes hardest
+ */
+export function bodyOf(inst) {
+  const { body, joints, h, speed } = inst
+  const mid = joints[Math.floor(joints.length * HALF)]
+  body.x1 = mid.x - inst.len * HALF
+  body.x2 = mid.x + inst.len * HALF
+  body.y1 = mid.y - inst.len * BODY_TALL
+  body.y2 = mid.y + inst.len * BODY_TALL
+  body.vx = h.x * speed
+  body.vy = h.y * speed
+  return body
 }
 
 /**

@@ -2,9 +2,8 @@ import { getRGB } from '../../../utils/helper.js'
 import * as Water from '../../../components/water.js'
 import { noise1 } from '../../../utils/value-noise.js'
 import * as DistanceField from '../../../utils/distance-field.js'
-import { fbm2 } from '../../../utils/gradient-noise.js'
-import * as RockRim from '../../../utils/rock-rim.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
+import * as SoilEdge from '../../forest/utils/forest-soil-edge.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from '../utils/cave-atlas.js'
@@ -14,6 +13,7 @@ import * as Glow from '../utils/cave-glow.js'
 import * as Ground from '../utils/cave-ground.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as Scene from '../utils/cave-scene.js'
+import * as SoilDetail from '../utils/cave-soil-detail.js'
 import * as Surface from '../utils/cave-surface.js'
 import { LANTERN_H, LANTERN_PIECE, footYOn } from './cave-lantern.js'
 //
@@ -28,7 +28,7 @@ import { LANTERN_H, LANTERN_PIECE, footYOn } from './cave-lantern.js'
 // to the right and down to its lake, as the level itself has it — and
 // baked once per live k. Nothing of it is drawn before show().
 //
-const SPRITE = 'cave0-peek-v7'
+const SPRITE = 'cave0-peek-v8'
 const GRAIN_SEED = 9500
 const HALF = 0.5
 //
@@ -55,25 +55,25 @@ const HALF = 0.5
 // its level run past ROOF.most too), only ever down from that line (the
 // picture's top lies just over it: no straight cut of the picture's own
 // top in it) and all of them together less than ROOF.up (it never comes
-// down to the hole's lip). Round all
-// of the hollow — its roof, its walls, its floor, the way in at its top
-// left too — the ground is torn: a crust of broken rock and packed earth
-// (CRUST, utils/rock-rim.js), about CRUST.thin px wide for long stretches
-// and up to CRUST.wide px where slabs of rock lie in the wall, its stones
-// standing up to CRUST.inside px into the hollow. No band of one width
-// round it, no drawn line.
+// down to the hole's lip). Its edge is an underside of the cave's grounds
+// like any other there (forest-soil-edge.js: crumbly soil, moss), the soil
+// over it ROOF_SOIL px deep. All that earth round the hollow — the roof's,
+// the walls', the floor's — runs out softly into the forest's own, over
+// RIM_SOFT px: it is one soil.
 //
 const RECT = { x1: Layout.ENTRY_X - 250, y1: Layout.ENTRY_Y - 130, x2: Layout.ENTRY_X + 1798, y2: Layout.ENTRY_Y + 698 }
 const TILE_W = 1024
 const CELL = 4
-const RIM = 24
+const RIM = 34
 const RIM_LEAST = 6
 const RIM_VARY = [{ amp: 11, len: 74, seed: 23, slant: 0.6 }, { amp: 6, len: 23, seed: 61, slant: -0.8 }, { amp: 3, len: 9, seed: 44, slant: 1.3 }]
 const ROOF = { up: 62, fall: 0.19, most: 230, from: 80, dip: { from: 400, to: 1080, more: 120, ease: 140 }, rough: [{ amp: 24, len: 170, seed: 17 }, { amp: 15, len: 61, seed: 31 }, { amp: 9, len: 23, seed: 87 }, { amp: 4, len: 9, seed: 53 }] }
-const CRUST = { thin: 5, wide: 74, power: 1.7, gain: 1.05, len: 118, octaves: 3, inside: 9, seed: 9511 }
-const EDGE_ALPHA = 128
+const ROOF_SEED = 9511
+const ROOF_SOIL = 60
+const ROOF_UNDER = 10
+const RIM_SOFT = 26
+const OPAQUE = 255
 const RGBA = 4
-const SOLID = '#000000'
 //
 // The lake's still water in the picture: the lake's own (its columns,
 // colours and look: Water.paintStill), at rest.
@@ -250,6 +250,7 @@ function paintAnew(k) {
   Backdrop.release()
   paintTerrainOver(ctx)
   paintWater(ctx)
+  paintRoof(ctx)
   Atlas.drawPiece(ctx, LANTERN_PIECE, Layout.LANTERN.x, footYOn(Layout.PLATFORMS.find(p => p.id === Layout.LANTERN.on), Layout.LANTERN.x), LANTERN_H, {
     shade: CAVE_CFG.colors.frame,
     shadeAmount: LANTERN_SHADE
@@ -258,7 +259,7 @@ function paintAnew(k) {
   ctx.globalCompositeOperation = 'destination-in'
   ctx.drawImage(mask, RECT.x1, RECT.y1, w, h)
   ctx.globalCompositeOperation = 'source-over'
-  paintRim(ctx, mask)
+  mask.width = 0
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   for (let i = 0; i * TILE_W < w; i++) {
     const tile = document.createElement('canvas')
@@ -302,21 +303,41 @@ function paintWater(ctx) {
   Water.paintStill(ctx, { columns: CaveLake.bowl(), surfaceY: Layout.LAKE_SURFACE_Y, palette: { water: W.water, paint: W.paint }, tune: W.tune })
 }
 //
+// The roof (see ROOF): the soil over its line, down to the lowest of it. Where
+// the cave's own ground goes on under the line there is no edge.
+//
+function paintRoof(ctx) {
+  const lows = Float32Array.from({ length: RECT.x2 - RECT.x1 }, (_, i) => roofAt(RECT.x1 + i))
+  const box = { x1: RECT.x1, y1: RECT.y1, x2: RECT.x2, y2: Math.ceil(Math.max(...lows)) + ROOF_SOIL }
+  const open = lows.map((y, i) => (Surface.isOpenAir(RECT.x1 + i, y + ROOF_UNDER, 0) ? 1 : 0))
+  const canvas = SoilEdge.paint({
+    box,
+    openAt: (x, y) => SoilEdge.openBy(lows[x - box.x1] - y + SoilEdge.tornBy(x, y)),
+    paintEdges: layer => SoilDetail.paintEdge(layer, { line: lows, open, way: -1 }, ROOF_SEED)
+  })
+  const roof = canvas.getContext('2d')
+  roof.setTransform(1, 0, 0, 1, 0, 0)
+  lows.forEach((y, i) => open[i] || roof.clearRect(i, y - box.y1 - ROOF_UNDER, 1, canvas.height))
+  ctx.drawImage(canvas, box.x1, box.y1)
+  canvas.width = 0
+}
+//
 // The hollow as a mask, a px of it CELL px of the picture (see RECT): the
-// cave's open space and every cell within its rim of it (rimAt: its own
+// cave's open space under the roof and the earth round it (rimAt: its own
 // width there, how far a cell lies from the open space by a chamfer
-// distance over the cells), less what lies over the roof.
+// distance over the cells), running out over RIM_SOFT px.
 //
 function hollowMask() {
   const cw = Math.ceil((RECT.x2 - RECT.x1) / CELL)
   const ch = Math.ceil((RECT.y2 - RECT.y1) / CELL)
   const water = Ground.waterColumns()
   const far = new Float32Array(cw * ch)
-  for (let cy = 0; cy < ch; cy++) {
-    const y = RECT.y1 + (cy + HALF) * CELL
-    for (let cx = 0; cx < cw; cx++) {
-      const x = RECT.x1 + (cx + HALF) * CELL
-      far[cy * cw + cx] = Surface.isOpenAir(x, y, 0) || isWater(water, x, y) ? 0 : Infinity
+  for (let cx = 0; cx < cw; cx++) {
+    const x = RECT.x1 + (cx + HALF) * CELL
+    const roof = roofAt(x)
+    for (let cy = 0; cy < ch; cy++) {
+      const y = RECT.y1 + (cy + HALF) * CELL
+      far[cy * cw + cx] = y > roof && (Surface.isOpenAir(x, y, 0) || isWater(water, x, y)) ? 0 : Infinity
     }
   }
   DistanceField.spread(far, cw, ch)
@@ -324,15 +345,13 @@ function hollowMask() {
   mask.width = cw
   mask.height = ch
   const mctx = mask.getContext('2d')
-  mctx.fillStyle = SOLID
-  for (let cx = 0; cx < cw; cx++) {
-    const x = RECT.x1 + (cx + HALF) * CELL
-    const roof = roofAt(x)
-    for (let cy = 0; cy < ch; cy++) {
-      const y = RECT.y1 + (cy + HALF) * CELL
-      y > roof && far[cy * cw + cx] * CELL <= rimAt(x, y) && mctx.fillRect(cx, cy, 1, 1)
-    }
+  const image = mctx.createImageData(cw, ch)
+  for (let i = 0; i < far.length; i++) {
+    const x = RECT.x1 + (i % cw + HALF) * CELL
+    const y = RECT.y1 + (Math.floor(i / cw) + HALF) * CELL
+    image.data[i * RGBA + RGBA - 1] = Math.max(0, Math.min(1, (rimAt(x, y) + RIM_SOFT - far[i] * CELL) / RIM_SOFT)) * OPAQUE
   }
+  mctx.putImageData(image, 0, 0)
   return mask
 }
 //
@@ -348,39 +367,6 @@ function rimAt(x, y) {
 //
 function ragged(v, wave) {
   return (noise1(v / wave.len, wave.seed) * 2 - 1) * wave.amp
-}
-//
-// The torn rock round the hollow (see CRUST): how far every point lies
-// from the hollow is read off the mask, both out of it and into it.
-//
-function paintRim(ctx, mask) {
-  const { width: cw, height: ch } = mask
-  const px = mask.getContext('2d').getImageData(0, 0, cw, ch).data
-  const field = DistanceField.create({
-    x: RECT.x1,
-    y: RECT.y1,
-    cell: CELL,
-    cols: cw,
-    rows: ch,
-    isIn: (cx, cy) => px[(cy * cw + cx) * RGBA + RGBA - 1] >= EDGE_ALPHA
-  })
-  RockRim.paint(ctx, {
-    box: RECT,
-    distanceAt: (x, y) => DistanceField.at(field, x, y),
-    widthAt: crustAt,
-    widest: CRUST.wide,
-    inside: CRUST.inside,
-    colors: CAVE_CFG.peek,
-    seed: CRUST.seed
-  })
-}
-//
-// The crust's width at a cave point: thin for a long way, then swelling
-// into a heap of rock (CRUST.power keeps it thin the most of the way).
-//
-function crustAt(x, y) {
-  const swell = Math.max(0, Math.min(1, HALF + fbm2(x / CRUST.len, y / CRUST.len, CRUST.seed, CRUST.octaves) * CRUST.gain))
-  return CRUST.thin + (CRUST.wide - CRUST.thin) * Math.pow(swell, CRUST.power)
 }
 //
 // Whether a cave point lies in the lake's water.

@@ -1,14 +1,16 @@
-import { CFG } from '../../../cfg.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
+import * as BentPlant from '../../../utils/bent-plant.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
 import * as Earth from './cave-earth.js'
+import * as LakeBed from './cave-lake-bed.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
 import * as Plants from './cave-plants.js'
 import * as Scene from './cave-scene.js'
+import * as Sedge from './cave-sedge.js'
 //
 // The big stone of every cluster on the platforms' tops (cave-platform.js;
 // the small ones round it are part of the platform, walked over). Each lies
@@ -16,22 +18,24 @@ import * as Scene from './cave-scene.js'
 // hero — he walks behind it, his feet hidden for a few steps (the level
 // draws the part: cave-level.js Z_STONES, Z_STONES_OVER_HERO) —, let into
 // the ground along its slope so that nothing of him shows under it
-// (Earth.seatStone), and with what the terrain lays over it — moss, soil —
-// on it too (coverStone: bare, it grew longer wherever the hero's legs were
-// behind it, over the moss at its foot), a little
-// darker than the soil, out of the light. With them, shaded as they are,
-// the low plants that grow in front of him (cave-plants.js: the greenery — on the tops, and moss and vines
-// hanging under the ceilings), cut away wherever a plant painted into the rock lies over
-// one (Plants.inRock: the low greenery grows behind the tall plants and
-// their flowers); and, as they are painted in the terrain (not darkened),
-// those plants painted into the rock (Plants.inRock: drawn again over the
-// hero and what walks behind them). All are baked once per page
+// (Earth.seatStone). Under the terrain it is bare: the terrain's moss, soil
+// and the shade of its edge lie over it; over the hero it has the same laid
+// on it already (coverStone), so it looks the very same there. Both are a
+// little darker than the soil, out of the light. With them, shaded as they
+// are, the low plants that grow in front of him (cave-plants.js: the greenery
+// — on the tops, and moss and vines hanging under the ceilings), cut away
+// wherever a plant of the rock lies over one (Plants.inRock: the low greenery
+// grows behind the tall plants and their flowers); and, not darkened, those
+// plants of the rock (drawn over the hero and what walks behind them) and what
+// grows on the lake's bed and its shores (LakeBed.plants, Sedge.tufts: drawn
+// right on the terrain, under the water). The level's terrain has none of
+// these plants in it: they are alive, they sway. All are baked once per page
 // into one atlas (each in its own cell, clipped to it; a plant's cell is
 // its box and PLANT_PAD px round it), loaded once per live k; each part
 // is drawn apart (FRONT_PART), so a level lays each where it belongs.
 //
-export const FRONT_PART = { STONES: 'stones', PLANTS: 'plants', ROCK_PLANTS: 'rockPlants' }
-const SPRITE = 'cave0-front-v12'
+export const FRONT_PART = { STONES: 'stones', STONES_OVER: 'stonesOver', PLANTS: 'plants', ROCK_PLANTS: 'rockPlants', BED_PLANTS: 'bedPlants' }
+const SPRITE = 'cave0-front-v13'
 const GRAIN_SEED = 9600
 const COLOR = CAVE_CFG.front
 //
@@ -50,32 +54,28 @@ const BUCKET_W = 256
 //
 // Where a fly may sit on a plant (plantPerches): the top of its leaves in
 // each of PERCH_COLS columns (shares of its cell's width), the first
-// pixel down from BASE_ALPHA alpha.
+// pixel down from BASE_ALPHA alpha; and the top of a stone in its middle. A
+// grasshopper, heavier, sits on the plants from SEAT_TALL px tall up alone, in
+// their middle (plantTops); it dips them (NUDGE of its pace).
 //
 const PERCH_COLS = [0.3, 0.5, 0.7]
+const MIDDLE = PERCH_COLS[1]
+const SEAT_TALL = 24
+const NUDGE = 0.0016
 const BASE_ALPHA = 160
 const RGBA = 4
 const ALPHA = 3
 //
-// The low plants standing in front of the hero sway when he or an animal
-// brushes through them (not the kit's moss cushions, STILL_KINDS, nor
-// what hangs or grows turned off an underside): a body (a brusher: its
-// box and its pace) in a plant's box leans its top its way — a shear
-// about its foot, the foot itself still — by up to SWAY.push (px aside a
-// px up) at the hero's run speed, a flick of SWAY.kick (px a px a second)
-// at the first touch, and it springs back after it (SWAY.stiff,
-// SWAY.damp: a few ebbing wobbles), at rest again under SWAY.rest;
-// SWAY_DT_MOST s of it at most a frame. No two plants sway alike: each its
-// own share of every one of them (SWAY_VARY: its least and most, seeded
-// by the plant, SWAY_SEED).
+// Every plant sways when the hero or an animal brushes through it
+// (bent-plant.js) but the kit's moss cushions (STILL_KINDS); each in its own
+// way, seeded by SWAY_SEED.
 //
 const STILL_KINDS = ['kitMoss']
-const SWAY = { push: 0.14, kick: 0.9, stiff: 120, damp: 5, rest: 0.002 }
-const SWAY_VARY = { push: [0.5, 1.3], kick: [0.3, 1.6], stiff: [0.55, 1.6], damp: [0.6, 1.7] }
-const SWAY_DT_MOST = 1 / 30
 const SWAY_SEED = 9700
-const BENT_INDICES = [0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4]
-const BENT_ROWS = 3
+const UP = { x: 0, y: -1 }
+const DOWN = { x: 0, y: 1 }
+const LEFT = { x: -1, y: 0 }
+const RIGHT = { x: 1, y: 0 }
 const ATLAS_BAKE = 'front'
 const CELLS_BAKE = 'front-cells'
 let atlas = null
@@ -90,29 +90,29 @@ export function create(k) {
   atlas ??= bakeAtlas()
   loadedFor.has(k) || k.loadSprite(SPRITE, atlas.canvas)
   loadedFor.add(k)
-  const n = atlas.cells.length
-  const pts = Array.from({ length: BENT_ROWS * 2 }, () => k.vec2(0, 0))
-  const uv = Array.from({ length: BENT_ROWS * 2 }, () => k.vec2(0, 0))
-  return { k, cells: atlas.cells, pos: k.vec2(0, 0), plants: true, bend: new Float32Array(n), speed: new Float32Array(n), swaying: new Uint8Array(n), moving: [], frame: null, pts, uv }
+  return { k, cells: atlas.cells, pos: k.vec2(0, 0), plants: true, springs: atlas.cells.map(BentPlant.createSpring), moving: new Set(), mesh: BentPlant.createMesh(k, SPRITE) }
 }
 
 /**
  * Sways the plants the brushers (the hero, the animals) go through and
- * those still swinging after them (see SWAY).
+ * those still swinging after them.
  * @param {Object} inst - Front stones instance
- * @param {Array<{x1: number, x2: number, y1: number, y2: number, vx: number}>} brushers - Bodies about (world box, signed pace px/s)
+ * @param {Array<Object>} brushers - Bodies about (BentPlant.pushOn's)
  * @param {number} dt - Frame time (s)
  */
 export function onUpdate(inst, brushers, dt) {
-  for (let i = 0; i < brushers.length; i++) brushers[i].vx && brush(inst, brushers[i])
-  const step = Math.min(dt, SWAY_DT_MOST)
-  for (let n = inst.moving.length - 1; n >= 0; n--) swing(inst, n, brushers, step)
+  for (let i = 0; i < brushers.length; i++) brush(inst, brushers[i])
+  for (const i of inst.moving) {
+    const cell = inst.cells[i]
+    BentPlant.onUpdate(inst.springs[i], cell.sway, BentPlant.pushOn(cell.plant.box, brushers), dt) || inst.moving.delete(i)
+  }
 }
 
 /**
- * Draws one part (FRONT_PART: the stones, the low plants in front of the
- * hero unless inst.plants is off — the layers panel hides them —, or the
- * plants painted into the rock) where the window overlaps it.
+ * Draws one part (FRONT_PART: the stones as they lie under the terrain or
+ * as they are seen through it, the low plants in front of the hero unless
+ * inst.plants is off — the layers panel hides them —, the plants of the
+ * rock, those of the lake's bed and shores) where the window overlaps it.
  * @param {Object} inst - Front stones instance
  * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
  * @param {string} part - One of FRONT_PART
@@ -123,13 +123,64 @@ export function onDraw(inst, view, part) {
 }
 
 /**
+ * Draws the shores' sedge that stands before a big stone: over the hero
+ * behind that stone it is before him too.
+ * @param {Object} inst - Front stones instance
+ * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
+ */
+export function onDrawBeforeStones(inst, view) {
+  atlas.beforeStones.forEach(i => drawCell(inst, i, view))
+}
+
+/**
  * Where a fly may sit on the plants (see PERCH_COLS), those in front of
  * the hero marked `front` (made once per page with the atlas).
- * @returns {Array<{x: number, y: number, front: boolean}>}
+ * @returns {Array<{x: number, y: number, front: boolean, cell: number, share: number}>}
  */
 export function plantPerches() {
   atlas ??= bakeAtlas()
-  return atlas.perches
+  return atlas.perches.filter(perch => !isStone(atlas.cells[perch.cell]))
+}
+
+/**
+ * The plants' tops a grasshopper may sit on (see SEAT_TALL).
+ * @returns {Array<Object>} Those of plantPerches
+ */
+export function plantTops() {
+  return plantPerches().filter(perch => perch.share === MIDDLE && atlas.cells[perch.cell].plant.h >= SEAT_TALL && atlas.cells[perch.cell].sway)
+}
+
+/**
+ * The big stones' tops.
+ * @returns {Array<{x: number, y: number}>}
+ */
+export function stoneTops() {
+  atlas ??= bakeAtlas()
+  return atlas.perches.filter(perch => perch.share === MIDDLE && isStone(atlas.cells[perch.cell]))
+}
+
+/**
+ * Where a plant's top (plantTops) is now, as it sways.
+ * @param {Object} inst - Front stones instance
+ * @param {{x: number, y: number, cell: number}} top - The top
+ * @param {{x: number, y: number}} out - Written: world point
+ */
+export function topAt(inst, top, out) {
+  const { root, y } = inst.cells[top.cell]
+  const tall = root.y - y
+  out.x = top.x + inst.springs[top.cell].bend * tall * BentPlant.shareAt(Math.max(0, root.y - top.y) / tall)
+  out.y = top.y
+}
+
+/**
+ * Something light came down on a plant's top, or sprang off it.
+ * @param {Object} inst - Front stones instance
+ * @param {{cell: number}} top - The top
+ * @param {number} vx - How fast it went, across (px/s)
+ */
+export function nudge(inst, top, vx) {
+  BentPlant.kick(inst.springs[top.cell], vx * NUDGE)
+  inst.moving.add(top.cell)
 }
 
 /**
@@ -148,80 +199,19 @@ export function stoneLayers() {
 function drawCell(inst, i, view) {
   const cell = inst.cells[i]
   if (cell.x >= view.right || cell.x + cell.w <= view.left || cell.y >= view.bottom || cell.y + cell.h <= view.top) return
-  inst.frame ??= inst.k.getSprite(SPRITE)?.data?.frames?.[0] ?? null
-  if (inst.bend[i] && inst.frame) drawBent(inst, cell, inst.bend[i])
-  else inst.k.drawSprite({ sprite: SPRITE, quad: cell.quad, width: cell.w, height: cell.h, pos: inst.pos.set(cell.x, cell.y) })
+  if (inst.springs[i].bend && BentPlant.draw(inst.mesh, cell, inst.springs[i].bend)) return
+  inst.k.drawSprite({ sprite: SPRITE, quad: cell.quad, width: cell.w, height: cell.h, pos: inst.pos.set(cell.x, cell.y) })
 }
 //
-// A swaying plant's cell as a mesh of BENT_ROWS rows (its top, its foot,
-// its bottom): the top shifted `bend` px aside a px over the foot, the
-// foot and what is under it where they were.
-//
-function drawBent(inst, cell, bend) {
-  const q = inst.frame.q
-  const rows = [cell.y, cell.foot, cell.y + cell.h]
-  for (let r = 0; r < BENT_ROWS; r++) {
-    const shift = Math.max(0, cell.foot - rows[r]) * bend
-    const v = q.y + q.h * (cell.quad.y + cell.quad.h * (rows[r] - cell.y) / cell.h)
-    inst.pts[r * 2].x = cell.x + shift
-    inst.pts[r * 2].y = rows[r]
-    inst.pts[r * 2 + 1].x = cell.x + cell.w + shift
-    inst.pts[r * 2 + 1].y = rows[r]
-    inst.uv[r * 2].x = q.x + q.w * cell.quad.x
-    inst.uv[r * 2].y = v
-    inst.uv[r * 2 + 1].x = q.x + q.w * (cell.quad.x + cell.quad.w)
-    inst.uv[r * 2 + 1].y = v
-  }
-  inst.k.drawPolygon({ pts: inst.pts, uv: inst.uv, indices: BENT_INDICES, tex: inst.frame.tex })
-}
-//
-// Every swaying plant a brusher is in set swinging (see SWAY), flicked its
-// way at the first touch.
+// Every swaying plant a brusher is in set swinging.
 //
 function brush(inst, body) {
   for (let b = Math.floor(body.x1 / BUCKET_W); b <= Math.floor(body.x2 / BUCKET_W); b++) {
-    for (const i of atlas.sways.get(b) ?? []) {
-      if (inst.swaying[i] || !inBrush(inst.cells[i], body)) continue
-      inst.swaying[i] = 1
-      inst.speed[i] += paceShare(body) * inst.cells[i].sway.kick
-      inst.moving.push(i)
-    }
+    for (const i of atlas.sways.get(b) ?? []) inBrush(inst.cells[i].plant.box, body) && inst.moving.add(i)
   }
 }
-function inBrush(cell, body) {
-  const box = cell.plant.box
+function inBrush(box, body) {
   return box.x1 < body.x2 && box.x2 > body.x1 && box.y1 < body.y2 && box.y2 > body.y1
-}
-//
-// How far a brusher leans a plant (see SWAY.push): with its pace, its
-// share of the hero's run (signed, no more than whole).
-//
-function leanOf(cell, body) {
-  return paceShare(body) * cell.sway.push
-}
-function paceShare(body) {
-  return Math.max(-1, Math.min(1, body.vx / CFG.game.moveSpeed))
-}
-//
-// One swaying plant a step on: leaning with the strongest brusher in it,
-// springing back after them by its own spring; off the list once at rest.
-//
-function swing(inst, n, brushers, dt) {
-  const i = inst.moving[n]
-  const cell = inst.cells[i]
-  let lean = 0
-  for (let b = 0; b < brushers.length; b++) {
-    const by = inBrush(cell, brushers[b]) ? leanOf(cell, brushers[b]) : 0
-    Math.abs(by) > Math.abs(lean) && (lean = by)
-  }
-  inst.speed[i] += (cell.sway.stiff * (lean - inst.bend[i]) - cell.sway.damp * inst.speed[i]) * dt
-  inst.bend[i] += inst.speed[i] * dt
-  if (lean || Math.abs(inst.bend[i]) > SWAY.rest || Math.abs(inst.speed[i]) > SWAY.rest) return
-  inst.bend[i] = 0
-  inst.speed[i] = 0
-  inst.swaying[i] = 0
-  inst.moving[n] = inst.moving[inst.moving.length - 1]
-  inst.moving.pop()
 }
 //
 // One cell of the atlas on a canvas of its own, at its world place.
@@ -238,8 +228,8 @@ function cellLayer(cell) {
 // The atlas: kept between visits (ATLAS_BAKE its picture, CELLS_BAKE its
 // cells — each one's part, world rect and place on the picture — and the
 // perches; bake-cache.js), each cell given its stone or plant again in
-// the order they were laid out (the front stones, then the plants in
-// front of the hero, then those in the rock) — else painted.
+// the order they were laid out (the front stones, bare and covered, then the
+// plants in front of the hero, in the rock, of the lake) — else painted.
 //
 function bakeAtlas() {
   return keptAtlas() ?? paintAtlas()
@@ -248,30 +238,32 @@ function keptAtlas() {
   const kept = BakeCache.json(Layout.BAKE_SCOPE, CELLS_BAKE)
   const canvas = kept && BakeCache.image(Layout.BAKE_SCOPE, ATLAS_BAKE)
   if (!canvas) return null
-  const lists = { [FRONT_PART.STONES]: Platform.frontStones(), [FRONT_PART.PLANTS]: Plants.frontPlants(), [FRONT_PART.ROCK_PLANTS]: Plants.inRock() }
-  const taken = { [FRONT_PART.STONES]: 0, [FRONT_PART.PLANTS]: 0, [FRONT_PART.ROCK_PLANTS]: 0 }
-  const cells = kept.cells.map(cell => ({ ...cell, [cell.part === FRONT_PART.STONES ? 'stone' : 'plant']: lists[cell.part][taken[cell.part]++] }))
+  const stones = Platform.frontStones()
+  const lists = { [FRONT_PART.STONES]: stones, [FRONT_PART.STONES_OVER]: stones, [FRONT_PART.PLANTS]: Plants.frontPlants(), [FRONT_PART.ROCK_PLANTS]: Plants.inRock(), [FRONT_PART.BED_PLANTS]: bedPlants() }
+  const taken = Object.fromEntries(Object.values(FRONT_PART).map(part => [part, 0]))
+  const cells = kept.cells.map(cell => ({ ...cell, [isStone(cell) ? 'stone' : 'plant']: lists[cell.part][taken[cell.part]++] }))
   cells.forEach(cell => quadOf(cell, canvas))
-  return { canvas, cells, perches: kept.perches, sways: swayBuckets(cells) }
+  return { canvas, cells, perches: kept.perches, sways: swayBuckets(cells), beforeStones: beforeStones(cells) }
 }
 //
 // Every front stone and plant in its own cell of one canvas (world px),
-// shaded toward the room's dark — then the plants painted into the rock,
-// as the terrain has them — and grained; each cell's world rect and
+// shaded toward the room's dark — then the plants of the rock and of the
+// lake, their colours as they are — and grained; each cell's world rect and
 // quad. Kept for the next visit (see keptAtlas).
 //
 function paintAtlas() {
-  const cells = Platform.frontStones().map(laid => {
+  const cells = [FRONT_PART.STONES, FRONT_PART.STONES_OVER].flatMap(part => Platform.frontStones().map(laid => {
     const stone = Earth.seatStone(laid, x => Platform.surfaceAt(laid.p, x))
     const w = Math.ceil(Atlas.widthAt(stone.name, stone.h) * CELL_W_SHARE)
     const up = Math.ceil(stone.h * CELL_UP)
-    return { stone, part: FRONT_PART.STONES, w, h: up + CELL_DOWN, x: Math.round(stone.x - w / 2), y: Math.round(stone.foot - up) }
-  })
+    return { stone, part, w, h: up + CELL_DOWN, x: Math.round(stone.x - w / 2), y: Math.round(stone.foot - up) }
+  }))
   const plantCells = Plants.frontPlants().map(plant => plantCell(plant, FRONT_PART.PLANTS))
   const rockCells = Plants.inRock().map(plant => plantCell(plant, FRONT_PART.ROCK_PLANTS))
+  const bedCells = bedPlants().map(plant => plantCell(plant, FRONT_PART.BED_PLANTS))
   const canvas = document.createElement('canvas')
   canvas.width = ATLAS_W
-  canvas.height = shelveAll([...cells, ...plantCells, ...rockCells])
+  canvas.height = shelveAll([...cells, ...plantCells, ...rockCells, ...bedCells])
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   cells.forEach(cell => paintCell(ctx, cell))
   plantCells.forEach(cell => paintPlantCell(ctx, cell))
@@ -283,39 +275,81 @@ function paintAtlas() {
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.globalCompositeOperation = 'source-over'
   ctx.globalAlpha = 1
-  cells.forEach(cell => coverStone(ctx, cell))
+  cells.forEach(cell => cell.part === FRONT_PART.STONES_OVER && coverStone(ctx, cell))
   rockCells.forEach(cell => paintPlantCell(ctx, cell))
+  bedCells.forEach(cell => paintPlantCell(ctx, cell))
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data
-  const perches = [...plantCells, ...rockCells].filter(cell => !cell.plant.turned && !cell.plant.hang).flatMap(cell => perchesOf(data, canvas.width, cell))
-  cells.push(...plantCells, ...rockCells)
+  cells.push(...plantCells, ...rockCells, ...bedCells)
+  const perches = cells.flatMap((cell, i) => (isPerched(cell) ? perchesOf(data, canvas.width, cell, i) : []))
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   cells.forEach(cell => quadOf(cell, canvas))
   BakeCache.keepImage(Layout.BAKE_SCOPE, ATLAS_BAKE, canvas)
   BakeCache.keepJson(Layout.BAKE_SCOPE, CELLS_BAKE, { cells: cells.map(({ part, w, h, x, y, ax, ay }) => ({ part, w, h, x, y, ax, ay })), perches })
-  return { canvas, cells, perches, sways: swayBuckets(cells) }
+  return { canvas, cells, perches, sways: swayBuckets(cells), beforeStones: beforeStones(cells) }
+}
+//
+// What may be sat on: the stones, the plants standing up in front of the hero
+// and in the rock.
+//
+function isPerched({ part, plant }) {
+  if (part === FRONT_PART.STONES) return true
+  return (part === FRONT_PART.PLANTS || part === FRONT_PART.ROCK_PLANTS) && !plant.turned && !plant.hang
+}
+function isStone(cell) {
+  return cell.part === FRONT_PART.STONES || cell.part === FRONT_PART.STONES_OVER
 }
 function quadOf(cell, canvas) {
   cell.quad = { x: cell.ax / canvas.width, y: cell.ay / canvas.height, w: cell.w / canvas.width, h: cell.h / canvas.height }
 }
 //
+// What grows on the lake's bed, then on its shores (in the order they are
+// drawn).
+//
+function bedPlants() {
+  return [...LakeBed.plants(), ...Sedge.tufts()]
+}
+//
 // The plants that sway (see STILL_KINDS) by the columns of the world they
-// cross (BUCKET_W px wide each), each cell given its foot's world Y and
-// its own sway (see SWAY_VARY).
+// cross (BUCKET_W px wide each), each cell given its root, the way it grows
+// and its own sway.
 //
 function swayBuckets(cells) {
   const buckets = new Map()
   const rng = createSeededRandom(SWAY_SEED)
   cells.forEach((cell, i) => {
     const plant = cell.plant
-    if (cell.part !== FRONT_PART.PLANTS || !plant.up || STILL_KINDS.some(prefix => plant.name.startsWith(prefix))) return
-    cell.foot = Math.min(cell.y + cell.h, plant.y - plant.h * (1 - plant.pivot))
-    cell.sway = Object.fromEntries(Object.entries(SWAY_VARY).map(([key, [least, most]]) => [key, SWAY[key] * (least + rng() * (most - least))]))
+    if (!plant || STILL_KINDS.some(prefix => plant.name?.startsWith(prefix))) return
+    placeRoot(cell, plant)
+    cell.sway = BentPlant.varied(rng, plant.y > Layout.LAKE_SURFACE_Y && cell.part === FRONT_PART.BED_PLANTS ? BentPlant.SWAY_IN.WATER : BentPlant.SWAY_IN.AIR)
     for (let b = Math.floor(plant.box.x1 / BUCKET_W); b <= Math.floor(plant.box.x2 / BUCKET_W); b++) {
       buckets.has(b) || buckets.set(b, [])
       buckets.get(b).push(i)
     }
   })
   return buckets
+}
+//
+// The lake's own plants rooted within a big stone's width (their cells'
+// numbers).
+//
+function beforeStones(cells) {
+  const stones = cells.filter(cell => cell.part === FRONT_PART.STONES)
+  return cells.flatMap(({ part, plant }, i) => (part === FRONT_PART.BED_PLANTS && stones.some(stone => plant.x > stone.x && plant.x < stone.x + stone.w && plant.y > stone.y && plant.y < stone.y + stone.h) ? [i] : []))
+}
+//
+// Where a plant is held and the way it grows from there: up off a top, down
+// off an underside, out of a wall (one painted growing sideways, turned about
+// its middle, is held by the side of it the soil is at).
+//
+function placeRoot(cell, plant) {
+  const pivotY = plant.hang ? plant.y + plant.h * plant.pivot : plant.y - plant.h * (1 - (plant.pivot ?? 1))
+  cell.root = { x: plant.x, y: pivotY }
+  cell.dir = UP
+  if (plant.hang || plant.turned) cell.dir = DOWN
+  else if (plant.sideways) {
+    cell.dir = plant.flip ? LEFT : RIGHT
+    cell.root.x = plant.flip ? plant.box.x2 : plant.box.x1
+  } else if (!plant.up && plant.angle) cell.dir = plant.angle > 0 ? RIGHT : LEFT
 }
 //
 // The plants painted into the rock by the columns of the world they
@@ -356,15 +390,15 @@ function overlaps(box, cell) {
   return box.x2 > cell.x && box.x1 < cell.x + cell.w && box.y2 > cell.y && box.y1 < cell.y + cell.h
 }
 //
-// A plant's perches (see PERCH_COLS) read off the atlas.
+// A cell's perches (see PERCH_COLS) read off the atlas; `at`: its number.
 //
-function perchesOf(data, w, cell) {
+function perchesOf(data, w, cell, at) {
   const out = []
   for (const share of PERCH_COLS) {
     const ax = cell.ax + Math.round(cell.w * share)
     for (let ay = cell.ay; ay < cell.ay + cell.h; ay++) {
       if (data[(ay * w + ax) * RGBA + ALPHA] < BASE_ALPHA) continue
-      out.push({ x: cell.x + ax - cell.ax, y: cell.y + ay - cell.ay, front: cell.part === FRONT_PART.PLANTS })
+      out.push({ x: cell.x + ax - cell.ax, y: cell.y + ay - cell.ay, front: cell.part === FRONT_PART.PLANTS, cell: at, share })
       break
     }
   }
@@ -405,8 +439,9 @@ function shelve(shelves, cell) {
   shelves.shelf = Math.max(shelves.shelf, cell.h)
 }
 //
-// A plant drawn at its world place shifted into its cell (clipped to it);
-// darkened with the stones after, nearer the eye and out of the light.
+// A plant drawn at its world place shifted into its cell (clipped to it), the
+// lake's by what they are painted with (`paint`); the front ones are darkened
+// with the stones after, nearer the eye and out of the light.
 //
 function paintPlantCell(ctx, cell) {
   ctx.save()
@@ -414,7 +449,7 @@ function paintPlantCell(ctx, cell) {
   ctx.rect(cell.ax, cell.ay, cell.w, cell.h)
   ctx.clip()
   ctx.translate(cell.ax - cell.x, cell.ay - cell.y)
-  Plants.paintPlant(ctx, cell.plant)
+  cell.plant.paint ? cell.plant.paint(ctx) : Plants.paintPlant(ctx, cell.plant)
   ctx.restore()
 }
 //
@@ -432,8 +467,8 @@ function paintCell(ctx, cell) {
   ctx.restore()
 }
 //
-// What of the terrain lies over a stone (it is drawn over the stones), laid
-// on the stone itself, within its own shape.
+// What of the terrain lies over a stone (it is drawn over the bare ones),
+// laid on the stone itself, within its own shape.
 //
 function coverStone(ctx, { x, y, w, h, ax, ay }) {
   const cover = document.createElement('canvas')
@@ -441,7 +476,7 @@ function coverStone(ctx, { x, y, w, h, ax, ay }) {
   cover.height = h
   const own = cover.getContext('2d')
   own.translate(-x, -y)
-  Scene.paintTerrain(own, { x1: x, y1: y, x2: x + w, y2: y + h })
+  Scene.paintTerrain(own, { x1: x, y1: y, x2: x + w, y2: y + h }, false, false)
   ctx.globalCompositeOperation = 'source-atop'
   ctx.drawImage(cover, ax, ay)
   ctx.globalCompositeOperation = 'source-over'

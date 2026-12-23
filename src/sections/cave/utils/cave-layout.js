@@ -252,12 +252,14 @@ const PRONG_FADE = { x1: -20, x2: 76, width: 30, root: 100 }
 export const GUARD_EYE_X = 2925
 const PASSAGE_CREST_X = 3790
 const PASSAGE_TOP = [[0, 1872], [180, 1868], [300, 1886], [340, 1884], [356, 1876], [372, 1856], [390, 1832], [406, 1814], [420, 1808], [434, 1812], [452, 1832], [472, 1854], [494, 1869], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2060, 1828], [2160, 1790], [2250, 1758], [2340, 1720], [2430, 1686], [2520, 1647], [2600, 1615], [2680, 1579], [2750, 1549], [2810, 1521], [2860, 1496], [2895, 1479], [GUARD_EYE_X, 1462], [2938, 1465], [2950, 1475], [2975, 1481], [3000, 1473], [3040, 1461], [3075, 1438], [3110, 1401], [3140, 1360], [3180, 1316], [3215, 1287], [3252, 1266], [3284, 1228], [3300, 1216], [3330, 1193], [3355, 1163], [3380, 1123], [3405, 1081], [3430, 1040], [3448, 1010], [3462, 996], [3474, 1000], [3490, 1022], [3510, 1026], [3530, 1020], [3600, 998], [3650, 990], [3680, 973], [3712, 957], [3744, 941], [3772, 930], [PASSAGE_CREST_X, 926], [3815, 928], [3840, 946], [3860, 972], [3882, 1008], [3904, 1031], [3930, 1044], [3954, 1068], [3978, 1086], [4004, 1089], [4036, 1076], [4072, 1062], [4104, 1068], [4134, 1080], [4152, 1072], [4170, 1048], [4186, 1032], [4206, 1018], [4224, 988], [4240, 960], [4258, 930], [4280, 904], [4304, 890], [WORLD_W, 886]]
+const GLOW_RIDGE_X = 1666
 //
 // The crests of the mounds no woodlouse gets over on its own — only shoved
-// by the hero (cave-woodlouse.js): at the corridor's left end and at the
-// chamber's shelf's left end (their knots above).
+// by the hero (cave-woodlouse.js), going the way `way` (-1: to the left): at
+// the corridor's left end, at the chamber's shelf's left end (their knots
+// above) and on the glowing pool's left bank (DEPTHS_TOP).
 //
-export const LOUSE_RIDGES = [{ on: 'passage', x: 420 }, { on: 'passage', x: 3462 }]
+export const LOUSE_RIDGES = [{ on: 'passage', x: 420, way: -1 }, { on: 'passage', x: 3462, way: -1 }, { on: 'depths', x: GLOW_RIDGE_X, way: 1 }]
 //
 // The basin holds water (cave-pool.js): its surface at `level` — under
 // the crest's top, so it never spills over — from where the basin's floor
@@ -342,7 +344,9 @@ const DEPTHS_FLOOR_Y = 2566
 // root crosses the burrow by gnawX, where they gnaw it), and
 // at the foot the mouth of the burrow going back in under it (6: painted,
 // hole0.png mirrored — its mouth at PIT mouth, see cave-burrow.js
-// ARTS.PIT) —, lightly rolling on down into the glowing pool's basin
+// ARTS.PIT) —, lightly rolling on to a mound of soil on the glowing pool's
+// left bank (GLOW_RIDGE_X: LOUSE_RIDGES' third, some 40 px over the floor), so
+// no woodlouse rolls into it on its own, and from there down into its basin
 // (GLOW_POOL: an uneven bowl, a shelf by its left bank, a hump on its bed),
 // along the passage (8) and down
 // a slope of scree into the stakes' hall (9), across its sunken floor to
@@ -358,7 +362,7 @@ export const PIT = { on: 'depths', x1: 1120, x: 1032, gnawX: 1190, mouth: 1358, 
 // wall the hero is kept off (cave-level.js keepOffWalls).
 //
 export const DEPTHS_WALL = { x1: DEPTHS_END, x2: DEPTHS_END + DEPTHS_WALK_ON, y1: DEPTHS_MEET_Y - DEPTHS_WALL_UP, on: 'passage' }
-const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.mouth, 2570], [1412, 2574], [1470, 2571], [1560, 2568], [1626, 2577], [1684, 2586], [1716, 2592], [1742, 2606], [1758, 2627], [1774, 2636], [1799, 2638], [1812, 2652], [1832, 2669], [1854, 2673], [1876, 2660], [1900, 2664], [1922, 2651], [1935, 2637], [1950, 2632], [1960, 2610], [1976, 2588], [1998, 2574], [2030, 2577], [2078, 2569], [2190, 2563], [2270, 2570], [2352, 2560], [2440, 2566], [2530, 2577], [2610, 2571], [2676, 2575], [2740, 2570], [2860, 2564], [2900, 2562], [3020, 2554], [3120, 2562], [3172, 2570], [3215, 2620], [3262, 2675], [3304, 2710], [3500, 2720], [3740, 2714], [3990, 2722], [4170, 2714], [4212, 2686], [DEPTHS_END, DEPTHS_MEET_Y], [DEPTHS_END + 80, 2570]]
+const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.mouth, 2570], [1412, 2574], [1470, 2571], [1560, 2568], [1590, 2566], [1608, 2559], [1624, 2547], [1638, 2537], [1652, 2530], [GLOW_RIDGE_X, 2528], [1680, 2533], [1692, 2543], [1706, 2553], [1718, 2567], [1732, 2583], [1742, 2600], [1756, 2619], [1766, 2631], [1774, 2636], [1799, 2638], [1812, 2652], [1832, 2669], [1854, 2673], [1876, 2660], [1900, 2664], [1922, 2651], [1935, 2637], [1950, 2632], [1960, 2610], [1976, 2588], [1998, 2574], [2030, 2577], [2078, 2569], [2190, 2563], [2270, 2570], [2352, 2560], [2440, 2566], [2530, 2577], [2610, 2571], [2676, 2575], [2740, 2570], [2860, 2564], [2900, 2562], [3020, 2554], [3120, 2562], [3172, 2570], [3215, 2620], [3262, 2675], [3304, 2710], [3500, 2720], [3740, 2714], [3990, 2722], [4170, 2714], [4212, 2686], [DEPTHS_END, DEPTHS_MEET_Y], [DEPTHS_END + 80, 2570]]
 //
 // The glowing pool in the depths' floor right of the slope's foot: its
 // surface at `y`, its water where the bowl's soil lies under it (round
@@ -368,13 +372,13 @@ const DEPTHS_TOP = [...DEPTHS_SLOPE, [PIT.mouth, 2570], [1412, 2574], [1470, 257
 // back on the left bank at backX). Its bed lies GLOW_POOL_DEEPEST px
 // under its surface at the most. A woodlouse rolled into it runs out of
 // it at once by its nearer bank (`out` px past it: cave-woodlouse.js) —
-// by its left one into `keepL`; one out by its right bank (or shoved on
+// by its left one into `keepL`, over the mound there; one out by its right bank (or shoved on
 // out of it there by a row of balls pushed through it) keeps to that side
 // from then on (`keep`: one rolled on among the stakes crawls back there).
 // All that while it is red: once the depths' stalk-eye is dead it clears
 // into ordinary water that harms none (cave-level.js clearPool).
 //
-export const GLOW_POOL = { on: PIT.on, x: 1862, x1: 1754, x2: 1954, y: 2626, backX: 1690, out: 60, keepL: { x1: 1600, x2: 1736 }, keep: { x1: 2680, x2: 2860 } }
+export const GLOW_POOL = { on: PIT.on, x: 1862, x1: 1758, x2: 1954, y: 2626, backX: 1610, out: 60, keepL: { x1: 1460, x2: 1640 }, keep: { x1: 2680, x2: 2860 } }
 const GLOW_POOL_DEEPEST = 90
 //
 // The root the depths' red stalk-eye puts up over that pool

@@ -4,6 +4,7 @@ import * as TouchControls from '../utils/touch-controls.js'
 import * as Sound from '../utils/sound.js'
 import * as HeroPicture from '../utils/hero-picture.js'
 import * as HeroLegs from '../utils/hero-legs.js'
+import * as HeroSkin from '../utils/hero-skin.js'
 import * as HeroGesture from '../utils/hero-gesture.js'
 import * as FadeLayer from '../utils/fade-layer.js'
 import { applyForestGameplaySharpBake } from '../sections/forest/utils/forest-focus-depth.js'
@@ -271,8 +272,9 @@ const DOZE_LIDS = [0.25, 0.33, 0.41, 0.49, 0.57, 0.65, 0.73, 0.82]
 //
 // His gestures (hero-gesture.js). Turned side on, standing, he is the run body over
 // his standing legs, its eye turned down or up (SIDE_LOOKS), leaning
-// round SIDE_PIVOT_Y (px under his middle: where his legs join it); drawn
-// aslant, those frames are sampled smoothly (LEANED: his edge came out wavy). Sat down
+// round HeroSkin.LEAN_PIVOT_Y (px under his middle: where his legs join it). Every
+// frame of him is sampled smoothly (SMOOTH): to the nearest pixel his outline
+// came out now one, now two px wide, and wavy aslant. Sat down
 // dizzy he sits, his legs stretched out before him, and LIGHTS white fireflies circle over
 // his head: on a flat ring of LIGHT_RING px round a point LIGHT_UP px over
 // his middle, those at its back behind him.
@@ -281,8 +283,7 @@ const SIDE_LOOKS = {
   down: { x: 0.5, y: 0.86 },
   up: { x: 0.45, y: -0.89 }
 }
-const SIDE_PIVOT_Y = 24
-const LEANED = { singular: true, filter: 'linear' }
+const SMOOTH = { singular: true, filter: 'linear' }
 const LIGHTS = 6
 const LIGHT_UP = 37
 const LIGHT_RING = { x: 23, y: 6 }
@@ -490,7 +491,6 @@ export function create(config) {
     lookAtPos: null,
     isDying: false,
     gesture: HeroGesture.create(), // What he does of his own accord standing still, or dizzy
-    isFaded: false,   // Being drawn whole into the fade layer
     isSubmerging: false,  // Forest lake sink — scene drives Y; skip physics/anim pipeline
     isSpawned: false,   // Flag to prevent controls before spawn completes
     invulnerabilityTimer: 0,  // Timer for spawn invulnerability
@@ -962,6 +962,7 @@ export function drawStandingHero(k, legs, cfg) {
  */
 export function drawStandingHeroLegs(legs, cfg, front) {
   const opacity = cfg.opacity ?? 1
+  HeroLegs.setSkinned(legs, false)
   if (front) {
     HeroLegs.drawFront(legs, opacity, legsLook(cfg.look, legs))
     return
@@ -2202,7 +2203,7 @@ function poseIdle(inst, landed) {
   inst.standLegsOn || (inst.standLegs.shift = inst.standDy)
   inst.standLegsOn = true
   inst.surfaceCandidates = inst.k.get(CFG.game.platformName)
-  HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt(), facing: ch.flipX ? -1 : 1, sit: HeroGesture.sitShare(inst.gesture), rub: HeroGesture.rubbing(inst.gesture), turn: turnOf(inst) })
+  HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt(), facing: ch.flipX ? -1 : 1, sit: HeroGesture.sitShare(inst.gesture), rub: HeroGesture.rubbing(inst.gesture), lean: inst.gesture.lean * inst.direction, turn: turnOf(inst) })
   inst.standDy = inst.standLegs.bodyDy
 }
 //
@@ -2310,11 +2311,9 @@ function drawFaded(inst) {
   inst.fadeRect.h = reach * 2 + FADE_DOWN * grow
   inst.fadeFn ??= () => drawClipped(inst)
   ch.opacity = 1
-  inst.isFaded = opacity < 1
   scaled && pushDrawScale(inst)
   FadeLayer.drawFaded(k, inst.fadeRect, opacity, inst.fadeFn, inst.fixed, null, scaled)
   scaled && k.popTransform()
-  inst.isFaded = false
   ch.opacity = opacity
 }
 //
@@ -2363,19 +2362,29 @@ function drawStanding(inst) {
 }
 function drawIdlePose(inst) {
   const ch = inst.character
-  drawBodyOverStandLegs(inst.k, inst.standLegs, inst.currentEyeSprite, ch.pos.x, ch.pos.y, ch.flipX, ch.opacity ?? 1, inst.look, inst.isFaded, inst.gesture.lean * inst.direction)
+  drawBodyOverStandLegs(inst.k, inst.standLegs, inst.currentEyeSprite, ch.pos.x, ch.pos.y, ch.flipX, ch.opacity ?? 1, inst.look)
 }
 //
-// The standing legs' contours, the idle body over their hips (moved with
-// their surface shift), then their fills over its bottom contour — a look
-// laid over all of it (setLook), if any. A see-through hero (`isFaded`) has
-// no contour between his legs (HeroLegs.drawSeam); `angle`: deg he leans
-// round the join with them.
+// The idle body (moved with its legs' surface shift) down to where its
+// bottom and the legs are drawn as one (hero-skin.js), then that — a look
+// laid over all of it (setLook), if any.
 //
-function drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, opacity, look = null, isFaded = false, angle = 0) {
+function drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, opacity, look = null) {
+  const cut = HeroLegs.setSkinned(legs, true) ? HeroSkin.CUT_ROW : SPRITE_SIZE
   HeroLegs.drawBehind(legs, opacity, legsLook(look, legs))
-  k.drawSprite({ sprite, pos: leaned(k, x, y + legs.bodyDy, angle), angle, anchor: 'center', flipX, opacity, shader: look?.shader, uniform: framedUniform(k, look, sprite) })
-  isFaded && HeroLegs.drawSeam(legs)
+  k.drawSprite({
+    sprite,
+    pos: leaned(k, x, y + legs.bodyDy, legs.lean, (SPRITE_SIZE - cut) / 2),
+    angle: legs.lean,
+    anchor: 'center',
+    width: SPRITE_SIZE,
+    height: cut,
+    quad: { x: 0, y: 0, w: 1, h: cut / SPRITE_SIZE },
+    flipX,
+    opacity,
+    shader: look?.shader,
+    uniform: framedUniform(k, look, sprite)
+  })
   HeroLegs.drawFront(legs, opacity, legsLook(look, legs))
 }
 //
@@ -2392,19 +2401,24 @@ function drawRunPose(inst) {
   drawRunBodyOverLegs(inst.k, inst.legs, ch.pos.x, ch.pos.y, inst.direction, ch.opacity ?? 1, inst.look, body)
 }
 //
-// The far leg and the near leg's contour, the run body over their hips
+// The run body down to its hips
 // (moved with the legs' bob and surface shift; `body`: a panic's run body
 // with its eye darted off; `lean`: deg it leans forward round the join with
-// the legs), then the near leg's fill over the body's
-// bottom contour — a look laid over all of it (setLook), if any.
+// the legs), then its bottom and the legs as one (hero-skin.js) — a look laid
+// over all of it (setLook), if any.
 //
 function drawRunBodyOverLegs(k, legs, x, y, facing, opacity, look = null, body = RUN_BODY_SPRITE, lean = 0) {
+  legs.lean = lean * facing
+  const cut = HeroLegs.setSkinned(legs, true) ? HeroSkin.CUT_ROW : SPRITE_SIZE
   HeroLegs.drawBehind(legs, opacity, legsLook(look, legs))
   k.drawSprite({
     sprite: body,
-    pos: leaned(k, x, y + legs.bodyDy, lean * facing),
-    angle: lean * facing,
+    pos: leaned(k, x, y + legs.bodyDy, legs.lean, (SPRITE_SIZE - cut) / 2),
+    angle: legs.lean,
     anchor: 'center',
+    width: SPRITE_SIZE,
+    height: cut,
+    quad: { x: 0, y: 0, w: 1, h: cut / SPRITE_SIZE },
     flipX: facing === -1,
     opacity,
     shader: look?.shader,
@@ -2413,11 +2427,13 @@ function drawRunBodyOverLegs(k, legs, x, y, facing, opacity, look = null, body =
   HeroLegs.drawFront(legs, opacity, legsLook(look, legs))
 }
 //
-// Where a body leaning `angle` deg round its join with the legs has its middle.
+// Where a body leaning `angle` deg round its join with the legs has its middle
+// (`up`: a point that many px over it).
 //
-function leaned(k, x, y, angle) {
+function leaned(k, x, y, angle, up = 0) {
   const turn = angle * Math.PI / 180
-  return k.vec2(x + Math.sin(turn) * SIDE_PIVOT_Y, y + (1 - Math.cos(turn)) * SIDE_PIVOT_Y)
+  const arm = HeroSkin.LEAN_PIVOT_Y + up
+  return k.vec2(x + Math.sin(turn) * arm, y + HeroSkin.LEAN_PIVOT_Y - Math.cos(turn) * arm)
 }
 //
 // The look his legs are drawn with (setLook: their own, else the body's),
@@ -2491,7 +2507,7 @@ function bakeHeroFrames(k) {
   const looks = Object.keys(SIDE_LOOKS)
   HeroPicture.bakeTurnFrames(HeroGesture.TURN_FRAMES, Object.values(SIDE_LOOKS), (canvas, i, l) => {
     const name = turnSpriteName(looks[l], i)
-    commitHeroFrame(k, name, canvas, turnBodyGraded.bind(null, name), LEANED)
+    commitHeroFrame(k, name, canvas, turnBodyGraded.bind(null, name))
   })
   commitHeroFrame(k, RUN_BLANK_SPRITE, blankFrame())
   for (let f = 0; f < JUMP_FRAME_COUNT; f++) commitHeroFrame(k, `${P}-jump-${f}`, HeroPicture.bakeJumpFrame(f))
@@ -2554,23 +2570,23 @@ function runBodyGraded(k, canvas) {
 // The finished idle body bake: note its colours over its legs.
 //
 function idleBodyGraded(k, canvas) {
-  idleBodyTonesFor.set(k, HeroLegs.sampleBodyTones(canvas, HeroPicture.IDLE_HIP_POINTS[1], HeroLegs.STAND_TONE_ROWS))
+  idleBodyTonesFor.set(k, HeroLegs.sampleBodyTones(canvas, HeroPicture.IDLE_HIP_POINTS[1]))
 }
 //
 // A finished picture of him turned: likewise.
 //
 function turnBodyGraded(name, k, canvas) {
-  turnBodyTonesFor.get(k).set(name, HeroLegs.sampleBodyTones(canvas, HeroPicture.IDLE_HIP_POINTS[1], HeroLegs.STAND_TONE_ROWS))
+  turnBodyTonesFor.get(k).set(name, HeroLegs.sampleBodyTones(canvas, HeroPicture.IDLE_HIP_POINTS[1]))
 }
 //
 // Grains one baked frame, lets the caller read the finished pixels, and
-// hands it to Kaplay (`opts`: loadSprite's).
+// hands it to Kaplay.
 //
-function commitHeroFrame(k, spriteName, canvas, onGraded = null, opts = {}) {
+function commitHeroFrame(k, spriteName, canvas, onGraded = null) {
   if (!canvas) return
   applyForestGameplaySharpBake(canvas, HERO_GRAIN_SEED)
   onGraded?.(k, canvas)
-  k.loadSprite(spriteName, canvas, opts)
+  k.loadSprite(spriteName, canvas, SMOOTH)
   canvas.width = 0
   canvas.height = 0
 }

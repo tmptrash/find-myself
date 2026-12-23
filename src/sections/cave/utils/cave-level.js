@@ -63,11 +63,11 @@ import * as Layout from './cave-layout.js'
 import * as Surface from './cave-surface.js'
 import * as Track from './cave-track.js'
 import * as Terrain from './cave-terrain.js'
-import * as Brush from './cave-brush.js'
 import * as Backdrop from './cave-backdrop.js'
 import * as Look from './cave-look.js'
 import * as Front from './cave-front.js'
 import * as CaveLake from './cave-lake.js'
+import * as HopperSeats from './cave-hopper-seats.js'
 import * as Ground from './cave-ground.js'
 import * as Glow from './cave-glow.js'
 import * as CaveSound from './cave-sound.js'
@@ -252,7 +252,6 @@ const LAKE_ABOVE = 500
 const LAKE_EVERY = 3
 const LAKE_DT_MOST = 0.06
 const PERCH_STEP = 14
-const PERCH_CAP = [-0.15, 0, 0.15]
 //
 // Resolves once the level last entered is built (create, whenBuilt). The
 // entry being built (`entry`; null once its scene is left): a build
@@ -294,7 +293,9 @@ const Z_TERRAIN = Z_WORLD + 0.4
 //
 // The big stones lying on the ground are under every animal (drawn over
 // them, a small one crept out from behind a stone, from under it), and
-// over the hero in his own shape alone, so he still walks behind them.
+// over the hero in his own shape alone, so he still walks behind them: there
+// with all on them that the soil's picture lays over them here (its moss,
+// its edge's shade), or his legs showed on a stone as a paler patch.
 //
 const Z_STONES = Z_WORLD + 0.357
 const Z_STONES_OVER_HERO = CFG.visual.zIndex.player + 0.001
@@ -365,9 +366,25 @@ const Z_LAKE_SURFACE = Z_WORLD + 0.7
 const Z_ECO = Z_WORLD + 0.75
 const Z_FLOWERS = Z_ECO - 0.001
 //
-// A grasshopper sitting on a dry flower draws over it, the others under.
+// A grasshopper sitting on something draws over it (SEAT_PASSES: the pass of
+// each kind of seat), all others on the ground under the flowers. What a seat
+// is on may be hidden by the layers panel (SEAT_LAYERS).
 //
 const Z_ON_FLOWER = 0.0005
+const HOPPER_PASS = { GROUND: 0, FLOWERS: 1, FRONT: 2 }
+const SEAT_PASSES = {
+  [HopperSeats.KIND.FLOWER]: HOPPER_PASS.FLOWERS,
+  [HopperSeats.KIND.STAKE]: HOPPER_PASS.FLOWERS,
+  [HopperSeats.KIND.CAP]: HOPPER_PASS.FLOWERS,
+  [HopperSeats.KIND.PLANT]: HOPPER_PASS.FRONT,
+  [HopperSeats.KIND.SHROOM]: HOPPER_PASS.FRONT,
+  [HopperSeats.KIND.HERO]: HOPPER_PASS.FRONT
+}
+const SEAT_LAYERS = {
+  [HopperSeats.KIND.EYE]: Layers.LAYER.STALK_EYE,
+  [HopperSeats.KIND.FLOWER]: Layers.LAYER.DRY_FLOWERS,
+  [HopperSeats.KIND.CAP]: Layers.LAYER.MUSHROOM
+}
 const Z_LICE_STAKES = Z_STAKES - 0.0005
 const Z_NEWTS = Z_TERRAIN - 0.001
 const Z_NEWTS_BURROW = Z_TERRAIN + 0.02
@@ -517,7 +534,7 @@ const Z_LIGHTS = 9
 const Z_FRONT = CFG.visual.zIndex.player + 1
 const Z_FRONT_PLANTS = CFG.visual.zIndex.player + 0.25
 //
-// The plants painted into the rock go just over the hero (he walks behind
+// The plants of the rock go just over the hero (he walks behind
 // them), under the pool's water and all else that is over him.
 //
 const Z_ROCK_PLANTS = CFG.visual.zIndex.player + 0.05
@@ -722,28 +739,28 @@ const STEP_THUMP = 0.6
 const LAND_THUMP = 1
 const HERO_TOUCH_R = 12
 //
-// What brushes the plants in front of the hero (Front.onUpdate): his body
-// and every animal's out in the cave (the climber's head and each of its
-// hands), each a box round its point (BRUSH:
-// `half` px either side, `up` px over and `down` px under it — the hero's
-// point his feet) and its pace, read off how far it went since the last
-// frame (none past PACE_SNAP: put elsewhere at once).
+// What brushes everything that grows (brushPlants): the hero and every
+// animal out in the cave — the climber's head and each of its hands, the
+// slug's head, the lake's fish (their boxes a share of their length) —, each a
+// box round its point (`half` px either side, `up` px over and `down` px
+// under it), its pace read off how far it went since the last frame (none past
+// PACE_SNAP: put elsewhere at once), the pace that pushes a plant hardest
+// (`full`, px/s: a light animal pushes as hard as the hero only at its own
+// run), how hard it knocks a big stalk (`weight`, 1: as he does).
 //
 const BRUSH = {
-  hero: { half: 14, up: 70, down: 0 },
-  [Eco.KINDS.BLIND_NEWT]: { half: 22, up: 10, down: 14 },
-  [Eco.KINDS.LOUSE]: { half: 14, up: 9, down: 10 },
-  [Eco.KINDS.GLOW_APHID]: { half: 4, up: 4, down: 4 },
-  hopper: { half: 16, up: 16, down: 24 },
-  runner: { half: 30, up: 40, down: 60 },
-  climber: { half: 30, up: 30, down: 40 },
-  climberHand: { half: 10, up: 12, down: 10 }
+  hero: { half: 14, up: 32, down: Layout.HERO_FEET_DY, full: CFG.game.moveSpeed, weight: 1 },
+  [Eco.KINDS.BLIND_NEWT]: { half: 40, up: 10, down: 14, full: 170, weight: 1 },
+  [Eco.KINDS.LOUSE]: { half: 14, up: 9, down: 10, full: 130, weight: 0.35 },
+  [Eco.KINDS.GLOW_APHID]: { half: 4, up: 4, down: 4, full: 130, weight: 0.1 },
+  hopper: { half: 16, up: 16, down: 24, full: 300, weight: 0.3 },
+  runner: { half: 30, up: 40, down: 60, full: 260, weight: 0.7 },
+  climber: { half: 30, up: 30, down: 40, full: 200, weight: 1 },
+  climberHand: { half: 10, up: 12, down: 10, full: 260, weight: 0.8 },
+  slug: { half: 14, up: 18, down: 2, full: 40, weight: 0.4 },
+  fly: { half: 4, up: 4, down: 4, full: 320, weight: 0.08 },
+  fish: { half: 0.4, up: 0.16, down: 0.16, full: 80, weight: 0.5 }
 }
-//
-// A newt as the dry flowers and the root over the red pool sway to it: its
-// half length on the ground, the pace (px/s) that pushes them hardest.
-//
-const NEWT_SWAY = { half: 40, full: 170 }
 const LOUSE_TOUCH_R = 14
 const NEWT_TOUCH_R = 8
 //
@@ -1265,6 +1282,8 @@ function build(k) {
     lakeSkip: 0,
     lakeLag: 0,
     hoppers: [],
+    hopperSeats: null,
+    seatHero: { x: 0, y: 0, still: 0 },
     hopperPerches: [],
     heroWasHidden: false,
     hopperPrey: [],
@@ -1277,15 +1296,9 @@ function build(k) {
     poolRoot: null,
     poolDrip: null,
     dryFlowers: null,
-    flowerHero: { x: 0, y: 0, vx: 0, half: 0, full: CFG.game.moveSpeed },
     poolClear: 0,
     glowShrooms: [],
     glowPool: null,
-    brushBody: Brush.createBody(),
-    brushBodies: [],
-    newtBodies: new WeakMap(),
-    newtAt: { x: 0, y: 0 },
-    swayers: [],
     stink: null,
     glowBank: null,
     glowFor: 0,
@@ -1397,9 +1410,10 @@ function build(k) {
   createPoolDrip(inst)
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
-  createJumpers(inst)
   inst.glowShrooms = Layout.GLOW_SHROOMS.map(spot => GlowShroom.create(k, spot)).filter(Boolean)
   inst.stakes = Stakes.create({ k })
+  createHopperSeats(inst)
+  createJumpers(inst)
   BootLoader.setLoaderBarPct(BUILD_BAR.world)
   setMovingLines(inst)
   inst.lookSpots = CaveLookSpots.create()
@@ -1468,7 +1482,6 @@ function onUpdate(inst) {
   updatePit(inst)
   shows(inst, Layers.LAYER.SLUG) && Slug.onUpdate(inst.slug, k.dt(), slugHero(inst))
   slugOntoEye(inst)
-  Front.onUpdate(inst.front, brushersOf(inst), k.dt())
   updateDryFlowers(inst)
   Drip.onUpdate(inst.drip, k.dt())
   Drip.onUpdate(inst.seepDrip, k.dt())
@@ -1753,7 +1766,7 @@ function flyHomes() {
 // the soil, a fly sat there in the air), the tops of the plants' leaves
 // (Front.plantPerches: those in front of the hero marked `front`), the
 // lily pads' crown of leaves (a spot every PERCH_STEP px) and the lantern
-// mushroom's cap (PERCH_CAP of its half width either side of its top).
+// mushroom's cap.
 //
 function flyPerches(inst) {
   const out = []
@@ -1765,8 +1778,7 @@ function flyPerches(inst) {
     const y = crown.at(x)
     y !== null && out.push({ x, y })
   }
-  const cap = Lantern.holes(inst.lantern)
-  PERCH_CAP.forEach(share => out.push({ x: cap.x + share * inst.lantern.capHalfW, y: cap.top }))
+  out.push(...Lantern.capSpots(inst.lantern))
   return out
 }
 //
@@ -2175,12 +2187,15 @@ function addThreat(inst, x, y, r, who = null) {
   threat.who = who
 }
 //
-// The grasshoppers on the dry flowers, or all the others.
+// The grasshoppers drawn in one pass (HOPPER_PASS): by what they sit on.
 //
-function drawHoppers(inst, onFlowers) {
+function drawHoppers(inst, pass) {
   if (!shows(inst, Layers.LAYER.HOPPERS)) return
   const view = inst.drawView
-  for (let i = 0; i < inst.hoppers.length; i++) isFlower(inst, Hopper.seatOf(inst.hoppers[i])) === onFlowers && Hopper.onDraw(inst.hoppers[i], view)
+  for (let i = 0; i < inst.hoppers.length; i++) hopperPass(inst, inst.hoppers[i]) === pass && Hopper.onDraw(inst.hoppers[i], view)
+}
+function hopperPass(inst, hopper) {
+  return SEAT_PASSES[HopperSeats.kindOf(inst.hopperSeats, Hopper.seatOf(hopper))] ?? HOPPER_PASS.GROUND
 }
 //
 // The flies drawn over what they are on (Fly.overOf: the hero, the plants
@@ -2343,41 +2358,54 @@ function nearestHost(inst, x, y, r) {
   return best
 }
 //
-// What the grasshoppers sit on (Hopper's cfg.eyes): the living stalk-eyes,
-// then — numbered on from them — the dry flowers' heads, one on each.
+// All the grasshoppers sit on besides the soil (cave-hopper-seats.js), and how
+// each of them asks about it (Hopper's cfg.eyes).
 //
+function createHopperSeats(inst) {
+  inst.hopperSeats = HopperSeats.create({
+    eyes: inst.stalkEyes,
+    flowers: inst.dryFlowers,
+    shooters: inst.shooters,
+    stakes: inst.stakes.stakes,
+    front: inst.front,
+    shrooms: inst.glowShrooms,
+    lantern: inst.lantern,
+    heroAt: () => heroSeat(inst),
+    isShown: kind => !SEAT_LAYERS[kind] || shows(inst, SEAT_LAYERS[kind]),
+    isTaken: seat => inst.hoppers.some(hopper => Hopper.seatOf(hopper) === seat)
+  })
+}
 function hopperEyesOf(inst) {
+  const seats = inst.hopperSeats
   return {
-    pick: (x, y, r) => pickSeat(inst, x, y, r),
-    near: (i, x, y, spot) => isFlower(inst, i) ? DryFlowers.nearestSeat(inst.dryFlowers, i - inst.stalkEyes.length, x, y, spot) : StalkEye.nearestSpot(inst.stalkEyes[i], x, y, spot),
-    at: (i, spot, out) => perchAt(inst, i, spot, out),
-    shake: (i, vx) => isFlower(inst, i) ? DryFlowers.nudge(inst.dryFlowers, i - inst.stalkEyes.length, -vx) : StalkEye.shake(inst.stalkEyes[i], true),
-    isCalm: i => isFlower(inst, i),
-    land: (i, vx) => isFlower(inst, i) && DryFlowers.nudge(inst.dryFlowers, i - inst.stalkEyes.length, vx)
+    aim: (x, y, r) => HopperSeats.pick(seats, x, y, r, inst.drawView),
+    nearest: (x, y, r) => HopperSeats.nearest(seats, x, y, r, inst.drawView),
+    near: (i, x, y, spot) => HopperSeats.near(seats, i, x, y, spot),
+    at: (i, spot, out) => HopperSeats.placeOf(seats, i, spot, out),
+    shake: (i, vx) => HopperSeats.shake(seats, i, vx),
+    isCalm: i => HopperSeats.isCalm(seats, i),
+    isHero: i => HopperSeats.kindOf(seats, i) === HopperSeats.KIND.HERO,
+    land: (i, vx) => HopperSeats.nudge(seats, i, vx)
   }
 }
-function isFlower(inst, i) {
-  return i >= inst.stalkEyes.length
+//
+// The hero as a seat: his middle as he is drawn, how long he has stood still
+// (null while he is not about).
+//
+function heroSeat(inst) {
+  const at = heroPos(inst)
+  if (!at) return null
+  inst.seatHero.x = at.x
+  inst.seatHero.y = at.y + Hero.bodyDy(inst.heroInst)
+  inst.seatHero.still = inst.heroStill
+  return inst.seatHero
 }
 //
-// The nearest of them within r px of a point (-1: none) — a flower no
-// other grasshopper sits on, while the layers panel shows them.
-//
-function pickSeat(inst, x, y, r) {
-  const eye = nearestHost(inst, x, y, r)
-  if (!shows(inst, Layers.LAYER.DRY_FLOWERS)) return eye
-  const reach = eye < 0 ? r : Math.hypot(inst.stalkEyes[eye].eye.x - x, inst.stalkEyes[eye].eye.y - y)
-  const flower = DryFlowers.nearest(inst.dryFlowers, x, y, reach, inst.drawView, i => !inst.hoppers.some(hopper => Hopper.seatOf(hopper) === inst.stalkEyes.length + i))
-  return flower < 0 ? eye : inst.stalkEyes.length + flower
-}
-//
-// Where a spot on the i-th of them is now, while the layers panel shows
-// it (see StalkEye.landingAt).
+// Where a firefly's spot on the i-th stalk-eye is now, while the layers
+// panel shows it (see StalkEye.landingAt).
 //
 function perchAt(inst, i, spot, out) {
-  if (!isFlower(inst, i)) return shows(inst, Layers.LAYER.STALK_EYE) && StalkEye.landingAt(inst.stalkEyes[i], spot, out)
-  DryFlowers.seatAt(inst.dryFlowers, i - inst.stalkEyes.length, spot, out)
-  return shows(inst, Layers.LAYER.DRY_FLOWERS)
+  return shows(inst, Layers.LAYER.STALK_EYE) && StalkEye.landingAt(inst.stalkEyes[i], spot, out)
 }
 //
 // What a stalk-eye may coil round within r px of a point: the nearest of
@@ -2534,29 +2562,19 @@ function trackPaces(inst) {
   inst.haggyPace = paceOf(inst.haggyWas, shows(inst, Layers.LAYER.HAGGY) ? inst.haggy.body : null, dt)
 }
 //
-// The stalked plants give to the hero and the newts going past them
-// (cave-brush.js).
+// Everything that grows gives way to the hero and the animals going through
+// it: the stalked plants (cave-brush.js), the small ones and the glowing
+// mushrooms, the lakes' algae (bent-plant.js).
 //
 function brushPlants(inst) {
   const dt = inst.k.dt()
-  const bodies = inst.brushBodies
-  bodies.length = 0
-  if (shows(inst, Layers.LAYER.STALK_EYE)) {
-    const hero = Brush.follow(inst.brushBody, heroPos(inst), dt)
-    hero && bodies.push(hero)
-    Eco.forEachAbout(inst.eco, (animal, kind, x, y) => kind === Eco.KINDS.BLIND_NEWT && bodies.push(newtBody(inst, animal, x, y, dt)))
-  }
+  const bodies = brushersOf(inst)
   for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.brush(inst.stalkEyes[i], bodies, dt)
   for (let i = 0; i < inst.shooters.length; i++) ThornShooter.brush(inst.shooters[i], bodies, dt)
-}
-//
-// A newt's body as the plants feel it (kept, keyed by it), at its middle.
-//
-function newtBody(inst, newt, x, y, dt) {
-  inst.newtBodies.has(newt) || inst.newtBodies.set(newt, Brush.createBody())
-  inst.newtAt.x = x
-  inst.newtAt.y = y
-  return Brush.follow(inst.newtBodies.get(newt), inst.newtAt, dt)
+  for (let i = 0; i < inst.glowShrooms.length; i++) GlowShroom.onUpdate(inst.glowShrooms[i], bodies, dt)
+  Front.onUpdate(inst.front, bodies, dt)
+  inst.lakeSeen && CaveLake.brush(inst.lake, bodies, dt)
+  Pool.brush(inst.pool, bodies, dt)
 }
 //
 // The way the hero goes along (see WAY_STEP): a step put elsewhere at
@@ -2939,37 +2957,14 @@ function onPitGnawed(inst) {
   inst.poolDrip && Drip.stop(inst.poolDrip)
 }
 //
-// The dry flowers sway to the hero and the newts going by, and so does the
-// root over the red pool: its drops leave from where its tip is.
+// The dry flowers sway to all that go by, and so does the root over the red
+// pool: its drops leave from where its tip is.
 //
 function updateDryFlowers(inst) {
-  const char = heroPos(inst) && inst.heroInst?.character
-  const hero = inst.flowerHero
-  if (char) {
-    hero.vx = inst.brushSlots.get(inst.heroInst)?.vx ?? 0
-    hero.x = char.pos.x
-    hero.y = char.pos.y + Layout.HERO_FEET_DY
-  }
-  const swayers = inst.swayers
-  swayers.length = 0
-  char && swayers.push(hero)
-  Eco.forEachAbout(inst.eco, (animal, kind, x, y) => kind === Eco.KINDS.BLIND_NEWT && swayers.push(swayerOf(inst, animal, x, y)))
-  DryFlowers.onUpdate(inst.dryFlowers, swayers, inst.k.dt())
+  DryFlowers.onUpdate(inst.dryFlowers, inst.brushers, inst.k.dt())
   if (!inst.poolRoot) return
-  PoolRoot.onUpdate(inst.poolRoot, swayers, inst.k.dt())
+  PoolRoot.onUpdate(inst.poolRoot, inst.brushers, inst.k.dt())
   inst.poolDrip && Drip.moveHole(inst.poolDrip, 0, inst.poolRoot.tip.x, inst.poolRoot.tip.y)
-}
-//
-// A newt as what sways to it feels it (its body as the plants do: newtBody):
-// long, and pushing as hard at its own run as the hero at his.
-//
-function swayerOf(inst, newt, x, y) {
-  const body = inst.newtBodies.get(newt) ?? Brush.createBody()
-  body.sway ??= { x: 0, y: 0, vx: 0, half: NEWT_SWAY.half, full: NEWT_SWAY.full }
-  body.sway.x = x
-  body.sway.y = y
-  body.sway.vx = body.vx
-  return body.sway
 }
 //
 // Whether a woodlouse is sent to no flower's root along this stretch of
@@ -3819,33 +3814,47 @@ function slugLanding(x, y1, y2) {
   return hit ? { support: hit.platform, y: Platform.surfaceAt(hit.platform, x) } : null
 }
 //
-// The hero and the animals out in the cave as they brush the plants (see
-// BRUSH): each one's slot (kept, keyed by it) placed anew.
+// The hero (sinking in the lake too) and the animals out in the cave as they
+// brush the plants (see BRUSH): each one's slot (kept, keyed by it) placed
+// anew.
 //
 function brushersOf(inst) {
   const dt = inst.k.dt()
   const out = inst.brushers
   out.length = 0
   const char = inst.heroInst?.character
-  heroPos(inst) && out.push(placeBrusher(inst, inst.heroInst, BRUSH.hero, char.pos.x, char.pos.y + Layout.HERO_FEET_DY, dt))
+  const at = heroPos(inst) ?? (inst.underLake && !heroHidden(inst) && char?.exists?.() ? char.pos : null)
+  at && out.push(placeBrusher(inst, inst.heroInst, BRUSH.hero, at.x, at.y, dt))
   Eco.forEachAbout(inst.eco, (animal, kind, x, y) => out.push(placeBrusher(inst, animal, BRUSH[kind], x, y, dt)))
-  for (let i = 0; i < inst.hoppers.length; i++) Hopper.isAbout(inst.hoppers[i]) && out.push(placeBrusher(inst, inst.hoppers[i], BRUSH.hopper, inst.hoppers[i].x, inst.hoppers[i].y, dt))
+  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) Hopper.isAbout(inst.hoppers[i]) && out.push(placeBrusher(inst, inst.hoppers[i], BRUSH.hopper, inst.hoppers[i].x, inst.hoppers[i].y, dt))
+  for (let i = 0; i < inst.flies.length && shows(inst, Layers.LAYER.FLIES); i++) Fly.isFlying(inst.flies[i]) && out.push(placeBrusher(inst, inst.flies[i], BRUSH.fly, inst.flies[i].x, inst.flies[i].y, dt))
   for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && out.push(placeBrusher(inst, inst.runners[i], BRUSH.runner, inst.runners[i].pos.x, inst.runners[i].pos.y, dt))
+  shows(inst, Layers.LAYER.SLUG) && out.push(placeBrusher(inst, inst.slug, BRUSH.slug, inst.slug.head, inst.slug.y, dt))
+  inst.lakeSeen && shows(inst, Layers.LAYER.FISH) && addFishBrushers(inst, out, dt)
   if (!inst.haggy.visible || !shows(inst, Layers.LAYER.HAGGY)) return out
   out.push(placeBrusher(inst, inst.haggy, BRUSH.climber, inst.haggy.body.x, inst.haggy.body.y, dt))
   Haggy.forEachHand(inst.haggy, (arm, x, y) => out.push(placeBrusher(inst, arm, BRUSH.climberHand, x, y, dt)))
   return out
 }
-function placeBrusher(inst, key, box, x, y, dt) {
-  inst.brushSlots.has(key) || inst.brushSlots.set(key, { x1: 0, x2: 0, y1: 0, y2: 0, vx: 0, px: x })
+function addFishBrushers(inst, out, dt) {
+  for (let i = 0; i < inst.fish.length; i++) {
+    const body = Fish.swimmingBody(inst.fish[i])
+    body && out.push(placeBrusher(inst, inst.fish[i], BRUSH.fish, body.x, body.y, dt, body.len))
+  }
+}
+function placeBrusher(inst, key, box, x, y, dt, size = 1) {
+  inst.brushSlots.has(key) || inst.brushSlots.set(key, { x, y, x1: 0, x2: 0, y1: 0, y2: 0, vx: 0, vy: 0, half: 0, full: box.full, weight: box.weight })
   const slot = inst.brushSlots.get(key)
-  const dx = x - slot.px
-  slot.vx = dt > 0 && Math.abs(dx) <= PACE_SNAP ? dx / dt : 0
-  slot.px = x
-  slot.x1 = x - box.half
-  slot.x2 = x + box.half
-  slot.y1 = y - box.up
-  slot.y2 = y + box.down
+  const went = dt > 0 && Math.abs(x - slot.x) <= PACE_SNAP && Math.abs(y - slot.y) <= PACE_SNAP
+  slot.vx = went ? (x - slot.x) / dt : 0
+  slot.vy = went ? (y - slot.y) / dt : 0
+  slot.x = x
+  slot.y = y
+  slot.half = box.half * size
+  slot.x1 = x - slot.half
+  slot.x2 = x + slot.half
+  slot.y1 = y - box.up * size
+  slot.y2 = y + box.down * size
   return slot
 }
 //
@@ -4205,8 +4214,9 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_TERRAIN), { draw: () => drawTerrain(inst) }])
   k.add([k.z(Z_SLUG), { draw: () => shows(inst, Layers.LAYER.SLUG) && Slug.onDraw(inst.slug, inst.drawView) }])
   k.add([k.z(Z_RUNNERS), { draw: () => drawRunners(inst) }])
-  k.add([k.z(Z_HOPPERS), { draw: () => drawHoppers(inst, false) }])
-  k.add([k.z(Z_FLOWERS + Z_ON_FLOWER), { draw: () => drawHoppers(inst, true) }])
+  k.add([k.z(Z_HOPPERS), { draw: () => drawHoppers(inst, HOPPER_PASS.GROUND) }])
+  k.add([k.z(Z_FLOWERS + Z_ON_FLOWER), { draw: () => drawHoppers(inst, HOPPER_PASS.FLOWERS) }])
+  k.add([k.z(Z_FRONT_PLANTS + Z_ON_FLOWER), { draw: () => drawHoppers(inst, HOPPER_PASS.FRONT) }])
   k.add([k.z(Z_ECO + Z_FLIES_OVER_ECO), { draw: () => drawFlies(inst, Fly.OVER.NONE) }])
   k.add([k.z(Z_HERO_FLIES), { draw: () => drawFlies(inst, Fly.OVER.HERO) }])
   k.add([k.z(Z_FRONT_FLIES), { draw: () => drawFlies(inst, Fly.OVER.FRONT) }])
@@ -4269,16 +4279,19 @@ function drawWorld(inst) {
 }
 //
 // What of the ground stands before the hero, seen only over him: the moss
-// round him, then the big stones (with the moss at their feet on them).
+// round him, then the big stones (with the moss at their feet on them) and the
+// sedge before those.
 //
 function drawOverHero(inst) {
   const pos = inst.heroInst.character?.pos
   pos && Terrain.onDrawMoss(inst.terrain, pos.x, pos.y, MOSS_REACH)
-  Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.STONES)
+  Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.STONES_OVER)
+  shows(inst, Layers.LAYER.ALGAE) && Front.onDrawBeforeStones(inst.front, inst.drawView)
 }
 function drawTerrain(inst) {
   const view = inst.drawView
-  Terrain.onDraw(inst.terrain, view, shows(inst, Layers.LAYER.ROCK_PLANTS))
+  Terrain.onDraw(inst.terrain, view)
+  shows(inst, Layers.LAYER.ALGAE) && Front.onDraw(inst.front, view, Front.FRONT_PART.BED_PLANTS)
   inst.lakeSeen && CaveLake.onDrawSand(inst.lake)
   inst.lakeSeen && shows(inst, Layers.LAYER.ALGAE) && CaveLake.onDrawAlgae(inst.lake)
   shows(inst, Layers.LAYER.MUSHROOM) && Lantern.onDraw(inst.lantern, view)

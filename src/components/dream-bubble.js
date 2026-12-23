@@ -1,5 +1,5 @@
 import * as Hero from './hero.js'
-import { get, set } from '../utils/progress.js'
+import { forgetOncePerPage, get, set } from '../utils/progress.js'
 import * as ThoughtBubble from './thought-bubble.js'
 //
 // The hero's dream — a level's hint at how it is passed: once he has dozed
@@ -10,17 +10,15 @@ import * as ThoughtBubble from './thought-bubble.js'
 // into fireflies.
 //
 // It dreams up only SHOWS_MAX times in a level (counted in the saved
-// progress under the level's section, SHOWS_KEY, so a page reload does not
-// give them back), and never while the caller says no (the forest: the
+// progress under the level's section, SHOWS_KEY), and never while the caller says no (the forest: the
 // hero on the left tree's branch). After a dream has burst the hero stays
 // awake SHOW_GAP_SEC at the least (his doze timer does not run): only
 // then, once he stands still again, he dozes off into the next one. Once
 // it has dreamt them all, the hero no longer dozes off at all. All the
-// dreams come back on the very first
-// start of the game (nothing saved yet), when the level is started over
+// dreams come back with every reload of the page, when the level is started over
 // from the menu (that wipes its section's progress) and after
 // AWAKE_RESET_SEC more in the level since the last one (that time is saved
-// under AWAKE_KEY every AWAKE_SAVE_SEC, so reloads and deaths keep it).
+// under AWAKE_KEY every AWAKE_SAVE_SEC, so deaths and the menu keep it).
 //
 const SPRITE_PREFIX = 'dream-bubble'
 const GRAIN_SEED = 9310
@@ -60,6 +58,8 @@ export function create(cfg) {
   const { k, heroInst, z, url, section } = cfg
   const showsKey = `${section}.${SHOWS_KEY}`
   const awakeKey = `${section}.${AWAKE_KEY}`
+  forgetOncePerPage(showsKey)
+  forgetOncePerPage(awakeKey)
   return {
     heroInst,
     bubble: ThoughtBubble.create({ k, url, spritePrefix: `${SPRITE_PREFIX}-${section}`, grainSeed: GRAIN_SEED, width: BUBBLE_W, z }),

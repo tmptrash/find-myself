@@ -15,6 +15,10 @@ const LEGACY_FOREST_LESSON_PREFIX = 'lesson-glow.'
 const FOREST_LESSON_PREFIX = 'lesson-forest.'
 const LEGACY_FOREST_COMPLETE = 'glow-complete'
 const FOREST_COMPLETE = 'forest-complete'
+//
+// What this page has forgotten of the saved progress already (forgetOncePerPage).
+//
+const forgotten = new Set()
 
 /**
  * Maps stale saved scene names to current ones: pre-rename glow scenes to
@@ -111,4 +115,14 @@ export function set(path, val) {
   setProp(path, val, progress)
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(progress)) }
   catch (_) {}
+}
+/**
+ * Forgets a saved value the first time a page asks: what is counted anew
+ * with every reload of the game (the hints' bubbles).
+ * @param {string} path Path to the property separated by '.'
+ */
+export function forgetOncePerPage(path) {
+  if (forgotten.has(path)) return
+  forgotten.add(path)
+  get(path) !== null && set(path, null)
 }

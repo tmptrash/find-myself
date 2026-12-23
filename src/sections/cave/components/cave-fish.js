@@ -486,6 +486,7 @@ export function create(cfg) {
     daring: false
   }
   inst.mouthAt = { at: inst.joints[0], size: cfg.size }
+  inst.swims = { x: 0, y: 0, len: BODY_LEN * cfg.size }
   pickRoam(inst)
   return inst
 }
@@ -686,6 +687,19 @@ export function swimmingHead(inst) {
   const head = inst.joints[0]
   const out = inst.mode === MODE.GONE || inst.mode === MODE.JUMP || inst.mode === MODE.ENTER || inst.mode === MODE.HELD
   return out || head.x < inst.waterX1 || head.x > inst.waterX2 ? null : head
+}
+
+/**
+ * Its body while it swims in the lake's water (swimmingHead), else null.
+ * @param {Object} inst - Fish instance
+ * @returns {{x: number, y: number, len: number}|null} Its middle (world) and its length (px): the same object all along
+ */
+export function swimmingBody(inst) {
+  if (!swimmingHead(inst)) return null
+  const mid = inst.joints[Math.floor(inst.joints.length * HALF)]
+  inst.swims.x = mid.x
+  inst.swims.y = mid.y
+  return inst.swims
 }
 
 /**

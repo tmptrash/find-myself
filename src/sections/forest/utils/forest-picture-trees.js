@@ -75,6 +75,7 @@ const MIRROR_SHARE = 0.5
 const TREE_SOLID_ALPHA = 24
 const TREE_FRINGE_PX = 2
 const RGBA = 4
+const TRUNK_UP = 40
 //
 // Each picture's trees ready to draw once it has loaded: each cut out of
 // the image (or of a copy with its backdrop fringes wiped out) on its own
@@ -112,14 +113,15 @@ export function releaseForestPictureTrees() {
  * @param {Array<number>} xs - World X of each tree's foot
  * @param {number} baseY - World Y of the feet
  * @param {number} scale - World px per picture px
+ * @returns {Array<{x: number, w: number}>} Each tree's foot and its trunk's width there (world px)
  */
 export function drawForestPictureTrees(ctx, sheetId, xs, baseY, scale) {
   const trees = ready[sheetId]
-  if (!trees) return
+  if (!trees) return []
   const sheet = SHEETS[sheetId]
   const h = sheet.foot - sheet.top
   let round = []
-  xs.forEach(x => {
+  return xs.map(x => {
     round.length || (round = shuffledCopy(sheet.trees))
     const tree = round.pop()
     const s = scale * sheet.scale * (1 + (Math.random() * 2 - 1) * TREE_SCALE_JITTER)
@@ -128,9 +130,24 @@ export function drawForestPictureTrees(ctx, sheetId, xs, baseY, scale) {
     ctx.imageSmoothingQuality = 'high'
     ctx.translate(x, baseY)
     ctx.scale(s * mirror, s)
-    ctx.drawImage(trees[sheet.trees.indexOf(tree)], tree.x - tree.footX, -h, tree.w, h)
+    const picture = trees[sheet.trees.indexOf(tree)]
+    ctx.drawImage(picture, tree.x - tree.footX, -h, tree.w, h)
     ctx.restore()
+    return { x, w: trunkWidth(picture, Math.round(tree.footX - tree.x)) * s }
   })
+}
+//
+// A cut-out tree's trunk, TRUNK_UP px over its foot: how wide the solid run
+// round its middle is.
+//
+function trunkWidth(picture, middle) {
+  const { data } = picture.getContext('2d').getImageData(0, picture.height - TRUNK_UP, picture.width, 1)
+  const solid = x => data[x * RGBA + RGBA - 1] >= TREE_SOLID_ALPHA
+  let x1 = middle
+  let x2 = middle
+  while (x1 > 0 && solid(x1 - 1)) x1--
+  while (x2 < picture.width - 1 && solid(x2 + 1)) x2++
+  return x2 - x1 + 1
 }
 //
 // Each tree of a picture cut out on its own canvas, its neighbours' bits

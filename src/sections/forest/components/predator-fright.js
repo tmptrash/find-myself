@@ -1,5 +1,7 @@
 //
-// The centipede's fright at a bomb bursting by it, before it runs: it jerks
+// The centipede's fright at a bomb bursting by it, before it runs: burst behind
+// its head, it first throws the head round to it (TURN_SEC, by TURN_LIFT; not
+// under a rider, whose stick holds its way); then it jerks
 // away from the burst (FLINCH_SEC s, FLINCH_PX px, its head thrown up by
 // FLINCH_LIFT), its eye wide open on it; hisses at it for HISS_SEC s with
 // its mouth open; then draws itself in for SQUEEZE_SEC s — down to SQUEEZE
@@ -10,6 +12,8 @@
 // tail comes in with the rest, not left trailing. The eye goes wide and back at WIDE_EASE per
 // second.
 //
+const TURN_SEC = 0.36
+const TURN_LIFT = 7
 const FLINCH_SEC = 0.16
 const FLINCH_PX = 30
 const FLINCH_LIFT = 13
@@ -35,7 +39,7 @@ export const STATE = 'fright'
 export function init(inst) {
   inst.squeeze = 1
   inst.eyeWide = 0
-  inst.fright = { t: 0, away: 0, fromX: 0 }
+  inst.fright = { t: 0, away: 0, fromX: 0, turnLeft: 0 }
 }
 
 /**
@@ -49,6 +53,7 @@ export function start(inst, fromX, away) {
   fright.t = 0
   fright.fromX = fromX
   fright.away = away
+  fright.turnLeft = inst.dir === away && !inst.holdFacing ? TURN_SEC : 0
   inst.state = STATE
   inst.vx = 0
   inst.speedTarget = 0
@@ -63,6 +68,10 @@ export function start(inst, fromX, away) {
  */
 export function tick(inst, dt) {
   const { fright } = inst
+  if (fright.turnLeft > 0) {
+    turnTo(inst, dt)
+    return false
+  }
   const from = pathAt(fright.t)
   fright.t += dt
   inst.x = Math.max(inst.minX, Math.min(inst.maxX, inst.x + fright.away * (pathAt(fright.t) - from)))
@@ -94,6 +103,15 @@ export function settle(inst, dt) {
  */
 export function isHissing(inst) {
   return inst.state === STATE && inst.fright.t >= FLINCH_SEC && inst.fright.t < SQUEEZE_FROM
+}
+//
+// Its head on the way round to the burst.
+//
+function turnTo(inst, dt) {
+  inst.fright.turnLeft -= dt
+  inst.dir = -inst.fright.away
+  inst.headLift += (TURN_LIFT - inst.headLift) * Math.min(1, dt * LIFT_EASE)
+  inst.spineFollowRate = FOLLOW_RATE
 }
 //
 // How far off from the burst it has got by a moment (px): thrown back at

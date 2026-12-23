@@ -8,9 +8,10 @@ import * as Ground from './cave-ground.js'
 // of grass, leafy branched weed, broad leaves, sponges, corals, curled
 // weed), low by the shores and a little taller in the deep, in clumps with open sand
 // between them, and here and there a stone lying in the deep. They are
-// painted into the terrain bake over the bed's own tint (which would hide
-// them in its dark), the stones pulled toward the deep water's dark teal
-// (SHADE_AMOUNT), each plant in one of the water's tones (PLANT_TONES):
+// painted over the bed's own tint (which would hide them in its dark): the
+// stones into the terrain bake, the plants apart (cave-front.js: they sway) —
+// into the terrain only for a still picture of the cave —, the stones pulled
+// toward the deep water's dark teal (SHADE_AMOUNT), each plant in one of the water's tones (PLANT_TONES):
 // darker than anything growing on dry land, yet still readable; the water
 // drawn over the lake darkens them on. Placed once per page.
 //
@@ -71,13 +72,32 @@ let pieces = null
  * Paints the bed's stones and plants that reach into a world rect.
  * @param {CanvasRenderingContext2D} ctx - World-translated context
  * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect to cover
+ * @param {boolean} [withPlants=true] - Its plants too, not the stones alone
  */
-export function paint(ctx, rect) {
+export function paint(ctx, rect, withPlants = true) {
   pieces ??= place()
   ctx.save()
   clipOverBed(ctx)
-  pieces.forEach(pc => meets(pc.box, rect) && Atlas.drawPiece(ctx, pc.name, pc.x, pc.y, pc.h, { flip: pc.flip, ...(pc.stone ? TINT : { tone: pc.tone }) }))
+  pieces.forEach(pc => (pc.stone || withPlants) && meets(pc.box, rect) && paintPiece(ctx, pc))
   ctx.restore()
+}
+
+/**
+ * The bed's plants, in the order they are painted.
+ * @returns {Array<{name: string, x: number, y: number, h: number, box: Object, paint: (ctx: CanvasRenderingContext2D) => void}>} Each with its foot, its world box and what paints it (world-translated context)
+ */
+export function plants() {
+  pieces ??= place()
+  return pieces.filter(pc => !pc.stone).map(pc => ({ ...pc, paint: ctx => paintAlone(ctx, pc) }))
+}
+function paintAlone(ctx, pc) {
+  ctx.save()
+  clipOverBed(ctx)
+  paintPiece(ctx, pc)
+  ctx.restore()
+}
+function paintPiece(ctx, pc) {
+  Atlas.drawPiece(ctx, pc.name, pc.x, pc.y, pc.h, { flip: pc.flip, ...(pc.stone ? TINT : { tone: pc.tone }) })
 }
 function clipOverBed(ctx) {
   const { x0, beds } = Ground.waterColumns()

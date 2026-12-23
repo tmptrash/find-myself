@@ -346,8 +346,8 @@ export function startFlee(inst, fromX) {
   const centerX = predatorBodyCenterX(inst)
   if (Math.abs(centerX - fromX) > FLEE_TRIGGER_RADIUS) return
   isPredatorFeasting(inst) && cancelPredatorFeast(inst)
-  const away = centerX >= fromX ? 1 : -1
-  inst.swimming || inst.state === 'flee' ? startFleeMove(inst, away) : Fright.start(inst, fromX, away)
+  if (inst.swimming || inst.state === 'flee') startFleeMove(inst, centerX >= fromX ? 1 : -1)
+  else Fright.start(inst, fromX, inst.x >= fromX ? 1 : -1)
 }
 
 function initLegs(inst) {

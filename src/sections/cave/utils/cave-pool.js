@@ -243,6 +243,16 @@ export function drawBank(inst) {
 }
 
 /**
+ * Lets those wading through its grass bend it.
+ * @param {Object} inst - Pool instance
+ * @param {Array<Object>} bodies - The hero, the animals (Lake.brushAlgae's)
+ * @param {number} dt - Frame time (s)
+ */
+export function brush(inst, bodies, dt) {
+  Lake.brushAlgae(inst.algae, bodies, dt)
+}
+
+/**
  * Draws its floor's sand and grass (behind the hero).
  * @param {Object} inst - Pool instance
  * @param {{left: number, right: number, top: number, bottom: number}} view - Visible world rect

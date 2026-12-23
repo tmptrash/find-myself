@@ -224,9 +224,10 @@ export const CAVE_CFG = {
     //
     // The moss along the ground's edges (cave-moss.js): its plants' tones,
     // dark to lit, the pale star on their tops (`tip`), its spore stalks and
-    // their capsules; how much of the edges it grows on (`share`); and how
-    // much of that is left the deeper down (`kept`: [world Y, share]) — most
-    // of it up in the damp air of the lake's hall, little in the depths.
+    // their capsules; how much of the edges it grows on (`share`); how much
+    // of that is left the deeper down (`kept`: [world Y, share]) and how big
+    // its plants are there (`size`) — most of it up in the damp air of the
+    // lake's hall, the less and the lower the deeper, never none.
     //
     moss: {
       tones: ['#2a3319', '#3d4722', '#525D2A', '#656f33'],
@@ -234,7 +235,8 @@ export const CAVE_CFG = {
       stalk: '#7a4f30',
       capsule: '#a06a3c',
       share: 0.8,
-      kept: [[1000, 1], [1500, 0.74], [1900, 0.5], [2300, 0.3], [2700, 0.16]]
+      kept: [[1000, 1], [1500, 0.88], [1900, 0.78], [2300, 0.68], [2700, 0.58]],
+      size: [[1000, 1], [1900, 0.88], [2300, 0.76], [2700, 0.64]]
     },
     //
     // The stones in the soil (cave-strata.js lays them, cave-earth.js buries
@@ -1098,15 +1100,6 @@ export const CAVE_CFG = {
     rootContour: '#2e0b10',     // Its roots' rim: a red-black
     root: '#6a1f27',            // Root body: the pool's water red
     rootLight: '#9a4a50'        // Root's lit top: the pool's light
-  },
-  //
-  // The glimpse of the cave from the forest (cave-peek.js): the broken
-  // rock and packed earth torn open round its hollow.
-  //
-  peek: {
-    gap: '#241a17',             // The dark gaps between the stones
-    earth: '#4b3630',           // The packed earth they lie in, a step darker than the forest's own
-    tones: ['#33272a', '#43332f', '#55423a', '#685247', '#7d6556', '#968071'] // The stones, shade to light: warm grey-brown
   },
   //
   // The stakes in the hall past the depths' pool (cave-stakes.js).

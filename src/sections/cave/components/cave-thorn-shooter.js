@@ -596,6 +596,15 @@ export function isWithered(inst) {
 }
 
 /**
+ * Its stalk's joints once it stands withered, its foot first: a dry stick.
+ * @param {Object} inst - Thorn shooter inst
+ * @returns {Array<{x: number, y: number}>|null} World points; null while it lives (or is hidden)
+ */
+export function dryStalk(inst) {
+  return inst.dry >= 1 && !inst.hidden ? inst.pts : null
+}
+
+/**
  * How far it has dried: 0 living … 1 withered (the root it grows from
  * dries with it: cave-stalk-roots.js setDry).
  * @param {Object} inst - Thorn shooter inst

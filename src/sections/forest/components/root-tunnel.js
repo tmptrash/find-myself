@@ -1,10 +1,9 @@
 import { toCanvas, getRGB } from '../../../utils/helper.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
-import { fbm2 } from '../../../utils/gradient-noise.js'
-import * as RockRim from '../../../utils/rock-rim.js'
 import { FOREST_PAL } from '../utils/forest-palette.js'
 import * as Soil from '../utils/forest-soil.js'
+import * as SoilEdge from '../utils/forest-soil-edge.js'
 import { forestEyeBerryColors, addEyeBerry, addTaperedPass } from '../utils/forest-eye-berry.js'
 import { applyForestFilmGrainToCanvas } from '../utils/forest-parallax-grain.js'
 //
@@ -12,9 +11,9 @@ import { applyForestFilmGrainToCanvas } from '../utils/forest-parallax-grain.js'
 // hero under. Nothing of it exists before the pull: a narrow ragged crack
 // splits the turf, then the cut runs down through the soil and past the
 // bottom of the playfield, winding a little, narrowing and darkening.
-// The walls are broken rock and packed earth (utils/rock-rim.js), thin here
-// and wide there, with thin roots and ledges, lit warm at the lip. Living roots run along the walls, coil
-// around the hero and drag him down; the flower's vines and eye-berries
+// The walls are the edge of the cave level's grounds (forest-soil-edge.js):
+// torn soil with moss on it, thin roots and ledges. Living roots run along the
+// walls, coil around the hero and drag him down; the flower's vines and eye-berries
 // trail behind him from the opening.
 //
 // Layer sits above the lake fill (12) and the island (11.8) so the cut also
@@ -46,21 +45,22 @@ const EDGE_NOISE_AMP = 0.2
 const EDGE_JAG_STEP = 5
 const EDGE_JAG_PX = 2.4
 //
-// The torn wall's width: about `thin` px for a stretch, up to `wide` px where
-// slabs lie in it, each side by its own noise; thin again over the last
-// `end` px, where the cut breaks into the cave.
+// The walls' own soil is as deep as anywhere from WALL_FULL px under the turf
+// on and thin over it (WALL_THIN of that), and runs out over the last WALL_END
+// px, where the cut breaks into the cave.
 //
-const WALL = { thin: 6, wide: 66, power: 1.5, gain: 1.15, len: 74, octaves: 3, end: 90, inside: 6 }
+const WALL_THIN = 0.55
+const WALL_FULL = 60
+const WALL_END = 80
 const LEDGE_COUNT = 7
 const LEDGE_DEPTH_MIN = 4
 const LEDGE_DEPTH_RANGE = 6
 const LEDGE_LEN_MIN = 10
 const LEDGE_LEN_RANGE = 14
 //
-// The crack stays narrow at the turf; only the torn soil around it flares.
+// The crack is a touch wider at the turf.
 //
 const MOUTH_DEPTH = 22
-const MOUTH_FLARE = 12
 const MOUTH_OPEN_PX = 3
 const BAKE_PAD = 10
 const CLOD_HEADROOM = 20
@@ -115,19 +115,18 @@ const GOUGE_LEN_RANGE = 26
 const GOUGE_W = 1.4
 const GOUGE_ALPHA = 0.45
 const GOUGE_SHADOW_DX = 1.4
-const EDGE_CONTOUR_W = 1.6
-const EDGE_CONTOUR_ALPHA = 0.9
-const RIM_LIGHT_PX = 110
-const RIM_LIGHT_W = 2.4
-const RIM_LIGHT_ALPHA = 0.85
-const RIM_LIGHT_LEFT = 0.45
-const RIM_HOT_PX = 36
-const RIM_HOT_W = 1.4
 //
-// Torn lip: turf strip, chipped clods, pebbles and crumbs.
+// The cavity goes on CAVITY_UNDER px under the torn walls; along them it is
+// darker, by EDGE_SHADES (px wide, opacity each).
+//
+const CAVITY_UNDER = 7
+const EDGE_SHADES = [[34, 0.14], [22, 0.16], [12, 0.2]]
+//
+// Torn lip: chipped clods, pebbles and crumbs, up to LIP_REACH px off the
+// crack; the roots hang from TURF_H px under the turf on.
 //
 const TURF_H = 5
-const TURF_LIGHT_H = 1.5
+const LIP_REACH = 22
 const CLODS_PER_SIDE = 3
 const CLOD_W_MIN = 6
 const CLOD_W_RANGE = 6
@@ -272,7 +271,7 @@ export function create(cfg) {
     drawPrey: cfg.drawPrey,
     pal,
     spine: [],
-    probeOut: { x: 0, l: 0, r: 0, ol: 0, or: 0 },
+    probeOut: { x: 0, l: 0, r: 0 },
     bake: null,
     deep: null,
     open: 0,
@@ -407,8 +406,8 @@ function newStrandPath(spec) {
   }
 }
 //
-// One sample per SPINE_STEP: centre, cavity edges (l, r) and outer soil
-// edges (ol, or), each wall drifting on its own noise.
+// One sample per SPINE_STEP: centre and cavity edges (l, r), each wall
+// drifting on its own noise.
 //
 function buildSpine(inst, rng) {
   const length = inst.bottomY - inst.topY + SPINE_STEP * 2
@@ -442,17 +441,8 @@ function buildSpine(inst, rng) {
       EDGE_JAG_PX * noiseAt(noise.jagL, EDGE_JAG_STEP, d) - ledgeBite(ledges, -1, y) + mouth2 * MOUTH_OPEN_PX)
     const hwR = Math.max(HW_MIN, hw * (1 + EDGE_NOISE_AMP * noiseAt(noise.right, EDGE_NOISE_STEP, d)) +
       EDGE_JAG_PX * noiseAt(noise.jagR, EDGE_JAG_STEP, d) - ledgeBite(ledges, 1, y) + mouth2 * MOUTH_OPEN_PX)
-    const wallL = wallWidth(inst, -1, y) + mouth2 * MOUTH_FLARE
-    const wallR = wallWidth(inst, 1, y) + mouth2 * MOUTH_FLARE
-    inst.spine.push({ y, x, t, l: x - hwL, r: x + hwR, ol: x - hwL - wallL, or: x + hwR + wallR })
+    inst.spine.push({ y, x, t, l: x - hwL, r: x + hwR })
   }
-}
-//
-// The torn wall's width on a side at a world Y (see WALL).
-//
-function wallWidth(inst, side, y) {
-  const swell = clamp01(0.5 + fbm2(y / WALL.len, side, inst.seed, WALL.octaves) * WALL.gain)
-  return WALL.thin + (WALL.wide - WALL.thin) * Math.pow(swell, WALL.power) * clamp01((inst.bottomY - y) / WALL.end)
 }
 function ledgeBite(ledges, side, y) {
   let bite = 0
@@ -478,8 +468,6 @@ function probe(inst, y) {
   out.x = a.x + (b.x - a.x) * u
   out.l = a.l + (b.l - a.l) * u
   out.r = a.r + (b.r - a.r) * u
-  out.ol = a.ol + (b.ol - a.ol) * u
-  out.or = a.or + (b.or - a.or) * u
   return out
 }
 function makeNoise(rng, length, step) {
@@ -512,8 +500,8 @@ function tunnelBox(inst) {
   let x1 = Infinity
   let x2 = -Infinity
   inst.spine.forEach(s => {
-    x1 = Math.min(x1, s.l - RockRim.reachOf(s.l - s.ol))
-    x2 = Math.max(x2, s.r + RockRim.reachOf(s.or - s.r))
+    x1 = Math.min(x1, s.l - SoilEdge.REACH)
+    x2 = Math.max(x2, s.r + SoilEdge.REACH)
   })
   const left = Math.floor(x1 - BAKE_PAD)
   const top = Math.floor(inst.surfaceY - CLOD_HEADROOM)
@@ -526,9 +514,8 @@ function paintTunnel(inst, ctx, rng, box) {
   ctx.save()
   traceBelowSurface(inst, ctx, box)
   ctx.clip()
-  paintTornTurf(inst, ctx, box)
   paintCavity(inst, ctx, rng, box)
-  paintRock(inst, ctx, box)
+  paintWalls(inst, ctx, box)
   paintWallRoots(inst, ctx, rng)
   paintHangingRoots(inst, ctx, rng)
   ctx.restore()
@@ -547,42 +534,43 @@ function traceBelowSurface(inst, ctx, box) {
   ctx.lineTo(box.x2, box.y2)
   ctx.closePath()
 }
-function tracePath(ctx, spine, leftKey, rightKey) {
+function traceCavity(ctx, spine) {
   ctx.beginPath()
-  spine.forEach((s, i) => i ? ctx.lineTo(s[leftKey], s.y) : ctx.moveTo(s[leftKey], s.y))
-  for (let i = spine.length - 1; i >= 0; i--) ctx.lineTo(spine[i][rightKey], spine[i].y)
+  spine.forEach((s, i) => i ? ctx.lineTo(s.l - CAVITY_UNDER, s.y) : ctx.moveTo(s.l - CAVITY_UNDER, s.y))
+  for (let i = spine.length - 1; i >= 0; i--) ctx.lineTo(spine[i].r + CAVITY_UNDER, spine[i].y)
   ctx.closePath()
 }
 //
-// The torn turf at the top, as wide as the wall there.
+// The walls: the soil round the cavity with its torn edge (see WALL_FULL).
 //
-function paintTornTurf(inst, ctx, box) {
-  ctx.save()
-  tracePath(ctx, inst.spine, 'ol', 'or')
-  ctx.clip()
-  paintTurf(inst, ctx, box)
-  ctx.restore()
-}
-//
-// The walls: broken rock and packed earth from the cavity's edge out.
-//
-function paintRock(inst, ctx, box) {
-  RockRim.paint(ctx, {
+function paintWalls(inst, ctx, box) {
+  const canvas = SoilEdge.paint({
     box,
-    distanceAt: (x, y) => wallDistance(inst, x, y),
-    widthAt: (x, y) => wallWidthAt(inst, x, y),
-    inside: WALL.inside,
-    colors: FOREST_PAL.rockRim,
-    seed: inst.seed
+    openAt: (x, y) => SoilEdge.openBy(wallDistance(inst, x, y)),
+    paintEdges: layer => SoilEdge.paintWalls(layer, wallLine(inst, box, -1), wallLine(inst, box, 1), inst.seed),
+    keepAt: (x, y) => SoilEdge.beltAt(wallDistance(inst, x, y), x, y, wallShare(inst, y))
   })
+  ctx.drawImage(canvas, box.x1, box.y1)
+  canvas.width = 0
 }
 function wallDistance(inst, x, y) {
   const p = probe(inst, y)
-  return Math.max(p.l - x, x - p.r)
+  return Math.max(p.l - x, x - p.r) + SoilEdge.tornBy(x, y)
 }
-function wallWidthAt(inst, x, y) {
-  const p = probe(inst, y)
-  return x < p.x ? p.l - p.ol : p.or - p.r
+function wallShare(inst, y) {
+  const top = WALL_THIN + (1 - WALL_THIN) * clamp01((y - inst.surfaceY) / WALL_FULL)
+  return top * clamp01((inst.bottomY - y) / WALL_END)
+}
+//
+// The torn wall on a side, its world X a row of the box.
+//
+function wallLine(inst, box, side) {
+  return Float32Array.from({ length: box.h }, (_, row) => {
+    const y = box.y1 + row
+    let x = Math.round(probe(inst, y).x)
+    while (x > box.x1 && x < box.x2 && wallDistance(inst, x, y) <= 0) x += side
+    return x
+  })
 }
 function paintStone(ctx, rng, x, y, r, fill, light, contour) {
   const sides = STONE_SIDES_MIN + Math.floor(rng() * STONE_SIDES_RANGE)
@@ -653,24 +641,14 @@ function paintRootLine(ctx, rng, x, y, angle, width, color, canBranch) {
 //
 // Torn turf: a moss strip with a lit top edge along the mound line.
 //
-function paintTurf(inst, ctx, box) {
-  const pal = inst.pal
-  for (let x = box.x1; x < box.x2; x += SURFACE_SAMPLE_STEP) {
-    const top = inst.surfaceAt(inst.surfaceTarget, x)
-    ctx.fillStyle = pal.turf
-    ctx.fillRect(x, top, SURFACE_SAMPLE_STEP, TURF_H)
-    ctx.fillStyle = pal.turfLight
-    ctx.fillRect(x, top, SURFACE_SAMPLE_STEP, TURF_LIGHT_H)
-  }
-}
 //
 // Cavity: dark earth interior, warm spill under the crack, stepped
-// darkness with depth, root scrapes; dark torn edge and warm rim light.
+// darkness with depth, root scrapes, a soft shade along the walls.
 //
 function paintCavity(inst, ctx, rng, box) {
   const pal = inst.pal
   ctx.save()
-  tracePath(ctx, inst.spine, 'l', 'r')
+  traceCavity(ctx, inst.spine)
   ctx.clip()
   ctx.fillStyle = pal.cavity
   ctx.fillRect(box.x1, box.y1, box.w, box.h)
@@ -686,9 +664,8 @@ function paintCavity(inst, ctx, rng, box) {
     ctx.globalAlpha = CAVITY_DARK_MIN + (CAVITY_DARK_MAX - CAVITY_DARK_MIN) * u * u * (3 - 2 * u)
     ctx.fillRect(box.x1, y, box.w, CAVITY_BAND_H)
   }
-  ctx.globalAlpha = 1
+  shadeWalls(inst, ctx)
   ctx.restore()
-  paintCavityEdges(inst, ctx)
 }
 function paintGouges(inst, ctx, rng) {
   const pal = inst.pal
@@ -716,37 +693,17 @@ function strokeLine(ctx, x1, y1, x2, y2) {
   ctx.stroke()
 }
 //
-// Dark torn edge on both walls; daylight catches the far (right) wall more,
-// fading with depth, with a hot rim right under the opening.
+// The cavity darker along both walls (see EDGE_SHADES).
 //
-function paintCavityEdges(inst, ctx) {
-  const pal = inst.pal
-  const spine = inst.spine
-  ctx.lineCap = 'round'
-  ctx.globalAlpha = EDGE_CONTOUR_ALPHA
-  ctx.strokeStyle = pal.contour
-  ctx.lineWidth = EDGE_CONTOUR_W
-  strokeEdge(ctx, spine, 'l')
-  strokeEdge(ctx, spine, 'r')
-  for (let i = 1; i < spine.length; i++) {
-    const a = spine[i - 1]
-    const b = spine[i]
-    const depth = b.y - inst.surfaceY
-    if (depth > RIM_LIGHT_PX) break
-    const fade = 1 - depth / RIM_LIGHT_PX
-    const hot = depth < RIM_HOT_PX
-    ctx.strokeStyle = pal.wallLight
-    ctx.lineWidth = RIM_LIGHT_W
-    ctx.globalAlpha = RIM_LIGHT_ALPHA * fade
-    strokeLine(ctx, a.r - 1, a.y, b.r - 1, b.y)
-    ctx.globalAlpha = RIM_LIGHT_ALPHA * fade * RIM_LIGHT_LEFT
-    strokeLine(ctx, a.l + 1, a.y, b.l + 1, b.y)
-    if (!hot) continue
-    ctx.strokeStyle = pal.wallRim
-    ctx.lineWidth = RIM_HOT_W
-    ctx.globalAlpha = RIM_LIGHT_ALPHA * (1 - depth / RIM_HOT_PX)
-    strokeLine(ctx, a.r - 1, a.y, b.r - 1, b.y)
-  }
+function shadeWalls(inst, ctx) {
+  ctx.strokeStyle = inst.pal.cavityDeep
+  ctx.lineJoin = 'round'
+  EDGE_SHADES.forEach(([width, alpha]) => {
+    ctx.globalAlpha = alpha
+    ctx.lineWidth = width
+    strokeEdge(ctx, inst.spine, 'l')
+    strokeEdge(ctx, inst.spine, 'r')
+  })
   ctx.globalAlpha = 1
 }
 function strokeEdge(ctx, spine, key) {
@@ -793,9 +750,8 @@ function paintLip(inst, ctx, rng) {
   const top = sampleAt(inst, inst.surfaceY)
   for (let side = -1; side <= 1; side += 2) {
     const edge = side < 0 ? top.l : top.r
-    const reach = side < 0 ? top.l - top.ol : top.or - top.r
     for (let i = 0; i < CLODS_PER_SIDE; i++) {
-      const x = edge + side * rng() * reach
+      const x = edge + side * rng() * LIP_REACH
       const y = inst.surfaceAt(inst.surfaceTarget, x) - rng() * CLOD_LIFT
       paintClod(inst, ctx, rng, x, y, side * (CLOD_TILT_MIN + rng() * CLOD_TILT_RANGE))
     }
@@ -806,15 +762,16 @@ function paintLip(inst, ctx, rng) {
     const side = rng() < 0.5 ? -1 : 1
     paintClod(inst, ctx, rng, side < 0 ? s.l : s.r, y, -side * CLOD_TILT_MIN)
   }
-  const span = top.or - top.ol
+  const left = top.l - LIP_REACH
+  const span = top.r + LIP_REACH - left
   for (let i = 0; i < PEBBLE_COUNT; i++) {
-    const x = top.ol + rng() * span
+    const x = left + rng() * span
     const y = inst.surfaceAt(inst.surfaceTarget, x) - rng() * PEBBLE_LIFT
     const fill = rng() < 0.5 ? pal.stone : pal.stoneLight
     paintStone(ctx, rng, x, y, PEBBLE_R_MIN + rng() * PEBBLE_R_RANGE, fill, pal.stoneLight, pal.contour)
   }
   for (let i = 0; i < LIP_CRUMBS; i++) {
-    const x = top.ol + rng() * span
+    const x = left + rng() * span
     const y = inst.surfaceAt(inst.surfaceTarget, x) - rng() * LIP_CRUMB_SPREAD
     const size = FLECK_SIZE_MIN + rng() * FLECK_SIZE_RANGE
     ctx.fillStyle = rng() < 0.5 ? pal.clod : pal.wall

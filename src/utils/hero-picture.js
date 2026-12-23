@@ -66,7 +66,7 @@ const JUMP = [
   { x: 1713, y: 510, w: 101, h: 124, eyeX: 1785.7, eyeY: 540.5 }
 ]
 const IDLE = { x: 1986, y: 473, w: 92, h: 129, centerX: 2031.5, topY: 476, bottomY: 602 }
-const IDLE_HIPS = [{ x: 2007, y: 601 }, { x: 2056, y: 601 }]
+const IDLE_HIPS = [{ x: 2002.8, y: 601 }, { x: 2059, y: 601 }]
 //
 // The idle eyes (ring centres, left then right) and the pupil painted into
 // them, measured from the run/jump eyes: a near-black disc of PUPIL_R that
@@ -103,11 +103,13 @@ const LID_LINE_W = 2.2
 // fading out over that). Both eyes go round with the body as on a drum of
 // TURN_EYE_DRUM px, by the same angle: the one from where the idle body has it
 // to where the run body does, the other, ever narrower, out of sight round
-// the side (under TURN_EYE_LEAST of its width it is not drawn). The body is laid TURN_FINE times finer, row by row, and
-// then made small; an eye keeps TURN_EYE_INSET px inside its sides, off its
+// the side (under TURN_EYE_LEAST of its width it is not drawn). The body is worked out on
+// TURN_FINE times finer rows and columns; an eye keeps TURN_EYE_INSET px inside its sides, off its
 // contour.
 //
-const TURN_FINE = 4
+const TURN_FINE = 3
+const TURN_SOFT = 1.5
+const TURN_EVEN = 3
 const TURN_EYE_INSET = 1.6
 const TURN_SKIN_DY = 42
 const TURN_SKIN_DX = 10
@@ -129,6 +131,7 @@ const BELLY_LIFT_BAND = 10
 const BELLY_INSIDE_SHARE = 0.75
 const BELLY_LIKE = 0.06
 const OPAQUE_ALPHA = 128
+const HALF = 0.5
 const RGBA = 4
 //
 // Keying the paper out: it is light (KEY_PAPER_MIN_LUM and up) and neutral
@@ -264,10 +267,6 @@ export function bakeTurnFrames(count, looks, take) {
   const to = placed(RUN_BODY, RUN_EYE_X - (RUN_BODY.eyeX - RUN_BODY.x) * RUN_SCALE, RUN_SCALE)
   const bodies = [bareBody(from), bareBody(to)]
   for (let i = 0; i < count; i++) bakeTurnedBody(bodies, from, to, (i + 1) / count, looks).forEach((canvas, l) => take(canvas, i, l))
-  bodies.forEach(body => {
-    body.canvas.width = 0
-    body.canvas.height = 0
-  })
 }
 
 /**
@@ -423,38 +422,83 @@ function placed(box, x, scale) {
   return { box, x, y: RUN_BODY_BOTTOM_Y - (box.bottomY - box.y) * scale, w: box.w * scale, h: box.h * scale }
 }
 //
-// The turned body at `turn` (0 idle … 1 side on), one frame a look.
+// The turned body at `turn` (0 idle … 1 side on), one frame a look: both
+// bodies laid over each other, each row of either stretched to the width
+// between theirs. Worked out on the pixels, TURN_FINE × TURN_FINE points in
+// each: drawn row by row his sides came out in steps, their contour broken.
 //
 function bakeTurnedBody(bodies, from, to, turn, looks) {
   const y1 = mix(from.y + bodies[0].top * IDLE_SCALE, to.y + bodies[1].top * RUN_SCALE, turn)
   const y2 = mix(from.y + from.h, to.y + to.h, turn)
-  const fine = document.createElement('canvas')
-  fine.width = FRAME_SIZE * TURN_FINE
-  fine.height = FRAME_SIZE * TURN_FINE
-  const fctx = fine.getContext('2d')
-  const inside = new Path2D()
-  for (let row = Math.floor(y1 * TURN_FINE); row < y2 * TURN_FINE; row++) {
-    const down = Math.max(0, Math.min(1, (row / TURN_FINE - y1) / (y2 - y1)))
-    const spans = bodies.map(body => rowSpan(body, down))
-    const x = mix(spans[0].x, spans[1].x, turn)
-    const w = mix(spans[0].w, spans[1].w, turn)
-    bodies.forEach((body, i) => {
-      fctx.globalAlpha = i ? turn : 1
-      fctx.drawImage(body.canvas, spans[i].from, spans[i].row, spans[i].long, 1, x * TURN_FINE, row, w * TURN_FINE, 1)
-    })
-    w > TURN_EYE_INSET * 2 && inside.rect(x + TURN_EYE_INSET, row / TURN_FINE, w - TURN_EYE_INSET * 2, 1 / TURN_FINE)
-  }
   const canvas = document.createElement('canvas')
   canvas.width = FRAME_SIZE
   canvas.height = FRAME_SIZE
   const ctx = canvas.getContext('2d')
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(fine, 0, 0, FRAME_SIZE, FRAME_SIZE)
-  fine.width = 0
-  fine.height = 0
+  const image = ctx.createImageData(FRAME_SIZE, FRAME_SIZE)
+  const sum = new Float32Array(FRAME_SIZE * RGBA)
+  const inside = new Path2D()
+  for (let row = Math.floor(y1) - 1; row < Math.min(FRAME_SIZE, y2 + 1); row++) {
+    sum.fill(0)
+    for (let j = 0; j < TURN_FINE; j++) {
+      const y = row + (j + HALF) / TURN_FINE
+      const down = (y - y1) / (y2 - y1)
+      const spans = bodies.map(body => rowSpan(body, down))
+      const x = mix(spans[0].x, spans[1].x, turn)
+      const w = mix(spans[0].w, spans[1].w, turn)
+      bodies.forEach((body, i) => addRow(sum, body, spans[i], x, w, i ? turn : 1 - turn))
+      w > TURN_EYE_INSET * 2 && inside.rect(x + TURN_EYE_INSET, row + j / TURN_FINE, w - TURN_EYE_INSET * 2, 1 / TURN_FINE)
+    }
+    keepRow(image.data, sum, row)
+  }
+  ctx.putImageData(image, 0, 0)
   liftBellyShading(canvas)
   const others = looks.slice(1).map(() => copyOf(canvas))
   return [canvas, ...others].map((frame, i) => withTurnedEyes(frame, inside, turn, looks[i]))
+}
+//
+// One line of points of a body, `share` of it, stretched to lie from `x`, `w`
+// px wide (and TURN_SOFT px past that either side: its soft edge), added to a
+// row of the frame, the colours times their opacity.
+//
+function addRow(sum, body, span, x, w, share) {
+  if (share <= 0 || w <= 0) return
+  const { px, box } = body
+  const last = box.w - 1
+  const row = Math.max(0, Math.min(box.h - 1, span.row))
+  const above = Math.floor(row)
+  const under = Math.min(box.h - 1, above + 1)
+  const v = row - above
+  const first = Math.max(0, Math.floor((x - TURN_SOFT) * TURN_FINE))
+  const end = Math.min(FRAME_SIZE * TURN_FINE, Math.ceil((x + w + TURN_SOFT) * TURN_FINE))
+  for (let i = first; i < end; i++) {
+    const at = span.from + ((i + HALF) / TURN_FINE - x) / w * span.long - HALF
+    if (at < 0 || at >= last) continue
+    const left = Math.floor(at)
+    const u = at - left
+    const out = Math.floor(i / TURN_FINE) * RGBA
+    addPoint(sum, out, px, (above * box.w + left) * RGBA, (1 - u) * (1 - v) * share)
+    addPoint(sum, out, px, (above * box.w + left + 1) * RGBA, u * (1 - v) * share)
+    addPoint(sum, out, px, (under * box.w + left) * RGBA, (1 - u) * v * share)
+    addPoint(sum, out, px, (under * box.w + left + 1) * RGBA, u * v * share)
+  }
+}
+function addPoint(sum, out, px, at, share) {
+  const alpha = px[at + 3] * share
+  sum[out] += px[at] * alpha
+  sum[out + 1] += px[at + 1] * alpha
+  sum[out + 2] += px[at + 2] * alpha
+  sum[out + 3] += alpha
+}
+function keepRow(data, sum, row) {
+  for (let x = 0; x < FRAME_SIZE; x++) {
+    const alpha = sum[x * RGBA + 3]
+    if (alpha <= 0) continue
+    const at = (row * FRAME_SIZE + x) * RGBA
+    data[at] = sum[x * RGBA] / alpha
+    data[at + 1] = sum[x * RGBA + 1] / alpha
+    data[at + 2] = sum[x * RGBA + 2] / alpha
+    data[at + 3] = alpha / (TURN_FINE * TURN_FINE)
+  }
 }
 //
 // A turned body's frame with his eyes on it, kept `inside` its sides.
@@ -491,17 +535,36 @@ function bareBody(body) {
     let to = box.w
     while (from < box.w && px[(y * box.w + from) * RGBA + 3] < OPAQUE_ALPHA) from++
     while (to > from && px[(y * box.w + to - 1) * RGBA + 3] < OPAQUE_ALPHA) to--
-    return { from, to }
+    return { from: from - softPart(px, y * box.w + from, -1), to: to + softPart(px, y * box.w + to - 1, 1) }
   })
-  return { ...body, canvas, rows, top: rows.findIndex(row => row.to > row.from), bottom: rows.findLastIndex(row => row.to > row.from) }
+  canvas.width = 0
+  canvas.height = 0
+  return { ...body, px, rows, top: rows.findIndex(row => row.to > row.from), bottom: rows.findLastIndex(row => row.to > row.from) }
 }
 //
-// A bare body's row at a share of the way down it: which it is and what of it
-// is solid (sheet px), and where that lies in a frame.
+// How far past an outermost solid pixel its row's edge lies (px, HALF of it
+// where the next one is clear): where the opacity comes down to OPAQUE_ALPHA.
+//
+function softPart(px, at, way) {
+  const solid = px[at * RGBA + 3]
+  const next = px[(at + way) * RGBA + 3] ?? 0
+  return solid > next ? (solid - OPAQUE_ALPHA) / (solid - next) - HALF : 0
+}
+//
+// A bare body's row at a share of the way down it (past its ends the row
+// beyond them, as wide as the last one): which it is and what of it
+// is solid (sheet px, evened out over TURN_EVEN rows either way), and where
+// that lies in a frame.
 //
 function rowSpan(body, down) {
-  const row = Math.round(body.top + (body.bottom - body.top) * down)
-  const { from, to } = body.rows[row]
+  const row = body.top + (body.bottom - body.top) * down
+  let from = 0
+  let to = 0
+  for (let i = -TURN_EVEN; i <= TURN_EVEN; i++) {
+    const near = body.rows[Math.max(body.top, Math.min(body.bottom, Math.round(row) + i))]
+    from += near.from / (TURN_EVEN * 2 + 1)
+    to += near.to / (TURN_EVEN * 2 + 1)
+  }
   const scale = body.w / body.box.w
   return { row, from, long: to - from, x: body.x + from * scale, w: (to - from) * scale }
 }

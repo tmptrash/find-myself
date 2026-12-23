@@ -1,6 +1,7 @@
 import { CFG } from '../cfg.js'
 import { parseHex } from './helper.js'
 import * as HeroPicture from './hero-picture.js'
+import * as HeroSkin from './hero-skin.js'
 //
 // The hero's legs, drawn live under the leg-less run body and idle body
 // (hero-picture.js): two short fat legs, each bent by two-bone IK from its
@@ -26,81 +27,50 @@ import * as HeroPicture from './hero-picture.js'
 // goes, the hanging one straight down at its full reach.
 //
 // The legs look like the legs of the hero sheet: the body's own dark line
-// round them and a fill that rounds from it to a light core; a running
-// pair's far leg is the sheet's grey one and goes behind the body and the
-// near leg with its whole contour.
+// round them and a fill that rounds from it to a light core; the leg away from
+// the viewer (a running pair's, or a standing one's turned side on) is the
+// sheet's grey one and goes behind the near leg.
 //
-// Both legs grow out of the body like the legs of the sheet: their
-// contours are drawn behind the body, so their sides carry the body's
+// Drawn with a whole body, running or standing, the legs and the body's bottom are one
+// shape with one contour (setSkinned, hero-skin.js). Only under a body bent out
+// of shape (a bitten, a held or a drowning hero) are they legs apart from it,
+// as follows.
+//
+// Their contours are drawn behind the body, so their sides carry the body's
 // outline on down the legs, and their fills are drawn over the body from
-// CONTOUR_COVER px above its bottom contour (a running pair's RUN_COVER px:
-// its body's rounded corners rise higher) — hiding that dark line where a
+// CONTOUR_COVER px above its bottom contour — hiding that dark line where a
 // leg joins (between the legs it stays, as the crotch). Over each fill
-// lies a veil of the body's own tone at the join (sampled from the bake,
+// lies a veil of the body's own tone at the join (column by column, sampled from the bake,
 // see sampleBodyTones) in the fill's shape, faded by height alone: from
 // clear FADE_IN px above the fill's start to opaque at it, opaque on down to
-// the body's bottom contour (CONTOUR_COVER px lower), then clear again
-// BLEND_DEPTH px below that — so at any swing the body runs into the leg
-// with no edge: whatever of a slanted leg's shaded side lies inside the
-// body's silhouette takes the body's tone, and the leg's own shading and
-// edges only come up below the join. A running pair's veil stays inside the
-// run body's silhouette (sampled from its bake, VEIL_INSET px in from its
-// edge on every row), so where a leg swings out past the body's rounded
-// corner the veil never paints over the body's outline — but in the body's
-// last INSET_ROWS rows, where that outline runs in under the leg: there the
-// inset goes down to none, else its end stood in the leg as a dark dash. A running pair's
-// veils stay opaque RUN_VEIL_HOLD px longer and fade over RUN_BLEND_DEPTH px
-// (the far leg, the sheet's grey one, over FAR_BLEND_DEPTH): a running leg
-// folds its knee up close to the join, and the edges of its shaded bands
-// there would otherwise come up through a short fade in row-by-row steps,
-// reading as grey dashes into the body. They begin RUN_FADE_IN px above the
-// fill's start and take the body's own tone column by column (TONE_ROWS of
-// its bake, over where its belly darkens, evened out over TONE_EVEN px
-// either way), not one tone for all: the run body is lit from its back and
-// shaded at its front, and one flat tone laid over that in FADE_IN px stood
-// out as a line across his hips.
+// the body's bottom contour, then clear again
+// BLEND_DEPTH px below that — so the body runs into the leg
+// with no edge. The veil stays inside the
+// body's silhouette (VEIL_INSET px in from its edge on every row, down to none
+// over the last INSET_ROWS rows, where the outline runs in under the leg).
 // The top flares out by up to FLARE px a side (a fillet curve), so the
 // body's outline bends into the leg's outline instead of meeting it at a
 // corner. The joined part is measured level (across, not square to the
 // bone) from the fill's start down to the fillet's end, so its top lies
-// flat along the body's bottom at any swing. The near leg's contour
-// is drawn again over the far leg's fill below the fillets, so the near leg
-// stays ringed where they overlap without a line into the body — never
+// flat along the body's bottom. The near leg's contour
+// is drawn again over the far leg's fill below the fillets — never
 // higher than RING_FROM px under its fill's start, on the body's bottom
-// contour (a knee folded right up ends its
-// fillet over it: the ring stood up into the belly as a dark dash). The near
-// leg takes the body's own colour (sampled from its lit lower part, above
-// the shaded bottom); the far leg's is the sheet's grey. Both legs' line
-// is the body's own line colour (sampled along its back): one contour
-// colour round the whole hero.
-// A standing pair takes the body's tone column by column too, from its rows
-// right over the join (STAND_TONE_ROWS), and keeps it down to the feet: the
-// body is lit from its left, and one tone for both legs, the shaded right
-// side's, stood out over the left one as a line across the hips.
-// A standing pair's hips sit close to
-// the idle body's rounded bottom corners, so their fillets flare only
-// STAND_FLARE px a side: the corners' outline bends into the legs' outline
-// instead of meeting a top wider than the body there; their veils are only
-// LEG_W wide, so the line always rings them where the leg
-// runs out past the body's corner. Behind the body each contour also
+// contour. Behind the body each contour also
 // rises CONTOUR_RISE px above the fill's start at its top width: hidden by
 // the body, it shows only where the body's bottom corners round off inside
 // the veil's reach, carrying the body's outline on into the leg's with no
-// light step between them (a running pair's contours do not rise: past the
-// run body's rounded back corner a risen one would poke out).
+// light step between them.
 //
 // The engine draws polygons without antialiasing, and the bodies are
 // painted pictures scaled down: their outline is a soft line. Polygons
 // beside it read as another hand (a hard, stepped, thinner line), so the
-// legs are not built of polygons but shaded like a picture: a mesh of 1 px
-// cells lies over them, its points on the pixel centres (MESH_PAD px of
+// legs are not built of polygons but shaded like a picture: a mesh of small
+// cells lies over them (SKIN_CELL px as one shape with the body, else 1 px, with MESH_PAD px of
 // room round the legs), and every point takes the colour and opacity the
 // legs have there, worked out from how far it lies from their bones. The
-// line is the body's own, as measured across the run body's back in its
-// bake — by how deep a point lies inside the leg's outline (px): clear
-// LINE_OUT px outside it and solid LINE_IN px inside (straight between),
-// the line's colour LINE_W px deep, and from there on turning to the leg's
-// own colour, all but 1/e of what is left every LINE_FADE px — so a leg
+// line is the body's own, as measured across the bodies' sides in their
+// bakes — by how deep a point lies inside the leg's outline
+// (HeroSkin.lineShare, ownShare) — so a leg
 // rounds from its dark line to its light core just as the body does. Every
 // other edge (a fill's, a veil's, a cut) is SOFT px soft. A fill is
 // FILL_W wide: it starts half the contour's width inside the outline,
@@ -119,25 +89,17 @@ const LEG_OUTLINE = 1.5
 const BONE_LEN = 7.4
 const HIP_TUCK = 4
 const CONTOUR_COVER = 3
-const SEAM_UP = 2
-const SEAM_DOWN = 0.5
 const RUN_COVER = 4
 const RING_FROM = 1.5
 const FADE_IN = 3
-const RUN_FADE_IN = 14
 const BLEND_DEPTH = 6
-const RUN_VEIL_HOLD = 2
-const RUN_BLEND_DEPTH = 9
-const FAR_BLEND_DEPTH = 12
-const FLARE = 3
+const FLARE = 1.5
 const FLARE_LEN = 8
 const FLARE_KNEE_SHARE = 0.9
-const STAND_FLARE = 1.5
 const CONTOUR_RISE = FADE_IN + 1
 const TONE_SAMPLE_HALF_W = 2
 const TONE_SAMPLE_ROW = CONTOUR_COVER + 1
-const TONE_ROWS = { from: 21, to: 14 }
-export const STAND_TONE_ROWS = { from: 9, to: 4 }
+const TONE_ROWS = { from: 9, to: 4 }
 const TONE_EVEN = 2
 const TONE_INSET = 4
 const BODY_SAMPLE_HALF_W = 3
@@ -149,19 +111,18 @@ const VEIL_INSET = 2
 const INSET_ROWS = 4
 const MESH_PAD = 2
 const PIXEL_CENTER = 0.5
-const LINE_OUT = 1
-const LINE_IN = 0.8
-const LINE_W = 1
-const LINE_FADE = 1.2
 const SOFT = 1
+const SKIN_CELL = { standing: 0.5, running: 0.75 }
+const SKIN_SEAM = { standing: 0, running: 0.75 }
 const LINE_SAMPLE_FROM = 0.3
 const LINE_SAMPLE_TO = 0.6
+const LINE_ALPHA = 210
 const BEHIND = 0
 const FRONT = 1
 const FADE_CUT = 3.2
 const FADE_BARE = 0.6
 const POSE_PER_LEG = 7
-const POSE_BODY = 3
+const POSE_BODY = 7
 const FILL_W = LEG_W + LEG_OUTLINE
 const FOOT_R = LEG_W / 2 + LEG_OUTLINE
 const REACH = BONE_LEN * 2 - 0.01
@@ -178,7 +139,7 @@ const STAND_MIN_LEN = 6
 const STAND_FOLD_LEN = 3
 const STAND_SINK_MAX = 14
 const STAND_SPLAY = 3
-const STAND_KNEE_SHARE = 0.3
+const STAND_KNEE_SHARE = 0.04
 //
 // A leg rubbing the other one bends in one round sweep, not at a corner: its
 // bones run as a curve (leg.round, ROUND_PARTS straight parts) as long as the
@@ -263,17 +224,24 @@ export function create(k, tones, opts = {}) {
     hips,
     colors: legColors(tones, standing),
     tones: tones?.columns ?? null,
-    mesh: { x0: 0, y0: 0, cols: 0, rows: 0, size: 0, layers: [newLayer(0), newLayer(0)], slot: new Int32Array(0), pose: new Float64Array(hips.length * POSE_PER_LEG + POSE_BODY).fill(NaN) },
+    mesh: { x0: 0, y0: 0, cell: 1, body: null, cols: 0, rows: 0, size: 0, layers: [newLayer(0), newLayer(0)], slot: new Int32Array(0), pose: new Float64Array(hips.length * POSE_PER_LEG + POSE_BODY).fill(NaN) },
     at: { x: 0, y: 0, cap: 0, side: 0 },
     px: [{ r: 0, g: 0, b: 0, a: 0 }, { r: 0, g: 0, b: 0, a: 0 }],
     clipL: -Infinity,
     clipR: Infinity,
     silhouette: tones?.silhouette ?? null,
     ownBody: tones,
+    body: tones,
+    skin: HeroSkin.create(),
+    isSkinned: false,
+    lean: 0,
+    near: NEAR_LEG,
+    grey: standing ? 0 : 1,
+    skinCfg: null,
     bodyX: 0,
     bodyTop: 0,
     facing: 1,
-    legs: hips.map((_, i) => legShape(standing, !standing && i === FAR_LEG)),
+    legs: hips.map(() => legShape(standing)),
     bodyDy: 0,
     shift: 0,
     ground: [],
@@ -288,26 +256,26 @@ export function create(k, tones, opts = {}) {
  * (TONE_SAMPLE_ROW px up from the bottom contour; the veil takes it, so a
  * fill carries the body on without a step — the body darkens fast towards
  * its bottom outline); columns — the body's tone over that in each column
- * of the bake (the veils take it, a standing pair's legs whole: from the
- * rows given); body — the mean of the body's lit lower part above
+ * of the bake (the legs take it: from TONE_ROWS px over the hip); body — the mean of the body's lit lower part above
  * that shading (BODY_SAMPLE_TOP..BODY_SAMPLE_BOTTOM px up), the near leg's
  * own colour; line — the mean of the body's outermost solid pixel down its
  * left side (its back, or a flank), LINE_SAMPLE_FROM..LINE_SAMPLE_TO of
  * the way down its rows: the colour of its outline, the near leg's too.
  * @param {HTMLCanvasElement} canvas - Run or idle body bake, FRAME_SIZE square
  * @param {{x: number, y: number}} [hip] - The hip to sample by (the run body's near hip)
- * @param {{from: number, to: number}} [rows] - Which rows the columns' tones are of (px over the hip)
- * @returns {{join: {r: number, g: number, b: number}, columns: Array<{r: number, g: number, b: number}>, body: {r: number, g: number, b: number}, line: {r: number, g: number, b: number}|null, silhouette: Array<{left: number, right: number}|null>}}
+ * @returns {{join: {r: number, g: number, b: number}, columns: Array<{r: number, g: number, b: number}>, body: {r: number, g: number, b: number}, line: {r: number, g: number, b: number}|null, silhouette: Array<{left: number, right: number}|null>, edge: Object}} `edge`: the picture's own at its bottom (HeroSkin.noteEdge)
  */
-export function sampleBodyTones(canvas, hip = HeroPicture.RUN_HIP_POINTS[NEAR_LEG], rows = TONE_ROWS) {
+export function sampleBodyTones(canvas, hip = HeroPicture.RUN_HIP_POINTS[NEAR_LEG]) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  const silhouette = sampleSilhouette(ctx, canvas.width, canvas.height)
+  const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+  const silhouette = sampleSilhouette(px, canvas.width, canvas.height)
   return {
     join: meanColor(ctx, hip.x - TONE_SAMPLE_HALF_W, hip.y - TONE_SAMPLE_ROW, TONE_SAMPLE_HALF_W * 2 + 1, 1),
-    columns: columnTones(ctx, silhouette, Math.round(hip.y), rows),
+    columns: columnTones(ctx, silhouette, Math.round(hip.y)),
     body: meanColor(ctx, hip.x - BODY_SAMPLE_HALF_W, hip.y - BODY_SAMPLE_TOP, BODY_SAMPLE_HALF_W * 2 + 1, BODY_SAMPLE_TOP - BODY_SAMPLE_BOTTOM + 1),
-    line: lineColor(ctx, silhouette),
-    silhouette
+    line: lineColor(px, canvas.width, silhouette),
+    silhouette,
+    edge: HeroSkin.noteEdge(px)
   }
 }
 
@@ -369,6 +337,7 @@ export function pose(inst, cfg) {
  * @param {function(number, number): (number|null)} cfg.groundAt - Surface Y under (x, from y), null when none
  * @param {number} cfg.dt - Seconds since the last pose (0 snaps the body to its height)
  * @param {number} [cfg.facing=1] - -1: the body is drawn mirrored
+ * @param {number} [cfg.lean=0] - Deg the body leans round its join with the legs
  * @param {number} [cfg.sit=0] - Sitting down on the ground, legs stretched out: how far (0 … 1)
  * @param {{leg: number, up: number, over: number, lift: number, straight: number}|null} [cfg.rub] - One foot off the ground (HeroGesture.rubbing)
  * @param {{share: number, facing: number, feet: Array<number>, body: Object|null}|null} [cfg.turn] - Turned side on: how far (0 … 1), which way, how far ahead of their hips the feet stand then, the body picture's sampleBodyTones()
@@ -403,6 +372,10 @@ export function poseStand(inst, cfg) {
   const target = cfg.rub?.straight ? level + (straightOn(inst, 1 - cfg.rub.leg, y, level) - level) * cfg.rub.straight : level
   inst.shift = dt > 0 ? inst.shift + (target - inst.shift) * Math.min(1, dt * SURFACE_SHIFT_RATE) : target
   const body = cfg.turn?.body ?? inst.ownBody
+  inst.body = body
+  inst.lean = cfg.lean ?? 0
+  inst.near = cfg.turn?.facing < 0 ? FAR_LEG : NEAR_LEG
+  inst.grey = cfg.turn?.share ?? 0
   inst.tones = body?.columns ?? null
   inst.silhouette = body?.silhouette ?? null
   const sit = cfg.sit ?? 0
@@ -508,40 +481,30 @@ export function drawFront(inst, opacity = 1, look = null) {
 }
 
 /**
- * Lays the body's own tone over its bottom contour between a standing pair's
- * legs (after the body, before drawFront): on a see-through hero that dark
- * line stood out as a bar across the tops of his legs.
+ * Has the legs drawn as one with the body's bottom (hero-skin.js), the
+ * body's picture then drawn down to HeroSkin.CUT_ROW only — or as legs apart
+ * from it, under and over a body whole or bent out of shape.
  * @param {Object} inst - Legs inst
+ * @param {boolean} on - As one
+ * @returns {boolean} Whether they are: not before the body's bake is sampled
  */
-export function drawSeam(inst) {
-  const [left, right] = inst.legs
-  const top = Math.min(left.startY, right.startY) - SEAM_UP
-  const x = Math.min(left.hx, right.hx)
-  const { r, g, b } = toneAt(inst, inst.bodyX) ?? inst.colors[NEAR_LEG].tone
-  inst.k.drawRect({ pos: inst.k.vec2(x, top), width: Math.abs(right.hx - left.hx), height: SEAM_UP + CONTOUR_COVER + SEAM_DOWN, color: inst.k.rgb(r, g, b) })
+export function setSkinned(inst, on) {
+  inst.isSkinned = on && Boolean(inst.body)
+  return inst.isSkinned
 }
 //
-// One leg's pose state and its join's shape (fillet, veil, contour cap).
+// One leg's pose state, and how far over the body's bottom contour its fill
+// starts (`cover`: a running body's rounded corners rise higher).
 //
-function legShape(standing, far) {
+function legShape(standing) {
   return {
     hx: 0, hy: 0, kx: 0, ky: 0, fx: 0, fy: 0,
     startY: 0, ex: 0, ey: 0,
     x1: 0, x2: 0, y1: 0, y2: 0,
     round: 0,
     curve: Array.from({ length: ROUND_PARTS + 1 }, () => ({ x: 0, y: 0 })),
-    flare: standing ? STAND_FLARE : FLARE,
-    veilW: standing ? LEG_W : FILL_W,
-    cover: standing ? CONTOUR_COVER : RUN_COVER,
-    fadeIn: standing ? FADE_IN : RUN_FADE_IN,
-    veilHold: standing ? 0 : RUN_VEIL_HOLD,
-    veilFade: veilFadeDepth(standing, far),
-    rise: standing ? CONTOUR_RISE : 0
+    cover: standing ? CONTOUR_COVER : RUN_COVER
   }
-}
-function veilFadeDepth(standing, far) {
-  if (standing) return BLEND_DEPTH
-  return far ? FAR_BLEND_DEPTH : RUN_BLEND_DEPTH
 }
 function clampShift(shift, sink = SURFACE_SINK_MAX) {
   return Math.max(-SURFACE_RISE_MAX, Math.min(sink, shift))
@@ -694,7 +657,7 @@ function drawLayer(inst, layer, opacity, look) {
   inst.k.drawPolygon({ pts: shape.pts, colors: shape.colors, indices: shape.indices, opacities: opacity < 1 ? shape.faded : shape.ops, shader: look?.shader, uniform: look?.uniform })
 }
 function fadeShape(inst, shape, opacity) {
-  const cut = Math.max(inst.legs[0].startY, inst.legs[1].startY) + FADE_CUT
+  const cut = inst.isSkinned ? -Infinity : Math.max(inst.legs[0].startY, inst.legs[1].startY) + FADE_CUT
   const over = opacity * Math.max(0, (opacity - FADE_BARE) / (1 - FADE_BARE))
   shape.faded.length = shape.ops.length
   for (let i = 0; i < shape.ops.length; i++) shape.faded[i] = shape.ops[i] * (shape.pts[i].y < cut ? over : opacity)
@@ -719,6 +682,12 @@ function hasMoved(inst) {
   }
   moved = notePose(pose, n++, inst.bodyX) || moved
   moved = notePose(pose, n++, inst.bodyTop) || moved
+  moved = notePose(pose, n++, inst.lean) || moved
+  moved = notePose(pose, n++, inst.near) || moved
+  moved = notePose(pose, n++, inst.grey) || moved
+  moved = notePose(pose, n++, Number(inst.isSkinned)) || moved
+  moved = inst.mesh.body !== inst.body || moved
+  inst.mesh.body = inst.body
   return notePose(pose, n, inst.facing) || moved
 }
 function notePose(pose, n, value) {
@@ -733,13 +702,13 @@ function notePose(pose, n, value) {
 function shadeMesh(inst) {
   const mesh = inst.mesh
   const at = inst.at
-  spanMesh(mesh, inst.legs)
+  inst.isSkinned ? spanSkin(inst) : spanMesh(mesh, inst.legs)
   for (let j = 0; j < mesh.rows; j++) {
-    at.y = mesh.y0 + j
-    clipRow(inst, at.y)
+    at.y = mesh.y0 + j * mesh.cell
+    inst.isSkinned || clipRow(inst, at.y)
     for (let i = 0; i < mesh.cols; i++) {
-      at.x = mesh.x0 + i
-      shadePoint(inst)
+      at.x = mesh.x0 + i * mesh.cell
+      inst.isSkinned ? HeroSkin.shadePoint(inst.skin, at, inst.skinCfg, inst.px[FRONT]) : shadePoint(inst)
       keepPoint(mesh.layers[BEHIND], inst.px[BEHIND], j * mesh.cols + i)
       keepPoint(mesh.layers[FRONT], inst.px[FRONT], j * mesh.cols + i)
     }
@@ -763,7 +732,7 @@ function keepPoint(layer, px, n) {
 // The mesh's room: each leg's own (its join from as high as a contour
 // rises or its veil begins, its bones and foot, a contour's half width and MESH_PAD px round
 // them — a point outside it has nothing of that leg) and the mesh's over
-// both, its points on pixel centres; its layers grow to hold it.
+// both.
 //
 function spanMesh(mesh, legs) {
   let left = Infinity
@@ -772,8 +741,8 @@ function spanMesh(mesh, legs) {
   let bottom = -Infinity
   for (let i = 0; i < legs.length; i++) {
     const leg = legs[i]
-    const rise = leg.startY - Math.max(CONTOUR_RISE, leg.fadeIn)
-    const wide = FOOT_R + leg.flare
+    const rise = leg.startY - CONTOUR_RISE
+    const wide = FOOT_R + FLARE
     leg.x1 = Math.min(boneXAt(leg, rise) - wide, boneXAt(leg, leg.startY) - wide, leg.kx - FOOT_R, leg.fx - FOOT_R) - MESH_PAD
     leg.x2 = Math.max(boneXAt(leg, rise) + wide, boneXAt(leg, leg.startY) + wide, leg.kx + FOOT_R, leg.fx + FOOT_R) + MESH_PAD
     leg.y1 = rise - MESH_PAD
@@ -783,10 +752,29 @@ function spanMesh(mesh, legs) {
     top = Math.min(top, leg.y1)
     bottom = Math.max(bottom, leg.y2)
   }
+  sizeMesh(mesh, left, top, right, bottom, 1)
+}
+//
+// The mesh over the body's bottom and the legs as one (hero-skin.js), its cells
+// SKIN_CELL px: the contour is all its own there, and stays even on a screen
+// that shows it bigger (a running pair's, shaded anew every frame, coarser).
+//
+function spanSkin(inst) {
+  const { skin, legs } = inst
+  HeroSkin.lay(skin, { body: inst.body, legs, bodyX: inst.bodyX, bodyTop: inst.bodyTop, facing: inst.facing, lean: inst.lean, near: inst.near, grey: inst.grey, legR: FOOT_R })
+  inst.skinCfg ??= { legs, legR: FOOT_R, seam: inst.standing ? SKIN_SEAM.standing : SKIN_SEAM.running, toneAt: columnTone.bind(null, inst), line: inst.colors[NEAR_LEG].outline, farCore: hexRgb(CFG.visual.colors.hero.legFar.core) }
+  sizeMesh(inst.mesh, skin.x1, skin.y1, skin.x2, skin.y2, inst.standing ? SKIN_CELL.standing : SKIN_CELL.running)
+}
+//
+// The mesh laid over a room, its first point on a pixel's centre; its layers
+// grow to hold it.
+//
+function sizeMesh(mesh, left, top, right, bottom, cell) {
+  mesh.cell = cell
   mesh.x0 = Math.floor(left) + PIXEL_CENTER
   mesh.y0 = Math.floor(top) + PIXEL_CENTER
-  mesh.cols = Math.ceil(right - mesh.x0) + 1
-  mesh.rows = Math.ceil(bottom - mesh.y0) + 1
+  mesh.cols = Math.ceil((right - mesh.x0) / cell) + 1
+  mesh.rows = Math.ceil((bottom - mesh.y0) / cell) + 1
   const size = mesh.cols * mesh.rows
   if (mesh.size >= size) return
   mesh.size = size
@@ -864,8 +852,8 @@ function vertexAt(mesh, layer, n, edge) {
   const at = shape.n++
   const alpha = layer.a[n]
   const made = shape.spare[at] ?? (shape.spare[at] = { pt: { x: 0, y: 0 }, tint: { r: 0, g: 0, b: 0 } })
-  made.pt.x = mesh.x0 + n % mesh.cols
-  made.pt.y = mesh.y0 + Math.floor(n / mesh.cols)
+  made.pt.x = mesh.x0 + n % mesh.cols * mesh.cell
+  made.pt.y = mesh.y0 + Math.floor(n / mesh.cols) * mesh.cell
   made.tint.r = alpha > 0 ? layer.r[n] / alpha : layer.r[n] || edge.r
   made.tint.g = alpha > 0 ? layer.g[n] / alpha : layer.g[n] || edge.g
   made.tint.b = alpha > 0 ? layer.b[n] / alpha : layer.b[n] || edge.b
@@ -877,8 +865,8 @@ function vertexAt(mesh, layer, n, edge) {
 }
 //
 // What the legs show at the point, a leg measured only inside its own
-// room. Behind the body: each leg's contour in the line's colour, a
-// standing leg's risen leg.rise px over its fill's start. Over the body:
+// room. Behind the body: each leg's contour in the line's colour,
+// risen CONTOUR_RISE px over its fill's start. Over the body:
 // the far leg's fill, the near leg's contour below its fillet's end, the
 // near leg's fill.
 //
@@ -915,9 +903,9 @@ function shadeLeg(inst, leg, colors, ringed) {
   const at = inst.at
   const line = colors.outline
   measure(at, leg)
-  if (Math.min(at.cap, at.side) - FOOT_R > LINE_OUT) return
-  const contour = lineShare(-tubeGap(inst, leg, FOOT_R, leg.startY, false))
-  const risen = leg.rise > 0 ? lineShare(-tubeGap(inst, leg, FOOT_R, leg.startY - leg.rise, false)) : contour
+  if (Math.min(at.cap, at.side) - FOOT_R > HeroSkin.LINE_OUT) return
+  const contour = HeroSkin.lineShare(-tubeGap(inst, leg, FOOT_R, leg.startY, false))
+  const risen = HeroSkin.lineShare(-tubeGap(inst, leg, FOOT_R, leg.startY - CONTOUR_RISE, false))
   paint(inst.px[BEHIND], line.r, line.g, line.b, risen)
   ringed && paint(inst.px[FRONT], line.r, line.g, line.b, contour * cover(Math.max(leg.ey, leg.startY + RING_FROM) - at.y))
   paintFill(inst, leg, colors)
@@ -929,7 +917,7 @@ function shadeLeg(inst, leg, colors, ringed) {
 // otherwise lie over the body's outline, or poke out past it), its colour
 // the line's turning to the leg's own with its depth inside the outline —
 // and to the body's tone as far as the veil lies on it: the veil, faded by
-// height from the leg's fadeIn above the start, is one layer with the fill (two
+// height from FADE_IN px above the start, is one layer with the fill (two
 // soft edges laid one over the other would let the fill's dark rim
 // through between them); what of the veil reaches past the fill — above
 // its start — is laid on its own.
@@ -939,14 +927,14 @@ function paintFill(inst, leg, colors) {
   const { outline } = colors
   const tone = toneAt(inst, at.x) ?? colors.tone
   const core = inst.standing ? tone : colors.core
-  const top = leg.startY - leg.fadeIn
-  const held = leg.startY + leg.cover + leg.veilHold
+  const top = leg.startY - FADE_IN
+  const held = leg.startY + leg.cover
   const fill = cover(Math.max(tubeGap(inst, leg, FILL_W / 2, leg.startY, true), leg.startY - at.y))
-  const band = bandShare(at.y, top, leg.startY, held, held + leg.veilFade)
-  const veil = band > 0 ? cover(Math.max(tubeGap(inst, leg, leg.veilW / 2, top, true), top - at.y)) * band : 0
+  const band = bandShare(at.y, top, leg.startY, held, held + BLEND_DEPTH)
+  const veil = band > 0 ? cover(Math.max(tubeGap(inst, leg, LEG_W / 2, top, true), top - at.y)) * band : 0
   if (fill > 0) {
     const depth = FOOT_R - Math.min(at.cap, at.y <= leg.ey ? at.side : Infinity)
-    const own = depth <= LINE_W ? 0 : 1 - Math.exp((LINE_W - depth) / LINE_FADE)
+    const own = HeroSkin.ownShare(depth)
     const toned = Math.min(1, veil / fill)
     const r = outline.r + (core.r - outline.r) * own
     const g = outline.g + (core.g - outline.g) * own
@@ -961,8 +949,13 @@ function paintFill(inst, leg, colors) {
 //
 function toneAt(inst, x) {
   if (!inst.tones) return null
-  const column = Math.floor((x - inst.bodyX) * inst.facing + HALF)
-  return inst.tones[Math.max(0, Math.min(inst.tones.length - 1, column))]
+  return columnTone(inst, (x - inst.bodyX) * inst.facing + HALF)
+}
+//
+// The body's tone in a column of its frame.
+//
+function columnTone({ tones }, x) {
+  return tones[Math.max(0, Math.min(tones.length - 1, Math.floor(x)))]
 }
 //
 // Lays a colour over what the point holds so far, `share` of it (the
@@ -986,7 +979,7 @@ function measure(at, leg) {
   const drop = leg.ey - leg.startY
   const t = drop > EPS ? Math.max(0, Math.min(1, (at.y - leg.startY) / drop)) : 1
   at.cap = leg.round > 0 ? curveGap(at, leg) : Math.min(segmentGap(at.x, at.y, leg.ex, leg.ey, leg.kx, leg.ky), segmentGap(at.x, at.y, leg.kx, leg.ky, leg.fx, leg.fy))
-  at.side = Math.abs(at.x - boneXAt(leg, at.y)) - leg.flare * (1 - t) * (1 - t)
+  at.side = Math.abs(at.x - boneXAt(leg, at.y)) - FLARE * (1 - t) * (1 - t)
 }
 //
 // How far outside a leg's tube the measured point lies (negative: inside),
@@ -1005,13 +998,6 @@ function tubeGap(inst, leg, half, top, clipped) {
 //
 function cover(gap) {
   return Math.max(0, Math.min(1, PIXEL_CENTER - gap / SOFT))
-}
-//
-// How solid the body's line is `depth` px inside the outline (see
-// LINE_OUT).
-//
-function lineShare(depth) {
-  return Math.max(0, Math.min(1, (depth + LINE_OUT) / (LINE_OUT + LINE_IN)))
 }
 //
 // A band's share at a height: clear at y0, full from y1 down to y1End,
@@ -1066,8 +1052,7 @@ function insetNear(rows, at) {
 // Each row's leftmost and rightmost solid pixel of a body bake (null where
 // the row is empty).
 //
-function sampleSilhouette(ctx, w, h) {
-  const px = ctx.getImageData(0, 0, w, h).data
+function sampleSilhouette(px, w, h) {
   return Array.from({ length: h }, (_, y) => {
     let left = -1
     let right = -1
@@ -1116,21 +1101,23 @@ function layCurve(leg) {
   })
 }
 //
-// The body's line colour: the mean of each row's outermost solid pixel on
-// its left, over the rows LINE_SAMPLE_FROM..LINE_SAMPLE_TO of the way down
+// The body's line colour: the mean of each row's outermost pixel on its left
+// that is all but solid (LINE_ALPHA; a half clear one has its colour rounded
+// off), over the rows LINE_SAMPLE_FROM..LINE_SAMPLE_TO of the way down
 // the body (null for a bake with none).
 //
-function lineColor(ctx, silhouette) {
+function lineColor(px, w, silhouette) {
   const rows = silhouette.map((row, y) => (row ? y : -1)).filter(y => y >= 0)
   if (!rows.length) return null
   const from = rows[Math.floor((rows.length - 1) * LINE_SAMPLE_FROM)]
   const to = rows[Math.floor((rows.length - 1) * LINE_SAMPLE_TO)]
   const sum = { r: 0, g: 0, b: 0, n: 0 }
   for (let y = from; y <= to; y++) {
-    const px = ctx.getImageData(silhouette[y].left, y, 1, 1).data
-    sum.r += px[0]
-    sum.g += px[1]
-    sum.b += px[2]
+    let at = (y * w + silhouette[y].left) * RGBA
+    px[at + 3] < LINE_ALPHA && (at += RGBA)
+    sum.r += px[at]
+    sum.g += px[at + 1]
+    sum.b += px[at + 2]
     sum.n++
   }
   return { r: sum.r / sum.n, g: sum.g / sum.n, b: sum.b / sum.n }
@@ -1152,17 +1139,17 @@ function meanColor(ctx, x, y, w, h) {
   return { r: sum.r / n, g: sum.g / n, b: sum.b / n }
 }
 //
-// The body's tone in each column over the join (hipY less `rows`), evened
+// The body's tone in each column over the join (TONE_ROWS), evened
 // out; TONE_INSET px in from its outline and past it the nearest tone inside.
 //
-function columnTones(ctx, silhouette, hipY, rows) {
-  const top = hipY - rows.from
+function columnTones(ctx, silhouette, hipY) {
+  const top = hipY - TONE_ROWS.from
   const row = silhouette[top] ?? { left: 0, right: silhouette.length - 1 }
   const first = row.left + TONE_INSET + TONE_EVEN
   const last = Math.max(first, row.right - TONE_INSET - TONE_EVEN)
   return silhouette.map((_, x) => {
     const middle = Math.max(first, Math.min(last, x))
-    return meanColor(ctx, middle - TONE_EVEN, top, TONE_EVEN * 2 + 1, rows.from - rows.to)
+    return meanColor(ctx, middle - TONE_EVEN, top, TONE_EVEN * 2 + 1, TONE_ROWS.from - TONE_ROWS.to)
   })
 }
 //

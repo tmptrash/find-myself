@@ -188,6 +188,7 @@ const FULL_TURN = Math.PI * 2
 const HALF = 0.5
 const DEG = 180 / Math.PI
 const bakedFor = new WeakSet()
+const CAP_SPOTS = [-0.5, -0.15, 0.15, 0.5]
 
 /**
  * Creates the dry mushroom standing with its foot at x / y.
@@ -232,6 +233,19 @@ export function footYOn(p, x) {
   let y = -Infinity
   for (let dx = -FOOT_HALF; dx <= FOOT_HALF; dx += FOOT_STEP) y = Math.max(y, Platform.surfaceAt(p, x + dx))
   return y + FOOT_SINK
+}
+
+/**
+ * Spots on top of its cap for what flies or jumps up there (CAP_SPOTS of its
+ * half width either side of its middle).
+ * @param {Object} inst - Lantern instance
+ * @returns {Array<{x: number, y: number}>} World points
+ */
+export function capSpots(inst) {
+  return CAP_SPOTS.map(share => {
+    const x = inst.x + share * inst.capHalfW
+    return { x, y: capTopAt(inst, x) }
+  })
 }
 
 /**

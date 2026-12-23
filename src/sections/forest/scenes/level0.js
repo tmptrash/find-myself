@@ -1,7 +1,7 @@
 import { CFG } from '../../../cfg.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as Hero from '../../../components/hero.js'
-import { set, get } from '../../../utils/progress.js'
+import { forgetOncePerPage, set, get } from '../../../utils/progress.js'
 import * as Sound from '../../../utils/sound.js'
 import { initTouchInput, isTouchDevice } from '../../../utils/touch-input.js'
 import * as TouchControls from '../../../utils/touch-controls.js'
@@ -100,6 +100,7 @@ import { FOREST_CFG } from '../cfg.js'
 import * as ForestFloor from '../components/forest-floor.js'
 import * as ForestGrass from '../utils/forest-grass.js'
 import * as PlantSway from '../utils/forest-plant-sway.js'
+import * as FarRoots from '../utils/forest-far-roots.js'
 import * as PlantRoots from '../utils/forest-plant-roots.js'
 import * as Layers from '../utils/forest-layers.js'
 import * as GroundRelief from '../utils/forest-ground-relief.js'
@@ -429,7 +430,7 @@ const PAR_SKY_WORLD_H = FLOOR_Y - TOP_MARGIN
 const PAR_STATIC_WORLD_Y = FLOOR_Y
 const PAR_STATIC_WORLD_H = CAVE_BAND_H
 //
-// The plain earth band, drawn until (or if) the merged earth sprite exists.
+// The plain earth band, under the parallax rows' roots and the merged decor.
 //
 const FOREST_PLAIN_EARTH = { sprite: BG_STATIC_COLOR, y: PAR_STATIC_WORLD_Y, h: PAR_STATIC_WORLD_H }
 //
@@ -567,6 +568,12 @@ const PAR_TRUNK_BOTTOM_Y = FLOOR_Y + PAR_BIG_GROUND_SINK
 //
 const PAR_BIG_TREE_COUNT = 14
 //
+// The farthest row's bushes are one strip: for their roots, bushes about so
+// high and so far apart (px).
+//
+const FAR_BUSH_SIZE = 70
+const FAR_BUSH_GAP = 60
+//
 // Picture trees (forest-picture-trees.js) per parallax row, back to front:
 // how many and at what scale (world px per picture px).
 //
@@ -653,6 +660,7 @@ const PAR_LAYER_NEAR = {
   worldY: parTreeRowWorldY(),
   worldH: parTreeRowWorldH()
 }
+const PAR_ROWS = [PAR_LAYER_FAR, PAR_LAYER_MID, PAR_LAYER_NEAR]
 const OUTER_BG_HEX = FOREST_PAL.playfieldOuter
 const WALL_BORDER_R = OUTER.r
 const WALL_BORDER_G = OUTER.g
@@ -663,6 +671,9 @@ const WALL_BORDER_B = OUTER.b
 // runs on; where they lie and their baked pictures are kept per live k.
 //
 const GROUND_STONE_COUNT = 26
+const GRASS_STONE_GAP = 5
+const GRASS_STONE_STEP = 130
+const GRASS_TUFT_GAP = 9
 const groundStonePlansByK = new WeakMap()
 //
 // Seed of the decor mushrooms' layout per live k (see forestMushroomRandom).
@@ -758,6 +769,8 @@ const KEY_LIFE_SHOWN = 'forest.lifeShown'
 const KEY_FLOWER_SEEN = 'forest.flowerSeen'
 const KEY_INTRO_SHOWN = 'forest.introShown'
 const KEY_LEVEL_STATE = 'forest.levelState'
+const KEY_LEFT_BRANCH_REACHED = 'forest.leftBranchReached'
+const KEY_RIGHT_BRANCH_REACHED = 'forest.rightBranchReached'
 const KEY_CAMERA_INTRO_DONE = 'forest.cameraIntroDone'
 const KEY_RESPAWN_NEAR_TREE = 'forest.respawnNearTree'
 const KEY_LAST_SPAWN_MODE = 'forest.lastSpawnMode'
@@ -1119,6 +1132,16 @@ const LAKE_Z = 12
 //
 const LAKE_BED_Z = 11.6
 const LAKE_ALGAE_Z = 11.7
+//
+// Who bends the lake's algae: the hero and each of the centipede's first
+// ALGAE_SEGMENTS segments, as boxes round their points (px) with the pace that
+// pushes hardest (px/s); a way over ALGAE_PACE_SNAP px in a frame is no pace.
+//
+const ALGAE_HERO = { half: 14, up: 32, down: 34, full: 260 }
+const ALGAE_SEGMENT = { half: 12, up: 12, down: 12, full: 160 }
+const ALGAE_SEGMENTS = 40
+const ALGAE_PACE_SNAP = 60
+const ALGAE_AWAY = -1e5
 //
 // Over the lake the centipede draws just behind the lake's own layers (the
 // bed with its stones and rim, the algae, the island and the water); what
@@ -2010,7 +2033,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       onExplode: (x, y) => onForestTomatoExplode(inst, x, y)
     })
     inst.heroGaze = createForestHeroGaze(inst)
-    inst.lookSpots = ForestLookSpots.create({ trees: [TREE_X, inst.shoreTree?.x].filter(Number.isFinite), lakeX2, burrowX: BUG_HOLE_X, worldW: WORLD_W, floorY: FLOOR_Y })
+    inst.lookSpots = ForestLookSpots.create({ branches: forestBranchGoals(inst), lakeX2, burrowX: BUG_HOLE_X, worldW: WORLD_W, floorY: FLOOR_Y })
     inst.propellerBud = createForestPropellerBud(inst)
     inst.budCine = inst.propellerBud ? BudCine.create({ bud: inst.propellerBud }) : null
     createForestChainBuoyLayer(k, zones)
@@ -2030,6 +2053,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       relief,
       rimSpans: [{ x1: inst.lakeX2, x2: ForestCave.mouthLeftX(WORLD_W) }],
       isSpotFree: (x, halfW) => isForestFloorSpotFree(inst, forestFloorBlockers, x, halfW),
+      isOnStone: x => Boolean(forestStoneAt(inst, x)),
       accentXs: earTreeSpots.map(spot => spot.x),
       sway: plantSway,
       getOpacity: () => 1,
@@ -2044,6 +2068,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       x1: TREE_X + TRUNK_EXCLUDE_HALF,
       x2: ForestCave.mouthLeftX(WORLD_W) - GRASS_MOUTH_GAP,
       isSpotFree: (x, halfW) => isForestFloorSpotFree(inst, forestFloorBlockers, x, halfW),
+      footAt: forestGrassFoot.bind(null, inst, forestStoneFeet(inst, forestFloorBlockers)),
       baseY: x => ForestGroundLine.surfaceY(groundLine, x, FLOOR_Y)
     })
     createForestGrassLayer(k, inst)
@@ -2058,6 +2083,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     if (await forestBootstrapPause(bootstrap, 93, session)) return
     syncForestAtmosphereZones(inst)
     inst.midges.worldLife = 1
+    forgetOncePerPage(KEY_INTRO_SHOWN)
     inst.pendingForestIntro = !get(KEY_INTRO_SHOWN, false)
     applyZoneVisibility(inst)
     inst.layers = Layers.create(forestLayersCfg(inst))
@@ -2771,6 +2797,39 @@ function tickForestGrass(inst, dt) {
   PlantSway.onUpdate(inst.plantSway, grass.movers, grass.moverCount, dt, view)
   for (let i = 0; i < grass.moverCount; i++) WaterFlower.onBrushed(inst.waterFlower, grass.movers[i], dt)
 }
+//
+// The lake's algae bend where the hero wades or sinks through them and where
+// the centipede swims.
+//
+function tickForestAlgae(inst, dt) {
+  const lake = inst.zones._lake
+  if (!lake?.algae) return
+  const bodies = inst._algaeBodies ??= []
+  const char = inst.heroInst?.character
+  const segments = inst.predator?.obj?.hidden ? null : inst.predator?.segments
+  setAlgaeBody(bodies, 0, char?.pos, ALGAE_HERO, dt)
+  for (let i = 0; i < ALGAE_SEGMENTS; i++) setAlgaeBody(bodies, i + 1, segments?.[i], ALGAE_SEGMENT, dt)
+  Lake.brushAlgae(lake.algae, bodies, dt)
+}
+//
+// Writes a body's box (`size`) round its point, its pace read off its way
+// since the last frame (none for one put elsewhere at once, or not there).
+//
+function setAlgaeBody(bodies, i, at, { half, up, down, full }, dt) {
+  const body = bodies[i] ??= { x: 0, y: 0, x1: 0, x2: 0, y1: 0, y2: 0, vx: 0, vy: 0, full: 1 }
+  const x = at?.x ?? ALGAE_AWAY
+  const y = at?.y ?? ALGAE_AWAY
+  const isMoved = dt > 0 && Math.abs(x - body.x) < ALGAE_PACE_SNAP
+  body.vx = isMoved ? (x - body.x) / dt : 0
+  body.vy = isMoved ? (y - body.y) / dt : 0
+  body.x = x
+  body.y = y
+  body.x1 = x - half
+  body.x2 = x + half
+  body.y1 = y - up
+  body.y2 = y + down
+  body.full = full
+}
 function createForestHorizFallTwigLayer(k, inst) {
   inst.predatorStickLayer = k.add([
     k.z(HorizFallTwig.HORIZ_FALL_TWIG_DRAW_Z),
@@ -2882,6 +2941,31 @@ function isForestFloorSpotFree(inst, blockers, x, halfW) {
   if (isCrackDecorExcluded(x1, WORLD_W) || isCrackDecorExcluded(x2, WORLD_W)) return false
   return blockers.every(b => x2 < b.x - b.half || x1 > b.x + b.half)
 }
+//
+// The ground stone lying at a world X, null for none.
+//
+function forestStoneAt(inst, x) {
+  return inst.rockObjs.find(stone => x > stone._cullX1 - GRASS_STONE_GAP && x < stone._cullX2 + GRASS_STONE_GAP) ?? null
+}
+//
+// The free feet of the ground stones, where grass grows by them: GRASS_STONE_GAP
+// px off a stone's side, on no other stone and nothing else.
+//
+function forestStoneFeet(inst, blockers) {
+  return inst.rockObjs
+    .flatMap(stone => [stone._cullX1 - GRASS_STONE_GAP, stone._cullX2 + GRASS_STONE_GAP])
+    .filter(x => !forestStoneAt(inst, x) && isForestFloorSpotFree(inst, blockers, x, GRASS_STONE_GAP))
+}
+//
+// Where a tuft of grass meant for an X stands: grass does not grow on a stone,
+// so it goes to the nearest free foot of one — no farther than
+// GRASS_STONE_STEP px, GRASS_TUFT_GAP px clear of the tufts planted already (null: no tuft).
+//
+function forestGrassFoot(inst, feet, x, tufts) {
+  if (!forestStoneAt(inst, x)) return x
+  const free = feet.filter(foot => Math.abs(foot - x) <= GRASS_STONE_STEP && tufts.every(tuft => Math.abs(tuft.x - foot) >= GRASS_TUFT_GAP))
+  return free.reduce((best, foot) => (best !== null && Math.abs(best - x) <= Math.abs(foot - x) ? best : foot), null)
+}
 function createForestShoreTreeLayer(k, inst) {
   k.add([
     k.z(FOREST_EAR_TREE_TRUNK_OVERLAY_Z),
@@ -2979,30 +3063,35 @@ async function buildParallaxSprites(k, onStep, isStale = null) {
   await loadForestPictureBushes()
   if (isStale?.()) return
   const maxScroll = WORLD_W - LEFT_MARGIN - RIGHT_MARGIN - VIEW_W
+  const far = { trees: [], plants: [], depth: 'background', grade: 'far' }
   bakeParallaxLayer(k, BG_PAR_TREE3_COLOR, PAR_SKY_SPEED, maxScroll, PAR_TREE_HORIZ_BLEED,
     PAR_SKY_WORLD_Y, PAR_SKY_WORLD_H, (ctx, pad) => {
       renderSkyBand(ctx)
-      drawForestPictureTrees(ctx, TREE_SHEET.FAR, buildParallaxTreeXs(PAR_SKY_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad), PAR_TRUNK_BOTTOM_Y, PAR_SKY_TREE_SCALE)
+      far.trees = drawForestPictureTrees(ctx, TREE_SHEET.FAR, buildParallaxTreeXs(PAR_SKY_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad), PAR_TRUNK_BOTTOM_Y, PAR_SKY_TREE_SCALE)
       bakeParallaxBushes(ctx, pad, {
         cornerBandTop: PAR_FARTHEST_BAND_TOP,
         foliageDensityTier: 'background',
         heightScale: BUSH_FARTHEST_HEIGHT_SCALE
       })
-    }, { blurRadius: forestDepthBlurRadiusPx('background'), grade: FOREST_LAYER_GRADE.far })
+      far.plants = FarRoots.scatter(LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FAR_BUSH_SIZE, FAR_BUSH_GAP)
+    }, { blurRadius: forestDepthBlurRadiusPx('background'), grade: FOREST_LAYER_GRADE.far }, far)
   onStep && await onStep(1, 4)
   if (isStale?.()) return
+  const mid = { trees: [], plants: [], depth: 'midground', grade: 'mid' }
   bakeParallaxLayer(k, BG_PAR_TREE2_COLOR, PAR_TREE2_SPEED, maxScroll, PAR_TREE_HORIZ_BLEED,
     parTreeRowWorldY(), parTreeRowWorldH(), (ctx, pad) => {
-      drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_FAR_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_MID), PAR_TRUNK_BOTTOM_Y, PAR_MID_TREE_SCALE)
-      drawForestPictureBushes(ctx, BUSH_SHEET.MID, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FLOOR_Y, PAR_MID_BUSH_SCALE)
-    }, { blurRadius: forestDepthBlurRadiusPx('midground'), grade: FOREST_LAYER_GRADE.mid })
+      mid.trees = drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_FAR_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_MID), PAR_TRUNK_BOTTOM_Y, PAR_MID_TREE_SCALE)
+      mid.plants = drawForestPictureBushes(ctx, BUSH_SHEET.MID, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FLOOR_Y, PAR_MID_BUSH_SCALE)
+    }, { blurRadius: forestDepthBlurRadiusPx('midground'), grade: FOREST_LAYER_GRADE.mid }, mid)
   onStep && await onStep(2, 4)
   if (isStale?.()) return
+  const near = { trees: [], plants: [], depth: 'nearground', grade: 'near' }
   bakeParallaxLayer(k, BG_PAR_TREE1_COLOR, PAR_TREE1_SPEED, maxScroll, PAR_TREE_HORIZ_BLEED,
     parTreeRowWorldY(), parTreeRowWorldH(), (ctx, pad) => {
-      drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_BIG_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_NEAR), PAR_TRUNK_BOTTOM_Y, PAR_NEAR_TREE_SCALE)
-      drawForestPictureBushes(ctx, BUSH_SHEET.NEAR, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FLOOR_Y, PAR_NEAR_BUSH_SCALE)
-    }, { blurRadius: forestDepthBlurRadiusPx('nearground'), grade: FOREST_LAYER_GRADE.near })
+      near.trees = drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_BIG_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_NEAR), PAR_TRUNK_BOTTOM_Y, PAR_NEAR_TREE_SCALE)
+      near.plants = drawForestPictureBushes(ctx, BUSH_SHEET.NEAR, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FLOOR_Y, PAR_NEAR_BUSH_SCALE)
+    }, { blurRadius: forestDepthBlurRadiusPx('nearground'), grade: FOREST_LAYER_GRADE.near }, near)
+  FarRoots.release()
   onStep && await onStep(3, 4)
   if (isStale?.()) return
   const staticColor = document.createElement('canvas')
@@ -3066,9 +3155,10 @@ function bakeParallaxBushes(ctx, pad, stripCfg) {
 //
 // Bakes one parallax depth layer with horizontal padding so it never gaps at
 // either scroll limit. Optional postFxCfg bakes depth blur and film grain
-// after trees and bushes are painted.
+// after trees and bushes are painted. `feet`: where drawFn has left what it
+// stood on the row; its roots are baked too (forest-far-roots.js).
 //
-function bakeParallaxLayer(k, name, speed, maxScroll, horizBleed, worldY, worldH, drawFn, postFxCfg = null) {
+function bakeParallaxLayer(k, name, speed, maxScroll, horizBleed, worldY, worldH, drawFn, postFxCfg, feet) {
   const pad = Math.ceil(maxScroll * (1 - speed)) + horizBleed
   const canvasW = WORLD_W + pad * 2
   const canvasH = worldH
@@ -3078,12 +3168,13 @@ function bakeParallaxLayer(k, name, speed, maxScroll, horizBleed, worldY, worldH
   const ctx = canvas.getContext('2d')
   ctx.translate(pad, -worldY)
   drawFn(ctx, pad)
-  postFxCfg && applyParallaxPostFxToContext(ctx, canvasW, canvasH, postFxCfg)
+  applyParallaxPostFxToContext(ctx, canvasW, canvasH, postFxCfg)
   parallaxColumnBoundsMap(k).set(name, measureParallaxColumnBounds(canvas, name === PAR_LAYER_NEAR.color))
   name === BG_PAR_TREE3_COLOR && skyTopRgbByK.set(k, sampleSkyTop(canvas, worldY))
   loadParallaxTiles(k, name, canvas)
   canvas.width = 0
   canvas.height = 0
+  FarRoots.bake(k, name, { ...feet, x1: -pad, width: canvasW, groundY: FLOOR_Y })
 }
 //
 // Loads a baked parallax canvas as PAR_TILE_W wide tile sprites.
@@ -4868,9 +4959,9 @@ function enableCanvasLinearFilter(canvas) {
   tex.unbind()
 }
 //
-// Merges the earth band and the static decor under the ground line into one
-// sprite (forest-earth-merge.js), back to front in the order their z drew
-// them: buoy stalks, left tree and stump roots, the bug's tunnel,
+// Merges the static decor under the ground line into one sprite over the
+// earth band (forest-earth-merge.js), back to front in the order their z drew
+// it: buoy stalks, left tree and stump roots, the bug's tunnel,
 // bomb tree roots, shore tree roots. Decor over the open cave stays apart.
 //
 function mergeForestEarth(inst, leftTree) {
@@ -4882,8 +4973,9 @@ function mergeForestEarth(inst, leftTree) {
   const bombRoots = BombTree.undergroundLayers(inst.earTrees)
   const earth = EarthMerge.create({
     k,
-    band: BG_STATIC_COLOR,
+    width: WORLD_W,
     bandY: PAR_STATIC_WORLD_Y,
+    bandH: PAR_STATIC_WORLD_H,
     layers: [
       ...ChainBuoy.undergroundLayers(inst.chainBuoys),
       ...leftTreeRootLayers(leftTree),
@@ -4961,9 +5053,40 @@ function onDrawWorld(inst) {
   // the baked static earth+underground sprite covers that bleed in one draw.
   //
   shows(inst, Layers.LAYER.BACKDROP) && drawForestParallaxRows(inst)
-  drawWorldSpriteClipped(k, inst, inst.earth ?? FOREST_PLAIN_EARTH, 1)
+  drawWorldSpriteClipped(k, inst, FOREST_PLAIN_EARTH, 1)
   drawEdgeEarth(inst)
+  shows(inst, Layers.LAYER.BACKDROP) && drawFarRoots(inst)
+  inst.earth && drawEarthDecor(inst)
   inst.pit && ForestCave.onDraw(inst.pit)
+}
+//
+// The parallax rows' roots in the soil, the farthest first, each where its row
+// stands now.
+//
+function drawFarRoots(inst) {
+  const view = visibleWorldXRange(inst)
+  view.left = Math.max(LEFT_MARGIN - EDGE_EARTH_W, view.left)
+  view.right = Math.min(WORLD_W, view.right)
+  inst._lakeTops ??= forestLakeTops()
+  PAR_ROWS.forEach(row => FarRoots.onDraw(inst.k, row.color, ForestCamera.getParallaxDrawX(inst.camera, row.speed, row.bleed), view, inst._lakeTops))
+}
+//
+// Where the soil begins under the lake's open water.
+//
+function forestLakeTops() {
+  const depthAt = Lake.depthsFor(forestLakeCfg())
+  return FarRoots.lakeTops(EyeFlower.islandShoreWorldX(LEFT_MARGIN, WATER_SURFACE_Y), forestLakeOpenEndX(), x => WATER_SURFACE_Y + depthAt(x))
+}
+//
+// The merged decor under the ground line, where there is any.
+//
+function drawEarthDecor(inst) {
+  const { left, right } = visibleWorldXRange(inst)
+  inst.earth.spans.forEach(span => {
+    const x1 = Math.max(span.x1, left)
+    const x2 = Math.min(span.x2, right)
+    x2 > x1 && drawWorldSpriteSlice(inst.k, x1, x2, inst.earth)
+  })
 }
 //
 // The forest behind the level: the far rows, then the near one.
@@ -6297,6 +6420,7 @@ function onUpdate(inst) {
   Layers.onUpdate(inst.layers)
   inst.zones._sceneRef = inst
   inst.zones._lake && Lake.onUpdate(inst.zones._lake)
+  tickForestAlgae(inst, k.dt())
   inst.zones.water && inst.zones._lakeBubbles && LakeBubbles.onUpdate(inst.zones._lakeBubbles)
   EyeFlower.syncVisible(inst.eyeFlower)
   if (inst._forestBirdsBootstrapKick) {
@@ -6495,6 +6619,7 @@ function onUpdate(inst) {
   tickForestWaterFlowerLanding(inst, char, grounded, justLanded)
   updateForestDropHint(inst, char, grounded)
   inst.heroGaze && HeroGaze.onUpdate(inst.heroGaze, hero, isForestHeroStill(inst, char, grounded))
+  noteForestBranches(inst, char)
   LookSpots.onUpdate(inst.lookSpots, hero, k.dt())
   updateForestMidges(inst.midges, k.dt(), 1)
   inst.pit && ForestCave.onUpdate(inst.pit, hero)
@@ -6812,6 +6937,23 @@ function grantForestTomatoBurstHeroSafety(inst, burstX, burstY) {
   const d = Math.hypot(char.pos.x - burstX, footY - by)
   if (d > TOMATO_BURST_HERO_SAFE_RADIUS) return
   inst.touchDeathGraceUntil = inst.k.time() + TOMATO_BURST_HERO_SAFE_SEC
+}
+//
+// The big trees' branches he is to climb, left to right, for where he looks as
+// he stands (forest-look-spots.js): whether he has been on each is saved.
+//
+function forestBranchGoals(inst) {
+  inst.branchGoals = [
+    { branch: inst.startBranch, key: KEY_LEFT_BRANCH_REACHED, isOn: isHeroOnStartBranch },
+    { branch: inst.shoreTree?.treeData?.horizBranch, key: KEY_RIGHT_BRANCH_REACHED, isOn: isHeroOnShoreBranch }
+  ].filter(goal => goal.branch).map(goal => ({ ...goal, reached: get(goal.key, false) }))
+  return inst.branchGoals.map(goal => ({ at: (goal.branch.x1 + goal.branch.x2) / 2, isReached: () => goal.reached }))
+}
+function noteForestBranches(inst, char) {
+  const goal = inst.branchGoals.find(({ reached, isOn }) => !reached && isOn(inst, char))
+  if (!goal) return
+  goal.reached = true
+  set(goal.key, true)
 }
 //
 // Left big tree: every second landing on its branch knocks a ripe apple

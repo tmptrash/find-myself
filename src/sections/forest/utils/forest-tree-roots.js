@@ -168,12 +168,26 @@ export function paint(ctx, tree, bark, foot, scale, room = {}) {
   own.width = 0
   own.height = 0
 }
+
+/**
+ * Paints roots grown as a tree's are, by a seed of their own, with no bark on
+ * them (the parallax rows' trees: forest-far-roots.js).
+ * @param {CanvasRenderingContext2D} ctx - Target context, its top the ground line
+ * @param {string} tree - Whose way of growing they have (TREE)
+ * @param {number} seed - Seed
+ * @param {{soil: string, rootContour: string, root: string, rootLight: string}} inks - Their colours
+ * @param {number} x1 - X of the canvas's left from the trunk's foot
+ */
+export function paintBare(ctx, tree, seed, inks, x1) {
+  const net = grow(tree, { x: 0, y: 0 }, {}, 1, seed)
+  Growth.paint(ctx, { faint: net.faint, limbs: net.limbs, lines: net.mains, necks: [] }, inks, x1, 0)
+}
 //
 // A tree's roots laid out round its foot, seeded: the same every time.
 //
-function grow(tree, foot, { shut = [], right = Infinity }, scale) {
+function grow(tree, foot, { shut = [], right = Infinity }, scale, seed = TREES[tree].seed) {
   const spec = TREES[tree]
-  const rng = createSeededRandom(spec.seed)
+  const rng = createSeededRandom(seed)
   const boxes = shut.map(box => ({ x1: (box.x1 - foot.x) / scale, y1: (box.y1 - foot.y) / scale, x2: (box.x2 - foot.x) / scale, y2: (box.y2 - foot.y) / scale }))
   const room = Math.min(spec.right ?? Infinity, (right - foot.x) / scale)
   const soil = (x, y) => y >= TOP && y <= spec.deep && x >= (spec.left ?? -Infinity) && x <= room && !boxes.some(box => x > box.x1 && x < box.x2 && y > box.y1 && y < box.y2)

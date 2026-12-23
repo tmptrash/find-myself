@@ -1066,7 +1066,7 @@ function sideways(rng, x, y, out, faceAt, name, h) {
   const cx = x + reach * Math.cos(angle)
   const cy = y + reach * Math.sin(angle)
   const box = turnedBox(cx, cy, w, h, h * HALF, angle)
-  return { name, x: cx, y: cy + h * HALF, h, flip: out < 0, hang: false, angle, pivot: HALF, box, clip: faceClip(box, out, faceAt) }
+  return { name, x: cx, y: cy + h * HALF, h, flip: out < 0, hang: false, sideways: true, angle, pivot: HALF, box, clip: faceClip(box, out, faceAt) }
 }
 //
 // A plant `h` px tall rooted in a face at (x, y), turned a quarter round to

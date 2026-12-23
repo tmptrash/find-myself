@@ -92,11 +92,12 @@ const bakedByK = new WeakMap()
  * @param {number} cfg.x1 - Left world X of the grass strip
  * @param {number} cfg.x2 - Right world X of the grass strip
  * @param {function(number, number): boolean} cfg.isSpotFree - (x, halfW) => whether grass may stand there
+ * @param {function(number, Array<{x: number}>): (number|null)} cfg.footAt - Where a tuft meant for an X stands, those planted already given: there, by a stone lying there, or nowhere (null)
  * @param {function(number): number} cfg.baseY - World Y of the ground under an X
  * @returns {Object} Grass inst (`tufts`: every tuft's foot, world X, and height)
  */
 export function create(cfg) {
-  const { k, x1, x2, isSpotFree, baseY } = cfg
+  const { k, x1, x2, isSpotFree, footAt, baseY } = cfg
   const atlas = bakeAtlas(k)
   const rng = createSeededRandom(LAYOUT_SEED)
   const inst = {
@@ -111,7 +112,7 @@ export function create(cfg) {
     sizeScratch: k.vec2(1, 1)
   }
   for (let x = x1 + rng() * CLUMP_GAP_MIN; x < x2; x += CLUMP_GAP_MIN + rng() * CLUMP_GAP_RANGE) {
-    isSpotFree(x, CLUMP_HALF) && plantClump(inst, rng, x, baseY)
+    isSpotFree(x, CLUMP_HALF) && plantClump(inst, rng, x, footAt, baseY)
   }
   inst.blades.sort(byX)
   return inst
@@ -189,10 +190,11 @@ export function onDraw(inst, view) {
 //
 // One clump: a few tufts of blades round x, on the ground under each.
 //
-function plantClump(inst, rng, x, baseY) {
+function plantClump(inst, rng, x, footAt, baseY) {
   const tufts = CLUMP_TUFTS_MIN + Math.floor(rng() * CLUMP_TUFTS_RANGE)
   for (let t = 0; t < tufts; t++) {
-    const tx = x + (rng() * 2 - 1) * CLUMP_SPREAD
+    const tx = footAt(x + (rng() * 2 - 1) * CLUMP_SPREAD, inst.tufts)
+    if (tx === null) continue
     inst.tufts.push({ x: tx, size: TUFT_H })
     const blades = TUFT_BLADES_MIN + Math.floor(rng() * TUFT_BLADES_RANGE)
     for (let b = 0; b < blades; b++) {

@@ -1,5 +1,7 @@
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
+import * as BentPlant from '../../../utils/bent-plant.js'
 import { getRGB } from '../../../utils/helper.js'
+import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from '../utils/cave-atlas.js'
 import * as CaveGlow from '../utils/cave-glow.js'
@@ -22,7 +24,10 @@ import * as Layout from '../utils/cave-layout.js'
 // (BAKE_OVER times its size, grained with its own seed, smoothly sampled:
 // a texture of its own). A soft glow round their caps (CAP_UP of its
 // height over its foot, HALO of its height round, HALO_ALPHA, breathing BREATH of
-// that at BREATH_HZ) shows them lit by themselves.
+// that at BREATH_HZ) shows them lit by themselves. They give way to the hero
+// and the animals going through them (bent-plant.js; the box they are felt in
+// is BOX_IN of the picture's width in from its sides), each cluster its own way
+// (SWAY_SEED and its X), the glow going with the caps.
 //
 const SPRITE = 'cave0-glow-shroom-v3'
 const SINK = 3
@@ -35,6 +40,16 @@ const ALPHA = 3
 const FOOT_SHADE = 'cc'
 const BAKE_OVER = 2
 const GRAIN_SEED = 4471
+const BOX_IN = 0.12
+const SWAY_SEED = 4490
+const UP = { x: 0, y: -1 }
+const WHOLE = { x: 0, y: 0, w: 1, h: 1 }
+//
+// Where something light may sit on its caps: the top of the picture in each of
+// CAP_COLS columns (shares of its width). It dips under it: NUDGE of its pace.
+//
+const CAP_COLS = [0.3, 0.5, 0.7]
+const NUDGE = 0.0016
 const CAP_UP = 0.7
 const HALO = 0.8
 const HALO_ALPHA = 0.32
@@ -65,13 +80,19 @@ export function create(k, spot = Layout.GLOW_SHROOM) {
   const top = high - spot.h
   const sprite = `${SPRITE}-${spot.on}-${spot.x}`
   bakedFor.get(k)?.has(sprite) || bake(k, sprite, src, feet, top, low, spot.x)
+  const caps = bakedFor.get(k).get(sprite).map(cap => ({ x: x1 + cap.x, y: top + cap.y }))
   return {
     k,
     x: spot.x,
     sprite,
     pos: k.vec2(x1, top),
-    w,
-    h: low - top,
+    pic: { x: x1, y: top, w, h: low - top, quad: WHOLE, root: { x: spot.x, y: high }, dir: UP },
+    tall: spot.h,
+    caps,
+    box: { x1: x1 + w * BOX_IN, y1: top, x2: x1 + w * (1 - BOX_IN), y2: low },
+    spring: BentPlant.createSpring(),
+    sway: BentPlant.varied(createSeededRandom(SWAY_SEED + spot.x)),
+    mesh: BentPlant.createMesh(k, sprite),
     capY: high - spot.h * CAP_UP,
     haloR: spot.h * HALO,
     halo: getRGB(k, C.shroomHalo),
@@ -80,11 +101,42 @@ export function create(k, spot = Layout.GLOW_SHROOM) {
 }
 
 /**
+ * Lets those about brush through them.
+ * @param {Object} inst - Glow shroom inst
+ * @param {Array<Object>} bodies - The hero, the animals (BentPlant.pushOn's)
+ * @param {number} dt - Frame time (s)
+ */
+export function onUpdate(inst, bodies, dt) {
+  BentPlant.onUpdate(inst.spring, inst.sway, BentPlant.pushOn(inst.box, bodies), dt)
+}
+
+/**
+ * Where one of the spots on its caps is now, as it sways.
+ * @param {Object} inst - Glow shroom inst
+ * @param {{x: number, y: number}} cap - One of inst.caps
+ * @param {{x: number, y: number}} out - Written: world point
+ */
+export function capAt(inst, cap, out) {
+  out.x = cap.x + inst.spring.bend * inst.tall * BentPlant.shareAt(Math.max(0, inst.pic.root.y - cap.y) / inst.tall)
+  out.y = cap.y
+}
+
+/**
+ * Something light came down on its caps, or sprang off them.
+ * @param {Object} inst - Glow shroom inst
+ * @param {number} vx - How fast it went, across (px/s)
+ */
+export function nudge(inst, vx) {
+  BentPlant.kick(inst.spring, vx * NUDGE)
+}
+
+/**
  * Draws the mushrooms (in the world, in front of the slug).
  * @param {Object} inst - Glow shroom inst
  */
 export function onDraw(inst) {
-  inst.k.drawSprite({ sprite: inst.sprite, pos: inst.pos, width: inst.w, height: inst.h })
+  if (inst.spring.bend && BentPlant.draw(inst.mesh, inst.pic, inst.spring.bend)) return
+  inst.k.drawSprite({ sprite: inst.sprite, pos: inst.pos, width: inst.pic.w, height: inst.pic.h })
 }
 
 /**
@@ -93,7 +145,8 @@ export function onDraw(inst) {
  */
 export function onDrawGlow(inst) {
   const breath = 1 - BREATH * (HALF + HALF * Math.sin(inst.k.time() * BREATH_HZ * TAU))
-  CaveGlow.drawGlow(inst.k, inst.x, inst.capY, inst.haloR, inst.halo, HALO_ALPHA * breath)
+  const aside = inst.spring.bend * inst.tall * BentPlant.shareAt(CAP_UP)
+  CaveGlow.drawGlow(inst.k, inst.x + aside, inst.capY, inst.haloR, inst.halo, HALO_ALPHA * breath)
 }
 function mirrored(art) {
   const canvas = document.createElement('canvas')
@@ -136,10 +189,25 @@ function bake(k, sprite, src, feet, top, low, seed) {
     ctx.drawImage(src, i * step, srcCap, step, root - srcCap, i, capH, 1, foot - capH)
   }
   shadeFoot(ctx, capH)
+  const caps = capsOf(ctx)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + seed)
   k.loadSprite(sprite, canvas, { singular: true, filter: 'linear' })
-  bakedFor.has(k) || bakedFor.set(k, new Set())
-  bakedFor.get(k).add(sprite)
+  bakedFor.has(k) || bakedFor.set(k, new Map())
+  bakedFor.get(k).set(sprite, caps)
+}
+//
+// The tops of its caps on the picture just painted (see CAP_COLS), px of the
+// world from its corner.
+//
+function capsOf(ctx) {
+  const { width, height } = ctx.canvas
+  return CAP_COLS.map(share => {
+    const x = Math.round(width * share)
+    const { data } = ctx.getImageData(x, 0, 1, height)
+    let y = 0
+    while (y < height - 1 && data[y * RGBA + ALPHA] < INK) y++
+    return { x: x / BAKE_OVER, y: y / BAKE_OVER }
+  })
 }
 //
 // Its leaves at the foot do not shine: from the caps' lower edge (`from`)

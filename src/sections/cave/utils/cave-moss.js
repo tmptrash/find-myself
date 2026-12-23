@@ -17,7 +17,8 @@ import * as Layout from './cave-layout.js'
 // of 0 (cfg earth.moss.share), COVERED for 1 —, all of it FULL_AT over that. What kind of cushion it
 // is goes by another, slower one (KIND_PATCH): haircap, tall and open, or a
 // low velvety one. The deeper down in the cave the less of it (cfg
-// earth.moss.kept).
+// earth.moss.kept) and the smaller its plants (earth.moss.size), but there is
+// some at the very bottom too.
 //
 // All of it comes from the ground's own picture (its opaque edge, read once
 // as the picture is baked) and from world coordinates: two pictures beside
@@ -91,11 +92,17 @@ const RGBA = 4
 const TAU = Math.PI * 2
 const SEED = 611
 //
-// Over the lake's bed the moss is wiped away from the water's surface down to
-// BED_UNDER px under the bed, the first SHORE_FADE px of it thinning out.
+// Over the bed of the lake and of the two pools (POOLS: whose floor, from /
+// to X, the water's surface) the moss is wiped away from the water's surface
+// down to BED_UNDER px under the bed, the first SHORE_FADE px of it thinning
+// out.
 //
 const BED_UNDER = 44
 const SHORE_FADE = 14
+const POOLS = [
+  { on: Layout.POCKET_POOL.on, x1: Layout.POCKET_POOL.from, x2: Layout.POCKET_POOL.x2, y: Layout.POCKET_POOL.level },
+  { on: Layout.GLOW_POOL.on, x1: Layout.GLOW_POOL.x1, x2: Layout.GLOW_POOL.x2, y: Layout.GLOW_POOL.y }
+]
 
 /**
  * Grows the moss over a painted ground.
@@ -116,7 +123,7 @@ export function paint(ground, x, y, apart = null, isDry = false) {
   ctx.lineCap = 'round'
   spots.forEach(spot => paintFelt(ctx, spot))
   ROWS.forEach((row, n) => spots.forEach(spot => paintRow(ctx, spot, row, n)))
-  isDry || clearWater(ctx, x, y)
+  isDry || clearWaters(ctx, x, y)
   const out = ground.getContext('2d')
   out.save()
   out.setTransform(1, 0, 0, 1, 0, 0)
@@ -166,15 +173,14 @@ function wayOut(solid, x, y) {
 //
 function thickAt(x, y) {
   const high = noise(x, y, PATCH, 1) * (1 - TUFT_SHARE) + noise(x, y, TUFT, 2) * TUFT_SHARE
-  const least = BARE + (COVERED - BARE) * MOSS.share * keptAt(y)
+  const least = BARE + (COVERED - BARE) * MOSS.share * atDepth(MOSS.kept, y)
   return Math.max(0, Math.min(1, (high - least) / FULL_AT))
 }
 //
-// How much of the moss is left at a world Y (cfg earth.moss.kept: [Y, share]
-// knots from the top down).
+// A share that goes with the depth (cfg earth.moss.kept, size: [world Y,
+// share] knots from the top down) at a world Y.
 //
-function keptAt(y) {
-  const knots = MOSS.kept
+function atDepth(knots, y) {
   const i = knots.findIndex(([at]) => at > y)
   if (i === 0) return knots[0][1]
   if (i < 0) return knots[knots.length - 1][1]
@@ -200,7 +206,7 @@ function paintRow(ctx, { x, y, way, thick, kind }, { deep, high, tone }, n) {
   const hangs = way.y > HANG_FACE
   if (rng() > ODDS * (hangs ? HANG_ODDS : 1)) return
   const size = hangs ? HANG : (way.y < -TOP_FACE ? 1 : WALL)
-  const tall = (HIGH[0] + (HIGH[1] - HIGH[0]) * kind) * (LEAST + (1 - LEAST) * thick) * high * size * (0.75 + rng() * 0.5)
+  const tall = (HIGH[0] + (HIGH[1] - HIGH[0]) * kind) * (LEAST + (1 - LEAST) * thick) * high * size * atDepth(MOSS.size, y) * (0.75 + rng() * 0.5)
   const root = rng() * deep
   const from = { x: x + 0.5 - way.x * root, y: y + 0.5 - way.y * root }
   const lean = (rng() - 0.5) * 2 * LEAN
@@ -269,12 +275,24 @@ function paintSpore(ctx, rng, from, way) {
   ctx.fill()
 }
 //
-// No moss in the lake (see BED_UNDER).
+// No moss in the lake nor in the pools (see BED_UNDER).
 //
-function clearWater(ctx, x, y) {
+function clearWaters(ctx, x, y) {
   const { x0, tops, beds } = Ground.waterColumns()
-  const from = Layout.LAKE_SURFACE_Y - SHORE_FADE / 2
-  if (y + ctx.canvas.height < from || x > x0 + beds.length || x + ctx.canvas.width < x0) return
+  clearWater(ctx, x, y, { x0, from: Layout.LAKE_SURFACE_Y, beds: beds.map((bed, i) => (bed > tops[i] ? bed : NaN)) })
+  POOLS.forEach(pool => {
+    const floor = Layout.PLATFORMS.find(p => p.id === pool.on)
+    const under = Array.from({ length: pool.x2 - pool.x1 }, (_, i) => Layout.topAt(floor, pool.x1 + i))
+    clearWater(ctx, x, y, { x0: pool.x1, from: pool.y, beds: under.map(bed => (bed > pool.y ? bed : NaN)) })
+  })
+}
+//
+// Wiped out of one water's columns, a px each from x0 (`beds`: the bed's Y,
+// NaN where there is no water).
+//
+function clearWater(ctx, x, y, { x0, from: surface, beds }) {
+  const from = surface - SHORE_FADE / 2
+  if (y + ctx.canvas.height < from || y > Math.max(...beds.filter(bed => bed)) + BED_UNDER || x > x0 + beds.length || x + ctx.canvas.width < x0) return
   const fade = ctx.createLinearGradient(0, from, 0, from + SHORE_FADE)
   fade.addColorStop(0, `${MOSS.tones[0]}00`)
   fade.addColorStop(1, MOSS.tones[0])
@@ -282,7 +300,7 @@ function clearWater(ctx, x, y) {
   ctx.globalAlpha = 1
   ctx.globalCompositeOperation = 'destination-out'
   ctx.fillStyle = fade
-  beds.forEach((bed, i) => bed > tops[i] && ctx.fillRect(x0 + i, from, 1, bed + BED_UNDER - from))
+  beds.forEach((bed, i) => Number.isNaN(bed) || ctx.fillRect(x0 + i, from, 1, bed + BED_UNDER - from))
   ctx.restore()
 }
 //

@@ -1,4 +1,3 @@
-import * as CaveMoss from '../../cave/utils/cave-moss.js'
 import * as SoilDetail from '../../cave/utils/cave-soil-detail.js'
 import * as DistanceField from '../../../utils/distance-field.js'
 import { perlin2 } from '../../../utils/gradient-noise.js'
@@ -6,15 +5,14 @@ import * as MossCushion from '../../../utils/moss-cushion.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { FOREST_PAL, forestRgb } from './forest-palette.js'
 import { drawForestPlant } from './forest-plants.js'
-import * as Soil from './forest-soil.js'
+import * as SoilEdge from './forest-soil-edge.js'
 import { forestBareStones } from './forest-stones.js'
 //
 // The cave at the forest's right end, drawn by code: a hollow washed out
 // under the ground, open to the sky through a hole in its roof. Its left
 // side lies under a lip of earth, its right one under a big rock; its back
 // goes off into the dark in uneven steps. Its edge is the edge of the cave
-// level's grounds: the soil itself, crumbly and lit along the open side
-// (cave-soil-detail.js), with that level's moss on it (cave-moss.js).
+// level's grounds (forest-soil-edge.js).
 //
 // Everything here is laid from the point where the level's right edge meets
 // its ground line (x right, y down). OUTLINE is the hollow's edge from the
@@ -43,20 +41,14 @@ const SCREE = { from: -332, to: -376, rise: 30 }
 //
 // Seeds of the noises, one each.
 //
-const SEED = { slow: 3, quick: 7, streak: 29, step: 31, lip: 41, grit: 43, rough: 47, fade: 53, soil: 59 }
+const SEED = { slow: 3, quick: 7, streak: 29, step: 31, lip: 41, grit: 43, soil: 59 }
 //
-// The soil round the hollow is painted BELT px deep on the average (more or
-// less by BELT_WAVE) and runs out over BELT_SOFT px into the level's own; its
-// edge is torn by ROUGH: big and small nicks ([px, px a wave]), its floor by
-// ROUGH_FLOOR of that; the back goes on BACK_UNDER px under it. Roots keep
-// LIP_KEEP px off the mouth's lip.
+// The soil round the hollow is painted by forest-soil-edge.js, its floor torn
+// by ROUGH_FLOOR of the rest; the back goes on BACK_UNDER px under it. Roots
+// keep ROOTS_OFF px off its bottom, LIP_KEEP px off the mouth's lip.
 //
 const CELL = 2
-const BELT = 46
-const BELT_WAVE = 12
-const BELT_LEN = 37
-const BELT_SOFT = 20
-const ROUGH = [[3.4, 13], [1.5, 4.5]]
+const ROOTS_OFF = 23
 const ROUGH_FLOOR = 0.25
 const BACK_UNDER = 6
 const LIP_KEEP = 12
@@ -115,7 +107,7 @@ export function floorRise(x) {
  */
 export function boxes() {
   return [
-    { x1: -400, y1: 52, x2: 0, y2: DEPTH + BELT / 2 },
+    { x1: -400, y1: 52, x2: 0, y2: DEPTH + ROOTS_OFF },
     { x1: -356, y1: 36, x2: 0, y2: DEPTH },
     { x1: -310, y1: 22, x2: 0, y2: DEPTH },
     { x1: MOUTH.x1 - LIP_KEEP, y1: 0, x2: 0, y2: DEPTH }
@@ -180,24 +172,13 @@ export function paintLow(ctx) {
 // moss; it runs out into the level's.
 //
 function paintGround(box, field, origin) {
-  const canvas = boxCanvas(box)
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  const hollow = boxCanvas(box)
-  shadePixels(hollow, box, (out, x, y) => { out.a = y < 0 ? 1 : clamp01(0.5 - edgeAt(field, x, y)) })
-  const layer = { canvas, ctx, x: box.x1 + origin.x, y: box.y1 + origin.y }
-  const edges = edgeLines(layer, box, field, origin)
-  ctx.translate(-layer.x, -layer.y)
-  const world = { x1: layer.x, y1: layer.y, x2: layer.x + canvas.width, y2: layer.y + canvas.height }
-  Soil.paintBare(ctx, world, () => {
-    cutBy(ctx, hollow, 'destination-out')
-    edges.forEach((edge, i) => SoilDetail.paintEdge(layer, edge, SEED.soil + i))
+  const inWorld = pointAt => (x, y) => pointAt(x - origin.x, y - origin.y)
+  return SoilEdge.paint({
+    box: { x1: box.x1 + origin.x, y1: box.y1 + origin.y, x2: box.x2 + origin.x, y2: box.y2 + origin.y },
+    openAt: inWorld((x, y) => (y < 0 ? 1 : SoilEdge.openBy(edgeAt(field, x, y)))),
+    paintEdges: layer => edgeLines(layer, box, field, origin).forEach((edge, i) => SoilDetail.paintEdge(layer, edge, SEED.soil + i)),
+    keepAt: inWorld((x, y) => SoilEdge.beltAt(edgeAt(field, x, y), x, y))
   })
-  cutBy(ctx, hollow, 'destination-out')
-  CaveMoss.paint(canvas, layer.x, layer.y, null, true)
-  shadePixels(hollow, box, (out, x, y) => { out.a = beltAt(edgeAt(field, x, y), x, y) })
-  cutBy(ctx, hollow, 'destination-in')
-  hollow.width = 0
-  return canvas
 }
 //
 // The hollow's floor and roof a column of the soil's layer, in the world.
@@ -224,12 +205,9 @@ function edgeLines(layer, box, field, origin) {
 function edgeAt(field, x, y) {
   const deep = y - (DEPTH - floorRise(x))
   const far = DistanceField.at(field, x, y)
-  const torn = ROUGH.reduce((sum, [px, len], i) => sum + perlin2(x / len, y / len, SEED.rough + i) * px, 0)
+  const torn = SoilEdge.tornBy(x, y)
   if (deep > 0) return (far > 0 ? Math.hypot(far, deep) : deep) + torn * ROUGH_FLOOR
   return Math.max(far + torn, deep + torn * ROUGH_FLOOR)
-}
-function beltAt(edge, x, y) {
-  return clamp01((BELT + perlin2(x / BELT_LEN, y / BELT_LEN, SEED.fade) * BELT_WAVE * 2 - edge) / BELT_SOFT)
 }
 function boxCanvas(box) {
   const canvas = document.createElement('canvas')
@@ -241,16 +219,6 @@ function layOver(ctx, canvas, box) {
   ctx.drawImage(canvas, box.x1, box.y1)
   canvas.width = 0
   canvas.height = 0
-}
-//
-// Keeps or takes away what a mask as big as the canvas covers.
-//
-function cutBy(ctx, mask, how) {
-  ctx.save()
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.globalCompositeOperation = how
-  ctx.drawImage(mask, 0, 0)
-  ctx.restore()
 }
 //
 // Every pixel of a canvas over the box by `shade` (out, x, y, inks).
@@ -407,7 +375,4 @@ function strokeCurve(ctx, x1, y1, x2, y2) {
 function smooth(u) {
   const t = Math.max(0, Math.min(1, u))
   return t * t * (3 - 2 * t)
-}
-function clamp01(v) {
-  return Math.max(0, Math.min(1, v))
 }

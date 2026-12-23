@@ -115,6 +115,16 @@ export function disturb(inst, x, strength) {
 }
 
 /**
+ * Lets what swims or wades through its algae bend them.
+ * @param {Object} inst - Lake instance
+ * @param {Array<Object>} bodies - The fish, the hero (Lake.brushAlgae's)
+ * @param {number} dt - Frame time (s)
+ */
+export function brush(inst, bodies, dt) {
+  Lake.brushAlgae(inst.algae, bodies, dt)
+}
+
+/**
  * Draws the sandy floor (over the soil, under the algae).
  * @param {Object} inst - Lake instance
  */

@@ -19,10 +19,12 @@ import * as HeroPicture from './hero-picture.js'
 // where the two are flush, swelled out and broke the line.
 //
 // Turned side on, the leg he turns away from is the near one (it comes round to
-// the viewer with his front, as his eyes do): it lies over the far
-// one with its own line round it (RING_ROWS px under the body's bottom that
-// line is whole), and the far one goes grey as he turns, from the body's own
-// colour at the hip over GREY_ROWS px.
+// the viewer with his front, as his eyes do): it and the body are one shape,
+// whose line runs unbroken from the leg on into the body over the far leg, and
+// the far one comes out from behind it, grey. On the way there that line comes
+// in as he turns (facing the player each leg has its own round it, RING_ROWS px
+// under the body's bottom whole, and the grey starts at the hip over
+// GREY_ROWS px).
 //
 // The line, as measured across the bodies' sides in their bakes: by how deep a
 // point lies inside the outline (px) clear LINE_OUT px outside it, solid
@@ -154,22 +156,31 @@ export function shadePoint(inst, at, cfg, px) {
   const body = gapAt(inst.field, bx, by)
   legGap(inst, near, at, cfg.legs[inst.near], cfg.legR)
   legGap(inst, far, at, cfg.legs[1 - inst.near], cfg.legR)
-  const gap = Math.min(joined(inst, bx, by, body, near, inst.shelves[inst.near]), joined(inst, bx, by, body, far, inst.shelves[1 - inst.near]))
+  const front = joined(inst, bx, by, body, near, inst.shelves[inst.near])
+  const behind = mixed(joined(inst, bx, by, body, far, inst.shelves[1 - inst.near]), far.gap, inst.grey)
+  const gap = Math.min(front, behind)
   if (gap > LINE_OUT) return
   const tone = cfg.toneAt(bx)
   const come = Math.max(0, Math.min(1, (by - TOP_ROW) / (FADE_ROWS - cfg.seam)))
   const share = come < 1 ? come * clamp01((-gap - LINE_W.side) / INSIDE_SOFT) : lineShare(-gap)
+  const lineW = mixed(LINE_W.front, LINE_W.side, inst.grey)
+  const core = ownShare(-gap, lineW)
   if (share <= 0) {
-    leave(px, tone)
+    leave(px, cfg.line, tone, core)
     return
   }
-  const lineW = mixed(LINE_W.front, LINE_W.side, inst.grey)
+  //
+  // Facing the player: each leg with its own line. Side on: the body and the
+  // near leg as one shape laid over the far leg. In between, that much of each.
+  //
   const ring = lineAt(near.gap, lineW) * clamp01(PIXEL_CENTER - far.gap) * smooth(body / RING_ROWS)
-  const own = ownShare(-gap, lineW) * (1 - ring)
-  const grey = inst.grey * clamp01(PIXEL_CENTER + near.gap) * smooth((body + GREY_FROM) / GREY_ROWS)
-  px.r = mixed(cfg.line.r, tone.r + (cfg.farCore.r - tone.r) * grey, own) * share
-  px.g = mixed(cfg.line.g, tone.g + (cfg.farCore.g - tone.g) * grey, own) * share
-  px.b = mixed(cfg.line.b, tone.b + (cfg.farCore.b - tone.b) * grey, own) * share
+  const dim = clamp01(PIXEL_CENTER + near.gap) * smooth((body + GREY_FROM) / GREY_ROWS)
+  const over = lineShare(-front)
+  const lit = mixed(core * (1 - ring) * (1 - dim), over * ownShare(-front, lineW), inst.grey)
+  const grey = mixed(core * (1 - ring) * dim, (1 - over) * ownShare(-far.gap, lineW), inst.grey)
+  px.r = shaded(cfg.line.r, tone.r, mixed(tone.r, cfg.farCore.r, inst.grey), lit, grey) * share
+  px.g = shaded(cfg.line.g, tone.g, mixed(tone.g, cfg.farCore.g, inst.grey), lit, grey) * share
+  px.b = shaded(cfg.line.b, tone.b, mixed(tone.b, cfg.farCore.b, inst.grey), lit, grey) * share
   px.a = share
 }
 
@@ -199,12 +210,20 @@ function lineAt(gap, lineW) {
   return gap > 0 ? lineShare(-gap) : Math.min(lineShare(-gap), 1 - ownShare(-gap, lineW))
 }
 //
-// A clear point keeps the body's tone, so nothing darkens on the way to it.
+// A clear point keeps the colour it would have, the body's tone or its line's,
+// so nothing darkens on the way to it, and no light hair crosses the line where
+// the picture ends.
 //
-function leave(px, tone) {
-  px.r = tone.r
-  px.g = tone.g
-  px.b = tone.b
+function leave(px, line, tone, core) {
+  px.r = mixed(line.r, tone.r, core)
+  px.g = mixed(line.g, tone.g, core)
+  px.b = mixed(line.b, tone.b, core)
+}
+//
+// The line's colour, with so much of the body's tone and of the far leg's.
+//
+function shaded(line, tone, farTone, lit, grey) {
+  return line + (tone - line) * lit + (farTone - line) * grey
 }
 //
 // A point of the body's frame taken into the room.

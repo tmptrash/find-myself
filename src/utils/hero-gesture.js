@@ -6,7 +6,8 @@
 // look-spots.js): his eyes go there first (EYES_SEC), then he turns side on
 // after them over TURN_SEC (by TURN_FRAMES pictures, the last one all side on), his body leaning
 // by LEAN deg down, up just as far as he has turned — his eye, on his body, goes round with
-// it; asked no more, he turns back to the player likewise. Asked to look the other way up
+// it, and his feet follow by small steps in turn (STEPS); asked no more, he
+// turns back to the player likewise. Asked to look the other way up
 // meanwhile, he leans over to it at TILT_RATE.
 // DIZZY: fallen from high, he sits down on the ground over DOWN_SEC, his eyes
 // going round and white fireflies circling over his head, then gets up over
@@ -21,7 +22,7 @@ const KIND = { LOOK: 'look', DIZZY: 'dizzy', REST: 'rest' }
 const LEAN = { down: 9, up: -9 }
 const TILT_RATE = 5
 const EYES_SEC = 0.3
-const TURN_SEC = 0.6
+const TURN_SEC = 0.8
 export const TURN_FRAMES = 24
 const WAIT = { least: 8, range: 9 }
 //
@@ -30,6 +31,15 @@ const WAIT = { least: 8, range: 9 }
 // behind it.
 //
 const STAND_AHEAD = [1.7, 0.4]
+//
+// A foot's steps in a turn: over which part of the turn's time each one goes
+// (from, to) and how far round it sets the foot. The foot on the side he turns
+// to goes first, the other a step after it: one always stands still.
+//
+const STEPS = [
+  [{ from: 0, to: 0.25, share: 0.45 }, { from: 0.5, to: 0.75, share: 1 }],
+  [{ from: 0.25, to: 0.5, share: 0.55 }, { from: 0.75, to: 1, share: 1 }]
+]
 const DOWN_SEC = 0.16
 const SIT_SEC = 2.3
 const RISE_SEC = 0.45
@@ -53,6 +63,7 @@ export function create() {
     tilt: 0,
     lean: 0,
     feet: STAND_AHEAD,
+    steps: STEPS.map(() => ({ share: 0, lift: 0 })),
     eyes: { x: 0, y: 0 }
   }
 }
@@ -163,7 +174,22 @@ function turn(inst, dt) {
   if (way < 0 || inst.t >= EYES_SEC) inst.turn = Math.max(0, Math.min(1, inst.turn + way * dt / TURN_SEC))
   inst.tilt += (tiltOf(inst) - inst.tilt) * Math.min(1, dt * TILT_RATE)
   inst.lean = turnShare(inst) * inst.tilt
+  STEPS.forEach((steps, i) => setStep(inst.steps[i], steps, inst.turn))
   !inst.isAsked && inst.turn === 0 && end(inst)
+}
+//
+// Where a foot is at a moment of the turn: how far round it stands or is on its
+// way to, and how high it is lifted (0 … 1).
+//
+function setStep(foot, steps, turned) {
+  foot.share = 0
+  foot.lift = 0
+  for (const { from, to, share } of steps) {
+    if (turned <= from) return
+    const gone = Math.min(1, (turned - from) / (to - from))
+    foot.share += (share - foot.share) * ease(gone)
+    foot.lift = Math.sin(gone * Math.PI)
+  }
 }
 function begin(inst, kind) {
   inst.kind = kind

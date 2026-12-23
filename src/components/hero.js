@@ -1782,7 +1782,7 @@ function poseIdle(inst, landed) {
 //
 function turnOf(inst) {
   const share = HeroGesture.turnShare(inst.gesture)
-  return share > 0 ? { share, facing: inst.direction, feet: inst.gesture.feet, body: turnBodyTonesFor.get(inst.k)?.get(inst.currentEyeSprite) ?? null } : null
+  return share > 0 ? { share, facing: inst.direction, feet: inst.gesture.feet, steps: inst.gesture.steps, body: turnBodyTonesFor.get(inst.k)?.get(inst.currentEyeSprite) ?? null } : null
 }
 //
 // A standing frame drawn where the body was last frame.

@@ -113,7 +113,7 @@ const MESH_PAD = 2
 const PIXEL_CENTER = 0.5
 const SOFT = 1
 const SKIN_CELL = { standing: 0.5, running: 0.75 }
-const SKIN_SEAM = { standing: 0, running: 0.75 }
+const SKIN_SEAM = { standing: 0.5, running: 0.75 }
 const LINE_SAMPLE_FROM = 0.3
 const LINE_SAMPLE_TO = 0.6
 const LINE_ALPHA = 210
@@ -140,6 +140,12 @@ const STAND_FOLD_LEN = 3
 const STAND_SINK_MAX = 14
 const STAND_SPLAY = 3
 const STAND_KNEE_SHARE = 0.04
+//
+// Turning side on he steps from foot to foot: a foot goes up by STEP_LIFT px,
+// his body down by STEP_DIP over the other one.
+//
+const STEP_LIFT = 2.6
+const STEP_DIP = 0.8
 const SIT_SINK = 7
 const SIT_SPREAD = 11
 const SIT_DOWN = 3
@@ -324,7 +330,7 @@ export function pose(inst, cfg) {
  * @param {number} [cfg.facing=1] - -1: the body is drawn mirrored
  * @param {number} [cfg.lean=0] - Deg the body leans round its join with the legs
  * @param {number} [cfg.sit=0] - Sitting down on the ground, legs stretched out: how far (0 … 1)
- * @param {{share: number, facing: number, feet: Array<number>, body: Object|null}|null} [cfg.turn] - Turned side on: how far (0 … 1), which way, how far ahead of their hips the feet stand then, the body picture's sampleBodyTones()
+ * @param {{share: number, facing: number, feet: Array<number>, steps: Array<{share: number, lift: number}>, body: Object|null}|null} [cfg.turn] - Turned side on: how far (0 … 1), which way, how far ahead of their hips the feet stand then, how far round each foot has stepped and how high it is (the one on the side he turns to first), the body picture's sampleBodyTones()
  */
 export function poseStand(inst, cfg) {
   const { x, y, groundAt, dt } = cfg
@@ -337,7 +343,7 @@ export function poseStand(inst, cfg) {
   let hangs = false
   inst.hips.forEach((hip, i) => {
     const leg = inst.legs[i]
-    leg.fx = x + hipDx(hip, i, cfg.turn)
+    leg.fx = x + hipDx(hip, i, cfg.turn, stepOf(cfg.turn, i)?.share)
     const ground = groundAt(leg.fx, y + hip.y - HALF)
     inst.ground[i] = ground
     hangs = hangs || ground === null
@@ -362,7 +368,7 @@ export function poseStand(inst, cfg) {
   inst.tones = body?.columns ?? null
   inst.silhouette = body?.silhouette ?? null
   const sit = cfg.sit ?? 0
-  inst.bodyDy = inst.shift + sit * SIT_SINK
+  inst.bodyDy = inst.shift + sit * SIT_SINK + dipOf(cfg.turn)
   inst.bodyX = x
   inst.bodyTop = y + inst.bodyDy - HALF
   inst.facing = cfg.facing ?? 1
@@ -372,8 +378,9 @@ export function poseStand(inst, cfg) {
     leg.hx = x + hipDx(hip, i, cfg.turn)
     leg.hy = y + hip.y - HALF - HIP_TUCK + inst.bodyDy
     const ground = inst.ground[i] ?? groundOver(groundAt, leg.fx, y + hip.y - HALF)
-    const footY = ground === null ? leg.hy + REACH : Math.max(leg.hy, ground - FOOT_R)
-    leg.fx = leg.hx + side * splayOf(footY - leg.hy)
+    const lift = (stepOf(cfg.turn, i)?.lift ?? 0) * STEP_LIFT
+    const footY = ground === null ? leg.hy + REACH : Math.max(leg.hy, ground - FOOT_R - lift)
+    leg.fx += side * splayOf(footY + lift - leg.hy)
     if (sit > 0) stretchOut(leg, footY, side, sit)
     else {
       const out = cfg.turn ? side + (cfg.turn.facing - side) * cfg.turn.share : side
@@ -510,13 +517,24 @@ function legGait(phase) {
 //
 // A standing leg's hip off the body's middle — turning, on its way to where
 // the side-on body has that leg's (the one on the side he turns to: the
-// near leg's).
+// near leg's): how far on it, `share`, as far as he has turned; a foot's own is
+// as far as it has stepped.
 //
-function hipDx(hip, i, turn) {
+function hipDx(hip, i, turn, share = turn?.share) {
   const dx = hip.x - HALF
   if (!turn) return dx
   const at = turn.facing > 0 ? i : HeroPicture.RUN_HIP_POINTS.length - 1 - i
-  return dx + ((HeroPicture.RUN_HIP_POINTS[at].x - HALF + turn.feet[at]) * turn.facing - dx) * turn.share
+  return dx + ((HeroPicture.RUN_HIP_POINTS[at].x - HALF + turn.feet[at]) * turn.facing - dx) * share
+}
+//
+// The step a standing leg's foot makes in a turn (HeroGesture's: the foot on
+// the side he turns to first); undefined with no turn.
+//
+function stepOf(turn, i) {
+  return turn?.steps[turn.facing > 0 ? turn.steps.length - 1 - i : i]
+}
+function dipOf(turn) {
+  return turn ? Math.max(...turn.steps.map(step => step.lift)) * STEP_DIP : 0
 }
 //
 // A sitting hero's leg (`sit`: how far down he is): stretched out towards the

@@ -919,9 +919,8 @@ const DREAM_BUBBLE_Z = FOREST_FRUIT_Z + 1
 // right big tree's branch (PROPELLER_BUD_BRANCH_SHARE of the way out from
 // the trunk), the ground PROPELLER_BUD_BOMB_TREE_GAP px left of the right
 // bomb tree, and the lake's island (PROPELLER_BUD_ISLAND_SHARE of the way
-// from the eye flower to the island's walkable end), which it leaves once
-// the hero rides the centipede within PROPELLER_BUD_ISLAND_REACH px of it
-// or steps on the island. Then it flies back to the first stop.
+// from the eye flower to the island's walkable end), where it stays. It
+// leaves each of the others once the hero has come to it there.
 //
 const PROPELLER_BUD_Z = FOREST_SPIKY_TOMATO_Z
 const PROPELLER_BUD_ROOTS_Z = FOREST_EAR_TREE_ROOTS_Z
@@ -929,7 +928,6 @@ const PROPELLER_BUD_START_SHARE = 0.3
 const PROPELLER_BUD_BRANCH_SHARE = 0.4
 const PROPELLER_BUD_BOMB_TREE_GAP = 70
 const PROPELLER_BUD_ISLAND_SHARE = 1
-const PROPELLER_BUD_ISLAND_REACH = 200
 const TOMATO_BURST_HERO_SAFE_RADIUS = 100
 const TOMATO_BURST_HERO_SAFE_SEC = 3.2
 const FOREST_EAR_TREE_COUNT = 2
@@ -6775,12 +6773,7 @@ function buildForestPropellerBudStops(inst) {
   const flower = inst.eyeFlower
   if (!flower) return stops
   const islandX = flower.baseX + (flower.walkX2 - flower.baseX) * PROPELLER_BUD_ISLAND_SHARE
-  stops.push({
-    x: islandX,
-    y: EyeFlower.surfaceY(flower, islandX),
-    perch: perch.GROUND,
-    heroOn: () => isHeroAtForestIsland(inst, islandX)
-  })
+  stops.push({ x: islandX, y: EyeFlower.surfaceY(flower, islandX), perch: perch.GROUND })
   return stops
 }
 //
@@ -6791,17 +6784,6 @@ function buildForestPropellerBudStops(inst) {
 function isDreamBubbleAllowed(k, inst, char, heroX) {
   return !BudCine.isCameraAway(inst.budCine) && !isHeroOnStartBranch(inst, char) &&
     !isHeroTouchingBigTreeTrunk(inst, heroX) && isDreamBubbleOnScreen(k, inst, char)
-}
-//
-// The hero rides the centipede up to the island or is on it already.
-//
-function isHeroAtForestIsland(inst, islandX) {
-  const char = inst.heroInst?.character
-  if (!char?.pos) return false
-  const footY = char.pos.y + SURFACE_DETECT_Y
-  if (EyeFlower.containsHero(inst.eyeFlower, char.pos.x, footY)) return true
-  return HorizFallTwig.isHeroRidingPredator(inst.shoreFallTwigs, char) &&
-    Math.abs(char.pos.x - islandX) < PROPELLER_BUD_ISLAND_REACH
 }
 //
 // The drop hint counts only time the hero actually runs or jumps.

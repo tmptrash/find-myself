@@ -1,5 +1,5 @@
 import { CFG } from '../../../cfg.js'
-import { initBody, samplePredatorSpineHitPoints, sizeAt, tickBody } from './predator-body.js'
+import { initBody, isTurning, samplePredatorSpineHitPoints, sizeAt, tickBody } from './predator-body.js'
 import * as PredatorDraw from './predator-draw.js'
 import { bodyGround, tickLegs } from './predator-ik.js'
 import { initEyes, tickEyes } from './predator-eyes.js'
@@ -306,11 +306,15 @@ export function overlapsHeroHitbox(inst, heroX, heroFootY) {
   const box = heroHitbox(inst, heroX, heroFootY)
   if (!box) return false
   const stretch = Math.max(1, inst.stretch ?? 1)
-  const chains = [inst.segments, samplePredatorSpineHitPoints(inst)]
+  //
+  // Turning round it is only where it is drawn: the straight spine behind
+  // its head would lie on the side its body has not come round to yet.
+  //
+  const chains = isTurning(inst) ? [inst.segments] : [inst.segments, samplePredatorSpineHitPoints(inst)]
   for (let c = 0; c < chains.length; c++) {
     const spine = chains[c]
     if (!spine?.length) continue
-    if (spineHitsHero(spine, box, stretch, inst.dir)) return true
+    if (spineHitsHero(spine, box, stretch, Math.cos(inst.segments[0].yaw))) return true
   }
   return false
 }

@@ -174,7 +174,7 @@ const APPLE_BUG = {
 //
 // Propeller bud "Valera" (components/propeller-bud.js): a rooted leafy cone
 // with a seed propeller over its head that flies on from stop to stop ahead
-// of the hero and from the last one back to the first. The whole creature,
+// of the hero and stays at the last one. The whole creature,
 // propeller included, stands about 70px. Lengths in world px, times in
 // seconds, speeds in px/s.
 //
@@ -182,7 +182,7 @@ const PROPELLER_BUD = {
   headSize: 34,                     // Head width (the rest of its picture scales with it)
   wakeReach: 420,                   // Hero this near: it wakes and its pupils follow him now and then
   sleepReach: 560,                  // Hero farther on its perch: it falls asleep (pupils gone, breathing)
-  fleeReach: 260,                   // Hero this near at a ground stop: it flies on to the next one before he reaches it
+  fleeReach: 90,                    // Hero this near at a ground stop: he has come to it, it flies on to the next one
   propFrameSec: 0.01,               // Every propeller frame shows this long while it spins
   //
   // The propeller glides along one smooth arc. The body hangs under it and

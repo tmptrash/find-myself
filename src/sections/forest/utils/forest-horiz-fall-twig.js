@@ -3,7 +3,7 @@ import { predatorBackCatchPoint } from '../components/predator.js'
 import * as EyeFlower from '../components/eye-flower.js'
 import * as Fright from '../components/predator-fright.js'
 import { beginIslandShoreRetreat, isWaitingAtIsland } from '../components/predator-move.js'
-import { rideTurnShare, samplePredatorSpineHitPoints } from '../components/predator-body.js'
+import { DEPTH_TILT, rideTurnShare, samplePredatorSpineHitPoints } from '../components/predator-body.js'
 
 //
 // The broken branch hung under the shore tree's horizontal branch (its
@@ -81,7 +81,8 @@ const TWIG_TOP_ABOVE_AXIS = TWIG_MAIN_W * 0.5
 // each stands where the turn takes it and narrows with the turn, but to no
 // less than its own `least` share — the leaves are a round tuft and the
 // stump is as thick from its end —, the near end let down and the far one
-// lifted by TWIG_TILT of its way to the viewer. The rider's place on the
+// lifted as the body under it is (DEPTH_TILT of its way to the viewer): every
+// part slants with it, so the stick stays one piece. The rider's place on the
 // stick turns over with it (his offset from its middle mirrored through
 // none), so he keeps his place on the centipede instead of ending up at the
 // stick's other end.
@@ -95,7 +96,7 @@ const TWIG_PARTS = [
   { from: 0, to: 0.24, least: 0.55 }
 ]
 const TWIG_PART_LAP = 0.5
-const TWIG_TILT = 0.07
+const QUAD_INDICES = [0, 1, 2, 0, 2, 3]
 //
 // Under this face a rider coming onto the turning stick keeps his offset as
 // it is: there is next to nothing of the stick to mirror it by.
@@ -106,12 +107,12 @@ const FACE_LEAST = 0.3
 // stick then only goes with it.
 //
 const NO_TURN_STATES = ['feast', Fright.STATE]
-const TWIG_RIDE_TURN_DURATION = 0.75
+const TWIG_RIDE_TURN_DURATION = 0.9
 //
 // From the island the shore lies to the right.
 //
 const SHORE_DIR = 1
-const TWIG_ISLAND_DISBARK_TURN_DURATION = 0.8
+const TWIG_ISLAND_DISBARK_TURN_DURATION = 0.95
 const HALF = 0.5
 const TWIG_RIDE_EDGE_SLACK = 12
 const TWIG_RIDE_EDGE_INSET = 4
@@ -717,7 +718,7 @@ function beginTurn(inst, pred, next) {
   inst.rideTurnPending = true
   inst.rideTurnElapsed = 0
   mounted.nearLeft = mounted.farLeft = 0
-  pred.rideTurnFromSegs = pred.segments.map(seg => ({ x: seg.x, y: seg.y, link: seg.link }))
+  pred.rideTurnFromSegs = pred.segments.map(seg => ({ x: seg.x, y: seg.y, link: seg.link, yaw: seg.yaw, lane: seg.lane }))
   pred.rideTurnPivot = { at, nearAt, farAt: nearAt + TWIG_MAIN_LEN, x }
   pred.rideTurnPoseDir = next
   pred.rideTurnBlend = 0
@@ -1045,22 +1046,27 @@ function tryMountTwig(twig, predator) {
 //
 function drawTurningStick(k, look, twig, opacity) {
   const data = k.getSprite(look.sprite)?.data
-  if (!data) return
+  const frame = data?.frames[0]
+  if (!frame) return
   const { width: w, height: h } = data
+  const { q, tex } = frame
   const side = Math.abs(twig.face)
-  const toViewer = Math.sqrt(1 - side * side)
+  const way = twig.face < 0 ? -1 : 1
+  const slant = Math.sqrt(1 - side * side) * DEPTH_TILT
   const cutX = (look.anchorX + 1) * HALF * w
   const top = twig.y - (look.anchorY + 1) * HALF * h
   TWIG_PARTS.forEach(({ from, to, least }) => {
-    const along = (from + to) * HALF * w - cutX
-    const width = (to - from) * w * Math.max(side, least) + TWIG_PART_LAP
-    k.drawSprite({
-      sprite: look.sprite,
-      pos: k.vec2(twig.x + along * twig.face - width * HALF, top + (TWIG_MAIN_LEN * HALF - along) * toViewer * TWIG_TILT),
-      width,
-      height: h,
-      quad: { x: from, y: 0, w: to - from, h: 1 },
-      flipX: twig.face < 0,
+    const x = twig.x + ((from + to) * HALF * w - cutX) * twig.face
+    const half = ((to - from) * w * Math.max(side, least) + TWIG_PART_LAP) * HALF * way
+    const y1 = top + (TWIG_MAIN_LEN * HALF + cutX - from * w) * slant
+    const y2 = top + (TWIG_MAIN_LEN * HALF + cutX - to * w) * slant
+    const u1 = q.x + from * q.w
+    const u2 = q.x + to * q.w
+    k.drawPolygon({
+      pts: [k.vec2(x - half, y1), k.vec2(x + half, y2), k.vec2(x + half, y2 + h), k.vec2(x - half, y1 + h)],
+      uv: [k.vec2(u1, q.y), k.vec2(u2, q.y), k.vec2(u2, q.y + q.h), k.vec2(u1, q.y + q.h)],
+      indices: QUAD_INDICES,
+      tex,
       opacity
     })
   })
@@ -1089,11 +1095,12 @@ function placeTwigOnBack(twig, predator, dt, riderLocked, twigInst) {
 }
 //
 // The turning stick goes about its middle just as far round as the body
-// under it has.
+// under it has: both by the same angle, by way of the viewer.
 //
 function turnWithBody(twig, { rideTurnFrom: from, rideTurnTargetDir: next }, { rideTurnPivot: pivot, rideTurnBlend: blend }) {
   const share = rideTurnShare(blend)
-  twig.face = from.face + (-next - from.face) * share
+  const yaw = Math.acos(-from.face)
+  twig.face = -Math.cos(yaw + ((next > 0 ? 0 : Math.PI) - yaw) * share)
   twig.x = from.x + (pivot.x - from.x) * share - twig.face * TWIG_MAIN_LEN * HALF
 }
 //

@@ -1,8 +1,8 @@
 import { getRGB } from '../../../utils/helper.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { FOREST_PAL } from '../utils/forest-palette.js'
-import { sizeAt } from './predator-body.js'
-import { footGround, footNow, solveLeg } from './predator-ik.js'
+import { DEPTH_TILT, sizeAt } from './predator-body.js'
+import { footGround, footNow, nearness, solveLeg } from './predator-ik.js'
 //
 // How the centipede looks: a scolopendra seen from the side. Every segment
 // carries a rounded back plate with a thorn on it that lies over the front
@@ -14,10 +14,11 @@ import { footGround, footNow, solveLeg } from './predator-ik.js'
 // toothed snout and a lower jaw ending in a poison claw.
 // All of it goes into one batch.
 //
-// The body is drawn by its runs (see drawRuns): turning round it lies
-// folded over itself, and the part the head leads is in front of the part
-// still going the other way, whole — with its legs and plates —, the tail
-// at the very back.
+// The body is drawn by its runs (see drawRuns): turning round it lies in a
+// bend, and the part the head leads, nearer to the viewer, is in front of the
+// part still going the other way, whole — with its legs and plates —, the
+// tail at the very back. Where a segment is turned to the viewer (its `yaw`,
+// predator-body.js) it shows its breadth instead of its length.
 //
 // A leg pair hangs on every segment but the head; the near side's is the one
 // drawn over the body.
@@ -38,11 +39,6 @@ export const SNOUT_DROP = 2.2
 //
 export const JAW_REST = 0.04
 export const JAW_OPEN = 0.78
-//
-// A link between two segments counts as going one way or the other only past
-// this many px of X: an upright one goes with the run it hangs on.
-//
-const RUN_LEAST = 1
 //
 // Over the lake it is drawn only down to this far under the water's surface.
 //
@@ -82,6 +78,16 @@ const PLATE_LIGHT = [[0.42, -0.66], [0.3, -0.8], [-0.1, -0.86], [-0.55, -0.84], 
 const PLATE_EDGE = 1.3
 const PLATE_LIFT = 0.3
 const PLATE_LIFT_REST = 0.05
+//
+// Turned to the viewer a plate is PLATE_BREADTH of the radius wide (the same
+// shares) and rounds off into a dome, so the bend's outer edge is no straight
+// cut (PLATE_DOME, PLATE_LIGHT_DOME: every point drawn in the more the higher
+// it lies), and the breathing holes go over to the flanks by HOLE_ASIDE of it.
+//
+const PLATE_BREADTH = 1.15
+const PLATE_DOME = PLATE.map(domedPoint)
+const PLATE_LIGHT_DOME = PLATE_LIGHT.map(domedPoint)
+const HOLE_ASIDE = 0.7
 //
 // The thorn on each back plate from segment THORN_FROM on (the neck has
 // none), in shares of the segment's radius: it stands
@@ -139,6 +145,30 @@ const HEAD = [[-10.5, -1.5], [-9, -6.4], [-4, -9.4], [2.5, -9.2], [7.5, -6.8], [
 const HEAD_LIGHT = [[-7.5, -5.2], [-3.5, -7.8], [2, -7.7], [7, -5.4], [12.5, -3.2], [18, -2.3], [21.4, -0.6], [14, -1], [6, -2.4], [-2, -4.6]]
 const HEAD_SHADE = [[-8.4, 1.8], [-1, 2.6], [8, 1.8], [18, 1.4], [23, 2.6], [22.4, 3.8], [18.5, 3], [11, 4], [3, 5.8], [-4, 6.4], [-8.6, 4]]
 const HEAD_MIDDLE = { x: 4, y: -1 }
+//
+// The head turned to the viewer: its side view cut into HEAD_ROW_COUNT level
+// slices, each a round one, as long as the outline is there and HEAD_BREADTH
+// px to either side in the middle, less towards the crown and the chin
+// (HEAD_ROUND: how far from the middle the breadth would be none). What is
+// painted on its flank goes round those slices with it, on both flanks, and
+// comes forward by up to FACE_FORWARD of the way to the snout, so both its
+// eyes look at the viewer. Below TURNED_LEAST (the sine of its heading) it is
+// drawn plainly from its side. An eye turned away so far that less than
+// EYE_SEEN of it would show is not drawn.
+//
+const HEAD_ROW_COUNT = 18
+const HEAD_BREADTH = 9.5
+const HEAD_ROUND = 10
+const FACE_FORWARD = 0.5
+const TURNED_LEAST = 0.02
+const EYE_SEEN = 0.12
+const FLANKS = [-1, 1]
+//
+// The antennae's roots stand FEELER_ASIDE px off the head's middle plane and
+// their tips FEELER_SPREAD px further.
+//
+const FEELER_ASIDE = 3
+const FEELER_SPREAD = 12
 //
 // The lower jaw: a ribbon JAW_STEPS points long from its hinge, JAW_W px
 // thick there and pointed, sagging JAW_SAG px in its middle, the last points
@@ -249,6 +279,7 @@ const PLATE_LIGHT_FAN = fanOf(PLATE_LIGHT.length)
 const HEAD_FAN = fanOf(HEAD.length)
 const HEAD_LIGHT_FAN = fanOf(HEAD_LIGHT.length)
 const HEAD_SHADE_STRIP = stripOf(HEAD_SHADE.length)
+const HEAD_ROWS = rowsOf(HEAD)
 const HEAD_RIM = HEAD.map(point => grownPoint(point, HEAD_MIDDLE, RIM))
 const BROW_STRIP = stripOf(BROW.length)
 const BROW_RIM = BROW.map(point => grownPoint(point, BROW_MIDDLE, RIM))
@@ -281,6 +312,8 @@ export function create(k) {
       mouth: getRGB(k, FOREST_PAL.predatorMouth)
     },
     links: [],
+    plate: PLATE.map(([x, y]) => [x, y]),
+    plateLight: PLATE_LIGHT.map(([x, y]) => [x, y]),
     leg: newPoints(4),
     claw: newPoints(2),
     tail: newPoints(TAIL_STEPS),
@@ -292,6 +325,8 @@ export function create(k) {
     tongue: newPoints(TONGUE_STEPS),
     fork: newPoints(2),
     feeler: newPoints(FEELER_STEPS),
+    face: newPoints(HEAD.length),
+    skull: newPoints(HEAD_ROW_COUNT * 2),
     at: { x: 0, y: 0 },
     to: { x: 0, y: 0 }
   }
@@ -324,7 +359,7 @@ function isInView(inst) {
 }
 //
 // The body from its tail to its head, run by run: a run is a stretch of
-// segments all going the same way (see RUN_LEAST), drawn whole — its far
+// segments all going the same way, drawn whole — its far
 // legs, its body, its near legs — before the next one over it.
 //
 function drawRuns(inst) {
@@ -342,24 +377,21 @@ function drawRuns(inst) {
   }
 }
 //
-// Which way each segment goes to the one in front of it (1 right, -1 left);
-// an upright link goes as the one before it does.
+// Which way each segment goes (1 right, -1 left).
 //
 function linksOf(inst) {
   const { segments, look } = inst
-  let way = inst.dir
-  for (let i = 1; i < segments.length; i++) {
-    const dx = segments[i - 1].x - segments[i].x
-    Math.abs(dx) > RUN_LEAST && (way = Math.sign(dx))
-    look.links[i] = way
-  }
+  for (let i = 1; i < segments.length; i++) look.links[i] = wayOf(segments[i])
   return look.links
+}
+function wayOf(seg) {
+  return Math.cos(seg.yaw) < 0 ? -1 : 1
 }
 function drawLegs(inst, to, from, near) {
   const legs = inst.legs
   for (let i = 0; i < legs.length; i++) {
     const limb = legs[i]
-    limb.seg >= to && limb.seg <= from && (limb.side === NEAR_SIDE) === near && drawLeg(inst, limb, near)
+    limb.seg >= to && limb.seg <= from && (nearness(inst, limb) > 0) === near && drawLeg(inst, limb, near)
   }
 }
 //
@@ -374,7 +406,7 @@ function drawBody(inst, to, from) {
   for (let i = from; i >= to; i--) addTube(batch, segments[i], segments[i - 1], FOOT_DOWN, FOOT_W, 0, colors.flankShade)
   for (let i = from; i >= to; i--) {
     const seg = segments[i]
-    i % 2 && PolyBatch.addDisc(batch, seg.x, seg.y + seg.radius * HOLE_DOWN, HOLE_R * sizeAt(i), colors.flankShade)
+    i % 2 && PolyBatch.addDisc(batch, seg.x - Math.sin(seg.yaw) * inst.look.links[i] * seg.radius * HOLE_ASIDE, seg.y + seg.radius * HOLE_DOWN, HOLE_R * sizeAt(i), colors.flankShade)
     i >= THORN_FROM && drawThorn(inst, i)
     drawPlate(inst, i)
   }
@@ -395,41 +427,61 @@ function addTube(batch, seg, front, down, wide, pad, color) {
 // a rage.
 //
 function drawPlate(inst, i) {
-  const { batch, colors, links } = inst.look
+  const { batch, colors, links, plate, plateLight } = inst.look
   const seg = inst.segments[i]
   const front = inst.segments[i - 1]
   const way = links[i]
-  const dx = front.x - seg.x
-  const dy = front.y - seg.y
-  const long = Math.max(Math.hypot(dx, dy), 1)
-  const lift = (PLATE_LIFT_REST + PLATE_LIFT * inst.anger) * way
-  const angle = Math.atan2(dy, dx * way) * way + lift
+  const turned = Math.cos(seg.yaw)
+  const aside = Math.sin(seg.yaw)
+  const long = Math.max(Math.hypot(front.x - seg.x, heightStep(seg, front)), seg.radius * PLATE_BREADTH * aside, 1)
+  const angle = (pitchOf(seg, front) + PLATE_LIFT_REST + PLATE_LIFT * inst.anger) * turned
   const cos = Math.cos(angle)
   const sin = Math.sin(angle)
   const sx = long * way
   const sy = seg.radius
   const rimX = sx + RIM * way
+  blendShape(PLATE, PLATE_DOME, aside, plate)
+  blendShape(PLATE_LIGHT, PLATE_LIGHT_DOME, aside, plateLight)
   const shiftX = -PLATE_EDGE * way * cos
   const shiftY = -PLATE_EDGE * way * sin
-  PolyBatch.addShape(batch, PLATE, PLATE_FAN, seg.x + shiftX, seg.y + shiftY, rimX, sy + RIM, cos, sin, colors.contour)
-  PolyBatch.addShape(batch, PLATE, PLATE_FAN, seg.x + shiftX, seg.y + shiftY, sx, sy, cos, sin, colors.backShade)
-  PolyBatch.addShape(batch, PLATE, PLATE_FAN, seg.x, seg.y, sx, sy, cos, sin, colors.back)
-  PolyBatch.addShape(batch, PLATE_LIGHT, PLATE_LIGHT_FAN, seg.x, seg.y, sx, sy, cos, sin, colors.backLight)
+  PolyBatch.addShape(batch, plate, PLATE_FAN, seg.x + shiftX, seg.y + shiftY, rimX, sy + RIM, cos, sin, colors.contour)
+  PolyBatch.addShape(batch, plate, PLATE_FAN, seg.x + shiftX, seg.y + shiftY, sx, sy, cos, sin, colors.backShade)
+  PolyBatch.addShape(batch, plate, PLATE_FAN, seg.x, seg.y, sx, sy, cos, sin, colors.back)
+  PolyBatch.addShape(batch, plateLight, PLATE_LIGHT_FAN, seg.x, seg.y, sx, sy, cos, sin, colors.backLight)
+}
+//
+// A shape `share` of the way from one outline to another with as many points.
+//
+function blendShape(from, to, share, out) {
+  for (let n = 0; n < out.length; n++) {
+    out[n][0] = from[n][0] + (to[n][0] - from[n][0]) * share
+    out[n][1] = from[n][1] + (to[n][1] - from[n][1]) * share
+  }
+}
+//
+// How much lower the segment in front lies, and by what angle the body goes
+// down to it: its lane on the way to the viewer left out.
+//
+function heightStep(seg, front) {
+  return front.y - front.lane - seg.y + seg.lane
+}
+function pitchOf(seg, front) {
+  return Math.atan2(heightStep(seg, front), Math.max(Math.abs(front.x - seg.x), Math.sin(seg.yaw) * seg.link))
 }
 //
 // The thorn on a segment's back (see THORN_AT), leaning back against the way
 // the segment goes; its root is under the plate, drawn after it.
 //
 function drawThorn(inst, i) {
-  const { batch, colors, links, spike } = inst.look
+  const { batch, colors, spike } = inst.look
   const seg = inst.segments[i]
   const front = inst.segments[i - 1]
-  const way = links[i]
-  const long = Math.max(Math.hypot(front.x - seg.x, front.y - seg.y), 1)
-  const fx = (front.x - seg.x) / long
-  const fy = (front.y - seg.y) / long
-  const ux = fy * way
-  const uy = -fx * way
+  const pitch = pitchOf(seg, front)
+  const turned = Math.cos(seg.yaw)
+  const fx = Math.cos(pitch) * turned
+  const fy = Math.sin(pitch) * Math.abs(turned)
+  const ux = Math.sin(pitch) * turned
+  const uy = -Math.cos(pitch)
   const r = seg.radius
   const high = r * THORN_H * (1 + THORN_VARY * Math.sin(i * THORN_VARY_STEP)) * (1 + THORN_GROW * inst.anger)
   const sweep = high * THORN_SWEEP * (1 - (1 - THORN_RAGE) * inst.anger)
@@ -476,7 +528,7 @@ function drawLeg(inst, limb, near) {
 //
 function kneeOf(inst, limb, foot, scale) {
   let knee = solveLeg(limb.hipX, limb.hipY, foot.x, foot.y, THIGH * scale, SHIN * scale, limb.side)
-  const ground = footGround(inst, knee.kneeX)
+  const ground = footGround(inst, knee.kneeX) + inst.segments[limb.seg].lane
   knee.kneeY > ground - 1 && (knee = solveLeg(limb.hipX, limb.hipY, foot.x, foot.y, THIGH * scale, SHIN * scale, -limb.side))
   knee.kneeY > ground && (knee.kneeY = ground)
   return knee
@@ -511,18 +563,18 @@ function drawTail(inst) {
   const { batch, colors, tail, tailClaw } = inst.look
   const end = inst.segments[inst.segments.length - 1]
   const front = inst.segments[inst.segments.length - 2]
-  const dx = end.x - front.x
-  const dy = end.y - front.y
-  const len = Math.hypot(dx, dy) || 1
-  const tx = dx / len
-  const ty = dy / len
+  const pitch = pitchOf(end, front)
+  const aside = Math.sin(end.yaw)
+  const tx = -Math.cos(pitch) * Math.cos(end.yaw)
+  const ty = -Math.sin(pitch) - aside * DEPTH_TILT
+  const px = aside + Math.sin(pitch) * Math.abs(Math.cos(end.yaw))
   const open = TAIL_OPEN * (1 - inst.tailShut)
   for (let side = -1; side <= 1; side += 2) {
     for (let m = 0; m < TAIL_STEPS; m++) {
       const u = m / (TAIL_STEPS - 1)
       const along = end.radius * TAIL_ROOT + TAIL_REACH * u
       const spread = open * Math.sin(u * Math.PI * TAIL_CURL) * side
-      setPoint(tail[m], end.x + tx * along - ty * spread, end.y + ty * along + tx * spread)
+      setPoint(tail[m], end.x + tx * along + px * spread, end.y + ty * along + tx * spread)
       m >= TAIL_CLAW_FROM && setPoint(tailClaw[m - TAIL_CLAW_FROM], tail[m].x, tail[m].y)
     }
     PolyBatch.addTaperedRibbon(batch, tail, TAIL_W + RIM * 2, TAIL_TIP_W + RIM * 2, colors.contour, false)
@@ -536,35 +588,137 @@ function drawTail(inst) {
 // antenna.
 //
 function drawHead(inst) {
-  const { batch, colors } = inst.look
-  const head = inst.segments[0]
-  const cos = Math.cos(inst.headPitch)
-  const sin = Math.sin(inst.headPitch) * inst.dir
+  const { colors } = inst.look
   const isOpen = jawDrop(inst) > OPEN_LEAST
   placeJaw(inst)
   drawFeeler(inst, FEELERS[0], colors.legShade)
   inst.tongue > TONGUE_LEAST && drawTongue(inst)
   isOpen && drawMouth(inst)
   isOpen && drawTeeth(inst)
-  PolyBatch.addShape(batch, HEAD_RIM, HEAD_FAN, head.x, head.y, inst.dir, 1, cos, sin, colors.contour)
-  PolyBatch.addShape(batch, HEAD, HEAD_FAN, head.x, head.y, inst.dir, 1, cos, sin, colors.back)
-  PolyBatch.addShape(batch, HEAD_SHADE, HEAD_SHADE_STRIP, head.x, head.y, inst.dir, 1, cos, sin, colors.backShade)
-  PolyBatch.addShape(batch, HEAD_LIGHT, HEAD_LIGHT_FAN, head.x, head.y, inst.dir, 1, cos, sin, colors.backLight)
-  drawJaw(inst)
-  inst.eyes[0] && drawEye(inst, inst.eyes[0], cos, sin)
-  drawBrow(inst, cos, sin)
+  Math.sin(inst.segments[0].yaw) > TURNED_LEAST ? drawTurnedFace(inst) : drawSideFace(inst)
   drawFeeler(inst, FEELERS[1], colors.leg)
 }
 //
-// A point of the head's own frame (forward, down from its centre) in the
-// world, turned with the head's pitch.
+// The head from its side, its jaw, eye and brow.
 //
-function headPoint(inst, forward, down, out) {
+function drawSideFace(inst) {
+  const { batch, colors } = inst.look
   const head = inst.segments[0]
-  const c = Math.cos(inst.headPitch)
-  const s = Math.sin(inst.headPitch)
-  out.x = head.x + inst.dir * (forward * c - down * s)
-  out.y = head.y + forward * s + down * c
+  const way = wayOf(head)
+  const cos = Math.cos(inst.headPitch)
+  const sin = Math.sin(inst.headPitch) * way
+  PolyBatch.addShape(batch, HEAD_RIM, HEAD_FAN, head.x, head.y, way, 1, cos, sin, colors.contour)
+  PolyBatch.addShape(batch, HEAD, HEAD_FAN, head.x, head.y, way, 1, cos, sin, colors.back)
+  PolyBatch.addShape(batch, HEAD_SHADE, HEAD_SHADE_STRIP, head.x, head.y, way, 1, cos, sin, colors.backShade)
+  PolyBatch.addShape(batch, HEAD_LIGHT, HEAD_LIGHT_FAN, head.x, head.y, way, 1, cos, sin, colors.backLight)
+  drawJaw(inst)
+  inst.eyes[0] && drawEye(inst, inst.eyes[0], cos, sin)
+  drawBrow(inst, cos, sin)
+}
+//
+// The head turned to the viewer (see HEAD_ROW_COUNT): the skull, its jaw and
+// what each of its flanks bears.
+//
+function drawTurnedFace(inst) {
+  const { colors } = inst.look
+  drawSkull(inst, RIM, colors.contour)
+  drawSkull(inst, 0, colors.back)
+  FLANKS.forEach(flank => {
+    drawOnFlank(inst, HEAD_SHADE, HEAD_SHADE_STRIP, flank, 0, colors.backShade)
+    drawOnFlank(inst, HEAD_LIGHT, HEAD_LIGHT_FAN, flank, 0, colors.backLight)
+  })
+  drawJaw(inst)
+  const raise = BROW_RAGE * inst.anger - BROW_WIDE * inst.eyeWide
+  FLANKS.forEach(flank => {
+    inst.eyes[0] && drawTurnedEye(inst, inst.eyes[0], flank)
+    drawOnFlank(inst, BROW_RIM, BROW_STRIP, flank, raise, colors.contour)
+    drawOnFlank(inst, BROW, BROW_STRIP, flank, raise, colors.backShade)
+  })
+}
+//
+// The head's slices as they show from its heading, `rim` px bigger all round.
+//
+function drawSkull(inst, rim, color) {
+  const { batch, skull } = inst.look
+  const { yaw } = inst.segments[0]
+  const last = HEAD_ROW_COUNT - 1
+  HEAD_ROWS.forEach((row, i) => {
+    const wide = sliceWidth(row, yaw) + rim
+    const middle = row.middle * Math.cos(yaw)
+    const y = row.y + (i === 0 ? -rim : i === last ? rim : 0)
+    tiltedPoint(inst, middle - wide, y, skull[i * 2])
+    tiltedPoint(inst, middle + wide, y, skull[i * 2 + 1])
+  })
+  for (let i = 0; i < last; i++) {
+    const a = skull[i * 2]
+    const b = skull[i * 2 + 1]
+    const c = skull[i * 2 + 3]
+    const d = skull[i * 2 + 2]
+    PolyBatch.addQuad(batch, a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y, color)
+  }
+}
+//
+// A shape of the head's side laid on one of its flanks (1 the viewer's as it
+// goes right), `raise` px lower.
+//
+function drawOnFlank(inst, shape, indices, flank, raise, color) {
+  const { batch, face } = inst.look
+  const { yaw } = inst.segments[0]
+  shape.forEach(([x, y], i) => tiltedPoint(inst, flankX(x, y, flank, yaw), y + raise, face[i]))
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = face[indices[i]]
+    const b = face[indices[i + 1]]
+    const c = face[indices[i + 2]]
+    PolyBatch.addTriangle(batch, a.x, a.y, b.x, b.y, c.x, c.y, color)
+  }
+}
+//
+// Where a point of the head's side lies across the head as it is turned now:
+// on its slice it stands at an angle round from the snout, the slice is
+// turned with the head, and what has gone round out of sight stays at the
+// slice's edge.
+//
+function flankX(x, y, flank, yaw) {
+  const row = rowAt(y)
+  return row.middle * Math.cos(yaw) + sliceWidth(row, yaw) * Math.cos(angleOnSlice(row, x, flank, yaw))
+}
+function angleOnSlice(row, x, flank, yaw) {
+  const aside = Math.sin(yaw)
+  const round = Math.acos(Math.max(-1, Math.min(1, (x - row.middle) / row.half))) * (1 - FACE_FORWARD * aside)
+  const lean = Math.atan2(row.breadth * aside, row.half * Math.cos(yaw))
+  return Math.max(0, Math.min(Math.PI, round * flank + lean))
+}
+//
+// Half of what a slice shows across, seen from a heading.
+//
+function sliceWidth(row, yaw) {
+  return Math.hypot(row.half * Math.cos(yaw), row.breadth * Math.sin(yaw))
+}
+function rowAt(y) {
+  const top = HEAD_ROWS[0].y
+  const step = HEAD_ROWS[1].y - top
+  return HEAD_ROWS[Math.max(0, Math.min(HEAD_ROW_COUNT - 1, Math.round((y - top) / step)))]
+}
+//
+// A point of the head's own frame (forward, down from its centre, `aside` px
+// off its middle plane to the viewer of its right side) in the world, turned
+// with the head's heading and pitch.
+//
+function headPoint(inst, forward, down, out, aside = 0) {
+  const { yaw } = inst.segments[0]
+  tiltedPoint(inst, forward * Math.cos(yaw) - aside * Math.sin(yaw), down, out)
+}
+//
+// A point `across` and `down` px from the head's centre as it shows, turned
+// with the pitch.
+//
+function tiltedPoint(inst, across, down, out) {
+  const head = inst.segments[0]
+  const pitch = inst.headPitch * Math.cos(head.yaw)
+  const c = Math.cos(pitch)
+  const s = Math.sin(pitch)
+  out.x = head.x + across * c - down * s
+  out.y = head.y + across * s + down * c
 }
 //
 // The jaw's middle line where it is now, hinged under the head: along the
@@ -685,8 +839,8 @@ function drawTooth(inst, x, y, dx, dy, w) {
 function drawBrow(inst, cos, sin) {
   const { batch, colors, at } = inst.look
   headPoint(inst, 0, BROW_RAGE * inst.anger - BROW_WIDE * inst.eyeWide, at)
-  PolyBatch.addShape(batch, BROW_RIM, BROW_STRIP, at.x, at.y, inst.dir, 1, cos, sin, colors.contour)
-  PolyBatch.addShape(batch, BROW, BROW_STRIP, at.x, at.y, inst.dir, 1, cos, sin, colors.backShade)
+  PolyBatch.addShape(batch, BROW_RIM, BROW_STRIP, at.x, at.y, wayOf(inst.segments[0]), 1, cos, sin, colors.contour)
+  PolyBatch.addShape(batch, BROW, BROW_STRIP, at.x, at.y, wayOf(inst.segments[0]), 1, cos, sin, colors.backShade)
 }
 function drawEye(inst, eye, cos, sin) {
   const { batch, colors, at } = inst.look
@@ -701,6 +855,25 @@ function drawEye(inst, eye, cos, sin) {
   PolyBatch.addDisc(batch, at.x, at.y, GLINT_R, colors.eye)
 }
 //
+// An eye of the turned head: narrower the further it has gone round, its
+// slit upright.
+//
+function drawTurnedEye(inst, eye, flank) {
+  const { batch, colors, at } = inst.look
+  const { yaw } = inst.segments[0]
+  const row = rowAt(eye.oy)
+  const seen = Math.sin(angleOnSlice(row, eye.ox, flank, yaw))
+  if (seen < EYE_SEEN) return
+  const wide = 1 + EYE_WIDE * inst.eyeWide
+  const small = 1 - PUPIL_SMALL * inst.eyeWide
+  const x = flankX(eye.ox, eye.oy, flank, yaw)
+  tiltedPoint(inst, x, eye.oy, at)
+  addRound(batch, at.x, at.y, EYE_R * wide * seen + LID_R - EYE_R, LID_R * wide, 1, 0, colors.contour)
+  addRound(batch, at.x, at.y, EYE_R * wide * seen, EYE_R * wide, 1, 0, colors.eye)
+  tiltedPoint(inst, x + clampLook(eye.px) * PUPIL_X * Math.cos(yaw), eye.oy + clampLook(eye.py) * PUPIL_Y, at)
+  addRound(batch, at.x, at.y, PUPIL_R.x * small * seen, PUPIL_R.y * small, 1, 0, colors.pupil)
+}
+//
 // One antenna (see FEELERS), a joint dark at every other step.
 //
 function drawFeeler(inst, feeler, color) {
@@ -708,10 +881,11 @@ function drawFeeler(inst, feeler, color) {
   const t = inst.k.time()
   const bit = FEELER_LEN / (FEELER_STEPS - 1)
   const rage = inst.anger
+  const side = feeler === FEELERS[0] ? -1 : 1
   let { x, y } = feeler.at
   for (let m = 0; m < FEELER_STEPS; m++) {
     const u = m / (FEELER_STEPS - 1)
-    headPoint(inst, x, y, pts[m])
+    headPoint(inst, x, y, pts[m], side * (FEELER_ASIDE + FEELER_SPREAD * u))
     const sweep = FEELER_SWEEP * Math.sin(t * feeler.hz * TAU + feeler.phase - u * FEELER_LAG)
     const quiver = FEELER_QUIVER * rage * u * Math.sin(t * FEELER_QUIVER_HZ * TAU + feeler.phase)
     const angle = -feeler.up - FEELER_RAGE * rage + FEELER_BEND * u + sweep + quiver
@@ -755,6 +929,35 @@ function stripOf(n) {
     b - a > 2 && out.push(a + 1, b - 1, b)
   }
   return out
+}
+//
+// A side view's level slices from its top to its bottom (see
+// HEAD_ROW_COUNT): each one's height, middle, half its length and breadth.
+//
+function rowsOf(outline) {
+  const top = Math.min(...outline.map(([, y]) => y))
+  const bottom = Math.max(...outline.map(([, y]) => y))
+  return Array.from({ length: HEAD_ROW_COUNT }, (_, i) => {
+    const y = top + (bottom - top) * i / (HEAD_ROW_COUNT - 1)
+    const xs = outline.flatMap((point, n) => crossingX(point, outline[(n + 1) % outline.length], y))
+    const x1 = Math.min(...xs)
+    const x2 = Math.max(...xs)
+    const off = (y - HEAD_MIDDLE.y) / HEAD_ROUND
+    return { y, middle: (x1 + x2) * HALF, half: Math.max((x2 - x1) * HALF, 1), breadth: HEAD_BREADTH * Math.sqrt(1 - off * off) }
+  })
+}
+//
+// Where an outline's edge crosses a height (none or one place).
+//
+function crossingX([ax, ay], [bx, by], y) {
+  if (y < Math.min(ay, by) || y > Math.max(ay, by)) return []
+  return [ay === by ? ax : ax + (bx - ax) * (y - ay) / (by - ay)]
+}
+//
+// A plate's point on the dome the plate is seen from the front.
+//
+function domedPoint([x, y]) {
+  return [x * Math.sqrt(1 - Math.min(1, y * y)), y]
 }
 //
 // A point of an outline `by` px further out from its middle.

@@ -1,9 +1,7 @@
 //
 // Spine. The head moves first. Each segment behind it chases the one in
-// front with its own lag, so a turn or a stop ripples down the body instead
-// of rotating the whole animal at once.
-//
-
+// front with its own lag, so a stop ripples down the body; turning round, it
+// bends round after the head (see TURN_BEND).
 //
 // Head-to-tail length and the number of body sections along it (one per
 // segment behind the head). A section is the shorter the nearer the tail:
@@ -33,12 +31,25 @@ const SPEED_STRETCH_EASE = 8
 //
 const MAX_STRETCH = 1.3
 //
-// Turning round, the body is inert: every segment chases the one in front,
-// so the far ones turn later than the near ones. A segment still on the
-// wrong side of the one in front arches up by up to FOLD_LIFT px, so the
-// body folds over itself instead of sliding through.
+// It turns round as a long animal does on the ground: the head swings round
+// towards the viewer and the body goes round the same bend after it, down to
+// the tail's tip. Every segment has a heading of its own (`yaw`, radians: 0
+// to the right, PI to the left, PI / 2 at the viewer): the head's, as it was
+// when the head was there. The bend is TURN_BEND px of the body long and runs
+// down it as fast as the head runs, and TURN_FLOW px/s more, so it turns
+// round standing still too (slower where the spine is told to follow slower
+// than FOLLOW_RATE). The head's heading is kept every TRAIL_STEP px of its
+// way. What lies nearer to the viewer is drawn lower, by DEPTH_TILT of how
+// much nearer it is (a segment's `lane`). In the bend the segments keep to
+// their places closely (TIGHT_EASE per second).
 //
-const FOLD_LIFT = 5
+const TURN_BEND = 78
+const TURN_FLOW = 230
+const TURN_FLOW_LEAST = 0.4
+const FOLLOW_RATE = 9
+const TRAIL_STEP = 3
+export const DEPTH_TILT = 0.17
+const TIGHT_EASE = 14
 //
 // Drawn in with fright (inst.squeeze) its back arches up in the middle, by
 // SQUEEZE_HUMP px for a body drawn in to nothing.
@@ -50,15 +61,21 @@ const SQUEEZE_HUMP = 15
 //
 const REAR_CURVE = 3
 //
+// How soon the head comes up to where it is thrown (per second).
+//
+const LIFT_EASE = 22
+//
 // Turning round with a stick on its back (the stick turn), it turns about
 // the stick's middle: its head goes first, the part under the stick
 // RIDE_TURN_LEAD of the turn after it, all of it as one with the stick, and
 // the tail follows as a wave, its tip RIDE_TURN_WAVE of the turn behind the
-// head. Crossing over, the body arches up by up to RIDE_TURN_ARCH px.
+// head. So it bends into an S round the stick, its head coming by on the
+// viewer's side and its tail on the far one. It takes up the lanes of that
+// bend within RIDE_TURN_LANES of the turn.
 //
-const RIDE_TURN_LEAD = 0.1
-const RIDE_TURN_WAVE = 0.5
-const RIDE_TURN_ARCH = 6
+const RIDE_TURN_LEAD = 0.16
+const RIDE_TURN_WAVE = 0.42
+const RIDE_TURN_LANES = 0.2
 //
 // It stands up and squats on its legs: its ride height grows by up to
 // RISE_PX (inst.rise, 0..1). Standing still it rises to look round and
@@ -102,6 +119,8 @@ const GAIT_BODY_AMP = 1.7
 const GAIT_FULL_SPEED = 90
 const GAIT_GAIN_EASE = 8
 const GAIT_BEAT_POWER = 2.2
+const TRAIL_COUNT = Math.ceil(BODY_LENGTH * MAX_STRETCH / TRAIL_STEP) + 1
+const HALF = 0.5
 
 /**
  * Builds the spine parked on the ground at x.
@@ -115,13 +134,19 @@ export function initBody(inst) {
   inst.rise = 0
   inst.riseTo = 0
   inst.riseHold = 0
+  inst.liftNow = inst.headLift
+  inst.turn = { at: inst.dir > 0 ? 0 : 1, trail: new Float32Array(TRAIL_COUNT), rest: 0, left: 0, tight: 0 }
+  settleTurn(inst)
   for (let i = 0; i < SEGMENT_COUNT; i++) {
     const x = inst.x - inst.dir * OFFSETS[i]
     inst.segments.push({
       x,
       y: inst.groundAt(x) - ride(inst, i),
       radius: segmentRadius(i),
-      link: GAPS[i]
+      link: GAPS[i],
+      yaw: headYaw(inst),
+      lane: 0,
+      vx: 0
     })
   }
 }
@@ -159,10 +184,19 @@ export function samplePredatorSpineHitPoints(inst) {
   const pts = []
   for (let i = 0; i < n; i++) {
     const x = inst.x - dir * stretch * OFFSETS[i]
-    const y = inst.groundAt(x) - ride(inst, i) - inst.headLift * (1 - i / (n - 1))
+    const y = inst.groundAt(x) - ride(inst, i) - inst.liftNow * (1 - i / (n - 1))
     pts.push({ x, y, radius: inst.segments[i].radius, link: GAPS[i] * stretch })
   }
   return pts
+}
+
+/**
+ * True while any of the body is still going round a turn.
+ * @param {Object} inst - Predator inst
+ * @returns {boolean}
+ */
+export function isTurning(inst) {
+  return inst.turn.left > 0 || Boolean(inst.rideTurnPivot)
 }
 
 /**
@@ -180,36 +214,112 @@ export function rideTurnShare(blend) {
  * @param {number} dt - Seconds
  */
 export function tickBody(inst, dt) {
-  if (applyBlendedRideTurn(inst)) return
+  inst.liftNow += (inst.headLift - inst.liftNow) * Math.min(1, dt * LIFT_EASE)
+  if (applyBlendedRideTurn(inst, dt)) return
+  tickTurn(inst, dt)
+  const turning = inst.turn.left > 0
+  inst.turn.tight += ((turning ? 1 : 0) - inst.turn.tight) * Math.min(1, dt * TIGHT_EASE)
   const head = inst.segments[0]
   const ride0 = ride(inst, 0)
   tickGait(inst, dt)
   tickSpeedStretch(inst, dt)
   tickRise(inst, dt)
   head.x = inst.x
-  head.y = inst.groundAt(inst.x) - ride0 - inst.headLift - gaitLift(inst, 0)
+  head.vx = inst.vx
+  head.yaw = headYaw(inst)
+  head.y = inst.groundAt(inst.x) - ride0 - inst.liftNow - gaitLift(inst, 0)
   const stretch = totalStretch(inst)
   const rear = inst.state === 'fright' ? REAR_CURVE : 1
-  const followBase = 1 - Math.exp(-dt * (inst.spineFollowRate ?? 9))
+  const followBase = 1 - Math.exp(-dt * (inst.spineFollowRate ?? FOLLOW_RATE))
   const maxStretch = inst.swimming ? Math.max(1, inst.stretch) * SWIM_MAX_GAP_STRETCH : Infinity
   for (let i = 1; i < inst.segments.length; i++) {
     const prev = inst.segments[i - 1]
     const seg = inst.segments[i]
-    const aim = inst.dir
+    const wasX = seg.x
     const gap = GAPS[i] * stretch
     seg.link = gap
     const maxGap = GAPS[i] * maxStretch
-    const wantX = prev.x - aim * gap
-    const fold = Math.max(0, Math.min(1, 1 - aim * (prev.x - seg.x) / gap))
+    seg.yaw = turning ? yawAt(inst.turn, (OFFSETS[i] - GAPS[i] * HALF) * stretch) : head.yaw
+    const wantX = prev.x - Math.cos(seg.yaw) * gap
     const hump = Math.sin(Math.PI * i / inst.segments.length) * (1 - inst.squeeze) * SQUEEZE_HUMP
-    const wantY = inst.groundAt(wantX) - ride(inst, i) - inst.headLift * (1 - i / inst.segments.length) ** rear - gaitLift(inst, i) - fold * FOLD_LIFT - hump
+    const wantY = inst.groundAt(wantX) - ride(inst, i) - inst.liftNow * (1 - i / inst.segments.length) ** rear - gaitLift(inst, i) - hump
     const along = i / (inst.segments.length - 1)
-    const follow = followBase * (1 - along * 0.4)
+    const loose = followBase * (1 - along * 0.4)
+    const follow = loose + (1 - loose) * inst.turn.tight
+    seg.y -= seg.lane
     seg.x += (wantX - seg.x) * follow
     seg.y += (wantY - seg.y) * follow
     const off = seg.x - prev.x
     Math.abs(off) > maxGap && (seg.x = prev.x + Math.sign(off) * maxGap)
     capSegmentDistance(seg, prev, GAPS[i])
+    seg.vx = turning && dt > 0 ? (seg.x - wasX) / dt : inst.vx
+  }
+  layLanes(inst)
+}
+//
+// Swings the head round to the way it goes and lets its heading run down the
+// body (see TURN_BEND).
+//
+function tickTurn(inst, dt) {
+  const { turn } = inst
+  const to = inst.dir > 0 ? 0 : 1
+  if (turn.at === to && turn.left <= 0) return
+  const flow = Math.min(1, Math.max(TURN_FLOW_LEAST, (inst.spineFollowRate ?? FOLLOW_RATE) / FOLLOW_RATE))
+  const way = (Math.abs(inst.vx) + TURN_FLOW * flow) * dt
+  const before = headYaw(inst)
+  const step = Math.min(Math.abs(to - turn.at), way / TURN_BEND)
+  turn.left = step > 0 ? TRAIL_COUNT * TRAIL_STEP : turn.left - way
+  turn.at = Math.abs(to - turn.at) <= step ? to : turn.at + Math.sign(to - turn.at) * step
+  if (turn.left <= 0) {
+    settleTurn(inst)
+    return
+  }
+  runTrail(turn, way, before, headYaw(inst))
+}
+//
+// The head has gone `way` px on, its heading from `before` to `now`.
+//
+function runTrail(turn, way, before, now) {
+  const { trail } = turn
+  turn.rest += way
+  const fresh = Math.min(TRAIL_COUNT, Math.floor(turn.rest / TRAIL_STEP))
+  turn.rest -= Math.floor(turn.rest / TRAIL_STEP) * TRAIL_STEP
+  if (fresh <= 0) return
+  trail.copyWithin(fresh, 0, TRAIL_COUNT - fresh)
+  for (let i = 0; i < fresh; i++) trail[i] = now + (before - now) * Math.min(1, (turn.rest + i * TRAIL_STEP) / way)
+}
+function settleTurn(inst) {
+  inst.turn.trail.fill(headYaw(inst))
+  inst.turn.rest = 0
+  inst.turn.left = 0
+}
+//
+// The head's heading: it starts into the turn and out of it softly.
+//
+function headYaw(inst) {
+  return Math.PI * (1 - Math.cos(Math.PI * inst.turn.at)) * HALF
+}
+//
+// The heading `gone` px of the body behind the head.
+//
+function yawAt(turn, gone) {
+  const { trail, rest } = turn
+  const at = Math.max(0, (gone - rest) / TRAIL_STEP)
+  const i = Math.min(TRAIL_COUNT - 2, Math.floor(at))
+  return trail[i] + (trail[i + 1] - trail[i]) * Math.min(1, at - i)
+}
+//
+// Sets every segment as much lower as it is nearer to the viewer than the
+// tail, which keeps to its lane.
+//
+function layLanes(inst) {
+  const { segments } = inst
+  let near = 0
+  for (let i = segments.length - 1; i >= 0; i--) {
+    const seg = segments[i]
+    seg.lane = near * DEPTH_TILT
+    seg.y += seg.lane
+    near += Math.sin(seg.yaw) * seg.link
   }
 }
 
@@ -268,41 +378,67 @@ function ride(inst, index) {
 //
 // The stick turn: the body goes from the pose captured when the turn began
 // to the reversed spine link by link — every link (a segment's step from
-// the one in front) turns from its old lie to its new one at its own point
-// of the turn, and the segment is set that link on from the one in front.
-// So no link is ever longer than it was or will be. The whole of it is then
-// moved so that the point under the stick's middle (`pivot.at` px of the
-// body behind the head) goes its even way to `pivot.x`.
+// the one in front) swings round from its old heading to its new one, by way
+// of the viewer, at its own point of the turn, and the segment is set that
+// link on from the one in front. So the body bends and is never longer than
+// it was or will be. The whole of it is then moved so that the point under
+// the stick's middle (`pivot.at` px of the body behind the head) goes its
+// even way to `pivot.x` and keeps to its lane.
 //
-function applyBlendedRideTurn(inst) {
+function applyBlendedRideTurn(inst, dt) {
   const from = inst.rideTurnFromSegs
   const blend = inst.rideTurnBlend
   const pivot = inst.rideTurnPivot
   if (!from?.length || blend == null || !pivot) return false
   const dir = inst.rideTurnPoseDir ?? inst.dir
+  const nextYaw = dir > 0 ? 0 : Math.PI
   const headX = pivot.x + dir * pivot.at
   const { segments } = inst
   const last = segments.length - 1
   let bodyAt = 0
+  let near = 0
   segments.forEach((seg, i) => {
     const src = from[i]
     const front = from[i - 1] ?? src
     const u = rideTurnShareAt(blend, bodyAt, pivot)
-    const oldX = src.x - front.x
-    const newX = i ? -dir * inst.stretch * GAPS[i] : 0
     const x = headX - dir * inst.stretch * OFFSETS[i]
-    const y = inst.groundAt(x) - ride(inst, i) - inst.headLift * (1 - i / last)
+    const y = inst.groundAt(x) - ride(inst, i) - inst.liftNow * (1 - i / last)
+    const slack = i ? src.x - front.x + Math.cos(src.yaw) * src.link : 0
+    seg.vx = seg.x
+    seg.yaw = src.yaw + (nextYaw - src.yaw) * u
     seg.link = src.link + (GAPS[i] * inst.stretch - src.link) * u
-    seg.x = (segments[i - 1]?.x ?? 0) + oldX + (newX - oldX) * u
-    seg.y = src.y + (y - src.y) * u - Math.sin(u * Math.PI) * RIDE_TURN_ARCH
+    i && (near -= Math.sin(seg.yaw) * seg.link)
+    seg.x = i ? segments[i - 1].x - Math.cos(seg.yaw) * seg.link + slack * (1 - u) : 0
+    seg.y = src.y - src.lane + (y - src.y + src.lane) * u
+    seg.lane = near * DEPTH_TILT
     bodyAt += seg.link
   })
-  const middle = xAlong(segments, pivot.at)
+  const middle = alongBody(segments, pivot.at, segmentX)
+  const middleLane = alongBody(segments, pivot.at, segmentLane)
+  const lanes = Math.min(1, blend / RIDE_TURN_LANES)
   pivot.fromX ??= from[0].x + middle - segments[0].x
   const shift = pivot.fromX + (pivot.x - pivot.fromX) * rideTurnShare(blend) - middle
-  segments.forEach(seg => { seg.x += shift })
+  segments.forEach((seg, i) => {
+    seg.x += shift
+    seg.vx = dt > 0 ? (seg.x - seg.vx) / dt : 0
+    seg.lane = from[i].lane + (seg.lane - middleLane - from[i].lane) * lanes
+    seg.y += seg.lane
+  })
   inst.x = segments[0].x
+  keepTurn(inst)
   return true
+}
+//
+// The body's own turn goes on from where the stick turn leaves the body, so
+// one cut short does not throw it.
+//
+function keepTurn(inst) {
+  const { turn, segments } = inst
+  turn.at = Math.acos(Math.max(-1, Math.min(1, 1 - 2 * segments[0].yaw / Math.PI))) / Math.PI
+  turn.rest = 0
+  turn.left = TRAIL_COUNT * TRAIL_STEP
+  turn.tight = 1
+  for (let i = 0; i < TRAIL_COUNT; i++) turn.trail[i] = alongBody(segments, i * TRAIL_STEP, segmentYaw)
 }
 //
 // How far a place `at` px behind the head has turned: with the head, with
@@ -319,16 +455,27 @@ function easedShare(blend, late) {
   return u * u * (3 - 2 * u)
 }
 //
-// Where the body is `at` px behind its head.
+// What a segment has (`read`), read `at` px behind the head, between two of
+// them too.
 //
-function xAlong(segments, at) {
+function alongBody(segments, at, read) {
   let gone = 0
   for (let i = 1; i < segments.length; i++) {
-    const { x, link } = segments[i]
-    if (gone + link >= at) return segments[i - 1].x + (x - segments[i - 1].x) * (at - gone) / link
+    const { link } = segments[i]
+    const front = read(segments[i - 1])
+    if (gone + link >= at) return front + (read(segments[i]) - front) * (at - gone) / link
     gone += link
   }
-  return segments[segments.length - 1].x
+  return read(segments[segments.length - 1])
+}
+function segmentX(seg) {
+  return seg.x
+}
+function segmentLane(seg) {
+  return seg.lane
+}
+function segmentYaw(seg) {
+  return seg.yaw
 }
 
 //

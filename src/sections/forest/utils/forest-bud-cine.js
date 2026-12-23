@@ -8,9 +8,6 @@ import * as PropellerBud from '../components/propeller-bud.js'
 // camera leaving him until it is back the level's creatures do not see him
 // and nothing can hurt him (see isHeroUnseen): he is not on the screen.
 //
-// The flight back from the last stop to the first (HOME_STOP) is not filmed: the
-// hero has met the bud there and is at the lake's island, amid his way out.
-//
 // The camera flies like one held in hands: over TRAVEL_SEC it eases into the
 // flight, reaches its top speed at the half way point between the hero and the
 // bud and eases out to a stop at the bud, gently (a smoothstep). It then settles
@@ -21,7 +18,6 @@ import * as PropellerBud from '../components/propeller-bud.js'
 // SWAY_X_HZ / SWAY_Y_HZ (their weights in SWAY_MIX), so his aim never rests dead
 // centre. It stays HOLD_SEC on him so the sway can be seen.
 //
-const HOME_STOP = 0
 const HOLD_SEC = 2
 const TRAVEL_SEC = 2.2
 const SWING_PX = 28
@@ -171,8 +167,7 @@ function handOffset(inst) {
 //
 function tickPhase(inst, dt) {
   inst.swingT += dt
-  const moving = PropellerBud.isMoving(inst.bud) && PropellerBud.stopIndex(inst.bud) !== HOME_STOP
-  if (moving && !PropellerBud.isNearlyLanded(inst.bud)) {
+  if (PropellerBud.isMoving(inst.bud) && !PropellerBud.isNearlyLanded(inst.bud)) {
     tickFlight(inst, dt)
     return
   }

@@ -42,10 +42,16 @@ const PLANT_BEHIND = 5
 // A hip sits on its segment's flank, shares of the segment's radius from its
 // centre (side: forward, down: below the centre). The near row starts on the
 // body's visible side and is drawn over it; the far row starts lower and
-// further back, behind the body.
+// further back, behind the body. As the segment turns round (its `yaw`,
+// predator-body.js) the two rows change over: seen from the front they stand
+// out to either side, the hips by HIP_ASIDE of the radius and the feet
+// FOOT_ASIDE px further.
 //
 const NEAR_HIP = { side: 0.1, down: 0.12 }
 const FAR_HIP = { side: -0.35, down: 0.5 }
+const HIP_ASIDE = 0.7
+const FOOT_ASIDE = 7
+const HALF = 0.5
 //
 // Like the hero's feet, a foot finds its surface with a ray cast down from
 // FOOT_RAY_UP above the plain ground to FOOT_RAY_DEPTH under it (the level's
@@ -92,10 +98,11 @@ export function solveLeg(hipX, hipY, footX, footY, len1, len2, bendSign) {
  */
 export function tickLegs(inst, dt, hurry) {
   forgetGround(inst, dt)
-  const dir = inst.dir
-  const speed = Math.abs(inst.vx)
   inst.legs.forEach((leg, index) => {
-    const hip = hipOf(inst, leg)
+    const seg = inst.segments[leg.seg]
+    const hip = hipOf(seg, leg)
+    const dir = Math.cos(seg.yaw)
+    const speed = Math.abs(seg.vx)
     leg.hipX = hip.x
     leg.hipY = hip.y
     if (leg.swing > 0) {
@@ -112,7 +119,7 @@ export function tickLegs(inst, dt, hurry) {
     }
     const along = dir * (hip.x - leg.footX)
     const reach = REACH * leg.reach * inst.stretch
-    const behind = along > PLANT_BEHIND * leg.reach * inst.stretch || Math.hypot(hip.x - leg.footX, hip.y - leg.footY) > reach + 2
+    const behind = along > PLANT_BEHIND * leg.reach * inst.stretch || Math.hypot(hip.x - leg.footX, hip.y - seg.lane - leg.footY) > reach + 2
     const fidget = speed < 3 && inst.idleTime > leg.fidgetAt
     const retarget = hurry && leg.front && inst.orientKick
     if (behind || fidget || retarget) {
@@ -143,23 +150,31 @@ function swingRate(leg, hurry, speed) {
 
 // Where the foot should land: ahead of the hip by the leg's lead, plus the way the body travels before the foot arrives
 function landingX(inst, leg, hipX, secondsLeft) {
-  return hipX + inst.dir * leg.lead + inst.vx * secondsLeft
+  const seg = inst.segments[leg.seg]
+  return hipX + Math.cos(seg.yaw) * leg.lead - Math.sin(seg.yaw) * leg.side * FOOT_ASIDE + seg.vx * secondsLeft
 }
 
 /**
- * World position of a leg hip on the flank of its segment. The offsets come from
- * the segment's own centre, so a hip keeps its place on it however the
- * body stretches or heaves.
- * @param {Object} inst
+ * How much a leg is on the viewer's side of the body now: 1 right on it … -1
+ * on the far side.
+ * @param {Object} inst - Predator inst
  * @param {Object} leg
- * @returns {{ x: number, y: number }}
+ * @returns {number}
  */
-function hipOf(inst, leg) {
-  const seg = inst.segments[leg.seg]
-  const hip = leg.side > 0 ? NEAR_HIP : FAR_HIP
+export function nearness(inst, leg) {
+  return leg.side * Math.cos(inst.segments[leg.seg].yaw)
+}
+//
+// World position of a leg hip on the flank of its segment. The offsets come from
+// the segment's own centre, so a hip keeps its place on it however the
+// body stretches or heaves.
+//
+function hipOf(seg, leg) {
+  const cos = Math.cos(seg.yaw)
+  const near = (1 + leg.side * cos) * HALF
   return {
-    x: seg.x + inst.dir * seg.radius * hip.side,
-    y: seg.y + seg.radius * hip.down
+    x: seg.x + seg.radius * (cos * (FAR_HIP.side + (NEAR_HIP.side - FAR_HIP.side) * near) - Math.sin(seg.yaw) * leg.side * HIP_ASIDE),
+    y: seg.y + seg.radius * (FAR_HIP.down + (NEAR_HIP.down - FAR_HIP.down) * near)
   }
 }
 
@@ -171,8 +186,9 @@ function hipOf(inst, leg) {
  * @returns {{ x: number, y: number }}
  */
 export function footNow(inst, leg) {
+  const { lane } = inst.segments[leg.seg]
   if (leg.swing <= 0) {
-    const y = footGround(inst, leg.footX)
+    const y = footGround(inst, leg.footX) + lane
     return { x: leg.footX, y }
   }
   const t = Math.min(1, leg.swing)
@@ -181,7 +197,7 @@ export function footNow(inst, leg) {
   const start = Math.min(leg.swingFromY, footGround(inst, leg.swingFromX))
   const end = ground
   const y = start + (end - start) * t - Math.sin(t * Math.PI) * STEP_LIFT * leg.reach
-  return { x, y: Math.min(y, ground) }
+  return { x, y: Math.min(y, ground) + lane }
 }
 
 /**

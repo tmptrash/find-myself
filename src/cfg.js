@@ -924,7 +924,7 @@ export const CFG = {
       landDuration: 0.05,
       landFreqStart: 180,
       landFreqEnd: 60,
-      loaderBark: MASTER_VOLUME * 0.8, // Dry bark rubbed and crunching under the forest's loader (loader-sound.js)
+      loaderBark: MASTER_VOLUME * 0.4, // Dry bark rubbed and crunching under the forest's loader (loader-sound.js)
       loaderScrape: MASTER_VOLUME * 0.5, // A stone dragged over the soil under the cave's
       step: MASTER_VOLUME * 0.75,
       stepFade: MASTER_VOLUME * 0.075,

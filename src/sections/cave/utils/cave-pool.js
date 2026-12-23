@@ -98,7 +98,7 @@ export function create(k) {
   const bedAt = x => Platform.surfaceAt(floor, x)
   const sand = bakedFor.get(k) ?? bakeSand(k, { sprite: SAND_SPRITE, seed: SAND_SEED, grainSeed: SAND_GRAIN_SEED, look, bedAt, x1: water.x1, x2: water.x2 - 1, level: spec.level })
   bakedFor.set(k, sand)
-  const algae = Lake.createAlgaeField(k, { paint: COLORS.paint, x1: water.x1, x2: water.x2, surfaceY: spec.level, bedAt: x => Sand.topAt(look, bedAt, x), tufts: ALGAE })
+  const algae = Lake.createAlgaeField(k, { paint: COLORS.paint, x1: water.x1, x2: water.x2, surfaceY: spec.level, rimAt: x => Sand.topAt(look, bedAt, x), bedAt, tufts: ALGAE })
   return { k, water, x1: water.x1, x2: water.x2, level: spec.level, floor, sand, algae, bank: bankUnder(k, water.x1, water.x2, spec.level), under: { pos: k.vec2(water.x1, spec.level), width: water.x2 - water.x1, height: BED_LOOK }, halo: getRGB(k, COLORS.glowHalo), glow: CaveGlow.create(k) }
 }
 

@@ -307,7 +307,7 @@ function drawHeldRunner(prey, at, angle, size) {
   prey.runner && Runner.drawHeld(prey.runner, at, angle, size)
 }
 //
-// Over the soil, in the level's order: the lake's algae, the dry mushroom,
+// Over the soil, in the level's order: the lake's sand and algae, the dry mushroom,
 // the seeps' drops, the roots and the seeps in the soil, the lake's water and what is on it, the
 // stalk-eyes, the plants painted into the rock again (over all that lives
 // behind them), the fireflies, the plants and the big stones in front,
@@ -315,6 +315,7 @@ function drawHeldRunner(prey, at, angle, size) {
 // bank's plants) over all of it.
 //
 function drawWorldLife(inst) {
+  inst.lake && CaveLake.onDrawSand(inst.lake)
   inst.lake && CaveLake.onDrawAlgae(inst.lake)
   inst.lantern && Lantern.onDraw(inst.lantern)
   inst.seepDrip && Drip.onDraw(inst.seepDrip)

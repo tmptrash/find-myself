@@ -4,13 +4,15 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Layout from './cave-layout.js'
 import * as Ground from './cave-ground.js'
+import * as LakeSand from './cave-lake-sand.js'
 //
 // The lake in the hall's floor: the shared water (components/water.js)
 // filling the floor's bowl from the surface down to the bowl's own soil,
 // so its edges run along both shores to the very bottom, and its surface
 // ends exactly at the columns where the shores' soil comes up through it
 // (found pixel by pixel, Ground.waterColumns). Swaying weeds of many
-// heights stand on the bed, drawn under the water.
+// heights stand all over its sandy floor (cave-lake-sand.js), drawn under
+// the water.
 //
 const COLORS = CAVE_CFG.water
 const PAINT = COLORS.paint
@@ -66,9 +68,11 @@ export function create(k) {
     water,
     waveX1: water.wave.x1,
     waveX2: water.wave.x2,
+    sand: null,
     algae: null
   }
-  inst.algae = Lake.createAlgaeField(k, { paint: PAINT, x1: Math.max(x1, Layout.LAKE_X1), x2, surfaceY: Layout.LAKE_SURFACE_Y, bedAt: x => bedAt(inst, x) - BED_OVERLAP, tufts: layTufts(), tints: CAVE_CFG.plantBlades.waterTints, tall: TUFT_TALL })
+  inst.sand = LakeSand.create(k, { x1, x2, surfaceY: Layout.LAKE_SURFACE_Y, bedAt: x => bedAt(inst, x) })
+  inst.algae = Lake.createAlgaeField(k, { paint: PAINT, x1: Math.max(x1, Layout.LAKE_X1), x2, surfaceY: Layout.LAKE_SURFACE_Y, rimAt: x => LakeSand.rimAt(inst.sand, x), bedAt: x => bedAt(inst, x) - BED_OVERLAP, tufts: layTufts(), tints: CAVE_CFG.plantBlades.waterTints, tall: TUFT_TALL })
   return inst
 }
 
@@ -108,6 +112,14 @@ export function onUpdate(inst, dt = inst.k.dt()) {
  */
 export function disturb(inst, x, strength) {
   Water.disturb(inst.water, x, strength)
+}
+
+/**
+ * Draws the sandy floor (over the soil, under the algae).
+ * @param {Object} inst - Lake instance
+ */
+export function onDrawSand(inst) {
+  LakeSand.onDraw(inst.sand)
 }
 
 /**

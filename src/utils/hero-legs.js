@@ -181,11 +181,12 @@ const STAND_SPLAY = 3
 const STAND_KNEE_SHARE = 0.3
 //
 // A leg rubbing the other one bends in one round sweep, not at a corner: its
-// knee is KNEE_DROP px lower than its foot, its bones run round it as a curve
-// (leg.round, ROUND_PARTS straight parts), and the join's fillet over it is
-// shorter by ROUND_FILLET to leave the curve room.
+// bones run as a curve (leg.round, ROUND_PARTS straight parts) as long as the
+// leg was standing, its foot no farther from the hip than FOLD_REACH of that,
+// and the join's fillet over it is shorter by ROUND_FILLET to leave the curve
+// room.
 //
-const KNEE_DROP = 2.5
+const FOLD_REACH = 0.97
 const ROUND_PARTS = 8
 const ROUND_FILLET = 0.6
 //
@@ -598,13 +599,21 @@ function hipDx(hip, i, turn) {
 //
 // A standing leg (posed) lifted over to the other one: its thigh comes
 // straight down out of the body (tilted, its contour stood out of the body's
-// side) and bends round into the shin, which goes over.
+// side) and bends round into the shin, which goes over. It is as long as it
+// stood all the while: such a curve is a third of its two bones and two
+// thirds of its chord long, and its knee is as far down as makes that so.
 //
 function foldOver(leg, side, { up, over, lift }) {
-  leg.fx -= side * over
-  leg.fy -= lift
+  const long = Math.hypot(leg.fx - leg.hx, leg.fy - leg.hy)
+  const dx = leg.fx - side * over - leg.hx
+  const dy = leg.fy - lift - leg.hy
+  const d = Math.max(EPS, Math.hypot(dx, dy))
+  const far = Math.min(long * FOLD_REACH, d)
+  const bones = long * 3 - far * 2
+  leg.fx = leg.hx + dx / d * far
+  leg.fy = leg.hy + dy / d * far
   leg.kx += (leg.hx - leg.kx) * up
-  leg.ky += (leg.fy + KNEE_DROP - leg.ky) * up
+  leg.ky += (leg.hy + (bones * bones - far * far) / (2 * (bones - leg.fy + leg.hy)) - leg.ky) * up
   leg.round = up
 }
 //

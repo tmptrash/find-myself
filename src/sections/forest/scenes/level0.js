@@ -821,31 +821,30 @@ const PREDATOR_STICK_EXTRA_LIFT = 4
 //
 const DROWN_DESCEND_SPEED = 340
 //
-// Slow sink — the hero stays behind the lake fill and moves down until
-// hidden: at DROWN_UNIFIED_SINK_SPEED px/s, or as much faster as gets him
-// out of sight within DROWN_MAX_SEC s of his fall into the water (the drop
-// to the lake floor counted; the sink itself never shorter than
-// DROWN_MIN_SINK_SEC).
+// Slow sink — the hero stays behind the lake fill and goes down at
+// DROWN_UNIFIED_SINK_SPEED px/s till his feet are on the lake's floor; there
+// he stands, shaking, and is gone DROWN_MAX_SEC s after his fall into the
+// water.
 //
 const DROWN_UNIFIED_SINK_SPEED = 48
 const DROWN_MAX_SEC = CFG.game.drownMaxSec
-const DROWN_MIN_SINK_SEC = 0.5
 const DROWN_RESTART_DELAY = 1.1
 //
-// Where the hero goes under: he sinks behind the lake floor's far rim
-// until his middle is DROWN_UNDER_RIM px under it (all of him out of sight
-// behind the sand; he shows only over that rim, see
-// drawForestDrownHeroUnderwater, in strips DROWN_MASK_STEP px wide), and
-// falling in where the water is shallow (under DROWN_DEEP_ENOUGH px down
-// to the bed) he drifts while sinking, within DROWN_MAX_DRIFT px, to the
-// nearest spot that deep (else the deepest one in reach), looked for
-// every DROWN_DRIFT_STEP px.
+// Where the hero goes under: he stands on the lake floor's sand
+// DROWN_FOOTING of the way from its far rim to its near edge, never lower,
+// and falling in where the water over that is too shallow for all of him
+// (under DROWN_DEEP_ENOUGH px) or the sand too steep (over DROWN_STEEP px
+// between his feet, DROWN_FEET_HALF px either side of him) he goes down the
+// bed's slope while sinking, within DROWN_MAX_DRIFT px, to the nearest spot
+// that will do (else the deepest one in reach), looked for every
+// DROWN_DRIFT_STEP px.
 //
-const DROWN_DEEP_ENOUGH = 60
-const DROWN_MAX_DRIFT = 110
+const DROWN_FOOTING = 0.75
+const DROWN_DEEP_ENOUGH = 73
+const DROWN_STEEP = 7
+const DROWN_FEET_HALF = 11
+const DROWN_MAX_DRIFT = 230
 const DROWN_DRIFT_STEP = 2
-const DROWN_UNDER_RIM = 26
-const DROWN_MASK_STEP = 2
 const HALF = 0.5
 const WATER_STEPS_VOLUME = 0.42
 //
@@ -1104,14 +1103,13 @@ const LAKE_SHORE_ANCHOR_FROM_TRUNK = 384
 //
 const LAKE_WATER_PAST_ANCHOR = 110
 //
-// The lake's right bank is undercut like the cave lake's: its water runs on
-// this far under an overhang of soil (components/lake.js bankHollow).
+// The lake's right bank goes down into the water this gently: its slope is
+// as many px wide (components/lake.js bankRun), as in the menu's backdrop.
 //
-const LAKE_BANK_HOLLOW_PX = 56
+const LAKE_BANK_RUN_PX = 130
 //
-// The right bank's footing reaches this far out over the water past the
-// bank's lip (the hero's half width and a little: he stands on the lip
-// till all of him is past it).
+// The right bank bears the hero this far past the water's edge: over its
+// first shallows, a few px deep.
 //
 const LAKE_BANK_STAND_OVER = 20
 const LAKE_Z = 12
@@ -1648,7 +1646,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     bindForestHeroFootSounds(heroInst, sound)
     branchPlatBundle.plats.forEach(plat => tagWoodPlatform(plat, sound))
     tagGroundPlatform(floorPlat, sound)
-    const waterX2 = forestLakeWaterX2()
     const trampBundle = createMushroomTrampoline(k, trampX, FLOOR_Y, zones, {
       drawZ: CFG.visual.zIndex.player + 1,
       mushroom: TrampMushroom.TRAMP_MUSHROOM.RIGHT
@@ -1719,7 +1716,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
         ))
     }
     if (await forestBootstrapPause(bootstrap, 62, session)) return
-    const waterLayer = createWater(k, lakeX1, waterX2, zones)
+    const waterLayer = createWater(k, zones)
     if (await forestBootstrapPause(bootstrap, 72, session)) return
     if (await forestBootstrapPause(bootstrap, 74, session)) return
     initTouchInput(k)
@@ -1804,7 +1801,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       branchTrampState: branchTrampBundle.state,
       lakeX1,
       lakeX2,
-      waterX2,
       lastHeroX: heroSpawnX,
       heroSpawnX,
       forestFirstStartGroundSpawnX,
@@ -3181,13 +3177,17 @@ function columnSolidTop(data, w, h, x0, x1) {
 }
 //
 // Over the lake's open water (from the island's shore to where it ends at
-// the right bank) the earth band starts under the water's opaque skin,
-// not on the ground line: no strip of soil shows between the water and
-// what stands behind the lake, nor over a wave's trough.
+// the right bank) the earth band starts under the water's opaque skin — in
+// the shallows on their bed —, not on the ground line: no strip of soil
+// shows between the water and what stands behind the lake, nor over a
+// wave's trough.
 //
 function cutEarthOverLake(ctx) {
-  const x1 = EyeFlower.islandShoreWorldX(LEFT_MARGIN, WATER_SURFACE_Y)
-  ctx.clearRect(x1, FLOOR_Y, forestLakeOpenEndX() - x1, WATER_SURFACE_Y + Lake.LAKE_OPAQUE_SKIN_PX - FLOOR_Y)
+  const depthAt = Lake.depthsFor(forestLakeCfg())
+  const x2 = forestLakeOpenEndX()
+  for (let x = Math.ceil(EyeFlower.islandShoreWorldX(LEFT_MARGIN, WATER_SURFACE_Y)); x < x2; x++) {
+    ctx.clearRect(x, FLOOR_Y, 1, WATER_SURFACE_Y - FLOOR_Y + Math.min(Lake.LAKE_OPAQUE_SKIN_PX, depthAt(x)))
+  }
 }
 //
 // Where the lake's open water ends at its right bank: the lake's right end
@@ -3195,14 +3195,21 @@ function cutEarthOverLake(ctx) {
 // ground, the crawler's strip) — the ground starts there.
 //
 function forestLakeOpenEndX() {
-  return Lake.openWaterEndXFor({
+  return Lake.openWaterEndXFor(forestLakeCfg())
+}
+//
+// The lake's place and shape in the world (components/lake.js).
+//
+function forestLakeCfg() {
+  return {
     x1: LEFT_MARGIN,
     x2Core: forestLakeWaterX2(),
     surfaceY: WATER_SURFACE_Y,
     floorY: FLOOR_Y,
     spriteKey: LAKE_SPRITE_KEY,
-    waterStartX: EyeFlower.islandShoreWorldX(LEFT_MARGIN, WATER_SURFACE_Y)
-  })
+    waterStartX: EyeFlower.islandShoreWorldX(LEFT_MARGIN, WATER_SURFACE_Y),
+    bankRun: LAKE_BANK_RUN_PX
+  }
 }
 //
 // The lake's water core ends this far right in the world (its shore bake
@@ -4317,19 +4324,9 @@ function drawOneTrampLeg(k, hipX, floorY, stride, legC, footC, scale = 1) {
 // Water — see-through fill bounded by the wave polygon, over the bed layer
 // (murk, sandy bed, pebbles) and the swaying algae.
 //
-function createWater(k, x1, x2Core, zones) {
-  const lake = Lake.create({
-    k,
-    x1,
-    x2Core,
-    surfaceY: WATER_SURFACE_Y,
-    floorY: FLOOR_Y,
-    spriteKey: LAKE_SPRITE_KEY,
-    waterStartX: EyeFlower.islandShoreWorldX(x1, WATER_SURFACE_Y),
-    bedStones: forestLakeBedStones(),
-    bankHollow: LAKE_BANK_HOLLOW_PX
-  })
-  lake.x2Bake = x1 + lake.bakeSpan
+function createWater(k, zones) {
+  const lake = Lake.create({ k, bedStones: forestLakeBedStones(), ...forestLakeCfg() })
+  lake.x2Bake = lake.x1 + lake.bakeSpan
   zones._lake = lake
   zones._lakeBubbles = LakeBubbles.create({ k, lake })
   k.add([
@@ -4467,18 +4464,14 @@ function drawForestDrownHeroClipped(inst) {
 //
 // Part of the drowning hero below the wave, under the water fill so it reads
 // through the tint (the part above is drawn by drawForestDrownHeroClipped),
-// with his legs standing as in idle. He sinks behind the lake's floor:
-// all of him is drawn only between the water line and the floor's far rim
-// (a stencil mask along that rim), so legs first he goes out of sight
-// behind the sand, never in front of it.
+// with his legs standing as in idle.
 //
 function drawForestDrownHeroUnderwater(inst) {
   if (!inst.forestDrownHeroClipLock || inst.deathHandled) return
   const char = inst.heroInst?.character
   if (!char?.pos || !inst.zones._lake) return
   if (!inst.k.getSprite(drownSprite(inst))) return
-  inst.drownDraws ??= { hero: () => drawDrownHeroUnderWave(inst), mask: () => drawDrownHeroMask(inst) }
-  inst.k.drawMasked(inst.drownDraws.hero, inst.drownDraws.mask)
+  drawDrownHeroUnderWave(inst)
 }
 //
 // The sinking hero's picture: his idle frame, his eyes darting about in a
@@ -4523,21 +4516,6 @@ function drawDrownHeroUnderWave(inst) {
   Hero.drawStandingHeroLegs(inst.drownHeroLegs, legs, true)
 }
 //
-// Where the sinking hero shows: across his width, from over his head down
-// to the lake floor's far rim (in strips DROWN_MASK_STEP px wide, each down
-// to the rim there).
-//
-function drawDrownHeroMask(inst) {
-  const k = inst.k
-  const char = inst.heroInst.character
-  const half = Hero.HERO_BAKE_SPRITE_SIZE * HALF
-  const top = char.pos.y - half
-  for (let x = char.pos.x - half; x < char.pos.x + half; x += DROWN_MASK_STEP) {
-    const rim = forestLakeRimY(inst, x + DROWN_MASK_STEP * HALF)
-    rim > top && k.drawRect({ pos: k.vec2(x, top), width: DROWN_MASK_STEP, height: rim - top })
-  }
-}
-//
 // Detects which surface the hero stands on.
 //
 function detectForestSurface(inst) {
@@ -4571,8 +4549,7 @@ function isOverForestWoodSurface(inst, footX, footY) {
 // True when hero feet are inside the lake band at floor level — the whole
 // lake is deep now, drowning applies from the left margin to the right
 // bank's footing: the bank bears him till his middle is
-// LAKE_BANK_STAND_OVER px out past its lip, so he goes under clear of the
-// lip, all of him left of it (the bank is drawn in front of what sinks).
+// LAKE_BANK_STAND_OVER px past the water's edge.
 //
 function isInWaterZone(inst, x, footY) {
   if (isOnForestLakeDryFooting(inst, x, footY)) return false
@@ -5504,15 +5481,16 @@ function applyDrownSinkPose(inst) {
   if (!char?.pos || inst.drownSinkY == null) return
   inst.drownToX != null && (inst.drownSinkX = drownDriftX(inst))
   const sinkX = Math.round(inst.drownSinkX ?? char.pos.x)
+  const sinkY = Math.min(inst.drownSinkY, drownStandY(inst, sinkX))
   hero.drownSinkX = sinkX
-  hero.drownSinkY = inst.drownSinkY
+  hero.drownSinkY = sinkY
   //
   // moveTo (not direct pos.x/pos.y mutation) so Kaplay marks the transform
   // dirty and actually redraws the sprite at its new position — a direct
   // char.pos.y = value write silently skips the render-transform cache
   // invalidation, leaving the hero visually frozen while sinking.
   //
-  char.moveTo(sinkX, inst.drownSinkY)
+  char.moveTo(sinkX, sinkY)
   char.vel && (char.vel.x = 0, char.vel.y = 0)
   updateDrownHeroDrawLayer(char)
   char.hidden = true
@@ -5529,37 +5507,40 @@ function drownDriftX(inst) {
   return inst.drownFromX + (inst.drownToX - inst.drownFromX) * share
 }
 //
-// The spot the hero sinks at: where he fell in if the water there takes
-// all of him, else the nearest spot within DROWN_MAX_DRIFT that does (or
-// the deepest one in reach).
+// The spot the hero sinks at: where he fell in if he can stand there all
+// under water, else the nearest spot within DROWN_MAX_DRIFT where he can (or the
+// deepest one in reach).
 //
 function forestDrownSinkX(inst, x) {
   const surfaceY = lakeSurfaceWorldYAt(inst, x)
   let best = x
-  let bestDepth = forestLakeBedY(inst, x) - surfaceY
-  for (let d = 0; d <= DROWN_MAX_DRIFT && bestDepth < DROWN_DEEP_ENOUGH; d += DROWN_DRIFT_STEP) {
-    [x - d, x + d].forEach(cx => {
-      if (cx < inst.lakeX1 || cx > inst.lakeX2) return
-      const depth = forestLakeBedY(inst, cx) - surfaceY
+  let bestDepth = 0
+  for (let d = 0; d <= DROWN_MAX_DRIFT; d += DROWN_DRIFT_STEP) {
+    for (const cx of [x - d, x + d]) {
+      if (cx < inst.lakeX1 || cx > inst.lakeX2) continue
+      const depth = drownFootingY(inst, cx) - surfaceY
+      const steep = Math.abs(drownFootingY(inst, cx - DROWN_FEET_HALF) - drownFootingY(inst, cx + DROWN_FEET_HALF))
+      if (depth >= DROWN_DEEP_ENOUGH && steep <= DROWN_STEEP) return cx
       depth > bestDepth && (best = cx, bestDepth = depth)
-    })
+    }
   }
   return best
 }
 //
-// World Y of the lake floor's far rim under a world X (the top of its
-// sand: what sinks goes out of sight behind it).
+// World Y the hero's feet stand at on the lake's sand under a world X (see
+// DROWN_FOOTING; the ground line off the lake).
 //
-function forestLakeRimY(inst, x) {
+function drownFootingY(inst, x) {
   const lake = inst.zones._lake
-  return lake ? lake.originY + Lake.lakeBedRimLocalY(lake, x - lake.x1) : FLOOR_Y
+  if (!lake) return FLOOR_Y
+  const rim = Lake.lakeBedRimLocalY(lake, x - lake.x1)
+  return lake.originY + rim + (Lake.lakeBottomLocalY(lake, x - lake.x1) - rim) * DROWN_FOOTING
 }
 //
-// World Y of the lake's bed under a world X (the ground line off the lake).
+// World Y of the hero's middle as he stands there, neither foot in the sand.
 //
-function forestLakeBedY(inst, x) {
-  const lake = inst.zones._lake
-  return lake ? lake.originY + Lake.lakeBottomLocalY(lake, x - lake.x1) : FLOOR_Y
+function drownStandY(inst, x) {
+  return Math.min(drownFootingY(inst, x - DROWN_FEET_HALF), drownFootingY(inst, x), drownFootingY(inst, x + DROWN_FEET_HALF)) - Hero.HERO_FEET_OFFSET_Y
 }
 //
 // World Y where the hero's feet rest on the main floor in the lake band.
@@ -7543,7 +7524,7 @@ function settleHeroOnLog(inst, char, platTop, skipPostLandLock = false) {
 function beginDrownSinkTween(inst) {
   const k = inst.k
   const floorY = drownFloorStandY()
-  const sinkTargetY = forestLakeRimY(inst, inst.drownToX ?? inst.drownSinkX) + DROWN_UNDER_RIM
+  const sinkTargetY = drownStandY(inst, inst.drownToX)
   const fromY = inst.drownSinkY
   inst.drownSinkFromY = fromY
   inst.drownSinkEndY = sinkTargetY
@@ -7567,22 +7548,13 @@ function beginDrownSinkTween(inst) {
       onComplete?.()
     })
   }
-  const completeDrown = () => !inst.deathHandled && finishDrowning(inst)
-  if (fromY < floorY - 0.5) {
-    const dropSec = (floorY - fromY) / DROWN_DESCEND_SPEED
-    runSinkPhase(fromY, floorY, DROWN_DESCEND_SPEED, () => {
-      runSinkPhase(floorY, sinkTargetY, drownSinkSpeed(sinkTargetY - floorY, dropSec), completeDrown)
-    })
-  } else {
-    runSinkPhase(fromY, sinkTargetY, drownSinkSpeed(sinkTargetY - fromY, 0), completeDrown)
+  const dropSec = Math.max(0, floorY - fromY) / DROWN_DESCEND_SPEED
+  const sinkFromY = Math.max(fromY, floorY)
+  const spent = dropSec + Math.max(0, sinkTargetY - sinkFromY) / DROWN_UNIFIED_SINK_SPEED
+  const standTillGone = () => {
+    inst.drownSinkTween = k.wait(Math.max(0, DROWN_MAX_SEC - spent), () => !inst.deathHandled && finishDrowning(inst))
   }
-}
-//
-// How fast the hero sinks `distance` px out of sight, `spent` s of his
-// drowning gone already (see DROWN_MAX_SEC).
-//
-function drownSinkSpeed(distance, spent) {
-  return Math.max(DROWN_UNIFIED_SINK_SPEED, distance / Math.max(DROWN_MIN_SINK_SEC, DROWN_MAX_SEC - spent))
+  runSinkPhase(fromY, floorY, DROWN_DESCEND_SPEED, () => runSinkPhase(sinkFromY, sinkTargetY, DROWN_UNIFIED_SINK_SPEED, standTillGone))
 }
 //
 // Spawns a landing/run-start dust burst tinted to the surface under the

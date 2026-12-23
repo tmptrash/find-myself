@@ -2488,7 +2488,11 @@ function bakeHeroFrames(k) {
   WINK_SIDES.forEach(side => commitHeroFrame(k, heroWinkSpriteName(P, side), HeroPicture.bakeIdleFrame([null, { x: side, y: 0 }])))
   commitHeroFrame(k, RUN_BODY_SPRITE, HeroPicture.bakeRunBody(), runBodyGraded)
   turnBodyTonesFor.set(k, new Map())
-  turnFrames().forEach(({ name, look, turn }) => commitHeroFrame(k, name, HeroPicture.bakeTurnFrame(turn, look), turnBodyGraded.bind(null, name), LEANED))
+  const looks = Object.keys(SIDE_LOOKS)
+  HeroPicture.bakeTurnFrames(HeroGesture.TURN_FRAMES, Object.values(SIDE_LOOKS), (canvas, i, l) => {
+    const name = turnSpriteName(looks[l], i)
+    commitHeroFrame(k, name, canvas, turnBodyGraded.bind(null, name), LEANED)
+  })
   commitHeroFrame(k, RUN_BLANK_SPRITE, blankFrame())
   for (let f = 0; f < JUMP_FRAME_COUNT; f++) commitHeroFrame(k, `${P}-jump-${f}`, HeroPicture.bakeJumpFrame(f))
 }
@@ -2512,9 +2516,8 @@ function turnSpriteName(look, i) {
   return `${HERO_SPRITE_PREFIX}_turn_${look}_${i}`
 }
 function turnFrames() {
-  return Object.entries(SIDE_LOOKS).flatMap(([name, look]) => Array.from({ length: HeroGesture.TURN_FRAMES }, (_, i) => ({
+  return Object.keys(SIDE_LOOKS).flatMap(name => Array.from({ length: HeroGesture.TURN_FRAMES }, (_, i) => ({
     name: turnSpriteName(name, i),
-    look,
     turn: (i + 1) / HeroGesture.TURN_FRAMES
   })))
 }

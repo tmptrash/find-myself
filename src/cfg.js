@@ -124,9 +124,8 @@ export const CFG = {
     respawnGraceSec: 3,
     respawnBlinkSec: 2,
     //
-    // A hero who has fallen into a lake is under and gone within
-    // drownMaxSec seconds, in every level: where the water is deep he sinks
-    // faster, to be down in its bed by then.
+    // A hero who has fallen into the forest's lake is gone drownMaxSec
+    // seconds later: he sinks to its floor and stands there till then.
     //
     drownMaxSec: 3
   },

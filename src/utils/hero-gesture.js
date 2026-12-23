@@ -5,7 +5,9 @@
 // LOOK: he looks down or up at something (setLook, given by the level:
 // look-spots.js): his eyes go there first (EYES_SEC), then he turns side on
 // after them over TURN_SEC (by TURN_FRAMES pictures, the last one all side on), his body leaning
-// by LEAN deg down, up; asked no more, he turns back to the player likewise.
+// by LEAN deg down, up just as far as he has turned — his eye, on his body, goes round with
+// it; asked no more, he turns back to the player likewise. Asked to look the other way up
+// meanwhile, he leans over to it at TILT_RATE.
 // SCRATCH: at a random moment (WAIT s of standing still), facing the player,
 // he rubs one leg with the other foot: it is lifted over UP_SEC, goes up and
 // down the other shin RUBS times in RUB_SEC and is set down again. Standing
@@ -20,10 +22,10 @@
 //
 export const KIND = { LOOK: 'look', SCRATCH: 'scratch', DIZZY: 'dizzy' }
 const LEAN = { down: 9, up: -9 }
-const LEAN_RATE = 5
+const TILT_RATE = 5
 const EYES_SEC = 0.3
 const TURN_SEC = 0.6
-export const TURN_FRAMES = 12
+export const TURN_FRAMES = 24
 const WAIT = { least: 6, range: 9 }
 const UP_SEC = 0.2
 const RUB_SEC = 1.5
@@ -36,7 +38,7 @@ const STRAIGHTEN_SEC = 0.3
 // high, and how much of both a stroke takes; where he looks meanwhile.
 //
 const STAND_AHEAD = [-0.5, 2.5]
-const RUB = { over: 9, overReach: 1.5, lift: 3, liftReach: 2.5 }
+const RUB = { over: 9, overReach: 1.5, lift: 4.5, liftReach: 2 }
 export const SCRATCH_LOOK = { x: 0.25, y: 0.9 }
 const DOWN_SEC = 0.16
 const SIT_SEC = 2.3
@@ -59,6 +61,7 @@ export function create() {
     isUp: false,
     isAsked: false,
     turn: 0,
+    tilt: 0,
     lean: 0,
     feet: STAND_AHEAD,
     rub: { leg: 1, up: 0, over: 0, lift: 0, isUneven: false, straight: 0 },
@@ -89,7 +92,6 @@ export function onUpdate(inst, still, dt, longLeg) {
   inst.kind === null && waitScratch(inst, dt, longLeg)
   inst.kind === KIND.SCRATCH && scratch(inst)
   inst.kind === KIND.LOOK && turn(inst, dt)
-  inst.lean += (leanOf(inst) - inst.lean) * Math.min(1, dt * LEAN_RATE)
 }
 
 /**
@@ -101,8 +103,10 @@ export function setLook(inst, look) {
   if (inst.kind === KIND.DIZZY) return
   inst.isAsked = Boolean(look)
   if (!look) return
-  inst.kind === KIND.LOOK || begin(inst, KIND.LOOK)
+  const isOn = inst.kind === KIND.LOOK
+  isOn || begin(inst, KIND.LOOK)
   inst.isUp = look.up
+  isOn || (inst.tilt = tiltOf(inst))
 }
 
 /**
@@ -173,6 +177,8 @@ export function sitShare(inst) {
 function turn(inst, dt) {
   const way = inst.isAsked ? 1 : -1
   if (way < 0 || inst.t >= EYES_SEC) inst.turn = Math.max(0, Math.min(1, inst.turn + way * dt / TURN_SEC))
+  inst.tilt += (tiltOf(inst) - inst.tilt) * Math.min(1, dt * TILT_RATE)
+  inst.lean = turnShare(inst) * inst.tilt
   !inst.isAsked && inst.turn === 0 && end(inst)
 }
 function begin(inst, kind) {
@@ -215,8 +221,8 @@ function scratch(inst) {
   inst.rub.over = (RUB.over + rub * RUB.overReach) * up
   inst.rub.lift = (RUB.lift + rub * RUB.liftReach) * up
 }
-function leanOf(inst) {
-  return inst.kind === KIND.LOOK && inst.isAsked ? turnShare(inst) * (inst.isUp ? LEAN.up : LEAN.down) : 0
+function tiltOf(inst) {
+  return inst.isUp ? LEAN.up : LEAN.down
 }
 function ease(share) {
   const u = Math.max(0, Math.min(1, share))

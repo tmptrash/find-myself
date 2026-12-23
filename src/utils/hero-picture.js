@@ -97,12 +97,13 @@ const EYE_INNER_R = 8.5
 const EYE_OUTER_R = 10.8
 const LID_LINE_W = 2.2
 //
-// The body turning from the idle stance side on (bakeTurnFrame): his skin
+// The body turning from the idle stance side on (bakeTurnFrames): his skin
 // under an eye is taken from TURN_SKIN_DY px lower down and TURN_SKIN_DX
 // nearer his middle (as wide as the eye and TURN_SKIN_PAD more, its edge
-// fading out over that); the eye that goes out of sight does it round the
-// body as round a drum, from TURN_EYE_FROM of a quarter turn off its middle
-// on past its side. The body is laid TURN_FINE times finer, row by row, and
+// fading out over that). Both eyes go round with the body as on a drum of
+// TURN_EYE_DRUM px, by the same angle: the one from where the idle body has it
+// to where the run body does, the other, ever narrower, out of sight round
+// the side (under TURN_EYE_LEAST of its width it is not drawn). The body is laid TURN_FINE times finer, row by row, and
 // then made small; an eye keeps TURN_EYE_INSET px inside its sides, off its
 // contour.
 //
@@ -111,7 +112,8 @@ const TURN_EYE_INSET = 1.6
 const TURN_SKIN_DY = 42
 const TURN_SKIN_DX = 10
 const TURN_SKIN_PAD = 6
-const TURN_EYE_FROM = 0.2
+const TURN_EYE_DRUM = 14.5
+const TURN_EYE_LEAST = 0.3
 const LID_SAG = 2
 //
 // The bodies' bellies are painted darkening towards their bottom; next to
@@ -247,72 +249,45 @@ export function bakeRunBodyLooking(look) {
 }
 
 /**
- * A frame of the leg-less body on its way from the idle stance to side on
+ * The frames of the leg-less body on its way from the idle stance to side on
  * (facing right): the idle body turning into the run one, every row of it as
  * wide and where it would be by then, one eye going over to where the run body
- * has its, the other out of sight round its side (null until load() has
+ * has its, the other out of sight round its side (none until load() has
  * resolved).
- * @param {number} turn - How far round, 0 idle … 1 side on
- * @param {{x: number, y: number}} look - Where his eyes look, length 0..1
- * @returns {HTMLCanvasElement|null}
+ * @param {number} count - How many: the last one all side on
+ * @param {Array<{x: number, y: number}>} looks - Where his eyes look, length 0..1
+ * @param {function(HTMLCanvasElement, number, number): void} take - Given each frame as it is baked: its picture, its index, its look's index
  */
-export function bakeTurnFrame(turn, look) {
-  if (!picture) return null
+export function bakeTurnFrames(count, looks, take) {
+  if (!picture) return
   const from = placed(IDLE, IDLE_CENTER_X - (IDLE.centerX - IDLE.x) * IDLE_SCALE, IDLE_SCALE)
   const to = placed(RUN_BODY, RUN_EYE_X - (RUN_BODY.eyeX - RUN_BODY.x) * RUN_SCALE, RUN_SCALE)
   const bodies = [bareBody(from), bareBody(to)]
-  const y1 = mix(from.y + bodies[0].top * IDLE_SCALE, to.y + bodies[1].top * RUN_SCALE, turn)
-  const y2 = mix(from.y + from.h, to.y + to.h, turn)
-  const fine = document.createElement('canvas')
-  fine.width = FRAME_SIZE * TURN_FINE
-  fine.height = FRAME_SIZE * TURN_FINE
-  const fctx = fine.getContext('2d')
-  const inside = new Path2D()
-  for (let row = Math.floor(y1 * TURN_FINE); row < y2 * TURN_FINE; row++) {
-    const down = Math.max(0, Math.min(1, (row / TURN_FINE - y1) / (y2 - y1)))
-    const spans = bodies.map(body => rowSpan(body, down))
-    const x = mix(spans[0].x, spans[1].x, turn)
-    const w = mix(spans[0].w, spans[1].w, turn)
-    bodies.forEach((body, i) => {
-      fctx.globalAlpha = i ? turn : 1
-      fctx.drawImage(body.canvas, spans[i].from, spans[i].row, spans[i].long, 1, x * TURN_FINE, row, w * TURN_FINE, 1)
-    })
-    w > TURN_EYE_INSET * 2 && inside.rect(x + TURN_EYE_INSET, row / TURN_FINE, w - TURN_EYE_INSET * 2, 1 / TURN_FINE)
-  }
-  const canvas = document.createElement('canvas')
-  canvas.width = FRAME_SIZE
-  canvas.height = FRAME_SIZE
-  const ctx = canvas.getContext('2d')
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(fine, 0, 0, FRAME_SIZE, FRAME_SIZE)
-  ;[fine, ...bodies.map(body => body.canvas)].forEach(used => {
-    used.width = 0
-    used.height = 0
+  for (let i = 0; i < count; i++) bakeTurnedBody(bodies, from, to, (i + 1) / count, looks).forEach((canvas, l) => take(canvas, i, l))
+  bodies.forEach(body => {
+    body.canvas.width = 0
+    body.canvas.height = 0
   })
-  liftBellyShading(canvas)
-  ctx.clip(inside)
-  ctx.globalCompositeOperation = 'source-atop'
-  turnEyeSpots(turn).reverse().forEach(eye => stampEye(ctx, look, eye.x, eye.y, eye.narrow))
-  return canvas
 }
 
 /**
- * The eyes of a frame bakeTurnFrame gives: the one that stays, and the other
+ * The eyes of a frame bakeTurnFrames gives: the one that stays, and the other
  * while it is in sight.
- * @param {number} turn - As bakeTurnFrame's
+ * @param {number} turn - How far round, 0 idle … 1 side on
  * @returns {Array<{x: number, y: number, r: number, narrow: number}>} Frame px, `narrow`: its width's share
  */
 export function turnEyeSpots(turn) {
   const [stays, goes] = IDLE_EYE_SPOTS
   const [side] = RUN_EYE_SPOTS
   const y = mix(stays.y, side.y, turn)
-  const spots = [{ x: mix(stays.x, side.x, turn), y, r: stays.r, narrow: 1 }]
-  const angle = (TURN_EYE_FROM + turn) * Math.PI / 2
-  if (angle >= Math.PI / 2) return spots
-  const start = TURN_EYE_FROM * Math.PI / 2
-  const edge = RUN_EYE_X + (RUN_BODY.x + RUN_BODY.w - RUN_BODY.eyeX) * RUN_SCALE
-  const x = mix(goes.x, edge, (Math.sin(angle) - Math.sin(start)) / (1 - Math.sin(start)))
-  return [...spots, { x, y, r: goes.r, narrow: Math.cos(angle) / Math.cos(start) }]
+  const idleMiddle = (stays.x + goes.x) / 2
+  const sideMiddle = RUN_EYE_X + (RUN_BODY.x + RUN_BODY.w / 2 - RUN_BODY.eyeX) * RUN_SCALE
+  const middle = mix(idleMiddle, sideMiddle, turn)
+  const apart = Math.asin((goes.x - idleMiddle) / TURN_EYE_DRUM)
+  const round = (apart + Math.asin((side.x - sideMiddle) / TURN_EYE_DRUM)) * turn
+  const spots = [{ x: middle + Math.sin(round - apart) * TURN_EYE_DRUM, y, r: stays.r, narrow: 1 }]
+  const narrow = Math.cos(round + apart) / Math.cos(apart)
+  return narrow < TURN_EYE_LEAST ? spots : [...spots, { x: middle + Math.sin(round + apart) * TURN_EYE_DRUM, y, r: goes.r, narrow }]
 }
 
 /**
@@ -446,6 +421,57 @@ function isPaperPixel(px, i) {
 //
 function placed(box, x, scale) {
   return { box, x, y: RUN_BODY_BOTTOM_Y - (box.bottomY - box.y) * scale, w: box.w * scale, h: box.h * scale }
+}
+//
+// The turned body at `turn` (0 idle … 1 side on), one frame a look.
+//
+function bakeTurnedBody(bodies, from, to, turn, looks) {
+  const y1 = mix(from.y + bodies[0].top * IDLE_SCALE, to.y + bodies[1].top * RUN_SCALE, turn)
+  const y2 = mix(from.y + from.h, to.y + to.h, turn)
+  const fine = document.createElement('canvas')
+  fine.width = FRAME_SIZE * TURN_FINE
+  fine.height = FRAME_SIZE * TURN_FINE
+  const fctx = fine.getContext('2d')
+  const inside = new Path2D()
+  for (let row = Math.floor(y1 * TURN_FINE); row < y2 * TURN_FINE; row++) {
+    const down = Math.max(0, Math.min(1, (row / TURN_FINE - y1) / (y2 - y1)))
+    const spans = bodies.map(body => rowSpan(body, down))
+    const x = mix(spans[0].x, spans[1].x, turn)
+    const w = mix(spans[0].w, spans[1].w, turn)
+    bodies.forEach((body, i) => {
+      fctx.globalAlpha = i ? turn : 1
+      fctx.drawImage(body.canvas, spans[i].from, spans[i].row, spans[i].long, 1, x * TURN_FINE, row, w * TURN_FINE, 1)
+    })
+    w > TURN_EYE_INSET * 2 && inside.rect(x + TURN_EYE_INSET, row / TURN_FINE, w - TURN_EYE_INSET * 2, 1 / TURN_FINE)
+  }
+  const canvas = document.createElement('canvas')
+  canvas.width = FRAME_SIZE
+  canvas.height = FRAME_SIZE
+  const ctx = canvas.getContext('2d')
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(fine, 0, 0, FRAME_SIZE, FRAME_SIZE)
+  fine.width = 0
+  fine.height = 0
+  liftBellyShading(canvas)
+  const others = looks.slice(1).map(() => copyOf(canvas))
+  return [canvas, ...others].map((frame, i) => withTurnedEyes(frame, inside, turn, looks[i]))
+}
+//
+// A turned body's frame with his eyes on it, kept `inside` its sides.
+//
+function withTurnedEyes(canvas, inside, turn, look) {
+  const ctx = canvas.getContext('2d')
+  ctx.clip(inside)
+  ctx.globalCompositeOperation = 'source-atop'
+  turnEyeSpots(turn).reverse().forEach(eye => stampEye(ctx, look, eye.x, eye.y, eye.narrow))
+  return canvas
+}
+function copyOf(canvas) {
+  const copy = document.createElement('canvas')
+  copy.width = canvas.width
+  copy.height = canvas.height
+  copy.getContext('2d').drawImage(canvas, 0, 0)
+  return copy
 }
 //
 // A placed body's picture (sheet px) with its eyes painted over, and where

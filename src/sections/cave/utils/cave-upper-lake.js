@@ -148,7 +148,7 @@ export function create(k) {
   const rng = createSeededRandom(SEED)
   const look = bakedFor.get(k) ?? bake(k, rng)
   bakedFor.set(k, look)
-  const algae = Lake.createAlgaeField(k, { paint: COLORS.paint, x1: lake.x1 + STONE_CLEAR, x2: lake.x2 - BANK_CLEAR, surfaceY, bedAt: sandTop, tufts: ALGAE })
+  const algae = Lake.createAlgaeField(k, { paint: COLORS.paint, x1: lake.x1 + STONE_CLEAR, x2: lake.x2 - BANK_CLEAR, surfaceY, rimAt: sandTop, bedAt: Layout.upperBedAt, tufts: ALGAE })
   const bounds = fishBounds()
   const fish = Array.from({ length: FISH }, (_, i) => UpperFish.create({
     k,

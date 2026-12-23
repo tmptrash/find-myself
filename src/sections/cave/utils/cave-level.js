@@ -4279,6 +4279,7 @@ function drawOverHero(inst) {
 function drawTerrain(inst) {
   const view = inst.drawView
   Terrain.onDraw(inst.terrain, view, shows(inst, Layers.LAYER.ROCK_PLANTS))
+  inst.lakeSeen && CaveLake.onDrawSand(inst.lake)
   inst.lakeSeen && shows(inst, Layers.LAYER.ALGAE) && CaveLake.onDrawAlgae(inst.lake)
   shows(inst, Layers.LAYER.MUSHROOM) && Lantern.onDraw(inst.lantern, view)
   Drip.onDraw(inst.drip)

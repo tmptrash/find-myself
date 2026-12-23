@@ -44,7 +44,7 @@ export const LAKE_OPAQUE_SKIN_PX = 5.2
 //
 // Bed bake version (its sprite name).
 //
-const LAKE_BAKE_GEOMETRY_VERSION = 25
+const LAKE_BAKE_GEOMETRY_VERSION = 26
 const LAKE_TUNE = FOREST_CFG.lakeWater
 const LAKE_BED_SEGMENTS = 160
 const LAKE_BED_BACK_RISE_PX = 27
@@ -160,13 +160,19 @@ const LAKE_SNAG_LIGHT_FRAC = 0.35
 const LAKE_SNAG_LIGHT_LIFT = 0.25
 const LAKE_SNAG_CONTOUR_PX = 1.5
 const LAKE_ALGAE_TUFTS = [
-  { t: 0.05, kind: 'grass' },
-  { t: 0.16, kind: 'frond' },
-  { t: 0.38, kind: 'grass' },
-  { t: 0.48, kind: 'frond' },
-  { t: 0.63, kind: 'frond' },
-  { t: 0.76, kind: 'grass' },
-  { t: 0.88, kind: 'frond' },
+  { t: 0.04, kind: 'grass' },
+  { t: 0.12, kind: 'frond' },
+  { t: 0.19, kind: 'grass' },
+  { t: 0.27, kind: 'frond' },
+  { t: 0.35, kind: 'grass' },
+  { t: 0.42, kind: 'frond' },
+  { t: 0.48, kind: 'grass' },
+  { t: 0.55, kind: 'frond' },
+  { t: 0.61, kind: 'grass' },
+  { t: 0.67, kind: 'frond' },
+  { t: 0.75, kind: 'grass' },
+  { t: 0.82, kind: 'frond' },
+  { t: 0.89, kind: 'grass' },
   { t: 0.96, kind: 'grass' }
 ]
 const LAKE_ALGAE_KINDS = {
@@ -203,16 +209,22 @@ const LAKE_ALGAE_ROOT_TIP_PX = 0.5
 const LAKE_ALGAE_ROOT_SEED = 7723
 const LAKE_ALGAE_TINT_SEED = 7727
 //
-// A field's blades root up to this far under its bed line.
+// The tufts stand all over the floor face, not along its near edge: each
+// from LAKE_ALGAE_NEAR.least (by the far rim) to +range of the way down the
+// face, the next one LAKE_ALGAE_NEAR_STEP of that on (round and round: evenly
+// spread, no two neighbours alike), its blades LAKE_ALGAE_NEAR_JITTER off it
+// at the most. The farther, the smaller (perspectiveScale) and the more of
+// the dark tones; the nearer are drawn over the farther.
 //
-const LAKE_ALGAE_FIELD_SINK_PX = 3
+const LAKE_ALGAE_NEAR = { least: 0.1, range: 0.7 }
+const LAKE_ALGAE_NEAR_STEP = 0.618
+const LAKE_ALGAE_NEAR_FIRST = 0.35
+const LAKE_ALGAE_NEAR_JITTER = 0.06
 const LAKE_ALGAE_SHORE_CLEAR_PX = 24
 const LAKE_ALGAE_MIN_H = 8
 const LAKE_ALGAE_TOP_CLEAR_PX = 8
 const LAKE_ALGAE_SEGMENTS = 7
 const LAKE_ALGAE_TIP_W_FRAC = 0.15
-const LAKE_ALGAE_ROOT_DEPTH_MIN = 0.3
-const LAKE_ALGAE_ROOT_DEPTH_RANGE = 0.55
 const LAKE_ALGAE_SWAY_PX = 5
 const LAKE_ALGAE_SWAY_SPEED = 0.9
 const LAKE_ALGAE_SWAY_LAG = 2.2
@@ -280,23 +292,11 @@ const LAKE_BED_RAG_PX = 2
 const LAKE_BED_RAG_WAVELENGTH = 11
 const LAKE_BED_RAG_SEED = 23.9
 //
-// Optional undercut right bank (cfg.bankHollow px): from LAKE_HOLLOW_FROM_U
-// along the bed the right wall is one arc — from the bank's lip at the
-// water line round under the bank and down into the bed at the wall's
-// foot. A cubic curve: it leaves the lip downward (its first handle
-// LAKE_HOLLOW_LIP of the wall's depth under the lip), is drawn out under
-// the bank by a handle bankHollow × LAKE_HOLLOW_PULL to the right at
-// LAKE_HOLLOW_MID of the depth, and ends at the foot. So the water runs
-// on under an overhang of soil (its ceiling the arc's upper part, its bed
-// the lower part), as by the cave lake's banks, with no straight edge and
-// no corner anywhere. Sampled in LAKE_HOLLOW_SAMPLES steps; the bed's
-// dark edge runs on along the whole arc up to the lip, one line.
+// The right bank's slope: from LAKE_BANK_FROM_U of the profile on. A lake may
+// have it `bankRun` px wide (cfg), however short the lake is: the rest of the
+// profile is squeezed into what is left.
 //
-const LAKE_HOLLOW_FROM_U = 0.84
-const LAKE_HOLLOW_LIP = 0.3
-const LAKE_HOLLOW_PULL = 1.8
-const LAKE_HOLLOW_MID = 0.66
-const LAKE_HOLLOW_SAMPLES = 800
+const LAKE_BANK_FROM_U = 0.85
 
 /**
  * Makes the lake (its water, its bed layer baked once per k and sprite
@@ -313,7 +313,7 @@ const LAKE_HOLLOW_SAMPLES = 800
  *   Pictured stones lying on the bed instead of the drawn boulders: where along the open water
  *   (0..1), how far down the bed face (0 = far rim, 1 = front edge), picture and world size
  * @param {{water: string, paint: Object}} [cfg.palette] - Water colours (fill and CFG waterPaint-shaped paint); default the forest lake's
- * @param {number} [cfg.bankHollow=0] - How far the water runs on under the right bank (px; 0: a plain sloped bank)
+ * @param {number} [cfg.bankRun] - How wide the right bank's slope is (px); default its share of the profile
  * @returns {Object} Lake inst: geometry (canvas-local frame at x1 / originY) plus algae
  */
 export function create(cfg) {
@@ -409,13 +409,14 @@ export function drawAlgae(k, lake, opacity = 1) {
 
 /**
  * Algae of the forest lake's look along another water (the cave's lake):
- * the same tufts spread from x1 to x2, rooted on its bed.
+ * the same tufts spread from x1 to x2, rooted all over its floor.
  * @param {Object} k - Kaplay inst
  * @param {Object} cfg
  * @param {Object} cfg.paint - Palette with algae / algaeLight / algaeDark
  * @param {number} cfg.x1 - Left end of the water (world)
  * @param {number} cfg.x2 - Right end of the water (world)
- * @param {function(number): number} cfg.bedAt - Bed's world Y at a world X
+ * @param {function(number): number} cfg.rimAt - World Y of the floor's far rim (the top of its sand) at a world X
+ * @param {function(number): number} cfg.bedAt - World Y of its near edge there
  * @param {number} cfg.surfaceY - Water surface (world Y)
  * @param {Array<{t: number, kind: string}>} [cfg.tufts] - Its own tufts (share of the way along, 'grass', 'frond' or 'weed'), else the lake's
  * @param {string[][]} [cfg.tints] - Sets of its blades' colours, each dark to light, a tuft of one of them; else the palette's
@@ -424,9 +425,11 @@ export function drawAlgae(k, lake, opacity = 1) {
  */
 export function createAlgaeField(k, cfg) {
   const span = cfg.x2 - cfg.x1 - LAKE_ALGAE_SHORE_CLEAR_PX * 2
-  const field = buildAlgae(k, cfg.paint, t => cfg.x1 + LAKE_ALGAE_SHORE_CLEAR_PX + t * span, (x, rng) => {
-    const rootY = cfg.bedAt(x) + rng() * LAKE_ALGAE_FIELD_SINK_PX
-    return { x, y: rootY, room: rootY - cfg.surfaceY - LAKE_OPAQUE_SKIN_PX - LAKE_ALGAE_TOP_CLEAR_PX }
+  const field = buildAlgae(k, cfg.paint, t => cfg.x1 + LAKE_ALGAE_SHORE_CLEAR_PX + t * span, (x, near) => {
+    const rim = cfg.rimAt(x)
+    const bed = cfg.bedAt(x)
+    const rootY = rim + (bed - rim) * near
+    return { x, y: rootY, below: bed - rootY, room: rootY - cfg.surfaceY - LAKE_OPAQUE_SKIN_PX - LAKE_ALGAE_TOP_CLEAR_PX }
   }, cfg.tufts, cfg.tints, cfg.tall)
   field.x1 = cfg.x1
   field.x2 = cfg.x2
@@ -436,8 +439,8 @@ export function createAlgaeField(k, cfg) {
 /**
  * Sways and draws an algae field: slow sway with the bend growing toward
  * the tip and lagging behind the base; fronds also ripple along their
- * length. Each blade's small roots under it, all leaf polygons, then the
- * frond midribs, in one batched polygon.
+ * length. All the blades' small roots, then the blades from the farthest to
+ * the nearest, a frond's midrib on it, in one batched polygon.
  * @param {Object} k - Kaplay inst
  * @param {Object} field - Algae field (a lake's, or createAlgaeField's)
  * @param {number} [opacity=1] - Fade (menu backdrop cross-fade)
@@ -451,8 +454,7 @@ export function drawAlgaeField(k, field, opacity = 1) {
   const maxX = camX + half + LAKE_ALGAE_CULL_PAD
   if (field.x2 < minX || field.x1 > maxX) return
   const time = k.time()
-  const { blades, indices, batch, visible } = field
-  visible.length = 0
+  const { blades, indices, batch } = field
   for (let i = 0; i < blades.length; i++) {
     const blade = blades[i]
     if (blade.x < minX || blade.x > maxX) continue
@@ -463,10 +465,7 @@ export function drawAlgaeField(k, field, opacity = 1) {
     if (blade.x < minX || blade.x > maxX) continue
     updateLakeAlgaeBlade(blade, time)
     PolyBatch.addPolygon(batch, blade.poly, indices, blade.color)
-    blade.isFrond && visible.push(blade)
-  }
-  for (let i = 0; i < visible.length; i++) {
-    PolyBatch.addTaperedRibbon(batch, visible[i].spine, LAKE_ALGAE_MIDRIB_PX, LAKE_ALGAE_MIDRIB_PX, visible[i].midrib, false)
+    blade.isFrond && PolyBatch.addTaperedRibbon(batch, blade.spine, LAKE_ALGAE_MIDRIB_PX, LAKE_ALGAE_MIDRIB_PX, blade.midrib, false)
   }
   PolyBatch.flush(batch, k, opacity)
 }
@@ -486,11 +485,21 @@ export function drawFill(k, lake, opacity = 1) {
 /**
  * World X where a lake made with cfg would end its open water at the right
  * bank, before it is made (what stands on the ground keeps right of it).
- * @param {Object} cfg - As for create (x1, x2Core, surfaceY, floorY, spriteKey, waterStartX)
+ * @param {Object} cfg - As for create (x1, x2Core, surfaceY, floorY, spriteKey, waterStartX, bankRun)
  * @returns {number}
  */
 export function openWaterEndXFor(cfg) {
   return openWaterEndX(lakeGeometry(cfg))
+}
+
+/**
+ * How deep a lake made with cfg will be, before it is made.
+ * @param {Object} cfg - As for create (x1, x2Core, surfaceY, floorY, spriteKey, waterStartX, bankRun)
+ * @returns {(x: number) => number} Px of water at a world X
+ */
+export function depthsFor(cfg) {
+  const lake = lakeGeometry(cfg)
+  return x => bottomLocalY(lake, x - lake.x1) - lake.topMargin
 }
 
 /**
@@ -505,14 +514,47 @@ export function lakeBottomLocalY(lake, localX) {
 
 /**
  * The far rim of the lake's floor (canvas-local Y) at canvas-local X: the
- * top line of its sand, behind which what sinks into the bed goes out of
- * sight.
+ * top line of its sand.
  * @param {Object} lake - Lake inst
  * @param {number} localX - Canvas-local X
  * @returns {number}
  */
 export function lakeBedRimLocalY(lake, localX) {
   return lakeBedTopLocalY(lake, localX)
+}
+
+/**
+ * A lake's floor face (at bake time) shaded column by column from its far rim
+ * (dark, cool) to its near edge (lit), and the back wall's foot in shadow
+ * over the rim.
+ * @param {CanvasRenderingContext2D} ctx - Where to
+ * @param {Object} cfg
+ * @param {number} cfg.width - Columns to shade, from 0
+ * @param {(x: number) => number} cfg.topAt - The face's far rim in a column
+ * @param {(x: number) => number} cfg.bottomAt - Its near edge in a column
+ * @param {{bedShadow: string, bedLight: string}} cfg.colors - Its shade and its light
+ */
+export function paintFloorVolume(ctx, { width, topAt, bottomAt, colors }) {
+  const far = hexWithAlpha(colors.bedShadow, LAKE_FACE_FAR_ALPHA)
+  const clearShadow = hexWithAlpha(colors.bedShadow, 0)
+  const near = hexWithAlpha(colors.bedLight, LAKE_FACE_NEAR_ALPHA)
+  const foot = hexWithAlpha(colors.bedShadow, LAKE_WALL_FOOT_ALPHA)
+  for (let x = 0; x < width; x++) {
+    const top = topAt(x)
+    const bottom = bottomAt(x)
+    if (bottom - top < 1) continue
+    const face = ctx.createLinearGradient(0, top, 0, bottom)
+    face.addColorStop(0, far)
+    face.addColorStop(LAKE_FACE_MID, clearShadow)
+    face.addColorStop(1, near)
+    ctx.fillStyle = face
+    ctx.fillRect(x, top, 1, bottom - top)
+    const wall = ctx.createLinearGradient(0, top, 0, top - LAKE_WALL_FOOT_PX)
+    wall.addColorStop(0, foot)
+    wall.addColorStop(1, clearShadow)
+    ctx.fillStyle = wall
+    ctx.fillRect(x, top - LAKE_WALL_FOOT_PX, 1, LAKE_WALL_FOOT_PX)
+  }
 }
 
 /**
@@ -540,67 +582,17 @@ function lakeGeometry(cfg) {
   const islandShoreLocalX = (cfg.waterStartX ?? x1) - x1
   const squeeze = Math.max(1, LAKE_BED_SAND_REF_SPAN_PX / (bakeSpan - islandShoreLocalX))
   const bedSprite = `${spriteKey}-lake-bed-v${LAKE_BAKE_GEOMETRY_VERSION}`
-  const lake = { x1, x2Core, surfaceY, floorY, originY, canvasW: 0, canvasH, bakeSpan, spanX: bakeSpan, coreSpan, topMargin, islandShoreLocalX, sandMaxSlope: LAKE_BED_SAND_MAX_SLOPE * squeeze, bedSprite, hollow: null, pal: cfg.palette ?? DEFAULT_PALETTE }
-  cfg.bankHollow && (lake.hollow = buildHollow(lake, cfg.bankHollow))
-  lake.spanX = lake.hollow ? lake.hollow.x2 : bakeSpan
-  lake.canvasW = Math.ceil(lake.spanX) + 1
-  return lake
-}
-//
-// The undercut right bank: the wall's arc (line: canvas-local x and depth
-// under the water line, from the lip to the foot) and, per column from
-// where the wall starts (x0) to the back of the hollow (x2), the water's
-// ceiling and bed depths under it.
-//
-function buildHollow(lake, reach) {
-  const x0 = lake.islandShoreLocalX + LAKE_HOLLOW_FROM_U * (lake.bakeSpan - lake.islandShoreLocalX)
-  const depth = bottomLocalY(lake, x0, false) - lake.topMargin
-  const wall = { x0, x1: lake.bakeSpan, depth, reach }
-  const line = Array.from({ length: LAKE_HOLLOW_SAMPLES + 1 }, (_, i) => hollowWallAt(wall, i / LAKE_HOLLOW_SAMPLES))
-  const first = Math.floor(x0)
-  const last = line.reduce((far, p) => Math.max(far, Math.floor(p.x)), first)
-  const ceil = new Float32Array(last - first + 1).fill(Infinity)
-  const bed = new Float32Array(last - first + 1).fill(-Infinity)
-  line.forEach(p => {
-    for (let x = first; x <= Math.floor(p.x); x++) {
-      ceil[x - first] = Math.min(ceil[x - first], p.d)
-      bed[x - first] = Math.max(bed[x - first], p.d)
-    }
-  })
-  return { x0, first, x2: last + 1, ceil, bed, line }
-}
-//
-// A point of the undercut bank's wall, s of the way along its arc from
-// the lip (x1, the water line) to the foot (x0, the full depth).
-//
-function hollowWallAt(wall, s) {
-  const u = 1 - s
-  const lip = u * u * u + 3 * u * u * s
-  const out = 3 * u * s * s
-  const foot = s * s * s
-  return {
-    x: lip * wall.x1 + out * (wall.x1 + wall.reach * LAKE_HOLLOW_PULL) + foot * wall.x0,
-    d: (3 * u * u * s * LAKE_HOLLOW_LIP + out * LAKE_HOLLOW_MID + foot) * wall.depth
-  }
-}
-//
-// The water's top at a canvas-local X: the surface, or under the undercut
-// bank its soil ceiling.
-//
-function ceilLocalY(lake, localX) {
-  const h = lake.hollow
-  if (!h || localX <= lake.bakeSpan || localX >= h.x2) return lake.topMargin
-  return lake.topMargin + h.ceil[Math.floor(localX) - h.first]
+  const bankFrom = cfg.bankRun ? Math.min(LAKE_BANK_FROM_U, 1 - cfg.bankRun / (bakeSpan - islandShoreLocalX)) : LAKE_BANK_FROM_U
+  return { x1, x2Core, surfaceY, floorY, originY, canvasW: Math.ceil(bakeSpan) + 1, canvasH, bakeSpan, coreSpan, topMargin, islandShoreLocalX, bankFrom, sandMaxSlope: LAKE_BED_SAND_MAX_SLOPE * squeeze, bedSprite, pal: cfg.palette ?? DEFAULT_PALETTE }
 }
 //
 // The water's columns for water.js: every world px from the island's shore
-// to the end of the shore bake (and on under the undercut bank), from the
-// surface (or the bank's soil ceiling) down to the bed.
+// to the end of the shore bake, from the surface down to the bed.
 //
 function waterColumns(lake) {
   const cols = []
-  for (let localX = Math.ceil(lake.islandShoreLocalX); localX < lake.spanX; localX++) {
-    cols.push({ x: lake.x1 + localX, top: lake.originY + ceilLocalY(lake, localX), y: lake.originY + bottomLocalY(lake, localX) })
+  for (let localX = Math.ceil(lake.islandShoreLocalX); localX < lake.bakeSpan; localX++) {
+    cols.push({ x: lake.x1 + localX, top: lake.surfaceY, y: lake.originY + bottomLocalY(lake, localX) })
   }
   return cols
 }
@@ -620,15 +612,23 @@ function openWaterEndX(lake) {
 // when not ragged (what the floor face's far rim follows).
 //
 function bottomLocalY(lake, localX, ragged = true) {
-  const h = lake.hollow
-  if (h && localX >= h.x0) return localX >= h.x2 ? lake.topMargin : lake.topMargin + h.bed[Math.floor(localX) - h.first]
-  const u = (localX - lake.islandShoreLocalX) / (lake.bakeSpan - lake.islandShoreLocalX)
+  const u = profileShareAt(lake, localX)
   if (u <= 0 || u >= 1) return lake.topMargin
   const shape = lakeBedProfileAt(u)
   const hump = SoilSeam.seamValueNoise(localX / LAKE_BED_HUMP_WAVELENGTH, LAKE_BED_HUMP_SEED) * LAKE_BED_HUMP_PX
   const rag = ragged ? SoilSeam.seamValueNoise(localX / LAKE_BED_RAG_WAVELENGTH, LAKE_BED_RAG_SEED) * LAKE_BED_RAG_PX : 0
   const depth = (LAKE_BED_MAX_DEPTH + hump + rag) * shape
   return lake.topMargin + Math.min(LAKE_BED_MAX_DEPTH, Math.max(0, depth))
+}
+//
+// How far along the bed's profile a canvas-local X is (0 the island's shore …
+// 1 the end of the shore bake), its right bank's slope as wide as the lake
+// has it.
+//
+function profileShareAt(lake, localX) {
+  const at = (localX - lake.islandShoreLocalX) / (lake.bakeSpan - lake.islandShoreLocalX)
+  if (at <= lake.bankFrom) return at / lake.bankFrom * LAKE_BANK_FROM_U
+  return LAKE_BANK_FROM_U + (at - lake.bankFrom) / (1 - lake.bankFrom) * (1 - LAKE_BANK_FROM_U)
 }
 //
 // Depth fraction at u: smoothstep between neighbouring profile keypoints.
@@ -653,7 +653,7 @@ function lakeBedTopLocalY(lake, localX) {
   let rise = 0
   for (let i = -LAKE_SAND_RISE_SAMPLES; i <= LAKE_SAND_RISE_SAMPLES; i++) rise += sandRiseAt(lake, localX + i * LAKE_SAND_RISE_STEP_PX)
   rise /= LAKE_SAND_RISE_SAMPLES * 2 + 1
-  return Math.max(lake.topMargin + LAKE_OPAQUE_SKIN_PX, ceilLocalY(lake, localX) + 1, bottom - rise)
+  return Math.max(lake.topMargin + LAKE_OPAQUE_SKIN_PX, bottom - rise)
 }
 //
 // How high the sand rises over the bottom at one column (none on steep
@@ -665,7 +665,7 @@ function sandRiseAt(lake, localX) {
   const flat01 = Math.max(0, 1 - slope / lake.sandMaxSlope)
   const depth01 = Math.min(1, (bottom - lake.topMargin) / LAKE_BED_BACK_FULL_DEPTH_PX)
   const wobble = SoilSeam.seamValueNoise(localX / LAKE_BED_BACK_WOBBLE_WAVELENGTH, LAKE_BED_BACK_WOBBLE_SEED) * LAKE_BED_BACK_WOBBLE_PX
-  const u = (localX - lake.islandShoreLocalX) / (lake.bakeSpan - lake.islandShoreLocalX)
+  const u = profileShareAt(lake, localX)
   const wallRamp = Math.min(1, Math.max(0, (u - LAKE_SAND_WALL_FROM_U) / LAKE_SAND_WALL_RAMP_U))
   const wallFade = Math.min(1, (bottom - lake.topMargin) / LAKE_SAND_WALL_FADE_PX)
   return Math.max((LAKE_BED_BACK_RISE_PX + wobble) * depth01 * flat01 * flat01, LAKE_SAND_WALL_PX * wallRamp * wallFade)
@@ -685,12 +685,11 @@ function bakeLakeBedSprite(k, lake) {
   canvas.height = lake.canvasH
   const ctx = canvas.getContext('2d')
   const murkTop = lake.topMargin + LAKE_OPAQUE_SKIN_PX
-  const step = bedEndX(lake) / LAKE_BED_SEGMENTS
+  const step = lake.bakeSpan / LAKE_BED_SEGMENTS
   const floorY = lake.topMargin + lake.floorY - lake.surfaceY + LAKE_BED_FLOOR_OVERLAP_PX
   const murkPath = new Path2D()
   murkPath.moveTo(0, murkTop)
-  murkPath.lineTo(bedEndX(lake), murkTop)
-  lake.hollow?.line.forEach(p => murkPath.lineTo(p.x, Math.max(murkTop, lake.topMargin + p.d)))
+  murkPath.lineTo(lake.bakeSpan, murkTop)
   for (let i = LAKE_BED_SEGMENTS; i >= 0; i--) murkPath.lineTo(i * step, Math.max(murkTop, bottomLocalY(lake, i * step)))
   murkPath.closePath()
   const murk = ctx.createLinearGradient(0, murkTop, 0, lake.canvasH)
@@ -704,7 +703,7 @@ function bakeLakeBedSprite(k, lake) {
   ctx.restore()
   ctx.save()
   ctx.clip(murkPath)
-  paintLakeBedVolume(ctx, lake, colors)
+  paintFloorVolume(ctx, { width: lake.bakeSpan, topAt: x => lakeBedTopLocalY(lake, x), bottomAt: x => bottomLocalY(lake, x), colors })
   paintLakeBedPebbles(ctx, lake, colors)
   paintLakeBedSnag(ctx, lake, colors)
   lake.bedStones ? paintLakeBedStones(ctx, lake) : paintLakeBedBoulders(ctx, lake, colors)
@@ -721,7 +720,7 @@ function bakeLakeBedSprite(k, lake) {
 // (LakeSand).
 //
 function paintLakeBedFace(ctx, lake, step, floorY, colors) {
-  const xs = bedFaceXs(lake, step)
+  const xs = Array.from({ length: LAKE_BED_SEGMENTS + 1 }, (_, i) => i * step)
   ctx.beginPath()
   ctx.moveTo(0, bedSeamLocalY(lake, 0, floorY))
   for (let i = 1; i < xs.length; i++) ctx.lineTo(xs[i], bedSeamLocalY(lake, xs[i], floorY))
@@ -737,39 +736,13 @@ function paintLakeBedFace(ctx, lake, step, floorY, colors) {
   ctx.fillStyle = colors.bed
   ctx.fill()
   LakeSand.paint(ctx, {
-    width: Math.ceil(lake.spanX),
+    width: Math.ceil(lake.bakeSpan),
     height: lake.canvasH,
     topAt: x => lakeBedTopLocalY(lake, x),
     bottomAt: x => bottomLocalY(lake, x),
     colors,
     seed: LAKE_BED_GRAIN_SEED
   })
-}
-//
-// The floor face shaded column by column from its far rim (dark, cool) to
-// its near edge (lit), and the back wall's foot in shadow above the rim.
-//
-function paintLakeBedVolume(ctx, lake, colors) {
-  const far = hexWithAlpha(colors.bedShadow, LAKE_FACE_FAR_ALPHA)
-  const clearShadow = hexWithAlpha(colors.bedShadow, 0)
-  const near = hexWithAlpha(colors.bedLight, LAKE_FACE_NEAR_ALPHA)
-  const foot = hexWithAlpha(colors.bedShadow, LAKE_WALL_FOOT_ALPHA)
-  for (let x = 0; x < lake.spanX; x++) {
-    const top = lakeBedTopLocalY(lake, x)
-    const bottom = bottomLocalY(lake, x)
-    if (bottom - top < 1) continue
-    const face = ctx.createLinearGradient(0, top, 0, bottom)
-    face.addColorStop(0, far)
-    face.addColorStop(LAKE_FACE_MID, clearShadow)
-    face.addColorStop(1, near)
-    ctx.fillStyle = face
-    ctx.fillRect(x, top, 1, bottom - top)
-    const wall = ctx.createLinearGradient(0, top, 0, top - LAKE_WALL_FOOT_PX)
-    wall.addColorStop(0, foot)
-    wall.addColorStop(1, clearShadow)
-    ctx.fillStyle = wall
-    ctx.fillRect(x, top - LAKE_WALL_FOOT_PX, 1, LAKE_WALL_FOOT_PX)
-  }
 }
 //
 // A soft shadow on the floor under something of half-width r resting at
@@ -789,34 +762,12 @@ function perspectiveScale(near) {
   return LAKE_FAR_SCALE + (1 - LAKE_FAR_SCALE) * near
 }
 //
-// The columns the floor face is drawn through: its samples, then — under
-// an undercut bank — every px of the hollow's bed (its sand runs on along
-// the wall; drawn inside the water's own outline, it never leaves it).
-//
-function bedFaceXs(lake, step) {
-  const xs = Array.from({ length: LAKE_BED_SEGMENTS + 1 }, (_, i) => i * step)
-  for (let x = lake.hollow ? Math.ceil(lake.hollow.x0) : Infinity; x < lake.spanX; x++) xs.push(x)
-  return xs
-}
-//
-// Where the bed's sampled lines end: the end of the shore bake, or — with
-// an undercut bank — the wall's foot (the wall's own arc carries on from
-// there: the sampled bed would cut its corners and, past the hollow's
-// back, leap up to the ground line).
-//
-function bedEndX(lake) {
-  return lake.hollow ? lake.hollow.x0 : lake.spanX
-}
-//
-// Dark cut where the floor face meets the earth band below the lake; with
-// an undercut bank it runs on up the wall's arc, round under the bank, to
-// its lip: the soil's contour, one line.
+// Dark cut where the floor face meets the earth band below the lake.
 //
 function paintLakeBedFrontEdge(ctx, lake, step, floorY, colors) {
   ctx.beginPath()
   ctx.moveTo(0, bedSeamLocalY(lake, 0, floorY))
   for (let i = 1; i <= LAKE_BED_SEGMENTS; i++) ctx.lineTo(i * step, bedSeamLocalY(lake, i * step, floorY))
-  for (let i = lake.hollow ? lake.hollow.line.length - 1 : -1; i >= 0; i--) ctx.lineTo(lake.hollow.line[i].x, lake.topMargin + lake.hollow.line[i].d)
   ctx.strokeStyle = colors.bedEdge
   ctx.lineWidth = LAKE_BED_EDGE_PX
   ctx.lineJoin = 'round'
@@ -925,7 +876,8 @@ function paintLakeBedBoulders(ctx, lake, colors) {
   }
 }
 //
-// Pictured stones on the floor, sunk a little into the sand layer.
+// Pictured stones on the floor, sunk a little into the sand layer; none
+// where the water is too shallow to cover it.
 //
 function paintLakeBedStones(ctx, lake) {
   ctx.imageSmoothingQuality = 'high'
@@ -936,6 +888,7 @@ function paintLakeBedStones(ctx, lake) {
     const scale = perspectiveScale(stone.depth)
     const w = stone.w * scale
     const h = stone.h * scale
+    if (baseY - h < lake.topMargin + LAKE_OPAQUE_SKIN_PX) continue
     paintCastShadow(ctx, cx, baseY, w / 2, lake.pal.paint)
     ctx.drawImage(stone.canvas, cx - w / 2, baseY - h * (1 - LAKE_BED_STONE_SINK), w, h)
   }
@@ -997,15 +950,16 @@ function lakeBedBakeRng(seed) {
   }
 }
 //
-// Algae tufts (world space) rooted at random depths of the floor face, so
-// they sit "on" the receding floor; heights are capped below the wave band.
+// Algae tufts (world space) rooted all over the floor face (LAKE_ALGAE_NEAR);
+// heights are capped below the wave band.
 //
 function buildLakeAlgae(k, lake) {
   const murkTop = lake.topMargin + LAKE_OPAQUE_SKIN_PX
-  const field = buildAlgae(k, lake.pal.paint, t => lakeWaterLocalX(lake, t), (x, rng) => {
+  const field = buildAlgae(k, lake.pal.paint, t => lakeWaterLocalX(lake, t), (x, near) => {
     const top = lakeBedTopLocalY(lake, x)
-    const rootY = top + (bottomLocalY(lake, x) - top) * (LAKE_ALGAE_ROOT_DEPTH_MIN + rng() * LAKE_ALGAE_ROOT_DEPTH_RANGE)
-    return { x: lake.x1 + x, y: lake.originY + rootY, room: rootY - murkTop - LAKE_ALGAE_TOP_CLEAR_PX }
+    const bottom = bottomLocalY(lake, x)
+    const rootY = top + (bottom - top) * near
+    return { x: lake.x1 + x, y: lake.originY + rootY, below: bottom - rootY, room: rootY - murkTop - LAKE_ALGAE_TOP_CLEAR_PX }
   })
   field.x1 = lake.x1
   field.x2 = lake.x1 + lake.canvasW
@@ -1013,8 +967,9 @@ function buildLakeAlgae(k, lake) {
 }
 //
 // Algae tufts along a lake (`tufts`, LAKE_ALGAE_TUFTS by default): `cxAt(t)` places a tuft,
-// `rootAt(x, rng)` gives a blade's world root and the room it has to grow
-// (it draws from rng once); `tints` are sets of blades' colours, each dark
+// `rootAt(x, near)` gives a blade's world root, `near` of the way from the
+// floor's far rim to its near edge, how far that edge is `below` it, and the
+// room it has to grow; `tints` are sets of blades' colours, each dark
 // to light (the palette's one by default), a tuft's picked with a seed of
 // its own (LAKE_ALGAE_TINT_SEED); `tall` scales the kinds' heights.
 //
@@ -1028,17 +983,20 @@ function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS, tints = [[
   const rootRng = lakeBedBakeRng(LAKE_ALGAE_ROOT_SEED)
   const tintRng = lakeBedBakeRng(LAKE_ALGAE_TINT_SEED)
   const rootTone = getRGB(k, paint.algaeRoot)
-  for (const tuft of tufts) {
+  tufts.forEach((tuft, i) => {
     const tones = sets[Math.floor(tintRng() * sets.length)]
     const cx = cxAt(tuft.t)
     const kind = LAKE_ALGAE_KINDS[tuft.kind]
     const count = kind.bladesMin + Math.floor(rng() * kind.bladesRange)
+    const deep = LAKE_ALGAE_NEAR.least + (LAKE_ALGAE_NEAR_FIRST + i * LAKE_ALGAE_NEAR_STEP) % 1 * LAKE_ALGAE_NEAR.range
+    const small = perspectiveScale(deep)
     for (let b = 0; b < count; b++) {
-      const x = cx + (rng() * 2 - 1) * kind.spread
-      const root = rootAt(x, rng)
-      const h = Math.min((kind.hMin + rng() * kind.hRange) * tall, root.room)
+      const x = cx + (rng() * 2 - 1) * kind.spread * small
+      const near = deep + (rng() * 2 - 1) * LAKE_ALGAE_NEAR_JITTER
+      const root = rootAt(x, near)
+      const h = Math.min((kind.hMin + rng() * kind.hRange) * tall * small, root.room)
       if (h < LAKE_ALGAE_MIN_H) continue
-      const width = kind.wMin + rng() * kind.wRange
+      const width = (kind.wMin + rng() * kind.wRange) * small
       const isFrond = Boolean(kind.ribbed)
       const lean = (rng() * 2 - 1) * kind.lean
       const phase = rng() * Math.PI * 2
@@ -1057,6 +1015,7 @@ function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS, tints = [[
       fronds.push({
         x: worldX,
         y: worldY,
+        near,
         h,
         width,
         isFrond,
@@ -1064,9 +1023,9 @@ function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS, tints = [[
         phase,
         swayMul: LAKE_ALGAE_SWAY_MUL_MIN + rng() * LAKE_ALGAE_SWAY_MUL_RANGE,
         swing: Math.max(1, h / LAKE_ALGAE_SWAY_TALL_PX),
-        color: tones[Math.floor(rng() * tones.length)],
+        color: tones[Math.floor(rng() * small * tones.length)],
         midrib: tones[tones.length - 1],
-        roots: bladeRoots(rootRng, worldX, worldY, width),
+        roots: bladeRoots(rootRng, root, width),
         rootW: Math.max(LAKE_ALGAE_ROOT_W_MIN, width * LAKE_ALGAE_ROOT_W),
         baseX,
         baseY,
@@ -1075,21 +1034,22 @@ function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS, tints = [[
         poly: Array.from({ length: (LAKE_ALGAE_SEGMENTS + 1) * 2 }, () => ({ x: 0, y: 0 }))
       })
     }
-  }
-  return { blades: fronds, indices: lakeAlgaeStripIndices(), batch: PolyBatch.create(), visible: [], rootColor: k.rgb(rootTone.r, rootTone.g, rootTone.b), x1: 0, x2: 0 }
+  })
+  fronds.sort((a, b) => a.near - b.near)
+  return { blades: fronds, indices: lakeAlgaeStripIndices(), batch: PolyBatch.create(), rootColor: k.rgb(rootTone.r, rootTone.g, rootTone.b), x1: 0, x2: 0 }
 }
 //
 // A blade's small roots (see LAKE_ALGAE_ROOTS_MIN): each a line of three
-// points from its foot.
+// points from its foot, never down past the floor's near edge.
 //
-function bladeRoots(rng, x, y, width) {
+function bladeRoots(rng, { x, y, below }, width) {
   const count = LAKE_ALGAE_ROOTS_MIN + Math.floor(rng() * LAKE_ALGAE_ROOTS_RANGE)
   return Array.from({ length: count }, (_, i) => {
     const angle = ((i + rng()) / count * 2 - 1) * LAKE_ALGAE_ROOT_FAN
     const len = LAKE_ALGAE_ROOT_LEN + rng() * LAKE_ALGAE_ROOT_LEN_RANGE + width * LAKE_ALGAE_ROOT_PER_W
     const bend = (rng() * 2 - 1) * LAKE_ALGAE_ROOT_BEND * len
     const dx = Math.sin(angle)
-    const dy = Math.cos(angle)
+    const dy = Math.min(Math.cos(angle), Math.max(0, below) / len)
     return [
       { x, y },
       { x: x + dx * len * HALF + dy * bend, y: y + dy * len * HALF - dx * bend },

@@ -1156,10 +1156,11 @@ const FOREST_DROWN_HERO_UNDERWATER_Z = LAKE_Z - 0.1
 const FOREST_BOOTSTRAP_CURTAIN_Z = CFG.visual.zIndex.ui + 50
 //
 // The apple bug draws over the front floor decor and the water fill (it
-// hunts by the lake).
+// hunts by the lake). The grass and the small plants stand over it and over
+// the shore tree's trunk too: under that, only their roots would show.
 //
 const BUG_Z = GROUND_FRONT_Z + 1.5
-const GRASS_Z = BUG_Z + 0.2
+const GRASS_Z = FOREST_EAR_TREE_TRUNK_OVERLAY_Z + 0.1
 //
 // The layers panel (utils/forest-layers.js): the lines it draws in the world
 // lie over everything, the hero hidden by it is this see-through; "before

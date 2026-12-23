@@ -121,7 +121,7 @@ const BEHIND = 0
 const FRONT = 1
 const FADE_CUT = 3.2
 const FADE_BARE = 0.6
-const POSE_PER_LEG = 7
+const POSE_PER_LEG = 6
 const POSE_BODY = 7
 const FILL_W = LEG_W + LEG_OUTLINE
 const FOOT_R = LEG_W / 2 + LEG_OUTLINE
@@ -140,20 +140,6 @@ const STAND_FOLD_LEN = 3
 const STAND_SINK_MAX = 14
 const STAND_SPLAY = 3
 const STAND_KNEE_SHARE = 0.04
-//
-// A leg rubbing the other one bends in one round sweep, not at a corner: its
-// bones run as a curve (leg.round, ROUND_PARTS straight parts) as long as the
-// leg was standing, its foot no farther from the hip than FOLD_REACH of that,
-// and the join's fillet over it is shorter by ROUND_FILLET to leave the curve
-// room.
-//
-const FOLD_REACH = 0.97
-const ROUND_PARTS = 8
-const ROUND_FILLET = 0.6
-//
-// Feet whose grounds are nearer in height than this stand evenly (px).
-//
-const EVEN_GROUND = 1.5
 const SIT_SINK = 7
 const SIT_SPREAD = 11
 const SIT_DOWN = 3
@@ -338,7 +324,6 @@ export function pose(inst, cfg) {
  * @param {number} [cfg.facing=1] - -1: the body is drawn mirrored
  * @param {number} [cfg.lean=0] - Deg the body leans round its join with the legs
  * @param {number} [cfg.sit=0] - Sitting down on the ground, legs stretched out: how far (0 … 1)
- * @param {{leg: number, up: number, over: number, lift: number, straight: number}|null} [cfg.rub] - One foot off the ground (HeroGesture.rubbing)
  * @param {{share: number, facing: number, feet: Array<number>, body: Object|null}|null} [cfg.turn] - Turned side on: how far (0 … 1), which way, how far ahead of their hips the feet stand then, the body picture's sampleBodyTones()
  */
 export function poseStand(inst, cfg) {
@@ -367,8 +352,7 @@ export function poseStand(inst, cfg) {
   const mean = planted ? sum / planted : 0
   const stand = clampShift(low > high ? high : Math.max(low, Math.min(high, mean)))
   const reached = low > stand && low <= fold ? Math.min(low, STAND_SINK_MAX) : stand
-  const level = planted && (hangs || low > fold) ? Math.min(fold, STAND_SINK_MAX) : reached
-  const target = cfg.rub?.straight ? level + (straightOn(inst, 1 - cfg.rub.leg, y, level) - level) * cfg.rub.straight : level
+  const target = planted && (hangs || low > fold) ? Math.min(fold, STAND_SINK_MAX) : reached
   inst.shift = dt > 0 ? inst.shift + (target - inst.shift) * Math.min(1, dt * SURFACE_SHIFT_RATE) : target
   const body = cfg.turn?.body ?? inst.ownBody
   inst.body = body
@@ -390,27 +374,13 @@ export function poseStand(inst, cfg) {
     const ground = inst.ground[i] ?? groundOver(groundAt, leg.fx, y + hip.y - HALF)
     const footY = ground === null ? leg.hy + REACH : Math.max(leg.hy, ground - FOOT_R)
     leg.fx = leg.hx + side * splayOf(footY - leg.hy)
-    leg.round = 0
     if (sit > 0) stretchOut(leg, footY, side, sit)
     else {
       const out = cfg.turn ? side + (cfg.turn.facing - side) * cfg.turn.share : side
       solveKnee(leg, leg.fx, footY, Math.sign(out) || side, STAND_KNEE_SHARE * Math.abs(out))
-      cfg.rub?.leg === i && foldOver(leg, side, cfg.rub)
     }
     layJoin(leg)
   })
-}
-
-/**
- * Which leg of a standing pair is the longer one now: the foot on the lower
- * ground, or hanging over none.
- * @param {Object} inst - Legs inst (standing)
- * @returns {number} Its index; -1: both stand evenly
- */
-export function longLeg(inst) {
-  const [left, right] = inst.ground.map(y => y ?? Infinity)
-  if (left === right || Math.abs(left - right) < EVEN_GROUND) return -1
-  return Number(right > left)
 }
 
 /**
@@ -500,8 +470,6 @@ function legShape(standing) {
     hx: 0, hy: 0, kx: 0, ky: 0, fx: 0, fy: 0,
     startY: 0, ex: 0, ey: 0,
     x1: 0, x2: 0, y1: 0, y2: 0,
-    round: 0,
-    curve: Array.from({ length: ROUND_PARTS + 1 }, () => ({ x: 0, y: 0 })),
     cover: standing ? CONTOUR_COVER : RUN_COVER
   }
 }
@@ -513,14 +481,6 @@ function clampShift(shift, sink = SURFACE_SINK_MAX) {
 //
 function spanOf(hip, y, ground) {
   return ground - FOOT_R - (y + hip.y - HALF - HIP_TUCK)
-}
-//
-// How far the body is shifted for one leg to stand straight (`level`: for
-// both to stand, when that one has no ground).
-//
-function straightOn(inst, i, y, level) {
-  const ground = inst.ground[i]
-  return ground === null ? level : clampShift(spanOf(inst.hips[i], y, ground) - REACH)
 }
 //
 // The ground for a foot that found none under its hip (see GROUND_LOOK_UP);
@@ -557,26 +517,6 @@ function hipDx(hip, i, turn) {
   if (!turn) return dx
   const at = turn.facing > 0 ? i : HeroPicture.RUN_HIP_POINTS.length - 1 - i
   return dx + ((HeroPicture.RUN_HIP_POINTS[at].x - HALF + turn.feet[at]) * turn.facing - dx) * turn.share
-}
-//
-// A standing leg (posed) lifted over to the other one: its thigh comes
-// straight down out of the body (tilted, its contour stood out of the body's
-// side) and bends round into the shin, which goes over. It is as long as it
-// stood all the while: such a curve is a third of its two bones and two
-// thirds of its chord long, and its knee is as far down as makes that so.
-//
-function foldOver(leg, side, { up, over, lift }) {
-  const long = Math.hypot(leg.fx - leg.hx, leg.fy - leg.hy)
-  const dx = leg.fx - side * over - leg.hx
-  const dy = leg.fy - lift - leg.hy
-  const d = Math.max(EPS, Math.hypot(dx, dy))
-  const far = Math.min(long * FOLD_REACH, d)
-  const bones = long * 3 - far * 2
-  leg.fx = leg.hx + dx / d * far
-  leg.fy = leg.hy + dy / d * far
-  leg.kx += (leg.hx - leg.kx) * up
-  leg.ky += (leg.hy + (bones * bones - far * far) / (2 * (bones - leg.fy + leg.hy)) - leg.ky) * up
-  leg.round = up
 }
 //
 // A sitting hero's leg (`sit`: how far down he is): stretched out towards the
@@ -677,7 +617,6 @@ function hasMoved(inst) {
     moved = notePose(pose, n++, leg.ky) || moved
     moved = notePose(pose, n++, leg.fx) || moved
     moved = notePose(pose, n++, leg.fy) || moved
-    moved = notePose(pose, n++, leg.round) || moved
   }
   moved = notePose(pose, n++, inst.bodyX) || moved
   moved = notePose(pose, n++, inst.bodyTop) || moved
@@ -977,7 +916,7 @@ function paint(px, r, g, b, share) {
 function measure(at, leg) {
   const drop = leg.ey - leg.startY
   const t = drop > EPS ? Math.max(0, Math.min(1, (at.y - leg.startY) / drop)) : 1
-  at.cap = leg.round > 0 ? curveGap(at, leg) : Math.min(segmentGap(at.x, at.y, leg.ex, leg.ey, leg.kx, leg.ky), segmentGap(at.x, at.y, leg.kx, leg.ky, leg.fx, leg.fy))
+  at.cap = Math.min(segmentGap(at.x, at.y, leg.ex, leg.ey, leg.kx, leg.ky), segmentGap(at.x, at.y, leg.kx, leg.ky, leg.fx, leg.fy))
   at.side = Math.abs(at.x - boneXAt(leg, at.y)) - FLARE * (1 - t) * (1 - t)
 }
 //
@@ -1005,15 +944,6 @@ function cover(gap) {
 function bandShare(y, y0, y1, y1End, y2) {
   if (y < y1) return Math.max(0, Math.min(1, (y - y0) / (y1 - y0)))
   return y <= y1End ? 1 : Math.max(0, Math.min(1, (y2 - y) / (y2 - y1End)))
-}
-//
-// How far the point lies from a leg bent round (leg.curve), its ends straight.
-//
-function curveGap({ x, y }, { ex, ey, fx, fy, curve }) {
-  const last = curve[ROUND_PARTS]
-  let gap = Math.min(segmentGap(x, y, ex, ey, curve[0].x, curve[0].y), segmentGap(x, y, last.x, last.y, fx, fy))
-  for (let i = 1; i <= ROUND_PARTS; i++) gap = Math.min(gap, segmentGap(x, y, curve[i - 1].x, curve[i - 1].y, curve[i].x, curve[i].y))
-  return gap
 }
 function segmentGap(x, y, ax, ay, bx, by) {
   const dx = bx - ax
@@ -1081,23 +1011,9 @@ function layJoin(leg) {
   const dx = leg.kx - startX
   const dy = leg.ky - leg.startY
   const len = Math.hypot(dx, dy)
-  const reach = len > EPS ? Math.min(FLARE_LEN, len * FLARE_KNEE_SHARE) * (1 - ROUND_FILLET * leg.round) / len : 0
+  const reach = len > EPS ? Math.min(FLARE_LEN, len * FLARE_KNEE_SHARE) / len : 0
   leg.ex = startX + dx * reach
   leg.ey = leg.startY + dy * reach
-  leg.round > 0 && layCurve(leg)
-}
-//
-// The bend of a leg round its knee (`round`: how much of both bones it takes).
-//
-function layCurve(leg) {
-  const { ex, ey, kx, ky, fx, fy, round, curve } = leg
-  curve.forEach((p, i) => {
-    const u = i / ROUND_PARTS
-    const up = (1 - u) * (1 - u) * round
-    const down = u * u * round
-    p.x = kx + (ex - kx) * up + (fx - kx) * down
-    p.y = ky + (ey - ky) * up + (fy - ky) * down
-  })
 }
 //
 // The body's line colour: the mean of each row's outermost pixel on its left

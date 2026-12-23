@@ -43,7 +43,7 @@ const FILLET = 6
 const FILLET_BY_SHELF = 2.5
 const THIGH = 8
 const RING_ROWS = 4
-const GREY_ROWS = 11
+const GREY_ROWS = 8
 const GREY_FROM = 3
 //
 // The field: rows FIELD_TOP … FIELD_BOTTOM of the frame, distances up to
@@ -236,27 +236,14 @@ function joined(inst, bx, by, body, leg, shelf) {
   return apart >= size ? least : least - (size - apart) ** 2 / (4 * size)
 }
 //
-// How far a point is outside a leg (its bones, or the curve it is bent in, and
-// THIGH px of it on up into the body: its round top would bulge out of his side),
-// and which way from it.
+// How far a point is outside a leg (its bones, and THIGH px of it on up into the
+// body: its round top would bulge out of his side), and which way from it.
 //
 function legGap(inst, out, at, leg, legR) {
   out.gap = Infinity
   boneGap(out, at, leg.hx, leg.hy, leg.hx + inst.sin * THIGH, leg.hy - inst.cos * THIGH)
-  if (leg.round > 0) {
-    boneGap(out, at, leg.hx, leg.hy, leg.ex, leg.ey)
-    let x = leg.ex
-    let y = leg.ey
-    for (let i = 0; i < leg.curve.length; i++) {
-      boneGap(out, at, x, y, leg.curve[i].x, leg.curve[i].y)
-      x = leg.curve[i].x
-      y = leg.curve[i].y
-    }
-    boneGap(out, at, x, y, leg.fx, leg.fy)
-  } else {
-    boneGap(out, at, leg.hx, leg.hy, leg.kx, leg.ky)
-    boneGap(out, at, leg.kx, leg.ky, leg.fx, leg.fy)
-  }
+  boneGap(out, at, leg.hx, leg.hy, leg.kx, leg.ky)
+  boneGap(out, at, leg.kx, leg.ky, leg.fx, leg.fy)
   const long = Math.max(EPS, out.gap)
   out.x /= long
   out.y /= long

@@ -17,7 +17,6 @@ import { loadForestLeftTreePicture, drawLeftTreeToCanvas, leftTreeBranch, releas
 import { loadForestShoreTree, drawShoreTreeToCanvas, shoreTreeBranchOnCanvas, releaseForestShoreTree } from './forest-shore-tree.js'
 import { drawGroundRimToCanvas } from '../../../utils/draw-ground-rim.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
-import * as FarRoots from './forest-far-roots.js'
 import * as PlantRoots from './forest-plant-roots.js'
 import { drawForestPlant, loadForestPlants } from './forest-plants.js'
 import { drawForestMushroom, loadForestMushrooms } from './forest-mushrooms.js'
@@ -167,11 +166,6 @@ const PARALLAX_ROWS = [
   }
 ]
 const PARALLAX_TREE_JITTER = 0.4
-//
-// The far row's bushes are one strip: for their roots, bushes about so high
-// and so far apart (px of the level).
-//
-const STRIP_BUSH = { size: 70, gap: 60 }
 const PARALLAX_GRAIN_SEED = 7907
 //
 // Parallax rows are painted only down to just below the ground line (the
@@ -337,15 +331,14 @@ export function generateForestMenuBackdrop(cfg) {
   const skyCanvas = paintSkyCanvas(width, skyH)
   applyParallaxPostFxToContext(skyCanvas.getContext('2d'), width, skyH, { grade: FOREST_LAYER_GRADE.far, grainSeedOffset: PARALLAX_GRAIN_SEED })
   const sky = { canvas: skyCanvas, x: 0, y: 0 }
-  const feet = PARALLAX_ROWS.map(row => ({ depth: row.depth, grade: row.grade, trees: [], plants: [] }))
-  const parallax = PARALLAX_ROWS.map((row, i) => {
-    const rowCanvas = paintParallaxRow(row, width, groundY + PARALLAX_BOTTOM_PAD, groundY, feet[i])
+  const parallax = PARALLAX_ROWS.map(row => {
+    const rowCanvas = paintParallaxRow(row, width, groundY + PARALLAX_BOTTOM_PAD, groundY)
     const piece = cropToContent(rowCanvas)
     releaseCanvas(rowCanvas)
     return piece
   })
   const front = newCanvas(width, height)
-  paintFrontScene(front.getContext('2d', { willReadFrequently: true }), width, height, layout, scale, feet)
+  paintFrontScene(front.getContext('2d', { willReadFrequently: true }), width, height, layout, scale)
   applyForestFilmGrainToCanvas(front, FRONT_GRAIN_SEED)
   const frontPiece = cropToContent(front)
   releaseCanvas(front)
@@ -353,17 +346,15 @@ export function generateForestMenuBackdrop(cfg) {
 }
 
 //
-// The front scene from one seeded stream: soil band, the parallax rows' roots
-// in it (`feet`: what stands on each row), the cave and the hill over it, ground stones and the ground rim (open over the lake), the apple
+// The front scene from one seeded stream: soil band, the cave and the hill
+// over it, ground stones and the ground rim (open over the lake), the apple
 // tree with its roots over the soil, then the ground plants and mushrooms
 // over its foot, the stump by the left mushroom with its greens.
 //
-function paintFrontScene(ctx, width, height, layout, scale, feet) {
+function paintFrontScene(ctx, width, height, layout, scale) {
   const { groundY, lake } = layout
   const rng = createSeededRandom(LAYOUT_SEED)
   paintSoil(ctx, width, height, groundY, scale)
-  feet.forEach(row => paintFarRoots(ctx, row, width, height, groundY, lake, scale))
-  FarRoots.release()
   const toX = menuWorldToScreenX(width, height)
   paintCave(ctx, width, groundY, toX, scale)
   const mouth = { x1: toX(ForestCave.mouthLeftX(LEVEL_WORLD_W)), x2: toX(ForestCave.rockX(LEVEL_WORLD_W)) }
@@ -376,18 +367,6 @@ function paintFrontScene(ctx, width, height, layout, scale, feet) {
   drawShoreTreeToCanvas(ctx, { x: toX(LEVEL_RIGHT_TREE_X), y: groundY }, LEVEL_RIGHT_TREE_SCALE * scale, scale)
   Stump.paintOnCanvas(ctx, { x: toX(LEVEL_STUMP_X), y: groundY }, scale)
   paintGroundPlants(ctx, rng, Math.min(width, mouth.x1), groundY, lake, toX, scale)
-}
-//
-// One parallax row's roots in the soil, none in the lake's bowl.
-//
-function paintFarRoots(ctx, row, width, height, groundY, lake, scale) {
-  const canvas = newCanvas(width, height - groundY)
-  const rowCtx = canvas.getContext('2d', { willReadFrequently: true })
-  FarRoots.paint(rowCtx, row, 0, scale)
-  FarRoots.finish(canvas, row, scale)
-  rowCtx.clearRect(lake.x1, 0, lake.x2 - lake.x1, LAKE_ROOTS_UNDER * scale)
-  ctx.drawImage(canvas, 0, groundY)
-  releaseCanvas(canvas)
 }
 //
 // The level's open cave where the level has it, at the menu's scale, running
@@ -432,9 +411,9 @@ function paintSkyCanvas(width, height) {
 // One full-width parallax row: evenly spread picture trees, bushes along
 // their feet, then the level's finish for the row: its depth blur and
 // grade (contrast / saturation pulled toward the hued haze, little or no
-// grain). What it stood where is left in `feet`.
+// grain).
 //
-function paintParallaxRow(row, width, height, groundY, feet) {
+function paintParallaxRow(row, width, height, groundY) {
   const canvas = newCanvas(width, height)
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   const rng = createSeededRandom(row.seed)
@@ -442,11 +421,10 @@ function paintParallaxRow(row, width, height, groundY, feet) {
   const bottomY = groundY + row.sink
   const slot = width / row.count
   const xs = Array.from({ length: row.count }, (_, i) => Math.round(slot * (i + 0.5 + (rng() - 0.5) * PARALLAX_TREE_JITTER)))
-  feet.trees = drawForestPictureTrees(ctx, row.sheet, xs, bottomY, row.treeScale * s)
-  if (row.bushSheet) feet.plants = drawForestPictureBushes(ctx, row.bushSheet, 0, width, bottomY, row.bushScale * s)
-  else {
-    feet.plants = FarRoots.scatter(0, width, STRIP_BUSH.size * s, STRIP_BUSH.gap * s)
-    renderBushStrip(ctx, {
+  drawForestPictureTrees(ctx, row.sheet, xs, bottomY, row.treeScale * s)
+  row.bushSheet
+    ? drawForestPictureBushes(ctx, row.bushSheet, 0, width, bottomY, row.bushScale * s)
+    : renderBushStrip(ctx, {
       x1: 0,
       x2: width,
       baseY: bottomY,
@@ -454,7 +432,6 @@ function paintParallaxRow(row, width, height, groundY, feet) {
       colorAt: () => forestRgb(FOREST_PAL[row.cornerKey].leaf),
       foliageDensityTier: row.tier
     })
-  }
   applyParallaxPostFxToContext(ctx, width, height, {
     blurRadius: forestDepthBlurRadiusPx(row.depth),
     grade: FOREST_LAYER_GRADE[row.grade],

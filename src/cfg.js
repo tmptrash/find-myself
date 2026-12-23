@@ -361,7 +361,7 @@ export const CFG = {
           bodyFallback: "#DDD4C6"      // Body colour (near leg) before it is sampled
         },
         legFar: {
-          core: "#8C8883"              // Lit core
+          core: "#6E6A66"              // Lit core
         }
       },
       //
@@ -659,12 +659,6 @@ export const CFG = {
           soil: '#503e36',             // The soil the lesser of the trees' roots pale into
           redBark: { rootContour: '#281814', root: '#653b28', rootLight: '#8f5a3e' },    // The green trees' and the stump's: between their bark and the stalk-eyes' roots — dark edge, body, lit side
           paleBark: { rootContour: '#2a1f18', root: '#735947', rootLight: '#9b7d66' }    // The bomb trees'
-        },
-        forestFarRoots: {
-          soil: '#48372f',             // The soil the parallax rows' roots pale into, the farther the more
-          rootContour: '#2c1f1a',      // Their rim
-          root: '#664a3c',             // Their body: the trees' roots, muted
-          rootLight: '#7e6050'         // Their lit top
         },
         forestPlantRoots: {
           rootContour: '#4d372f',      // Small roots of grass and bushes: their rim, a little darker than the soil

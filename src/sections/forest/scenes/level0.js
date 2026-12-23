@@ -99,10 +99,10 @@ import { FOREST_CFG } from '../cfg.js'
 import * as ForestFloor from '../components/forest-floor.js'
 import * as ForestGrass from '../utils/forest-grass.js'
 import * as PlantSway from '../utils/forest-plant-sway.js'
-import * as FarRoots from '../utils/forest-far-roots.js'
 import * as PlantRoots from '../utils/forest-plant-roots.js'
 import * as Layers from '../utils/forest-layers.js'
 import * as GroundRelief from '../utils/forest-ground-relief.js'
+import * as LakeSlide from '../utils/forest-lake-slide.js'
 import * as ForestGroundLine from '../utils/forest-ground-line.js'
 import * as ForestCamera from '../utils/forest-camera.js'
 import { versioned } from '../../../utils/asset-url.js'
@@ -397,7 +397,7 @@ const HERO_PREDATOR_RESPAWN_FALLBACK_SPAN = 200
 const BG_PAR_TREE3_COLOR = 'forest0-bg-par-tree3-color'
 const BG_PAR_TREE2_COLOR = 'forest0-bg-par-tree2-color'
 const BG_PAR_TREE1_COLOR = 'forest0-bg-par-tree1-color'
-const BG_STATIC_COLOR = 'forest0-bg-static-color-v15'
+const BG_STATIC_COLOR = 'forest0-bg-static-color-v16'
 //
 // The earth band carried on EDGE_EARTH_W px past the playfield's left side.
 // Only a film's camera (Valera on the island) looks out there, never past it:
@@ -561,12 +561,6 @@ const PAR_TRUNK_BOTTOM_Y = FLOOR_Y + PAR_BIG_GROUND_SINK
 // The near row holds a handful of big picture trees.
 //
 const PAR_BIG_TREE_COUNT = 14
-//
-// The farthest row's bushes are one strip: for their roots, bushes about so
-// high and so far apart (px).
-//
-const FAR_BUSH_SIZE = 70
-const FAR_BUSH_GAP = 60
 //
 // Picture trees (forest-picture-trees.js) per parallax row, back to front:
 // how many and at what scale (world px per picture px).
@@ -851,6 +845,11 @@ const DROWN_STEEP = 7
 const DROWN_FEET_HALF = 11
 const DROWN_MAX_DRIFT = 230
 const DROWN_DRIFT_STEP = 2
+//
+// Going down the slope so, he slides on his back (forest-lake-slide.js),
+// kicking his legs DROWN_KICKS times a second.
+//
+const DROWN_KICKS = 2.2
 const HALF = 0.5
 const WATER_STEPS_VOLUME = 0.42
 //
@@ -3033,39 +3032,32 @@ async function buildParallaxSprites(k, onStep, isStale = null) {
   await loadForestPictureBushes()
   if (isStale?.()) return
   const maxScroll = WORLD_W - LEFT_MARGIN - RIGHT_MARGIN - VIEW_W
-  const far = { trees: [], plants: [], depth: 'background', grade: 'far' }
   bakeParallaxLayer(k, BG_PAR_TREE3_COLOR, PAR_SKY_SPEED, maxScroll, PAR_TREE_HORIZ_BLEED,
     PAR_SKY_WORLD_Y, PAR_SKY_WORLD_H, (ctx, pad) => {
       renderSkyBand(ctx)
-      far.trees = drawForestPictureTrees(ctx, TREE_SHEET.FAR, buildParallaxTreeXs(PAR_SKY_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad), PAR_TRUNK_BOTTOM_Y, PAR_SKY_TREE_SCALE)
+      drawForestPictureTrees(ctx, TREE_SHEET.FAR, buildParallaxTreeXs(PAR_SKY_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad), PAR_TRUNK_BOTTOM_Y, PAR_SKY_TREE_SCALE)
       bakeParallaxBushes(ctx, pad, {
         cornerBandTop: PAR_FARTHEST_BAND_TOP,
         foliageDensityTier: 'background',
         heightScale: BUSH_FARTHEST_HEIGHT_SCALE
       })
-      far.plants = FarRoots.scatter(LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FAR_BUSH_SIZE, FAR_BUSH_GAP)
     }, { blurRadius: forestDepthBlurRadiusPx('background'), grade: FOREST_LAYER_GRADE.far })
   onStep && await onStep(1, 4)
   if (isStale?.()) return
-  const mid = { trees: [], plants: [], depth: 'midground', grade: 'mid' }
   bakeParallaxLayer(k, BG_PAR_TREE2_COLOR, PAR_TREE2_SPEED, maxScroll, PAR_TREE_HORIZ_BLEED,
     parTreeRowWorldY(), parTreeRowWorldH(), (ctx, pad) => {
-      mid.trees = drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_FAR_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_MID), PAR_TRUNK_BOTTOM_Y, PAR_MID_TREE_SCALE)
-      mid.plants = drawForestPictureBushes(ctx, BUSH_SHEET.MID, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FLOOR_Y, PAR_MID_BUSH_SCALE)
+      drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_FAR_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_MID), PAR_TRUNK_BOTTOM_Y, PAR_MID_TREE_SCALE)
+      drawForestPictureBushes(ctx, BUSH_SHEET.MID, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FLOOR_Y, PAR_MID_BUSH_SCALE)
     }, { blurRadius: forestDepthBlurRadiusPx('midground'), grade: FOREST_LAYER_GRADE.mid })
   onStep && await onStep(2, 4)
   if (isStale?.()) return
-  const near = { trees: [], plants: [], depth: 'nearground', grade: 'near' }
   bakeParallaxLayer(k, BG_PAR_TREE1_COLOR, PAR_TREE1_SPEED, maxScroll, PAR_TREE_HORIZ_BLEED,
     parTreeRowWorldY(), parTreeRowWorldH(), (ctx, pad) => {
-      near.trees = drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_BIG_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_NEAR), PAR_TRUNK_BOTTOM_Y, PAR_NEAR_TREE_SCALE)
-      near.plants = drawForestPictureBushes(ctx, BUSH_SHEET.NEAR, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FLOOR_Y, PAR_NEAR_BUSH_SCALE)
+      drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_BIG_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_NEAR), PAR_TRUNK_BOTTOM_Y, PAR_NEAR_TREE_SCALE)
+      drawForestPictureBushes(ctx, BUSH_SHEET.NEAR, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FLOOR_Y, PAR_NEAR_BUSH_SCALE)
     }, { blurRadius: forestDepthBlurRadiusPx('nearground'), grade: FOREST_LAYER_GRADE.near })
   onStep && await onStep(3, 4)
   if (isStale?.()) return
-  const roots = FarRoots.picture([far, mid, near], { x1: LEFT_MARGIN - EDGE_EARTH_W, x2: LEFT_MARGIN + GAME_W, groundY: FLOOR_Y })
-  FarRoots.release()
-  cutRootsOverLake(roots.ctx)
   const staticColor = document.createElement('canvas')
   staticColor.width = WORLD_W
   staticColor.height = PAR_STATIC_WORLD_H
@@ -3073,23 +3065,21 @@ async function buildParallaxSprites(k, onStep, isStale = null) {
   staticColorCtx.translate(0, -PAR_STATIC_WORLD_Y)
   const stones = Soil.paint(staticColorCtx, { x1: LEFT_MARGIN, y1: FLOOR_Y, x2: LEFT_MARGIN + GAME_W, y2: PLAYFIELD_EARTH_BOTTOM_Y })
   soilFrontsByK.set(k, Earth.pickFronts(staticColorCtx, 0, PAR_STATIC_WORLD_Y, stones))
-  FarRoots.lay(staticColorCtx, roots)
   cutEarthOverLake(staticColorCtx)
   applyForestFilmGrainToCanvas(staticColor, EARTH_GRAIN_SEED)
   k.loadSprite(BG_STATIC_COLOR, staticColor)
   staticColor.width = 0
   staticColor.height = 0
-  bakeEdgeEarth(k, roots)
-  roots.canvas.width = 0
+  bakeEdgeEarth(k)
   Soil.release()
   onStep && await onStep(4, 4)
 }
 //
 // Bakes the earth band's strip left of the playfield (see EDGE_EARTH_W) with
-// the band's own soil and the rows' roots in world coordinates, so it runs on
-// from the band's without a join.
+// the band's own soil in world coordinates, so it runs on from the band's
+// without a join.
 //
-function bakeEdgeEarth(k, roots) {
+function bakeEdgeEarth(k) {
   const x0 = LEFT_MARGIN - EDGE_EARTH_W
   const canvas = document.createElement('canvas')
   canvas.width = EDGE_EARTH_W
@@ -3097,7 +3087,6 @@ function bakeEdgeEarth(k, roots) {
   const ctx = canvas.getContext('2d')
   ctx.translate(-x0, -PAR_STATIC_WORLD_Y)
   Soil.paint(ctx, { x1: x0, y1: FLOOR_Y, x2: LEFT_MARGIN, y2: PLAYFIELD_EARTH_BOTTOM_Y })
-  FarRoots.lay(ctx, roots)
   applyForestFilmGrainToCanvas(canvas, EDGE_EARTH_GRAIN_SEED)
   k.loadSprite(BG_EDGE_EARTH, canvas)
   canvas.width = 0
@@ -3252,22 +3241,6 @@ function cutEarthOverLake(ctx) {
   for (let x = Math.ceil(EyeFlower.islandShoreWorldX(LEFT_MARGIN, WATER_SURFACE_Y)); x < x2; x++) {
     ctx.clearRect(x, FLOOR_Y, 1, WATER_SURFACE_Y - FLOOR_Y + Math.min(Lake.LAKE_OPAQUE_SKIN_PX, depthAt(x)))
   }
-}
-//
-// The parallax rows' roots begin under the lake's bed.
-//
-function cutRootsOverLake(ctx) {
-  const depthAt = Lake.depthsFor(forestLakeCfg())
-  const x1 = EyeFlower.islandShoreWorldX(LEFT_MARGIN, WATER_SURFACE_Y)
-  const x2 = forestLakeOpenEndX()
-  ctx.save()
-  ctx.globalCompositeOperation = 'destination-out'
-  ctx.beginPath()
-  ctx.moveTo(x1, FLOOR_Y)
-  for (let x = Math.ceil(x1); x < x2; x++) ctx.lineTo(x, WATER_SURFACE_Y + depthAt(x))
-  ctx.lineTo(x2, FLOOR_Y)
-  ctx.fill()
-  ctx.restore()
 }
 //
 // Where the lake's open water ends at its right bank: the lake's right end
@@ -4433,7 +4406,7 @@ function drawForestPitCaveHeroForeground(inst) {
 // hidden); once he has drowned he is gone (broken into fireflies).
 //
 function drawForestDrownHeroClipped(inst) {
-  if (!inst.forestDrownHeroClipLock || inst.deathHandled) return
+  if (!inst.forestDrownHeroClipLock || inst.deathHandled || inst.drownSlide) return
   const hero = inst.heroInst
   const char = hero.character
   if (!char?.pos) return
@@ -4489,8 +4462,28 @@ function drawForestDrownHeroUnderwater(inst) {
   if (!inst.forestDrownHeroClipLock || inst.deathHandled) return
   const char = inst.heroInst?.character
   if (!char?.pos || !inst.zones._lake) return
+  if (inst.drownSlide) {
+    drawSlidingHero(inst)
+    return
+  }
   if (!inst.k.getSprite(drownSprite(inst))) return
   drawDrownHeroUnderWave(inst)
+}
+//
+// The hero sliding down the lake's edge on his back, whole: what of him is
+// under the water is seen through it, drawn over him.
+//
+function drawSlidingHero(inst) {
+  const { k, heroInst, drownSlide } = inst
+  inst.drownSlideLegs ??= Hero.createRunLegs(k)
+  Hero.drawTurnedHero(k, inst.drownSlideLegs, {
+    x: drownSlide.x + drownShakeX(inst),
+    y: drownSlide.y,
+    facing: drownSlide.dir,
+    angle: drownSlide.angle,
+    phase: k.time() * DROWN_KICKS,
+    dart: heroInst.panicDir
+  })
 }
 //
 // The sinking hero's picture: his idle frame, his eyes darting about in a
@@ -5454,6 +5447,10 @@ function applyDrownSinkPose(inst) {
   const hero = inst.heroInst
   const char = hero?.character
   if (!char?.pos || inst.drownSinkY == null) return
+  if (inst.drownSlide) {
+    pinSlidingHero(inst, char)
+    return
+  }
   inst.drownToX != null && (inst.drownSinkX = drownDriftX(inst))
   const sinkX = Math.round(inst.drownSinkX ?? char.pos.x)
   const sinkY = Math.min(inst.drownSinkY, drownStandY(inst, sinkX))
@@ -5466,6 +5463,19 @@ function applyDrownSinkPose(inst) {
   // invalidation, leaving the hero visually frozen while sinking.
   //
   char.moveTo(sinkX, sinkY)
+  char.vel && (char.vel.x = 0, char.vel.y = 0)
+  updateDrownHeroDrawLayer(char)
+  char.hidden = true
+  char.opacity = 1
+}
+//
+// The same of a hero sliding on his back: where the slide has him.
+//
+function pinSlidingHero(inst, char) {
+  const { heroInst, drownSlide } = inst
+  heroInst.drownSinkX = drownSlide.x
+  heroInst.drownSinkY = drownSlide.y
+  char.moveTo(drownSlide.x, drownSlide.y)
   char.vel && (char.vel.x = 0, char.vel.y = 0)
   updateDrownHeroDrawLayer(char)
   char.hidden = true
@@ -5660,6 +5670,8 @@ function startDrowning(inst) {
   const startY = char.pos.y
   inst.drownFromX = drownX
   inst.drownToX = forestDrownSinkX(inst, drownX)
+  inst.drownSlide = LakeSlide.create({ fromX: drownX, toX: inst.drownToX, bedAt: drownFootingY.bind(null, inst), feet: Hero.HERO_FEET_OFFSET_Y })
+  inst.drownSlide && (inst.drownSlide.y = startY)
   inst.drownSinkX = drownX
   inst.drownSinkY = startY
   inst.heroInst.drownSinkX = drownX
@@ -7506,6 +7518,10 @@ function beginDrownSinkTween(inst) {
   inst.drownSinkFromY = fromY
   inst.drownSinkEndY = sinkTargetY
   inst.drownSinkTween?.cancel?.()
+  if (inst.drownSlide) {
+    beginDrownSlide(inst)
+    return
+  }
   const runSinkPhase = (startY, endY, speed, onComplete) => {
     const distance = endY - startY
     if (distance <= 0.01) {
@@ -7532,6 +7548,28 @@ function beginDrownSinkTween(inst) {
     inst.drownSinkTween = k.wait(Math.max(0, DROWN_MAX_SEC - spent), () => !inst.deathHandled && finishDrowning(inst))
   }
   runSinkPhase(fromY, floorY, DROWN_DESCEND_SPEED, () => runSinkPhase(sinkFromY, sinkTargetY, DROWN_UNIFIED_SINK_SPEED, standTillGone))
+}
+//
+// The hero dropped onto the lake's edge, then sliding down it on his back;
+// where that ends he lies till he is gone.
+//
+function beginDrownSlide(inst) {
+  const { k, drownSlide } = inst
+  const fromY = drownSlide.y
+  const bedY = drownFootingY(inst, drownSlide.x) - Hero.HERO_FEET_OFFSET_Y
+  const dropSec = Math.max(0, bedY - fromY) / DROWN_DESCEND_SPEED
+  const slide = () => {
+    inst.drownSinkTween = k.tween(0, 1, drownSlide.sec, LakeSlide.place.bind(null, drownSlide), k.easings.linear)
+    inst.drownSinkTween.onEnd(() => {
+      inst.drownSinkTween = k.wait(Math.max(0, DROWN_MAX_SEC - dropSec - drownSlide.sec), () => !inst.deathHandled && finishDrowning(inst))
+    })
+  }
+  if (dropSec <= 0) {
+    slide()
+    return
+  }
+  inst.drownSinkTween = k.tween(fromY, bedY, dropSec, y => (drownSlide.y = y), k.easings.linear)
+  inst.drownSinkTween.onEnd(slide)
 }
 //
 // Spawns a landing/run-start dust burst tinted to the surface under the

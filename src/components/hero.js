@@ -214,6 +214,7 @@ const SIDE_LOOKS = {
   down: { x: 0.5, y: 0.86 },
   up: { x: 0.45, y: -0.89 }
 }
+const DART_LOOKS = [null, ...Object.keys(SIDE_LOOKS)]
 const SMOOTH = { singular: true, filter: 'linear' }
 const LIGHTS = 6
 const LIGHT_UP = 37
@@ -818,6 +819,29 @@ export function drawRunningHero(k, legs, cfg) {
 }
 
 /**
+ * Draws a hero turned round his middle, side on, kicking his legs and his eye
+ * darting about (slipped onto his back: he is no hero inst).
+ * @param {Object} k - Kaplay instance
+ * @param {Object} legs - From createRunLegs()
+ * @param {Object} cfg
+ * @param {number} cfg.x - Centre X
+ * @param {number} cfg.y - Centre Y
+ * @param {number} cfg.facing - 1 right, -1 left (as he would stand)
+ * @param {number} cfg.angle - Deg he is turned
+ * @param {number} cfg.phase - How far his legs are in their kick (cycles)
+ * @param {number} cfg.dart - Which way his eye has darted (counted round DART_LOOKS)
+ */
+export function drawTurnedHero(k, legs, cfg) {
+  const { x, y, facing, angle, phase, dart } = cfg
+  k.pushTransform()
+  k.pushTranslate(k.vec2(x, y))
+  k.pushRotate(angle)
+  HeroLegs.pose(legs, { x: 0, y: 0, facing, phase, groundAt: noGroundAt, dt: 0 })
+  drawRunBodyOverLegs(k, legs, 0, 0, facing, 1, null, dartSpriteName(dart))
+  k.popTransform()
+}
+
+/**
  * Forces the closed-eyes idle sprite (used during forest lake drowning).
  * @param {Object} inst - Hero instance
  */
@@ -1403,7 +1427,7 @@ function updateIdleAnimation(inst) {
     useHeroSprite(inst, turnSpriteName(inst.gesture.isUp ? 'up' : 'down', turning))
     return
   }
-  if (HeroGesture.isDizzy(inst.gesture)) {
+  if (HeroGesture.isSitting(inst.gesture)) {
     inst.eyeOffsetX = inst.gesture.eyes.x
     inst.eyeOffsetY = inst.gesture.eyes.y
     useHeroSprite(inst, idleLookSpriteName(inst))
@@ -1415,10 +1439,7 @@ function updateIdleAnimation(inst) {
   // ahead when it is close), otherwise wander between straight ahead and
   // the look directions round the eye
   //
-  if (HeroGesture.rubbing(inst.gesture)) {
-    inst.targetEyeX = HeroGesture.SCRATCH_LOOK.x * (inst.gesture.rub.leg ? -1 : 1)
-    inst.targetEyeY = HeroGesture.SCRATCH_LOOK.y
-  } else if (HeroGesture.isLooking(inst.gesture)) {
+  if (HeroGesture.isLooking(inst.gesture)) {
     const look = SIDE_LOOKS[inst.gesture.isUp ? 'up' : 'down']
     inst.targetEyeX = look.x * inst.direction
     inst.targetEyeY = look.y
@@ -1753,7 +1774,7 @@ function poseIdle(inst, landed) {
   inst.standLegsOn || (inst.standLegs.shift = inst.standDy)
   inst.standLegsOn = true
   inst.surfaceCandidates = inst.k.get(CFG.game.platformName)
-  HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt(), facing: ch.flipX ? -1 : 1, sit: HeroGesture.sitShare(inst.gesture), rub: HeroGesture.rubbing(inst.gesture), lean: inst.gesture.lean * inst.direction, turn: turnOf(inst) })
+  HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt(), facing: ch.flipX ? -1 : 1, sit: HeroGesture.sitShare(inst.gesture), lean: inst.gesture.lean * inst.direction, turn: turnOf(inst) })
   inst.standDy = inst.standLegs.bodyDy
 }
 //
@@ -2081,6 +2102,13 @@ function bakeRunPanic(k) {
 function turnSpriteName(look, i) {
   return `${HERO_SPRITE_PREFIX}_turn_${look}_${i}`
 }
+//
+// The body all side on, its eye darted: ahead, or as one of SIDE_LOOKS.
+//
+function dartSpriteName(dart) {
+  const look = DART_LOOKS[Math.max(0, dart) % DART_LOOKS.length]
+  return look ? turnSpriteName(look, HeroGesture.TURN_FRAMES - 1) : RUN_BODY_SPRITE
+}
 function turnFrames() {
   return Object.keys(SIDE_LOOKS).flatMap(name => Array.from({ length: HeroGesture.TURN_FRAMES }, (_, i) => ({
     name: turnSpriteName(name, i),
@@ -2372,15 +2400,15 @@ function useHeroSprite(inst, spriteName) {
 //
 function tickGesture(inst, isMoving, isGrounded) {
   const still = inst.isSpawned && !isMoving && isGrounded && inst.jumpPhase === 'none' && !inst.isSquashing && !inst.eyesClosed
-  HeroGesture.onUpdate(inst.gesture, still && !inst.panic && !inst.controlsDisabled && !inst.carrierPinned, inst.k.dt(), HeroLegs.longLeg(inst.standLegs))
+  HeroGesture.onUpdate(inst.gesture, still && !inst.panic && !inst.controlsDisabled && !inst.carrierPinned, inst.k.dt())
   inst.dozeStill = still
 }
 //
 // Counts how long he has stood still so; anything else wakes him, and
-// neither a look at something nor a dizzy head lets him doze off.
+// neither a look at something nor sitting lets him doze off.
 //
 function tickDoze(inst) {
-  const awake = !inst.dozeStill || HeroGesture.isDizzy(inst.gesture) || HeroGesture.isLooking(inst.gesture)
+  const awake = !inst.dozeStill || HeroGesture.isSitting(inst.gesture) || HeroGesture.isLooking(inst.gesture)
   inst.dozeT = awake ? 0 : inst.dozeT + inst.k.dt()
 }
 //

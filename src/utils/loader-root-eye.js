@@ -172,10 +172,20 @@ function laidSprouts(kinds, rng) {
 //
 // One piece of a kit (its image and where that was cropped from the kit's
 // sheet, px): the box (sx, sy, w, h) of the sheet, in units, drawn at (x, y),
-// its height scaled by `tall`.
+// its height scaled by `tall`. Only what of the box lies on the image is asked
+// for: Safari's engine draws nothing at all of an ImageBitmap's box that goes
+// past its edge, however little (the cave's root was gone on an iPhone: its
+// sheet is cropped at the top).
 //
 function drawPiece(ctx, { img, x: left, y: top }, sx, sy, w, h, x, y, tall = 1) {
-  ctx.drawImage(img, sx * KIT_SCALE - left, sy * KIT_SCALE - top, w * KIT_SCALE, h * KIT_SCALE, x, y, w, h * tall)
+  const x1 = Math.max(0, sx * KIT_SCALE - left)
+  const y1 = Math.max(0, sy * KIT_SCALE - top)
+  const x2 = Math.min(img.width, (sx + w) * KIT_SCALE - left)
+  const y2 = Math.min(img.height, (sy + h) * KIT_SCALE - top)
+  if (x2 <= x1 || y2 <= y1) return
+  const dx = (x1 + left) / KIT_SCALE - sx
+  const dy = (y1 + top) / KIT_SCALE - sy
+  ctx.drawImage(img, x1, y1, x2 - x1, y2 - y1, x + dx, y + dy * tall, (x2 - x1) / KIT_SCALE, (y2 - y1) / KIT_SCALE * tall)
 }
 //
 // The root: the kit's strip bent along it slice by slice, each slice turned

@@ -8,45 +8,34 @@
 // by LEAN deg down, up just as far as he has turned — his eye, on his body, goes round with
 // it; asked no more, he turns back to the player likewise. Asked to look the other way up
 // meanwhile, he leans over to it at TILT_RATE.
-// SCRATCH: at a random moment (WAIT s of standing still), facing the player,
-// he rubs one leg with the other foot: it is lifted over UP_SEC, goes up and
-// down the other shin RUBS times in RUB_SEC and is set down again. Standing
-// unevenly he rubs with the longer leg, the bent one straightened first, his
-// body rising with it over STRAIGHTEN_SEC (and sinking back at the end);
-// evenly, with either.
 // DIZZY: fallen from high, he sits down on the ground over DOWN_SEC, his eyes
 // going round and white fireflies circling over his head, then gets up over
 // RISE_SEC. Nothing he is told to do reaches him meanwhile (isDizzy).
+// REST: the very same, but of his own accord, at a random moment (WAIT s of
+// standing still: a dream he has dozed off into, a level's hint, has been seen
+// by then, dream-bubble.js).
 //
-// The first two end the moment he moves.
+// LOOK and REST end the moment he moves.
 //
-export const KIND = { LOOK: 'look', SCRATCH: 'scratch', DIZZY: 'dizzy' }
+const KIND = { LOOK: 'look', DIZZY: 'dizzy', REST: 'rest' }
 const LEAN = { down: 9, up: -9 }
 const TILT_RATE = 5
 const EYES_SEC = 0.3
 const TURN_SEC = 0.6
 export const TURN_FRAMES = 24
-const WAIT = { least: 6, range: 9 }
-const UP_SEC = 0.2
-const RUB_SEC = 1.5
-const RUBS = 5
-const SCRATCH_SEC = UP_SEC * 2 + RUB_SEC
-const STRAIGHTEN_SEC = 0.3
+const WAIT = { least: 8, range: 9 }
 //
-// Where the feet stand side on (px ahead of their hips, the far one first),
-// and what the rubbing foot does: how far over to the other leg it is, how
-// high, and how much of both a stroke takes; where he looks meanwhile.
+// Where the legs stand side on (px ahead of where a running body has them, the
+// far one first): the near one shows whole, the far one a good half hidden
+// behind it.
 //
-const STAND_AHEAD = [0.7, 1.2]
-const RUB = { over: 9, overReach: 1.5, lift: 4.5, liftReach: 2 }
-export const SCRATCH_LOOK = { x: 0.25, y: 0.9 }
+const STAND_AHEAD = [1.7, 0.4]
 const DOWN_SEC = 0.16
 const SIT_SEC = 2.3
 const RISE_SEC = 0.45
-const DIZZY_SEC = DOWN_SEC + SIT_SEC + RISE_SEC
+const SEATED_SEC = DOWN_SEC + SIT_SEC + RISE_SEC
 const EYE_TURNS = 1.15
 const TAU = Math.PI * 2
-const HALF = 0.5
 
 /**
  * Creates the gestures' state, none on.
@@ -57,14 +46,13 @@ export function create() {
     kind: null,
     t: 0,
     still: false,
-    scratchIn: scratchWait(),
+    restIn: restWait(),
     isUp: false,
     isAsked: false,
     turn: 0,
     tilt: 0,
     lean: 0,
     feet: STAND_AHEAD,
-    rub: { leg: 1, up: 0, over: 0, lift: 0, isUneven: false, straight: 0 },
     eyes: { x: 0, y: 0 }
   }
 }
@@ -74,23 +62,19 @@ export function create() {
  * @param {Object} inst - Gesture inst
  * @param {boolean} still - Whether the hero stands still on the ground, told nothing
  * @param {number} dt - Frame delta
- * @param {number} longLeg - Which of his legs is the longer as he stands (HeroLegs.longLeg)
  */
-export function onUpdate(inst, still, dt, longLeg) {
+export function onUpdate(inst, still, dt) {
   inst.still = still
   inst.t += dt
-  if (inst.kind === KIND.DIZZY) {
-    inst.t >= DIZZY_SEC && end(inst)
-    inst.eyes.x = Math.cos(inst.t * EYE_TURNS * TAU)
-    inst.eyes.y = Math.sin(inst.t * EYE_TURNS * TAU)
-    return
-  }
-  if (!still) {
+  if (!still && !isDizzy(inst)) {
     end(inst)
     return
   }
-  inst.kind === null && waitScratch(inst, dt, longLeg)
-  inst.kind === KIND.SCRATCH && scratch(inst)
+  if (isSitting(inst)) {
+    sit(inst)
+    return
+  }
+  inst.kind === null && waitRest(inst, dt)
   inst.kind === KIND.LOOK && turn(inst, dt)
 }
 
@@ -100,7 +84,7 @@ export function onUpdate(inst, still, dt, longLeg) {
  * @param {{up: boolean}|null} look - Null: no more
  */
 export function setLook(inst, look) {
-  if (inst.kind === KIND.DIZZY) return
+  if (isSitting(inst)) return
   inst.isAsked = Boolean(look)
   if (!look) return
   const isOn = inst.kind === KIND.LOOK
@@ -118,7 +102,16 @@ export function dizzy(inst) {
 }
 
 /**
- * Whether the hero's head is going round (he does nothing he is told).
+ * Whether he sits, his head going round: after a fall or of his own accord.
+ * @param {Object} inst - Gesture inst
+ * @returns {boolean}
+ */
+export function isSitting(inst) {
+  return isDizzy(inst) || inst.kind === KIND.REST
+}
+
+/**
+ * Whether the hero is dizzy after a fall (he does nothing he is told).
  * @param {Object} inst - Gesture inst
  * @returns {boolean}
  */
@@ -154,22 +147,13 @@ export function turnFrame(inst) {
 }
 
 /**
- * What his rubbing foot does now.
- * @param {Object} inst - Gesture inst
- * @returns {{leg: number, up: number, over: number, lift: number, straight: number}|null} Which leg's foot, how far it is lifted to rub (0 … 1), px over to the other leg and px up, how far the other leg, a bent one, is straightened (0 … 1); null: he does not scratch
- */
-export function rubbing(inst) {
-  return inst.kind === KIND.SCRATCH ? inst.rub : null
-}
-
-/**
  * How far down he sits.
  * @param {Object} inst - Gesture inst
  * @returns {number} 0 standing … 1 on the ground
  */
 export function sitShare(inst) {
-  if (!isDizzy(inst)) return 0
-  return ease(Math.min(inst.t / DOWN_SEC, (DIZZY_SEC - inst.t) / RISE_SEC))
+  if (!isSitting(inst)) return 0
+  return ease(Math.min(inst.t / DOWN_SEC, (SEATED_SEC - inst.t) / RISE_SEC))
 }
 //
 // Round to what he looks at, or back to the player.
@@ -192,34 +176,22 @@ function end(inst) {
   inst.t = 0
   inst.lean = 0
   inst.turn = 0
-  inst.scratchIn = scratchWait()
+  inst.restIn = restWait()
 }
-function scratchWait() {
+function restWait() {
   return WAIT.least + Math.random() * WAIT.range
 }
-function waitScratch(inst, dt, longLeg) {
-  inst.scratchIn -= dt
-  if (inst.scratchIn > 0) return
-  begin(inst, KIND.SCRATCH)
-  inst.rub.isUneven = longLeg >= 0
-  inst.rub.leg = inst.rub.isUneven ? longLeg : Number(Math.random() < HALF)
+function waitRest(inst, dt) {
+  inst.restIn -= dt
+  inst.restIn <= 0 && begin(inst, KIND.REST)
 }
 //
-// The foot lifted, rubbing the other leg's shin, set down again.
+// Sitting, his eyes go round; then he has got up.
 //
-function scratch(inst) {
-  const lead = inst.rub.isUneven ? STRAIGHTEN_SEC : 0
-  const t = inst.t - lead
-  if (t >= SCRATCH_SEC + lead) {
-    end(inst)
-    return
-  }
-  inst.rub.straight = lead && ease(Math.min(inst.t, SCRATCH_SEC + lead - t) / STRAIGHTEN_SEC)
-  const up = ease(Math.min(t, SCRATCH_SEC - t) / UP_SEC)
-  const rub = Math.sin(Math.max(0, Math.min(1, (t - UP_SEC) / RUB_SEC)) * RUBS * TAU)
-  inst.rub.up = up
-  inst.rub.over = (RUB.over + rub * RUB.overReach) * up
-  inst.rub.lift = (RUB.lift + rub * RUB.liftReach) * up
+function sit(inst) {
+  inst.eyes.x = Math.cos(inst.t * EYE_TURNS * TAU)
+  inst.eyes.y = Math.sin(inst.t * EYE_TURNS * TAU)
+  inst.t >= SEATED_SEC && end(inst)
 }
 function tiltOf(inst) {
   return inst.isUp ? LEAN.up : LEAN.down

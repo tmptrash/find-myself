@@ -2,6 +2,7 @@ import { CFG } from '../../../cfg.js'
 import * as DreamBubble from '../../../components/dream-bubble.js'
 import * as Hero from '../../../components/hero.js'
 import * as LevelIndicator from '../../../components/lesson-indicator.js'
+import * as BentPlant from '../../../utils/bent-plant.js'
 import { EYE_ART, hasPicture, loadPictures } from '../../../utils/eye-hud.js'
 import * as Sound from '../../../utils/sound.js'
 import * as CanvasBackdrop from '../../../utils/canvas-backdrop.js'
@@ -755,7 +756,8 @@ const HERO_TOUCH_R = 12
 // under it), its pace read off how far it went since the last frame (none past
 // PACE_SNAP: put elsewhere at once), the pace that pushes a plant hardest
 // (`full`, px/s: a light animal pushes as hard as the hero only at its own
-// run), how hard it knocks a big stalk (`weight`, 1: as he does).
+// run), how hard it knocks a big stalk (`weight`, 1: as he does), how hard it
+// bends a small one at that pace (`force`, 1 when it has none).
 //
 const BRUSH = {
   hero: { half: 14, up: 32, down: Layout.HERO_FEET_DY, full: CFG.game.moveSpeed, weight: 1 },
@@ -768,7 +770,7 @@ const BRUSH = {
   climberHand: { half: 10, up: 12, down: 10, full: 260, weight: 0.8 },
   slug: { half: 14, up: 18, down: 2, full: 40, weight: 0.4 },
   fly: { half: 4, up: 4, down: 4, full: 320, weight: 0.08 },
-  fish: { half: 0.4, up: 0.16, down: 0.16, full: 80, weight: 0.5 }
+  fish: { half: 0.4, up: 0.16, down: 0.16, full: 80, weight: 0.5, force: BentPlant.FISH_FORCE }
 }
 const LOUSE_TOUCH_R = 14
 const NEWT_TOUCH_R = 8
@@ -3846,7 +3848,7 @@ function addFishBrushers(inst, out, dt) {
   }
 }
 function placeBrusher(inst, key, box, x, y, dt, size = 1) {
-  inst.brushSlots.has(key) || inst.brushSlots.set(key, { x, y, x1: 0, x2: 0, y1: 0, y2: 0, vx: 0, vy: 0, half: 0, full: box.full, weight: box.weight })
+  inst.brushSlots.has(key) || inst.brushSlots.set(key, { x, y, x1: 0, x2: 0, y1: 0, y2: 0, vx: 0, vy: 0, half: 0, full: box.full, weight: box.weight, force: box.force ?? 1 })
   const slot = inst.brushSlots.get(key)
   const went = dt > 0 && Math.abs(x - slot.x) <= PACE_SNAP && Math.abs(y - slot.y) <= PACE_SNAP
   slot.vx = went ? (x - slot.x) / dt : 0

@@ -7,7 +7,8 @@ import { CFG } from '../cfg.js'
 // aside: up off a top, down off a ceiling, out of a wall (`dir`).
 //
 // A body in its box leans it the way it goes, by up to `push` (px aside a px
-// of its length) at the body's full pace, with a flick of `kick` (the same a
+// of its length) at the body's full pace (a fish only by FISH_FORCE of that: it
+// slips through the weeds), with a flick of `kick` (the same a
 // second) at the first touch; let go, it springs back (`stiff`, `damp`: a few
 // ebbing wobbles in the AIR, one slow wide swing in the WATER), at rest again
 // under REST. One going more
@@ -15,6 +16,7 @@ import { CFG } from '../cfg.js'
 // plants sway alike: each its own share of every one of them (VARY).
 //
 export const SWAY_IN = { AIR: { push: 0.16, kick: 1, stiff: 120, damp: 5 }, WATER: { push: 0.42, kick: 0.9, stiff: 22, damp: 3.4 } }
+export const FISH_FORCE = 0.35
 const VARY = { push: [0.5, 1.3], kick: [0.3, 1.6], stiff: [0.55, 1.6], damp: [0.6, 1.7] }
 const REST = 0.002
 const ACROSS = 0.6
@@ -50,7 +52,7 @@ export function createSpring() {
 /**
  * How hard the bodies in a plant's box push it now.
  * @param {{x1: number, y1: number, x2: number, y2: number}} box - The plant's world box
- * @param {Array<{x1: number, x2: number, y1: number, y2: number, vx: number, vy: number, full: number}>} bodies - Those about: world box, pace (px/s), the pace that pushes hardest (the hero's run when it has none)
+ * @param {Array<{x1: number, x2: number, y1: number, y2: number, vx: number, vy: number, full: number, force: number}>} bodies - Those about: world box, pace (px/s), the pace that pushes hardest (the hero's run when it has none), how hard it pushes then (1 when it has none)
  * @returns {number} -1 … 1, over 0: to the right; the strongest of them
  */
 export function pushOn(box, bodies) {
@@ -176,5 +178,5 @@ function shareOf(box, body) {
   const along = Math.abs(body.vx) >= Math.abs(body.vy)
   const away = Math.sign(box.x1 + box.x2 - body.x1 - body.x2) || 1
   const pace = along ? body.vx : Math.abs(body.vy) * away * ACROSS
-  return Math.max(-1, Math.min(1, pace / full))
+  return Math.max(-1, Math.min(1, pace / full)) * (body.force ?? 1)
 }

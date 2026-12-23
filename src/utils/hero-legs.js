@@ -150,6 +150,16 @@ const SIT_SINK = 7
 const SIT_SPREAD = 11
 const SIT_DOWN = 3
 //
+// On a slope a sitting hero sinks only as far as the higher foot, stretched out,
+// lies over the ground, and that foot goes out only as far as it finds room
+// (halved in on SIT_FITS times): its round end is held off the ground right
+// under its middle and SIT_TOE of its radius farther out. The ground beside him
+// is looked for from SIT_LOOK_UP px over his hip: a steep one rises that high.
+//
+const SIT_FITS = 6
+const SIT_LOOK_UP = 45
+const SIT_TOE = 0.7
+//
 // Gait, one cycle per RUN_CYCLE_SEC, the legs half a cycle apart: a foot
 // plants STRIDE/2 ahead of its hip, slides back along the surface for the
 // STANCE_SHARE of the cycle to STRIDE/2 behind it, then lifts up to LIFT
@@ -368,7 +378,7 @@ export function poseStand(inst, cfg) {
   inst.tones = body?.columns ?? null
   inst.silhouette = body?.silhouette ?? null
   const sit = cfg.sit ?? 0
-  inst.bodyDy = inst.shift + sit * SIT_SINK + dipOf(cfg.turn)
+  inst.bodyDy = inst.shift + (sit > 0 ? sit * sitSink(inst, x, y, groundAt) : 0) + dipOf(cfg.turn)
   inst.bodyX = x
   inst.bodyTop = y + inst.bodyDy - HALF
   inst.facing = cfg.facing ?? 1
@@ -381,7 +391,7 @@ export function poseStand(inst, cfg) {
     const lift = (stepOf(cfg.turn, i)?.lift ?? 0) * STEP_LIFT
     const footY = ground === null ? leg.hy + REACH : Math.max(leg.hy, ground - FOOT_R - lift)
     leg.fx += side * splayOf(footY + lift - leg.hy)
-    if (sit > 0) stretchOut(leg, footY, side, sit)
+    if (sit > 0) stretchOut(leg, footY, side, sit, groundAt)
     else {
       const out = cfg.turn ? side + (cfg.turn.facing - side) * cfg.turn.share : side
       solveKnee(leg, leg.fx, footY, Math.sign(out) || side, STAND_KNEE_SHARE * Math.abs(out))
@@ -540,16 +550,59 @@ function dipOf(turn) {
 // A sitting hero's leg (`sit`: how far down he is): stretched out towards the
 // player, straight, its foot out to its own side and a little lower on the
 // screen than where he stood — never longer than a leg is: over a slope or a
-// ledge, where the ground lies farther down, it hangs.
+// ledge, where the ground lies farther down, it hangs; where the ground rises
+// beside him it lies on it, drawn in to where it has room (see SIT_FITS).
 //
-function stretchOut(leg, footY, side, sit) {
-  const dx = leg.fx + side * SIT_SPREAD * sit - leg.hx
-  const dy = footY + SIT_DOWN * sit - leg.hy
+function stretchOut(leg, footY, side, sit, groundAt) {
+  const full = leg.fx + side * SIT_SPREAD * sit - leg.hx
+  const down = SIT_DOWN * sit - leg.hy
+  let dx = full
+  if (footOver(groundAt, leg, full, side) + down < MIN_REACH) {
+    let room = 0
+    let none = 1
+    for (let i = 0; i < SIT_FITS; i++) {
+      const mid = (room + none) / 2
+      footOver(groundAt, leg, full * mid, side) + down < MIN_REACH ? none = mid : room = mid
+    }
+    dx = full * room
+  }
+  const dy = Math.max(MIN_REACH, Math.min(footY, footOver(groundAt, leg, dx, side)) + down)
   const share = Math.min(1, REACH / Math.hypot(dx, dy))
   leg.fx = leg.hx + dx * share
   leg.fy = leg.hy + dy * share
   leg.kx = (leg.hx + leg.fx) / 2
   leg.ky = (leg.hy + leg.fy) / 2
+}
+//
+// How far his body goes down as he sits on the ground under him (SIT_SINK at
+// the most, see SIT_FITS).
+//
+function sitSink(inst, x, y, groundAt) {
+  return inst.hips.reduce((least, hip, i) => {
+    const leg = inst.legs[i]
+    const side = Math.sign(hip.x - HALF) || 1
+    leg.hx = x + hip.x - HALF
+    leg.hy = y + hip.y - HALF - HIP_TUCK + inst.shift
+    const room = footOver(groundAt, leg, side * SIT_SPREAD, side) + SIT_DOWN - MIN_REACH - leg.hy
+    return Math.max(0, Math.min(least, room))
+  }, SIT_SINK)
+}
+//
+// How low a sitting hero's foot can lie `dx` px off its hip, over the ground
+// there (its middle's Y; Infinity with none).
+//
+function footOver(groundAt, leg, dx, side) {
+  const x = leg.hx + dx
+  const under = groundBeside(groundAt, x, leg.hy)
+  const toe = groundBeside(groundAt, x + side * FOOT_R * SIT_TOE, leg.hy)
+  return Math.min(under === null ? Infinity : under - FOOT_R, toe === null ? Infinity : toe - FOOT_R * SIT_TOE)
+}
+//
+// The ground beside a sitting hero: over his hip (see SIT_LOOK_UP), or else
+// under it (a ray is no longer than RAY_DEPTH).
+//
+function groundBeside(groundAt, x, hipY) {
+  return groundAt(x, hipY - SIT_LOOK_UP) ?? groundAt(x, hipY)
 }
 //
 // Two-bone IK: the foot pulled within reach of the hip, the knee off the

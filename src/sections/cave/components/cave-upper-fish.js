@@ -1,4 +1,5 @@
 import * as Swim from '../utils/cave-swim.js'
+import * as BentPlant from '../../../utils/bent-plant.js'
 //
 // A small fish of the upper lake (cave-upper-lake.js), swimming as the big
 // lake's fish do (cave-swim.js): a spine of SEGS bones in 3D — x and y as
@@ -60,7 +61,7 @@ const WAG = 1.1
 const WAG_LAG = 2.4
 //
 // It pushes the algae it swims through: BODY_TALL of its length up and down
-// its middle, hardest at PUSH_SPEED px/s.
+// its middle, hardest at PUSH_SPEED px/s (by BentPlant.FISH_FORCE).
 //
 const BODY_TALL = 0.2
 const PUSH_SPEED = 45
@@ -107,7 +108,7 @@ export function create(cfg) {
     quads: Array.from({ length: STRIPS }, (_, i) => k.quad(1 - (i + 1) / STRIPS, 0, 1 / STRIPS, 1)),
     edges: Array.from({ length: STRIPS + 1 }, () => ({ x: 0, y: 0 })),
     raw: { x: 0, y: 0 },
-    body: { x1: 0, x2: 0, y1: 0, y2: 0, vx: 0, vy: 0, full: PUSH_SPEED },
+    body: { x1: 0, x2: 0, y1: 0, y2: 0, vx: 0, vy: 0, full: PUSH_SPEED, force: BentPlant.FISH_FORCE },
     pos: k.vec2(0, 0)
   }
   pickRoam(inst)

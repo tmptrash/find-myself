@@ -128,23 +128,20 @@ const BULB_SIZE = 0.72
 const STRAND_BAKE_W = 96
 const STRAND_BAKE_H = 12
 //
-// Turning round towards the viewer: the trunk (with its neck low and
-// raised) and the head seen from TURN_VIEWS angles between their side view
-// and their front, each this deep (half its breadth, drawing px), worked out
-// from side pictures TURN_BAKE times the bake's size. Its hips stand HIP_OUT,
-// its feet FOOT_OUT, its eyes EYE_OUT and its leaves GILL_OUT off its middle
-// line. The trunk is laid of slices, each SLICE_OVERLAP times its length: a
-// thick neck held up opens them wide at the throat.
+// Turning round towards the viewer: its head seen from TURN_VIEWS angles
+// between its side view and its front, HEAD_DEPTH deep (half its breadth,
+// drawing px). Its hips stand HIP_OUT, its feet FOOT_OUT, its eyes EYE_OUT and
+// its leaves GILL_OUT off its middle line. The skin's strip is as high as the
+// trunk is thick (TRUNK_HALF: half of that), SKIN_BAKE times the bake's size.
 //
 const TURN_VIEWS = 8
-const TURN_BAKE = 2
-const TRUNK_DEPTH = 84
+const SKIN_BAKE = 2
+const TRUNK_HALF = 84
 const HEAD_DEPTH = 66
 const EYE_OUT = 49
 const GILL_OUT = 64
 const HIP_OUT = 24
 const FOOT_OUT = 84
-const SLICE_OVERLAP = 2.2
 const BOX = { x1: 10, x2: 760, y1: 372 }
 const image = lazyPicture(URL)
 const bakedByK = new WeakMap()
@@ -159,8 +156,7 @@ const bakedByK = new WeakMap()
  * @returns {Promise<Object|null>} The parts (null if the picture failed to
  *   load): `skin` its strip and `along` the stations' places on it, `skinFill`
  *   the share of the strip's height that is body; `heads` by how far their
- *   mouth is open, `headTurns` and `trunkTurns` ([low, raised]) their views
- *   to the front; `spikes` [{part, at}] by their place along the tail (stations
+ *   mouth is open, `headTurns` its views from the side to the front; `spikes` [{part, at}] by their place along the tail (stations
  *   from its tip); `gill`, `strand`, `bulb`; the legs; the lips,
  *   throat and eye from the neck's joint; `reach` how far ahead its mouth is
  *   {low, raised}; `box` round it
@@ -182,7 +178,6 @@ export async function load(k, length, lift) {
   const neckHalf = pose.line[Pose.STATIONS - 1].half / headScale
   const heads = JAWS.map(open => headOf(creature, open, neckHalf))
   const joint = { x: JOINT.x - HEAD.x, y: JOINT.y - HEAD.y }
-  const [low, raised] = [0, 1].map(raise => trunkTurns(atlas, skin, pose, along, raise))
   const tongue = cuts.pop()
   const gill = cuts.pop()
   const pieces = [...LEG_PIECES.near, ...LEG_PIECES.far].map((piece, i) => legPiece(atlas, cuts[i], piece, unit * LEG_SIZE, GRAIN_SEED + i))
@@ -192,7 +187,6 @@ export async function load(k, length, lift) {
     along,
     skinFill: 1 - SKIN_PAD * 2 / skin.height,
     headTurns: turnsOf(atlas, heads[0], headScale, joint, HEAD_DEPTH / HEAD_SIZE, GRAIN_SEED + 21),
-    trunkTurns: [low, raised],
     heads: heads.map((canvas, i) => part(atlas, canvas, headScale, joint, GRAIN_SEED + 30 + i)),
     spikes: SPIKES.map((spike, i) => spikeOf(atlas, creature, spike, i, unit * SPIKE_SIZE)),
     gill: axisPart(atlas, gill, GILL, unit * GILL_SIZE, GRAIN_SEED + 41),
@@ -289,8 +283,8 @@ function straightSkin(creature, unit) {
   const { width, height } = creature
   const px = creature.getContext('2d').getImageData(0, 0, width, height).data
   const canvas = document.createElement('canvas')
-  canvas.width = Math.round((SKIN.x2 - SKIN.x1) * HEAD_SIZE * unit * BAKE * TURN_BAKE)
-  canvas.height = Math.round(TRUNK_DEPTH * 2 * unit * BAKE * TURN_BAKE)
+  canvas.width = Math.round((SKIN.x2 - SKIN.x1) * HEAD_SIZE * unit * BAKE * SKIN_BAKE)
+  canvas.height = Math.round(TRUNK_HALF * 2 * unit * BAKE * SKIN_BAKE)
   const ctx = canvas.getContext('2d')
   ctx.imageSmoothingQuality = 'high'
   const step = (SKIN.x2 - SKIN.x1) / canvas.width
@@ -368,35 +362,6 @@ function lipAt(lip, x) {
   const [ax, ay] = lip[i - 1]
   const [bx, by] = lip[i]
   return ay + (by - ay) * (x - ax) / (bx - ax)
-}
-//
-// The trunk and neck in one pose painted off the strip, from the side and
-// on round to the front.
-//
-function trunkTurns(atlas, skin, pose, along, raise) {
-  Pose.solve(pose, { raise, curl: 1 })
-  const line = pose.line.slice(Pose.TAIL_STATIONS - 1)
-  const places = along.slice(Pose.TAIL_STATIONS - 1)
-  const size = BAKE * TURN_BAKE
-  const x1 = Math.min(...line.map(p => p.x - p.half))
-  const y1 = Math.min(...line.map(p => p.y - p.half))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.ceil((Math.max(...line.map(p => p.x + p.half)) - x1) * size)
-  canvas.height = Math.ceil((Math.max(...line.map(p => p.y + p.half)) - y1) * size)
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  for (let i = 1; i < line.length; i++) {
-    const a = line[i - 1]
-    const b = line[i]
-    const from = places[i - 1] * skin.width
-    const wide = (places[i] - places[i - 1]) * skin.width
-    ctx.setTransform((b.x - a.x) * size / wide, (b.y - a.y) * size / wide, -a.nx * a.half * 2 * size / skin.height, -a.ny * a.half * 2 * size / skin.height, (a.x + a.nx * a.half - x1) * size, (a.y + a.ny * a.half - y1) * size)
-    ctx.drawImage(skin, from, 0, wide * SLICE_OVERLAP, skin.height, 0, 0, wide * SLICE_OVERLAP, skin.height)
-  }
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
-  const pivot = { x: -x1 * size, y: -y1 * size }
-  const views = turnsOf(atlas, canvas, 1 / size, pivot, TRUNK_DEPTH * pose.unit * size, GRAIN_SEED + 22 + raise)
-  canvas.width = 0
-  return views
 }
 //
 // A side view (`size` world px per px of it) turned from its first step off

@@ -478,7 +478,7 @@ src/
 │   │   ├── scenes/
 │   │   │   ├── level0.js             # lesson-forest.0
 │   │   │   └── forest-complete.js    # Section completion scene
-│   │   └── utils/                    # Forest-specific utilities (forest-layers.js: what stands in the forest's layers panel; forest-plant-sway.js: the painted plants bending as someone brushes past, the small ones in front of the hero; forest-plant-roots.js: the small roots of grass, ferns and bushes; forest-soil.js: the cave's soil in the forest; forest-tree-roots.js: the trees' and the stump's roots; forest-apple-bug-pose.js: the line its body lies along; forest-bug-way.js: the way it bends along into its burrow; forest-walk-line.js: the uneven ground rounded for a long low body; forest-turned-view.js: the apple bug seen as it turns round, with its width, ...)
+│   │   └── utils/                    # Forest-specific utilities (forest-layers.js: what stands in the forest's layers panel; forest-plant-sway.js: the painted plants bending as someone brushes past, the small ones in front of the hero; forest-plant-roots.js: the small roots of grass, ferns and bushes; forest-soil.js: the cave's soil in the forest; forest-tree-roots.js: the trees' and the stump's roots; forest-apple-bug-pose.js: the line its body lies along; forest-bug-way.js: the way it bends along into its burrow; forest-walk-line.js: the uneven ground rounded for a long low body; forest-turned-view.js: the apple bug's head seen as it turns round, with its width, ...)
 │   └── cave/
 │       ├── cfg.js                    # Cave section config
 │       ├── cfg-before.js             # The soil's and background's numbers before the new look (the layers panel's "old look")
@@ -498,6 +498,7 @@ src/
     ├── stalk-root.js                # A stalk-eye's own root into its root system (cave, forest)
     ├── root-bark.js                 # A tree's own bark laid on its roots
     ├── strip-mesh.js                # A picture's strip bent along a line (the apple bug's skin)
+    ├── tube-mesh.js                 # The same picture on a round body coming round to the viewer (the apple bug's turn)
     ├── distance-field.js             # How far each pixel is from a shape
     ├── rock-rim.js                   # A cave's edge laid of broken rock, of a width that changes
     ├── moss-cushion.js               # Moss as cushions with a lit top

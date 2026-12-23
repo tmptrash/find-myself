@@ -78,8 +78,8 @@ const APPLE_BUG = {
   dart: { speed: 340, dashMin: 0.45, dashMax: 0.55, pauseMin: 0, pauseMax: 0.02, dashStart: 0.5 },  // Past the flower's drop: for the apple at once
   run: { speed: 300, dashMin: 0.4, dashMax: 0.6, pauseMin: 0.01, pauseMax: 0.04, dashStart: 0.5 },  // Home with an apple: hurries to hide it
   flee: { speed: 300, dashMin: 0.45, dashMax: 0.7, pauseMin: 0, pauseMax: 0.02, dashStart: 0.5 },  // Scared of the water: no stops
-  turnDuration: 0.34,               // Round towards the viewer, its breadth and front seen on the way
-  turnHurried: 0.18,                // The same turn when it runs from something
+  turnDuration: 0.56,               // Its head round towards the viewer, its body after it
+  turnHurried: 0.32,                // The same turn when it runs from something
   stepDuration: 0.085,
   stepLift: 4,
   //

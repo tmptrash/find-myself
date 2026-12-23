@@ -19,7 +19,7 @@ const SHADE_AMOUNT = 0.3
 const TINT = { shade: SHADE, shadeAmount: SHADE_AMOUNT }
 const SEED = 7420
 const HALF = 0.5
-const PLANT_TONES = ['water', 'waterOlive', 'waterGreen', 'waterRust', 'waterPlum']
+const PLANT_TONES = ['water', 'waterOlive', 'waterGreen', 'waterLime', 'waterEmerald']
 //
 // The kinds of plants: the pieces of each, how often it is picked
 // (`weight`), its height (world px: h..+range, `skew`: most of them near

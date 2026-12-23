@@ -8,23 +8,24 @@ import * as Strider from './cave-strider.js'
 // hold the row HOLD_TIME s (for as long as he stands on one of them), then
 // scatter and live on their own again, and gather again GATHER_EVERY..
 // +RANGE s later (the first time FIRST_GATHER s after the level starts).
-// The hero falling into the lake breaks the row up. It never takes him all
-// the way over: while he stands on a strider the whole row closes up
-// between the leaves and STOP_GAP px short of the trumpeter (its
-// funnel's middle, `stop`), none of them — not even the one rowing him on —
-// going past that (too far to jump to the bank from), and spreads out
-// again once he is off them.
+// The hero falling into the lake breaks the row up. The striders never take
+// him all the way over: none of them, in a row or on its own, comes nearer
+// the bank's tip than the row's last spot, and while he stands on one, in a
+// row or not, none — not even the one rowing him on — goes on past STOP_GAP
+// px short of the trumpeter (its funnel's middle, `stop`: too far to jump to
+// the bank from). A row closes up between the leaves and there under him, and
+// spreads out again once he is off it.
 //
 // The spots: the first FIRST_GAP px out from the leaves' edge (a jump
 // from them), the last LAST_GAP px short of the bank's tip (seen from the
-// leaves, all but a jump from it), the others evenly between.
+// leaves, not much more than a jump from it), the others evenly between.
 //
 const FIRST_GATHER = 6
 const GATHER_EVERY = 14
 const GATHER_EVERY_RANGE = 10
 const HOLD_TIME = 16
 const FIRST_GAP = 140
-const LAST_GAP = 200
+const LAST_GAP = 230
 const STOP_GAP = 60
 
 /**
@@ -40,17 +41,20 @@ const STOP_GAP = 60
 export function create(cfg) {
   const { k, striders, from, to, stop } = cfg
   const first = from + FIRST_GAP
+  const last = to - LAST_GAP
   const fence = stop - STOP_GAP
+  striders.forEach(strider => Strider.setReach(strider, last))
   return {
     k,
     striders,
     fence,
-    slots: spread(striders.length, first, to - LAST_GAP),
+    slots: spread(striders.length, first, last),
     closeSlots: spread(striders.length, first, fence),
     holdLeft: 0,
     gatherIn: FIRST_GATHER,
     order: [],
-    retreated: false
+    retreated: false,
+    fenced: false
   }
 }
 
@@ -62,6 +66,7 @@ export function create(cfg) {
  * @param {number} [dt] - Seconds to run it on by (the frame's own when left out)
  */
 export function onUpdate(inst, ridden, dt = inst.k.dt()) {
+  fenceOff(inst, Boolean(ridden))
   if (inst.holdLeft > 0) {
     retreat(inst, Boolean(ridden))
     ridden || (inst.holdLeft -= dt)
@@ -91,17 +96,22 @@ function gather(inst) {
   inst.order.forEach((strider, i) => Strider.setSlot(strider, inst.slots[i], i === 0))
 }
 //
-// The row closed up short of the trumpeter (and fenced there) while the
-// hero is on it, spread out again once he is off it.
+// None of them goes on past the fence while the hero is on one of them.
+//
+function fenceOff(inst, ridden) {
+  if (ridden === inst.fenced) return
+  inst.fenced = ridden
+  inst.striders.forEach(strider => Strider.setFence(strider, ridden ? inst.fence : null))
+}
+//
+// The row closed up short of the trumpeter while the hero is on it, spread
+// out again once he is off it.
 //
 function retreat(inst, ridden) {
   if (ridden === inst.retreated || !inst.order.length) return
   inst.retreated = ridden
   const slots = ridden ? inst.closeSlots : inst.slots
-  inst.order.forEach((strider, i) => {
-    Strider.setSlot(strider, slots[i], i === 0)
-    Strider.setFence(strider, ridden ? inst.fence : null)
-  })
+  inst.order.forEach((strider, i) => Strider.setSlot(strider, slots[i], i === 0))
 }
 //
 // `count` spots evenly from `first` to `last`.
@@ -113,7 +123,6 @@ function spread(count, first, last) {
 function scatter(inst) {
   inst.holdLeft = 0
   inst.retreated = false
-  inst.striders.forEach(strider => Strider.setFence(strider, null))
   inst.gatherIn = GATHER_EVERY + Math.random() * GATHER_EVERY_RANGE
   inst.striders.forEach(strider => Strider.setSlot(strider, null))
 }

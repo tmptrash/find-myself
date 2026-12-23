@@ -407,6 +407,16 @@ export function setSlot(inst, x, calm = false) {
 }
 
 /**
+ * Bounds the water it lives on: it never goes right past a world X.
+ * @param {Object} inst - Strider instance
+ * @param {number} x - World X
+ */
+export function setReach(inst, x) {
+  inst.maxX = Math.max(inst.minX, Math.min(inst.maxX, x))
+  inst.x = Math.min(inst.x, inst.maxX)
+}
+
+/**
  * Keeps it from going on right past a world X (null: free again): one
  * already past it only goes back.
  * @param {Object} inst - Strider instance

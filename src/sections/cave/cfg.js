@@ -120,7 +120,7 @@ export const CAVE_CFG = {
   // is pulled down by `dim` (a multiply) — a tone picked as often as its
   // weight: an olive, a moss green, a yellow-green, a khaki, all muted: duller
   // than what the hero can use. What grows under the water has its own ones
-  // (`water…`: a cold green, an olive, a grass green, a rust, a plum). The hanging roots have their own (weight 0: never
+  // (`water…`: five greens, from a deep one to a yellowish one). The hanging roots have their own (weight 0: never
   // picked), so they do not shine out of the dark; so have the painted
   // burrows (`burrow`): a warm brown the scene's darkening takes down to the
   // soil's. A tone's `strength`: how far a piece's own colour gives way to it
@@ -131,29 +131,29 @@ export const CAVE_CFG = {
     moss: { weight: 0.3, color: '#5F6B2E', dim: '#dcdec0' },
     yellowGreen: { weight: 0.24, color: '#8A8840', dim: '#dedcb8' },
     khaki: { weight: 0.12, color: '#81764A', dim: '#e4dcc0' },
-    water: { weight: 0, color: '#4E8070', dim: '#e2f2ea' },
-    waterOlive: { weight: 0, color: '#A0A028', dim: '#fafae0' },
+    water: { weight: 0, color: '#4A8450', dim: '#e4f4e4' },
+    waterOlive: { weight: 0, color: '#7E9A2C', dim: '#f4fae0' },
     waterGreen: { weight: 0, color: '#3EA034', dim: '#ecfae4' },
-    waterRust: { weight: 0, color: '#C06A30', dim: '#fcf0e4' },
-    waterPlum: { weight: 0, color: '#A04C8C', dim: '#faecf8' },
+    waterLime: { weight: 0, color: '#62B03C', dim: '#f0fce4' },
+    waterEmerald: { weight: 0, color: '#2E9058', dim: '#e4faec' },
     root: { weight: 0, color: '#795039', dim: '#a89c9a' },
     burrow: { weight: 0, color: '#4A3428', dim: '#c4b8ae', strength: 0.7 }
   },
   //
   // The thin blades drawn by code (cave-sedge.js), dark to lit: sedge at the
-  // lake's edges, weeds on its bed (colder, duller), and the sets the swaying
+  // lake's edges, weeds on its bed (greener, duller), and the sets the swaying
   // weeds are coloured by, a tuft of one of them (cave-lake.js).
   //
   plantBlades: {
     sedge: ['#4A5429', '#5F6B2E', '#7C7F3C'],
-    weed: ['#4A7F70', '#649682', '#7FAE96'],
+    weed: ['#45804A', '#5E985E', '#7CB278'],
     waterTints: [
-      ['#4A7F70', '#649682', '#7FAE96'],
-      ['#7F8428', '#A6A836', '#C9C654'],
+      ['#45804A', '#5E985E', '#7CB278'],
+      ['#66802A', '#86A238', '#A8C456'],
       ['#3A8A36', '#52AA48', '#78CC62'],
-      ['#9C5630', '#C07440', '#DC9A62'],
-      ['#804878', '#A4649A', '#C48ABA'],
-      ['#2A8098', '#40A0B8', '#68C2D2']
+      ['#2A7A4C', '#3C9A62', '#62BC84'],
+      ['#55963A', '#74B84C', '#9AD66E'],
+      ['#24664A', '#34845E', '#54A67C']
     ]
   },
   //

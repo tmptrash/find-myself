@@ -1,6 +1,7 @@
 import * as BugPicture from '../utils/forest-apple-bug-picture.js'
 import * as Pose from '../utils/forest-apple-bug-pose.js'
 import * as StripMesh from '../../../utils/strip-mesh.js'
+import * as TubeMesh from '../../../utils/tube-mesh.js'
 import * as TunnelPicture from '../utils/forest-bug-tunnel-picture.js'
 import * as Way from '../utils/forest-bug-way.js'
 import * as WalkLine from '../utils/forest-walk-line.js'
@@ -294,20 +295,32 @@ const STARTLE_HOP = 7.2
 const STARTLE_JERK = 11
 const STARTLE_NOSE_UP = -0.22
 //
-// A turn is a small hop round towards the viewer: it swings its head and
-// front out of the picture's plane, shows its breadth and both eyes in the
-// middle of the turn (baked views of its parts: forest-apple-bug-picture.js)
-// and swings on to the other side, stepping in place (TURN_STEPS lifts of
-// TURN_STEP_LIFT px); its feet move from where they stood to their
-// places over the first TURN_FEET_IN of the turn.
+// It turns round as the cave's newts do, its body going round after its head:
+// the head swings round towards the viewer along half a circle of TURN_R px,
+// itself turned ahead of that by up to TURN_HEAD_LEAD rad (baked views of it:
+// forest-apple-bug-picture.js), and the body follows round the same bend point
+// by point, from the neck to the tail's tip, till all of it lies the other way
+// where it stood. TURN_EASE: the head comes round slower than the body runs on
+// after it. What still lies the old way is farther off by up to the bend's
+// breadth: drawn FAR_LIFT of that higher, thinner by FAR_THIN and darker by
+// FAR_DARK a px. Its feet step after the body as they do when it walks.
 //
-const TURN_STEPS = 2
-const TURN_STEP_LIFT = 2.6
-const TURN_FEET_IN = 0.3
+const TURN_R = 11
+const TURN_ARC = Math.PI * TURN_R
+const TURN_HEAD_LEAD = 0.5
+const TURN_EASE = 1.5
 const TURN_MIN_F = 1e-3
+const FAR_LIFT = 0.2
+const FAR_THIN = 0.006
+const FAR_DARK = 0.016
+//
+// The bent body is a round one: TUBE_ROWS points across it on the side that is
+// seen. Seen more from its front than KNEE_OUT (the sine of how far round it
+// is), its far legs' knees point out as the near ones' do.
+//
+const TUBE_ROWS = 7
+const KNEE_OUT = 0.7
 const HURRIED = new Set([STATES.FLEE, STATES.DODGE, STATES.CARRY])
-const TURN_HOP = 3.6
-const TURN_NOSE_UP = -0.12
 //
 // It runs in at an even speed from DOOR_DX either side of the mouth's
 // middle to the lip on its own side over RUN_IN_DURATION, and hops out from
@@ -444,6 +457,7 @@ export function create(cfg) {
     deepColor: getRGB(k, COLORS.deep),
     tint: k.rgb(TINT_FULL, TINT_FULL, TINT_FULL),
     farShade: k.rgb(TINT_FULL, TINT_FULL, TINT_FULL),
+    shadeScratch: k.rgb(TINT_FULL, TINT_FULL, TINT_FULL),
     state: STATES.REST,
     plan: PLANS.WANDER,
     hideLeft: randomIn(PARAMS.hideMin, PARAMS.hideMax),
@@ -466,9 +480,9 @@ export function create(cfg) {
     goalX: 0,
     facing: 1,
     f: 1,
-    turnFrom: 1,
     turnT: 1,
     turnFor: PARAMS.turnDuration,
+    bend: { q: 0, z: 0, drift: 0, pace: 0, swapped: [] },
     yaw: 0,
     vx: 0,
     dash: { active: false, t: 0, dur: 0, pauseLeft: 0 },
@@ -490,6 +504,7 @@ export function create(cfg) {
     jaw: JAW.SHUT,
     gaze: { x: GAZE_REST.x, y: GAZE_REST.y, toX: GAZE_REST.x, toY: GAZE_REST.y, waitLeft: 0 },
     skin: StripMesh.create(k, bug.along),
+    flanks: [TubeMesh.create(k, bug.along, TUBE_ROWS), TubeMesh.create(k, bug.along, TUBE_ROWS)],
     strand: StripMesh.create(k, Array.from({ length: TONGUE_STATIONS }, (_, i) => i / (TONGUE_STATIONS - 1))),
     legs: [],
     tongue: { phase: TONGUE.IDLE, t: 0, out: 0, back: 0, shot: false, prey: null, caught: null, tipX: 0, tipY: 0, waitLeft: 0 },
@@ -520,6 +535,7 @@ export function create(cfg) {
   inst.ground = WalkLine.create(x => surfaceAt(inst, x))
   updateFloor(inst, 0)
   inst.legs = bug.legs.map(leg => createLeg(inst, leg))
+  inst.pairs = pairsOf(inst.legs)
   inst.frontReach = bug.reach.low + FRONT_REACH_PAD
   updateBody(inst, 0)
   const tunnelObj = k.add([k.pos(0, 0), k.z(cfg.tunnelZ), { draw() { onDrawTunnel(inst) } }])
@@ -555,7 +571,7 @@ export function isOnSurface(inst) {
  * @returns {Array<Array<{x: number, y: number}>>} Lines of world points: its back from the tail to the head, then each leg from the hip to the ankle
  */
 export function bonesOf(inst) {
-  const back = inst.pose.line.map(p => placeOf(inst, seenAlong(inst, p), p.y))
+  const back = inst.pose.line.map(p => spotPlace(inst, spotOf(inst, p.x), 0, p.y))
   return [back, ...inst.legs.map(leg => {
     const { frame, joints } = solveLeg(inst, leg)
     return joints.map(joint => framePoint(inst, frame, joint))
@@ -1304,21 +1320,19 @@ function checkWater(inst) {
   inst.state = STATES.FLEE
 }
 //
-// No turning round: it faces the burrow at once and jerks towards it (not
-// past its doorway).
+// It jerks towards the burrow (not past its doorway); facing the other way it
+// whips round to it instead, a turn it is in the middle of done as fast.
 //
 function startle(inst) {
   const side = Math.sign(inst.x - inst.mouthX) || 1
   const door = inst.mouthX + side * DOOR_DX
-  if (inst.facing !== -side) {
-    inst.facing = -side
-    inst.legs.forEach(leg => plantLeg(inst, leg))
-  }
-  inst.f = inst.facing
-  inst.turnT = 1
-  inst.yaw = 0
-  inst.x += -side * Math.min(STARTLE_JERK, Math.max(0, (inst.x - door) * side))
   inst.hop = STARTLE_HOP
+  if (inst.turnT < 1) {
+    inst.turnFor = PARAMS.turnHurried
+    return
+  }
+  if (inst.facing !== -side) return startTurn(inst, -side, PARAMS.turnHurried)
+  inst.x += -side * Math.min(STARTLE_JERK, Math.max(0, (inst.x - door) * side))
   inst.pitch = STARTLE_NOSE_UP
 }
 function hitsBody(inst, water) {
@@ -1569,31 +1583,110 @@ function newPose(inst) {
   inst.pitchTarget = randomIn(-POSE_PITCH_RANGE, POSE_PITCH_RANGE)
   inst.headTarget = randomIn(-HEAD_RANGE, HEAD_RANGE)
 }
-function startTurn(inst, dir) {
+//
+// Round to the other way; a turn it is in the middle of is finished first.
+//
+function startTurn(inst, dir, turnFor = HURRIED.has(inst.state) ? PARAMS.turnHurried : PARAMS.turnDuration) {
+  if (inst.turnT < 1) return
   inst.facing = dir
-  inst.turnFrom = Math.sign(inst.f) || -dir
   inst.turnT = 0
-  inst.turnFor = HURRIED.has(inst.state) ? PARAMS.turnHurried : PARAMS.turnDuration
-  inst.hop = Math.max(inst.hop, TURN_HOP)
+  inst.turnFor = turnFor
+  inst.bend.swapped = inst.pairs.map(() => false)
   inst.dash.active = false
 }
-//
-// The turn: from its side to its front (yaw 0 to a quarter turn) facing the
-// old way, then on to its other side facing the new one — the same views
-// mirrored. Its length along the picture shrinks and grows with it (inst.f),
-// its feet are set where the new way needs them at the end.
-//
 function updateTurn(inst, dt) {
   if (inst.turnT >= 1) return
   inst.turnT = Math.min(1, inst.turnT + dt / inst.turnFor)
-  const eased = inst.turnT * inst.turnT * (3 - 2 * inst.turnT)
-  const flipped = eased >= 0.5
-  inst.yaw = Math.PI * (flipped ? 1 - eased : eased)
-  inst.f = (flipped ? inst.facing : inst.turnFrom) * Math.max(TURN_MIN_F, Math.cos(inst.yaw))
-  if (inst.turnT < 1) return
-  inst.yaw = 0
-  inst.f = inst.facing
-  inst.legs.forEach(leg => plantLeg(inst, leg))
+}
+//
+// The turn (see TURN_R) for its body's line as it lies now: how far its neck's
+// joint has gone round the bend and on (q), how near the viewer that is (z),
+// how much of the way all of it has shifted so its middle ends where it was
+// (drift), and how far round its head is: from its side to its front (yaw 0 to
+// a quarter turn), then on to its other side, the same views mirrored.
+//
+function layTurn(inst) {
+  const { bend, pose: { line, joint }, facing } = inst
+  if (inst.turnT >= 1) {
+    inst.yaw = 0
+    inst.f = facing
+    return
+  }
+  let tail = joint.x
+  for (let i = 0; i < line.length; i++) tail = Math.min(tail, line[i].x)
+  const u = Math.pow(inst.turnT, TURN_EASE)
+  const way = TURN_ARC + joint.x - tail
+  bend.q = way * u
+  bend.pace = way / inst.turnFor
+  bend.drift = -(tail + joint.x) * u
+  const round = Math.min(Math.PI, bend.q / TURN_R)
+  bend.z = TURN_R * (1 - Math.cos(round))
+  const ahead = round + TURN_HEAD_LEAD * Math.sin(round)
+  const flipped = ahead >= QUARTER_TURN
+  inst.yaw = flipped ? Math.PI - ahead : ahead
+  inst.f = (flipped ? facing : -facing) * Math.max(TURN_MIN_F, Math.cos(inst.yaw))
+  swapLegs(inst)
+}
+//
+// Where a place of its body `x` local px ahead of its middle is: `along`
+// (local px, to the right in the world) from its middle, `far` px farther off
+// than its head, headed `c` to the right and `s` towards the viewer (a unit
+// vector), and whether it has come round to the new way yet.
+//
+function spotOf(inst, x) {
+  const { facing, bend, pose: { joint } } = inst
+  if (inst.turnT >= 1) return { along: facing * x, far: 0, c: facing, s: 0, turned: true }
+  const q = bend.q - (joint.x - x)
+  const round = Math.max(0, Math.min(Math.PI, q / TURN_R))
+  const c = Math.cos(round)
+  const s = Math.sin(round)
+  return {
+    along: -facing * (joint.x + TURN_R * s + (q - round * TURN_R) * c + bend.drift),
+    far: bend.z - TURN_R * (1 - c),
+    c: -facing * c,
+    s,
+    turned: round > QUARTER_TURN
+  }
+}
+//
+// How far to the right the side of it that is seen faces there (0 seen right
+// from its side, -1 or 1 from its front).
+//
+function flankOf(inst, spot) {
+  return (spot.turned ? -1 : 1) * inst.facing * spot.s
+}
+//
+// The place `across` local px to the right of a spot of its body and y down,
+// with which way (`side`) it is headed there.
+//
+function spotPlace(inst, spot, across, y) {
+  const place = placeOf(inst, spot.along + across, y - spot.far * FAR_LIFT)
+  place.side = Math.sign(spot.c) || inst.facing
+  return place
+}
+//
+// As the body comes round at a pair of its legs, the one nearer the viewer
+// becomes the farther one: each takes the other's foot where it stands.
+//
+function swapLegs(inst) {
+  const { pairs, bend } = inst
+  for (let i = 0; i < pairs.length; i++) {
+    const [near, far] = pairs[i]
+    if (bend.swapped[i] || !spotOf(inst, (near.hip.x + far.hip.x) / 2).turned) continue
+    bend.swapped[i] = true
+    const foot = footOf(near)
+    Object.assign(near, footOf(far))
+    Object.assign(far, foot)
+  }
+}
+function footOf({ footU, footLift, stepping, stepT, fromU, toU }) {
+  return { footU, footLift, stepping, stepT, fromU, toU }
+}
+//
+// Its pace along its own line, turning round or not (px/s).
+//
+function paceOf(inst) {
+  return inst.turnT < 1 ? inst.bend.pace : Math.abs(inst.vx)
 }
 //
 // Height, pitch and head snap to the pose; a dash leans the nose down and
@@ -1603,9 +1696,8 @@ function updateTurn(inst, dt) {
 function updatePose(inst, dt) {
   const { dash } = inst
   const u = dash.active ? Math.min(1, dash.t / dash.dur) : 0
-  const turning = inst.turnT < 1 ? TURN_NOSE_UP : 0
   const shooting = inst.tongue.phase !== TONGUE.IDLE && inst.tongue.shot
-  const lean = (dash.active ? DASH_LEAN : 0) + turning + (shooting ? SHOT_NOSE_UP : 0)
+  const lean = (dash.active ? DASH_LEAN : 0) + (shooting ? SHOT_NOSE_UP : 0)
   const bob = dash.active ? Math.sin(Math.PI * 2 * u) * DASH_BOB : 0
   const snap = Math.min(1, dt * POSE_SNAP)
   inst.hop = Math.max(0, inst.hop - dt * POSE_SNAP)
@@ -1621,12 +1713,13 @@ function updatePose(inst, dt) {
 //
 function updateBody(inst, dt) {
   const ease = snap => Math.min(1, dt * snap)
-  const drag = Math.abs(inst.vx) * TAIL_DRAG
+  const pace = paceOf(inst)
+  const drag = pace * TAIL_DRAG
   inst.raise += (raiseTarget(inst) - inst.raise) * ease(RAISE_SNAP)
   inst.curl += (curlTarget(inst) - inst.curl) * ease(CURL_SNAP)
   inst.sway += (TAIL_SWAY * Math.sin(inst.time * TAIL_SPEED) + drag - inst.sway) * ease(TAIL_SNAP)
-  inst.wave += (WAVE * Math.min(1, Math.abs(inst.vx) / WAVE_AT) - inst.wave) * ease(WAVE_SNAP)
-  inst.wavePhase += Math.abs(inst.vx) * dt / WAVE_STRIDE * Math.PI * 2
+  inst.wave += (WAVE * Math.min(1, pace / WAVE_AT) - inst.wave) * ease(WAVE_SNAP)
+  inst.wavePhase += pace * dt / WAVE_STRIDE * Math.PI * 2
   inst.chewLeft = Math.max(0, inst.chewLeft - dt)
   inst.jaw += (jawTarget(inst) - inst.jaw) * ease(JAW_SNAP)
   Pose.solve(inst.pose, {
@@ -1639,6 +1732,7 @@ function updateBody(inst, dt) {
     phase: inst.wavePhase,
     crane: inst.crane
   })
+  layTurn(inst)
   updateGaze(inst, dt)
 }
 function raiseTarget(inst) {
@@ -1655,7 +1749,7 @@ function raiseTarget(inst) {
     case STATES.OUT:
     case STATES.EMERGE: return RAISE.RUN
   }
-  return inst.dash.active ? RAISE.WALK : 1
+  return inst.dash.active || inst.turnT < 1 ? RAISE.WALK : 1
 }
 //
 // On the wall its tail is let out as far as the way is turned there.
@@ -1663,7 +1757,7 @@ function raiseTarget(inst) {
 function curlTarget(inst) {
   if (inst.wall) return 1 - Math.abs(inst.wayScratch.a) / QUARTER_TURN
   if (inst.wary === WARY.CROUCH || inst.bombCowerLeft > 0) return CURL_CROUCHED
-  return 1 - CURL_LOST * Math.min(1, Math.abs(inst.vx) / CURL_LOST_AT)
+  return 1 - CURL_LOST * Math.min(1, paceOf(inst) / CURL_LOST_AT)
 }
 function jawTarget(inst) {
   const { phase } = inst.tongue
@@ -1720,37 +1814,48 @@ function createLeg(inst, leg) {
   plantLeg(inst, out)
   return out
 }
+//
+// The two hind legs, then the two front ones: [near, far] each.
+//
+function pairsOf(legs) {
+  const far = legs.filter(leg => leg.far)
+  return legs.filter(leg => !leg.far).map((leg, i) => [leg, far[i]])
+}
 function plantLeg(inst, leg) {
-  leg.footU = inst.u + inst.facing * legRest(inst, leg)
+  leg.footU = inst.u + legRest(inst, leg)
   leg.footLift = 0
   leg.stepping = false
 }
 //
-// A foot's rest spot from the body's middle, along what it walks on. Where
-// the feet are (footU) is counted along it too, so they keep their places from
-// the ground over the lip down into the cave.
+// A foot's rest spot from the body's middle, along what it walks on (world px,
+// to the right): under its place on the body, out to its side where that is
+// seen from its front. Where the feet are (footU) is counted along it too, so
+// they keep their places from the ground over the lip down into the cave.
 //
 function legRest(inst, leg) {
-  return leg.rest * inst.zoom
+  const spot = spotOf(inst, leg.rest)
+  return (spot.along + outOf(leg) * flankOf(inst, spot) * inst.bug.footOut) * inst.zoom
+}
+function outOf(leg) {
+  return leg.far ? -1 : 1
 }
 function updateLegs(inst, dt) {
-  const sgn = Math.sign(inst.f) || inst.facing
   const moving = inst.vx !== 0
   const lead = moving ? Math.sign(inst.vx) * STEP_LEAD : 0
-  inst.legs.forEach(leg => leg.stepping && stepLeg(inst, leg, dt, sgn, lead))
+  inst.legs.forEach(leg => leg.stepping && stepLeg(inst, leg, dt, lead))
   for (const leg of inst.legs) {
     if (leg.stepping) continue
-    const lag = Math.abs((leg.footU - inst.u) * sgn - legRest(inst, leg))
-    if (lag <= (moving ? STEP_TRIGGER : SETTLE_TRIGGER)) continue
+    const lag = Math.abs(leg.footU - inst.u - legRest(inst, leg))
+    if (lag <= (moving || inst.turnT < 1 ? STEP_TRIGGER : SETTLE_TRIGGER)) continue
     if (inst.legs.some(other => other.stepping && other.group !== leg.group)) continue
     leg.stepping = true
     leg.stepT = 0
     leg.fromU = leg.footU
   }
 }
-function stepLeg(inst, leg, dt, sgn, lead) {
+function stepLeg(inst, leg, dt, lead) {
   leg.stepT = Math.min(1, leg.stepT + dt / PARAMS.stepDuration)
-  leg.toU = inst.u + sgn * legRest(inst, leg) + lead
+  leg.toU = inst.u + legRest(inst, leg) + lead
   leg.footU = leg.fromU + (leg.toU - leg.fromU) * leg.stepT
   leg.footLift = Math.sin(Math.PI * leg.stepT) * PARAMS.stepLift
   leg.stepT >= 1 && (leg.stepping = false, leg.footLift = 0)
@@ -1886,26 +1991,26 @@ function overWalked(inst, u, up, out) {
   return out
 }
 //
-// How far along (world, to the right) a bug-local point is seen: mirrored
-// by facing, less of its length as the bug turns. A point's z is how far it
-// stands off the middle line towards the viewer.
+// How far ahead a point of its head is seen: less of it as the head turns to
+// the viewer. A point's z is how far it stands off the middle line towards the
+// viewer.
 //
-function seenAlong(inst, p) {
-  return sideOf(inst) * seenX(inst, p)
-}
 function seenX(inst, p) {
-  return p.seen ?? Math.abs(inst.f) * p.x - (p.z ?? 0) * Math.sin(inst.yaw)
+  return Math.abs(inst.f) * p.x - (p.z ?? 0) * Math.sin(inst.yaw)
 }
+//
+// The way its head is seen to point.
+//
 function sideOf(inst) {
   return Math.sign(inst.f) || inst.facing
 }
 //
-// A stiff part of it (its head, a leg, the trunk's view in a turn) has a
-// frame: a place on the body and how far it is turned there. A point of the
-// frame (local px from that place) in the world, and back.
+// A stiff part of it (its head, a leg, a spike) has a frame: a place on the
+// body, how far it is turned there and which way it is headed (`side`). A point
+// of the frame (local px from that place) in the world, and back.
 //
 function framePoint(inst, frame, p) {
-  const dx = sideOf(inst) * seenX(inst, p) * inst.zoom
+  const dx = frame.side * p.x * inst.zoom
   const dy = p.y * inst.zoom
   const c = Math.cos(frame.a)
   const s = Math.sin(frame.a)
@@ -1916,7 +2021,7 @@ function inFrame(inst, frame, at) {
   const dy = at.y - frame.y
   const c = Math.cos(frame.a)
   const s = Math.sin(frame.a)
-  return { x: sideOf(inst) * (dx * c + dy * s) / inst.zoom, y: (dy * c - dx * s) / inst.zoom }
+  return { x: frame.side * (dx * c + dy * s) / inst.zoom, y: (dy * c - dx * s) / inst.zoom }
 }
 //
 // The head's: at the neck's joint, turned the way from there to where its
@@ -1924,11 +2029,13 @@ function inFrame(inst, frame, at) {
 //
 function headFrame(inst) {
   const { joint } = inst.pose
-  const frame = placeOf(inst, seenAlong(inst, joint), joint.y)
+  const spot = spotOf(inst, joint.x)
+  const frame = placeOf(inst, spot.along, joint.y)
   const side = sideOf(inst)
   const ahead = side * Math.max(HEAD_AHEAD_MIN, Math.abs(inst.f) * inst.bug.lips.x)
-  const lips = placeOf(inst, seenAlong(inst, joint) + ahead, joint.y)
+  const lips = placeOf(inst, spot.along + ahead, joint.y)
   frame.a = Math.atan2((lips.y - frame.y) * side, (lips.x - frame.x) * side)
+  frame.side = side
   return frame
 }
 //
@@ -1939,7 +2046,7 @@ function headPoint(inst, p, z = 0) {
   const a = headAngle(inst) * Math.cos(inst.yaw)
   const c = Math.cos(a)
   const s = Math.sin(a)
-  return { x: p.x * c - p.y * s, y: p.x * s + p.y * c, z }
+  return { x: seenX(inst, { x: p.x * c - p.y * s, z }), y: p.x * s + p.y * c }
 }
 function headAngle(inst) {
   return inst.pose.joint.a + inst.head
@@ -1979,9 +2086,7 @@ function onDraw(inst) {
   const head = headFrame(inst)
   shade(inst.tint, null, inst.deepColor, inst.dark)
   shade(inst.farShade, inst.farTint, inst.deepColor, inst.dark)
-  layBody(inst)
-  const view = Math.round(inst.yaw / QUARTER_TURN * inst.bug.headTurns.length)
-  view > 0 ? drawTurned(inst, legs, head, view - 1) : drawSide(inst, legs, head)
+  inst.turnT < 1 ? drawTurning(inst, legs, head) : drawSide(inst, legs, head)
   inst.carrying && drawCarried(inst, head)
   showsTongue(inst) && drawTongue(inst, head)
 }
@@ -1998,24 +2103,58 @@ function mixDark(tint, deep, dark) {
 }
 //
 // The skin's strip laid along the body's line, as wide as the body is there
-// (the picture is a little wider than its paint: skinFill). Turned to the
-// viewer the line is foreshortened, its thickness is not.
+// (the picture is a little wider than its paint: skinFill).
 //
 function layBody(inst) {
   const { line } = inst.pose
-  const along = Math.max(TURN_MIN_F, Math.abs(inst.f))
-  const side = sideOf(inst)
-  const { topScratch, bottomScratch } = inst
+  const { facing, topScratch, bottomScratch } = inst
   for (let i = 0; i < line.length; i++) {
     const p = line[i]
-    const long = Math.hypot(p.nx, p.ny * along) || 1
     const half = p.half / inst.bug.skinFill
-    const nx = p.nx / long * half
-    const ny = p.ny * along / long * half
+    const nx = p.nx * half
+    const ny = p.ny * half
     StripMesh.setPair(inst.skin, i,
-      placeOf(inst, side * (p.x * along + nx), p.y + ny, topScratch),
-      placeOf(inst, side * (p.x * along - nx), p.y - ny, bottomScratch))
+      placeOf(inst, facing * (p.x + nx), p.y + ny, topScratch),
+      placeOf(inst, facing * (p.x - nx), p.y - ny, bottomScratch))
   }
+}
+//
+// The same skin on the round body of a turn: its flank that is seen where it
+// still lies the old way, and the other one where it has come round. Both reach
+// one station past where it points at the viewer. Returns the last station that
+// lies the old way (-1: none).
+//
+function layFlanks(inst) {
+  const { line } = inst.pose
+  const spots = line.map(p => spotOf(inst, p.x))
+  const last = spots.findLastIndex(spot => !spot.turned)
+  for (let i = 0; i <= Math.min(last + 1, line.length - 1); i++) layRing(inst, inst.flanks[0], i, spots[i], inst.facing)
+  for (let i = Math.max(0, last); i < line.length; i++) layRing(inst, inst.flanks[1], i, spots[i], -inst.facing)
+  return last
+}
+function layRing(inst, flank, i, spot, way) {
+  const p = inst.pose.line[i]
+  const half = p.half / inst.bug.skinFill * (1 - Math.max(0, spot.far) * FAR_THIN)
+  for (let row = 0; row < TUBE_ROWS; row++) {
+    const up = 1 - 2 * row / (TUBE_ROWS - 1)
+    const out = Math.sqrt(1 - up * up)
+    const across = half * (up * p.nx * spot.c + out * way * spot.s)
+    TubeMesh.setPoint(flank, i, row, placeOf(inst, spot.along + across, p.y + half * up * p.ny - spot.far * FAR_LIFT, inst.topScratch))
+  }
+  TubeMesh.setTint(flank, i, inst.tint, lightOf(spot))
+}
+//
+// How much of its light what lies farther off than its head keeps.
+//
+function lightOf(spot) {
+  return 1 - Math.max(0, spot.far) * FAR_DARK
+}
+function dimmed(inst, color, spot) {
+  const light = lightOf(spot)
+  inst.shadeScratch.r = color.r * light
+  inst.shadeScratch.g = color.g * light
+  inst.shadeScratch.b = color.b * light
+  return inst.shadeScratch
 }
 //
 // From the side: the far legs, the tail's spikes, the whole skin, the head, the
@@ -2023,6 +2162,7 @@ function layBody(inst) {
 //
 function drawSide(inst, legs, head) {
   const { bug } = inst
+  layBody(inst)
   drawLegs(inst, legs, true)
   drawSpikes(inst)
   StripMesh.onDraw(inst.skin, bug.skin.tile, inst.tint)
@@ -2033,36 +2173,48 @@ function drawSide(inst, legs, head) {
   drawLegs(inst, legs, false)
 }
 //
-// Turning to the viewer: the tail and its spikes behind, the trunk, and the
-// head over all of it but its near leaves (behind it once it faces the viewer).
+// Turning round: what still lies the old way behind (its far legs, its spikes,
+// its skin, its near legs), over it what has come round, and the head over all
+// of it but its near leaves (behind it once it faces the viewer).
 //
-function drawTurned(inst, legs, head, view) {
-  const { bug } = inst
+function drawTurning(inst, legs, head) {
+  const { bug, flanks } = inst
   const cos = Math.cos(inst.yaw)
-  drawSpikes(inst)
-  StripMesh.onDraw(inst.skin, bug.skin.tile, inst.tint, Pose.TAIL_STATIONS)
-  drawLegs(inst, legs, true)
-  drawPart(inst, placeOf(inst, 0, 0), bug.trunkTurns[Math.round(inst.raise)][view], ORIGIN, inst.pitch * cos, inst.tint)
-  drawLegs(inst, legs, false)
+  const last = layFlanks(inst)
+  const end = inst.pose.line.length - 1
+  drawLegs(inst, legs, true, false)
+  drawSpikes(inst, false)
+  TubeMesh.onDraw(flanks[0], bug.skin.tile, 0, Math.min(last + 1, end))
+  drawLegs(inst, legs, false, false)
+  drawLegs(inst, legs, true, true)
+  drawSpikes(inst, true)
+  last < end && TubeMesh.onDraw(flanks[1], bug.skin.tile, Math.max(0, last), end)
+  drawLegs(inst, legs, false, true)
   const facesViewer = inst.yaw > FAR_EYE_YAW
   facesViewer && drawGills(inst, head, -1)
   facesViewer && drawGills(inst, head, 1)
-  drawPart(inst, head, bug.headTurns[view], ORIGIN, headAngle(inst) * cos, inst.tint)
+  const view = Math.round(inst.yaw / QUARTER_TURN * bug.headTurns.length)
+  drawPart(inst, head, view > 0 ? bug.headTurns[view - 1] : bug.heads[0], ORIGIN, headAngle(inst) * cos, inst.tint)
   facesViewer || drawGills(inst, head, 1)
   facesViewer && drawEye(inst, head, -1)
   drawEye(inst, head, 1)
 }
-function drawLegs(inst, legs, far) {
-  legs.forEach((solved, i) => inst.legs[i].far === far && drawLeg(inst, inst.legs[i], solved, far ? inst.farShade : inst.tint))
+//
+// Its far or its near legs: those on what has come round to its new way, or on
+// what has not (`turned`).
+//
+function drawLegs(inst, legs, far, turned = true) {
+  legs.forEach((solved, i) => inst.legs[i].far === far && solved.spot.turned === turned &&
+    drawLeg(inst, inst.legs[i], solved, dimmed(inst, far ? inst.farShade : inst.tint, solved.spot)))
 }
 //
 // The spikes along the tail's back, their roots under its skin (drawn after
-// them), each trembling a little after the last.
+// them), each trembling a little after the last: those where it has come round
+// to its new way, or where it has not (`turned`).
 //
-function drawSpikes(inst) {
+function drawSpikes(inst, turned = true) {
   const { spikes } = inst.bug
   const { line } = inst.pose
-  const narrow = Math.max(SPIKE_MIN_NARROW, Math.cos(inst.yaw))
   for (let i = 0; i < spikes.length; i++) {
     const { part, at } = spikes[i]
     const n = Math.floor(at)
@@ -2072,9 +2224,12 @@ function drawSpikes(inst) {
     const nx = a.nx + (b.nx - a.nx) * u
     const ny = a.ny + (b.ny - a.ny) * u
     const half = a.half + (b.half - a.half) * u
-    const root = { x: a.x + (b.x - a.x) * u + nx * half, y: a.y + (b.y - a.y) * u + ny * half }
+    const spot = spotOf(inst, a.x + (b.x - a.x) * u)
+    if (spot.turned !== turned) continue
+    const root = spotPlace(inst, spot, nx * half * spot.c, a.y + (b.y - a.y) * u + ny * half)
+    const narrow = Math.max(SPIKE_MIN_NARROW, Math.abs(spot.c))
     const tremble = SPIKE_SWAY * Math.sin(inst.time * SPIKE_SPEED - i * SPIKE_LAG)
-    drawPart(inst, placeOf(inst, seenAlong(inst, root), root.y), part, ORIGIN, Math.atan2(ny, nx) + QUARTER_TURN + tremble, inst.tint, narrow)
+    drawPart(inst, root, part, ORIGIN, Math.atan2(ny, nx * Math.abs(spot.c)) + QUARTER_TURN + tremble, dimmed(inst, inst.tint, spot), narrow)
   }
 }
 //
@@ -2119,7 +2274,7 @@ function drawEye(inst, head, side) {
 // that frame; narrow: its own width over the drawn one (below 0: mirrored).
 //
 function drawPart(inst, frame, part, at, angle, color, narrow = 1) {
-  const sgn = sideOf(inst)
+  const sgn = frame.side
   const { posScratch, anchorScratch, scaleScratch } = inst
   const w = framePoint(inst, frame, at)
   posScratch.x = w.x
@@ -2143,21 +2298,18 @@ function drawPart(inst, frame, part, at, angle, color, narrow = 1) {
 //
 // Inverse kinematics of one leg: hip, knee and ankle solve as two bones in
 // the hip's frame (turned as the body is there), the ankle over the foot, which
-// stands flat on what is under it. As the bug turns, they are solved the way
-// they are seen from there, in the frame of its body's middle.
+// stands flat on what is under it. As the bug turns round, the hip stands off
+// its middle line on its own side.
 //
 function solveLeg(inst, leg) {
   const hip = bodyPoint(inst, leg.hip)
   const floor = footPlace(inst, leg)
-  if (inst.yaw > 0) {
-    const frame = placeOf(inst, 0, 0)
-    const foot = { x: (leg.footU - inst.u) * sideOf(inst) / inst.zoom, y: 0 }
-    return { frame, joints: solveTurnedLeg(inst, leg, hip, foot), footA: floor.a }
-  }
-  const frame = placeOf(inst, seenAlong(inst, hip), hip.y)
-  const up = (leg.footLift + leg.up + leg.pieces[FOOT].len) * inst.zoom
+  const spot = spotOf(inst, hip.x)
+  const frame = spotPlace(inst, spot, outOf(leg) * flankOf(inst, spot) * inst.bug.hipOut, hip.y)
+  const up = (leg.footLift + leg.up + leg.pieces[FOOT].len + spot.far * FAR_LIFT) * inst.zoom
   const ankle = { x: floor.x + Math.sin(floor.a) * up, y: floor.y - Math.cos(floor.a) * up }
-  return { frame, joints: bendLeg(leg, ORIGIN, inFrame(inst, frame, ankle), KNEE_SIDE), footA: floor.a }
+  const knee = leg.far && spot.s > KNEE_OUT ? -KNEE_SIDE : KNEE_SIDE
+  return { frame, spot, joints: bendLeg(leg, ORIGIN, inFrame(inst, frame, ankle), knee), footA: floor.a }
 }
 //
 // A hip on the body: its pitch and the wave down it included.
@@ -2196,33 +2348,15 @@ function bendLeg(leg, hip, foot, side) {
   const ankle = { x: knee.x + Math.cos(shin) * tibia.len, y: knee.y + Math.sin(shin) * tibia.len }
   return [hip, knee, ankle]
 }
-//
-// A leg while the bug turns: its hip and foot stand off the middle line on
-// its own side, the foot going from where it stood to its place under the
-// body, lifted in turn with the other step group's; past half way to the
-// front its knee points out to its side.
-//
-function solveTurnedLeg(inst, leg, hip, foot) {
-  const { hipOut, footOut } = inst.bug
-  const cos = Math.cos(inst.yaw)
-  const out = (leg.far ? 1 : -1) * Math.sin(inst.yaw)
-  const rest = legRest(inst, leg) / inst.zoom
-  const u = Math.min(1, inst.turnT / TURN_FEET_IN)
-  const lift = Math.max(0, Math.sin(Math.PI * 2 * TURN_STEPS * inst.turnT + leg.group * Math.PI)) * TURN_STEP_LIFT
-  const hipSeen = { x: hip.x * cos + hipOut * out, y: hip.y }
-  const footSeen = { x: (foot.x + (rest - foot.x) * u) * cos + footOut * out, y: inst.lift - lift - leg.up - leg.pieces[FOOT].len }
-  const knee = inst.yaw > QUARTER_TURN / 2 ? Math.sign(out) : KNEE_SIDE
-  return bendLeg(leg, hipSeen, footSeen, knee).map(joint => ({ x: joint.x, y: joint.y, seen: joint.x }))
-}
-function drawLeg(inst, leg, { frame, joints, footA }, color) {
+function drawLeg(inst, leg, { frame, spot, joints, footA }, color) {
   for (let i = 0; i < FOOT; i++) {
     const piece = leg.pieces[i]
     const from = joints[i]
     const to = joints[i + 1]
     drawPart(inst, frame, piece, from, Math.atan2(to.y - from.y, to.x - from.x) - piece.axis, color)
   }
-  const flat = (footA - frame.a) * sideOf(inst)
-  drawPart(inst, frame, leg.pieces[FOOT], joints[FOOT], flat + leg.footLift * TOE_DROOP, color, Math.max(FOOT_MIN_NARROW, Math.cos(inst.yaw)))
+  const flat = (footA - frame.a) * frame.side
+  drawPart(inst, frame, leg.pieces[FOOT], joints[FOOT], flat + leg.footLift * TOE_DROOP, color, Math.max(FOOT_MIN_NARROW, Math.abs(spot.c)))
 }
 //
 // The apple in front of its mouth; while it puts one down, on its way from

@@ -4,14 +4,11 @@ import * as NoMouse from '../utils/no-mouse.js'
 import { createSeededRandom } from '../utils/seeded-random.js'
 import { isTouchDevice } from '../utils/touch-input.js'
 import { applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
-import { paintMossStrand } from '../utils/draw-moss-strand.js'
 import { lazyPicture, pictureOf } from '../sections/forest/utils/forest-picture.js'
 //
 // Global Yes / No confirm dialog, usable from any scene, drawn as a forest
 // signboard: a wooden board (the plank picture assets/forest/dialog.png,
-// loaded with this module; until it is in, a drawn board with grain and
-// knots) hangs on two crooked
-// leafy vines from the top of the screen, over a vignette that darkens the
+// loaded with this module) hangs on two crooked leafy vines from the top of the screen, over a vignette that darkens the
 // scene's edges. The answers are small wooden tags painted on the board (the
 // selected one glows gold and sprouts a leaf); a twig cross in the corner
 // closes it. Colours: CFG palette `confirmDialog`.
@@ -27,20 +24,17 @@ import { lazyPicture, pictureOf } from '../sections/forest/utils/forest-picture.
 // open it is let through: the cursor shows, a tag under it is highlighted
 // and a click answers; the keys work as ever.
 //
-// It opens on "No", so a stray confirm never triggers the action. Arrows /
-// WASD move the choice, Enter / Space confirm it; on a touch screen a touch
+// It opens on "Yes". Arrows / WASD move the choice, Enter / Space confirm it; on a touch screen a touch
 // sliding over a tag selects it and a tap confirms it (the game takes no
 // mouse). Every piece is baked once per live k and
 // window scale. Sizes are design px at REF_HEIGHT — on a phone or a
 // tablet held on its side at SIDE_REF_HEIGHT: its screen is low, and at
 // the desktop's share of it the board was too small to read and to tap.
 //
-// Looks: the forest signboard (default) or the cave's — a pad leaf of the
-// monster plant hung on two of its stems, small leaves for the answers; or,
-// given a plate painter (cfg.paintPlate), a soil plate and small plates
-// for the answers on the same stems — or, given a root artist too
-// (cfg.rootArt), hung on two of the cave's roots gripping it and threaded
-// through it (see ROOT_W). Each look has its own
+// Looks: the forest signboard (default) or the cave's — a soil plate
+// (cfg.paintPlate) hung on two of the cave's roots gripping it and threaded
+// through it (cfg.rootArt, see ROOT_W), small plates for the answers. Each
+// look has its own
 // palette (CFG `confirmDialog` / `confirmDialogCave`) and its own way of
 // hanging (HANGS). A note (cfg.note) may stand under the question in small
 // letters (NOTE_SIZE).
@@ -56,15 +50,15 @@ const PALETTES = {
 const REF_HEIGHT = 1080
 const SIDE_REF_HEIGHT = 620
 const CHOICE_YES = 0
-const CHOICE_NO = 1
 const CHOICE_COUNT = 2
 const PHASE_CLOSED = 'closed'
 const PHASE_OPEN = 'open'
 const PHASE_OUT = 'out'
 const PHASE_BREAK = 'break'
 //
-// Board: plank size, padding around the question and the tag row, the
-// ragged outline (vertex step and jitter, chamfered corners). A plate
+// Board: its width, padding around the question and the tag row, and the
+// ragged outline the tags take a share of (vertex step, chamfered
+// corners). A plate
 // (cfg.paintPlate) shows its face only cfg.plateFaceDrop px under its top:
 // the question goes that much lower, so it has as much plate over it as
 // the tags have under them (BOARD_PAD_BOTTOM).
@@ -78,93 +72,31 @@ const BOARD_MAX_SCREEN_SHARE = 0.92
 const BOARD_PAD_TOP = 48
 const BOARD_PAD_BOTTOM = 40
 const BOARD_EDGE_STEP = 40
-const BOARD_EDGE_JITTER = 2.5
 const BOARD_CHAMFER = 9
-const BOARD_CONTOUR = 3
-const BOARD_SEAM_FRACS = [0.36, 0.7]
-const BOARD_SEAM_ALPHA = 0.45
-const BOARD_SEAM_W = 2
-const BOARD_GRAIN_LINES = 18
-const BOARD_GRAIN_ALPHA = 0.2
-const BOARD_GRAIN_W = 1.2
-const BOARD_GRAIN_WAVE = 3
-const BOARD_GRAIN_STEP = 6
-const BOARD_GRAIN_FREQ_MIN = 2
-const BOARD_GRAIN_FREQ_RANGE = 3
-const BOARD_KNOTS = 3
-const BOARD_KNOT_RX = 9
-const BOARD_KNOT_RY = 4
-const BOARD_KNOT_ALPHA = 0.4
-const BOARD_KNOT_MARGIN = 0.12
 const BOARD_LIT_H = 5
 const BOARD_LIT_ALPHA = 0.5
-const BOARD_SHADE_H = 9
-const BOARD_SHADE_ALPHA = 0.4
-const BOARD_SEED = 7121
 //
 // The plank picture and the board's rect on it (px).
 //
 const BOARD_PICTURE_URL = 'forest/compact/dialog.webp'
 const BOARD_PICTURE_RECT = { x: 32, y: 251, w: 1472, h: 558 }
 //
-// Cave board: a pad leaf — a rounded-square oval (SQUARENESS: superellipse
-// power) scalloped by lobes of uneven depth, its underside showing as a
-// darker band below the rim, veins running from its very centre to every
-// side and branching on the way (fractal: each side vein splits the same
-// way, thinner, DEPTH levels), a lit rim, and short moss strands with
-// drops hanging off its lower edge (extra room baked under the board for
-// them). The stems come down onto the leaf and end in knobs on it
-// (ATTACH_Y under its top); its cross sits in the leaf's top-right corner
-// (CLOSE_INSET from its right side, CLOSE_Y under its top), inside the
-// rounded rim and right of the question.
+// Cave board: its cross sits in the plate's top-right corner
+// (PLATE_CLOSE_INSET from its right side, PLATE_CLOSE_Y under its top),
+// inside its rim and right of the question; what hangs off its lower edge
+// has PLATE_HANG_ROOM px more baked under the board.
 //
-const PAD_SQUARENESS = 3
-const PAD_LOBES = 9
-const PAD_LOBE_AMP = 0.035
-const PAD_LOBE_JITTER = 0.02
-const PAD_STEPS = 140
-const PAD_THICK = 9
-const PAD_VEINS = 14
-const PAD_VEIN_JITTER = 0.4
-const PAD_VEIN_REACH = 0.97
-const PAD_VEIN_W = 2.8
-const PAD_VEIN_ALPHA = 0.7
-const PAD_VEIN_DEPTH = 2
-const PAD_VEIN_STEPS = 10
-const PAD_VEIN_WANDER = 0.18
-const PAD_VEIN_BRANCH_AT = [0.3, 0.5, 0.7]
-const PAD_VEIN_FORK_MIN = 0.45
-const PAD_VEIN_FORK_RANGE = 0.35
-const PAD_VEIN_BRANCH_LEN = 0.6
-const PAD_VEIN_THIN = 0.6
-const PAD_CENTER_R = 5
-const PAD_CENTER_ALPHA = 0.6
-const PAD_ATTACH_Y = 38
-const PAD_CLOSE_INSET = 50
-const PAD_CLOSE_Y = 70
-const PAD_RIM_LIT_W = 4
-const PAD_RIM_LIT_ALPHA = 0.55
-const PAD_STRANDS = 10
-const PAD_STRAND_FROM = 0.25
-const PAD_STRAND_MIN = 16
-const PAD_STRAND_RANGE = 34
-const PAD_HANG_ROOM = 64
+const PLATE_CLOSE_INSET = 50
+const PLATE_CLOSE_Y = 70
+const PLATE_HANG_ROOM = 64
 //
-// A plate board (cave look with a plate painter): its sprites' key mark,
-// how strongly a selected tag is pulled toward the selected colour, how
-// far past a tag its plate is painted before the cut (design px).
+// How strongly a selected tag of the cave look is pulled toward the
+// selected colour, how far past a tag its plate is painted before the cut
+// (design px).
 //
-const PLATE_KEY = '-plate'
 const PLATE_SELECTED_TINT = 0.35
 const PLATE_TAG_BLEED = 60
-const PAD_KNOB_R = 6
-const PAD_SEED = 7131
-//
-// Cave answer: a small pad leaf (fewer, deeper lobes, thinner underside).
-//
-const TAG_PAD_LOBES = 5
-const TAG_PAD_LOBE_AMP = 0.06
-const TAG_PAD_THICK = 4
+const PLATE_SEED = 7131
 //
 // Painted question text with a dark shadow.
 //
@@ -229,8 +161,8 @@ const VINE_LEAF_TS = [0.16, 0.3, 0.44, 0.58, 0.72, 0.86]
 const VINE_LEAF_SCALE = 1.8
 const VINE_LEAF_ANGLE = 50
 //
-// Cave look given a root artist (cfg.rootArt: cave-dialog-root.js — the
-// cave's roots and the holes in the plate they go through): it hangs on
+// Cave look's roots (cfg.rootArt: cave-dialog-root.js — the cave's roots
+// and the holes in the plate they go through): it hangs on
 // two roots — each from ROOT_TOP px over the screen's top down to its spot
 // on the board, into a hole in the plate there (rootArt.paintHole, baked
 // on the plate) ROOT_HOLE_IN px under the plate's top edge (its face's
@@ -351,12 +283,11 @@ const HALF = 0.5
  * @param {Function} [cfg.onNo] - Called when "No" is chosen (not for the cross or Esc)
  * @param {Function} [cfg.onSelect] - Called when the highlighted tag changes
  * @param {number} cfg.z - Draw layer
- * @param {boolean} [cfg.defaultYes=false] - Highlight "Yes" when the dialog opens
- * @param {string} [cfg.look=LOOKS.FOREST] - Look of the board (forest signboard or cave leaf)
- * @param {Function} [cfg.paintPlate] - Cave look: paints the board and the tags as plates instead of leaves,
+ * @param {string} [cfg.look=LOOKS.FOREST] - Look of the board (forest signboard or cave plate)
+ * @param {Function} [cfg.paintPlate] - Cave look: paints the board and the tags as plates,
  *   (ctx, x, y, w, h, seed, bare) filling that rect of a canvas (bare: a tag, nothing laid in it)
  * @param {number} [cfg.plateFaceDrop=0] - How far under a plate's top (px, painted at full size) its face begins
- * @param {Object} [cfg.rootArt] - Cave look with a plate: the roots it hangs on (see ROOT_W) — paintRoot(w, h, seed, shares): a picture w × h, the root going into the board, coming out of it and crossing its edges at those shares of its length; paintHole(ctx, x, y, s, seed): a hole a root goes in by or comes out of
+ * @param {Object} [cfg.rootArt] - Cave look: the roots it hangs on (see ROOT_W) — paintRoot(w, h, seed, shares): a picture w × h, the root going into the board, coming out of it and crossing its edges at those shares of its length; paintHole(ctx, x, y, s, seed): a hole a root goes in by or comes out of
  * @returns {Object} Dialog inst
  */
 export function create(cfg) {
@@ -376,8 +307,7 @@ export function create(cfg) {
     onNo: cfg.onNo,
     onSelect: cfg.onSelect,
     phase: PHASE_CLOSED,
-    defaultChoice: cfg.defaultYes ? CHOICE_YES : CHOICE_NO,
-    selected: CHOICE_NO,
+    selected: CHOICE_YES,
     closeHovered: false,
     lastMouse: null,
     pivotX: k.width() / 2,
@@ -401,8 +331,8 @@ export function create(cfg) {
 }
 
 /**
- * Waits for the forest board's plank picture (once per page); dialogs
- * created before it is in use the drawn board.
+ * Waits for the forest board's plank picture (once per page): a dialog is
+ * created only after it.
  * @returns {Promise<void>}
  */
 export async function loadConfirmDialogArt() {
@@ -410,14 +340,13 @@ export async function loadConfirmDialogArt() {
 }
 
 /**
- * Drops the board in on its vines with its default tag highlighted (see
- * cfg.defaultYes).
+ * Drops the board in on its vines with "Yes" highlighted.
  * @param {Object} inst - Dialog inst
  */
 export function open(inst) {
   if (inst.phase !== PHASE_CLOSED) return
   inst.phase = PHASE_OPEN
-  inst.selected = inst.defaultChoice
+  inst.selected = CHOICE_YES
   inst.closeHovered = false
   inst.y = -inst.sprites.boardH - DROP_EXTRA * inst.s
   inst.vy = 0
@@ -655,8 +584,7 @@ function tagUnderPointer(inst) {
 }
 //
 // Veil, vines (lines), then every sprite: vine leaves, board, tags, twig
-// cross. The cave's stems come down over its leaf instead
-// (drawn after it, ending in their knobs on it).
+// cross. The cave's roots come down over its plate instead.
 //
 function onDraw(inst) {
   if (inst.phase === PHASE_CLOSED && inst.veil === 0) return
@@ -669,10 +597,9 @@ function onDraw(inst) {
     opacity: inst.veil * VEIL_OPACITY
   })
   const hanging = inst.phase === PHASE_OPEN || inst.phase === PHASE_OUT
-  const over = Boolean(sprites.knob || sprites.roots)
-  hanging && !over && drawVines(inst)
+  hanging && !sprites.roots && drawVines(inst)
   inst.phase !== PHASE_CLOSED && drawBoard(inst)
-  hanging && over && (sprites.roots ? drawRoots(inst) : drawVines(inst))
+  hanging && sprites.roots && drawRoots(inst)
 }
 //
 // Two crooked vines from above the screen to the board's nails: a dark stem
@@ -700,10 +627,6 @@ function drawVines(inst) {
       scale: leafScale
     })
   }))
-  sprites.knob && paths.forEach(path => {
-    const end = path[path.length - 1]
-    k.drawSprite({ sprite: sprites.knob, pos: k.vec2(end.x, end.y), anchor: 'center' })
-  })
 }
 //
 // The two roots it hangs on (see ROOT_W): each from over the screen into
@@ -881,49 +804,45 @@ function bakeSprites(k, cfg, s, look, pal) {
   const noteH = note ? NOTE_GAP + Math.ceil(NOTE_SIZE * TEXT_LINE_HEIGHT) : 0
   const text = { lines, lineH, note }
   const questionH = lines.length * lineH + (lines.length - 1) * QUESTION_LINE_GAP + noteH
-  const plate = cave ? cfg.paintPlate : null
-  const top = plate ? BOARD_PAD_BOTTOM + (cfg.plateFaceDrop ?? 0) * Math.min(1, s) / s : BOARD_PAD_TOP
+  const plate = cfg.paintPlate
+  const top = cave ? BOARD_PAD_BOTTOM + (cfg.plateFaceDrop ?? 0) * Math.min(1, s) / s : BOARD_PAD_TOP
   const boardH = (top + questionH + QUESTION_TO_TAGS + TAG_H + BOARD_PAD_BOTTOM) * s
-  const key = `${SPRITE_PREFIX}-${look}${cfg.paintPlate ? PLATE_KEY : ''}-${Math.round(s * 1000)}-${cfg.question.length}-${note.length}`
+  const key = `${SPRITE_PREFIX}-${look}-${Math.round(s * 1000)}-${cfg.question.length}-${note.length}`
   const load = (name, bake) => {
     k.getSprite(name) || k.loadSprite(name, bake())
     return name
   }
   const pad = BAKE_PAD * s
-  const hangRoom = cave ? PAD_HANG_ROOM * s : 0
+  const hangRoom = cave ? PLATE_HANG_ROOM * s : 0
   const attachX = BOARD_W * VINE_ATTACH_FRAC * s
-  const art = plate ? cfg.rootArt ?? null : null
-  const rooted = Boolean(art)
-  const nailY = rooted ? (cfg.plateFaceDrop ?? 0) * Math.min(1, s) + ROOT_HOLE_IN * s : (cave ? PAD_ATTACH_Y : VINE_NAIL_Y) * s
+  const art = cfg.rootArt
+  const nailY = cave ? (cfg.plateFaceDrop ?? 0) * Math.min(1, s) + ROOT_HOLE_IN * s : VINE_NAIL_Y * s
   const nailsAt = [{ x: -attachX, y: nailY }, { x: attachX, y: nailY }]
   const exitsAt = nailsAt.map(nail => ({ x: nail.x + Math.sign(nail.x) * ROOT_SLANT * s, y: boardH - ROOT_HOLE_IN * s }))
-  const rootSpots = rooted ? { art, holes: [...nailsAt, ...exitsAt] } : null
-  const board = load(`${key}-board`, () => bakeLookBoard(text, s, boardH, hangRoom, pal, cave, plate, top, rootSpots))
+  const board = load(`${key}-board`, () => (cave ? bakePlateBoard(text, s, boardH, hangRoom, pal, plate, top, art, [...nailsAt, ...exitsAt]) : bakeBoard(text, s, boardH, pal)))
   const tagsY = (top + questionH + QUESTION_TO_TAGS + TAG_H / 2) * s
   const tagHalfGap = (TAG_W + TAG_GAP) / 2 * s
   const tags = [cfg.yesLabel, cfg.noLabel].map((label, i) => ({
-    normal: load(`${key}-tag-${i}`, () => (plate ? bakePlateTag(label, s, false, pal, plate) : bakeTag(label, s, false, cave, pal))),
-    selected: load(`${key}-tag-${i}-selected`, () => (plate ? bakePlateTag(label, s, true, pal, plate) : bakeTag(label, s, true, cave, pal)))
+    normal: load(`${key}-tag-${i}`, () => (cave ? bakePlateTag(label, s, false, pal, plate) : bakeTag(label, s, false, pal))),
+    selected: load(`${key}-tag-${i}-selected`, () => (cave ? bakePlateTag(label, s, true, pal, plate) : bakeTag(label, s, true, pal)))
   }))
   const close = {
     normal: load(`${key}-close`, () => bakeClose(s, false, pal)),
     hovered: load(`${key}-close-hovered`, () => bakeClose(s, true, pal))
   }
-  const leaves = pal.leaf.map((hex, i) => load(`${key}-leaf-${i}`, () => bakeLeaf(s, hex, pal)))
+  const leaves = cave ? null : pal.leaf.map((hex, i) => load(`${key}-leaf-${i}`, () => bakeLeaf(s, hex, pal)))
   const leafPad = BAKE_PAD * s * LEAF_BAKE_PAD
   const leafW = Math.ceil(LEAF_LEN * s + leafPad * 2)
   const vignette = load(`${SPRITE_PREFIX}-${look}-vignette-${k.width()}x${k.height()}`, () => bakeVignette(k.width(), k.height(), pal))
-  const rootShares = rooted ? sharesOf(k, s, boardH, nailY) : null
-  const roots = rooted ? nailsAt.map((_, i) => loadRoot(k, `${key}-root-${i}`, art.paintRoot, s, rootShares, i)) : null
-  const knob = cave && !roots ? load(`${key}-knob`, () => bakeKnob(s, pal)) : null
-  const closeX = (BOARD_W / 2 - (cave ? PAD_CLOSE_INSET : CLOSE_INSET + CLOSE_SIZE / 2)) * s
-  const closeY = (cave ? PAD_CLOSE_Y : CLOSE_INSET + CLOSE_SIZE / 2) * s
+  const rootShares = cave ? sharesOf(k, s, boardH, nailY) : null
+  const roots = cave ? nailsAt.map((_, i) => loadRoot(k, `${key}-root-${i}`, art.paintRoot, s, rootShares, i)) : null
+  const closeX = (BOARD_W / 2 - (cave ? PLATE_CLOSE_INSET : CLOSE_INSET + CLOSE_SIZE / 2)) * s
+  const closeY = (cave ? PLATE_CLOSE_Y : CLOSE_INSET + CLOSE_SIZE / 2) * s
   return {
     board,
     tags,
     close,
     leaves,
-    knob,
     roots,
     rootShares,
     exitsAt,
@@ -962,9 +881,7 @@ function loadRoot(k, name, paint, s, shares, i) {
   return name
 }
 //
-// The signboard: the plank picture (or, until it is in, a ragged plank
-// outline with wood grain, seams and knots, a lit top edge and a shaded
-// bottom and the dark contour), nails for the vines and the painted
+// The signboard: the plank picture, nails for the vines and the painted
 // question.
 //
 function bakeBoard(text, s, boardH, pal) {
@@ -972,7 +889,7 @@ function bakeBoard(text, s, boardH, pal) {
   const w = BOARD_W * s
   const canvas = newCanvas(w + pad * 2, boardH + pad * 2)
   const ctx = canvas.getContext('2d')
-  boardPicture ? paintBoardPicture(ctx, pad, w, boardH) : paintDrawnBoard(ctx, pad, w, boardH, s, pal)
+  paintBoardPicture(ctx, pad, w, boardH)
   const attachX = w * VINE_ATTACH_FRAC
   const nails = [-attachX, attachX]
   nails.forEach(dx => paintNail(ctx, pad + w / 2 + dx, pad + VINE_NAIL_Y * s, s, pal))
@@ -981,9 +898,11 @@ function bakeBoard(text, s, boardH, pal) {
   return canvas
 }
 //
-// The plank picture stretched over the board's rect.
+// The plank picture stretched over the board's rect (nothing, should it
+// have failed to load).
 //
 function paintBoardPicture(ctx, pad, w, boardH) {
+  if (!boardPicture) return
   const r = BOARD_PICTURE_RECT
   ctx.save()
   ctx.imageSmoothingQuality = 'high'
@@ -991,42 +910,16 @@ function paintBoardPicture(ctx, pad, w, boardH) {
   ctx.restore()
 }
 //
-// The drawn plank: ragged outline, wood grain, seams and knots, the contour.
+// The cave board: a plate (painted by the caller) with its roots' holes
+// (`holes`: board-local spots, painted by `art`) and the painted question.
 //
-function paintDrawnBoard(ctx, pad, w, boardH, s, pal) {
-  const rng = createSeededRandom(BOARD_SEED)
-  const outline = raggedRectPath(pad, pad, w, boardH, BOARD_CHAMFER * s, BOARD_EDGE_STEP * s, BOARD_EDGE_JITTER * s, rng)
-  ctx.fillStyle = pal.wood
-  ctx.fill(outline)
-  ctx.save()
-  ctx.clip(outline)
-  paintWoodGrain(ctx, pad, pad, w, boardH, s, rng, pal)
-  ctx.restore()
-  ctx.strokeStyle = pal.contour
-  ctx.lineWidth = BOARD_CONTOUR * s
-  ctx.lineJoin = 'round'
-  ctx.stroke(outline)
-}
-//
-// The board of a look: the forest plank, the cave's pad leaf or, when the
-// cave look is given a plate painter, its plate (with its roots' holes,
-// `rootSpots`: board-local spots and the art that paints them).
-//
-function bakeLookBoard(text, s, boardH, hangRoom, pal, cave, plate, top, rootSpots) {
-  if (plate) return bakePlateBoard(text, s, boardH, hangRoom, pal, plate, top, rootSpots)
-  return cave ? bakePadBoard(text, s, boardH, hangRoom, pal) : bakeBoard(text, s, boardH, pal)
-}
-//
-// The cave board as a plate (painted by the caller) with the painted
-// question.
-//
-function bakePlateBoard(text, s, boardH, hangRoom, pal, plate, top, rootSpots) {
+function bakePlateBoard(text, s, boardH, hangRoom, pal, plate, top, art, holes) {
   const pad = BAKE_PAD * s
   const w = BOARD_W * s
   const canvas = newCanvas(w + pad * 2, boardH + pad * 2 + hangRoom)
   const ctx = canvas.getContext('2d')
-  paintScaledPlate(ctx, plate, pad, pad, w, boardH, s, PAD_SEED)
-  rootSpots?.holes.forEach((at, i) => rootSpots.art.paintHole(ctx, pad + w / 2 + at.x, pad + at.y, s, ROOT_SEED + i))
+  paintScaledPlate(ctx, plate, pad, pad, w, boardH, s, PLATE_SEED)
+  holes.forEach((at, i) => art.paintHole(ctx, pad + w / 2 + at.x, pad + at.y, s, ROOT_SEED + i))
   paintQuestion(ctx, text, pad, w, s, pal, top)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   return canvas
@@ -1044,163 +937,6 @@ function paintScaledPlate(ctx, plate, x, y, w, h, s, seed, bare = false) {
   ctx.scale(f, f)
   plate(ctx, 0, 0, w / f, h / f, seed, bare)
   ctx.restore()
-}
-//
-// The cave board: the pad leaf's underside band, its top, veins and lit
-// rim, the contour, moss strands off its lower edge and the painted
-// question (the stem knobs are drawn live over the stems).
-//
-function bakePadBoard(text, s, boardH, hangRoom, pal) {
-  const pad = BAKE_PAD * s
-  const w = BOARD_W * s
-  const canvas = newCanvas(w + pad * 2, boardH + pad * 2 + hangRoom)
-  const ctx = canvas.getContext('2d')
-  const rng = createSeededRandom(PAD_SEED)
-  const rim = padRim(pad + w / 2, pad + boardH / 2, w / 2, boardH / 2, PAD_LOBES, PAD_LOBE_AMP, rng)
-  const top = closedPath(rim)
-  const under = closedPath(rim.map(p => ({ x: p.x, y: p.y + PAD_THICK * s })))
-  ctx.lineJoin = 'round'
-  ctx.lineCap = 'round'
-  ctx.fillStyle = pal.woodDark
-  ctx.fill(under)
-  ctx.strokeStyle = pal.contour
-  ctx.lineWidth = BOARD_CONTOUR * s
-  ctx.stroke(under)
-  ctx.fillStyle = pal.wood
-  ctx.fill(top)
-  ctx.save()
-  ctx.clip(top)
-  paintPadVeins(ctx, { x: pad + w / 2, y: pad + boardH / 2 }, rim, s, rng, pal)
-  ctx.globalAlpha = PAD_RIM_LIT_ALPHA
-  ctx.strokeStyle = pal.woodLight
-  ctx.lineWidth = PAD_RIM_LIT_W * s
-  ctx.stroke(top)
-  ctx.restore()
-  ctx.strokeStyle = pal.contour
-  ctx.lineWidth = BOARD_CONTOUR * s
-  ctx.stroke(top)
-  paintPadStrands(ctx, rim, s, rng)
-  paintQuestion(ctx, text, pad, w, s, pal)
-  applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
-  return canvas
-}
-//
-// Rim of a pad leaf: a rounded-square oval scalloped by lobes of uneven
-// depth (points clockwise from the right).
-//
-function padRim(cx, cy, rx, ry, lobes, amp, rng) {
-  const phase = rng() * Math.PI * 2
-  const depth = Array.from({ length: lobes }, () => 1 + (rng() - 0.5) * 2 * PAD_LOBE_JITTER / amp)
-  const exp = 2 / PAD_SQUARENESS
-  const pts = []
-  for (let i = 0; i < PAD_STEPS; i++) {
-    const a = i / PAD_STEPS * Math.PI * 2
-    const lobe = Math.floor(((a + phase) / (Math.PI * 2)) * lobes) % lobes
-    const m = 1 - amp + amp * Math.abs(Math.sin((a + phase) * lobes / 2)) * depth[lobe]
-    const c = Math.cos(a)
-    const sn = Math.sin(a)
-    pts.push({ x: cx + Math.sign(c) * Math.pow(Math.abs(c), exp) * rx * m, y: cy + Math.sign(sn) * Math.pow(Math.abs(sn), exp) * ry * m, a })
-  }
-  return pts
-}
-//
-// Veins from the leaf's centre to every side (each reaching almost to the
-// rim in its direction, branching on the way), and a dark dot at the
-// centre where they meet.
-//
-function paintPadVeins(ctx, center, rim, s, rng, pal) {
-  ctx.globalAlpha = PAD_VEIN_ALPHA
-  ctx.strokeStyle = pal.woodDark
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  for (let i = 0; i < PAD_VEINS; i++) {
-    const a = (i + (rng() - 0.5) * PAD_VEIN_JITTER) / PAD_VEINS * Math.PI * 2
-    const end = rimToward(rim, center, a)
-    const len = Math.hypot(end.x - center.x, end.y - center.y) * PAD_VEIN_REACH
-    paintVein(ctx, center, Math.atan2(end.y - center.y, end.x - center.x), len, PAD_VEIN_W * s, PAD_VEIN_DEPTH, rng)
-  }
-  ctx.globalAlpha = PAD_CENTER_ALPHA
-  ctx.fillStyle = pal.woodDark
-  ctx.beginPath()
-  ctx.arc(center.x, center.y, PAD_CENTER_R * s, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.globalAlpha = 1
-}
-//
-// The rim point lying in a direction from the centre.
-//
-function rimToward(rim, center, a) {
-  const offs = rim.map(p => {
-    const d = Math.atan2(p.y - center.y, p.x - center.x) - a
-    return Math.abs(Math.atan2(Math.sin(d), Math.cos(d)))
-  })
-  return rim[offs.indexOf(Math.min(...offs))]
-}
-//
-// One vein: a line wandering a little from a point along a heading, with
-// thinner side veins sprouting from it on alternate sides that split the
-// same way, until depth runs out.
-//
-function paintVein(ctx, from, heading, len, w, depth, rng) {
-  const pts = [from]
-  const headings = [heading]
-  let h = heading
-  for (let i = 1; i <= PAD_VEIN_STEPS; i++) {
-    h += (rng() - 0.5) * PAD_VEIN_WANDER
-    const p = pts[i - 1]
-    pts.push({ x: p.x + Math.cos(h) * len / PAD_VEIN_STEPS, y: p.y + Math.sin(h) * len / PAD_VEIN_STEPS })
-    headings.push(h)
-  }
-  ctx.lineWidth = w
-  ctx.beginPath()
-  pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)))
-  ctx.stroke()
-  if (depth <= 0) return
-  const flip = rng() < 0.5 ? 1 : -1
-  PAD_VEIN_BRANCH_AT.forEach((t, j) => {
-    const at = Math.round(t * PAD_VEIN_STEPS)
-    const side = (j % 2 === 0 ? 1 : -1) * flip
-    const fork = side * (PAD_VEIN_FORK_MIN + rng() * PAD_VEIN_FORK_RANGE)
-    paintVein(ctx, pts[at], headings[at] + fork, len * (1 - t) * PAD_VEIN_BRANCH_LEN, w * PAD_VEIN_THIN, depth - 1, rng)
-  })
-}
-//
-// Short moss strands with drops hanging off the leaf's lower edge (below
-// its underside band), away from its sides.
-//
-function paintPadStrands(ctx, rim, s, rng) {
-  const lower = rim.filter(p => Math.sin(p.a) > PAD_STRAND_FROM)
-  for (let i = 0; i < PAD_STRANDS && lower.length; i++) {
-    const p = lower[Math.floor(rng() * lower.length)]
-    paintMossStrand(ctx, p.x, p.y + PAD_THICK * s, (PAD_STRAND_MIN + rng() * PAD_STRAND_RANGE) * s, rng)
-  }
-}
-//
-// The knob a stem ends in on the leaf.
-//
-function bakeKnob(s, pal) {
-  const r = (PAD_KNOB_R + 1) * s
-  const canvas = newCanvas(r * 2 + 2, r * 2 + 2)
-  paintStemKnob(canvas.getContext('2d'), canvas.width / 2, canvas.height / 2, s, pal)
-  return canvas
-}
-//
-// Where a stem holds the leaf: a round knob of the stem's wood.
-//
-function paintStemKnob(ctx, x, y, s, pal) {
-  ctx.fillStyle = pal.contour
-  ctx.beginPath()
-  ctx.arc(x, y, (PAD_KNOB_R + 1) * s, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.fillStyle = pal.vine
-  ctx.beginPath()
-  ctx.arc(x, y, PAD_KNOB_R * s, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.fillStyle = pal.vineLight
-  const glint = PAD_KNOB_R * s * VINE_NAIL_GLINT
-  ctx.beginPath()
-  ctx.arc(x - glint, y - glint, glint, 0, Math.PI * 2)
-  ctx.fill()
 }
 //
 // The question painted over the board, with a dark shadow, its first
@@ -1227,53 +963,6 @@ function paintLine(ctx, line, x, y, s, color, pal) {
   ctx.fillStyle = color
   ctx.fillText(line, x, y)
 }
-function closedPath(pts) {
-  const path = new Path2D()
-  pts.forEach((p, i) => (i === 0 ? path.moveTo(p.x, p.y) : path.lineTo(p.x, p.y)))
-  path.closePath()
-  return path
-}
-//
-// Wavy grain lines, plank seams, a few knot rings, the lit top strip and the
-// shaded bottom strip (all low-alpha steps of the wood tones).
-//
-function paintWoodGrain(ctx, x, y, w, h, s, rng, pal) {
-  ctx.strokeStyle = pal.woodDark
-  ctx.globalAlpha = BOARD_GRAIN_ALPHA
-  ctx.lineWidth = BOARD_GRAIN_W * s
-  for (let i = 0; i < BOARD_GRAIN_LINES; i++) {
-    const gy = y + (i + rng()) / BOARD_GRAIN_LINES * h
-    const phase = rng() * Math.PI * 2
-    const freq = BOARD_GRAIN_FREQ_MIN + rng() * BOARD_GRAIN_FREQ_RANGE
-    ctx.beginPath()
-    for (let gx = 0; gx <= w; gx += BOARD_GRAIN_STEP * s) {
-      const wy = gy + Math.sin(gx / w * Math.PI * freq + phase) * BOARD_GRAIN_WAVE * s
-      gx === 0 ? ctx.moveTo(x + gx, wy) : ctx.lineTo(x + gx, wy)
-    }
-    ctx.stroke()
-  }
-  ctx.globalAlpha = BOARD_SEAM_ALPHA
-  ctx.lineWidth = BOARD_SEAM_W * s
-  BOARD_SEAM_FRACS.forEach(f => {
-    ctx.beginPath()
-    ctx.moveTo(x, y + h * f)
-    ctx.lineTo(x + w, y + h * f)
-    ctx.stroke()
-  })
-  ctx.globalAlpha = BOARD_KNOT_ALPHA
-  for (let i = 0; i < BOARD_KNOTS; i++) {
-    ctx.beginPath()
-    ctx.ellipse(x + (BOARD_KNOT_MARGIN + rng() * (1 - BOARD_KNOT_MARGIN * 2)) * w, y + (BOARD_KNOT_MARGIN + rng() * (1 - BOARD_KNOT_MARGIN * 2)) * h, BOARD_KNOT_RX * s, BOARD_KNOT_RY * s, 0, 0, Math.PI * 2)
-    ctx.stroke()
-  }
-  ctx.globalAlpha = BOARD_LIT_ALPHA
-  ctx.fillStyle = pal.woodLight
-  ctx.fillRect(x, y, w, BOARD_LIT_H * s)
-  ctx.globalAlpha = BOARD_SHADE_ALPHA
-  ctx.fillStyle = pal.woodDark
-  ctx.fillRect(x, y + h - BOARD_SHADE_H * s, w, BOARD_SHADE_H * s)
-  ctx.globalAlpha = 1
-}
 function paintNail(ctx, x, y, s, pal) {
   ctx.fillStyle = pal.contour
   ctx.beginPath()
@@ -1286,23 +975,17 @@ function paintNail(ctx, x, y, s, pal) {
   ctx.fill()
 }
 //
-// One answer tag: a small ragged plank (a small pad leaf in the cave look),
-// dark — or in the selected colour, with a sprout of two leaves on its
+// One answer tag of the forest look: a small ragged plank, dark — or in the selected colour, with a sprout of two leaves on its
 // corner — and its painted label.
 //
-function bakeTag(label, s, selected, cave, pal) {
+function bakeTag(label, s, selected, pal) {
   const pad = BAKE_PAD * s
   const w = TAG_W * s
   const h = TAG_H * s
   const canvas = newCanvas(w + pad * 2, h + pad * 2)
   const ctx = canvas.getContext('2d')
   const rng = createSeededRandom(GRAIN_SEED + label.length)
-  const rim = cave ? padRim(pad + w / 2, pad + h / 2, w / 2, h / 2, TAG_PAD_LOBES, TAG_PAD_LOBE_AMP, rng) : null
-  const outline = cave ? closedPath(rim) : raggedRectPath(pad, pad, w, h, BOARD_CHAMFER * s * TAG_CHAMFER_SCALE, BOARD_EDGE_STEP * s * TAG_EDGE_STEP_SCALE, TAG_JITTER * s, rng)
-  if (cave) {
-    ctx.fillStyle = pal.tagContour
-    ctx.fill(closedPath(rim.map(p => ({ x: p.x, y: p.y + TAG_PAD_THICK * s }))))
-  }
+  const outline = raggedRectPath(pad, pad, w, h, BOARD_CHAMFER * s * TAG_CHAMFER_SCALE, BOARD_EDGE_STEP * s * TAG_EDGE_STEP_SCALE, TAG_JITTER * s, rng)
   ctx.fillStyle = selected ? pal.tagSelected : pal.tag
   ctx.fill(outline)
   ctx.save()
@@ -1345,7 +1028,7 @@ function bakePlateTag(label, s, selected, pal, plate) {
   const outline = raggedRectPath(pad, pad, w, h, BOARD_CHAMFER * s * TAG_CHAMFER_SCALE, BOARD_EDGE_STEP * s * TAG_EDGE_STEP_SCALE, TAG_JITTER * s, rng)
   ctx.save()
   ctx.clip(outline)
-  paintScaledPlate(ctx, plate, pad - bleed, pad - bleed, w + bleed * 2, h + bleed * 2, s, PAD_SEED + label.length, true)
+  paintScaledPlate(ctx, plate, pad - bleed, pad - bleed, w + bleed * 2, h + bleed * 2, s, PLATE_SEED + label.length, true)
   if (selected) {
     ctx.globalAlpha = PLATE_SELECTED_TINT
     ctx.fillStyle = pal.tagSelected

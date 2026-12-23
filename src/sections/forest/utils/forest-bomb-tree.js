@@ -1,5 +1,4 @@
-import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
-import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
+import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
 import { cutPicture, forgetPicture, lazyPicture, pictureOf, wipePictureFringe } from './forest-picture.js'
 import { bakeForestFootPlants } from './forest-foot-plants.js'
 import * as PlantSway from './forest-plant-sway.js'
@@ -306,7 +305,7 @@ function bakePart(k, rect, scale, id) {
   const canvas = cutPicture(sheet, rect, scale)
   applyForestLayerGradeToCanvas(canvas, {
     ...FOREST_LAYER_GRADE.material,
-    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
+    grainBlockSize: FOREST_GRAIN_BLOCK_PX
   }, GRAIN_SEED + rect.x)
   const sprite = `${SPRITE_PREFIX}-${id}`
   k.loadSprite(sprite, canvas)

@@ -6,7 +6,7 @@ import * as Atlas from '../utils/cave-atlas.js'
 // How the climber (cave-haggy.js) looks: one baked atlas (per page, loaded
 // once per live k) of its head in three views — side on, turned half way
 // toward the eye, face on — each with its lower jaw cut off to open and
-// shut, the scales of its limbs as a tile, a lock of its hair, a button,
+// shut, the scales of its limbs as a tile, a button,
 // its palm and its three fingers (each
 // finger with its claw one strip that bends). Every frame: each limb is
 // one textured strip along a smooth curve through its chain's points (no
@@ -205,107 +205,13 @@ const TURN_FADES = [[0.1, 0.22], [0.34, 0.46], [0.54, 0.66], [0.78, 0.9]]
 //
 export const HAND = { ALL: 0, FRONT: 1, BACK: 2 }
 const BACK_FINGER = 0
-//
-// Its hair: dreadlocks, rooted all over its skull — its crown and both
-// flanks, from over its brow to the back of its head, above where its
-// legs are rooted, never along one line. A lock is a stretch of
-// the limbs' own scales (LOCK_PX sheet px of the tile) cut to a matted
-// rope: its edges lumpy (LOCK_LUMPS: each a share of its width and a
-// wave length in sheet px), its root rounded (LOCK_ROUND px), its tip
-// blunt (drawn in to LOCK_TIP of its width over the last LOCK_TIP_PX px),
-// its two edges shaded (C.hairShade, LOCK_SHADE at the very edge) so it
-// reads as a round rope, and a slanting crease across it every
-// LOCK_KNOT px (LOCK_KNOT_ALPHA) where it is twisted; LOCK_SCALE world
-// px per sheet px thick, each lock HAIR.thick[0] … [1] of that.
-// Each flank carries the locks of HAIR.rows (the last along the crown,
-// either side of the head's middle line, rooted a little over the skull's
-// top line so no bare scalp shows over them; the rows start farther back
-// the lower they lie, clear of the corner of the mouth) — a row lies `in` px in from
-// the skull's top line (HAIR.dome: the top over the point `at` px behind
-// the head's middle, falling away `round` px per px² either way), `n`
-// locks of it from `from` to `to` px behind the head's middle (each
-// nudged up to HAIR.nudge px off its even place), `wide` px off the
-// head's middle line: face on, the rows fan out either side of its face.
-// A lock is a chain of HAIR.joints points HAIR.step px apart (each lock
-// its own length, HAIR.long[0] … [1] of that) that really hangs: its
-// root is fixed to the head, the rest of it falls (HAIR.fall px/s²),
-// keeps HAIR.keep of its speed a step, and swings behind whatever the
-// head does. A lock is stiff where it leaves the scalp: it stands out of
-// it its own way (HAIR.set[0] … [1] rad down from straight back, as the
-// head lies — HAIR.sag of that pulled toward straight down, so however
-// the head is turned, a head upright on a wall or upside down under a
-// ceiling, the locks hang), its first joint drawn to that way by
-// HAIR.firm of what it is off it a second, each joint after it by
-// HAIR.stiff of the one before — so no two hang alike and each droops
-// into a hanging rope toward its end. A lock is like a soft rubber cord:
-// a jerk draws each piece of it out (only HAIR.give of what it is off
-// its length is taken back each step, never longer than HAIR.most of
-// it) and it springs back. The legs on its side of the head (the side
-// turned to the eye: the legs drawn over the head; else the rest) push
-// its joints out of their flesh — their half width there and LOCK_GAP px —
-// along their first LEG_REACH px from the shoulder: a leg lifted into the
-// hair lifts and parts it, a lock falling onto a leg lies on it. The push
-// is soft (PUSH_SHARE of the way out each frame) and gives the lock no
-// swing of its own (a firm lock is lifted, not flung).
-// The locks of the flank turned to the eye are drawn over the legs of
-// that side (the lowest row first, the crown's over it), the other
-// flank's under the head.
-//
-const LOCK_PX = 420
-const LOCK_ROUND = 30
-const LOCK_TIP = 0.6
-const LOCK_TIP_PX = 90
-const LOCK_LUMPS = [[0.1, 47], [0.07, 19]]
-const LOCK_BODY = 0.8
-const LOCK_SHADE = 0.6
-const LOCK_KNOT = 34
-const LOCK_KNOT_ALPHA = 0.3
-const LOCK_KNOT_W = 5
-const LOCK_KNOT_SLANT = 16
-const LOCK_STEP = 4
-const LOCK_SCALE = 0.13
-const HAIR = {
-  rows: [
-    { in: 17, wide: 20, from: -10, to: 43, n: 8 },
-    { in: 10, wide: 13, from: -17, to: 41, n: 9 },
-    { in: 3, wide: 7, from: -22, to: 38, n: 9 },
-    { in: -4, wide: 2, from: -24, to: 34, n: 9 }
-  ],
-  dome: { at: 13, top: -24.8, round: 0.0115 },
-  nudge: 2,
-  joints: 7,
-  step: 9,
-  long: [0.49, 0.91],
-  thick: [0.8, 1.25],
-  set: [0.3, 1.25],
-  sag: 0.55,
-  firm: 6,
-  stiff: 0.58,
-  fall: 900,
-  keep: 0.84,
-  give: 0.55,
-  most: 1.35,
-  dtMost: 1 / 30,
-  jump: 120
-}
-const HAIR_FLANKS = 2
-const LEG_REACH = 90
-const LOCK_GAP = 2
-const PUSH_LEAST = 1e-3
-const PUSH_SHARE = 0.3
-const HAIR_PER = HAIR.rows.reduce((sum, row) => sum + row.n, 0)
-const LOCK_SEED = 12.9898
-const LOCK_SEEDS = { long: 1, thick: 2.7, set: 4.3, nudge: 6.1 }
 const HALF = 0.5
 const FULL_TURN = Math.PI * 2
 const RIM_COS = Float64Array.from({ length: RIM_ANGLES }, (_, i) => Math.cos((i / RIM_ANGLES - HALF) * FULL_TURN))
 const RIM_SIN = Float64Array.from({ length: RIM_ANGLES }, (_, i) => Math.sin((i / RIM_ANGLES - HALF) * FULL_TURN))
 const DEG = 180 / Math.PI
-const BYTE_MAX = 255
-const HEX_RADIX = 16
 const atlasFor = new WeakMap()
 const indicesFor = new Map()
-const hairFor = new WeakMap()
 let atlas = null
 let rigs = null
 
@@ -532,24 +438,6 @@ export function clawLines(inst, arm) {
   return arm.claws
 }
 
-/**
- * Draws the dreadlocks of one flank of its head: the flank turned to the
- * eye (`over`: after the legs of that side, they hang over their roots)
- * or the far one (before the head). The locks are moved on first, once a
- * frame (with the far flank): each hangs from its root on the head and
- * swings as the head moves.
- * @param {Object} inst - Climber instance
- * @param {boolean} over - The near flank's locks (else the far one's)
- */
-export function drawHair(inst, over) {
-  const part = atlasFor.get(inst.k)?.lock
-  const frame = inst.k.getSprite(SPRITE)?.data?.frames?.[0]
-  if (!part || !frame) return
-  const hair = hairOf(inst)
-  const near = inst.pose.face < 0 ? 0 : 1
-  over || swingHair(inst, hair)
-  for (let n = 0; n < HAIR_PER; n++) drawLock(inst, part, frame, hair, (over ? near : 1 - near) * HAIR_PER + n)
-}
 
 /**
  * Draws the head over the limbs' roots (its drawn pose: inst.pose), its
@@ -642,167 +530,6 @@ function rootLit(s) {
 function rootFade(strip, s) {
   const t = Math.max(0, Math.min(1, (s - strip.from) / (ROOT_FADE - strip.from)))
   return t * t * (3 - 2 * t)
-}
-//
-// Its hair's locks (made once per climber): every point of every lock,
-// where it is and where it was a step ago, and each lock's own root on
-// the skull, length, thickness and way out of the scalp.
-//
-function hairOf(inst) {
-  if (hairFor.has(inst)) return hairFor.get(inst)
-  const k = inst.k
-  const count = HAIR_FLANKS * HAIR_PER
-  const hair = {
-    x: new Float32Array(count * HAIR.joints),
-    y: new Float32Array(count * HAIR.joints),
-    px: new Float32Array(count * HAIR.joints),
-    py: new Float32Array(count * HAIR.joints),
-    back: new Float32Array(count),
-    down: new Float32Array(count),
-    wide: new Float32Array(count),
-    long: Float32Array.from({ length: count }, (_, n) => own(n, LOCK_SEEDS.long, HAIR.long)),
-    thick: Float32Array.from({ length: count }, (_, n) => own(n, LOCK_SEEDS.thick, HAIR.thick)),
-    set: Float32Array.from({ length: count }, (_, n) => own(n, LOCK_SEEDS.set, HAIR.set)),
-    hung: false,
-    pts: [],
-    uv: [],
-    pool: Array.from({ length: HAIR.joints * 2 }, () => k.vec2(0, 0)),
-    uvPool: Array.from({ length: HAIR.joints * 2 }, () => k.vec2(0, 0))
-  }
-  for (let flank = 0; flank < HAIR_FLANKS; flank++) rootLocks(hair, flank)
-  hairFor.set(inst, hair)
-  return hair
-}
-//
-// A flank's locks' roots on the skull, row by row.
-//
-function rootLocks(hair, flank) {
-  let n = flank * HAIR_PER
-  for (let r = 0; r < HAIR.rows.length; r++) {
-    const row = HAIR.rows[r]
-    for (let i = 0; i < row.n; i++, n++) {
-      const back = row.from + (row.to - row.from) * i / (row.n - 1) + own(n, LOCK_SEEDS.nudge, [-HAIR.nudge, HAIR.nudge])
-      hair.back[n] = back
-      hair.down[n] = HAIR.dome.top + HAIR.dome.round * (back - HAIR.dome.at) * (back - HAIR.dome.at) + row.in
-      hair.wide[n] = (flank ? 1 : -1) * row.wide
-    }
-  }
-}
-//
-// A lock's own value between two ends (the same for that lock always).
-//
-function own(n, seed, [from, to]) {
-  return from + (to - from) * (Math.sin((n + 1) * LOCK_SEED * seed) * HALF + HALF)
-}
-//
-// Moves every lock on by a frame: its root to its place on the head (as
-// the head lies and is turned now), the rest falling and carried on by
-// its own speed, held toward the way it leaves the scalp (less and less
-// down its length), then drawn back to its length joint by joint from
-// the root. A head that has jumped (it was set down elsewhere) hangs its
-// hair afresh.
-//
-function swingHair(inst, hair) {
-  const p = inst.pose
-  const dt = Math.min(HAIR.dtMost, inst.k.dt())
-  const c = Math.cos(p.tilt)
-  const s = Math.sin(p.tilt)
-  const depth = Math.sqrt(Math.max(0, 1 - p.face * p.face))
-  for (let n = 0; n < HAIR_FLANKS * HAIR_PER; n++) {
-    const at = n * HAIR.joints
-    const lx = -hair.back[n] * p.face + hair.wide[n] * depth
-    const rx = p.x + lx * c - hair.down[n] * s
-    const ry = p.y + lx * s + hair.down[n] * c
-    const step = HAIR.step * hair.long[n]
-    const outX = -p.face * Math.cos(hair.set[n])
-    const outY = Math.sin(hair.set[n])
-    const wayX = (outX * c - outY * s) * (1 - HAIR.sag)
-    const wayY = (outX * s + outY * c) * (1 - HAIR.sag) + HAIR.sag
-    const wayLen = Math.hypot(wayX, wayY) || 1
-    const setX = wayX / wayLen * step
-    const setY = wayY / wayLen * step
-    const fresh = !hair.hung || Math.hypot(rx - hair.x[at], ry - hair.y[at]) > HAIR.jump
-    let hold = Math.min(1, HAIR.firm * dt)
-    hair.x[at] = rx
-    hair.y[at] = ry
-    for (let j = 1; j < HAIR.joints; j++) {
-      const i = at + j
-      const vx = fresh ? 0 : (hair.x[i] - hair.px[i]) * HAIR.keep
-      const vy = fresh ? 0 : (hair.y[i] - hair.py[i]) * HAIR.keep
-      hair.px[i] = fresh ? rx : hair.x[i]
-      hair.py[i] = fresh ? ry + step * j : hair.y[i]
-      const x = hair.px[i] + vx + (hair.x[i - 1] + setX - hair.px[i] - vx) * hold
-      const y = hair.py[i] + vy + HAIR.fall * dt * dt + (hair.y[i - 1] + setY - hair.py[i] - vy) * hold
-      hold *= HAIR.stiff
-      const len = Math.hypot(x - hair.x[i - 1], y - hair.y[i - 1]) || 1
-      const want = fresh ? step : Math.min(step * HAIR.most, len + (step - len) * HAIR.give)
-      hair.x[i] = hair.x[i - 1] + (x - hair.x[i - 1]) / len * want
-      hair.y[i] = hair.y[i - 1] + (y - hair.y[i - 1]) / len * want
-    }
-    pushOffLegs(inst, hair, at, Math.floor(n / HAIR_PER) === (p.face < 0 ? 0 : 1))
-  }
-  hair.hung = true
-}
-//
-// A lock's joints pushed out of the legs on its own side of the head.
-//
-function pushOffLegs(inst, hair, at, near) {
-  for (let a = 0; a < inst.arms.length; a++) {
-    const arm = inst.arms[a]
-    if (Boolean(arm.over) !== near || !arm.len) continue
-    const sp = arm.spine
-    for (let j = 1; j < HAIR.joints; j++) {
-      for (let k = 1; k < sp.length && sp[k - 1].s < LEG_REACH; k++) pushOff(hair, at + j, sp[k - 1], sp[k], halfWidth(arm, sp[k].s / arm.len) + LOCK_GAP)
-    }
-  }
-}
-//
-// A joint of a lock moved PUSH_SHARE of the way out of a stretch of a leg
-// (a to b) to `r` px off it, the way it lies from it (straight up off it
-// when right on it) — its last place moved alike, so the push is no swing.
-//
-function pushOff(hair, i, a, b, r) {
-  const ex = b.x - a.x
-  const ey = b.y - a.y
-  const t = Math.max(0, Math.min(1, ((hair.x[i] - a.x) * ex + (hair.y[i] - a.y) * ey) / (ex * ex + ey * ey || 1)))
-  const cx = a.x + ex * t
-  const cy = a.y + ey * t
-  const dx = hair.x[i] - cx
-  const dy = hair.y[i] - cy
-  const d = Math.hypot(dx, dy)
-  if (d >= r) return
-  const len = Math.hypot(ex, ey) || 1
-  const up = ex < 0 ? 1 : -1
-  const nx = d > PUSH_LEAST ? dx / d : -ey / len * up
-  const ny = d > PUSH_LEAST ? dy / d : ex / len * up
-  const mx = (cx + nx * r - hair.x[i]) * PUSH_SHARE
-  const my = (cy + ny * r - hair.y[i]) * PUSH_SHARE
-  hair.x[i] += mx
-  hair.y[i] += my
-  hair.px[i] += mx
-  hair.py[i] += my
-}
-//
-// One lock as a strip through its points, root to tip, as thick as that
-// lock is.
-//
-function drawLock(inst, part, frame, hair, n) {
-  const q = frame.q
-  const half = part.h * HALF * hair.thick[n]
-  const at = n * HAIR.joints
-  hair.pts.length = 0
-  hair.uv.length = 0
-  for (let j = 0; j < HAIR.joints; j++) {
-    const from = at + Math.max(0, j - 1)
-    const to = at + Math.min(HAIR.joints - 1, j + 1)
-    const len = Math.hypot(hair.x[to] - hair.x[from], hair.y[to] - hair.y[from]) || 1
-    const nx = -(hair.y[to] - hair.y[from]) / len * half
-    const ny = (hair.x[to] - hair.x[from]) / len * half
-    const u = q.x + (part.quad.x + part.quad.w * j / (HAIR.joints - 1)) * q.w
-    hair.pts.push(hair.pool[j * 2].set(hair.x[at + j] + nx, hair.y[at + j] + ny), hair.pool[j * 2 + 1].set(hair.x[at + j] - nx, hair.y[at + j] - ny))
-    hair.uv.push(hair.uvPool[j * 2].set(u, q.y + part.quad.y * q.h), hair.uvPool[j * 2 + 1].set(u, q.y + (part.quad.y + part.quad.h) * q.h))
-  }
-  inst.k.drawPolygon({ pts: hair.pts, uv: hair.uv, indices: stripIndices(hair.pts.length), tex: frame.tex, color: inst.color })
 }
 //
 // One side's picture of the head (mirrored or not), what is in its mouth
@@ -1082,7 +809,6 @@ function buildAtlas() {
     { name: 'front', src: withoutJaw(front, FRONT_JAW, FRONT_JAW), pivot: FRONT.pivot, scale: FRONT_SCALE },
     cutOut('frontJaw', front, origin, [FRONT_JAW], boxOf(FRONT_JAW), FRONT.pivot, FRONT_SCALE),
     { name: 'band', src: armTile(arm), pivot: origin, scale: ARM_SCALE },
-    { name: 'lock', src: lockPicture(arm), pivot: origin, scale: LOCK_SCALE },
     fadeBack(cutOut('palm', arm, ARM_AT, [PALM.poly], boxOf(PALM.poly), PALM.pivot, ARM_SCALE), PALM_BACK.x, WRIST.x),
     { name: 'button', src: button, pivot: { x: button.width * HALF, y: button.height * HALF }, scale: BUTTON_SCALE }
   ]
@@ -1167,7 +893,7 @@ function cutOut(name, src, at, polys, box, pivot, scale) {
 function fadeBack(piece, from, to) {
   const ctx = piece.src.getContext('2d')
   const fade = ctx.createLinearGradient(0, 0, to - from, 0)
-  fade.addColorStop(0, hexAlpha(C.tint, 0))
+  fade.addColorStop(0, `${C.tint}00`)
   fade.addColorStop(1, C.tint)
   ctx.globalCompositeOperation = 'destination-in'
   ctx.fillStyle = fade
@@ -1272,53 +998,6 @@ function isInPoly(poly, x, y) {
   return inside
 }
 //
-// A dreadlock: a stretch of the arm's scales cut to a matted rope — its
-// root rounded (left), its edges lumpy, its tip drawn in and blunt —,
-// its two edges shaded and slanting creases across it.
-//
-function lockPicture(arm) {
-  const canvas = document.createElement('canvas')
-  const h = TILE.h
-  canvas.width = LOCK_PX
-  canvas.height = h
-  const ctx = canvas.getContext('2d')
-  ctx.beginPath()
-  ctx.moveTo(0, h * HALF)
-  for (let x = 0; x <= LOCK_PX; x += LOCK_STEP) ctx.lineTo(x, h * HALF - lockHalf(x, h, 0))
-  for (let x = LOCK_PX; x >= 0; x -= LOCK_STEP) ctx.lineTo(x, h * HALF + lockHalf(x, h, Math.PI))
-  ctx.closePath()
-  ctx.clip()
-  ctx.drawImage(arm, TILE.x, TILE.y, LOCK_PX, h, 0, 0, LOCK_PX, h)
-  const shade = ctx.createLinearGradient(0, 0, 0, h)
-  shade.addColorStop(0, C.hairShade)
-  shade.addColorStop(HALF, `${C.hairShade}00`)
-  shade.addColorStop(1, C.hairShade)
-  ctx.globalAlpha = LOCK_SHADE
-  ctx.fillStyle = shade
-  ctx.fillRect(0, 0, LOCK_PX, h)
-  ctx.globalAlpha = LOCK_KNOT_ALPHA
-  ctx.strokeStyle = C.hairShade
-  ctx.lineWidth = LOCK_KNOT_W
-  ctx.beginPath()
-  for (let x = LOCK_KNOT; x < LOCK_PX; x += LOCK_KNOT) {
-    ctx.moveTo(x, 0)
-    ctx.lineTo(x + LOCK_KNOT_SLANT, h)
-  }
-  ctx.stroke()
-  return canvas
-}
-//
-// A dreadlock's half width `x` sheet px from its root: its body's, lumpy
-// (`phase` sets one edge's lumps off the other's), rounded at the root
-// and drawn in toward the tip, rounded there too.
-//
-function lockHalf(x, h, phase) {
-  const lumps = LOCK_LUMPS.reduce((sum, [share, wave]) => sum + share * Math.sin(x / wave * Math.PI * 2 + phase), 0)
-  const tip = LOCK_TIP + (1 - LOCK_TIP) * Math.min(1, (LOCK_PX - x) / LOCK_TIP_PX)
-  const round = Math.sqrt(Math.min(1, x / LOCK_ROUND) * Math.min(1, (LOCK_PX - x) / LOCK_ROUND))
-  return h * HALF * (LOCK_BODY + lumps) * tip * round
-}
-//
 // The arm's scales as a tile that repeats along it without a seam: TILE
 // of the arm piece, its last TILE_BLEND columns faded into the columns
 // just before its first (so its end runs on into its start).
@@ -1335,14 +1014,11 @@ function armTile(arm) {
   const octx = over.getContext('2d')
   octx.drawImage(arm, TILE.x - TILE_BLEND, TILE.y, TILE_BLEND, TILE.h, 0, 0, TILE_BLEND, TILE.h)
   const fade = octx.createLinearGradient(0, 0, TILE_BLEND, 0)
-  fade.addColorStop(0, hexAlpha(C.tint, 0))
+  fade.addColorStop(0, `${C.tint}00`)
   fade.addColorStop(1, C.tint)
   octx.globalCompositeOperation = 'destination-in'
   octx.fillStyle = fade
   octx.fillRect(0, 0, TILE_BLEND, TILE.h)
   ctx.drawImage(over, TILE.w - TILE_BLEND, 0)
   return canvas
-}
-function hexAlpha(hex, alpha) {
-  return hex + Math.round(alpha * BYTE_MAX).toString(HEX_RADIX).padStart(2, '0')
 }

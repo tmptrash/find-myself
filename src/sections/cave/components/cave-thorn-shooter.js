@@ -56,7 +56,9 @@ import * as Brush from '../utils/cave-brush.js'
 // (bodyOf), is never drawn. Drawn live in one polygon batch, just behind
 // the hero (a fading fang in a pass of its own).
 // A fang that hits another of its group (its neck, its cup, an eye's
-// bulb: hitsPlant) bursts there and withers it, and down their root the
+// bulb: hitsPlant) goes into it and stays there for good (lodgeInPlant: the
+// rest of it sticks out, going with that plant as it sways and dries),
+// bone white as every fang is, on a dried plant too — and withers it, and down their root the
 // others with it WITHER_SPREAD s later: each dries up over WITHER s — its
 // colours going DRY_MIX of the way to CAVE_CFG.creature.dry, its eyes
 // shut, its cup hanging, its sway dying away — and never moves again (the
@@ -233,6 +235,19 @@ const BODY_IN = 0.45
 const LODGE_CHORD = 0.75
 const LODGE_OFF = 0.35
 const LODGE_OUT = 8
+//
+// One gone into another plant: as deep as into a body; across a neck or a cup
+// it is read as coming at LODGE_SLANT at the least (one flying along it),
+// into the cup within CUP_SOLID of its width, into an eye no farther than
+// EYE_OFF of its bulb's radius off its middle. A plant keeps FANGS_MOST.
+//
+const LODGE_SLANT = 0.35
+const CUP_SOLID = 0.8
+const EYE_OFF = 0.6
+const FANGS_MOST = 12
+const PART = { NECK: 0, CUP: 1, EYE: 2 }
+const KEPT = ['part', 'i', 'along', 'aside', 'turn', 'depth', 'len']
+const KEPT_STEPS = 1000
 const FADE = 0.8
 const FLY_MOST = 1200
 //
@@ -371,6 +386,8 @@ const RIGHT_ANGLE = Math.PI / 2
  * @param {boolean} [cfg.withered=false] - It is dry already (see WITHER): it never moves
  * @param {number} [cfg.guard=0] - The side it keeps the hero from (-1: left, 1: right; see HURRY_R): past it that way, he is hurried at as far as it shoots
  * @param {() => void} [cfg.onWither] - It has begun to wither
+ * @param {() => void} [cfg.onLodge] - Another's fang has gone into it for good (see fangsOf)
+ * @param {Array<Array<number>>|null} [cfg.fangs] - Those in it already, as fangsOf gave them
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @returns {Object} Thorn shooter inst
  */
@@ -414,6 +431,9 @@ export function create(cfg) {
     dry: cfg.withered ? 1 : -1,
     dryIn: -1,
     onWither: cfg.onWither ?? null,
+    onLodge: cfg.onLodge ?? null,
+    fangs: (cfg.fangs ?? []).map(kept => Object.fromEntries(KEPT.map((key, i) => [key, kept[i]]))),
+    base: { x: 0, y: 0, a: 0, shrink: 1 },
     dryTo: getRGB(k, CAVE_CFG.creature.dry),
     wound: { rim: getRGB(k, CAVE_CFG.jumpers.woundRim), core: getRGB(k, CAVE_CFG.jumpers.woundCore) },
     paint: null,
@@ -596,6 +616,15 @@ export function isWithered(inst) {
 }
 
 /**
+ * The others' fangs stuck in it, to be kept (cfg.fangs).
+ * @param {Object} inst - Thorn shooter inst
+ * @returns {Array<Array<number>>}
+ */
+export function fangsOf(inst) {
+  return inst.fangs.map(fang => KEPT.map(key => Math.round(fang[key] * KEPT_STEPS) / KEPT_STEPS))
+}
+
+/**
  * Its stalk's joints once it stands withered, its foot first: a dry stick.
  * @param {Object} inst - Thorn shooter inst
  * @returns {Array<{x: number, y: number}>|null} World points; null while it lives (or is hidden)
@@ -684,15 +713,12 @@ function kinInWay(inst, at) {
 function isOnRay(inst, from, to) {
   const pts = inst.pts
   for (let i = 1; i <= SEGMENTS; i++) {
-    const half = (inst.wBase + (inst.wTip - inst.wBase) * i / SEGMENTS) * HALF
-    if (toSegment(pts[i].x, pts[i].y, from, to) <= half + HIT_PAD + KIN_PAD) return true
+    if (toSegment(pts[i].x, pts[i].y, from, to) <= halfAt(inst, i) + HIT_PAD + KIN_PAD) return true
   }
   const tip = inst.tip
-  const cup = CUP_LEN * inst.scale
-  inst.cupEnd.x = tip.x + Math.cos(tip.a) * cup
-  inst.cupEnd.y = tip.y + Math.sin(tip.a) * cup
+  const end = cupEndOf(inst)
   const wide = CUP_W * inst.scale * HALF + HIT_PAD + KIN_PAD
-  if (toSegment(tip.x, tip.y, from, to) <= wide || toSegment(inst.cupEnd.x, inst.cupEnd.y, from, to) <= wide) return true
+  if (toSegment(tip.x, tip.y, from, to) <= wide || toSegment(end.x, end.y, from, to) <= wide) return true
   return inst.eyes.some(eye => toSegment(eye.ball.x, eye.ball.y, from, to) <= eye.ball.r + HIT_PAD + KIN_PAD)
 }
 //
@@ -960,8 +986,8 @@ function byTime(a, b) {
 }
 //
 // A fang on its way, straight on (its tip leading), till it hits something
-// (it bursts: shatter — in a grasshopper or a woodlouse on its back it
-// stays: lodge, carried along while that lies dead or dying, then let
+// (it bursts: shatter — in another plant it stays: lodgeInPlant; in a
+// grasshopper or a woodlouse on its back too: lodge, carried along while that lies dead or dying, then let
 // go to fade out), goes into the soil (stuck there for good: stick; a
 // stone on it it flies on behind) or has flown too far (fading out).
 //
@@ -983,7 +1009,7 @@ function fly(inst, thorn, dt) {
   if (hit) return shatter(inst, thorn)
   const plant = plantHit(inst, thorn, dt)
   if (plant) {
-    shatter(inst, thorn)
+    lodgeInPlant(inst, plant, thorn)
     return wither(plant)
   }
   if (isInSoil(inst, thorn.x, thorn.y)) return stick(inst, thorn, dt)
@@ -1151,20 +1177,101 @@ function plantHit(inst, thorn, dt) {
   return null
 }
 //
+// A fang gone into another plant for good: where on it — by the frame of what
+// it hit (baseOf), so it goes with that —, how it is turned there and how deep
+// it lies in it.
+//
+function lodgeInPlant(inst, plant, thorn) {
+  thorn.gone = true
+  const len = THORN_LEN * inst.scale
+  const { part, i } = nearestPart(plant, thorn.x, thorn.y)
+  const base = baseOf(plant, part, i)
+  const turn = thorn.a - base.a
+  const c = Math.cos(turn)
+  const s = Math.sin(turn)
+  const dx = thorn.x - base.x
+  const dy = thorn.y - base.y
+  const along = dx * Math.cos(base.a) + dy * Math.sin(base.a)
+  const aside = dy * Math.cos(base.a) - dx * Math.sin(base.a)
+  const way = part === PART.EYE ? intoEye(plant.eyes[i].ball.r, along, aside, c, s) : intoStem(plant, part, i, along, aside, c, s)
+  plant.fangs.push({ part, i, along: way.along, aside: way.aside, turn, depth: Math.min(len * BODY_IN, way.chord * LODGE_CHORD), len })
+  plant.fangs.length > FANGS_MOST && plant.fangs.shift()
+  inst.onStick?.(thorn.x, thorn.y)
+  plant.onLodge?.()
+}
+//
+// Where a fang's line goes into an eye's bulb `r` px round (by its middle), and
+// how far through it.
+//
+function intoEye(r, along, aside, c, s) {
+  const off = Math.max(-r * EYE_OFF, Math.min(r * EYE_OFF, aside * c - along * s))
+  const back = Math.sqrt(r * r - off * off)
+  return { along: -c * back - s * off, aside: -s * back + c * off, chord: back * 2 }
+}
+//
+// The same for a neck or a cup: a strip as wide as it is there, gone into by
+// the side the fang comes from.
+//
+function intoStem(plant, part, i, along, aside, c, s) {
+  const isNeck = part === PART.NECK
+  const half = isNeck ? halfAt(plant, i) : CUP_W * plant.scale * HALF * CUP_SOLID
+  const across = (s < 0 ? -1 : 1) * Math.max(LODGE_SLANT, Math.abs(s))
+  const edge = across > 0 ? -half : half
+  const least = isNeck ? -plant.segLen : 0
+  const most = isNeck ? plant.segLen : CUP_LEN * plant.scale
+  return { along: Math.max(least, Math.min(most, along + (edge - aside) / across * c)), aside: edge, chord: half * 2 / Math.abs(across) }
+}
+//
+// Which part of a plant a point lies deepest in, or nearest to: a joint of its
+// neck, its cup, an eye.
+//
+function nearestPart(inst, x, y) {
+  let best = { part: PART.NECK, i: 1 }
+  let least = Infinity
+  const offer = (part, i, d) => d < least && (least = d, best = { part, i })
+  for (let i = 1; i <= SEGMENTS; i++) offer(PART.NECK, i, toSegment(x, y, inst.pts[i - 1], inst.pts[i]) - halfAt(inst, i))
+  offer(PART.CUP, 0, toSegment(x, y, inst.tip, cupEndOf(inst)) - CUP_W * inst.scale * HALF)
+  inst.eyes.forEach((eye, i) => offer(PART.EYE, i, Math.hypot(x - eye.ball.x, y - eye.ball.y) - eye.ball.r))
+  return best
+}
+//
+// Where a part of the plant is now, the way it runs (an eye's bulb never
+// turns) and how far it has shrivelled there (written to inst.base).
+//
+function baseOf(inst, part, i) {
+  const { base, pts, tip } = inst
+  const at = part === PART.NECK ? pts[i] : part === PART.CUP ? tip : inst.eyes[i].ball
+  base.x = at.x
+  base.y = at.y
+  base.a = part === PART.NECK ? Math.atan2(at.y - pts[i - 1].y, at.x - pts[i - 1].x) : part === PART.CUP ? tip.a : 0
+  base.shrink = part === PART.NECK ? inst.shrivel[i] : 1
+  return base
+}
+//
+// Half its neck's width at a joint.
+//
+function halfAt(inst, i) {
+  return (inst.wBase + (inst.wTip - inst.wBase) * i / SEGMENTS) * HALF
+}
+//
+// The far end of its cup's middle line.
+//
+function cupEndOf(inst) {
+  const cup = CUP_LEN * inst.scale
+  inst.cupEnd.x = inst.tip.x + Math.cos(inst.tip.a) * cup
+  inst.cupEnd.y = inst.tip.y + Math.sin(inst.tip.a) * cup
+  return inst.cupEnd
+}
+//
 // Whether a point is in a plant: its neck (as wide as it is there), its
 // cup or an eye's bulb (HIT_PAD px round them too).
 //
 function hitsPlant(inst, x, y) {
   const pts = inst.pts
   for (let i = 1; i <= SEGMENTS; i++) {
-    const half = (inst.wBase + (inst.wTip - inst.wBase) * i / SEGMENTS) * HALF
-    if (toSegment(x, y, pts[i - 1], pts[i]) <= half + HIT_PAD) return true
+    if (toSegment(x, y, pts[i - 1], pts[i]) <= halfAt(inst, i) + HIT_PAD) return true
   }
-  const tip = inst.tip
-  const cup = CUP_LEN * inst.scale
-  inst.cupEnd.x = tip.x + Math.cos(tip.a) * cup
-  inst.cupEnd.y = tip.y + Math.sin(tip.a) * cup
-  if (toSegment(x, y, tip, inst.cupEnd) <= CUP_W * inst.scale * HALF + HIT_PAD) return true
+  if (toSegment(x, y, inst.tip, cupEndOf(inst)) <= CUP_W * inst.scale * HALF + HIT_PAD) return true
   return inst.eyes.some(eye => Math.hypot(x - eye.ball.x, y - eye.ball.y) <= eye.ball.r + HIT_PAD)
 }
 //
@@ -1415,11 +1522,29 @@ function addPlant(inst) {
     eye.ball.dry = dry
     addBulbEye(batch, eye.ball, colors, EYE_CONTOUR)
   })
+  for (let i = 0; i < inst.fangs.length; i++) addLodged(inst, inst.fangs[i])
+}
+//
+// A fang stuck in it (see lodgeInPlant): its wound, and all of the fang but
+// what lies in the plant.
+//
+function addLodged(inst, fang) {
+  const base = baseOf(inst, fang.part, fang.i)
+  const c = Math.cos(base.a)
+  const s = Math.sin(base.a)
+  const aside = fang.aside * base.shrink
+  const x = base.x + c * fang.along - s * aside
+  const y = base.y + s * fang.along + c * aside
+  const a = base.a + fang.turn
+  const out = fang.len - fang.depth
+  const r = woundOf(fang.depth)
+  addWoundAt(inst, x + Math.cos(a) * r * WOUND_IN, y + Math.sin(a) * r * WOUND_IN, r)
+  addPiece(inst, x - Math.cos(a) * out, y - Math.sin(a) * out, a, fang.len, 0, out)
 }
 //
 // The cup at its top (see CALYX): the fang (as much as has grown, see
-// THORN_W) first, its root under the cup; then the cup over it —
-// contoured, its body, its lit line.
+// THORN_W, white on a dried plant too) first, its root under the cup; then
+// the cup over it — contoured, its body, its lit line.
 //
 function addCup(inst) {
   const { batch, tip, scale } = inst
@@ -1432,7 +1557,7 @@ function addCup(inst) {
   const wide = CUP_W * scale * (1 + inst.gape)
   const ox = tip.x - c * CUP_BACK * scale
   const oy = tip.y - s * CUP_BACK * scale
-  len > 0 && addSpike(batch, ox + c * cup * THORN_IN, oy + s * cup * THORN_IN, tip.a, len, full * THORN_W * Math.sqrt(inst.grow), colors)
+  len > 0 && addSpike(batch, ox + c * cup * THORN_IN, oy + s * cup * THORN_IN, tip.a, len, full * THORN_W * Math.sqrt(inst.grow), inst.colors)
   PolyBatch.addShape(batch, CALYX, CALYX_FAN, ox - c * CONTOUR_PAD, oy - s * CONTOUR_PAD, cup + CONTOUR_PAD * 2, wide + CONTOUR_PAD * 2, c, s, colors.contour)
   PolyBatch.addShape(batch, CALYX, CALYX_FAN, ox, oy, cup, wide, c, s, colors.stem)
   PolyBatch.addShape(batch, CALYX, CALYX_FAN, ox, oy, cup, wide * LIGHT_FRAC, c, s, colors.stemLight)
@@ -1460,13 +1585,22 @@ function addFlying(inst, thorn) {
 // body, `entry` px back from its tip.
 //
 function addWound(inst, thorn) {
-  const r = Math.max(WOUND_LEAST, Math.min(WOUND_MOST, THORN_W * HALF * thorn.entry + WOUND_PAD))
+  const r = woundOf(thorn.entry)
   const back = thorn.entry - r * WOUND_IN
   const x = thorn.x - Math.cos(thorn.a) * back
   const y = thorn.y - Math.sin(thorn.a) * back
   if (inst.isSolid(x - Math.cos(thorn.a) * (r + WOUND_RIM + 1), y - Math.sin(thorn.a) * (r + WOUND_RIM + 1))) return
+  addWoundAt(inst, x, y, r)
+}
+function addWoundAt(inst, x, y, r) {
   PolyBatch.addDisc(inst.batch, x, y, r + WOUND_RIM, inst.wound.rim)
   PolyBatch.addDisc(inst.batch, x, y, r, inst.wound.core)
+}
+//
+// A wound's radius where a fang `depth` px back from its tip goes in.
+//
+function woundOf(depth) {
+  return Math.max(WOUND_LEAST, Math.min(WOUND_MOST, THORN_W * HALF * depth + WOUND_PAD))
 }
 //
 // The piece of a fang from `from` to `to` px along it from its root: the

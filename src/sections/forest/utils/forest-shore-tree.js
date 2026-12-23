@@ -1,5 +1,4 @@
-import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
-import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
+import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
 import { cutPicture, forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
 import { isWorldSpanInView } from './forest-static-bake.js'
 import { bakeForestFootPlants } from './forest-foot-plants.js'
@@ -336,7 +335,7 @@ function bakeFallTwig(k, stickLen) {
     FALL_TWIG.x - FALL_TWIG_CUT.x, FALL_TWIG.y - FALL_TWIG_CUT.y, FALL_TWIG.w, FALL_TWIG.h)
   applyForestLayerGradeToCanvas(canvas, {
     ...FOREST_LAYER_GRADE.material,
-    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
+    grainBlockSize: FOREST_GRAIN_BLOCK_PX
   }, GRAIN_SEED + FALL_TWIG.x)
   const sprite = `${SPRITE_PREFIX}-fall-twig`
   k.loadSprite(sprite, canvas)
@@ -352,7 +351,7 @@ function bakePart(k, rect, scale, id) {
   const canvas = cutPicture(sheet, rect, scale)
   applyForestLayerGradeToCanvas(canvas, {
     ...FOREST_LAYER_GRADE.material,
-    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
+    grainBlockSize: FOREST_GRAIN_BLOCK_PX
   }, GRAIN_SEED + rect.x)
   const sprite = `${SPRITE_PREFIX}-${id}`
   k.loadSprite(sprite, canvas)

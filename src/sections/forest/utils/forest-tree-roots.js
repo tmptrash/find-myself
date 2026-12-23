@@ -1,5 +1,4 @@
-import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
-import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
+import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
 import { FOREST_PAL } from './forest-palette.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as RootBark from '../../../utils/root-bark.js'
@@ -136,7 +135,7 @@ export function bake(k, cfg) {
   paintNet(canvas.getContext('2d'), net, tree, cfg.bark, box.x1)
   applyForestLayerGradeToCanvas(canvas, {
     ...FOREST_LAYER_GRADE.material,
-    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
+    grainBlockSize: FOREST_GRAIN_BLOCK_PX
   }, GRAIN_SEED + TREES[tree].seed)
   const sprite = `${SPRITE_PREFIX}-${id}`
   k.loadSprite(sprite, canvas)

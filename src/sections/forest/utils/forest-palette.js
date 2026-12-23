@@ -5,11 +5,6 @@ import { CFG } from '../../../cfg.js'
 // game-wide palette aliases (CFG.visual.colors.palette).
 //
 export const FOREST_PAL = CFG.visual.colors.palette
-//
-// Lower sky fraction that picks up dawn gold (between the trunks, not zenith).
-//
-const SKY_DAWN_BOTTOM_FRAC = 0.28
-const SKY_DAWN_GLOW_STRENGTH = 0.34
 
 /**
  * Parses a palette hex key or raw hex string into an RGB triplet.
@@ -27,52 +22,16 @@ export function forestRgb(keyOrHex) {
 }
 
 //
-// Where on the sky ramp the even sky colour is taken (near its top).
+// Where between its two blues the forest's even sky lies.
 //
-const FLAT_SKY_MIX = 0.07
+const FLAT_SKY_MIX = 0.14
 /**
- * The forest's even sky colour (the top of its sky ramp): the level's sky and
- * the menu's forest backdrop are one flat colour, never stepped bands.
+ * The forest's even sky colour: the level's sky and the menu's forest
+ * backdrop are one flat colour, never stepped bands.
  * @returns {{ r: number, g: number, b: number }} Palette-snapped colour
  */
 export function forestFlatSkyRgb() {
-  return forestSkyBandRgb(FLAT_SKY_MIX)
-}
-
-/**
- * Samples the forest sky gradient (dark teal zenith → mid → hazy horizon)
- * with dawn gold rising in the lower band. Shared by the level's sky bake
- * and the menu's forest background.
- * @param {number} mixT - 0 at the zenith, 1 at the horizon
- * @returns {{ r: number, g: number, b: number }} Palette-snapped colour
- */
-export function forestSkyBandRgb(mixT) {
-  const zenith = forestRgb('forestSkyZenith')
-  const mid = forestRgb('forestSkyMid')
-  const horizon = forestRgb('forestSkyHorizon')
-  let c = mixT < 0.5
-    ? blendRgb(zenith, mid, mixT * 2)
-    : blendRgb(mid, horizon, (mixT - 0.5) * 2)
-  const dawnStart = 1 - SKY_DAWN_BOTTOM_FRAC
-  if (mixT > dawnStart) {
-    const u = (mixT - dawnStart) / (1 - dawnStart)
-    c = blendRgb(c, getForestLightRgb('core'), SKY_DAWN_GLOW_STRENGTH * u)
-  }
-  return snapToPalette(c)
-}
-
-/**
- * Warm golden FOREST light tiers (see cfg forestLightCore/Mid/Bright).
- * @param {'core'|'mid'|'bright'} [tier='mid']
- * @returns {{ r: number, g: number, b: number }}
- */
-export function getForestLightRgb(tier = 'mid') {
-  const key = tier === 'core'
-    ? 'forestLightCore'
-    : tier === 'bright'
-      ? 'forestLightBright'
-      : 'forestLightMid'
-  return forestRgb(key)
+  return snapToPalette(blendRgb(forestRgb('forestSkyZenith'), forestRgb('forestSkyMid'), FLAT_SKY_MIX))
 }
 //
 // Parsed swatches for nearest-neighbour snaps so mixed/dimmed fills never
@@ -104,11 +63,6 @@ export function snapToPalette(c) {
   return { r: best.r, g: best.g, b: best.b }
 }
 
-/**
- * Colour main-tree palette with nearground parallax foliage for one screen corner.
- * @param {string} parallaxCornerKey
- * @returns {Object}
- */
 /**
  * Blends two RGB triplets and snaps the result to the palette. Identity
  * white (a "no tint" multiply on a baked sprite) stays unsnapped.

@@ -1,5 +1,4 @@
-import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
-import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
+import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
 import { forestContactShadowRgb, paintForestContactShadow } from './forest-atmosphere.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { SMALL_PLANT_MAX_H, drawForestPlant, forestPlantBounds } from './forest-plants.js'
@@ -76,7 +75,7 @@ export function paintForestFootPlants(cfg) {
 function bakePlants(k, name, canvas, seed) {
   applyForestLayerGradeToCanvas(canvas, {
     ...FOREST_LAYER_GRADE.material,
-    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
+    grainBlockSize: FOREST_GRAIN_BLOCK_PX
   }, seed)
   k.loadSprite(name, canvas)
 }

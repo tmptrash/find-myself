@@ -192,18 +192,16 @@ const STAND_APART = 34
 const STAND_NEAR = 0.5
 const REAR_EASE = 3
 const REAR_LEGS = 0.45
-export const MOUTH_AHEAD = 18 // its mouth this far ahead of its middle, gnawing (toRoot)
+export const MOUTH_AHEAD = 25 // its mouth this far ahead of its middle, gnawing (toRoot)
 const SWEEP_SHORT = 24
 const LICE_GAP = 40
 const LICE_EASE = 3
 const LICE_MOST = 14
 //
 // A ball rolling down the pit stops against the eye's root, not past it:
-// its middle ROOT_STOP px short of where the root crosses the way — where
-// a woodlouse that walks there stops too (MOUTH_AHEAD), so one that opens
-// out of its ball there to gnaw stays where it lies.
+// its middle ROOT_STOP px short of where the root crosses the way.
 //
-const ROOT_STOP = MOUTH_AHEAD
+const ROOT_STOP = 18
 const QUEUE_PACE = 24
 const QUEUE_HZ = 1.6
 const DEN_FIT = 26
@@ -489,7 +487,8 @@ const NUDGE = 70
 //   BEND_MOST rad either way, coming to it at TILT_RATE per s);
 // - its head sits in the hole at the front of its shell, low under its
 //   last plate: HEAD_HOLE of the shell picture's length from its tail
-//   and of its height from its back;
+//   and of its height from its back; its mouth: MOUTH_AT px on from there
+//   along it and down toward its belly;
 // - curling (curl 0 … 1, over CURL_TIME s), it bends round into a ring:
 //   CURL_ARC of a circle, its plates as big as ever (the shell keeps its
 //   length round the ring: it does not shrink), its head drawn in and its
@@ -518,6 +517,7 @@ const PIVOT = 6.7
 const SPINE_UP = 12.7
 const HEAD_HOLE = [0.88, 0.78]
 const HEAD_IN = 0.5
+const MOUTH_AT = { on: 7.5, down: 3 }
 const HIPS = [[-9, 0.5], [-2, 0.5], [5, 0.5], [11, 0.5], [17, 0.5], [-11, 1], [-4, 1], [3, 1], [9, 1], [15, 1]]
 const FAR_LEGS = 5
 const STRIDE = 9
@@ -614,6 +614,7 @@ const TAU = Math.PI * 2
 const GUARD = Layout.STALK_EYES.find(eye => eye.guard)
 const restLines = new WeakMap()
 const HEAD = { x: 0, y: 0, tx: 0, ty: 0, girth: 1 }
+const MOUTH_NOW = { x: 0, y: 0 }
 const START = { x: 0, y: 0 }
 const NEXT = { x: 0, y: 0 }
 const SAMPLE = { x: 0, y: 0, nx: 0, ny: 0, open: 0 }
@@ -1268,17 +1269,20 @@ export function isAtGnawSpot(inst) {
 
 /**
  * Where its mouth would be, gnawing at a place in the burrow it lies in
- * (nothing of it changed).
+ * (nothing of it changed) — and how its back would lie there.
  * @param {Object} inst - Woodlouse
  * @param {{s: number, up: boolean, rear: number}} stand - The place: px along the burrow's way, whether it faces up it, how far it is reared up (rad)
- * @param {{x: number, y: number}} out - Written: world point
- * @returns {{x: number, y: number}} out
+ * @param {{x: number, y: number, xs: Float32Array, ys: Float32Array}} out - Written: world point, its back's points from its tail to its head
+ * @returns {{x: number, y: number, xs: Float32Array, ys: Float32Array}} out
  */
 export function mouthFrom(inst, stand, out) {
   const probe = { ...inst, denS: stand.s, upDen: stand.up, rear: stand.rear, stage: DEN.REST, curl: 0, nodShare: 0, turn: 1, placedDen: false, laid: false, p: { ...inst.p }, q: { ...inst.q }, surf: { ...inst.surf }, slip: { x: 0, y: 0 } }
   for (const key of ['sx', 'sy', 'cx', 'cy']) probe[key] = new Float32Array(SHELL)
   placeInDen(probe)
-  return mouthSpot(probe, out)
+  mouthSpot(probe, out)
+  out.xs = probe.sx
+  out.ys = probe.sy
+  return out
 }
 
 /**
@@ -1311,8 +1315,8 @@ export function crunches(inst, dt, dips) {
 }
 
 /**
- * Where its mouth is (written to `out`): its head, in the hole under its
- * shell's front, as it lies now (its shell laid out here if it has not
+ * Where its mouth is (written to `out`): at the front of its head
+ * (MOUTH_AT), as it lies now (its shell laid out here if it has not
  * been drawn since it last moved) — what it gnaws the root with: a bite
  * goes out of the root there, not at the front end of its back over it.
  * @param {Object} inst - Woodlouse
@@ -1322,8 +1326,11 @@ export function crunches(inst, dt, dips) {
 export function mouthSpot(inst, out) {
   inst.laid || (inst.den >= 0 ? layInDen(inst) : layOut(inst))
   const head = headAt(inst.shellH, inst.sx, inst.sy, inst.dir, 0, inst.left, null)
-  out.x = head.x
-  out.y = head.y
+  const len = Math.hypot(head.tx, head.ty) || 1
+  const tx = head.tx / len
+  const ty = head.ty / len
+  out.x = head.x + tx * MOUTH_AT.on - ty * inst.dir * MOUTH_AT.down
+  out.y = head.y + ty * MOUTH_AT.on + tx * inst.dir * MOUTH_AT.down
   return out
 }
 
@@ -2005,11 +2012,11 @@ function toStand(inst, dt, hole, eco) {
 }
 //
 // Stopped at its place, it gnaws once all of them have come (eco.pit.ready)
-// with a root at its mouth (its head as last laid).
+// with a root at its mouth.
 //
 function biteAt(inst, eco) {
-  const head = headAt(inst.shellH, inst.sx, inst.sy, inst.dir, 0, inst.left, null)
-  inst.atRoot = inst.atSpot && eco.pit.ready && inst.turn >= 1 && (!eco.pit.touches || eco.pit.touches(head.x, head.y))
+  const mouth = mouthSpot(inst, MOUTH_NOW)
+  inst.atRoot = inst.atSpot && eco.pit.ready && inst.turn >= 1 && (!eco.pit.touches || eco.pit.touches(mouth.x, mouth.y))
 }
 //
 // Its rest over in a chamber: out by the first way that lets it (see

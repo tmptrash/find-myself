@@ -138,9 +138,7 @@ const PARALLAX_ROWS = [
     grade: 'far',
     depth: 'background',
     sink: 0,
-    tier: 'background',
-    bushScale: 1.55,
-    cornerKey: 'parallaxTreeCornerTL'
+    bushScale: 1.55
   },
   {
     seed: 51419,
@@ -429,8 +427,7 @@ function paintParallaxRow(row, width, height, groundY) {
       x2: width,
       baseY: bottomY,
       heightScale: row.bushScale * s,
-      colorAt: () => forestRgb(FOREST_PAL[row.cornerKey].leaf),
-      foliageDensityTier: row.tier
+      colorAt: () => forestRgb(FOREST_PAL.farBush.menu)
     })
   applyParallaxPostFxToContext(ctx, width, height, {
     blurRadius: forestDepthBlurRadiusPx(row.depth),

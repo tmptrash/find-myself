@@ -1067,7 +1067,7 @@ export function playWither(inst, near, x) {
   const at = inst.ctx.currentTime
   const side = Side.follow(inst.sides, x, WITHER_TIME)
   const gain = WITHER_GAIN * near
-  sweep(inst, inst.white, at, 'bandpass', WITHER_SIGH_FROM, WITHER_SIGH_TO, WITHER_SIGH_Q, WITHER_SIGH_ATTACK, WITHER_TIME, gain * WITHER_SIGH_SHARE, side)
+  sweep(inst, at, WITHER_SIGH_FROM, WITHER_SIGH_TO, WITHER_SIGH_Q, WITHER_SIGH_ATTACK, WITHER_TIME, gain * WITHER_SIGH_SHARE, side)
   crackle(inst, at, WITHER_CRACKS, WITHER_TIME, WITHER_CRACK_BAND, WITHER_CRACK_RANGE, WITHER_CRACK_TIME, gain, side)
   padTone(inst, at, WITHER_GROAN_FROM, WITHER_GROAN_TO, WITHER_GROAN_ATTACK, WITHER_TIME, gain * WITHER_GROAN_SHARE, side)
 }
@@ -1111,7 +1111,7 @@ export function playSplat(inst, near, x) {
   const side = Side.at(inst.sides, x)
   const gain = SPLAT_GAIN * near
   softBurst(inst, inst.brown, at, 'lowpass', SPLAT_LP, 1, SPLAT_THUD_TIME, gain, side)
-  sweep(inst, inst.white, at, 'bandpass', SPLAT_WET_FROM, SPLAT_WET_TO, SPLAT_WET_Q, SPLAT_WET_ATTACK, SPLAT_WET_TIME, gain * SPLAT_WET_SHARE, side)
+  sweep(inst, at, SPLAT_WET_FROM, SPLAT_WET_TO, SPLAT_WET_Q, SPLAT_WET_ATTACK, SPLAT_WET_TIME, gain * SPLAT_WET_SHARE, side)
   padTone(inst, at, SPLAT_BODY_FROM, SPLAT_BODY_TO, SPLAT_BODY_ATTACK, SPLAT_BODY_TIME, gain * SPLAT_BODY_SHARE, side)
   for (let i = 0; i < SPLAT_DROPS; i++) burst(inst, at + SPLAT_DROP_FROM + Math.random() * SPLAT_DROP_SPREAD, 'bandpass', SPLAT_DROP_BAND * (1 + Math.random() * HALF), SPLAT_DROP_TIME, gain * SPLAT_DROP_SHARE, side)
 }
@@ -1129,7 +1129,7 @@ export function playThrash(inst, near, strength, x) {
   const at = inst.ctx.currentTime
   const side = Side.at(inst.sides, x)
   const gain = THRASH_GAIN * near * strength
-  sweep(inst, inst.white, at, 'bandpass', THRASH_FROM, THRASH_TO, THRASH_WHISTLE_Q, THRASH_ATTACK, THRASH_TIME, gain, side)
+  sweep(inst, at, THRASH_FROM, THRASH_TO, THRASH_WHISTLE_Q, THRASH_ATTACK, THRASH_TIME, gain, side)
   for (let i = 0; i < THRASH_SQUEAKS; i++) squeak(inst, at + (i ? Math.random() * THRASH_SQUEAK_SPREAD : 0), gain * THRASH_SQUEAK_SHARE, side)
 }
 
@@ -1237,7 +1237,7 @@ export function playThornShot(inst, near, x) {
   const side = Side.at(inst.sides, x)
   const gain = THORN_GAIN * near
   softBurst(inst, inst.white, at, 'bandpass', THORN_POP_BAND, THORN_POP_Q, THORN_POP_TIME, gain, side)
-  sweep(inst, inst.white, at, 'bandpass', THORN_HISS_FROM, THORN_HISS_TO, THORN_HISS_Q, THORN_HISS_ATTACK, THORN_HISS_TIME, gain * THORN_HISS_SHARE, side)
+  sweep(inst, at, THORN_HISS_FROM, THORN_HISS_TO, THORN_HISS_Q, THORN_HISS_ATTACK, THORN_HISS_TIME, gain * THORN_HISS_SHARE, side)
 }
 
 /**
@@ -1303,7 +1303,7 @@ export function playBite(inst, near, x) {
   const side = Side.at(inst.sides, x)
   const gain = BITE_GAIN * near
   softBurst(inst, inst.brown, at, 'lowpass', BITE_THUD_LP, 1, BITE_THUD_TIME, gain, side)
-  sweep(inst, inst.white, at, 'bandpass', BITE_TEAR_F0, BITE_TEAR_F1, BITE_TEAR_Q, BITE_TEAR_ATTACK, BITE_TEAR_TIME, gain * BITE_TEAR_SHARE, side)
+  sweep(inst, at, BITE_TEAR_F0, BITE_TEAR_F1, BITE_TEAR_Q, BITE_TEAR_ATTACK, BITE_TEAR_TIME, gain * BITE_TEAR_SHARE, side)
   for (let i = 0; i < BITE_RIPS; i++) burst(inst, at + Math.random() * BITE_RIP_SPREAD, 'lowpass', BITE_RIP_LP * (1 + Math.random()), BITE_RIP_TIME, gain * BITE_RIP_SHARE, side)
 }
 
@@ -1322,7 +1322,7 @@ export function playFlesh(inst, near, chew, x) {
   const gain = FLESH_GAIN * near
   if (chew) return mash(inst, at, gain, side)
   softBurst(inst, inst.brown, at, 'lowpass', CLAMP.lp, CLAMP.q, CLAMP.time, gain * CLAMP.share, side)
-  sweep(inst, inst.white, at, 'bandpass', PRESS.from, PRESS.to, PRESS.q, PRESS.attack, PRESS.time, gain * PRESS.share, side)
+  sweep(inst, at, PRESS.from, PRESS.to, PRESS.q, PRESS.attack, PRESS.time, gain * PRESS.share, side)
   for (let i = 0; i < FIBRES.count; i++) {
     const t = at + FIBRES.from + Math.pow((i + Math.random()) / FIBRES.count, FIBRES.pace) * FIBRES.spread
     burst(inst, t, 'bandpass', FIBRES.lp * (1 + Math.random()), FIBRES.time, gain * FIBRES.share * (HALF + HALF * Math.random()), side)
@@ -1840,15 +1840,15 @@ function softBurst(inst, buffer, at, type, freq, q, time, gain, side = inst.side
   src.start(at, Math.random() * NOISE_SECONDS / 2, time * 2)
 }
 //
-// Filtered noise swelling in over `attack` s and dying out by `time` s,
+// White noise through a band-pass swelling in over `attack` s and dying out by `time` s,
 // its filter gliding from f0 to f1 Hz; to its side and partly the echo.
 //
-function sweep(inst, buffer, at, type, f0, f1, q, attack, time, gain, side) {
+function sweep(inst, at, f0, f1, q, attack, time, gain, side) {
   const { ctx } = inst
   const src = ctx.createBufferSource()
-  src.buffer = buffer
+  src.buffer = inst.white
   const filter = ctx.createBiquadFilter()
-  filter.type = type
+  filter.type = 'bandpass'
   filter.frequency.setValueAtTime(f0, at)
   filter.frequency.exponentialRampToValueAtTime(f1, at + time)
   filter.Q.value = q
@@ -2133,10 +2133,9 @@ function ready(inst) {
 }
 //
 // Looping filtered noise (started at a random offset so layers sharing a
-// buffer never line up), through a gain and a panner to the bus and, if
-// asked, partly into the reverb.
+// buffer never line up), through a gain and a panner to the bus.
 //
-function noiseLayer(inst, buffer, type, freq, q, gain, send = 0) {
+function noiseLayer(inst, buffer, type, freq, q, gain) {
   const { ctx } = inst
   const src = ctx.createBufferSource()
   src.buffer = buffer
@@ -2148,16 +2147,12 @@ function noiseLayer(inst, buffer, type, freq, q, gain, send = 0) {
   const g = ctx.createGain()
   g.gain.value = gain
   const pan = ctx.createStereoPanner()
-  const sendGain = ctx.createGain()
-  sendGain.gain.value = send
   src.connect(filter)
   filter.connect(g)
   g.connect(pan)
   pan.connect(inst.out)
-  pan.connect(sendGain)
-  sendGain.connect(inst.send)
   src.start(0, Math.random() * NOISE_SECONDS)
-  return { filter, gain: g, pan, nodes: [src, filter, g, pan, sendGain] }
+  return { filter, gain: g, pan, nodes: [src, filter, g, pan] }
 }
 //
 // Stereo cave impulse: silence for the pre-delay, a few early reflections,

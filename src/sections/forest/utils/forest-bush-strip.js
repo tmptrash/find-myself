@@ -1,13 +1,4 @@
 import { forestRgb, lerpForestRgb } from './forest-palette.js'
-import {
-  forestBushHiResClusterRadiusRangeForTier,
-  forestBushLeafDensityScaleForTier,
-  forestBushLeafSizeScaleForTier,
-  forestHiResBushClustersForTier
-} from './forest-pixel-density.js'
-import { drawForestHiResFoliageCluster } from './forest-parallax-grain.js'
-import { createSeededRandom } from '../../../utils/seeded-random.js'
-import { drawForestPlant } from './forest-plants.js'
 //
 // Bush strips of the forest parallax planes, shared by the forest level and
 // the menu backdrop.
@@ -43,29 +34,24 @@ const BUSH_EAST_GAP_RANGE_FRAC = 1.9
 const BUSH_LEAF_SIZE_MIN = 9
 const BUSH_LEAF_SIZE_RANGE = 8
 const BUSH_LEAF_DENSITY = 0.009
+//
+// The strips stand far off: fewer leaves, drawn larger.
+//
+const BUSH_LEAF_SIZE_SCALE = 1.42
+const BUSH_LEAF_DENSITY_SCALE = 0.55
 const BUSH_RIM_LEAF_SPACING = 18
 const BUSH_LEAF_DARKEN_STEPS = [0, 0.08]
-const BUSH_HIRES_CLUSTER_DENSITY = 0.3
-const BUSH_FERN_OFFSET = 0.75
-const BUSH_FERN_SIZE_MIN = 1.05
-const BUSH_FERN_SIZE_RANGE = 0.6
-const BUSH_FERN_SEED_RANGE = 1e9
 
 /**
  * Renders one bush strip: leafy mounds of varying radii centred on the
- * ground line, each a filled dome with oval leaves and a ragged leafy rim,
- * optionally with ferns tucked behind and hi-res clusters on top.
+ * ground line, each a filled dome with oval leaves and a ragged leafy rim.
  * @param {CanvasRenderingContext2D} ctx - Target context
  * @param {Object} stripCfg - Strip configuration
  * @param {number} stripCfg.x1 - Strip left X
  * @param {number} stripCfg.x2 - Strip right X
  * @param {number} stripCfg.baseY - Ground line Y the mounds sit on
  * @param {number} stripCfg.heightScale - Mound radius scale
- * @param {{r: number, g: number, b: number}} [stripCfg.colorRgb] - Mound tone
- * @param {function(number): Object} [stripCfg.colorAt] - Mound tone by X (overrides colorRgb)
- * @param {number} [stripCfg.ferns=0] - Average ferns per mound
- * @param {string} [stripCfg.foliageDensityTier='midground'] - Pixel density tier
- * @param {boolean} [stripCfg.hiResClusters] - Force hi-res clusters on / off
+ * @param {function(number): {r: number, g: number, b: number}} stripCfg.colorAt - Mound tone by X
  * @param {number} [stripCfg.eastX=Infinity] - From here on the strip breaks into clumps
  */
 export function renderBushStrip(ctx, stripCfg) {
@@ -76,20 +62,20 @@ export function renderBushStrip(ctx, stripCfg) {
 // position, size, tilt and shade index of every inner and rim leaf, so the
 // same mound can be painted identically with different tones.
 //
-function buildLeafyBushMoundSpec(x, baseY, radius, leafSizeScale = 1, leafDensityScale = 1) {
+function buildLeafyBushMoundSpec(x, baseY, radius) {
   const leaves = []
   //
   // Inner leaves — density scales with the dome area; sqrt keeps the radial
   // distribution uniform so no thin spots appear near the rim.
   //
-  const innerCount = Math.round(radius * radius * BUSH_LEAF_DENSITY * leafDensityScale)
+  const innerCount = Math.round(radius * radius * BUSH_LEAF_DENSITY * BUSH_LEAF_DENSITY_SCALE)
   for (let i = 0; i < innerCount; i++) {
     const a = Math.PI + Math.random() * Math.PI
     const dist = radius * Math.sqrt(Math.random())
     leaves.push({
       x: x + Math.cos(a) * dist,
       y: baseY + Math.sin(a) * dist,
-      size: (BUSH_LEAF_SIZE_MIN + Math.random() * BUSH_LEAF_SIZE_RANGE) * leafSizeScale,
+      size: (BUSH_LEAF_SIZE_MIN + Math.random() * BUSH_LEAF_SIZE_RANGE) * BUSH_LEAF_SIZE_SCALE,
       angle: Math.random() * Math.PI * 2,
       shadeIdx: Math.floor(Math.random() * BUSH_LEAF_DARKEN_STEPS.length)
     })
@@ -104,7 +90,7 @@ function buildLeafyBushMoundSpec(x, baseY, radius, leafSizeScale = 1, leafDensit
     leaves.push({
       x: x + Math.cos(a) * radius,
       y: baseY + Math.sin(a) * radius,
-      size: (BUSH_LEAF_SIZE_MIN + Math.random() * BUSH_LEAF_SIZE_RANGE) * leafSizeScale,
+      size: (BUSH_LEAF_SIZE_MIN + Math.random() * BUSH_LEAF_SIZE_RANGE) * BUSH_LEAF_SIZE_SCALE,
       angle: a + Math.PI / 2 + (Math.random() - 0.5) * 0.6,
       shadeIdx: Math.floor(Math.random() * 2)
     })
@@ -126,25 +112,6 @@ function drawBushLeaf(ctx, x, y, size, angle, rgb) {
   ctx.restore()
 }
 //
-// Clustered pixel-style foliage on the nearest parallax bush row (puffy
-// clumps with a darker shadow base and a highlight rim), scattered evenly
-// across the whole dome — sqrt(random()) for the radial sample keeps the
-// density uniform per unit area (same trick buildLeafyBushMoundSpec uses
-// for its inner leaves) instead of bunching everything near the base.
-//
-function drawHiResBushClusters(ctx, mound, baseRgb, foliageDensityTier = 'nearground') {
-  const { minPx, maxPx } = forestBushHiResClusterRadiusRangeForTier(foliageDensityTier)
-  const clusterCount = Math.max(10, Math.round(mound.radius * BUSH_HIRES_CLUSTER_DENSITY))
-  for (let i = 0; i < clusterCount; i++) {
-    const a = Math.PI + Math.random() * Math.PI
-    const dist = mound.radius * Math.sqrt(Math.random())
-    const cx = mound.x + Math.cos(a) * dist
-    const cy = mound.baseY + Math.sin(a) * dist
-    const r = minPx + Math.random() * (maxPx - minPx)
-    drawForestHiResFoliageCluster(ctx, cx, cy, r, baseRgb, mound.x * 17 + i * 991)
-  }
-}
-//
 // Paints one prebuilt mound spec: a solid dome in the base tone (keeps the
 // silhouette closed) and the leaf scatter with brightness-only shade
 // variation resolved from the shade index of each leaf.
@@ -158,18 +125,6 @@ function drawLeafyBushMound(ctx, mound, rgb) {
   ctx.fill()
   mound.leaves.forEach(leaf => drawBushLeaf(ctx, leaf.x, leaf.y, leaf.size, leaf.angle, shades[leaf.shadeIdx]))
 }
-function paintBushFernOnto(ctx, x, baseY, size, seed) {
-  drawForestPlant(ctx, { x, baseY, size, rng: createSeededRandom(seed) })
-}
-//
-// Dark pinnate fern behind a bush mound, poking out above its dome.
-//
-function paintBushStripFern(ctx, mound) {
-  const seed = Math.floor(Math.random() * BUSH_FERN_SEED_RANGE)
-  const x = mound.x + (Math.random() * 2 - 1) * mound.radius * BUSH_FERN_OFFSET
-  const size = mound.radius * (BUSH_FERN_SIZE_MIN + Math.random() * BUSH_FERN_SIZE_RANGE)
-  paintBushFernOnto(ctx, x, mound.baseY, size, seed)
-}
 //
 // Renders one bush strip into its combined canvas: leafy mounds of varying
 // radii centred on the ground line (everything below baseY is cleared
@@ -179,10 +134,8 @@ function paintBushStripFern(ctx, mound) {
 //
 function renderStrip(ctx, stripCfg) {
   const {
-    colorRgb, heightScale, hiResClusters,
-    ferns = 0,
-    foliageDensityTier = 'midground',
-    colorAt = null,
+    heightScale,
+    colorAt,
     x1,
     x2,
     baseY,
@@ -199,15 +152,7 @@ function renderStrip(ctx, stripCfg) {
       continue
     }
     clumpLeft--
-    const leafSizeScale = forestBushLeafSizeScaleForTier(foliageDensityTier)
-    const leafDensityScale = forestBushLeafDensityScaleForTier(foliageDensityTier)
-    const mound = buildLeafyBushMoundSpec(x, baseY, radius, leafSizeScale, leafDensityScale)
-    const moundColorRgb = colorAt ? colorAt(mound.x) : colorRgb
-    const useHiResClusters = hiResClusters ?? forestHiResBushClustersForTier(foliageDensityTier)
-    const fernCount = Math.floor(ferns) + (Math.random() < ferns % 1 ? 1 : 0)
-    for (let f = 0; f < fernCount; f++) paintBushStripFern(ctx, mound)
-    drawLeafyBushMound(ctx, mound, moundColorRgb)
-    useHiResClusters && drawHiResBushClusters(ctx, mound, moundColorRgb, foliageDensityTier)
+    drawLeafyBushMound(ctx, buildLeafyBushMoundSpec(x, baseY, radius), colorAt(x))
     //
     // Advance less than a radius so each mound overlaps the next one.
     //

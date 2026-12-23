@@ -1250,7 +1250,7 @@ function settleOn(inst, run, s, way) {
   inst.modeFor = PAUSE_TIME
   inst.dip = 0
   frame(inst)
-  for (let i = 0; i < inst.feet.length; i++) plantAt(inst, i, 0)
+  for (let i = 0; i < inst.feet.length; i++) plantAt(inst, i)
 }
 //
 // The squat before a spring: its hips sink, then it springs off.
@@ -1683,11 +1683,11 @@ function startStep(inst, i) {
 // Every foot put down anew at its rest spot (back in sight).
 //
 function replant(inst) {
-  for (let i = 0; i < inst.feet.length; i++) plantAt(inst, i, 0)
+  for (let i = 0; i < inst.feet.length; i++) plantAt(inst, i)
 }
-function plantAt(inst, i, ahead) {
+function plantAt(inst, i) {
   const foot = inst.feet[i]
-  const spot = spotOf(inst, i, ahead)
+  const spot = spotOf(inst, i, 0)
   foot.x = spot.x
   foot.y = spot.y
   foot.step = 1

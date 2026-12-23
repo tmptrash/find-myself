@@ -49,21 +49,19 @@ export function setPair(inst, i, top, bottom) {
 }
 
 /**
- * Draws the strip, or its first `stations` stations only.
+ * Draws the strip.
  * @param {Object} inst - Strip inst
  * @param {{name: string, quad: {x: number, y: number, w: number, h: number}}} tile - The picture's tile in an atlas (createCanvasAtlasBuilder)
  * @param {Object|null} [color=null] - Tint
- * @param {number} [stations] - How many of its stations (all)
  */
-export function onDraw(inst, tile, color = null, stations = inst.along.length) {
+export function onDraw(inst, tile, color = null) {
   const frame = inst.k.getSprite(tile.name)?.data?.frames?.[0]
   if (!frame) return
   frame !== inst.frame && layPicture(inst, frame, tile)
-  const cut = stations < inst.along.length
   inst.k.drawPolygon({
     pts: inst.pts,
     uv: inst.uv,
-    indices: cut ? inst.indices.slice(0, (stations - 1) * STATION_PTS * (STATION_PTS + 1)) : inst.indices,
+    indices: inst.indices,
     tex: frame.tex,
     ...(color ? { color } : {})
   })

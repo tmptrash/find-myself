@@ -1040,7 +1040,7 @@ function tickEat(inst, dt) {
 }
 function takeBite(inst) {
   const { fruit } = inst.meal
-  fruit.picture && TreeFruit.biteForestPictureFruit(fruit, EATER_ON_LEFT, inst.bitesLeft, Math.random)
+  TreeFruit.biteForestFruit(fruit, EATER_ON_LEFT, inst.bitesLeft, Math.random)
   inst.bitesLeft -= 1
 }
 //

@@ -373,10 +373,9 @@ export function dodge(inst, fly) {
  * thinner for it (all gone, it is no more) till the hero lands on the
  * mushroom again: then every one gone comes out of its hole anew
  * (release).
- * @param {Object} inst - Swarm instance
  * @param {Object} fly - The firefly (from forEachFlying)
  */
-export function eat(inst, fly) {
+export function eat(fly) {
   fly.phase = PHASE.GONE
 }
 

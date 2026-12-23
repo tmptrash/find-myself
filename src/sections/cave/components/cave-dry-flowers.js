@@ -129,7 +129,7 @@ const REGROW = 20
 // middle MOUTH_REACH px farther out from the foot than HUMP_X, its head
 // toward the flower.
 //
-const MOUTH_REACH = 21
+const MOUTH_REACH = 27
 //
 // An outer hump: one of the painted ground halves on its own (either look's
 // either side: ARCHES), as it lies on level ground, without the flower's
@@ -330,7 +330,7 @@ export function onDraw(inst, view) {
   for (let i = 0; i < inst.flowers.length; i++) {
     const flower = inst.flowers[i]
     if (isUnseen(flower, view)) continue
-    drawStalk(inst, flower)
+    drawStalk(flower)
     drawHead(inst, flower)
   }
   for (let i = 0; i < inst.crumbs.length; i++) drawCrumb(inst, inst.crumbs[i])
@@ -426,7 +426,7 @@ function drawArch(inst, hump) {
 //
 // The stalk, leaning from the flower's foot.
 //
-function drawStalk(inst, flower) {
+function drawStalk(flower) {
   const cell = flower.cells.stalk[flower.leafSide < 0 ? 0 : flower.humps[flower.leafSide].state]
   Sway.draw(flower.mesh, flower.sway, flower.foot, cell)
 }

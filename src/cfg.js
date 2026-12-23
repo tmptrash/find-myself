@@ -309,9 +309,8 @@ export const CFG = {
       // Ready screen colors. The scene runs on a teal+orange
       // complementary palette so the on-boarding story already shows the
       // visual grammar the rest of the game speaks. Deep teal backs the
-      // dark frame; the hero in the illustration is steel teal; warm
-      // amber/orange focal points (filled title heroes, glints, anti-hero in
-      // the duality icon) provide the complementary punch.
+      // dark frame; warm amber/orange focal points (glints) provide the
+      // complementary punch.
       //
       ready: {
         background: "#1A2530",         // The menu's backdrop
@@ -389,13 +388,10 @@ export const CFG = {
         //
         playfieldOuter: PALETTE.gray0,
         //
-        // Forest sky — a bright day: light blue overhead, pale blue-mint in
-        // the middle, sunlit pale yellow at the horizon; dawn gold lives in
-        // forestSkyDawnGlow and the lower sky band only.
+        // Forest sky — a bright day: one even light blue, between these two.
         //
         forestSkyZenith: PALETTE.blue4,
         forestSkyMid: PALETTE.blue5,
-        forestSkyHorizon: PALETTE.gold5,
         //
         // Depth-grade pivots: far rows dissolve into bright daylight air, mid
         // rows into light sage, the near row keeps nearly its own tones.
@@ -406,34 +402,14 @@ export const CFG = {
           near: PALETTE.slate3
         },
         //
-        // FOREST light — warm gold as colour (not gray brightness). Use sparingly:
-        // core in sky gaps / haze, mid on reveals & HUD, bright on letter peaks.
-        // Reference #DFAF58 / #E8C66F / #F0D58A → gold3 / gold4 / gold5.
+        // FOREST light — warm gold as colour (not gray brightness): the midges.
         //
-        forestLightCore: PALETTE.gold3,
-        forestLightMid: PALETTE.gold4,
-        forestLightBright: PALETTE.gold5,
+        forestLight: PALETTE.gold5,
         //
         // Cold forest shadow (green-blue), not neutral gray — for foliage depth.
         //
         forestShadow: PALETTE.teal0,
         lightGray: PALETTE.gray6,
-        //
-        // Lighter outline used across the Forest level's own hero/decor/rock
-        // silhouettes in place of the harsher, near-black heroOutline/void —
-        // menu.js still reads heroOutline/decorOutline directly so it keeps
-        // its original darker rim.
-        //
-        //
-        // Role-based contours (#172621 → gray0 forest ink) — not pure black and
-        // not one width everywhere. void stays fill/backdrop only.
-        //
-        forestContour: {
-          forest: PALETTE.gray0,
-          eye: PALETTE.green0,
-          platform: PALETTE.brown0,
-          gameplay: PALETTE.gray0
-        },
         //
         // Predatory crawler, coloured as a scolopendra: a dark teal back of
         // lit plates over a pale flank, amber legs, a red-brown head (what
@@ -455,7 +431,6 @@ export const CFG = {
         predatorEye: PALETTE.gold4,
         predatorPupil: PALETTE.red0,
         predatorMouth: PALETTE.red0,         // Inside the open mouth
-        mossStrand: [PALETTE.teal0, PALETTE.green0, PALETTE.green2, PALETTE.green4, PALETTE.gold5], // Hanging moss strand: shadow, stem, leaf, lit leaf, water drop
         dreamFirefly: PALETTE.gray7,       // White fireflies left where the hero's dream bubble bursts
         water: PALETTE.cyan2,
         //
@@ -570,10 +545,7 @@ export const CFG = {
         // (same ball stack as forestEyeFlower berries).
         //
         forestTreeFruit: {
-          body: PALETTE.red2,          // Lit apple face
-          light: PALETTE.red3,         // Brighter variation on some fruit
-          shade: PALETTE.red0,         // Full-disk underside shadow
-          contour: PALETTE.gray0,      // Dark rim
+          light: PALETTE.red3,         // The flesh of a bitten apple
           unripeShade: PALETTE.green0, // Young apple: its red shadows turned green
           unripe: PALETTE.green2,      // Young apple: its red body turned green
           unripeLight: PALETTE.green4  // Young apple: its lit red turned green
@@ -604,7 +576,6 @@ export const CFG = {
           stone: PALETTE.gray2,        // Pebbles burst out of the hole
           stoneLight: PALETTE.sand2,   // Lit pebbles
           stoneDark: PALETTE.gray1,    // Shaded pebbles
-          hole: PALETTE.gray0,         // Torn earth where the hero vanished
           splash: PALETTE.cyan4,       // Droplets where thrown earth hits the lake
           fade: PALETTE.gray0          // Level fade-out after the grab
         },
@@ -682,39 +653,17 @@ export const CFG = {
         forestTomato: {
           body: PALETTE.orange1,
           light: PALETTE.red4,
-          dark: PALETTE.orange0,
-          outline: PALETTE.brown0,
           spike: PALETTE.gold1,
-          stem: PALETTE.sand0,
           petal: PALETTE.red5        // Flower-like petals around the bud
         },
         //
-        // Neutral gray wood steps — wood-landing dust tone.
+        // The dust a landing on wood throws up.
         //
-        treeGray: {
-          root: PALETTE.gray0,
-          trunk: PALETTE.gray1,
-          branch: PALETTE.gray2,
-          leaf: PALETTE.gray3
-        },
+        woodDust: PALETTE.gray1,
         //
-        // Warm rust-brown wood like the reference lake tree.
+        // The eye-berry stalks' roots: the warm rust brown of the wood.
         //
-        treeColor: {
-          root: PALETTE.rose0,
-          trunk: PALETTE.orange0,
-          branch: PALETTE.orange0,
-          //
-          // Pulled back from the brighter green3-5 swatches (read as acid/neon
-          // against the warm bark and haze) toward the darker greens plus a
-          // couple of muted sage teals for shading variety, without them.
-          //
-          leaf: PALETTE.green1,
-          //
-          // Foliage mass tones only: shadow / base / light (index 0..2).
-          //
-          leafShades: [PALETTE.green0, PALETTE.green1, PALETTE.green2]
-        },
+        berryRoot: PALETTE.rose0,
         //
         // The white fireflies the hero breaks into when he dies: a faintly
         // cool white glow round a pure white core.
@@ -739,8 +688,6 @@ export const CFG = {
         // close button is a twig cross.
         //
         confirmDialog: {
-          wood: PALETTE.rose1,
-          woodDark: PALETTE.rose0,
           woodLight: PALETTE.rose2,
           contour: PALETTE.gray0,
           tagContour: PALETTE.gray0,
@@ -758,77 +705,28 @@ export const CFG = {
           veil: '#0a120d'               // What its veil darkens the scene to: a deep green-black
         },
         //
-        // Cave look of the confirm dialog: a fleshy pad leaf of the monster
-        // plant (lit rim, darker underside and veins) hung on two of its
-        // red-brown stems; the answers are small dark leaves, the chosen one
-        // turns the red of the trap flowers; a cross of the plant's wood.
+        // Cave look of the confirm dialog: a soil plate hung on two roots
+        // (cave-dialog-root.js); the chosen answer turns the red of the trap
+        // flowers.
         //
         confirmDialogCave: {
-          wood: PALETTE.green1,
-          woodDark: PALETTE.green0,
-          woodLight: PALETTE.green3,
           contour: PALETTE.gray0,
           tagContour: PALETTE.rose0,        // Dark brown rim of the Yes / No plates
           text: PALETTE.gray7,
           textShadow: PALETTE.gray0,
-          tag: PALETTE.teal0,
           tagSelected: PALETTE.red1,
           tagSelectedText: PALETTE.gray7,
           leaf: [PALETTE.green0, PALETTE.green1, PALETTE.green2, PALETTE.green3],
-          vine: PALETTE.rose0,
-          vineLight: PALETTE.rose1,
           twig: PALETTE.brown0,
           twigHover: PALETTE.red3,
           note: PALETTE.gray3,
           veil: '#05101a'               // What its veil darkens the cave to: a deep blue-green black
         },
         //
-        // Parallax forest quadrants — all cool turquoise / blue so the
-        // green gameplay trees read in front of them. X picks left/right;
-        // canopy row picks top/bottom.
+        // The farthest row of bushes, cool so the green gameplay trees read in
+        // front of it: the level's left half, its right half, the menu's.
         //
-        parallaxTreeCornerTL: {
-          root: PALETTE.teal0,
-          trunk: PALETTE.cyan1,
-          branch: PALETTE.cyan1,
-          leaf: PALETTE.teal1,
-          leafShades: [PALETTE.cyan0, PALETTE.teal1, PALETTE.cyan2]
-        },
-        parallaxTreeCornerTR: {
-          root: PALETTE.teal0,
-          trunk: PALETTE.cyan1,
-          branch: PALETTE.cyan1,
-          leaf: PALETTE.cyan2,
-          leafShades: [PALETTE.teal0, PALETTE.cyan2, PALETTE.cyan3]
-        },
-        parallaxTreeCornerBL: {
-          root: PALETTE.teal0,
-          trunk: PALETTE.gray1,
-          branch: PALETTE.gray1,
-          leaf: PALETTE.teal2,
-          leafShades: [PALETTE.teal0, PALETTE.teal2, PALETTE.cyan3]
-        },
-        parallaxTreeCornerBR: {
-          root: PALETTE.teal0,
-          trunk: PALETTE.gray1,
-          branch: PALETTE.gray1,
-          leaf: PALETTE.teal1,
-          leafShades: [PALETTE.cyan0, PALETTE.teal1, PALETTE.cyan2]
-        },
-        bark: {
-          dark: PALETTE.teal0,
-          mid: PALETTE.brown2,
-          light: PALETTE.brown3,
-          highlight: PALETTE.orange4
-        },
-        //
-        // Log platform wood — brown family (no gray-mauve cast).
-        //
-        log: {
-          bark: PALETTE.brown2,
-          ring: PALETTE.sand2,
-          core: PALETTE.sand3
-        }
+        farBush: { left: PALETTE.teal2, right: PALETTE.teal1, menu: PALETTE.teal1 }
       }
     },
     //

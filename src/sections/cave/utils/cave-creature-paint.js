@@ -431,29 +431,28 @@ function addThorn(batch, at, side, root, len, colors, shape, layer) {
   const x = at.x + nx * root
   const y = at.y + ny * root
   const w = len * STALK_THORN.base * toTip
-  layer === THORN_LAYER.EDGE && addThornEdge(batch, shape, 0, STALK_THORN_STRIP, x, y, out, len, w, colors.contour)
-  layer === THORN_LAYER.FRONT && addThornEdge(batch, shape, 0, STALK_THORN_STRIP, x, y, out, len, w, colors.contour)
+  layer === THORN_LAYER.EDGE && addThornEdge(batch, shape, STALK_THORN_STRIP, x, y, out, len, w, colors.contour)
+  layer === THORN_LAYER.FRONT && addThornEdge(batch, shape, STALK_THORN_STRIP, x, y, out, len, w, colors.contour)
   layer !== THORN_LAYER.EDGE && addShaped(batch, shape, STALK_THORN_STRIP, x, y, out, len, w, colors, false, true)
 }
 //
-// A thorn's edge (see THORN_EDGE): its shape from its `from`th pair of
-// points on (0: its rounded root too), laid as it is (len, w, turned
+// A thorn's edge (see THORN_EDGE): its shape laid as it is (len, w, turned
 // `a`), every point pushed THORN_EDGE px out off its side, away from its
 // pair's other point — but its last pair (its tip) and its first (from
 // its very root: its rounded root's end), where the two meet, pushed that
 // far on along it instead.
 //
-function addThornEdge(batch, shape, from, strip, x, y, a, len, w, color) {
+function addThornEdge(batch, shape, strip, x, y, a, len, w, color) {
   const cos = Math.cos(a)
   const sin = Math.sin(a)
   const pairs = shape.length / 2
-  const n = (pairs - from) * 2
+  const n = pairs * 2
   while (edgePts.length < n) edgePts.push({ x: 0, y: 0 })
-  for (let j = from; j < pairs; j++) {
+  for (let j = 0; j < pairs; j++) {
     for (let side = 0; side < 2; side++) {
       const p = shape[j * 2 + side]
       const o = shape[j * 2 + 1 - side]
-      const prev = shape[Math.max(from, j - 1) * 2 + side]
+      const prev = shape[Math.max(0, j - 1) * 2 + side]
       const next = shape[Math.min(pairs - 1, j + 1) * 2 + side]
       const tx = (next[0] - prev[0]) * len
       const ty = (next[1] - prev[1]) * w
@@ -463,7 +462,7 @@ function addThornEdge(batch, shape, from, strip, x, y, a, len, w, color) {
       const push = end ? 0 : THORN_EDGE * flip
       const lx = p[0] * len - ty / tl * push + end
       const ly = p[1] * w + tx / tl * push
-      const pt = edgePts[(j - from) * 2 + side]
+      const pt = edgePts[j * 2 + side]
       pt.x = x + lx * cos - ly * sin
       pt.y = y + lx * sin + ly * cos
     }

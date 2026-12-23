@@ -51,7 +51,7 @@ export function paint(ctx, { x1, x2, y, rise, hang, tones, seed }) {
     const fuzz = noise(x, seed, 1) < FUZZ && top > 1 ? 1 : 0
     const tail = noise(x, seed, 2) < TAIL && deep > 1 ? 1 : 0
     for (let dy = -top - fuzz; dy < deep + tail; dy++) {
-      const light = lightAt(dome, x, dy, deep) + grainAt(x, line + dy) + (dy < -top ? FUZZ_LIGHT : 0)
+      const light = lightAt(dome, dy, deep) + grainAt(x, line + dy) + (dy < -top ? FUZZ_LIGHT : 0)
       ctx.fillStyle = tones[Math.max(0, Math.min(tones.length - 1, Math.floor(light * tones.length)))]
       ctx.fillRect(x, line + dy, 1, 1)
     }
@@ -85,7 +85,7 @@ function tallestAt(domes, x) {
   }
   return best
 }
-function lightAt(dome, x, dy, deep) {
+function lightAt(dome, dy, deep) {
   if (dy >= 0) return BASE_LIGHT - DOWN_DARK * dy / Math.max(1, deep)
   const crease = dome.off * dome.off
   return BASE_LIGHT + UP_LIGHT * Math.min(1, -dy / dome.tall) - SIDE_LIGHT * dome.off - CREASE_DARK * crease * crease

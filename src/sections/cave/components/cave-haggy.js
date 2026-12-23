@@ -376,11 +376,6 @@ const MOUTH_REST = 0.45
 const STALK_MOUTH = 0.3
 const BITE_RATE = 18
 const CROUCH_RATE = 2
-//
-// Its hair is left off for now (HAIR_SHOWN: its locks neither swing nor
-// are drawn), so the legs' roots on the head show.
-//
-const HAIR_SHOWN = false
 const MOUTH_RATE = 5
 const MOUTH_WIDE = 1
 const MOUTH_WIDE_HOLD = 0.6
@@ -696,10 +691,8 @@ export function bitesOf(prey) {
  * Draws the climber: the limbs of its far side and its tail, its head
  * over their roots, the limbs of its near side over the head (coming out
  * of its skin, see cave-haggy-draw.js; which legs
- * are near changes as it turns its head round; face on, none is), its
- * hair — the far flank's locks under the head, the near one's over the
- * near limbs' roots —, the prey a hand holds
- * and that hand over it (its fingers round the prey) — under the limb it
+ * are near changes as it turns its head round; face on, none is), the
+ * prey a hand holds and that hand over it (its fingers round the prey) — under the limb it
  * is on when that is a near one, over everything when it is a far one.
  * A mouthful (prey.mouthful: a runner) is drawn inside the mouth —
  * over the head, under the lower jaw: what the jaws took off it, being
@@ -714,11 +707,9 @@ export function onDraw(inst, drawHeld) {
   inst.heldDraw = drawHeld
   for (let i = 0; i < inst.arms.length; i++) layOver(inst, inst.arms[i])
   drawLimbs(inst, false)
-  HAIR_SHOWN && Look.drawHair(inst, false)
   Look.drawHead(inst, meal.arm && meal.prey.mouthful ? drawMeal : null)
   meal.arm?.over && drawMealHand(inst)
   drawLimbs(inst, true)
-  HAIR_SHOWN && Look.drawHair(inst, true)
   meal.arm && !meal.arm.over && drawMealHand(inst)
 }
 

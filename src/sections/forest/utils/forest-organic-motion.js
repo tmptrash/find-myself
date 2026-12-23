@@ -18,28 +18,26 @@ const HASH_B = 43758.5453
 const SEED_PHASE_STEP = 1.618
 
 /**
- * Creates a spring-damper value at rest.
- * @param {number} [value=0] - Starting value
+ * Creates a spring-damper value at rest at 0.
  * @returns {Object} Spring inst ({ value, velocity, acceleration })
  */
-export function create(value = 0) {
-  return { value, velocity: 0, acceleration: 0 }
+export function create() {
+  return { value: 0, velocity: 0, acceleration: 0 }
 }
 
 /**
  * Advances a spring one substep (semi-implicit Euler: stable for the stiff,
  * well-damped springs used here at a 1/240 s step).
- * acceleration = stiffness * (target - value) - damping * velocity + extra
+ * acceleration = stiffness * (target - value) - damping * velocity
  * @param {Object} inst - Spring inst
  * @param {number} target - Value the spring pulls toward
  * @param {number} stiffness - Pull per unit offset (1/s²)
  * @param {number} damping - Velocity loss (1/s)
  * @param {number} h - Substep length (s)
- * @param {number} [extra=0] - Extra acceleration (inertia from a parent, kicks)
  * @returns {number} The acceleration applied this substep
  */
-export function step(inst, target, stiffness, damping, h, extra = 0) {
-  const acceleration = stiffness * (target - inst.value) - damping * inst.velocity + extra
+export function step(inst, target, stiffness, damping, h) {
+  const acceleration = stiffness * (target - inst.value) - damping * inst.velocity
   inst.acceleration = acceleration
   inst.velocity += acceleration * h
   inst.value += inst.velocity * h
@@ -68,9 +66,6 @@ export function consumeSteps(clock, dt) {
   clock.acc -= steps * clock.stepSec
   return steps
 }
-
-
-
 
 /**
  * Smooth, deterministic, non-repeating drift in about -1..1.

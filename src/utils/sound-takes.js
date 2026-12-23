@@ -38,9 +38,8 @@ export function create(ctx, urls) {
  * @param {AudioNode} out - Where the take sounds
  * @param {number} gain - How loud
  * @param {number} jitter - How far off its own pitch it may be, either way (share)
- * @param {number} [at] - When it starts (the context's time; now if left out)
  */
-export function play(inst, ctx, out, gain, jitter, at = ctx.currentTime) {
+export function play(inst, ctx, out, gain, jitter) {
   const count = inst.buffers.length
   if (!count) return
   const others = inst.last < 0 ? count : count - 1
@@ -54,7 +53,7 @@ export function play(inst, ctx, out, gain, jitter, at = ctx.currentTime) {
   source.connect(level)
   level.connect(out)
   freeOnEnd(source, level)
-  source.start(at)
+  source.start()
 }
 //
 // One clip fetched and decoded into the takes (left out if it fails).

@@ -1,6 +1,5 @@
 import { forgetPicture, lazyPicture, pictureOf, wipePictureFringe, cutPicture } from './forest-picture.js'
-import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
-import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
+import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
 
 //
 // Picture of the apple bug's burrow: a shaft going down from its mouth on
@@ -71,7 +70,7 @@ export async function load(k, width, depthShare = 1) {
   clean.height = 0
   applyForestLayerGradeToCanvas(canvas, {
     ...FOREST_LAYER_GRADE.material,
-    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
+    grainBlockSize: FOREST_GRAIN_BLOCK_PX
   }, GRAIN_SEED)
   k.loadSprite(SPRITE, canvas)
   const out = { ...place, sprite: SPRITE }

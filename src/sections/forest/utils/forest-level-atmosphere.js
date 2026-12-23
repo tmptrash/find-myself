@@ -8,11 +8,9 @@ import * as CavePicture from './forest-cave-picture.js'
 const CRACK_ZONE_W = 163
 const MOUTH_DECOR_PAD = 14
 //
-// 2/3 field midges spread along the playfield width, 1/3 at the cave mouth
+// Field midges, spread along the playfield width
 //
-const MIDGE_TOTAL = 60
-const MIDGE_PIT_COUNT = Math.round(MIDGE_TOTAL / 3)
-const MIDGE_FIELD_COUNT = MIDGE_TOTAL - MIDGE_PIT_COUNT
+const MIDGE_FIELD_COUNT = 60
 const MIDGE_SPEED_MIN = 8
 const MIDGE_SPEED_MAX = 22
 const MIDGE_RADIUS_MIN = 1.2
@@ -32,8 +30,6 @@ const MIDGE_Z = 14
 // Skip midge circles that sit well outside the current camera window.
 //
 const MIDGE_DRAW_CULL_PAD = 48
-const MIDGE_PIT_SPREAD_X = 36
-const MIDGE_PIT_SPREAD_Y = 26
 //
 // A small swarm hangs over the lake's tree-side end (the apple bug hunts
 // it from the shore): its band, from the lake's right edge and the floor.
@@ -89,38 +85,25 @@ export function isCrackDecorExcluded(x, screenW) {
   return x >= screenW - RIGHT_MARGIN + CavePicture.MOUTH.x1 - MOUTH_DECOR_PAD
 }
 /**
- * Creates midges: 1/3 at the cave mouth, 2/3 spread across the playfield.
+ * Creates midges: spread across the playfield, a small swarm by the lake and one by a trampoline mushroom.
  * @param {Object} k - Kaplay instance
  * @param {number} floorY - Floor Y
  * @param {number} screenW - Screen width
  * @param {Object} [opts] - Options
- * @param {number} [opts.treeX] - Trunk centre (splits left/right field)
  * @param {number} [opts.lakeX2] - Lake's right edge (a small swarm hangs over that end)
  * @param {number} [opts.trampX] - Left trampoline mushroom's X (a small swarm hangs past it)
- * @param {boolean} [opts.lakeOnly=false] - Only the lake and trampoline swarms (no cave mouth or field midges)
+ * @param {boolean} [opts.lakeOnly=false] - Only the lake and trampoline swarms (no field midges)
  * @param {number} [opts.z=MIDGE_Z] - Draw layer
  * @returns {Object} Midges controller
  */
 export function createForestMidges(k, floorY, screenW, opts = {}) {
-  const treeX = opts.treeX ?? screenW * 0.5
-  const zone = getCrackZone(screenW)
-  const pitCx = zone.x1 + zone.width * 0.4
-  const pitCy = floorY - 32
   const minY = floorY - 70
   const maxY = floorY - 14
   const fieldMinX = LEFT_MARGIN + 16
-  const fieldMaxX = zone.x1 - 16
+  const fieldMaxX = getCrackZone(screenW).x1 - 16
   const fieldSpan = Math.max(40, fieldMaxX - fieldMinX)
   const midges = []
-  const pitCount = opts.lakeOnly ? 0 : MIDGE_PIT_COUNT
   const fieldCount = opts.lakeOnly ? 0 : MIDGE_FIELD_COUNT
-  for (let i = 0; i < pitCount; i++) {
-    midges.push(makeMidge(
-      pitCx + (Math.random() - 0.5) * MIDGE_PIT_SPREAD_X * 2,
-      pitCy + (Math.random() - 0.5) * MIDGE_PIT_SPREAD_Y * 2,
-      'pit'
-    ))
-  }
   //
   // Even horizontal bands with jitter so the swarm reads across the whole
   // walkable width, not clustered on one side.
@@ -163,34 +146,9 @@ export function createForestMidges(k, floorY, screenW, opts = {}) {
     midges,
     lake,
     tramp,
-    treeX,
-    floorY,
-    screenW,
-    showPit: true,
-    showLeft: true,
-    showRight: true,
-    spreadAfterPit: false,
-    pit: {
-      minX: pitCx - MIDGE_PIT_SPREAD_X,
-      maxX: pitCx + MIDGE_PIT_SPREAD_X,
-      minY: pitCy - MIDGE_PIT_SPREAD_Y,
-      maxY: Math.min(maxY, pitCy + MIDGE_PIT_SPREAD_Y)
-    },
-    fieldLeft: {
-      minX: LEFT_MARGIN + 16,
-      maxX: treeX - 30,
-      minY,
-      maxY
-    },
-    fieldRight: {
-      minX: treeX + 30,
-      maxX: zone.x1 - 16,
-      minY,
-      maxY
-    },
-    fieldAll: {
-      minX: LEFT_MARGIN + 16,
-      maxX: zone.x1 - 16,
+    field: {
+      minX: fieldMinX,
+      maxX: fieldMaxX,
       minY,
       maxY
     },
@@ -209,7 +167,7 @@ export function createForestMidges(k, floorY, screenW, opts = {}) {
 /**
  * How many midges there are in all as designed.
  */
-export const FOREST_MIDGE_COUNT = MIDGE_TOTAL + MIDGE_LAKE_COUNT + MIDGE_TRAMP_COUNT
+export const FOREST_MIDGE_COUNT = MIDGE_FIELD_COUNT + MIDGE_LAKE_COUNT + MIDGE_TRAMP_COUNT
 
 /**
  * Makes or takes away midges till there are n (new ones spread over the
@@ -218,27 +176,11 @@ export const FOREST_MIDGE_COUNT = MIDGE_TOTAL + MIDGE_LAKE_COUNT + MIDGE_TRAMP_C
  * @param {number} n - How many
  */
 export function setForestMidgeCount(ctrl, n) {
-  const { minX, maxX, minY, maxY } = ctrl.fieldAll
+  const { minX, maxX, minY, maxY } = ctrl.field
   ctrl.midges.length > n && (ctrl.midges.length = n)
   while (ctrl.midges.length < n) {
     ctrl.midges.push(makeMidge(minX + Math.random() * (maxX - minX), minY + Math.random() * (maxY - minY), 'field'))
   }
-}
-/**
- * Syncs midge visibility to explored ground sides / open cave.
- * @param {Object} ctrl - Midges controller
- * @param {boolean} pitCollapsed - Whether the cave is open
- */
-export function syncForestMidgesZones(ctrl, pitCollapsed) {
-  if (!ctrl) return
-  //
-  // Midges stay on for the whole level — only pit midges migrate after collapse.
-  //
-  ctrl.showLeft = true
-  ctrl.showRight = true
-  ctrl.showPit = true
-  const spread = Boolean(pitCollapsed && !ctrl.spreadAfterPit)
-  spread && spreadMidgesAfterPit(ctrl)
 }
 /**
  * Advances midge wander inside each role's bounds.
@@ -254,7 +196,6 @@ export function updateForestMidges(ctrl, dt, worldLife = 0) {
   const move = worldLife
   const ease = Math.exp(-MIDGE_DRIFT_DECAY * dt)
   for (const m of ctrl.midges) {
-    if (!midgeRoleVisible(ctrl, m.role)) continue
     const bounds = boundsForRole(ctrl, m.role)
     if (m.caught) {
       tickCaughtMidge(m, bounds, dt)
@@ -289,7 +230,7 @@ export function findForestMidgeNear(ctrl, x, y, reach, dir, minAhead) {
   let best = null
   let bestDist = reach
   for (const m of ctrl?.midges ?? []) {
-    if (m.caught || m.grow < 1 || !midgeRoleVisible(ctrl, m.role)) continue
+    if (m.caught || m.grow < 1) continue
     if ((m.x - x) * dir < minAhead) continue
     const d = Math.hypot(m.x - x, m.y - y)
     d < bestDist && (bestDist = d, best = m)
@@ -351,34 +292,10 @@ function tickCaughtMidge(m, bounds, dt) {
   m.x = bounds.maxX - Math.random() * (bounds.maxX - bounds.minX) * share
   m.y = bounds.minY + Math.random() * (bounds.maxY - bounds.minY)
 }
-function midgeRoleVisible(ctrl, role) {
-  if (role === 'lake' || role === 'tramp') return true
-  if (role === 'pit') return ctrl.showPit
-  if (role === 'fieldLeft') return ctrl.showLeft
-  if (role === 'fieldRight') return ctrl.showRight || ctrl.spreadAfterPit
-  if (role === 'field') return ctrl.showLeft || ctrl.showRight
-  return false
-}
 function boundsForRole(ctrl, role) {
   if (role === 'lake') return ctrl.lake
   if (role === 'tramp') return ctrl.tramp
-  if (role === 'pit') return ctrl.spreadAfterPit ? ctrl.fieldAll : ctrl.pit
-  if (role === 'fieldLeft') return ctrl.fieldLeft
-  if (role === 'fieldRight') return ctrl.fieldRight
-  return ctrl.fieldAll
-}
-//
-// After the cave opens, pit midges drift left and join the ground band
-//
-function spreadMidgesAfterPit(ctrl) {
-  ctrl.spreadAfterPit = true
-  const b = ctrl.fieldAll
-  for (const m of ctrl.midges) {
-    if (m.role !== 'pit') continue
-    m.role = 'field'
-    m.x = b.minX + Math.random() * (b.maxX - b.minX)
-    m.y = b.minY + Math.random() * (b.maxY - b.minY)
-  }
+  return ctrl.field
 }
 function drawForestMidges(k, ctrl) {
   const life = ctrl.worldLife ?? 0
@@ -396,7 +313,7 @@ function drawForestMidges(k, ctrl) {
   PolyBatch.reset(batch)
   const color = midgeDrawColor(k, ctrl, base)
   for (const m of ctrl.midges) {
-    if (m.caught || !midgeRoleVisible(ctrl, m.role)) continue
+    if (m.caught) continue
     if (m.x < minX || m.x > maxX) continue
     PolyBatch.addDisc(batch, m.x, m.y, m.radius * m.grow, color)
   }

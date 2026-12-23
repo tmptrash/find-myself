@@ -162,12 +162,10 @@ export function hideBehindFronts(ctx, ox, oy, box) {
 
 /**
  * Builds every soil layer (the platforms', the room's) when that has not
- * happened yet — the one long step of the first bake, told as it goes so a
- * loader's bar can move with it.
- * @param {(share: number) => void} [onProgress] - Told how much is built (0 … 1) after each platform
+ * happened yet — the one long step of the first bake.
  */
-export function buildLayers(onProgress = null) {
-  for (const share of layerSteps()) onProgress?.(share)
+export function buildLayers() {
+  Array.from(layerSteps())
 }
 
 /**

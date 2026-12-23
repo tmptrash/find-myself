@@ -207,13 +207,13 @@ export function sceneForestLevel0(k) {
 
 ### Export Constants When Needed
 ```javascript
-export const HEROES = {
-  HERO: 'hero',
-  ANTIHERO: 'antiHero'
+export const LOOKS = {
+  FOREST: 'forest',
+  CAVE: 'cave'
 }
 
 // Usage
-Hero.create({ type: Hero.HEROES.HERO })
+ConfirmDialog.create({ look: ConfirmDialog.LOOKS.CAVE })
 ```
 
 ---
@@ -305,15 +305,15 @@ export function sceneMenu(k) {
 - If we have an import from the same file, group them into one import like this:
 ```javascript
 // Bad
-import * as Hero from '../components/hero.js'
-import { HEROES } from '../components/hero.js'
+import * as ConfirmDialog from '../components/confirm-dialog.js'
+import { LOOKS } from '../components/confirm-dialog.js'
 ...
-const h = HEROES
+const looks = LOOKS
 
 // Good
-import * as Hero from '../components/hero.js'
+import * as ConfirmDialog from '../components/confirm-dialog.js'
 ...
-const h = Hero.HEROES
+const looks = ConfirmDialog.LOOKS
 ```
 
 ---
@@ -390,12 +390,12 @@ let a = 123
 ### JSDoc for Exported Functions
 ```javascript
 /**
- * Creates hero or anti-hero with full logic setup
+ * Creates the hero with his full logic setup
  * @param {Object} cfg - Hero configuration
  * @param {Object} cfg.k - Kaplay inst
  * @param {number} cfg.x - X position
  * @param {number} cfg.y - Y position
- * @param {string} [cfg.type='hero'] - Character type
+ * @param {boolean} [cfg.controllable=true] - The player steers him
  * @returns {Object} Hero inst with character and state
  */
 export function create(cfg) {
@@ -425,7 +425,7 @@ if (doSomething) doSomething(inst)
 ### Ternary Operators
 ```javascript
 // Good: Simple conditionals
-const particleColor = type === HEROES.HERO ? colors.hero.body : colors.antiHero.body
+const plateColor = look === LOOKS.CAVE ? colors.cave.plate : colors.forest.plate
 
 // Bad: Complex nested ternaries (use if/else instead)
 const value = a ? b ? c : d : e ? f : g
@@ -461,7 +461,7 @@ src/
 ├── index.js                          # Entry point, boots the Kaplay engine
 ├── cfg.js                            # Global configuration data
 ├── components/                       # Reusable game components
-│   ├── hero.js                       # Hero/anti-hero component
+│   ├── hero.js                       # Hero component
 │   ├── confirm-dialog.js             # Yes/no dialog
 │   ├── menu-frame.js                 # The menu's painted frame: its cells, hero spot and ring picture
 │   ├── wondering-hero.js             # Menu backdrop of a level closed yet: the hero under a swaying "?"
@@ -507,7 +507,7 @@ src/
     ├── ready-scenery.js              # The ready screen's scenery put together by that plan for any screen
     ├── ready-soil.js                 # The ready screen's soil: strata of crumbly earth with torn seams
     ├── hero-skin.js                 # The hero from his hips down, body's bottom and legs, as one shape with one contour
-    ├── hero-gesture.js              # What the hero does standing still: looks up or down side on, sits down dizzy after a fall or now and then
+    ├── hero-gesture.js              # What the hero does standing still: looks up or down side on, sits down dizzy after a fall, or just sits down now and then
     ├── look-spots.js                # The places where he looks (each level lists its own)
     ├── loader-sound.js              # What is heard under the loader: bark rubbed (forest), a stone dragged (cave)
     ├── loader-gate.js               # That sound let through only while the loader's root grows (audio thread)
@@ -539,7 +539,7 @@ assets/
 All localStorage keys must be prefixed by section name, separated by dots:
 - `forest.` — Forest section data (e.g. `forest.lifeShown`, `forest.completed`)
 - `cave.` — Cave section data (e.g. `cave.safeSpot`)
-- Top-level keys without prefix — Global game state (e.g. `heroScore`, `lifeScore`, `lastLesson`)
+- Top-level keys without prefix — Global game state (e.g. `sounds`, `lastLesson`)
 
 ### Example
 ```javascript
@@ -548,7 +548,6 @@ set('forest.lifeShown', true)
 get('cave.safeSpot', null)
 
 // Good: global keys (no prefix needed)
-set('heroScore', 5)
 set('lastLesson', 'lesson-cave.0')
 
 // Bad: unprefixed section-specific key

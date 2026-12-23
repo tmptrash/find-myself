@@ -480,8 +480,8 @@ function legShape(standing) {
     cover: standing ? CONTOUR_COVER : RUN_COVER
   }
 }
-function clampShift(shift, sink = SURFACE_SINK_MAX) {
-  return Math.max(-SURFACE_RISE_MAX, Math.min(sink, shift))
+function clampShift(shift) {
+  return Math.max(-SURFACE_RISE_MAX, Math.min(SURFACE_SINK_MAX, shift))
 }
 //
 // How far a standing foot's middle is under its hip, the body unshifted.

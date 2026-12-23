@@ -1,5 +1,4 @@
-import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
-import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
+import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
 import { FOREST_PAL } from './forest-palette.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as RootNet from '../../../utils/root-net.js'
@@ -112,7 +111,7 @@ function bakeStrip(k, sprite, lines, seed) {
   paintLines(canvas.getContext('2d'), lines, box.x1, top)
   applyForestLayerGradeToCanvas(canvas, {
     ...FOREST_LAYER_GRADE.material,
-    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
+    grainBlockSize: FOREST_GRAIN_BLOCK_PX
   }, seed)
   k.loadSprite(sprite, canvas)
   return { sprite, x: box.x1, y: top, w: box.x2 - box.x1 }

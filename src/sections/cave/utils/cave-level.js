@@ -104,6 +104,7 @@ const KEY_SAFE_SPOT = 'cave.safeSpot'
 const SAFE_STEP = 150
 const KEY_REACHED = 'cave.reached'           // Menu shows the cave's icon once the hero got here
 const KEY_SHOOTERS_DRY = 'cave.shootersDry'  // The thorn shooters have shot each other and withered
+const KEY_SHOOTER_FANGS = 'cave.shooterFangs' // The fangs they have shot into each other, in them next time too
 const KEY_GUARD_BLIND = 'cave.guardBlind'    // The slug has blinded the guarding stalk-eye: the way past it is open
 const KEY_PIT_BITES = 'cave.pitBites'        // The bites they took out of it, to be in it next time too
 const KEY_PIT_DRY = 'cave.pitDry'            // The woodlice in the pit have gnawed its stalk-eye's roots through
@@ -976,7 +977,6 @@ const BUBBLE_WAVE = 0.04
 // instead of his footfall on the earth.
 //
 const DRIP_WAVE = 0.25
-const DRIP_LOOK = 30
 const POOL_STEP_WAVE = 0.45
 const POOL_LAND_WAVE = 1
 const POOL_STEP_SPLASH = 0.25
@@ -1388,7 +1388,8 @@ function build(k) {
   BootLoader.setLoaderBarPct(BUILD_BAR.eyes)
   const rootNet = StalkRoots.createNet({ k, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) })
   inst.rootNet = rootNet
-  inst.shooters = Layout.THORN_SHOOTERS.map(spot => ThornShooter.create({ k, ...RootSystem.rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: isThornSoil, isStone: thornStone, strike: (x, y, a) => thornStrike(inst, x, y, a), bodyOf: (who, out) => thornBody(inst, who, out), onShoot: (x, y, aimX, aimY) => onThornShot(inst, x, y, aimX, aimY), onStick: (x, y) => onThornSound(inst, x, y, false), withered: get(KEY_SHOOTERS_DRY, false), onWither: () => onShooterWither(inst, spot), getView, guard: spot.guard }))
+  const fangs = get(KEY_SHOOTERS_DRY, false) ? get(KEY_SHOOTER_FANGS, null) : null
+  inst.shooters = Layout.THORN_SHOOTERS.map((spot, i) => ThornShooter.create({ k, ...RootSystem.rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: isThornSoil, isStone: thornStone, strike: (x, y, a) => thornStrike(inst, x, y, a), bodyOf: (who, out) => thornBody(inst, who, out), onShoot: (x, y, aimX, aimY) => onThornShot(inst, x, y, aimX, aimY), onStick: (x, y) => onThornSound(inst, x, y, false), withered: get(KEY_SHOOTERS_DRY, false), onWither: () => onShooterWither(inst, spot), onLodge: () => set(KEY_SHOOTER_FANGS, inst.shooters.map(ThornShooter.fangsOf)), fangs: fangs?.[i], getView, guard: spot.guard }))
   inst.shooterGroup = ThornShooter.link(inst.shooters)
   const roots = RootSystem.create({ k, z: Z_STALK_ROOTS, net: rootNet, getView, getHeroPos, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onShooterPulse: i => ThornShooter.rouse(inst.shooters[i]), onEyePulse: i => StalkEye.enrage(inst.stalkEyes[i]) })
   inst.stalkRoots = [...roots.eyes, ...roots.shooters]
@@ -1460,7 +1461,7 @@ function onUpdate(inst) {
   if (inst.dead) updateBitten(inst) || updateRespawn(inst)
   else if (inst.inTrumpet) holdInTrumpet(inst)
   else if (FlyLift.isOn(inst.lift)) holdInLift(inst, char)
-  else if (inst.hangs) holdInHole(inst, char)
+  else if (inst.hangs) holdInHole(char)
   else char?.exists?.() && updateHero(inst, char)
   watchDead(inst)
   watchHero(inst)
@@ -3302,7 +3303,7 @@ function spotBefore(floor, x0, side, back) {
 // The hero in a stalk-eye's coil: where he stood, his eyes shut, pinched
 // in at the coil the harder it squeezes, shaking.
 //
-function drawCoiledHero(inst, over = null) {
+function drawCoiledHero(inst) {
   const held = inst.coiledHero
   const hero = inst.heroInst
   const sprite = hero && `${hero.spritePrefix}_closed`
@@ -3311,7 +3312,7 @@ function drawCoiledHero(inst, over = null) {
   const squeeze = StalkEye.squeezeOf(inst.stalkEyes[held.eye])
   k.pushTransform()
   k.pushTranslate(k.vec2(held.x + (Math.random() * 2 - 1) * HERO_COIL_SHAKE * squeeze, held.y))
-  BittenHero.drawDented(inst.bittenHero, sprite, HERO_COIL_DY, PINCH * squeeze, 0, Hero.HERO_FEET_OFFSET_Y, false, over ?? Mud.lookOf(inst.mud, held.y))
+  BittenHero.drawDented(inst.bittenHero, sprite, HERO_COIL_DY, PINCH * squeeze, 0, Hero.HERO_FEET_OFFSET_Y, false, Mud.lookOf(inst.mud, held.y))
   k.popTransform()
 }
 //
@@ -3509,7 +3510,7 @@ function hangInHole(inst) {
 function dropFromHole(inst) {
   inst.k.wait(HANG_SEC, () => (inst.hangs = false))
 }
-function holdInHole(inst, char) {
+function holdInHole(char) {
   if (!char?.exists?.()) return
   char.pos.x = Layout.ENTRY_X
   char.pos.y = Layout.ENTRY_Y - HANG_UP
@@ -3564,7 +3565,6 @@ function spawnHero(inst, pose) {
     k,
     x: pose.x,
     y: pose.y,
-    type: Hero.HEROES.HERO,
     controllable: true,
     sfx: inst.sfx,
     stepSoundScene: SCENE_NAME,
@@ -3600,8 +3600,7 @@ function spawnHero(inst, pose) {
 }
 //
 // A hole the upper lake's drops fall from: its mouth where the ceiling's
-// soil ends over it (looked for up from DRIP_LOOK px under the ceiling's
-// line) — or, for the hole a vine hangs from (Layout.UPPER_LAKE.vine), the
+// soil ends over it (Surface.soilEndAt) — or, for the hole a vine hangs from (Layout.UPPER_LAKE.vine), the
 // vine's tip (Plants.dripVineTip) —, its drops falling to the pool's
 // surface over the pool, else to the top of the soil under it (its spot's
 // floor).
@@ -3609,8 +3608,7 @@ function spawnHero(inst, pose) {
 function dripHole(inst, spot) {
   const vine = spot.x === Layout.UPPER_LAKE.vine ? Plants.dripVineTip() : null
   const x = vine ? vine.x : spot.x
-  const under = Layout.ceilingBottomAt(x)
-  const top = vine ? vine.y : Surface.raycast(x, under + DRIP_LOOK, 0, -1, DRIP_LOOK * 2)?.y ?? under
+  const top = vine ? vine.y : Surface.soilEndAt(x)
   const pool = inst.pool
   const floor = x >= pool.x1 && x < pool.x2 ? pool.level : Platform.surfaceAt(Layout.PLATFORMS.find(p => p.id === spot.on), x)
   return { x, top, floor }
@@ -3820,7 +3818,8 @@ function slugLanding(x, y1, y2) {
 //
 // The hero (sinking in the lake too) and the animals out in the cave as they
 // brush the plants (see BRUSH): each one's slot (kept, keyed by it) placed
-// anew.
+// anew. Not a grasshopper sitting on something: it goes with what sways under
+// it, and pushing that by this pace it would keep it swaying for good.
 //
 function brushersOf(inst) {
   const dt = inst.k.dt()
@@ -3830,7 +3829,7 @@ function brushersOf(inst) {
   const at = heroPos(inst) ?? (inst.underLake && !heroHidden(inst) && char?.exists?.() ? char.pos : null)
   at && out.push(placeBrusher(inst, inst.heroInst, BRUSH.hero, at.x, at.y, dt))
   Eco.forEachAbout(inst.eco, (animal, kind, x, y) => out.push(placeBrusher(inst, animal, BRUSH[kind], x, y, dt)))
-  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) Hopper.isAbout(inst.hoppers[i]) && out.push(placeBrusher(inst, inst.hoppers[i], BRUSH.hopper, inst.hoppers[i].x, inst.hoppers[i].y, dt))
+  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) Hopper.isAbout(inst.hoppers[i]) && Hopper.seatOf(inst.hoppers[i]) < 0 && out.push(placeBrusher(inst, inst.hoppers[i], BRUSH.hopper, inst.hoppers[i].x, inst.hoppers[i].y, dt))
   for (let i = 0; i < inst.flies.length && shows(inst, Layers.LAYER.FLIES); i++) Fly.isFlying(inst.flies[i]) && out.push(placeBrusher(inst, inst.flies[i], BRUSH.fly, inst.flies[i].x, inst.flies[i].y, dt))
   for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && out.push(placeBrusher(inst, inst.runners[i], BRUSH.runner, inst.runners[i].pos.x, inst.runners[i].pos.y, dt))
   shows(inst, Layers.LAYER.SLUG) && out.push(placeBrusher(inst, inst.slug, BRUSH.slug, inst.slug.head, inst.slug.y, dt))
@@ -4478,7 +4477,7 @@ function feltHopper(inst, hopper) {
 // of the burrows' world.
 //
 function onHaggySeize(inst, prey) {
-  if (prey.kind === Eco.KIND) return Eco.seize(inst.eco, prey)
+  if (prey.kind === Eco.KIND) return Eco.seize(prey)
   if (prey.kind === HaggyPrey.KIND_RUNNER) return Runner.hold(prey.runner, Runner.backSpot(prey.runner), () => heroPos(inst))
   if (prey.kind === HaggyPrey.KIND_HOPPER) return Hopper.snatch(prey.hopper)
   if (inst.dead || !inst.heroInst.character) return false
@@ -5121,7 +5120,7 @@ function onFishReach(inst, prey) {
 // ambient one eaten (it lights up again over the lake later).
 //
 function onFishCatch(inst, prey) {
-  inst.swarm.flies.includes(prey) ? Swarm.eat(inst.swarm, prey) : Fireflies.eat(inst.fireflies, prey, inst.lakeSky)
+  inst.swarm.flies.includes(prey) ? Swarm.eat(prey) : Fireflies.eat(inst.fireflies, prey, inst.lakeSky)
 }
 //
 // A bubble popped on the surface: a plip, faded over SPLASH_HEAR px from

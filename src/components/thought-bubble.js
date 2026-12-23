@@ -27,9 +27,9 @@ const TAIL_DY = -40
 //
 // It swells in over APPEAR_SEC from APPEAR_SCALE of its size (eased out)
 // and bobs BOB_PX up and down every BOB_SEC. A cloud, it is a little
-// see-through: `opacity` at its fullest (DEFAULT_OPACITY unless given).
+// see-through: `opacity` at its fullest (OPACITY).
 //
-const DEFAULT_OPACITY = 0.82
+const OPACITY = 0.82
 const APPEAR_SEC = 0.7
 const APPEAR_SCALE = 0.25
 const BOB_PX = 3
@@ -112,7 +112,6 @@ export async function load(url) {
  * @param {string} cfg.spritePrefix - Sprite name prefix of its bake
  * @param {number} cfg.grainSeed - Film grain seed of its bake
  * @param {number} cfg.width - Width in world px at its full size
- * @param {number} [cfg.opacity] - Opacity at its fullest
  * @param {number} [cfg.z] - Draw z; default just over the hero
  * @returns {Object} Bubble inst
  */
@@ -123,7 +122,7 @@ export function create(cfg) {
     k,
     picture,
     width,
-    opacity: cfg.opacity ?? DEFAULT_OPACITY,
+    opacity: OPACITY,
     sprite: picture && bake(k, picture, `${cfg.spritePrefix}-${width}`, width, cfg.grainSeed),
     visible: false,
     show: 0,

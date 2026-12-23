@@ -1,29 +1,26 @@
 import {
   applyForestLayerGradeToCanvas,
-  FOREST_LAYER_GRADE
+  FOREST_LAYER_GRADE,
+  FOREST_GRAIN_BLOCK_PX
 } from './forest-parallax-grain.js'
-import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
 
 //
 // Depth-of-field blur baked into parallax (not removed — guides focus).
-// Gameplay plane stays sharp; foreground heroes/HUD get a light pixel pass.
+// Gameplay plane stays sharp.
 //
 const FOREST_FOCUS_BLUR_PX = {
   background: 5.5,
   midground: 2.5,
-  nearground: 0.5,
-  gameplay: 0,
-  foreground: 0
+  nearground: 0.5
 }
-
 
 /**
  * Gaussian blur radius for a parallax depth tier (px).
- * @param {'background'|'midground'|'nearground'|'gameplay'|'foreground'} tier
+ * @param {'background'|'midground'|'nearground'} tier
  * @returns {number}
  */
 export function forestDepthBlurRadiusPx(tier) {
-  return FOREST_FOCUS_BLUR_PX[tier] ?? 0
+  return FOREST_FOCUS_BLUR_PX[tier]
 }
 
 /**
@@ -34,6 +31,6 @@ export function forestDepthBlurRadiusPx(tier) {
 export function applyForestGameplaySharpBake(canvas, seedOffset = 0) {
   applyForestLayerGradeToCanvas(canvas, {
     ...FOREST_LAYER_GRADE.decor,
-    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
+    grainBlockSize: FOREST_GRAIN_BLOCK_PX
   }, seedOffset)
 }

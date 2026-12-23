@@ -3,7 +3,7 @@
 //
 
 import { HEAD_RIDE } from './predator-body.js'
-import { getForestFruitDisplayRadius, getForestFruitReach, keepForestFruitRestingOnFloor, biteForestPictureFruit, forgetForestFruitBites } from '../utils/forest-tree-fruit.js'
+import { getForestFruitReach, keepForestFruitRestingOnFloor, biteForestFruit, forgetForestFruitBites } from '../utils/forest-tree-fruit.js'
 
 const FEAST_APPROACH_BURST_MULT = 0.72
 const FEAST_APPROACH_SPEED = 280
@@ -215,7 +215,7 @@ function tickFeastEating(pred, fruit, levelInst, dt) {
   if (phase === 'forward') {
     applyFeastBiteChunk(pred, fruit)
     pred.feastBitePhase = 'back'
-    if ((fruit.eatProgress ?? 0) >= 1 || getForestFruitDisplayRadius(fruit) < 1.5) {
+    if (fruit.eatProgress >= 1) {
       finishFeastCluster(pred, levelInst)
       return
     }
@@ -228,7 +228,6 @@ function applyFeastBiteChunk(pred, fruit) {
   pred.feastBitesDone = (pred.feastBitesDone ?? 0) + 1
   const total = pred.feastTotalBites ?? FEAST_BITE_COUNT
   fruit.eatProgress = Math.min(1, pred.feastBitesDone / total)
-  fruit.biteCount = (fruit.biteCount ?? 0) + 1
   pushFruitBiteMark(fruit, facingAngle(pred), total - pred.feastBitesDone + 1)
   keepForestFruitRestingOnFloor(fruit)
 }
@@ -418,33 +417,22 @@ function predatorSnoutPoint(pred) {
 function snoutToFruitSurfaceGap(pred, fruit) {
   const snout = predatorSnoutPoint(pred)
   if (!snout) return Infinity
-  const fruitR = getForestFruitDisplayRadius(fruit)
-  return Math.hypot(fruit.x - snout.x, fruit.y - snout.y) - fruitR
+  return Math.hypot(fruit.x - snout.x, fruit.y - snout.y) - fruit.r
 }
 
 function feastApproachHeadX(pred, fruit) {
-  const fruitR = getForestFruitDisplayRadius(fruit)
   const dir = fruit.x >= pred.x ? 1 : -1
-  return fruit.x - dir * (fruitR * 0.78 + FEAST_BITE_FORWARD_PX)
+  return fruit.x - dir * (fruit.r * 0.78 + FEAST_BITE_FORWARD_PX)
 }
 
 //
-// One bite: a picture fruit loses a piece off the side facing the
-// centipede (bitesLeft: this meal's bites still to come, this one
-// included); a drawn fruit gets a notch anywhere on its rim.
+// One bite: the fruit loses a piece off the side facing the centipede
+// (bitesLeft: this meal's bites still to come, this one included).
 //
 function pushFruitBiteMark(fruit, facing, bitesLeft) {
-  const marks = fruit.biteMarks ?? []
-  const rng = mulberry32((fruit.biteSeed ?? 0) + marks.length * 41)
-  if (fruit.picture) return biteForestPictureFruit(fruit, facing, bitesLeft, rng)
-  marks.push({
-    angle: rng() * Math.PI * 2,
-    depth: 0.35 + rng() * 0.35,
-    width: 0.4 + rng() * 0.35
-  })
-  fruit.biteMarks = marks
+  const rng = mulberry32((fruit.biteSeed ?? 0) + (fruit.biteMarks?.length ?? 0) * 41)
+  biteForestFruit(fruit, facing, bitesLeft, rng)
 }
-
 
 function keepPredatorInside(pred) {
   const fruit = pred.feastFruit

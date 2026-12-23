@@ -239,8 +239,6 @@ const looks = new WeakMap()
  * @param {number} [cfg.x1] - Left end of where it creeps (world X; none: anywhere)
  * @param {number} [cfg.x2] - Right end of where it creeps
  * @param {number} [cfg.push=0] - The only way the hero shoves it (1: right, -1: left; 0: either way)
- * @param {number} [cfg.dir=1] - Way it faces (1: right)
- * @param {number} [cfg.seed=0] - Its own draw (its stalks' sway)
  * @param {boolean} [cfg.still=false] - It never creeps: it rests where it lies, moved only when shoved
  * @returns {Object} Slug inst
  */
@@ -248,8 +246,6 @@ export function create(cfg) {
   const { k } = cfg
   const look = looks.get(k) ?? bake(k)
   looks.set(k, look)
-  const dir = cfg.dir ?? 1
-  const seed = cfg.seed ?? 0
   const len = look.w * look.scale
   const verts = (COLS + 1) * (ROWS + 1)
   return {
@@ -261,8 +257,8 @@ export function create(cfg) {
     x1: cfg.x1 ?? -Infinity,
     push: cfg.push ?? 0,
     x2: cfg.x2 ?? Infinity,
-    dir,
-    head: cfg.x + dir * len * HALF,
+    dir: 1,
+    head: cfg.x + len * HALF,
     len,
     y: cfg.surface(cfg.support, cfg.x) ?? 0,
     vy: 0,
@@ -280,8 +276,8 @@ export function create(cfg) {
     calmFor: 0,
     retracted: false,
     gaze: 0,
-    t: seed * TAU,
-    stalks: look.stalks.map((stalk, i) => ({ ext: 1, sway: 0, phases: [seed + i * 1.7, seed * 2.3 + i, seed * 0.7 + i * 2.9], bx: 0, by: 0, ex: 0, ey: 0, drawn: false })),
+    t: 0,
+    stalks: look.stalks.map((stalk, i) => ({ ext: 1, sway: 0, phases: [i * 1.7, i, i * 2.9], bx: 0, by: 0, ex: 0, ey: 0, drawn: false })),
     pts: Array.from({ length: verts }, () => k.vec2(0, 0)),
     uv: look.uv,
     back: [],

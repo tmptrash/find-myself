@@ -123,6 +123,8 @@ const STAND_APART = 36
 const REARS = [0, 0.7, 1.3]
 const REAR_OFF = 8
 const MISS_OFF = 6
+const BODY_OFF = 14
+const BODY_REACH = 5
 const LOOSE = 40
 const LOOSE_STEP = 3
 //
@@ -293,7 +295,7 @@ const WORM_SCENT = 420
 const NIBBLE = 0.08
 const NIBBLE_EVERY = 1.1
 const NIBBLE_BLOOD = 2
-const NIBBLE_REACH = 19
+const NIBBLE_REACH = 26
 const WANT = { louse: 5, worm: 2, aphid: 1, runner: 2.5, hopper: 4, hero: 6 }
 const WANT_FAR = 240
 const HERO_HALF_W = 13
@@ -1033,11 +1035,10 @@ export function beings(inst) {
 /**
  * The climber's hand has closed on one of the world's animals: it is out
  * of the world (what is drawn in the hand is kept with the prey).
- * @param {Object} inst - The world
  * @param {Object} prey - A slot's prey
  * @returns {boolean} False: it is gone already
  */
-export function seize(inst, prey) {
+export function seize(prey) {
   const animal = prey.animal
   if (!animal?.live) return false
   prey.held = { louse: prey.louse, energy: animal.energy, bittenAt: -1, woundX: 0, woundY: 0, woundAt: -Infinity, dripAt: 0, drawnAt: -Infinity }
@@ -2076,12 +2077,17 @@ function takeSpots(spots, first, count) {
 // root, and how far it is from where one's mouth is at the root as the way
 // passes that — a place it has
 // to rear up at counts as REAR_OFF px farther off a rad, one its mouth falls
-// short of the root at as MISS_OFF px a px.
+// short of the root at as MISS_OFF px a px, one it would lie on the root at
+// as BODY_OFF px a point of its back over it (within BODY_REACH px): it gnaws
+// with its mouth, its body beside the root.
 //
 function addSpot(inst, louse, stand, spots) {
   const mouth = Woodlouse.mouthFrom(louse, stand, inst.pit.mouth)
   const root = inst.pit.nearest(mouth.x, mouth.y, STAND_REACH)
-  root && spots.push({ ...stand, x: root.x, y: root.y, off: Math.abs(Math.abs(stand.s - inst.holes[louse.den].gnawS) - Woodlouse.MOUTH_AHEAD) + stand.rear * REAR_OFF + Math.hypot(root.x - mouth.x, root.y - mouth.y) * MISS_OFF })
+  if (!root) return
+  let over = 0
+  for (let i = 0; i < mouth.xs.length; i++) inst.pit.nearest(mouth.xs[i], mouth.ys[i], BODY_REACH) && over++
+  spots.push({ ...stand, x: root.x, y: root.y, off: Math.abs(Math.abs(stand.s - inst.holes[louse.den].gnawS) - Woodlouse.MOUTH_AHEAD) + stand.rear * REAR_OFF + Math.hypot(root.x - mouth.x, root.y - mouth.y) * MISS_OFF + over * BODY_OFF })
 }
 //
 // The errand to one flower's root (`job`: roots.jobs) this frame (see

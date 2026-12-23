@@ -41,6 +41,12 @@ const TANGENT_SPAN = 4
 const PERCH_STEP = 3
 const NORMAL_PROBE = 5
 const WALL_MARGIN = 6
+//
+// Where the soil ends under the ceiling's line (soilEndAt) is looked for from
+// END_OVER px over it to END_UNDER px under it.
+//
+const END_OVER = 16
+const END_UNDER = 60
 const WATER_MARGIN = 8
 //
 // Nothing crawls into the pool in the chamber's pocket (Layout.POCKET_POOL) nor the
@@ -132,6 +138,20 @@ export function raycast(x, y, dx, dy, maxDist) {
  */
 export function isSoil(x, y) {
   return isSolidIn(solidMask(), x, y)
+}
+
+/**
+ * Where the soil over a chamber ends, coming down out of it at a world X: the
+ * underside as painted, its lumps hanging past the ceiling's line too.
+ * @param {number} x - World X
+ * @returns {number} World Y
+ */
+export function soilEndAt(x) {
+  const line = Layout.ceilingBottomAt(x)
+  const m = solidMask()
+  let y = line - END_OVER
+  while (y < line + END_UNDER && isSolidIn(m, x, y + 1)) y++
+  return y + 1
 }
 
 /**

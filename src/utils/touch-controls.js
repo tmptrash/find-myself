@@ -262,7 +262,6 @@ export function create(k, opts = {}) {
     jumpButton: null,
     leftX,
     rightX,
-    jumpX,
     centerY,
     scale,
     opacity: opts.opacity ?? 1,

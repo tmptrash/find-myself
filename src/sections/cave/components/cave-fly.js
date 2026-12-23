@@ -623,7 +623,7 @@ function inZone(inst, x, y, pad) {
 //
 // Where a ray meets the soil (null: within maxDist it does not).
 //
-function ray(inst, x, y, dx, dy, maxDist) {
+function ray(x, y, dx, dy, maxDist) {
   return Surface.raycast(x, y, dx, dy, maxDist)
 }
 //
@@ -821,7 +821,7 @@ function landOn(inst, spots) {
     const px = spot.x + spot.nx * AIR_PAD * APPROACH
     const py = spot.y + spot.ny * AIR_PAD * APPROACH
     if (spot.y < inst.top || !isAir(inst, spot.x + spot.nx * AIR_PAD, spot.y + spot.ny * AIR_PAD, AIR_PAD * HALF) || Layout.isInLake(ax, ay) || wary(inst, spot.x, spot.y) || !clearWay(inst, px, py)) continue
-    if (spot.soil && !ray(inst, px, py, -spot.nx, -spot.ny, AIR_PAD * (APPROACH + 1))) continue
+    if (spot.soil && !ray(px, py, -spot.nx, -spot.ny, AIR_PAD * (APPROACH + 1))) continue
     inst.mode = MODE.LAND
     inst.dart = true
     inst.spot = spot
@@ -925,7 +925,7 @@ function sitDown(inst) {
 // none (a perch) and on the hero.
 //
 function seat(inst, p) {
-  const hit = inst.over === OVER.HERO ? null : ray(inst, p.x + p.nx * AIR_PAD, p.y + p.ny * AIR_PAD, inst.gx, inst.gy, AIR_PAD * 2)
+  const hit = inst.over === OVER.HERO ? null : ray(p.x + p.nx * AIR_PAD, p.y + p.ny * AIR_PAD, inst.gx, inst.gy, AIR_PAD * 2)
   const x = hit ? hit.x : p.x
   const y = hit ? hit.y : p.y
   inst.x = x - inst.gx * LIFT * UNIT
@@ -964,7 +964,7 @@ function restFoot(inst, i) {
   const lx = hip.x + leg.rest + (far ? FAR_HIP.x : 0)
   const sx = toWorldX(inst, lx, LIFT - RAY_UP)
   const sy = toWorldY(inst, lx, LIFT - RAY_UP)
-  const hit = ray(inst, sx, sy, inst.gx, inst.gy, RAY_UP * 2 * UNIT)
+  const hit = ray(sx, sy, inst.gx, inst.gy, RAY_UP * 2 * UNIT)
   const lift = far ? FAR_LIFT * UNIT : 0
   inst.feet[i].x = hit ? hit.x - inst.gx * lift : toWorldX(inst, lx, LIFT)
   inst.feet[i].y = hit ? hit.y - inst.gy * lift : toWorldY(inst, lx, LIFT)

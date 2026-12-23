@@ -1,6 +1,5 @@
 import { forgetPicture, lazyPicture, pictureOf, cutPicture, cutSheetPieces } from './forest-picture.js'
-import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
-import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
+import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
 import { createCanvasAtlasBuilder } from '../../../utils/helper.js'
 import * as TurnedView from './forest-turned-view.js'
 import * as Pose from './forest-apple-bug-pose.js'
@@ -222,7 +221,7 @@ export function release() {
 function graded(canvas, seed) {
   applyForestLayerGradeToCanvas(canvas, {
     ...FOREST_LAYER_GRADE.material,
-    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay') * BAKE
+    grainBlockSize: FOREST_GRAIN_BLOCK_PX * BAKE
   }, seed)
   return canvas
 }

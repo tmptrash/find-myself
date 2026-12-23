@@ -4,7 +4,7 @@
 // softly pulls the inner joints so a bent chain keeps its curve instead of
 // collapsing into a straight line between solves.
 //
-const DEFAULT_ITERATIONS = 4
+const ITERATIONS = 4
 const MIN_DIST = 1e-6
 
 /**
@@ -47,7 +47,6 @@ export function setSegLen(inst, segLen) {
  * @param {Object} [opts]
  * @param {Array<{x: number, y: number}>} [opts.rest] - Rest pose (same joint count)
  * @param {number} [opts.stiffness=0] - 0..1 pull of inner joints toward the rest pose
- * @param {number} [opts.iterations=4] - FABRIK passes
  */
 export function solve(inst, rootX, rootY, targetX, targetY, opts = {}) {
   const { pts, segLen } = inst
@@ -60,9 +59,8 @@ export function solve(inst, rootX, rootY, targetX, targetY, opts = {}) {
     straighten(pts, rootX, rootY, dx / Math.max(dist, MIN_DIST), dy / Math.max(dist, MIN_DIST), segLen)
     return
   }
-  const iterations = opts.iterations ?? DEFAULT_ITERATIONS
   const stiffness = opts.stiffness ?? 0
-  for (let it = 0; it < iterations; it++) {
+  for (let it = 0; it < ITERATIONS; it++) {
     opts.rest && stiffness > 0 && pullTowardRest(pts, opts.rest, stiffness)
     pts[last].x = targetX
     pts[last].y = targetY

@@ -1,10 +1,10 @@
-import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
+import { FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
 
 //
 // Noise for soft earth seams: the rounded tongues the island's rock meets the
 // soil with, and the value noise other edges are drawn by.
 //
-const JAG_CELL_PX = forestFilmGrainBlockPxForTier('gameplay')
+const JAG_CELL_PX = FOREST_GRAIN_BLOCK_PX
 const FRINGE_LOBE_OCTAVES = [
   { wavelength: 27, amp: 6 },
   { wavelength: 13, amp: 2.5 }

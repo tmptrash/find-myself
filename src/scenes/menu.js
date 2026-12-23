@@ -16,7 +16,7 @@ import { generateForestMenuBackdrop, forestMenuLayout, loadForestMenuBackdropArt
 import * as Clouds from '../sections/forest/utils/forest-clouds.js'
 import * as ChainBuoy from '../sections/forest/utils/forest-chain-buoy.js'
 import { forestEyeBerryColors } from '../sections/forest/utils/forest-eye-berry.js'
-import { FOREST_PAL, getForestLightRgb } from '../sections/forest/utils/forest-palette.js'
+import { FOREST_PAL, forestRgb } from '../sections/forest/utils/forest-palette.js'
 import * as Lake from '../components/lake.js'
 import * as PlantSway from '../sections/forest/utils/forest-plant-sway.js'
 import * as BombTree from '../sections/forest/utils/forest-bomb-tree.js'
@@ -193,7 +193,6 @@ const MENU_WATER_FLOWER_Z = 2.5
 const MENU_FRUIT_Z = 3
 const MENU_BUG_Z = 3.5
 const MENU_MIDGE_Z = 4
-const MENU_MIDGE_LIGHT = 'bright'
 //
 // Valera the propeller bud flies to and fro between the two big trees'
 // branches, resting MENU_BUD_REST seconds on each: on the left one
@@ -393,7 +392,6 @@ export function sceneMenu(k) {
       k,
       x: heroX,
       y: levels[selected].heroY,
-      type: Hero.HEROES.HERO,
       controllable: false,
       isStatic: true,
       sfx: sound,
@@ -707,23 +705,22 @@ function openRestartDialog(inst, level, continueOnNo) {
 // The restart question in one look (each level asks in its own: the forest
 // signboard, the cave's soil plate).
 //
-function createRestartDialog(inst, look) {
-  const cave = look === ConfirmDialog.LOOKS.CAVE && CaveAtlas.isLoaded()
+function createRestartDialog(inst, wanted) {
+  const look = CaveAtlas.isLoaded() ? wanted : ConfirmDialog.LOOKS.FOREST
   return ConfirmDialog.create({
     k: inst.k,
     question: MENU_RESTART_QUESTION,
-    note: MENU_RESTART_NOTE[look],
+    note: MENU_RESTART_NOTE[wanted],
     yesLabel: MENU_RESTART_YES,
     noLabel: MENU_RESTART_NO,
     onYes: () => restartLevel(inst),
     onNo: () => inst.continueOnNo && enterLevel(inst, inst.levels[inst.selected]),
-    defaultYes: true,
     onSelect: () => Sound.playMenuClickSound(inst.sound),
     z: MENU_DIALOG_Z,
     look,
-    paintPlate: cave ? paintPlate : null,
+    paintPlate,
     plateFaceDrop: PLATE_FACE_DROP,
-    rootArt: cave ? CaveDialogRoot : null
+    rootArt: CaveDialogRoot
   })
 }
 //
@@ -1591,11 +1588,11 @@ function createMenuForestLife(inst) {
   const hangs = leftTreeApples({ x: appleTreeX, y: groundY }, scale)
   const orchard = { k, treeFruitSpots: [], treeApples: TreeFruit.createForestTreeApples(hangs, leftTreeApplePicture(k)) }
   TreeFruit.restoreForestTreeApples(orchard, MENU_TREE_APPLES)
-  const midges = createForestMidges(k, groundY, k.width(), { treeX: appleTreeX, lakeX2: lake.x2, trampX: branchTrampX, lakeOnly: true, z: MENU_MIDGE_Z })
+  const midges = createForestMidges(k, groundY, k.width(), { lakeX2: lake.x2, trampX: branchTrampX, lakeOnly: true, z: MENU_MIDGE_Z })
   //
   // The level's warm gold (left unset, midges fall back to the void green).
   //
-  midges.midgeRgb = getForestLightRgb(MENU_MIDGE_LIGHT)
+  midges.midgeRgb = forestRgb('forestLight')
   const flower = WaterFlower.create({
     k,
     x: WaterFlower.footXUnderHeart(appleTreeX) + Math.round(MENU_WATER_FLOWER_SHIFT * scale),

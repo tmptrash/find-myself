@@ -1376,14 +1376,12 @@ export function profile(name) {
  * @param {number} slice.x - World X of the pivot
  * @param {number} slice.y - World Y of the pivot
  * @param {HTMLCanvasElement} [slice.src] - A prepared copy of the piece to draw instead
- * @param {number} [slice.alpha=1] - Opacity
  */
 export function drawSlice(ctx, name, slice) {
   const src = slice.src ?? piece(name)
   if (!src) return
   const h = src.height
   ctx.save()
-  ctx.globalAlpha = slice.alpha ?? 1
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'
   ctx.translate(slice.x, slice.y)

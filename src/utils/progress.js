@@ -3,7 +3,7 @@ import { prop, setProp } from './helper.js'
  * Progress tracking using localStorage.
  * Section-specific properties are namespaced under their section key
  * (e.g. forest.completed, cave.completed).
- * Global properties: lastLesson, heroScore, lifeScore, sounds
+ * Global properties: lastLesson, sounds
  */
 const STORAGE_KEY = 'rootward'
 const SECTIONS = ['forest', 'cave']
@@ -40,8 +40,6 @@ export function normalizeSceneName(sceneName) {
 function createDefault() {
   const progress = {
     lastLesson: null,
-    heroScore: 0,
-    lifeScore: 0,
     sounds: {}
   }
   SECTIONS.forEach(s => { progress[s] = { completed: false } })
@@ -87,23 +85,7 @@ export function getProgress() {
  */
 export function get(path, defValue = null) {
   const val = prop(path, getProgress())
-  if (val !== null && val !== undefined) return val
-  //
-  // Legacy top-level localStorage keys (e.g. devtools edits outside rootward)
-  //
-  if (path === 'heroScore' || path === 'lifeScore') {
-    try {
-      const legacy = localStorage.getItem(path)
-      if (legacy !== null && legacy !== '') {
-        const n = Number(legacy)
-        if (!Number.isNaN(n)) {
-          set(path, n)
-          return n
-        }
-      }
-    } catch (_) {}
-  }
-  return defValue
+  return val !== null && val !== undefined ? val : defValue
 }
 /**
  * Universal setter — sets a prop's value by dot-separated path

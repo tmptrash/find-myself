@@ -1,5 +1,4 @@
-import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
-import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
+import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
 import { lazyPicture, pictureOf, pictureFringeAlpha } from './forest-picture.js'
 import { loadForestGroundElements } from './forest-ground-element.js'
 //
@@ -162,7 +161,7 @@ export function bakeForestGroundStone(stone, rng, seed, sizeMul = 1) {
   ctx.drawImage(stone.canvas, 0, 0, canvas.width, canvas.height)
   applyForestLayerGradeToCanvas(canvas, {
     ...FOREST_LAYER_GRADE.material,
-    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
+    grainBlockSize: FOREST_GRAIN_BLOCK_PX
   }, seed)
   return canvas
 }

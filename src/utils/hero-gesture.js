@@ -12,7 +12,8 @@
 // DIZZY: fallen from high, he sits down on the ground over DOWN_SEC, his eyes
 // going round and white fireflies circling over his head, then gets up over
 // RISE_SEC. Nothing he is told to do reaches him meanwhile (isDizzy).
-// REST: the very same, but of his own accord, at a random moment (WAIT s of
+// REST: he sits down so of his own accord, at a random moment, with no
+// fireflies and his eyes as ever (WAIT s of
 // standing still: a dream he has dozed off into, a level's hint, has been seen
 // by then, dream-bubble.js).
 //
@@ -113,7 +114,7 @@ export function dizzy(inst) {
 }
 
 /**
- * Whether he sits, his head going round: after a fall or of his own accord.
+ * Whether he sits: dizzy after a fall or resting of his own accord.
  * @param {Object} inst - Gesture inst
  * @returns {boolean}
  */
@@ -212,7 +213,7 @@ function waitRest(inst, dt) {
   inst.restIn <= 0 && begin(inst, KIND.REST)
 }
 //
-// Sitting, his eyes go round; then he has got up.
+// Sitting (dizzy, his eyes go round); then he has got up.
 //
 function sit(inst) {
   inst.eyes.x = Math.cos(inst.t * EYE_TURNS * TAU)

@@ -351,18 +351,17 @@ export function onUpdate(inst, dt, floorY, predator, heroChar) {
  * Draws the broken branch from its picture (the stick on the centipede
  * swings round as it turns, its thick end to the viewer).
  * @param {Object} inst - Twig inst
- * @param {number} opacity - Scene fade multiplier
  * @param {{x1: number, x2: number}|null} view - Camera cull span
  * @param {boolean} [mounted=false] - Draw only the stick on the centipede's back (else only the others)
  */
-export function onDraw(inst, opacity, view, mounted = false) {
+export function onDraw(inst, view, mounted = false) {
   const look = inst?.look
-  if (!look || !inst.twigs.length || opacity <= 0 || (mounted && !carriedTwig(inst))) return
+  if (!look || !inst.twigs.length || (mounted && !carriedTwig(inst))) return
   const k = inst.k
   inst.twigs.forEach(twig => {
     if (twig.phase === 'gone' || (twig.phase === 'predatorMount') !== mounted) return
     if (view && (twig.x < view.x1 - 80 || twig.x > view.x2 + 80)) return
-    const op = opacity * twig.alpha
+    const op = twig.alpha
     if (op <= 0.001) return
     const mountedStick = twig.phase === 'predatorMount'
     if (mountedStick && Math.abs(twig.face) < TWIG_SIDE_ON) {

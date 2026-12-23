@@ -245,35 +245,17 @@ export function bindStartGameKeys(k, fn) {
  * also keeps DevTools Network tab clean (each toDataURL call would
  * otherwise show up as a separate "request" entry).
  *
- * When softwareRendering is true the context is created with
- * { willReadFrequently: true }, which forces Chrome to use Skia's CPU
- * rasteriser instead of a GPU-backed surface. This prevents Chrome from
- * allocating a full-resolution GPU FBO (framebuffer object) for every
- * ctx.filter = 'blur(Xpx)' draw call. On a 1920×1080 canvas each GPU FBO
- * is ~8 MB; multiple overlapping blur passes can push VRAM past the
- * browser's WebGL context budget and trigger a context loss that prevents
- * Kaplay from recreating its GL state. Use softwareRendering for any canvas
- * that applies ctx.filter blur; leave it false for small or non-blurred
- * canvases where GPU acceleration is beneficial.
- *
- * @param {{width:number, height:number, pixelRatio?:number, softwareRendering?:boolean}} opts - Canvas size in CSS px
+ * @param {{width:number, height:number, pixelRatio?:number}} opts - Canvas size in CSS px
  * @param {(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => void} drawFn - Drawing routine
  * @returns {HTMLCanvasElement} Canvas with the rendered image, ready for loadSprite
  */
-export function toCanvas({ width, height, pixelRatio = 1, softwareRendering = false }, drawFn) {
+export function toCanvas({ width, height, pixelRatio = 1 }, drawFn) {
   const canvas = document.createElement('canvas')
   canvas.width = width * pixelRatio
   canvas.height = height * pixelRatio
   canvas.style.width = width + 'px'
   canvas.style.height = height + 'px'
-  //
-  // GPU-backed canvas (default) is fast for normal drawing but creates a large
-  // temporary GPU framebuffer for every blur filter call, risking context loss.
-  // Software-backed canvas routes all drawing through Skia on the CPU — no
-  // GPU FBOs, safe for large canvases that use ctx.filter.
-  //
-  const ctxOptions = softwareRendering ? { willReadFrequently: true } : undefined
-  const ctx = canvas.getContext("2d", ctxOptions)
+  const ctx = canvas.getContext('2d')
   ctx.scale(pixelRatio, pixelRatio)
 
   drawFn(ctx, canvas)

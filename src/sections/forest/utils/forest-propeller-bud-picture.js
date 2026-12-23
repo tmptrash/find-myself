@@ -1,6 +1,5 @@
 import { forgetPicture, lazyPicture, pictureOf, cutSheetPieces } from './forest-picture.js'
-import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, applyForestFilmGrainToCanvas } from './forest-parallax-grain.js'
-import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
+import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, applyForestFilmGrainToCanvas, FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
 import { createCanvasAtlasBuilder } from '../../../utils/helper.js'
 
 //
@@ -118,7 +117,7 @@ function scalePart(cut, scale, seed) {
   cut.height = 0
   applyForestLayerGradeToCanvas(canvas, {
     ...FOREST_LAYER_GRADE.material,
-    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
+    grainBlockSize: FOREST_GRAIN_BLOCK_PX
   }, seed)
   return canvas
 }

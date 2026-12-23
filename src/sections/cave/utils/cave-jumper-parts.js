@@ -134,9 +134,8 @@ export function drawPart(inst, name, x, y, pivot, angle, sx, sy = sx, far = fals
  * @param {number} by - World Y of it
  * @param {number} thick - World px per sheet px across the bone
  * @param {boolean} [far=false] - A far side's part (darker)
- * @param {number} [mirror=1] - -1: the piece drawn mirrored across its own line (a bone bent the other way)
  */
-export function drawBone(inst, name, p, q, ax, ay, bx, by, thick, far = false, mirror = 1) {
+export function drawBone(inst, name, p, q, ax, ay, bx, by, thick, far = false) {
   const k = inst.k
   const vx = q.x - p.x
   const vy = q.y - p.y
@@ -145,7 +144,7 @@ export function drawBone(inst, name, p, q, ax, ay, bx, by, thick, far = false, m
   k.pushTransform()
   k.pushTranslate(inst.v.set(ax, ay))
   k.pushRotate(Math.atan2(by - ay, bx - ax) * DEG)
-  k.pushScale(inst.s.set(reach / own, thick * mirror))
+  k.pushScale(inst.s.set(reach / own, thick))
   k.pushRotate(-Math.atan2(vy, vx) * DEG)
   drawPart(inst, name, 0, 0, p, 0, 1, 1, far)
   k.popTransform()

@@ -206,7 +206,7 @@ const DOZE_LIDS = [0.25, 0.33, 0.41, 0.49, 0.57, 0.65, 0.73, 0.82]
 // round HeroSkin.LEAN_PIVOT_Y (px under his middle: where his legs join it). Every
 // frame of him is sampled smoothly (SMOOTH): to the nearest pixel his outline
 // came out now one, now two px wide, and wavy aslant. Sat down
-// dizzy he sits, his legs stretched out before him, and LIGHTS white fireflies circle over
+// he has his legs stretched out before him; dizzy, LIGHTS white fireflies circle over
 // his head: on a flat ring of LIGHT_RING px round a point LIGHT_UP px over
 // his middle, those at its back behind him.
 //
@@ -224,12 +224,17 @@ const LIGHT_BOB = 2
 const LIGHT_BOB_HZ = 1.7
 const LIGHT_CORE = 1.9
 const LIGHT_GLOWS = [{ r: 7.5, opacity: 0.14 }, { r: 4.2, opacity: 0.34 }]
+//
+// Come down from more than FALL_HEIGHTS of his own height he sits down dizzy
+// (trackFall), once he has stood FALL_HOLD s where he landed: what throws him
+// straight up again (a mushroom's cap) sits him down nowhere. Put elsewhere
+// at once (over FALL_SNAP px in a frame) he has not fallen.
+//
+const FALL_HEIGHTS = 3
+const FALL_HOLD = 0.05
+const FALL_SNAP = 120
 const LIGHT_BACK_SHARE = 0.6
 
-export const HEROES = {
-  HERO: 'hero',
-  ANTIHERO: 'antiHero'
-}
 //
 // Live Kaplay instances whose hero frames are fully baked. Kaplay's asset
 // lookup can outlive a torn-down engine (see engine-switch.js), so
@@ -253,12 +258,11 @@ const idleBodyTonesFor = new WeakMap()
 //
 const turnBodyTonesFor = new WeakMap()
 /**
- * Creates hero or anti-hero with full logic setup
+ * Creates the hero with his full logic setup
  * @param {Object} config - Hero configuration
  * @param {Object} config.k - Kaplay instance
  * @param {number} config.x - X position
  * @param {number} config.y - Y position
- * @param {string} [config.type='hero'] - Character type ('hero' or 'antiHero')
  * @param {boolean} [config.controllable=true] - Whether controlled by keyboard
  * @param {Object} [config.sfx] - AudioContext for sound effects
  * @param {boolean} [config.footFx=true] - Built-in step and landing sounds
@@ -271,15 +275,14 @@ const turnBodyTonesFor = new WeakMap()
  * @param {boolean} [config.dozes=false] - Standing still a while, the hero slowly closes his eyes
  * @param {number} [config.drawScale=1] - Draws the whole hero (body and live legs) this much
  *   smaller or bigger round its centre; the hitbox stays as it is (a menu cursor hero)
- * @returns {Object} Hero instance with character, k, type, controllable, sfx, and animation state
+ * @returns {Object} Hero instance with character, k, controllable, sfx, and animation state
  */
 export function create(config) {
   const {
     k,
     x,
     y,
-    type = HEROES.HERO,
-    controllable = type === HEROES.HERO,
+    controllable = true,
     sfx = null,
     scale = HERO_SCALE,
     drawScale = 1,
@@ -321,7 +324,6 @@ export function create(config) {
     character,
     bodyOpts,
     k,
-    type,
     drawScale,
     clipOut: null,
     look: null,
@@ -386,6 +388,7 @@ export function create(config) {
     //
     lookAtPos: null,
     gesture: HeroGesture.create(), // What he does of his own accord standing still, or dizzy
+    fall: { top: y, y, landedFor: 0 }, // The highest he has been since he last stood (trackFall)
     isSubmerging: false,  // Forest lake sink — scene drives Y; skip physics/anim pipeline
     isSpawned: false,   // Flag to prevent controls before spawn completes
     invulnerabilityTimer: 0,  // Timer for spawn invulnerability
@@ -477,7 +480,7 @@ export function loadHeroPicture() {
 
 /**
  * Bakes the hero's frames (idle looks, closed eyes, winks, run, jump) into
- * a live Kaplay instance once; every hero and anti-hero shares them.
+ * a live Kaplay instance once; every hero shares them.
  * Does nothing until loadHeroPicture() has resolved.
  * @param {Object} k - Kaplay instance
  */
@@ -640,7 +643,7 @@ export function enterCalmPose(inst) {
 export function drawHero(inst) {
   const ch = inst.character
   if (!ch?.exists?.()) return
-  const lights = HeroGesture.sitShare(inst.gesture)
+  const lights = HeroGesture.isDizzy(inst.gesture) ? HeroGesture.sitShare(inst.gesture) : 0
   lights > 0 && drawDizzyLights(inst, lights, false)
   if (inst.runPoseOn) drawRunPose(inst)
   else if (inst.standLegsOn) drawIdlePose(inst)
@@ -810,12 +813,11 @@ export function createRunLegs(k) {
  * @param {number} cfg.phase - Gait phase 0..1
  * @param {number} cfg.groundY - Ground line Y under the feet
  * @param {(x: number) => number} [cfg.groundAt] - The ground's Y under each foot (over groundY)
- * @param {number} [cfg.opacity=1] - Shared opacity
  */
 export function drawRunningHero(k, legs, cfg) {
-  const { x, y, facing, phase, groundY, opacity = 1 } = cfg
+  const { x, y, facing, phase, groundY } = cfg
   HeroLegs.pose(legs, { x, y, facing, phase, groundAt: cfg.groundAt ?? flatGroundAt.bind(null, groundY), dt: 0 })
-  drawRunBodyOverLegs(k, legs, x, y, facing, opacity)
+  drawRunBodyOverLegs(k, legs, x, y, facing, 1)
 }
 
 /**
@@ -973,6 +975,7 @@ function onUpdate(inst) {
   // Check if character is grounded (use isGrounded method or check if falling/jumping)
   //
   const isGrounded = isHeroGrounded(inst)
+  trackFall(inst, isGrounded)
   tickGesture(inst, isMoving, isGrounded)
   inst.dozes && tickDoze(inst)
   //
@@ -1427,7 +1430,7 @@ function updateIdleAnimation(inst) {
     useHeroSprite(inst, turnSpriteName(inst.gesture.isUp ? 'up' : 'down', turning))
     return
   }
-  if (HeroGesture.isSitting(inst.gesture)) {
+  if (HeroGesture.isDizzy(inst.gesture)) {
     inst.eyeOffsetX = inst.gesture.eyes.x
     inst.eyeOffsetY = inst.gesture.eyes.y
     useHeroSprite(inst, idleLookSpriteName(inst))
@@ -1974,18 +1977,15 @@ function drawRunPose(inst) {
 //
 // The run body down to its hips
 // (moved with the legs' bob and surface shift; `body`: a panic's run body
-// with its eye darted off; `lean`: deg it leans forward round the join with
-// the legs), then its bottom and the legs as one (hero-skin.js) — a look laid
-// over all of it (setLook), if any.
+// with its eye darted off), then its bottom and the legs as one
+// (hero-skin.js) — a look laid over all of it (setLook), if any.
 //
-function drawRunBodyOverLegs(k, legs, x, y, facing, opacity, look = null, body = RUN_BODY_SPRITE, lean = 0) {
-  legs.lean = lean * facing
+function drawRunBodyOverLegs(k, legs, x, y, facing, opacity, look = null, body = RUN_BODY_SPRITE) {
   const cut = HeroLegs.setSkinned(legs, true) ? HeroSkin.CUT_ROW : SPRITE_SIZE
   HeroLegs.drawBehind(legs, opacity, legsLook(look, legs))
   k.drawSprite({
     sprite: body,
-    pos: leaned(k, x, y + legs.bodyDy, legs.lean, (SPRITE_SIZE - cut) / 2),
-    angle: legs.lean,
+    pos: k.vec2(x, y + legs.bodyDy - (SPRITE_SIZE - cut) / 2),
     anchor: 'center',
     width: SPRITE_SIZE,
     height: cut,
@@ -2393,6 +2393,23 @@ function useHeroSprite(inst, spriteName) {
   const name = heroSpriteExistsOnK(inst.k, spriteName) ? spriteName : `${HERO_SPRITE_PREFIX}_0_0`
   if (!heroSpriteExistsOnK(inst.k, name)) return
   inst.currentEyeSprite = name
+}
+//
+// How far he has come down since he last stood or was thrown up: over
+// FALL_HEIGHTS of his height, he sits down dizzy. Carried, in the water, just
+// come back or told what to do by a scene, he does not fall.
+//
+function trackFall(inst, isGrounded) {
+  const { fall, character } = inst
+  const { y } = character.pos
+  const isHeld = !inst.isSpawned || inst.controlsDisabled || inst.carrierPinned || inst.panic || inst.spawnLandGrace > 0
+  const isRising = (character.vel?.y ?? 0) < 0
+  if (isHeld || isRising || Math.abs(y - fall.y) > FALL_SNAP) fall.top = y
+  fall.y = y
+  fall.landedFor = isGrounded ? fall.landedFor + inst.k.dt() : 0
+  if (fall.landedFor < FALL_HOLD) return
+  y - fall.top > COLLISION_HEIGHT * inst.drawScale * FALL_HEIGHTS && !HeroGesture.isDizzy(inst.gesture) && sitDizzy(inst)
+  fall.top = y
 }
 //
 // Runs his gestures on: he stands still while he is on the ground (spawned,

@@ -3,8 +3,7 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as PlantSway from './forest-plant-sway.js'
 import { bakeForestFootPlants, paintForestFootPlants } from './forest-foot-plants.js'
 import { freeCanvas } from '../../../utils/bake-cache.js'
-import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
-import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
+import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
 import * as ShoreTree from './forest-shore-tree.js'
 import * as TreeRoots from './forest-tree-roots.js'
 //
@@ -135,7 +134,7 @@ function bake(k) {
   if (!body) return null
   applyForestLayerGradeToCanvas(body.canvas, {
     ...FOREST_LAYER_GRADE.material,
-    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
+    grainBlockSize: FOREST_GRAIN_BLOCK_PX
   }, GRAIN_SEED)
   k.loadSprite(SPRITE_NAME, body.canvas)
   const plants = bakeForestFootPlants(k, { ...PLANTS, name: `${SPRITE_NAME}-plants` })

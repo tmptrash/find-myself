@@ -1,6 +1,5 @@
 import { forgetPicture, lazyPicture, pictureOf, wipePictureFringe, cutPicture } from './forest-picture.js'
-import { FOREST_LAYER_GRADE, applyForestFilmGrainToCanvas, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
-import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
+import { FOREST_LAYER_GRADE, applyForestFilmGrainToCanvas, applyForestLayerGradeToCanvas, FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
 import * as MossCushion from '../../../utils/moss-cushion.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as RootNet from '../../../utils/root-net.js'
@@ -125,7 +124,7 @@ function bakePart(k, src, rect, scale, sprite, seed) {
   const canvas = mirrored(cutPicture(src, rect, scale))
   applyForestLayerGradeToCanvas(canvas, {
     ...FOREST_LAYER_GRADE.material,
-    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
+    grainBlockSize: FOREST_GRAIN_BLOCK_PX
   }, seed)
   k.loadSprite(sprite, canvas)
   return canvas
@@ -156,7 +155,7 @@ function bakeRoot(k) {
   RootNet.paint(canvas.getContext('2d'), { lines, roots: [], rootlets }, ROOT_INKS, box.x1, box.y1, RootNet.THICK.look)
   applyForestLayerGradeToCanvas(canvas, {
     ...FOREST_LAYER_GRADE.material,
-    grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
+    grainBlockSize: FOREST_GRAIN_BLOCK_PX
   }, ROOT_GRAIN_SEED)
   k.loadSprite(ROOT_SPRITE, canvas)
   return { sprite: ROOT_SPRITE, dx: box.x1, dy: box.y1 }

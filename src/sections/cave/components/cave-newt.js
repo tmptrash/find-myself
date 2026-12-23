@@ -1345,8 +1345,7 @@ export function coil(inst, at, pinch, fromX) {
 /**
  * The stalk-eye has let it go, tossing it up (see TOSS_UP): flung clear of
  * its foot to the side it came to it from (cameFrom, taken as it was
- * caught: the side of the foot it was on; or `side`: one that guards a way
- * throws it over to the side it keeps) — its middle at TOSS_CLEAR px from
+ * caught: the side of the foot it was on) — its middle at TOSS_CLEAR px from
  * the foot at the least (see tossedTo), where it comes down — and, down
  * again, it runs on that way as from danger, out of its reach, and keeps
  * out of it a while (see scare): lying where it was caught, it ran back
@@ -1355,13 +1354,12 @@ export function coil(inst, at, pinch, fromX) {
  * @param {number} fromX - World X of the stalk-eye's foot
  * @param {Object} eco - The burrows' world (its floors)
  * @param {number} reach - How far from its foot the stalk-eye catches prey (px)
- * @param {number} [side=0] - The side it is thrown to (-1: left, 1: right; 0: back the way it came)
  */
-export function uncoil(inst, fromX, eco, reach, side = 0) {
+export function uncoil(inst, fromX, eco, reach) {
   inst.coiled = false
   inst.frontSet = false
   inst.hindSet = false
-  const way = side || inst.cameFrom
+  const way = inst.cameFrom
   const mid = inst.xs[MIDDLE]
   const shift = tossedTo(mid, fromX, way) - mid
   scare(inst, fromX, eco, reach, mid + shift - way * LENGTH)

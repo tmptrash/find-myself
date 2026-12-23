@@ -33,8 +33,6 @@ const HINT_OUTLINE_B = 0
 const HINT_OUTLINE_OFFSETS = [[1, 1]]
 const ENTER_LABEL = 'Enter'
 
-
-
 /**
  * Renders a plain centred hint line with its outline shadows.
  * @param {Object} cfg
@@ -45,8 +43,6 @@ const ENTER_LABEL = 'Enter'
  * @param {number} cfg.fontSize - Font size
  * @param {string} [cfg.font] - Optional font family
  * @param {Array<number>} [cfg.color] - Text color [r, g, b]
- * @param {Array<number>} [cfg.outlineColor] - Outline color [r, g, b]
- * @param {Array<Array<number>>} [cfg.outlineOffsets] - Outline offsets
  * @param {number} [cfg.z] - Base z index (outline uses z-1)
  * @returns {Object} { setOpacity(op), destroy() }
  */
@@ -59,16 +55,14 @@ export function renderHintLine(cfg) {
     fontSize,
     font,
     color = [HINT_TEXT_R, HINT_TEXT_G, HINT_TEXT_B],
-    outlineColor = [HINT_OUTLINE_R, HINT_OUTLINE_G, HINT_OUTLINE_B],
-    outlineOffsets = HINT_OUTLINE_OFFSETS,
     z = CFG.visual.zIndex.ui
   } = cfg
   const textOpts = font ? { size: fontSize, font } : { size: fontSize }
-  const outlines = outlineOffsets.map(([dx, dy]) => k.add([
+  const outlines = HINT_OUTLINE_OFFSETS.map(([dx, dy]) => k.add([
     k.text(line, textOpts),
     k.pos(centerX + dx, y + dy),
     k.anchor('center'),
-    k.color(outlineColor[0], outlineColor[1], outlineColor[2]),
+    k.color(HINT_OUTLINE_R, HINT_OUTLINE_G, HINT_OUTLINE_B),
     k.z(z - 1)
   ]))
   const text = k.add([
@@ -105,8 +99,6 @@ export function renderHintLine(cfg) {
  * @param {number} cfg.fontSize - Font size of every part
  * @param {string} [cfg.font] - Optional font family
  * @param {Array<number>} [cfg.color] - Text color [r, g, b]
- * @param {Array<number>} [cfg.outlineColor] - Outline color [r, g, b]
- * @param {Array<Array<number>>} [cfg.outlineOffsets] - Outline offsets
  * @param {number} [cfg.z] - Base z index (outline uses z-1, button text z+1)
  * @param {Function} cfg.onTap - Click callback when Enter button is tapped
  * @returns {Object} { setOpacity(op), destroy() }
@@ -121,8 +113,6 @@ export function renderHintWithEnter(cfg) {
     fontSize,
     font,
     color = [HINT_TEXT_R, HINT_TEXT_G, HINT_TEXT_B],
-    outlineColor = [HINT_OUTLINE_R, HINT_OUTLINE_G, HINT_OUTLINE_B],
-    outlineOffsets = HINT_OUTLINE_OFFSETS,
     z = CFG.visual.zIndex.ui,
     onTap
   } = cfg
@@ -169,11 +159,11 @@ export function renderHintWithEnter(cfg) {
   //
   // Outline shadows around the surrounding text (button has its own frame).
   //
-  const buildOutlines = (textValue, leftX) => outlineOffsets.map(([dx, dy]) => k.add([
+  const buildOutlines = (textValue, leftX) => HINT_OUTLINE_OFFSETS.map(([dx, dy]) => k.add([
     k.text(textValue, textOpts),
     k.pos(leftX + dx, y + dy),
     k.anchor('left'),
-    k.color(outlineColor[0], outlineColor[1], outlineColor[2]),
+    k.color(HINT_OUTLINE_R, HINT_OUTLINE_G, HINT_OUTLINE_B),
     k.z(z - 1)
   ]))
   const prefixOutlines = buildOutlines(prefix, prefixObj.pos.x)

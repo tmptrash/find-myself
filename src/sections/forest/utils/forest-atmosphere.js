@@ -22,15 +22,12 @@ export function forestContactShadowRgb() {
  * @param {number} rx - Shadow half-width
  * @param {number} ry - Shadow half-height
  * @param {{ r: number, g: number, b: number }} shadowRgb
- * @param {number} [strength=1] - Scales opacity
  */
-export function paintForestContactShadow(ctx, cx, groundY, rx, ry, shadowRgb, strength = 1) {
+export function paintForestContactShadow(ctx, cx, groundY, rx, ry, shadowRgb) {
   const { r, g, b } = shadowRgb
-  const coreA = CONTACT_SHADOW_CORE_ALPHA * strength
-  const midA = CONTACT_SHADOW_MID_ALPHA * strength
   const grad = ctx.createRadialGradient(cx, groundY, 0, cx, groundY, rx)
-  grad.addColorStop(0, `rgba(${r},${g},${b},${coreA})`)
-  grad.addColorStop(0.55, `rgba(${r},${g},${b},${midA})`)
+  grad.addColorStop(0, `rgba(${r},${g},${b},${CONTACT_SHADOW_CORE_ALPHA})`)
+  grad.addColorStop(0.55, `rgba(${r},${g},${b},${CONTACT_SHADOW_MID_ALPHA})`)
   grad.addColorStop(1, `rgba(${r},${g},${b},0)`)
   ctx.fillStyle = grad
   ctx.beginPath()

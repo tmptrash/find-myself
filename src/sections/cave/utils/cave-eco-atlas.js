@@ -150,6 +150,10 @@ const MID_ALPHA = 60
 const MID_SOFT = 2
 const SIDE_HOLD = 0.25
 const TURN_THIN = 0.3
+//
+// How many legs, hands and gills a newt has.
+//
+const NEWT_LIMBS = 4
 const PARTS = [
   { name: 'glowAphidBody', piece: 'glowAphidBody', size: SIZE.glow, pivot: [0.45, 0.6] },
   { name: 'glowAphidFeeler0', piece: 'glowAphidFeeler0', size: SIZE.glow, root: 'b' },
@@ -164,9 +168,9 @@ const PARTS = [
   { name: 'hopperBit3', piece: 'hopperTibia', size: SIZE.hopper },
   ...limbs('glowAphid', SIZE.glow, 3),
   ...limbs('louse', SIZE.louse, 5),
-  ...limbs('blindNewt', SIZE.newtLeg, 4),
-  ...rooted('blindNewtHand', SIZE.newtLeg, 4, 'l'),
-  ...rooted('blindNewtGill', SIZE.newt, 4, 'r')
+  ...limbs('blindNewt', SIZE.newtLeg, NEWT_LIMBS),
+  ...rooted('blindNewtHand', SIZE.newtLeg, 'l'),
+  ...rooted('blindNewtGill', SIZE.newt, 'r')
 ]
 //
 // The newts' own parts: all a screen that shows a newt and nothing else
@@ -899,8 +903,8 @@ function limbs(prefix, size, count) {
     { name: `${prefix}Shin${i}`, piece: `${prefix}Shin${i}`, size, kind: KIND.LIMB }
   ]).flat()
 }
-function rooted(prefix, size, count, root) {
-  return Array.from({ length: count }, (_, i) => ({ name: `${prefix}${i}`, piece: `${prefix}${i}`, size, root }))
+function rooted(prefix, size, root) {
+  return Array.from({ length: NEWT_LIMBS }, (_, i) => ({ name: `${prefix}${i}`, piece: `${prefix}${i}`, size, root }))
 }
 //
 // An atlas loaded on a live k: its parts with their anchors, and what

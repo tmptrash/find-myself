@@ -1,13 +1,15 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { noise1 } from '../../../utils/value-noise.js'
 import * as Layout from './cave-layout.js'
+import * as Surface from './cave-surface.js'
 //
 // The channels the upper lake's water has washed down through its soil to
 // the chamber under it (Layout.UPPER_LAKE.outlets), each like a root turned
 // upside down. From its mouth — a small hole in the ceiling's underside
-// where the drops gather (laid MOUTH_UNDER px past its line: whatever of
+// where the drops gather (laid MOUTH_UNDER px past the soil's own end there,
+// Surface.soilEndAt: whatever of
 // it hangs out under the soil is not drawn) — its trunk goes straight up
-// to MOUTH_STRAIGHT px over that line (right over its drops), then on up in
+// to MOUTH_STRAIGHT px over that end (right over its drops), then on up in
 // TRUNK_KINKS..+RANGE stretches, each up to TRUNK_SWAY px aside from the
 // last, to a fork FORK_AT..+RANGE of the way up to the lake's bed; now and
 // then (SIDE_CHANCE at a stretch's end) a side twig leaves it for the bed
@@ -35,6 +37,16 @@ import * as Layout from './cave-layout.js'
 // SEEP_SPREAD px apart), their twigs all run on SEEP_PAST px over the
 // world's top; a fork of theirs parts in three only SEEP_THREE of the time,
 // so those side by side make no fence.
+//
+// Near its mouth one parts, now and then (DELTA_CHANCE), as a river does at
+// its end: DELTA_UP..+RANGE px over the soil's end it starts to let thinner
+// ways off (DELTA_WAYS, or one more; DELTA_W of its width, thinning to
+// DELTA_TIP), each DELTA_NEXT lower than the last and to the other side, every
+// one to the soil's end of its own, DELTA_REACH..+RANGE px aside (DELTA_WIDER
+// times that for the third) — none where the soil ends over DELTA_STEP px
+// higher or lower than at its own mouth. Its own way goes on down,
+// DELTA_MAIN as wide, to its drops. None of them is straight: each is bowed
+// up to DELTA_BOW px.
 //
 const SEED = 7790
 const MOUTH_UNDER = 12
@@ -72,6 +84,20 @@ const SEEP_WIDTHS = [1.9, 2.6, 2.9, 2.5]
 const SEEP_SPREAD = 58
 const SEEP_PAST = 30
 const SEEP_THREE = 0.06
+const DELTA_SEED = 7801
+const DELTA_CHANCE = 0.6
+const DELTA_UP = 30
+const DELTA_UP_RANGE = 18
+const DELTA_WAYS = 2
+const DELTA_W = 0.6
+const DELTA_TIP = 0.45
+const DELTA_MAIN = 0.8
+const DELTA_NEXT = 0.24
+const DELTA_REACH = 9
+const DELTA_REACH_RANGE = 8
+const DELTA_WIDER = 1.9
+const DELTA_STEP = 18
+const DELTA_BOW = 7
 let laid = null
 let seepsLaid = null
 
@@ -83,7 +109,7 @@ let seepsLaid = null
 export function get() {
   if (laid) return laid
   const rng = createSeededRandom(SEED)
-  laid = { pieces: [], joints: [] }
+  laid = { pieces: [], joints: [], end: Infinity }
   const plan = { bedAt: Layout.upperBedAt, over: BED_OVER, widths: WIDTHS, spread: FORK_SPREAD, three: THREE }
   Layout.UPPER_LAKE.outlets.forEach(x => layRoot(rng, laid, x, plan))
   return wandered(laid)
@@ -91,7 +117,7 @@ export function get() {
 
 /**
  * The seeps as laid (once), one for each of Layout.SOIL_SEEPS.
- * @returns {Array<{pieces: Array<Array<{x: number, y: number, w: number}>>, joints: Array<{x: number, y: number, r: number}>}>}
+ * @returns {Array<{pieces: Array<Array<{x: number, y: number, w: number}>>, joints: Array<{x: number, y: number, r: number}>, end: number}>} `end`: the highest the soil ends at one of its mouths (world Y)
  */
 export function seeps() {
   seepsLaid ??= Layout.SOIL_SEEPS.map(laySeep)
@@ -151,7 +177,7 @@ export function boxOf(set, pad) {
 // One seep, by a plan of its own (see SEEP_WIDTHS).
 //
 function laySeep(x, i) {
-  const out = { pieces: [], joints: [] }
+  const out = { pieces: [], joints: [], end: Infinity }
   layRoot(createSeededRandom(SEEP_SEED + i), out, x, { bedAt: () => -SEEP_PAST, over: 0, widths: SEEP_WIDTHS, spread: SEEP_SPREAD, three: SEEP_THREE })
   return wandered(out)
 }
@@ -169,11 +195,16 @@ function wandered(set) {
 //
 function layRoot(rng, out, x, plan) {
   const { widths } = plan
-  const under = Layout.ceilingBottomAt(x)
+  const under = Surface.soilEndAt(x)
+  const own = createSeededRandom(DELTA_SEED + x)
+  const parts = own() < DELTA_CHANCE
+  const straight = parts ? DELTA_UP + own() * DELTA_UP_RANGE : MOUTH_STRAIGHT
   const fork = under + (plan.bedAt(x) - under) * (FORK_AT + rng() * FORK_AT_RANGE)
   const kinks = TRUNK_KINKS + Math.floor(rng() * (TRUNK_KINKS_RANGE + 1))
-  let from = { x, y: under - MOUTH_STRAIGHT, r: widths[0] }
-  out.pieces.push(pieceOf(rng, { x, y: under + MOUTH_UNDER }, from, widths[0], widths[0], 0))
+  let from = { x, y: under - straight, r: widths[0] }
+  out.end = Math.min(out.end, under)
+  out.pieces.push(pieceOf(rng, { x, y: under + MOUTH_UNDER }, from, widths[0] * (parts ? DELTA_MAIN : 1), widths[0], parts ? DELTA_BOW : 0))
+  parts && layDelta(own, out, x, under, straight, widths[0])
   let lean = 0
   for (let i = 1; i <= kinks; i++) {
     lean += (rng() * 2 - 1) * TRUNK_SWAY
@@ -184,6 +215,22 @@ function layRoot(rng, out, x, plan) {
     from = to
   }
   layForks(rng, out, from, rng() < plan.three ? 3 : 2, plan.spread, 1, plan)
+}
+//
+// The thinner ways it parts in over its mouth (see DELTA_CHANCE), off its
+// straight last stretch.
+//
+function layDelta(rng, out, x, under, up, w) {
+  const ways = DELTA_WAYS + (rng() < HALF ? 1 : 0)
+  const first = rng() < HALF ? -1 : 1
+  for (let i = 0; i < ways; i++) {
+    const side = i % 2 ? -first : first
+    const toX = x + side * (DELTA_REACH + rng() * DELTA_REACH_RANGE) * (i > 1 ? DELTA_WIDER : 1)
+    const end = Surface.soilEndAt(toX)
+    if (Math.abs(end - under) > DELTA_STEP) continue
+    out.end = Math.min(out.end, end)
+    out.pieces.push(pieceOf(rng, { x: toX, y: end + MOUTH_UNDER }, { x, y: under - up * (1 - (ways - 1 - i) * DELTA_NEXT) }, w * DELTA_TIP, w * DELTA_W, DELTA_BOW))
+  }
 }
 //
 // A side twig off the trunk at a kink, up to the bed beside it.

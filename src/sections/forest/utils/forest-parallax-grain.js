@@ -41,22 +41,26 @@ const FOREST_FILM_GRAIN = {
   blockSize: 1,
   seed: 43011
 }
+//
+// The grain's block on painted things that take a layer's grade (px).
+//
+export const FOREST_GRAIN_BLOCK_PX = 5
 
 /**
  * Adds the standard forest film grain to a baked canvas.
  * @param {HTMLCanvasElement} canvas
  * @param {number} [seedOffset=0] - Per-sprite seed tweak so repeats do not align
+ * @param {Object} [opts]
+ * @param {number} [opts.strengthScale=1] - Grain strength times this
  */
 export function applyForestFilmGrainToCanvas(canvas, seedOffset = 0, opts = {}) {
   if (!canvas?.width || !canvas?.height) return
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   applyFilmGrainToContext(ctx, canvas.width, canvas.height, grainCfg(
     seedOffset,
-    opts.strengthScale ?? 1,
-    opts.blockSize
+    opts.strengthScale ?? 1
   ))
 }
-
 
 /**
  * Blurs then adds the standard forest film grain to a parallax forest canvas.
@@ -84,8 +88,7 @@ export const FOREST_LAYER_GRADE = {
   //
   // Material surfaces — earth, bark, stone (meaningful texture).
   //
-  material: { contrast: 0.94, saturation: 0.96, grain: 0.88 },
-  foreground: { contrast: 0.94, saturation: 0.96, grain: 0.12 }
+  material: { contrast: 0.94, saturation: 0.96, grain: 0.88 }
 }
 /**
  * Applies depth contrast/saturation plus optional film grain to a baked canvas.
@@ -331,38 +334,4 @@ export function addForestFilmGrainOverlayLayer(k, zIndex, getShare) {
     k.z(zIndex),
     { draw() { drawForestFilmGrainOverlay(k, getShare()) } }
   ])
-}
-/**
- * One puffy foliage clump — shadow base, mid fill, highlight rim (nearest
- * parallax bush row and tree crowns share this bake-time look).
- * @param {CanvasRenderingContext2D} ctx
- * @param {number} cx - Centre X
- * @param {number} cy - Centre Y
- * @param {number} radius - Clump radius
- * @param {{ r: number, g: number, b: number }} baseRgb - Fallback mid tone
- * @param {number} [seed=0] - Per-clump seed
- */
-export function drawForestHiResFoliageCluster(ctx, cx, cy, radius, baseRgb, seed = 0) {
-  const shades = FOREST_PAL.treeColor.leafShades.map(h => forestRgb(h))
-  const shadow = shades[0] || baseRgb
-  const mid = shades[2] || baseRgb
-  const highlight = shades[Math.min(3, shades.length - 1)] || baseRgb
-  let state = (seed * 1103515245 + 12345) >>> 0
-  const rnd = () => {
-    state = (state * 1664525 + 1013904223) >>> 0
-    return state / 4294967296
-  }
-  const r = radius * (0.85 + rnd() * 0.2)
-  ctx.fillStyle = `rgb(${shadow.r}, ${shadow.g}, ${shadow.b})`
-  ctx.beginPath()
-  ctx.ellipse(cx + 1.5, cy + 2, r * 1.05, r * 0.72, 0, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.fillStyle = `rgb(${mid.r}, ${mid.g}, ${mid.b})`
-  ctx.beginPath()
-  ctx.ellipse(cx, cy, r, r * 0.68, 0, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.fillStyle = `rgb(${highlight.r}, ${highlight.g}, ${highlight.b})`
-  ctx.beginPath()
-  ctx.ellipse(cx - r * 0.22, cy - r * 0.28, r * 0.42, r * 0.28, 0, 0, Math.PI * 2)
-  ctx.fill()
 }

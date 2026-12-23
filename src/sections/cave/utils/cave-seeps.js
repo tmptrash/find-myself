@@ -11,7 +11,7 @@ import * as Surface from './cave-surface.js'
 // and gather to a hole in the ceiling's underside, where the drops fall
 // from (cave-drip.js). Each is a picture of its own, BAKE px a world px, baked
 // once per live k and kept between visits; none of it shows out of the soil
-// (looked for from EDGE px over its mouth down).
+// (looked for from EDGE px over its highest mouth down).
 //
 const SPRITE = 'cave0-seep'
 const PAD = 12
@@ -20,11 +20,10 @@ const EDGE = 34
 const GRAIN_SEED = 7760
 const loadedFor = new WeakSet()
 //
-// Where a seep's drops fall from: the end of the soil over its hole, looked
-// for up from LOOK px under the ceiling's line; what they fall on is looked
-// for FALL px down.
+// A seep's drops fall from the end of the soil over its hole; what they fall
+// on is looked for from CLEAR px under that, FALL px down.
 //
-const LOOK = 30
+const CLEAR = 4
 const FALL = 900
 
 /**
@@ -88,14 +87,13 @@ function bake(laid, box, i) {
   ctx.scale(BAKE, BAKE)
   ctx.translate(-box.x1, -box.y1)
   Groove.paint(ctx, laid)
-  Groove.keepInSoil(ctx, box, BAKE, Layout.ceilingBottomAt(Layout.SOIL_SEEPS[i]) - EDGE)
+  Groove.keepInSoil(ctx, box, BAKE, laid.end - EDGE)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + i)
   return canvas
 }
 function holeOf(x) {
-  const under = Layout.ceilingBottomAt(x)
-  const top = Surface.raycast(x, under + LOOK, 0, -1, LOOK * 2)?.y ?? under
+  const top = Surface.soilEndAt(x)
   const isOverLake = x > Layout.BANK_TIP_X && x < Layout.BANK_TIP_X2
-  const floor = isOverLake ? Layout.LAKE_SURFACE_Y : Surface.raycast(x, under + LOOK, 0, 1, FALL).y
+  const floor = isOverLake ? Layout.LAKE_SURFACE_Y : Surface.raycast(x, top + CLEAR, 0, 1, FALL).y
   return { x, top, floor }
 }

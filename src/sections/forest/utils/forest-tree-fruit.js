@@ -1,6 +1,5 @@
 import { CFG } from '../../../cfg.js'
 import * as Sound from '../../../utils/sound.js'
-import { FOREST_SUN_LIT_FRAC, FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y } from './forest-eye-light.js'
 import { FOREST_PAL, forestRgb } from './forest-palette.js'
 import { unloadSprite } from '../../../utils/sprite-unload.js'
 
@@ -71,18 +70,11 @@ const APPLE_SWING_DAMPING = 2.2
 const APPLE_SWING_REST = 0.002
 const RAD_TO_DEG = 180 / Math.PI
 //
-// Fruit hangs on a short visible stem.
-//
-const FRUIT_STEM_W = 1.8
-const FRUIT_STEM_CONTOUR_W = 1
-//
 // The knocked apple's ground strip: this far from the trunk and from the
 // branch trampoline's grass clearing.
 //
 const ANCHOR_DROP_LEFT_PAD = 16
 const ANCHOR_DROP_RIGHT_PAD = 12
-const FRUIT_STEM_LEN = 4
-const FRUIT_CONTOUR_W = 1.2
 const FRUIT_Z = CFG.visual.zIndex.platforms - 1
 const FRUIT_FALL_GRAVITY = 1650
 //
@@ -428,7 +420,6 @@ function drawForestTreeFruits(inst) {
   const half = k.width() / (2 * zoom) + 48
   const minX = camX - half
   const maxX = camX + half
-  let fallbackColors = null
   for (let i = 0; i < spots.length; i++) {
     const fruit = spots[i]
     if (fruit.removed || fruit.carried || fruit.feastDrawHidden) continue
@@ -436,60 +427,19 @@ function drawForestTreeFruits(inst) {
     let op = 1
     fruit.fadeOutStarted && (op *= Math.max(0, 1 - (fruit.fadeOutT ?? 0) / FRUIT_GROUND_FADE_SEC))
     if (op <= 0.02) continue
-    if (fruit.picture) {
-      drawFruitPicture(k, fruit, op)
-      continue
-    }
-    if (!fallbackColors) {
-      const fruitPal = FOREST_PAL.forestTreeFruit
-      fallbackColors = {
-        bodyA: forestRgb(fruitPal.body),
-        bodyB: forestRgb(fruitPal.light),
-        shadeRgb: forestRgb(fruitPal.shade),
-        contourRgb: forestRgb(fruitPal.contour),
-        stem: forestRgb(FOREST_PAL.treeColor.root),
-        highlight: forestRgb(fruitPal.light)
-      }
-    }
-    const { bodyA, bodyB, shadeRgb, contourRgb, stem, highlight } = fallbackColors
-    const rgb = lerpRgb(bodyA, bodyB, 0.5)
-    const col = k.rgb(rgb.r, rgb.g, rgb.b)
-    const stemCol = k.rgb(stem.r, stem.g, stem.b)
-    const leaves = fruit.leaves ?? []
-    leaves.forEach(leaf => {
-      const leafRgb = leafRgbFromShadeIdx(leaf.shadeIdx)
-      const lx = fruit.x + leaf.dx
-      const ly = fruit.y + leaf.dy
-      drawFruitLeaf(k, lx, ly, leaf.len, leaf.angle, leafRgb, op * 0.95)
-    })
-    const shadeCol = k.rgb(shadeRgb.r, shadeRgb.g, shadeRgb.b)
-    const contourCol = k.rgb(contourRgb.r, contourRgb.g, contourRgb.b)
-    fruit.attached && drawFruitStem(k, fruit, stemCol, contourCol, op)
-    drawFruitBody(k, fruit, col, shadeCol, contourCol, op)
-    const bodyR = fruitDisplayRadius(fruit)
-    bodyR > 2 && k.drawCircle({
-      pos: k.vec2(
-        fruit.x + bodyR * FOREST_SUN_LIT_OFFSET_X - bodyR * 0.08,
-        fruit.y + bodyR * FOREST_SUN_LIT_OFFSET_Y - bodyR * 0.1
-      ),
-      radius: bodyR * 0.18,
-      color: k.rgb(highlight.r, highlight.g, highlight.b),
-      opacity: op * 0.28
-    })
+    drawFruitPicture(k, fruit, op)
   }
 }
 
 /**
  * How far what is left of the fruit still reaches from its centre toward
  * the eater's side (angle 0 = right, PI = left; negative once the bites
- * have eaten past the centre): a picture fruit's front after its bites, a
- * drawn fruit's shrinking radius.
+ * have eaten past the centre).
  * @param {Object} fruit - Tree fruit spot
  * @param {number} angle - Direction from the fruit's centre (radians)
  * @returns {number}
  */
 export function getForestFruitReach(fruit, angle) {
-  if (!fruit.picture) return getForestFruitDisplayRadius(fruit)
   return sideReach(fruit, sideOf(angle))
 }
 
@@ -503,7 +453,7 @@ export function getForestFruitReach(fruit, angle) {
  * @param {number} bitesLeft - Bites still to come in this meal, this one included
  * @param {() => number} rng - Random in [0, 1)
  */
-export function biteForestPictureFruit(fruit, angle, bitesLeft, rng) {
+export function biteForestFruit(fruit, angle, bitesLeft, rng) {
   const side = sideOf(angle)
   const r = fruit.r
   const near = sideReach(fruit, side)
@@ -532,21 +482,12 @@ export function biteForestPictureFruit(fruit, angle, bitesLeft, rng) {
   fruit.biteVersion = (fruit.biteVersion ?? 0) + 1
 }
 
-/**
- * @param {Object} fruit - Tree fruit spot
- * @returns {number}
- */
-export function getForestFruitDisplayRadius(fruit) {
-  if (fruit.picture) return fruit.r
-  const progress = fruit.eatProgress ?? 0
-  return fruit.r * (1 - progress * 0.94)
-}
 //
-// Keeps a fallen fruit's bottom on the ground as bites shrink its radius.
+// Keeps a fallen fruit's bottom on the ground.
 //
 export function keepForestFruitRestingOnFloor(fruit) {
   if (!fruit || fruit.attached || fruit.removed) return
-  const r = getForestFruitDisplayRadius(fruit)
+  const r = fruit.r
   if (fruit._restFloorY == null) {
     fruit._restFloorY = fruit.y + r - FRUIT_GROUND_SINK
   }
@@ -744,83 +685,6 @@ function fruitFront(fruit, side, y1 = -Infinity, y2 = Infinity) {
   }
   return { front }
 }
-//
-// Radius a drawn (not picture) fruit is shown at.
-//
-function fruitDisplayRadius(fruit) {
-  return getForestFruitDisplayRadius(fruit)
-}
-
-function drawFruitBody(k, fruit, col, shadeCol, contourCol, op) {
-  const r = fruitDisplayRadius(fruit)
-  if (r < 1.2) return
-  const bites = fruit.biteCount ?? 0
-  const eaten = (fruit.eatProgress ?? 0) > 0.02 || bites > 0
-  if (eaten) {
-    const pts = buildRaggedFruitPolygon(k, fruit.x, fruit.y, r, fruit.biteMarks ?? [], fruit.biteSeed ?? 0)
-    pts.length >= 3 && k.drawPolygon({ pts, color: shadeCol, opacity: op })
-    const litX = fruit.x + r * FOREST_SUN_LIT_OFFSET_X
-    const litY = fruit.y + r * FOREST_SUN_LIT_OFFSET_Y
-    const litPts = buildRaggedFruitPolygon(k, litX, litY, r * FOREST_SUN_LIT_FRAC, fruit.biteMarks ?? [], fruit.biteSeed ?? 0)
-    litPts.length >= 3 && k.drawPolygon({ pts: litPts, color: col, opacity: op })
-    return
-  }
-  k.drawCircle({
-    pos: k.vec2(fruit.x, fruit.y),
-    radius: r + FRUIT_CONTOUR_W,
-    color: contourCol,
-    opacity: op
-  })
-  k.drawCircle({
-    pos: k.vec2(fruit.x, fruit.y),
-    radius: r,
-    color: shadeCol,
-    opacity: op
-  })
-  k.drawCircle({
-    pos: k.vec2(fruit.x + r * FOREST_SUN_LIT_OFFSET_X, fruit.y + r * FOREST_SUN_LIT_OFFSET_Y),
-    radius: r * FOREST_SUN_LIT_FRAC,
-    color: col,
-    opacity: op
-  })
-}
-
-function buildRaggedFruitPolygon(k, cx, cy, r, biteMarks, seed) {
-  const steps = 16
-  const pts = []
-  for (let i = 0; i < steps; i++) {
-    const a = (Math.PI * 2 * i) / steps
-    let rr = r
-    biteMarks.forEach(mark => {
-      let da = a - mark.angle
-      while (da > Math.PI) da -= Math.PI * 2
-      while (da < -Math.PI) da += Math.PI * 2
-      if (Math.abs(da) < mark.width) {
-        rr *= 1 - mark.depth
-      }
-    })
-    const wobble = (((seed + i * 17) % 97) / 97 - 0.5) * r * 0.06
-    pts.push(k.vec2(cx + Math.cos(a) * (rr + wobble), cy + Math.sin(a) * (rr + wobble) * 0.92))
-  }
-  return pts
-}
-
-//
-// Short stem from the twig tip to the top of the fruit, contoured like it.
-//
-function drawFruitStem(k, fruit, stemCol, contourCol, op) {
-  const p1 = k.vec2(fruit.x, fruit.y - fruit.r * 0.8)
-  const p2 = k.vec2(fruit.x, fruit.y - fruit.r - FRUIT_STEM_LEN)
-  k.drawLine({ p1, p2, width: FRUIT_STEM_W + FRUIT_STEM_CONTOUR_W * 2, color: contourCol, opacity: op })
-  k.drawLine({ p1, p2, width: FRUIT_STEM_W, color: stemCol, opacity: op })
-}
-
-
-function leafRgbFromShadeIdx(shadeIdx) {
-  const shades = FOREST_PAL.treeColor.leafShades || [FOREST_PAL.treeColor.leaf]
-  const i = ((shadeIdx ?? 0) % shades.length + shades.length) % shades.length
-  return forestRgb(shades[i])
-}
 
 function stepFallingFruit(fruit, dt, floorY, levelInst) {
   const restY = floorY - fruit.r + FRUIT_GROUND_SINK
@@ -856,7 +720,7 @@ function stepFallingFruit(fruit, dt, floorY, levelInst) {
 function nudgeForestFruitClearOfRightTramp(levelInst, fruit) {
   const trampX = levelInst.trampState?.x
   if (trampX == null) return
-  const r = getForestFruitDisplayRadius(fruit)
+  const r = fruit.r
   const capHalf = FOREST_RIGHT_TRAMP_CAP_HALF
   const blockMin = trampX - capHalf - r - 10
   const blockMax = trampX + FOREST_FRUIT_TRAMP_HIDE_X_MAX
@@ -896,28 +760,6 @@ function decayFruitRollSpeed(vx, dt) {
 function pickFruitLandRollDir(x, y) {
   const h = mulberry32((Math.round(x * 2.7) ^ Math.round(y * 4.1)) >>> 0)()
   return h < 0.42 ? -1 : 1
-}
-
-
-function drawFruitLeaf(k, x, y, size, angle, rgb, op) {
-  const cos = Math.cos(angle)
-  const sin = Math.sin(angle)
-  const rot = (lx, ly) => k.vec2(x + lx * cos - ly * sin, y + lx * sin + ly * cos)
-  const pts = [
-    rot(0, 0),
-    rot(-size * 0.62, -size * 0.32),
-    rot(0, -size),
-    rot(size * 0.62, -size * 0.32)
-  ]
-  k.drawPolygon({ pts, color: k.rgb(rgb.r, rgb.g, rgb.b), opacity: op })
-}
-
-function lerpRgb(a, b, t) {
-  return {
-    r: Math.round(a.r + (b.r - a.r) * t),
-    g: Math.round(a.g + (b.g - a.g) * t),
-    b: Math.round(a.b + (b.b - a.b) * t)
-  }
 }
 
 function mulberry32(seed) {

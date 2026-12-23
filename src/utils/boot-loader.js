@@ -501,15 +501,14 @@ export function setLoaderBarPct(pct) {
 }
 /**
  * Moves the bar along with the pictures loading (load-progress.js): from
- * `from` % to `to` % as the share of those asked for since `mark` comes
+ * `from` % to `to` % as the share of those asked for from now on comes
  * in — till stopFollowingLoads (one follow at a time).
  * @param {number} from - Bar % with none of them in
  * @param {number} to - Bar % with all of them in
- * @param {{done: number}} [mark=LoadProgress.mark()] - Where to count from
  */
-export function followLoads(from, to, mark = LoadProgress.mark()) {
+export function followLoads(from, to) {
   stopFollowingLoads()
-  followTimer = setInterval(followTick, FOLLOW_EVERY_MS, from, to, mark)
+  followTimer = setInterval(followTick, FOLLOW_EVERY_MS, from, to, LoadProgress.mark())
 }
 
 /**

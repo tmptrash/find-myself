@@ -174,13 +174,12 @@ export async function prepareSceneAssetsThenEnterScene(k, sceneName, afterGo, op
 }
 
 /**
- * Prepare assets and navigate to scene, with optional callback after k.go.
+ * Prepare assets and navigate to scene.
  * @param {Object} k
  * @param {string} sceneName
- * @param {Function} [afterGo]
  */
-export function goAfterPreparingAssets(k, sceneName, afterGo) {
-  return prepareSceneAssetsThenEnterScene(k, normalizeSceneName(sceneName), afterGo)
+export function goAfterPreparingAssets(k, sceneName) {
+  return prepareSceneAssetsThenEnterScene(k, normalizeSceneName(sceneName))
 }
 
 /**

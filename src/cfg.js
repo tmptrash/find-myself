@@ -801,11 +801,11 @@ export const CFG = {
       predatorFootThump: 0.16,
       predatorHiss: MASTER_VOLUME * 0.45, // The centipede's hiss as it goes for the hero (right by him)
       //
-      // The apple bug's tongue shot out, like a rope thrown and pulled taut:
+      // The apple bug's tongue shot out, like a soft rope thrown and pulled taut:
       // how loud, and how far off its own pitch it may be, either way.
       //
       bugTongue: {
-        volume: MASTER_VOLUME * 0.14,
+        volume: MASTER_VOLUME * 0.18,
         vary: 0.08
       },
       //
@@ -813,7 +813,7 @@ export const CFG = {
       // far off its own pitch it may be, either way.
       //
       bugChew: {
-        volume: MASTER_VOLUME * 0.14,
+        volume: MASTER_VOLUME * 0.19,
         vary: 0.14
       }
       },

@@ -1,21 +1,21 @@
 import { createSeededRandom } from './seeded-random.js'
 import * as Samples from './sound-samples.js'
 //
-// A rope thrown out and pulled up short (the forest's apple bug shooting its
+// A soft rope thrown out and pulled up short (the forest's apple bug shooting its
 // tongue), a few takes of it made once an audio context and played as recorded
-// ones are (sound-takes.js). It swishes through the air (SWISH): noise through a
-// band that climbs as it speeds up, beating as the twist of its strands turns
-// (TWIST: its beats quicken). At TAUT.at s it runs out and is jerked tight: a
-// dull thud with no ring, a slap of fibre on it. Then its strands creak against
-// one another (CREAK): a run of dry little grains, slowing as they settle.
+// ones are (sound-takes.js). It swishes low through the air (SWISH): noise
+// through a band that climbs a little as it speeds up, beating as the twist of
+// its strands turns (TWIST: its beats quicken). At TAUT.at s it runs out: a
+// muffled tug, and its strands rub a moment against one another (CREAK): a few
+// dull grains, slowing as they settle.
 //
 const VARIANTS = 6
-const LONG = 0.34
+const LONG = 0.13
 const SEED = 5227
-const SWISH = { least: 380, climb: 1150, q: 1.5, spread: 0.12, end: 0.03, loud: 0.95 }
-const TWIST = { from: 34, to: 78, deep: 0.6 }
-const TAUT = { at: 0.09, hz: { least: 118, range: 34 }, glide: -0.35, decay: 0.014, loud: 0.17, slap: { least: 620, range: 220 }, slapQ: 1.1, slapDecay: 0.01, slapLoud: 0.75 }
-const CREAK = { from: 0.014, count: { least: 8, range: 4 }, gap: 0.0075, slower: 1.13, uneven: 0.35, hz: { least: 760, range: 420 }, q: 5, decay: 0.0035, loud: 1.1, fade: 0.88 }
+const SWISH = { least: 260, climb: 280, q: 1.6, spread: 0.12, end: 0.03, loud: 0.55 }
+const TWIST = { from: 34, to: 70, deep: 0.45 }
+const TAUT = { at: 0.05, hz: { least: 130, range: 30 }, glide: -0.3, decay: 0.01, loud: 0.09 }
+const CREAK = { from: 0.008, count: { least: 3, range: 2 }, gap: 0.009, slower: 1.15, uneven: 0.3, hz: { least: 430, range: 200 }, q: 3, decay: 0.004, loud: 0.3, fade: 0.7 }
 const TAU = Math.PI * 2
 //
 // The takes of each audio context.
@@ -41,7 +41,6 @@ function makeTake(ctx, rng) {
   const data = buffer.getChannelData(0)
   addSwish(data, ctx.sampleRate, rng)
   Samples.addBubble(data, ctx.sampleRate, { at: TAUT.at, hz: Samples.pick(rng, TAUT.hz), glide: TAUT.glide, decay: TAUT.decay, loud: TAUT.loud })
-  Samples.addCrunch(data, ctx.sampleRate, rng, { at: TAUT.at, hz: Samples.pick(rng, TAUT.slap), q: TAUT.slapQ, decay: TAUT.slapDecay, loud: TAUT.slapLoud })
   addCreak(data, ctx.sampleRate, rng)
   return buffer
 }

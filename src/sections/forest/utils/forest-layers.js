@@ -183,7 +183,7 @@ function drawGroundLine(inst) {
 }
 //
 // An animal's skeleton: the centipede's back and each leg from its segment
-// to its foot; the apple eater's legs from its body.
+// to its foot; the apple eater's bent back and its legs from their hips.
 //
 function drawBones(inst, animal) {
   if (animal === inst.level.predator) {
@@ -191,7 +191,7 @@ function drawBones(inst, animal) {
     return Panel.drawSpine(inst, animal.segments)
   }
   if (animal !== inst.level.appleBug) return 0
-  const body = { x: animal.x, y: animal.surfaceY - animal.lift + Math.min(...animal.legs.map(leg => leg.hip.y)) }
-  animal.legs.forEach(leg => Panel.drawSpine(inst, [body, { x: leg.footX, y: animal.surfaceY - leg.footLift }]))
-  return 1
+  const [back, ...legs] = AppleBug.bonesOf(animal)
+  legs.forEach(leg => Panel.drawSpine(inst, leg))
+  return Panel.drawSpine(inst, back)
 }

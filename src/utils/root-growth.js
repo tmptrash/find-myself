@@ -127,9 +127,8 @@ const HOLE = { every: 46, odds: 0.45, r: [18, 40], a: [0.65, 1] }
 // its middle, none on one narrower than LIGHT_LEAST, swelling and thinning
 // by LIGHT_SWELL of itself (waves LIGHT_WAVES px); its underside in shade
 // (UNDER.w of its width, UNDER.drop of it down off its middle, UNDER.alpha of
-// the contour's ink, from UNDER.least px wide on). The bark is that of the
-// painted roots in the soil (soil_roots.png): fibres twisted round it like a
-// rope's strands (from FIBRE.least px wide on, one a FIBRE.every px of its
+// the contour's ink, from UNDER.least px wide on). The bark is
+// fibres twisted round it like a rope's strands (from FIBRE.least px wide on, one a FIBRE.every px of its
 // width), each winding from one edge (FIBRE.edge of the width off the middle)
 // to the other over some FIBRE.twist px, FIBRE.w px thick, in broken
 // stretches — where two waves FIBRE.runs px long rise over FIBRE.over —,

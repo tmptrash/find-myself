@@ -40,14 +40,11 @@
   canvas {
     display: block;
   }
-  /* The start loader's eye looks about while the game's code is on its way */
+  /* The loader's small eye looks about till its own frames come */
   @keyframes loader-start-look {
     0%, 38% { transform: translate(0, 0); }
-    48%, 88% { transform: translate(5px, 1px); }
+    48%, 88% { transform: translate(42%, 9%); }
     100% { transform: translate(0, 0); }
-  }
-  .loader-start-pupil {
-    animation: loader-start-look 2.6s ease-in-out infinite;
   }
   /* Only the eye of the level played last (the script under these styles) */
   :root:not(.cave-loader) #loader-start .cave-eye,
@@ -89,7 +86,8 @@
   }
   /*
    * The still of a level's big eye, in the middle of its loader till the eye
-   * itself is drawn (boot-loader.js); the pictures come from
+   * itself is drawn (boot-loader.js), and of the small one at its root's
+   * start (its pupil drawn here: it looks about); the pictures come from
    * scripts/loader-stills.js.
    */
   .loader-still {
@@ -99,6 +97,25 @@
     width: 100%;
     height: 100%;
     background: center / 100% 100% no-repeat;
+  }
+  .loader-small {
+    position: absolute;
+    left: 41.25%;
+    top: -1.667%;
+    width: 26.667%;
+    height: 26.667%;
+    background: center / 100% 100% no-repeat;
+  }
+  .loader-small::after {
+    content: '';
+    position: absolute;
+    left: 42.1%;
+    top: 42.1%;
+    width: 15.8%;
+    height: 15.8%;
+    border-radius: 50%;
+    background: radial-gradient(10.5% 10.5% at 63.5% 32.5%, #fff 88%, #000);
+    animation: loader-start-look 2.6s ease-in-out infinite;
   }
   /* loader-stills */
 </style>
@@ -120,10 +137,9 @@
     The loader is on screen from the page's very first paint, before any of
     the game's code has come in (a slow network or CPU would otherwise show
     a black screen): the loader as boot-loader.js draws it at 0 % — the big
-    eye of the level played last in the middle (its still) and its stalk-eye
-    at the top of the circle round it, the same place, size and colours
-    (loader-root-eye.js, CFG.visual.colors.loader, CAVE_CFG.loader) — so the
-    real loader takes over without a jump (it rebuilds this panel:
+    eye of the level played last in the middle and its small one at the top
+    of the circle round it (their stills, drawn by the loader's own code) —
+    so the real loader takes over without a jump (it rebuilds this panel:
     showLoader). The stylesheets come after it, so they never hold its first
     paint back.
   -->
@@ -132,47 +148,8 @@
       <div id="loader-start" style="position: relative; width: var(--loader-side); height: var(--loader-side);">
       <div class="loader-still forest forest-eye"></div>
       <div class="loader-still cave cave-eye"></div>
-      <svg viewBox="0 0 240 240" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible;">
-        <g class="forest-eye" transform="translate(131 28)" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="0" cy="0" r="17.3" fill="#17110b"/>
-          <path d="M-6.1 -10a3.6 3.6 0 1 0 -7.2 0a3.6 3.6 0 1 0 7.2 0M-6 -8.2a3.2 3.2 0 1 0 -6.3 0a3.2 3.2 0 1 0 6.3 0M-2.2 -13.2a3 3 0 1 0 -5.9 0a3 3 0 1 0 5.9 0M-2.2 -11.1a3.3 3.3 0 1 0 -6.6 0a3.3 3.3 0 1 0 6.6 0M-9.7 -7.7a2.7 2.7 0 1 0 -5.4 0a2.7 2.7 0 1 0 5.4 0M-1.7 -13.2a3.5 3.5 0 1 0 -7 0a3.5 3.5 0 1 0 7 0M0.8 -12.9a3.8 3.8 0 1 0 -7.5 0a3.8 3.8 0 1 0 7.5 0M-3.1 -11.7a2.8 2.8 0 1 0 -5.6 0a2.8 2.8 0 1 0 5.6 0M-4.8 -10a3.8 3.8 0 1 0 -7.6 0a3.8 3.8 0 1 0 7.6 0M13.6 -6.2a2.9 2.9 0 1 0 -5.8 0a2.9 2.9 0 1 0 5.8 0M13.1 -8a3.7 3.7 0 1 0 -7.4 0a3.7 3.7 0 1 0 7.4 0M16.4 -6.1a2.9 2.9 0 1 0 -5.7 0a2.9 2.9 0 1 0 5.7 0M16.8 -6.6a2.7 2.7 0 1 0 -5.5 0a2.7 2.7 0 1 0 5.5 0M16.7 -4.4a2.8 2.8 0 1 0 -5.6 0a2.8 2.8 0 1 0 5.6 0M-5.6 11.6a2.9 2.9 0 1 0 -5.9 0a2.9 2.9 0 1 0 5.9 0M-2.7 10.7a3.1 3.1 0 1 0 -6.2 0a3.1 3.1 0 1 0 6.2 0M-6.8 9.7a3.1 3.1 0 1 0 -6.2 0a3.1 3.1 0 1 0 6.2 0M-7.5 8.1a2.7 2.7 0 1 0 -5.5 0a2.7 2.7 0 1 0 5.5 0M-7.8 9.9a3.4 3.4 0 1 0 -6.7 0a3.4 3.4 0 1 0 6.7 0" fill="#17110b"/>
-          <circle cx="0" cy="0" r="15.6" fill="#483b2d"/>
-          <circle cx="-0.5" cy="-0.7" r="13.9" stroke="#6b5847" stroke-width="2.5" fill="none"/>
-          <path d="M-12 5.6A13.2 13.2 0 0 1 -7.6 -10.8" stroke="#97806a" stroke-width="0.7" fill="none"/>
-          <path d="M-14.4 -2.3A14.6 14.6 0 0 1 4.1 -14" stroke="#97806a" stroke-width="0.7" fill="none"/>
-          <path d="M-2.8 -13.1A13.4 13.4 0 0 1 10.4 -8.5" stroke="#97806a" stroke-width="0.7" fill="none"/>
-          <path d="M9.1 -11.1A14.4 14.4 0 0 1 14.1 3.1" stroke="#97806a" stroke-width="0.7" fill="none"/>
-          <path d="M13 4A13.6 13.6 0 0 1 3.6 13.1" stroke="#33291d" stroke-width="0.7" fill="none"/>
-          <path d="M-0.4 14.6A14.6 14.6 0 0 1 -12.5 7.5" stroke="#33291d" stroke-width="0.7" fill="none"/>
-          <circle cx="0" cy="0" r="12.2" fill="#17110b"/>
-          <circle cx="0" cy="0" r="11" fill="#ad9b87"/>
-          <circle cx="-1.3" cy="-1.8" r="8.8" fill="#d9cab6"/>
-          <g class="loader-start-pupil"><circle cx="0" cy="0" r="4.6" fill="#0e0b08"/><circle cx="1.5" cy="-1.8" r="1.1" fill="#d9cab6"/></g>
-          <path d="M-7.8 -10a1.9 1.9 0 1 0 -3.8 0a1.9 1.9 0 1 0 3.8 0M-7.7 -8.2a1.5 1.5 0 1 0 -2.9 0a1.5 1.5 0 1 0 2.9 0M-3.9 -13.2a1.3 1.3 0 1 0 -2.5 0a1.3 1.3 0 1 0 2.5 0M-3.9 -11.1a1.6 1.6 0 1 0 -3.2 0a1.6 1.6 0 1 0 3.2 0M-11.4 -7.7a1 1 0 1 0 -2 0a1 1 0 1 0 2 0M-3.4 -13.2a1.8 1.8 0 1 0 -3.6 0a1.8 1.8 0 1 0 3.6 0M-0.9 -12.9a2.1 2.1 0 1 0 -4.1 0a2.1 2.1 0 1 0 4.1 0M-4.8 -11.7a1.1 1.1 0 1 0 -2.2 0a1.1 1.1 0 1 0 2.2 0M-6.5 -10a2.1 2.1 0 1 0 -4.2 0a2.1 2.1 0 1 0 4.2 0M11.9 -6.2a1.2 1.2 0 1 0 -2.4 0a1.2 1.2 0 1 0 2.4 0M11.4 -8a2 2 0 1 0 -4 0a2 2 0 1 0 4 0M14.7 -6.1a1.2 1.2 0 1 0 -2.3 0a1.2 1.2 0 1 0 2.3 0M15.1 -6.6a1 1 0 1 0 -2.1 0a1 1 0 1 0 2.1 0M15 -4.4a1.1 1.1 0 1 0 -2.2 0a1.1 1.1 0 1 0 2.2 0M-7.3 11.6a1.2 1.2 0 1 0 -2.5 0a1.2 1.2 0 1 0 2.5 0M-4.4 10.7a1.4 1.4 0 1 0 -2.8 0a1.4 1.4 0 1 0 2.8 0M-8.5 9.7a1.4 1.4 0 1 0 -2.8 0a1.4 1.4 0 1 0 2.8 0M-9.2 8.1a1 1 0 1 0 -2.1 0a1 1 0 1 0 2.1 0M-9.5 9.9a1.7 1.7 0 1 0 -3.3 0a1.7 1.7 0 1 0 3.3 0" fill="#4f4a20"/>
-          <path d="M-8.7 -10.3a1.4 1.4 0 1 0 -2.7 0a1.4 1.4 0 1 0 2.7 0M-8.5 -8.6a1.1 1.1 0 1 0 -2.1 0a1.1 1.1 0 1 0 2.1 0M-4.7 -13.5a0.9 0.9 0 1 0 -1.8 0a0.9 0.9 0 1 0 1.8 0M-4.7 -11.4a1.2 1.2 0 1 0 -2.3 0a1.2 1.2 0 1 0 2.3 0M-12 -8a0.7 0.7 0 1 0 -1.5 0a0.7 0.7 0 1 0 1.5 0M-4.2 -13.5a1.3 1.3 0 1 0 -2.6 0a1.3 1.3 0 1 0 2.6 0M-1.8 -13.2a1.5 1.5 0 1 0 -3 0a1.5 1.5 0 1 0 3 0M-5.5 -12.1a0.8 0.8 0 1 0 -1.6 0a0.8 0.8 0 1 0 1.6 0M-7.4 -10.3a1.5 1.5 0 1 0 -3 0a1.5 1.5 0 1 0 3 0M11.2 -6.5a0.9 0.9 0 1 0 -1.7 0a0.9 0.9 0 1 0 1.7 0M10.5 -8.4a1.4 1.4 0 1 0 -2.9 0a1.4 1.4 0 1 0 2.9 0M14 -6.5a0.8 0.8 0 1 0 -1.7 0a0.8 0.8 0 1 0 1.7 0M14.4 -7a0.7 0.7 0 1 0 -1.5 0a0.7 0.7 0 1 0 1.5 0M14.3 -4.8a0.8 0.8 0 1 0 -1.6 0a0.8 0.8 0 1 0 1.6 0M-8 11.2a0.9 0.9 0 1 0 -1.8 0a0.9 0.9 0 1 0 1.8 0M-5.2 10.4a1 1 0 1 0 -2 0a1 1 0 1 0 2 0M-9.2 9.3a1 1 0 1 0 -2 0a1 1 0 1 0 2 0M-9.8 7.7a0.7 0.7 0 1 0 -1.5 0a0.7 0.7 0 1 0 1.5 0M-10.3 9.6a1.2 1.2 0 1 0 -2.4 0a1.2 1.2 0 1 0 2.4 0" fill="#80752f"/>
-          <path d="M-9.7 -10.7a0.8 0.8 0 1 0 -1.5 0a0.8 0.8 0 1 0 1.5 0M-5.4 -13.9a0.5 0.5 0 1 0 -1 0a0.5 0.5 0 1 0 1 0M-5.5 -11.8a0.6 0.6 0 1 0 -1.3 0a0.6 0.6 0 1 0 1.3 0M-12.7 -8.4a0.4 0.4 0 1 0 -0.8 0a0.4 0.4 0 1 0 0.8 0M-8.4 -10.7a0.8 0.8 0 1 0 -1.7 0a0.8 0.8 0 1 0 1.7 0M9.5 -8.7a0.8 0.8 0 1 0 -1.6 0a0.8 0.8 0 1 0 1.6 0M13.8 -7.3a0.4 0.4 0 1 0 -0.8 0a0.4 0.4 0 1 0 0.8 0M13.6 -5.1a0.4 0.4 0 1 0 -0.9 0a0.4 0.4 0 1 0 0.9 0M-8.8 10.9a0.5 0.5 0 1 0 -1 0a0.5 0.5 0 1 0 1 0M-6 10a0.6 0.6 0 1 0 -1.1 0a0.6 0.6 0 1 0 1.1 0M-10 9a0.6 0.6 0 1 0 -1.1 0a0.6 0.6 0 1 0 1.1 0M-11.2 9.2a0.7 0.7 0 1 0 -1.3 0a0.7 0.7 0 1 0 1.3 0" fill="#a8954a"/>
-        </g>
-        <g class="cave-eye" transform="translate(131 28)" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="0" cy="0" r="17.3" fill="#120b07"/>
-          <path d="M-6.1 -10a3.6 3.6 0 1 0 -7.2 0a3.6 3.6 0 1 0 7.2 0M-6 -8.2a3.2 3.2 0 1 0 -6.3 0a3.2 3.2 0 1 0 6.3 0M-2.2 -13.2a3 3 0 1 0 -5.9 0a3 3 0 1 0 5.9 0M-2.2 -11.1a3.3 3.3 0 1 0 -6.6 0a3.3 3.3 0 1 0 6.6 0M-9.7 -7.7a2.7 2.7 0 1 0 -5.4 0a2.7 2.7 0 1 0 5.4 0M-1.7 -13.2a3.5 3.5 0 1 0 -7 0a3.5 3.5 0 1 0 7 0M0.8 -12.9a3.8 3.8 0 1 0 -7.5 0a3.8 3.8 0 1 0 7.5 0M-3.1 -11.7a2.8 2.8 0 1 0 -5.6 0a2.8 2.8 0 1 0 5.6 0M-4.8 -10a3.8 3.8 0 1 0 -7.6 0a3.8 3.8 0 1 0 7.6 0M13.6 -6.2a2.9 2.9 0 1 0 -5.8 0a2.9 2.9 0 1 0 5.8 0M13.1 -8a3.7 3.7 0 1 0 -7.4 0a3.7 3.7 0 1 0 7.4 0M16.4 -6.1a2.9 2.9 0 1 0 -5.7 0a2.9 2.9 0 1 0 5.7 0M16.8 -6.6a2.7 2.7 0 1 0 -5.5 0a2.7 2.7 0 1 0 5.5 0M16.7 -4.4a2.8 2.8 0 1 0 -5.6 0a2.8 2.8 0 1 0 5.6 0M-5.6 11.6a2.9 2.9 0 1 0 -5.9 0a2.9 2.9 0 1 0 5.9 0M-2.7 10.7a3.1 3.1 0 1 0 -6.2 0a3.1 3.1 0 1 0 6.2 0M-6.8 9.7a3.1 3.1 0 1 0 -6.2 0a3.1 3.1 0 1 0 6.2 0M-7.5 8.1a2.7 2.7 0 1 0 -5.5 0a2.7 2.7 0 1 0 5.5 0M-7.8 9.9a3.4 3.4 0 1 0 -6.7 0a3.4 3.4 0 1 0 6.7 0" fill="#120b07"/>
-          <circle cx="0" cy="0" r="15.6" fill="#38231a"/>
-          <circle cx="-0.5" cy="-0.7" r="13.9" stroke="#5c3a2a" stroke-width="2.5" fill="none"/>
-          <path d="M-12 5.6A13.2 13.2 0 0 1 -7.6 -10.8" stroke="#8a6149" stroke-width="0.7" fill="none"/>
-          <path d="M-14.4 -2.3A14.6 14.6 0 0 1 4.1 -14" stroke="#8a6149" stroke-width="0.7" fill="none"/>
-          <path d="M-2.8 -13.1A13.4 13.4 0 0 1 10.4 -8.5" stroke="#8a6149" stroke-width="0.7" fill="none"/>
-          <path d="M9.1 -11.1A14.4 14.4 0 0 1 14.1 3.1" stroke="#8a6149" stroke-width="0.7" fill="none"/>
-          <path d="M13 4A13.6 13.6 0 0 1 3.6 13.1" stroke="#2c1a11" stroke-width="0.7" fill="none"/>
-          <path d="M-0.4 14.6A14.6 14.6 0 0 1 -12.5 7.5" stroke="#2c1a11" stroke-width="0.7" fill="none"/>
-          <circle cx="0" cy="0" r="12.2" fill="#120b07"/>
-          <circle cx="0" cy="0" r="11" fill="#7d8790"/>
-          <circle cx="-1.3" cy="-1.8" r="8.8" fill="#b4bcc4"/>
-          <path d="M9.7 5.3L6.6 5L4.8 2.6M6.6 5L3.8 3.9M-3.6 10.4L-1.3 8.6L-2.1 6M-1.3 8.6L0.1 6.4M-10.7 2.6L-7.9 0.9L-4.8 1.2M-7.9 0.9L-4.9 0M-5.4 -9.6L-3.1 -8.2L-3.2 -5.8M-3.1 -8.2L-1.4 -6.5M7.8 -7.8L4.9 -6.6L3.9 -3.9M4.9 -6.6L2.6 -4.9" stroke="#8d4f47" stroke-width="0.5" fill="none"/>
-          <g class="loader-start-pupil"><circle cx="0" cy="0" r="4.6" fill="#0b0807"/><circle cx="1.5" cy="-1.8" r="1.1" fill="#b4bcc4"/></g>
-          <path d="M-7.8 -10a1.9 1.9 0 1 0 -3.8 0a1.9 1.9 0 1 0 3.8 0M-7.7 -8.2a1.5 1.5 0 1 0 -2.9 0a1.5 1.5 0 1 0 2.9 0M-3.9 -13.2a1.3 1.3 0 1 0 -2.5 0a1.3 1.3 0 1 0 2.5 0M-3.9 -11.1a1.6 1.6 0 1 0 -3.2 0a1.6 1.6 0 1 0 3.2 0M-11.4 -7.7a1 1 0 1 0 -2 0a1 1 0 1 0 2 0M-3.4 -13.2a1.8 1.8 0 1 0 -3.6 0a1.8 1.8 0 1 0 3.6 0M-0.9 -12.9a2.1 2.1 0 1 0 -4.1 0a2.1 2.1 0 1 0 4.1 0M-4.8 -11.7a1.1 1.1 0 1 0 -2.2 0a1.1 1.1 0 1 0 2.2 0M-6.5 -10a2.1 2.1 0 1 0 -4.2 0a2.1 2.1 0 1 0 4.2 0M11.9 -6.2a1.2 1.2 0 1 0 -2.4 0a1.2 1.2 0 1 0 2.4 0M11.4 -8a2 2 0 1 0 -4 0a2 2 0 1 0 4 0M14.7 -6.1a1.2 1.2 0 1 0 -2.3 0a1.2 1.2 0 1 0 2.3 0M15.1 -6.6a1 1 0 1 0 -2.1 0a1 1 0 1 0 2.1 0M15 -4.4a1.1 1.1 0 1 0 -2.2 0a1.1 1.1 0 1 0 2.2 0M-7.3 11.6a1.2 1.2 0 1 0 -2.5 0a1.2 1.2 0 1 0 2.5 0M-4.4 10.7a1.4 1.4 0 1 0 -2.8 0a1.4 1.4 0 1 0 2.8 0M-8.5 9.7a1.4 1.4 0 1 0 -2.8 0a1.4 1.4 0 1 0 2.8 0M-9.2 8.1a1 1 0 1 0 -2.1 0a1 1 0 1 0 2.1 0M-9.5 9.9a1.7 1.7 0 1 0 -3.3 0a1.7 1.7 0 1 0 3.3 0" fill="#2f3216"/>
-          <path d="M-8.7 -10.3a1.4 1.4 0 1 0 -2.7 0a1.4 1.4 0 1 0 2.7 0M-8.5 -8.6a1.1 1.1 0 1 0 -2.1 0a1.1 1.1 0 1 0 2.1 0M-4.7 -13.5a0.9 0.9 0 1 0 -1.8 0a0.9 0.9 0 1 0 1.8 0M-4.7 -11.4a1.2 1.2 0 1 0 -2.3 0a1.2 1.2 0 1 0 2.3 0M-12 -8a0.7 0.7 0 1 0 -1.5 0a0.7 0.7 0 1 0 1.5 0M-4.2 -13.5a1.3 1.3 0 1 0 -2.6 0a1.3 1.3 0 1 0 2.6 0M-1.8 -13.2a1.5 1.5 0 1 0 -3 0a1.5 1.5 0 1 0 3 0M-5.5 -12.1a0.8 0.8 0 1 0 -1.6 0a0.8 0.8 0 1 0 1.6 0M-7.4 -10.3a1.5 1.5 0 1 0 -3 0a1.5 1.5 0 1 0 3 0M11.2 -6.5a0.9 0.9 0 1 0 -1.7 0a0.9 0.9 0 1 0 1.7 0M10.5 -8.4a1.4 1.4 0 1 0 -2.9 0a1.4 1.4 0 1 0 2.9 0M14 -6.5a0.8 0.8 0 1 0 -1.7 0a0.8 0.8 0 1 0 1.7 0M14.4 -7a0.7 0.7 0 1 0 -1.5 0a0.7 0.7 0 1 0 1.5 0M14.3 -4.8a0.8 0.8 0 1 0 -1.6 0a0.8 0.8 0 1 0 1.6 0M-8 11.2a0.9 0.9 0 1 0 -1.8 0a0.9 0.9 0 1 0 1.8 0M-5.2 10.4a1 1 0 1 0 -2 0a1 1 0 1 0 2 0M-9.2 9.3a1 1 0 1 0 -2 0a1 1 0 1 0 2 0M-9.8 7.7a0.7 0.7 0 1 0 -1.5 0a0.7 0.7 0 1 0 1.5 0M-10.3 9.6a1.2 1.2 0 1 0 -2.4 0a1.2 1.2 0 1 0 2.4 0" fill="#4f5324"/>
-          <path d="M-9.7 -10.7a0.8 0.8 0 1 0 -1.5 0a0.8 0.8 0 1 0 1.5 0M-5.4 -13.9a0.5 0.5 0 1 0 -1 0a0.5 0.5 0 1 0 1 0M-5.5 -11.8a0.6 0.6 0 1 0 -1.3 0a0.6 0.6 0 1 0 1.3 0M-12.7 -8.4a0.4 0.4 0 1 0 -0.8 0a0.4 0.4 0 1 0 0.8 0M-8.4 -10.7a0.8 0.8 0 1 0 -1.7 0a0.8 0.8 0 1 0 1.7 0M9.5 -8.7a0.8 0.8 0 1 0 -1.6 0a0.8 0.8 0 1 0 1.6 0M13.8 -7.3a0.4 0.4 0 1 0 -0.8 0a0.4 0.4 0 1 0 0.8 0M13.6 -5.1a0.4 0.4 0 1 0 -0.9 0a0.4 0.4 0 1 0 0.9 0M-8.8 10.9a0.5 0.5 0 1 0 -1 0a0.5 0.5 0 1 0 1 0M-6 10a0.6 0.6 0 1 0 -1.1 0a0.6 0.6 0 1 0 1.1 0M-10 9a0.6 0.6 0 1 0 -1.1 0a0.6 0.6 0 1 0 1.1 0M-11.2 9.2a0.7 0.7 0 1 0 -1.3 0a0.7 0.7 0 1 0 1.3 0" fill="#767136"/>
-        </g>
-      </svg>
+      <div class="loader-small forest forest-eye"></div>
+      <div class="loader-small cave cave-eye"></div>
       </div>
     </div>
   </div>

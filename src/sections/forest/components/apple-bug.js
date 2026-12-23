@@ -2,6 +2,8 @@ import * as BugPicture from '../utils/forest-apple-bug-picture.js'
 import * as Pose from '../utils/forest-apple-bug-pose.js'
 import * as StripMesh from '../../../utils/strip-mesh.js'
 import * as TunnelPicture from '../utils/forest-bug-tunnel-picture.js'
+import * as Way from '../utils/forest-bug-way.js'
+import * as WalkLine from '../utils/forest-walk-line.js'
 import * as WaterFlower from './water-flower.js'
 import * as PredatorFeast from './predator-fruit-feast.js'
 import * as TreeFruit from '../utils/forest-tree-fruit.js'
@@ -25,6 +27,10 @@ import { getRGB } from '../../../utils/helper.js'
 // Its skin from the tail to the neck is one strip laid along its body's line
 // (forest-apple-bug-pose.js): standing it holds its neck up and its tail
 // curled up, running it stretches out low with the tail streaming behind.
+// The body lies along the ground under every bit of it, as the cave's newts'
+// do: over a stone, down the burrow's lip and round the shaft's foot it bends
+// from its head to its tail, each part turned the way the ground is turned
+// there, and a lizard's wave runs down it as it goes.
 //
 // An apple falling or lying by the tree makes it turn sharply and run for
 // it; it grabs the apple in its mouth and carries it home. The flower's
@@ -142,13 +148,20 @@ const DASH_BOB = 0.96
 const POSE_SNAP = 16
 const HEAD_SNAP = 12
 const HEAD_RANGE = 0.12
-const HEAD_AIM_MAX = 0.45
+//
+// Aiming at something (a midge, the flower's drop) it turns its head right to
+// it, up by AIM_UP and down by AIM_DOWN at most: its neck bends for NECK_SHARE
+// of the way, up to NECK_MOST.
+//
+const AIM_UP = 1.25
+const AIM_DOWN = 0.6
+const NECK_SHARE = 0.55
+const NECK_MOST = 0.6
 const HEAD_GRAB_DIP = 0.4
 //
 // Legs: a foot steps once it lags STEP_TRIGGER behind its rest spot (or
 // SETTLE_TRIGGER at rest), landing STEP_LEAD ahead while moving; lifted, its
-// toes droop (TOE_DROOP rad per px). Every knee points back (KNEE_SIDE). The
-// ground under the body is measured GROUND_SPAN to either side of it.
+// toes droop (TOE_DROOP rad per px). Every knee points back (KNEE_SIDE).
 //
 const STEP_TRIGGER = 6
 const SETTLE_TRIGGER = 1.8
@@ -156,7 +169,6 @@ const STEP_LEAD = 5
 const TOE_DROOP = 0.11
 const KNEE_SIDE = -1
 const FOOT_MIN_NARROW = 0.55
-const GROUND_SPAN = 14
 const IK_SLACK = 0.01
 //
 // Its body's pose (0 … 1 each: forest-apple-bug-pose.js): how high it holds
@@ -180,6 +192,15 @@ const SPIKE_SWAY = 0.1
 const SPIKE_SPEED = 3.4
 const SPIKE_LAG = 0.8
 const SPIKE_MIN_NARROW = 0.5
+//
+// The wave down its body as it goes: its tail's tip swings by WAVE px at
+// WAVE_AT px/s and faster (eased by WAVE_SNAP a second), one wave every
+// WAVE_STRIDE px of its way.
+//
+const WAVE = 5
+const WAVE_AT = 130
+const WAVE_SNAP = 8
+const WAVE_STRIDE = 62
 const BREATH = 0.022
 const BREATH_SPEED = 2.4
 //
@@ -222,7 +243,7 @@ const GILL_MIN_NARROW = 0.45
 // ahead of the mouth; reeled in, it is slack: it hangs by TONGUE_SAG of its
 // length (up to TONGUE_SAG_MAX) and ripples (TONGUE_RIPPLE px, a wave every
 // TONGUE_WAVE px). Aiming, the bug crouches by SHOT_CROUCH, lifts its nose
-// (SHOT_NOSE_UP) and its head by at least SHOT_HEAD_UP, and stays so until
+// (SHOT_NOSE_UP) and turns its head to the midge, and stays so until
 // the catch is in its mouth. Now and then, away from the lake, it tastes the
 // air: a short flick.
 //
@@ -239,7 +260,6 @@ const TONGUE_SLACK_AT_ONCE = 0.2
 const TONGUE_MIN_AHEAD = 6
 const SHOT_CROUCH = 2.6
 const SHOT_NOSE_UP = -0.13
-const SHOT_HEAD_UP = -0.3
 const FLICK_LEN = 12
 const FLICK_OUT = 0.07
 const FLICK_BACK = 0.1
@@ -293,24 +313,28 @@ const TURN_NOSE_UP = -0.12
 // middle to the lip on its own side over RUN_IN_DURATION, and hops out from
 // the lip to the doorway in climbOutHop (cfg).
 //
-// On the shaft's wall its body keeps its height off the wall (the walk is
-// the usual one, turned onto the wall). Going in, it tips over the lip round
-// its corner, walks down and at the bottom turns round its middle onto the
-// cave's floor (each turn as long a walk as a quarter circle of its height);
-// climbing out it does the same backwards, head up, in one fast jerk. It darkens to the cave's
-// dark over the first WALL_DARK_DEPTH px below the ground.
+// From the lip to the cave its body lies along one way (forest-bug-way.js)
+// round the lip, down the shaft's wall and round its foot onto the cave's
+// floor: its head goes down while its tail is still up on the ground. Climbing
+// out it does the same backwards, head up, in one fast jerk. As it runs up to
+// the lip it takes to that way from the open ground, and once out it leaves
+// it over WAY_LEAVE s. It darkens to the cave's dark over the first
+// WALL_DARK_DEPTH px below the ground.
 //
 const DOOR_DX = 53
 const RUN_IN_DURATION = 0.2
 const QUARTER_TURN = Math.PI / 2
 const WALL_DARK_DEPTH = 30
+const WAY_LEAVE = 0.16
 //
-// At the shaft's foot it turns round a point as far from the wall and the
-// floor as its front reaches (its head with its
-// neck low, plus FRONT_REACH_PAD), so nothing of it goes past the wall while it turns.
+// In the cave it stands as far from the wall as its front reaches (its head
+// with its neck low, plus FRONT_REACH_PAD). The ground it may lie on reaches
+// BODY_REACH px to either side of its middle. Turned to the viewer its head
+// still looks HEAD_AHEAD_MIN px ahead for the way the ground turns.
 //
 const FRONT_REACH_PAD = 6
-const FAR_AWAY = 1e6
+const BODY_REACH = 84
+const HEAD_AHEAD_MIN = 6
 //
 // Tunnel: full size like the apples there; its body follows the floor's
 // slope measured SLOPE_SPAN to either side. It puts an apple down over
@@ -320,10 +344,6 @@ const FAR_AWAY = 1e6
 // creeping up to what is left of the apple, its mouth BITE_INTO into it.
 //
 const SLOPE_SPAN = 12
-//
-// How fast (per second) its body settles to the ground line's height under it.
-//
-const SURFACE_SNAP = 18
 const PUT_DURATION = 0.3
 const PILE_SLOTS = [{ dx: 0, up: 0 }, { dx: -1.9, up: 0 }, { dx: -0.95, up: 1.7 }]
 const PILE_SIZE = Math.min(PARAMS.pileMax, PILE_SLOTS.length)
@@ -340,7 +360,7 @@ const HOLE_CLEAR_PAD = 10
 const TINT_FULL = 255
 //
 // What of it may lie past its front's reach on the screen (its tail let out,
-// its tongue shot); the leg piece that is the foot; its body's origin.
+// its tongue shot); the leg piece that is the foot; a frame's own middle.
 //
 const DRAW_REACH = 140
 const FOOT = 2
@@ -390,11 +410,13 @@ export function create(cfg) {
     restX: tunnelX + tunnel.restX,
     mouthX1: tunnelX + tunnel.mouth.x1,
     mouthX2: tunnelX + tunnel.mouth.x2,
-    wallFloor: [{ x: -FAR_AWAY, y: groundY }, { x: FAR_AWAY, y: groundY }],
     wall: null,
+    way: null,
+    onWay: 1,
+    ground: null,
+    u: 0,
     pileX: tunnelX + tunnel.pileX,
     floor: null,
-    slope: 0,
     slopeCos: 1,
     pile: [],
     put: null,
@@ -457,10 +479,14 @@ export function create(cfg) {
     pitchTarget: 0,
     head: 0,
     headTarget: 0,
+    crane: 0,
+    craneTarget: 0,
     pose: Pose.create(bug.unit, PARAMS.bodyLift),
     raise: 1,
     curl: 1,
     sway: 0,
+    wave: 0,
+    wavePhase: 0,
     jaw: JAW.SHUT,
     gaze: { x: GAZE_REST.x, y: GAZE_REST.y, toX: GAZE_REST.x, toY: GAZE_REST.y, waitLeft: 0 },
     skin: StripMesh.create(k, bug.along),
@@ -479,6 +505,10 @@ export function create(cfg) {
     dropBitten: false,
     dropBites: 0,
     loose: [],
+    wayScratch: { x: 0, y: 0, a: 0 },
+    topScratch: { x: 0, y: 0, a: 0 },
+    bottomScratch: { x: 0, y: 0, a: 0 },
+    groundScratch: { y: 0, a: 0 },
     posScratch: k.vec2(0, 0),
     anchorScratch: k.vec2(0, 0),
     scaleScratch: k.vec2(1, 1)
@@ -486,7 +516,9 @@ export function create(cfg) {
   inst.x = inst.restX
   inst.goalX = inst.restX
   inst.floor = inst.tunnelFloor
-  updateFloor(inst)
+  inst.way = Way.create({ surfaceY: groundY, wallX: inst.mouthX1, floor: inst.tunnelFloor, high: Pose.middleHigh(bug.unit) })
+  inst.ground = WalkLine.create(x => surfaceAt(inst, x))
+  updateFloor(inst, 0)
   inst.legs = bug.legs.map(leg => createLeg(inst, leg))
   inst.frontReach = bug.reach.low + FRONT_REACH_PAD
   updateBody(inst, 0)
@@ -515,6 +547,19 @@ export function setHidden(inst, hidden) {
  */
 export function isOnSurface(inst) {
   return !!inst && !inst.floor
+}
+
+/**
+ * Its skeleton as it stands now (for the layers panel).
+ * @param {Object} inst - Bug inst
+ * @returns {Array<Array<{x: number, y: number}>>} Lines of world points: its back from the tail to the head, then each leg from the hip to the ankle
+ */
+export function bonesOf(inst) {
+  const back = inst.pose.line.map(p => placeOf(inst, seenAlong(inst, p), p.y))
+  return [back, ...inst.legs.map(leg => {
+    const { frame, joints } = solveLeg(inst, leg)
+    return joints.map(joint => framePoint(inst, frame, joint))
+  })]
 }
 
 /**
@@ -616,7 +661,7 @@ export function onBombBurst(inst) {
   !inst.carrying && inst.fruit && releaseApple(inst)
   retractTongue(inst)
   startle(inst)
-  inst.headTarget = 0
+  restHead(inst)
   inst.nextHide = hide
   inst.fled = true
   inst.dash.active = false
@@ -644,7 +689,6 @@ function onUpdate(inst) {
   updateBody(inst, dt)
   updateLegs(inst, dt)
   updateTongue(inst, dt)
-  inst.wall && updateWall(inst)
   rotLoose(inst, dt)
   if (inst.floor) return
   checkWater(inst)
@@ -822,8 +866,8 @@ function tickPeek(inst, dt) {
 // the lip: the mouth PARAMS.peekHeadOut over the ground.
 //
 function peekS(inst) {
-  const w = inst.wall
-  return Math.min(w.turn + w.drop, w.turn + inst.bug.reach.low * inst.zoom - PARAMS.peekHeadOut)
+  const mouthU = Way.sunkTo(inst.way, inst.surfaceY - PARAMS.peekHeadOut)
+  return Math.min(inst.wall.total, mouthU + inst.bug.reach.low * inst.zoom - inst.wall.lipU)
 }
 //
 // The wall x for a way-up progress s (0 at the lip, w.total at the floor).
@@ -901,7 +945,7 @@ function tickStore(inst, dt) {
   inst.carrying = false
   inst.fruit = null
   inst.put = null
-  inst.headTarget = 0
+  restHead(inst)
   if (put.eat) return startEat(inst, fruit, put)
   inst.pile.push({ fruit, x: put.x, y: put.y })
   inst.state = STATES.REST
@@ -963,7 +1007,7 @@ function rushOutOfTunnel(inst) {
   inst.put ? finishPut(inst) : inst.carrying && dropInTunnel(inst)
   inst.meal && inst.loose.push(inst.meal)
   inst.meal = null
-  inst.headTarget = 0
+  restHead(inst)
   inst.rushingOut = true
   inst.dash.active = false
   inst.dash.pauseLeft = 0
@@ -1041,7 +1085,7 @@ function tickGrab(inst, dt) {
   if (inst.stateLeft > 0) return
   TreeFruit.carryForestFruit(inst.fruit)
   inst.carrying = true
-  inst.headTarget = 0
+  restHead(inst)
   inst.state = STATES.CARRY
 }
 function tickCarry(inst, dt) {
@@ -1085,14 +1129,11 @@ function tickToDrop(inst, dt) {
 function tickBite(inst, dt) {
   inst.stateLeft -= dt
   if (!inst.dropBitten) {
-    const drop = WaterFlower.ripeSpot(inst.flower)
-    const mouth = mouthWorld(inst)
-    const aim = Math.atan2(drop.y - mouth.y, (drop.x - mouth.x) * inst.facing)
-    inst.headTarget = Math.max(-HEAD_AIM_MAX, Math.min(HEAD_AIM_MAX, aim))
+    aimHead(inst, WaterFlower.ripeSpot(inst.flower))
   }
   !inst.dropBitten && inst.stateLeft <= BITE_DURATION * (1 - BITE_AT) && biteDrop(inst)
   if (inst.stateLeft > 0) return
-  inst.headTarget = 0
+  restHead(inst)
   startOuting(inst)
 }
 function biteDrop(inst) {
@@ -1173,27 +1214,18 @@ function tickRush(inst, dt) {
 }
 //
 // Onto the shaft's wall (down from the lip, or up from the cave's floor):
-// its usual walk on a flat stand-in ground, turned onto the wall as it is
-// drawn. Going down its feet take the wall under the lip it stands on;
-// going up, the left wall it faces at the bottom. Walking on, it turns
-// round the lip's corner, goes along the wall and turns round in place at
-// the bottom.
+// its usual walk, along the way round the lip, down the wall and round the
+// shaft's foot (see WAY_LEAVE). While it is on it inst.x only counts how far
+// it has walked; where it is on the way is inst.u.
 //
 function startWall(inst, up) {
-  const dir = inst.facing
-  const side = up ? dir : -dir
-  const reach = inst.frontReach
-  const wallX = side < 0 ? inst.mouthX1 : inst.mouthX2
-  const footX = wallX - side * reach
-  const floorB = floorY(inst.tunnelFloor, footX)
-  const drop = floorB - reach - inst.surfaceY
-  const turn = PARAMS.bodyLift * QUARTER_TURN
-  const footTurn = reach * QUARTER_TURN
-  inst.wall = { up, dir, side, wallX, footX, floorB, drop, turn, footTurn, total: turn + drop + footTurn, fromX: inst.x, cx: 0, cy: 0, a: 0 }
-  inst.floor = inst.wallFloor
-  inst.goalX = inst.x + dir * (turn + drop + footTurn)
-  updateFloor(inst)
-  updateWall(inst)
+  const footX = inst.mouthX1 + inst.frontReach
+  const lipU = inst.mouthX1
+  const total = Way.onFloor(inst.way, footX) - lipU
+  inst.wall = { up, dir: inst.facing, footX, lipU, total, fromX: inst.x, fromU: up ? lipU + total : lipU }
+  inst.floor = inst.tunnelFloor
+  inst.goalX = inst.x + inst.facing * total
+  updateFloor(inst, 0)
 }
 //
 // Off the wall: on the cave's floor at the foot of the wall it came down
@@ -1204,50 +1236,10 @@ function leaveWall(inst) {
   inst.wall = null
   wall.up && (inst.peekWanted = false)
   inst.floor = wall.up ? null : inst.tunnelFloor
-  inst.x = wall.up ? wall.wallX : wall.footX
+  inst.x = wall.up ? wall.lipU : wall.footX
   inst.goalX = inst.x
   inst.dark = wall.up ? 0 : PARAMS.tunnelBugDark
-  updateFloor(inst)
-  inst.legs.forEach(leg => plantLeg(inst, leg))
-}
-//
-// Where its feet touch (the point under its body on the stand-in ground)
-// and how far it is turned, from how far it has walked: at the lip's corner
-// while it turns round it, sliding along the wall, then at the bottom round
-// a point its front's reach off the wall and the floor (going up, the same
-// the other way round). It darkens as it goes down.
-//
-function updateWall(inst) {
-  const w = inst.wall
-  const walked = (inst.x - w.fromX) * w.dir
-  const s = w.up ? w.turn + w.drop + w.footTurn - walked : walked
-  const full = (w.up ? -w.dir : w.dir) * QUARTER_TURN
-  if (s < w.turn) {
-    w.a = full * Math.max(0, s) / w.turn
-    w.cx = w.wallX
-    w.cy = inst.surfaceY
-  } else if (s < w.turn + w.drop) {
-    w.a = full
-    w.cx = w.wallX
-    w.cy = inst.surfaceY + s - w.turn
-  } else {
-    const reach = inst.frontReach
-    w.a = full * (1 - Math.min(1, (s - w.turn - w.drop) / w.footTurn))
-    w.cx = w.footX - reach * Math.sin(w.a)
-    w.cy = w.floorB - reach + reach * Math.cos(w.a)
-  }
-  inst.dark = PARAMS.tunnelBugDark * Math.min(1, Math.max(0, w.cy - inst.surfaceY) / WALL_DARK_DEPTH)
-}
-//
-// A point of its stand-in walk turned onto the wall.
-//
-function wallPoint(inst, x, y) {
-  const w = inst.wall
-  const dx = x - inst.x
-  const dy = y - (inst.groundY - inst.rise)
-  const c = Math.cos(w.a)
-  const s = Math.sin(w.a)
-  return inst.k.vec2(w.cx + dx * c - dy * s, w.cy + dx * s + dy * c)
+  updateFloor(inst, 0)
 }
 function startGrab(inst) {
   inst.stateLeft = GRAB_DURATION
@@ -1382,7 +1374,7 @@ function fleeFromCrawler(inst) {
   retractTongue(inst)
   inst.wary = null
   inst.bombCowerLeft = 0
-  inst.headTarget = 0
+  restHead(inst)
   inst.fled = true
   inst.nextHide = randomIn(PARAMS.hideMin, PARAMS.hideMax)
   inst.dash.active = false
@@ -1404,7 +1396,7 @@ function tickWary(inst, dt) {
   retractTongue(inst)
   inst.liftTarget = PARAMS.bodyLift - (inst.wary === WARY.CROUCH || inst.bombCowerLeft > 0 ? PARAMS.crouchDrop : 0)
   inst.pitchTarget = 0
-  inst.headTarget = 0
+  restHead(inst)
 }
 //
 // A bomb burst near it out in the open: a flinch, then it crouches and
@@ -1487,27 +1479,32 @@ function tickDodge(inst, dt) {
   inst.state === STATES.WANDER && (inst.goalX = wanderGoal(inst))
 }
 //
-// The ground under it: flat outside; in the tunnel the floor's height and
-// slope round it, the body raised so it stands its usual height off a slope.
+// The ground under it: outside the rounded line of the ground, in the
+// tunnel its floor (a slope slows it). inst.u is where its middle is along
+// what it walks on: the world x outside, on from there along the burrow's way;
+// inst.onWay how much it lies along that way and not on the open ground.
 //
-function updateFloor(inst, dt = 1) {
-  if (!inst.floor) {
-    //
-    // Out in the open the body rides the line the hero's feet use: the mean
-    // of its surface under the front and rear feet, eased so a stone's edge
-    // does not jerk it.
-    //
-    const target = (surfaceAt(inst, inst.x - GROUND_SPAN) + surfaceAt(inst, inst.x + GROUND_SPAN)) * 0.5
-    inst.groundY += (target - inst.groundY) * Math.min(1, dt * SURFACE_SNAP)
-    inst.slope = 0
-    inst.slopeCos = 1
+function updateFloor(inst, dt) {
+  const { wall, floor, way } = inst
+  const toWay = floor || inst.state === STATES.SINK || inst.state === STATES.EMERGE
+  inst.onWay = floor ? 1 : Math.max(0, Math.min(1, inst.onWay + (toWay ? dt / RUN_IN_DURATION : -dt / WAY_LEAVE)))
+  inst.slopeCos = 1
+  if (wall) {
+    inst.u = wall.fromU + inst.x - wall.fromX
+    Way.placeAt(way, inst.u, way.high, inst.wayScratch)
+    inst.dark = PARAMS.tunnelBugDark * Math.min(1, Math.max(0, inst.wayScratch.y - inst.surfaceY) / WALL_DARK_DEPTH)
     return
   }
-  const y1 = floorY(inst.floor, inst.x - SLOPE_SPAN)
-  const y2 = floorY(inst.floor, inst.x + SLOPE_SPAN)
-  inst.slope = Math.atan2(y2 - y1, SLOPE_SPAN * 2)
-  inst.slopeCos = Math.cos(inst.slope)
-  inst.groundY = floorY(inst.floor, inst.x) - inst.lift * inst.zoom * (1 / inst.slopeCos - 1)
+  if (floor) {
+    inst.u = Way.onFloor(way, inst.x)
+    inst.groundY = floorY(floor, inst.x)
+    inst.slopeCos = Math.cos(Math.atan2(floorY(floor, inst.x + SLOPE_SPAN) - floorY(floor, inst.x - SLOPE_SPAN), SLOPE_SPAN * 2))
+    return
+  }
+  inst.u = inst.x
+  WalkLine.follow(inst.ground, inst.x, BODY_REACH)
+  WalkLine.at(inst.ground, inst.x, inst.groundScratch)
+  inst.groundY = inst.groundScratch.y
 }
 //
 // The ground line's surface under a world X (raycast), flat where it has
@@ -1515,9 +1512,6 @@ function updateFloor(inst, dt = 1) {
 //
 function surfaceAt(inst, x) {
   return inst.groundLine ? GroundLine.surfaceY(inst.groundLine, x, inst.surfaceY) : inst.surfaceY
-}
-function floorAt(inst, x) {
-  return inst.floor ? floorY(inst.floor, x) : surfaceAt(inst, x)
 }
 //
 // Height of a walking line (points left to right) at x, flat past its ends.
@@ -1604,8 +1598,7 @@ function updateTurn(inst, dt) {
 //
 // Height, pitch and head snap to the pose; a dash leans the nose down and
 // bobs the body, a startle hop falls back, shooting its tongue it crouches
-// with its nose up, and on a slope the body lies along it (nose down going
-// downhill).
+// with its nose up.
 //
 function updatePose(inst, dt) {
   const { dash } = inst
@@ -1615,15 +1608,16 @@ function updatePose(inst, dt) {
   const lean = (dash.active ? DASH_LEAN : 0) + turning + (shooting ? SHOT_NOSE_UP : 0)
   const bob = dash.active ? Math.sin(Math.PI * 2 * u) * DASH_BOB : 0
   const snap = Math.min(1, dt * POSE_SNAP)
-  const slope = inst.slope * (Math.sign(inst.f) || inst.facing)
   inst.hop = Math.max(0, inst.hop - dt * POSE_SNAP)
   inst.lift += (inst.liftTarget + bob + inst.hop - (shooting ? SHOT_CROUCH : 0) - inst.lift) * snap
-  inst.pitch += (inst.pitchTarget + lean + slope - inst.pitch) * snap
+  inst.pitch += (inst.pitchTarget + lean - inst.pitch) * snap
   inst.head += (inst.headTarget - inst.head) * Math.min(1, dt * HEAD_SNAP)
+  inst.crane += (inst.craneTarget - inst.crane) * Math.min(1, dt * HEAD_SNAP)
 }
 //
 // The body's line for this frame: the neck and the tail ease to what it does,
-// the tail sways, the trunk breathes; its mouth and its eye with them.
+// the tail sways, the trunk breathes, the wave of its walk runs down it; its
+// mouth and its eye with them.
 //
 function updateBody(inst, dt) {
   const ease = snap => Math.min(1, dt * snap)
@@ -1631,6 +1625,8 @@ function updateBody(inst, dt) {
   inst.raise += (raiseTarget(inst) - inst.raise) * ease(RAISE_SNAP)
   inst.curl += (curlTarget(inst) - inst.curl) * ease(CURL_SNAP)
   inst.sway += (TAIL_SWAY * Math.sin(inst.time * TAIL_SPEED) + drag - inst.sway) * ease(TAIL_SNAP)
+  inst.wave += (WAVE * Math.min(1, Math.abs(inst.vx) / WAVE_AT) - inst.wave) * ease(WAVE_SNAP)
+  inst.wavePhase += Math.abs(inst.vx) * dt / WAVE_STRIDE * Math.PI * 2
   inst.chewLeft = Math.max(0, inst.chewLeft - dt)
   inst.jaw += (jawTarget(inst) - inst.jaw) * ease(JAW_SNAP)
   Pose.solve(inst.pose, {
@@ -1638,7 +1634,10 @@ function updateBody(inst, dt) {
     curl: inst.curl,
     sway: inst.sway,
     breath: BREATH * Math.sin(inst.time * BREATH_SPEED),
-    pitch: inst.pitch
+    pitch: inst.pitch,
+    wave: inst.wave,
+    phase: inst.wavePhase,
+    crane: inst.crane
   })
   updateGaze(inst, dt)
 }
@@ -1659,11 +1658,10 @@ function raiseTarget(inst) {
   return inst.dash.active ? RAISE.WALK : 1
 }
 //
-// On the wall its tail is let out as far as it is turned onto it: at the
-// shaft's foot it curls it up again, the cave has no room behind it.
+// On the wall its tail is let out as far as the way is turned there.
 //
 function curlTarget(inst) {
-  if (inst.wall) return 1 - Math.abs(inst.wall.a) / QUARTER_TURN
+  if (inst.wall) return 1 - Math.abs(inst.wayScratch.a) / QUARTER_TURN
   if (inst.wary === WARY.CROUCH || inst.bombCowerLeft > 0) return CURL_CROUCHED
   return 1 - CURL_LOST * Math.min(1, Math.abs(inst.vx) / CURL_LOST_AT)
 }
@@ -1683,8 +1681,11 @@ function updateGaze(inst, dt) {
   const { gaze } = inst
   const target = inst.tongue.prey ?? inst.fruit
   if (target) {
-    const eye = toStandIn(inst, headPoint(inst, inst.bug.eye, { x: 0, y: 0 }))
-    const a = Math.atan2(target.y - eye.y, (target.x - eye.x) * inst.facing) - headAngle(inst)
+    const frame = headFrame(inst)
+    const eye = framePoint(inst, frame, headPoint(inst, inst.bug.eye))
+    const seen = inFrame(inst, frame, target)
+    const at = inFrame(inst, frame, eye)
+    const a = Math.atan2(seen.y - at.y, seen.x - at.x) - headAngle(inst)
     gaze.toX = Math.cos(a)
     gaze.toY = Math.sin(a)
     gaze.waitLeft = 0
@@ -1709,27 +1710,28 @@ function glance(gaze) {
 function createLeg(inst, leg) {
   const out = {
     ...leg,
-    footX: 0,
+    footU: 0,
     footLift: 0,
     stepping: false,
     stepT: 0,
-    fromX: 0,
-    toX: 0
+    fromU: 0,
+    toU: 0
   }
   plantLeg(inst, out)
   return out
 }
 function plantLeg(inst, leg) {
-  leg.footX = inst.x + inst.facing * legRest(inst, leg)
+  leg.footU = inst.u + inst.facing * legRest(inst, leg)
   leg.footLift = 0
   leg.stepping = false
 }
 //
-// A foot's rest spot across from the body's origin: in the tunnel it is
-// closer across on a slope (it lies along it).
+// A foot's rest spot from the body's middle, along what it walks on. Where
+// the feet are (footU) is counted along it too, so they keep their places from
+// the ground over the lip down into the cave.
 //
 function legRest(inst, leg) {
-  return inst.floor ? leg.rest * inst.zoom * inst.slopeCos : leg.rest
+  return leg.rest * inst.zoom
 }
 function updateLegs(inst, dt) {
   const sgn = Math.sign(inst.f) || inst.facing
@@ -1738,18 +1740,18 @@ function updateLegs(inst, dt) {
   inst.legs.forEach(leg => leg.stepping && stepLeg(inst, leg, dt, sgn, lead))
   for (const leg of inst.legs) {
     if (leg.stepping) continue
-    const lag = Math.abs((leg.footX - inst.x) * sgn - legRest(inst, leg))
+    const lag = Math.abs((leg.footU - inst.u) * sgn - legRest(inst, leg))
     if (lag <= (moving ? STEP_TRIGGER : SETTLE_TRIGGER)) continue
     if (inst.legs.some(other => other.stepping && other.group !== leg.group)) continue
     leg.stepping = true
     leg.stepT = 0
-    leg.fromX = leg.footX
+    leg.fromU = leg.footU
   }
 }
 function stepLeg(inst, leg, dt, sgn, lead) {
   leg.stepT = Math.min(1, leg.stepT + dt / PARAMS.stepDuration)
-  leg.toX = inst.x + sgn * legRest(inst, leg) + lead
-  leg.footX = leg.fromX + (leg.toX - leg.fromX) * leg.stepT
+  leg.toU = inst.u + sgn * legRest(inst, leg) + lead
+  leg.footU = leg.fromU + (leg.toU - leg.fromU) * leg.stepT
   leg.footLift = Math.sin(Math.PI * leg.stepT) * PARAMS.stepLift
   leg.stepT >= 1 && (leg.stepping = false, leg.footLift = 0)
 }
@@ -1789,7 +1791,7 @@ function endTongue(inst) {
     inst.chewed = tongue.caught
   }
   tongue.caught = null
-  tongue.shot && (inst.headTarget = 0)
+  tongue.shot && restHead(inst)
 }
 function updateTongue(inst, dt) {
   const { tongue } = inst
@@ -1811,18 +1813,32 @@ function updateTongue(inst, dt) {
   tongue.t <= 0 && endTongue(inst)
 }
 //
-// The tip reaches out towards the prey (or straight ahead for a flick);
-// the head turns to it, raised for a shot.
+// The tip reaches out towards the prey, the head turned right to it, or
+// straight ahead for a flick.
 //
 function aimTongue(inst, mouth) {
   const { tongue } = inst
   const prey = tongue.prey
-  const tx = prey ? prey.x : mouth.x + inst.facing * FLICK_LEN
-  const ty = prey ? prey.y : mouth.y
-  tongue.tipX = tx
-  tongue.tipY = ty
-  const aim = Math.atan2(ty - mouth.y, (tx - mouth.x) * inst.facing)
-  inst.headTarget = Math.max(-HEAD_AIM_MAX, Math.min(tongue.shot ? SHOT_HEAD_UP : HEAD_AIM_MAX, aim))
+  tongue.tipX = prey ? prey.x : mouth.x + inst.facing * FLICK_LEN
+  tongue.tipY = prey ? prey.y : mouth.y
+  prey ? aimHead(inst, prey) : restHead(inst)
+}
+//
+// Turns its head to a world point, the neck bending for its share; a head at
+// rest looks ahead.
+//
+function aimHead(inst, target) {
+  const frame = headFrame(inst)
+  const from = headPoint(inst, inst.bug.throat)
+  const to = inFrame(inst, frame, target)
+  const way = Math.max(-AIM_UP, Math.min(AIM_DOWN, Math.atan2(to.y - from.y, to.x - from.x)))
+  const turn = way - (inst.pose.joint.a - inst.crane)
+  inst.craneTarget = Math.max(-NECK_MOST, Math.min(NECK_MOST, turn * NECK_SHARE))
+  inst.headTarget = turn - inst.craneTarget
+}
+function restHead(inst) {
+  inst.headTarget = 0
+  inst.craneTarget = 0
 }
 function catchPrey(inst) {
   const { tongue } = inst
@@ -1833,53 +1849,103 @@ function catchPrey(inst) {
   tongue.prey = null
 }
 //
-// Bug-local point (world px from the body's origin) to world, the body's
-// pitch included.
+// Bug-local px are world px from the body's origin: x forward, y down. The
+// body lies along what it walks on: a point of it `along` px (world, to the
+// right) from its middle, `y` local px down, is there as far over what is under
+// it at that place, across to the way that is turned.
 //
-function bodyPoint(inst, p, out) {
-  const c = Math.cos(inst.pitch)
-  const s = Math.sin(inst.pitch)
-  out.x = p.x * c - p.y * s
-  out.y = p.x * s + p.y * c
+function placeOf(inst, along, y, out = { x: 0, y: 0, a: 0 }) {
+  const u = inst.u + along * inst.zoom
+  const up = inst.rise + (inst.lift - y) * inst.zoom
+  return overWalked(inst, u, up, out)
+}
+//
+// A place `up` px over what it walks on at u: over the open ground, along
+// the burrow's way, or on its way from one to the other.
+//
+function overWalked(inst, u, up, out) {
+  const { onWay, groundScratch } = inst
+  if (onWay >= 1) {
+    Way.placeAt(inst.way, u, up, out)
+    return out
+  }
+  WalkLine.at(inst.ground, u, groundScratch)
+  const x = u + Math.sin(groundScratch.a) * up
+  const y = groundScratch.y - Math.cos(groundScratch.a) * up
+  if (onWay > 0) {
+    const share = onWay * onWay * (3 - 2 * onWay)
+    Way.placeAt(inst.way, u, up, out)
+    out.x = x + (out.x - x) * share
+    out.y = y + (out.y - y) * share
+    out.a = groundScratch.a + (out.a - groundScratch.a) * share
+    return out
+  }
+  out.x = x
+  out.y = y
+  out.a = groundScratch.a
   return out
 }
 //
-// Head-local point (from the neck's joint), turned with the head (seen less,
-// the more the bug is turned to the viewer).
+// How far along (world, to the right) a bug-local point is seen: mirrored
+// by facing, less of its length as the bug turns. A point's z is how far it
+// stands off the middle line towards the viewer.
 //
-function headPoint(inst, p, out) {
+function seenAlong(inst, p) {
+  return sideOf(inst) * seenX(inst, p)
+}
+function seenX(inst, p) {
+  return p.seen ?? Math.abs(inst.f) * p.x - (p.z ?? 0) * Math.sin(inst.yaw)
+}
+function sideOf(inst) {
+  return Math.sign(inst.f) || inst.facing
+}
+//
+// A stiff part of it (its head, a leg, the trunk's view in a turn) has a
+// frame: a place on the body and how far it is turned there. A point of the
+// frame (local px from that place) in the world, and back.
+//
+function framePoint(inst, frame, p) {
+  const dx = sideOf(inst) * seenX(inst, p) * inst.zoom
+  const dy = p.y * inst.zoom
+  const c = Math.cos(frame.a)
+  const s = Math.sin(frame.a)
+  return { x: frame.x + dx * c - dy * s, y: frame.y + dx * s + dy * c }
+}
+function inFrame(inst, frame, at) {
+  const dx = at.x - frame.x
+  const dy = at.y - frame.y
+  const c = Math.cos(frame.a)
+  const s = Math.sin(frame.a)
+  return { x: sideOf(inst) * (dx * c + dy * s) / inst.zoom, y: (dy * c - dx * s) / inst.zoom }
+}
+//
+// The head's: at the neck's joint, turned the way from there to where its
+// lips come, so it keeps off a wall ahead of it.
+//
+function headFrame(inst) {
   const { joint } = inst.pose
+  const frame = placeOf(inst, seenAlong(inst, joint), joint.y)
+  const side = sideOf(inst)
+  const ahead = side * Math.max(HEAD_AHEAD_MIN, Math.abs(inst.f) * inst.bug.lips.x)
+  const lips = placeOf(inst, seenAlong(inst, joint) + ahead, joint.y)
+  frame.a = Math.atan2((lips.y - frame.y) * side, (lips.x - frame.x) * side)
+  return frame
+}
+//
+// A point of the head from the neck's joint, turned with the head (seen
+// less, the more the bug is turned to the viewer).
+//
+function headPoint(inst, p, z = 0) {
   const a = headAngle(inst) * Math.cos(inst.yaw)
   const c = Math.cos(a)
   const s = Math.sin(a)
-  out.x = joint.x + p.x * c - p.y * s
-  out.y = joint.y + p.x * s + p.y * c
-  return out
+  return { x: p.x * c - p.y * s, y: p.x * s + p.y * c, z }
 }
 function headAngle(inst) {
   return inst.pose.joint.a + inst.head
 }
-//
-// Bug-local point to world: mirrored by facing, round the ground under the
-// bug, turned onto the shaft's wall while it is on it.
-//
-function toWorld(inst, p) {
-  const v = toStandIn(inst, p)
-  return inst.wall ? wallPoint(inst, v.x, v.y) : inst.k.vec2(v.x, v.y)
-}
-//
-// Bug-local point to world as if it stood on its ground (on the wall: on
-// the stand-in ground, not yet turned onto the wall). A point's z is how far
-// it stands off the middle line towards the viewer (seen as the bug turns);
-// a point with `seen` is already laid out along the picture.
-//
-function toStandIn(inst, p) {
-  const { zoom } = inst
-  const along = p.seen ?? Math.abs(inst.f) * p.x - (p.z ?? 0) * Math.sin(inst.yaw)
-  return { x: inst.x + (Math.sign(inst.f) || inst.facing) * along * zoom, y: inst.groundY - inst.rise + (p.y - inst.lift) * zoom }
-}
 function mouthWorld(inst) {
-  return toWorld(inst, headPoint(inst, inst.bug.lips, { x: 0, y: 0 }))
+  return framePoint(inst, headFrame(inst), headPoint(inst, inst.bug.lips))
 }
 function isBugSpanInView(k, x1, x2) {
   const camX = k.getCamPos().x
@@ -1909,15 +1975,15 @@ function drawTunnelApple(inst, { fruit, x, y, rot = 0 }) {
 function onDraw(inst) {
   const reach = inst.frontReach + DRAW_REACH
   if (!isBugSpanInView(inst.k, inst.x - reach, inst.x + reach)) return
-  const sgn = Math.sign(inst.f) || inst.facing
-  const legs = inst.legs.map(leg => solveLeg(inst, leg, sgn))
+  const legs = inst.legs.map(leg => solveLeg(inst, leg))
+  const head = headFrame(inst)
   shade(inst.tint, null, inst.deepColor, inst.dark)
   shade(inst.farShade, inst.farTint, inst.deepColor, inst.dark)
   layBody(inst)
   const view = Math.round(inst.yaw / QUARTER_TURN * inst.bug.headTurns.length)
-  view > 0 ? drawTurned(inst, legs, view - 1) : drawSide(inst, legs)
-  inst.carrying && drawCarried(inst)
-  showsTongue(inst) && drawTongue(inst)
+  view > 0 ? drawTurned(inst, legs, head, view - 1) : drawSide(inst, legs, head)
+  inst.carrying && drawCarried(inst, head)
+  showsTongue(inst) && drawTongue(inst, head)
 }
 //
 // A tint with the dark of where it is over it.
@@ -1938,6 +2004,8 @@ function mixDark(tint, deep, dark) {
 function layBody(inst) {
   const { line } = inst.pose
   const along = Math.max(TURN_MIN_F, Math.abs(inst.f))
+  const side = sideOf(inst)
+  const { topScratch, bottomScratch } = inst
   for (let i = 0; i < line.length; i++) {
     const p = line[i]
     const long = Math.hypot(p.nx, p.ny * along) || 1
@@ -1945,45 +2013,47 @@ function layBody(inst) {
     const nx = p.nx / long * half
     const ny = p.ny * along / long * half
     StripMesh.setPair(inst.skin, i,
-      toWorld(inst, { x: 0, y: p.y + ny, seen: p.x * along + nx }),
-      toWorld(inst, { x: 0, y: p.y - ny, seen: p.x * along - nx }))
+      placeOf(inst, side * (p.x * along + nx), p.y + ny, topScratch),
+      placeOf(inst, side * (p.x * along - nx), p.y - ny, bottomScratch))
   }
 }
 //
 // From the side: the far legs, the tail's spikes, the whole skin, the head, the
-// neck's golden leaves over its edge and the near legs.
+// golden leaves behind its eye and the near legs.
 //
-function drawSide(inst, legs) {
+function drawSide(inst, legs, head) {
   const { bug } = inst
   drawLegs(inst, legs, true)
   drawSpikes(inst)
   StripMesh.onDraw(inst.skin, bug.skin.tile, inst.tint)
-  drawPart(inst, bug.heads[Math.round(inst.jaw * (bug.heads.length - 1))], inst.pose.joint, headAngle(inst), inst.tint)
-  inst.chewLeft > 0 && drawChewed(inst)
-  drawEye(inst, 1)
-  drawGills(inst, 1)
+  drawPart(inst, head, bug.heads[Math.round(inst.jaw * (bug.heads.length - 1))], ORIGIN, headAngle(inst), inst.tint)
+  inst.chewLeft > 0 && drawChewed(inst, head)
+  drawEye(inst, head, 1)
+  drawGills(inst, head, 1)
   drawLegs(inst, legs, false)
 }
 //
 // Turning to the viewer: the tail and its spikes behind, the trunk, and the
-// head over all of it.
+// head over all of it but its near leaves (behind it once it faces the viewer).
 //
-function drawTurned(inst, legs, view) {
-  const { bug, pose } = inst
+function drawTurned(inst, legs, head, view) {
+  const { bug } = inst
   const cos = Math.cos(inst.yaw)
   drawSpikes(inst)
   StripMesh.onDraw(inst.skin, bug.skin.tile, inst.tint, Pose.TAIL_STATIONS)
   drawLegs(inst, legs, true)
-  drawPart(inst, bug.trunkTurns[Math.round(inst.raise)][view], ORIGIN, inst.pitch * cos, inst.tint)
+  drawPart(inst, placeOf(inst, 0, 0), bug.trunkTurns[Math.round(inst.raise)][view], ORIGIN, inst.pitch * cos, inst.tint)
   drawLegs(inst, legs, false)
-  inst.yaw > FAR_EYE_YAW && drawGills(inst, -1)
-  drawGills(inst, 1)
-  drawPart(inst, bug.headTurns[view], pose.joint, headAngle(inst) * cos, inst.tint)
-  inst.yaw > FAR_EYE_YAW && drawEye(inst, -1)
-  drawEye(inst, 1)
+  const facesViewer = inst.yaw > FAR_EYE_YAW
+  facesViewer && drawGills(inst, head, -1)
+  facesViewer && drawGills(inst, head, 1)
+  drawPart(inst, head, bug.headTurns[view], ORIGIN, headAngle(inst) * cos, inst.tint)
+  facesViewer || drawGills(inst, head, 1)
+  facesViewer && drawEye(inst, head, -1)
+  drawEye(inst, head, 1)
 }
 function drawLegs(inst, legs, far) {
-  legs.forEach((joints, i) => inst.legs[i].far === far && drawLeg(inst, inst.legs[i], joints, far ? inst.farShade : inst.tint))
+  legs.forEach((solved, i) => inst.legs[i].far === far && drawLeg(inst, inst.legs[i], solved, far ? inst.farShade : inst.tint))
 }
 //
 // The spikes along the tail's back, their roots under its skin (drawn after
@@ -2004,54 +2074,54 @@ function drawSpikes(inst) {
     const half = a.half + (b.half - a.half) * u
     const root = { x: a.x + (b.x - a.x) * u + nx * half, y: a.y + (b.y - a.y) * u + ny * half }
     const tremble = SPIKE_SWAY * Math.sin(inst.time * SPIKE_SPEED - i * SPIKE_LAG)
-    drawPart(inst, part, root, Math.atan2(ny, nx) + QUARTER_TURN + tremble, inst.tint, narrow)
+    drawPart(inst, placeOf(inst, seenAlong(inst, root), root.y), part, ORIGIN, Math.atan2(ny, nx) + QUARTER_TURN + tremble, inst.tint, narrow)
   }
 }
 //
 // The midge it chews, between its lips (see CHEW_TIME).
 //
-function drawChewed(inst) {
+function drawChewed(inst, head) {
   const { k, bug: { lips, throat }, chewed } = inst
   const left = 1 - (1 - inst.chewLeft / CHEW_TIME) / CHEW_GONE
   if (left <= 0) return
-  const at = headPoint(inst, { x: throat.x + (lips.x - throat.x) * CHEW_AT, y: throat.y + (lips.y - throat.y) * CHEW_AT }, { x: 0, y: 0 })
-  k.drawCircle({ pos: toWorld(inst, at), radius: chewed.radius * left * Math.min(1, inst.jaw / CHEW_OPEN), color: Atmosphere.forestMidgeColor(k, inst.midges) })
+  const at = headPoint(inst, { x: throat.x + (lips.x - throat.x) * CHEW_AT, y: throat.y + (lips.y - throat.y) * CHEW_AT })
+  k.drawCircle({ pos: vecOf(k, framePoint(inst, head, at)), radius: chewed.radius * left * Math.min(1, inst.jaw / CHEW_OPEN), color: Atmosphere.forestMidgeColor(k, inst.midges) })
 }
 //
-// The neck's leaves on one side of it (side 1: towards the viewer).
+// The head's leaves on one side of it (side 1: towards the viewer), turned
+// with it.
 //
-function drawGills(inst, side) {
-  const { gill, gills, eye } = inst.bug
+function drawGills(inst, head, side) {
+  const { gill, gills, gillOut } = inst.bug
   const narrow = side * Math.max(GILL_MIN_NARROW, Math.cos(inst.yaw))
-  const { joint } = inst.pose
+  const turn = headAngle(inst) * Math.cos(inst.yaw) - gill.axis
   for (let i = 0; i < gills.length; i++) {
-    const at = gills[i]
-    drawPart(inst, gill, { x: joint.x + at.x, y: joint.y + at.y, z: side * eye.out }, side * (at.a + joint.a - gill.axis), inst.tint, narrow)
+    const stem = headPoint(inst, gills[i], side * gillOut)
+    drawPart(inst, head, gill, stem, side * (gills[i].a + turn), inst.tint, narrow)
   }
 }
 //
 // The pupil on one eye's white with its glint; seen from its side it is
 // narrower.
 //
-function drawEye(inst, side) {
+function drawEye(inst, head, side) {
   const { k, gaze, bug: { eye } } = inst
   const long = Math.max(1, Math.hypot(gaze.x, gaze.y))
-  const spot = headPoint(inst, { x: eye.x + gaze.x / long * eye.travel, y: eye.y + gaze.y / long * eye.travel }, { x: 0, y: 0 })
-  spot.z = side * eye.out
-  const pos = toWorld(inst, spot)
+  const spot = headPoint(inst, { x: eye.x + gaze.x / long * eye.travel, y: eye.y + gaze.y / long * eye.travel }, side * eye.out)
+  const pos = vecOf(k, framePoint(inst, head, spot))
   const r = eye.pupilR * inst.zoom
   const narrow = Math.max(EYE_MIN_NARROW, Math.cos(inst.yaw))
   k.drawEllipse({ pos, radiusX: r * narrow, radiusY: r, color: inst.pupilColor })
   k.drawCircle({ pos: k.vec2(pos.x + GLINT_AT.x * r * narrow, pos.y + GLINT_AT.y * r), radius: GLINT_R * r, color: inst.glintColor })
 }
 //
-// One part round its anchor at a bug-local point, turned by a bug-local
-// angle; narrow: its own width over the drawn one (below 0: mirrored).
+// One part round its anchor at a frame's point, turned by a local angle in
+// that frame; narrow: its own width over the drawn one (below 0: mirrored).
 //
-function drawPart(inst, part, at, angle, color, narrow = 1) {
-  const sgn = Math.sign(inst.f) || inst.facing
+function drawPart(inst, frame, part, at, angle, color, narrow = 1) {
+  const sgn = sideOf(inst)
   const { posScratch, anchorScratch, scaleScratch } = inst
-  const w = toWorld(inst, at)
+  const w = framePoint(inst, frame, at)
   posScratch.x = w.x
   posScratch.y = w.y
   anchorScratch.x = part.anchor.x
@@ -2065,22 +2135,50 @@ function drawPart(inst, part, at, angle, color, narrow = 1) {
     height: part.tile.tileH,
     pos: posScratch,
     anchor: anchorScratch,
-    angle: (sgn * angle + (inst.wall ? inst.wall.a : 0)) * RAD_TO_DEG,
+    angle: (sgn * angle + frame.a) * RAD_TO_DEG,
     scale: scaleScratch,
     color
   })
 }
 //
-// Inverse kinematics of one leg in the bug's local frame (unmirrored): hip,
-// knee and ankle solve as two bones, the ankle over the foot, which stands
-// flat on the ground. As the bug turns, they are solved the way they are seen
-// from there.
+// Inverse kinematics of one leg: hip, knee and ankle solve as two bones in
+// the hip's frame (turned as the body is there), the ankle over the foot, which
+// stands flat on what is under it. As the bug turns, they are solved the way
+// they are seen from there, in the frame of its body's middle.
 //
-function solveLeg(inst, leg, sgn) {
-  const hip = bodyPoint(inst, leg.hip, { x: 0, y: 0 })
-  const floorDy = (floorAt(inst, leg.footX) - inst.groundY) / inst.zoom
-  const ankle = { x: (leg.footX - inst.x) * sgn / inst.zoom, y: inst.lift - leg.footLift - leg.up - leg.pieces[FOOT].len + floorDy }
-  return inst.yaw > 0 ? solveTurnedLeg(inst, leg, hip, ankle) : bendLeg(leg, hip, ankle, KNEE_SIDE)
+function solveLeg(inst, leg) {
+  const hip = bodyPoint(inst, leg.hip)
+  const floor = footPlace(inst, leg)
+  if (inst.yaw > 0) {
+    const frame = placeOf(inst, 0, 0)
+    const foot = { x: (leg.footU - inst.u) * sideOf(inst) / inst.zoom, y: 0 }
+    return { frame, joints: solveTurnedLeg(inst, leg, hip, foot), footA: floor.a }
+  }
+  const frame = placeOf(inst, seenAlong(inst, hip), hip.y)
+  const up = (leg.footLift + leg.up + leg.pieces[FOOT].len) * inst.zoom
+  const ankle = { x: floor.x + Math.sin(floor.a) * up, y: floor.y - Math.cos(floor.a) * up }
+  return { frame, joints: bendLeg(leg, ORIGIN, inFrame(inst, frame, ankle), KNEE_SIDE), footA: floor.a }
+}
+//
+// A hip on the body: its pitch and the wave down it included.
+//
+function bodyPoint(inst, p) {
+  const c = Math.cos(inst.pitch)
+  const s = Math.sin(inst.pitch)
+  const x = p.x * c - p.y * s
+  return { x, y: p.x * s + p.y * c + Pose.movedAt(inst.pose, x) }
+}
+//
+// What a foot stands on: out in the open the ground itself under it, not
+// the rounded line its body feels.
+//
+function footPlace(inst, leg) {
+  const place = overWalked(inst, leg.footU, 0, { x: 0, y: 0, a: 0 })
+  if (inst.onWay < 1) {
+    WalkLine.at(inst.ground, leg.footU, inst.groundScratch)
+    place.y += (surfaceAt(inst, leg.footU) - inst.groundScratch.y) * (1 - inst.onWay)
+  }
+  return place
 }
 function bendLeg(leg, hip, foot, side) {
   const [femur, tibia] = leg.pieces
@@ -2116,31 +2214,28 @@ function solveTurnedLeg(inst, leg, hip, foot) {
   const knee = inst.yaw > QUARTER_TURN / 2 ? Math.sign(out) : KNEE_SIDE
   return bendLeg(leg, hipSeen, footSeen, knee).map(joint => ({ x: joint.x, y: joint.y, seen: joint.x }))
 }
-function drawLeg(inst, leg, joints, color) {
+function drawLeg(inst, leg, { frame, joints, footA }, color) {
   for (let i = 0; i < FOOT; i++) {
     const piece = leg.pieces[i]
     const from = joints[i]
     const to = joints[i + 1]
-    drawPart(inst, piece, from, Math.atan2(to.y - from.y, to.x - from.x) - piece.axis, color)
+    drawPart(inst, frame, piece, from, Math.atan2(to.y - from.y, to.x - from.x) - piece.axis, color)
   }
-  const slope = inst.slope * (Math.sign(inst.f) || inst.facing)
-  drawPart(inst, leg.pieces[FOOT], joints[FOOT], slope + leg.footLift * TOE_DROOP, color, Math.max(FOOT_MIN_NARROW, Math.cos(inst.yaw)))
+  const flat = (footA - frame.a) * sideOf(inst)
+  drawPart(inst, frame, leg.pieces[FOOT], joints[FOOT], flat + leg.footLift * TOE_DROOP, color, Math.max(FOOT_MIN_NARROW, Math.cos(inst.yaw)))
 }
 //
 // The apple in front of its mouth; while it puts one down, on its way from
 // there to its spot.
 //
-function drawCarried(inst) {
-  const r = inst.fruit.r * inst.zoom
-  const put = inst.put
+function drawCarried(inst, head) {
+  const { put } = inst
   const u = put ? 1 - Math.max(0, inst.stateLeft) / PUT_DURATION : 0
-  const mouth = toStandIn(inst, headPoint(inst, inst.bug.lips, { x: 0, y: 0 }))
-  const holdX = mouth.x + inst.f * r * APPLE_HOLD_AHEAD
-  const holdY = mouth.y + r * APPLE_HOLD_DROP
-  const x = put ? holdX + (put.x - holdX) * u : holdX
-  const y = put ? holdY + (put.y - holdY) * u : holdY
-  const at = inst.wall ? wallPoint(inst, x, y) : { x, y }
-  TreeFruit.drawForestFruitAt(inst.k, inst.fruit, at.x, at.y, { zoom: inst.zoom, color: inst.tint })
+  const lips = headPoint(inst, inst.bug.lips)
+  const hold = framePoint(inst, head, { x: lips.x + inst.fruit.r * APPLE_HOLD_AHEAD, y: lips.y + inst.fruit.r * APPLE_HOLD_DROP })
+  const x = put ? hold.x + (put.x - hold.x) * u : hold.x
+  const y = put ? hold.y + (put.y - hold.y) * u : hold.y
+  TreeFruit.drawForestFruitAt(inst.k, inst.fruit, x, y, { zoom: inst.zoom, color: inst.tint })
 }
 function showsTongue(inst) {
   return inst.tongue.phase === TONGUE.OUT || inst.tongue.phase === TONGUE.BACK
@@ -2150,9 +2245,9 @@ function showsTongue(inst) {
 // the way out, hanging slack and rippling as it is reeled in, the sticky bulb
 // at its end with a caught midge on it.
 //
-function drawTongue(inst) {
+function drawTongue(inst, head) {
   const { k, tongue, strand, bug: { bulb } } = inst
-  const from = toWorld(inst, headPoint(inst, inst.bug.throat, { x: 0, y: 0 }))
+  const from = framePoint(inst, head, headPoint(inst, inst.bug.throat))
   const tip = tonguePoint(inst, from)
   const dx = tip.x - from.x
   const dy = tip.y - from.y
@@ -2201,6 +2296,9 @@ function tonguePoint(inst, mouth) {
   const { tongue } = inst
   const t = tongue.t
   return { x: mouth.x + (tongue.tipX - mouth.x) * t, y: mouth.y + (tongue.tipY - mouth.y) * t }
+}
+function vecOf(k, p) {
+  return k.vec2(p.x, p.y)
 }
 function randomIn(min, max) {
   return min + Math.random() * (max - min)

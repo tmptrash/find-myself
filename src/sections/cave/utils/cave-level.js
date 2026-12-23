@@ -297,6 +297,11 @@ const Z_TERRAIN = Z_WORLD + 0.4
 const Z_STONES = Z_WORLD + 0.357
 const Z_STONES_OVER_HERO = CFG.visual.zIndex.player + 0.001
 //
+// So does the ground's moss, over him in his own shape: as far as MOSS_REACH
+// px round his middle.
+//
+const MOSS_REACH = 75
+//
 // The stalk-eyes' roots run through the soil just over its picture (a
 // trace in it), behind everything that lives in the cave.
 //
@@ -4203,9 +4208,10 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_LIGHTS), { draw: () => drawLights(inst) }])
   k.add([k.z(Z_FRONT_PLANTS), { draw: () => Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.PLANTS) }])
   const stones = () => Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.STONES)
+  const overHero = () => drawOverHero(inst)
   const heroShape = () => Hero.drawShape(inst.heroInst)
   k.add([k.z(Z_STONES), { draw: stones }])
-  k.add([k.z(Z_STONES_OVER_HERO), { draw: () => k.drawMasked(stones, heroShape) }])
+  k.add([k.z(Z_STONES_OVER_HERO), { draw: () => k.drawMasked(overHero, heroShape) }])
   k.add([k.z(Z_RAY), { draw: () => Eco.onDrawRay(inst.eco, inst.drawView) }])
   k.add([k.z(Z_LAYERS), { draw: () => Layers.onDraw(inst.layers) }])
   k.add([k.z(Z_FRAME), { draw: () => View.onDrawFrame(inst.view) }])
@@ -4213,6 +4219,15 @@ function addDrawLayers(inst) {
 function drawWorld(inst) {
   const view = inst.drawView
   shows(inst, Layers.LAYER.BACKDROP) && Backdrop.onDraw(inst.backdrop, view)
+}
+//
+// What of the ground stands before the hero, seen only over him: the moss
+// round him, then the big stones (with the moss at their feet on them).
+//
+function drawOverHero(inst) {
+  const pos = inst.heroInst.character?.pos
+  pos && Terrain.onDrawMoss(inst.terrain, pos.x, pos.y, MOSS_REACH)
+  Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.STONES)
 }
 function drawTerrain(inst) {
   const view = inst.drawView

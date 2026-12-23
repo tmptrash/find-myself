@@ -5,7 +5,7 @@
 // and half the body's thickness. It has two ends to its neck — raised, and
 // low as it crawls — and two to its tail — curled up behind it, and
 // trailing behind it —, a pose lies anywhere between them (`raise`, `curl`
-// 0 … 1).
+// 0 … 1). The neck is as thick as the trunk right up to the head.
 //
 // Local px: x forward, y down, from its origin low in the trunk's middle,
 // `lift` px over the ground at rest.
@@ -26,11 +26,15 @@ const TRUNK = [
   { at: [380, 571], half: 80 }
 ]
 const NECK = [
-  { raised: [468, 552], low: [470, 578], half: 78 },
-  { raised: [542, 512], low: [550, 578], half: 65 },
-  { raised: [600, 468], low: [622, 572], half: 48 },
-  { raised: [652, 446], low: [690, 574], half: 50 }
+  { raised: [468, 552], low: [470, 578], half: 80 },
+  { raised: [542, 512], low: [550, 578], half: 79 },
+  { raised: [600, 468], low: [622, 572], half: 78 },
+  { raised: [652, 446], low: [690, 574], half: 78 }
 ]
+//
+// How high over the ground the trunk's middle runs (drawing px).
+//
+const MIDDLE = GROUND_Y - 580
 const KNOTS = TAIL.length + TRUNK.length + NECK.length
 //
 // The last knot only gives the neck its way at the joint. Between every two
@@ -45,6 +49,13 @@ const HEAD_LOW = 0.06
 // How much of the tail's sway each of its knots takes (its tip all of it).
 //
 const SWAY = [1, 0.72, 0.42, 0.16, 0]
+//
+// A lizard's wave runs down it from its neck to its tail as it goes: how
+// much of it each knot takes (from the tail's tip), each WAVE_LAG rad of it
+// after the one before it.
+//
+const WAVE = [1, 0.86, 0.72, 0.6, 0.5, 0.42, 0.4, 0.38, 0.34, 0.28, 0.2, 0.12]
+const WAVE_LAG = 0.62
 export const STATIONS = LAST * PIECES + 1
 export const TAIL_STATIONS = (TAIL.length - 1) * PIECES + 1
 
@@ -58,6 +69,15 @@ export function unitFor(length) {
 }
 
 /**
+ * How high over the ground the middle of its body runs.
+ * @param {number} unit - World px per px of the drawing
+ * @returns {number} World px
+ */
+export function middleHigh(unit) {
+  return MIDDLE * unit
+}
+
+/**
  * Creates a pose.
  * @param {number} unit - World px per px of the drawing
  * @param {number} lift - How high its origin is over the ground at rest (world px)
@@ -67,7 +87,7 @@ export function create(unit, lift) {
   return {
     unit,
     lift,
-    knots: Array.from({ length: KNOTS }, () => ({ x: 0, y: 0, half: 0 })),
+    knots: Array.from({ length: KNOTS }, () => ({ x: 0, y: 0, half: 0, moved: 0 })),
     line: Array.from({ length: STATIONS }, () => ({ x: 0, y: 0, nx: 0, ny: -1, half: 0 })),
     joint: { x: 0, y: 0, a: 0 }
   }
@@ -93,19 +113,39 @@ export function fromDrawing(inst, x, y) {
  * @param {number} [how.sway=0] - How far its tail's tip swings back (local px)
  * @param {number} [how.breath=0] - Share its trunk swells by
  * @param {number} [how.pitch=0] - Turn of it all round its origin (nose down positive)
+ * @param {number} [how.wave=0] - How far the wave down its body swings its tail's tip (local px)
+ * @param {number} [how.phase=0] - Where that wave is (rad)
+ * @param {number} [how.crane=0] - How far its neck is bent to turn the head (rad, up negative)
  */
-export function solve(inst, { raise, curl, sway = 0, breath = 0, pitch = 0 }) {
+export function solve(inst, { raise, curl, sway = 0, breath = 0, pitch = 0, wave = 0, phase = 0, crane = 0 }) {
   const c = Math.cos(pitch)
   const s = Math.sin(pitch)
+  inst.knots.forEach((knot, i) => { knot.moved = wave * (WAVE[i] ?? 0) * Math.sin(phase + i * WAVE_LAG) })
   let n = 0
   TAIL.forEach((knot, i) => setKnot(inst, n++, knot.trailing, knot.curled, curl, knot.half, -sway * SWAY[i], c, s))
   TRUNK.forEach(knot => setKnot(inst, n++, knot.at, knot.at, 0, knot.half * (1 + breath), 0, c, s))
   NECK.forEach(knot => setKnot(inst, n++, knot.low, knot.raised, raise, knot.half, 0, c, s))
+  craneNeck(inst, crane)
   for (let i = 0; i < STATIONS; i++) layStation(inst, i)
   const { line, joint } = inst
   joint.x = line[STATIONS - 1].x
   joint.y = line[STATIONS - 1].y
-  joint.a = pitch + HEAD_LOW + (HEAD_RAISED - HEAD_LOW) * raise
+  joint.a = pitch + crane + HEAD_LOW + (HEAD_RAISED - HEAD_LOW) * raise
+}
+
+/**
+ * How far the wave moves the body across at a place along it.
+ * @param {Object} inst - Pose inst, solved
+ * @param {number} x - Local px, forward
+ * @returns {number} Local px, down
+ */
+export function movedAt(inst, x) {
+  const { knots } = inst
+  const n = knots.findIndex(knot => knot.x > x)
+  if (n <= 0) return knots[n < 0 ? KNOTS - 1 : 0].moved
+  const a = knots[n - 1]
+  const b = knots[n]
+  return a.moved + (b.moved - a.moved) * (x - a.x) / (b.x - a.x)
 }
 
 /**
@@ -125,8 +165,27 @@ function setKnot(inst, i, from, to, share, half, aside, c, s) {
   const y = (from[1] + (to[1] - from[1]) * share - GROUND_Y) * unit + lift
   const knot = inst.knots[i]
   knot.x = x * c - y * s
-  knot.y = x * s + y * c
+  knot.y = x * s + y * c + knot.moved
   knot.half = half * unit
+}
+//
+// The neck bent bit by bit from the trunk on, all of `crane` at the head.
+//
+function craneNeck({ knots }, crane) {
+  if (!crane) return
+  const first = KNOTS - NECK.length
+  let { x: oldX, y: oldY } = knots[first - 1]
+  for (let i = first; i < KNOTS; i++) {
+    const knot = knots[i]
+    const before = knots[i - 1]
+    const a = crane * Math.min(1, (i - first + 1) / (NECK.length - 1))
+    const dx = knot.x - oldX
+    const dy = knot.y - oldY
+    oldX = knot.x
+    oldY = knot.y
+    knot.x = before.x + dx * Math.cos(a) - dy * Math.sin(a)
+    knot.y = before.y + dx * Math.sin(a) + dy * Math.cos(a)
+  }
 }
 //
 // One station: where the curve through the knots lies there, the way across

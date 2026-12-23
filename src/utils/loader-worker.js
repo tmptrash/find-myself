@@ -9,7 +9,8 @@ import { cutSheet } from './eye-sheet.js'
 // The page's messages, each any of: `canvas` (once: the canvas to draw
 // on), `picture` (a level eye's picture to fetch and cut for its loader:
 // its style, address and compact crop, src/compact-assets.js — done here,
-// once a style, so a page busy with a level never holds it back), `sync`
+// once a style, so a page busy with a level never holds it back), `kit` (the
+// same for the pieces of its stalk-eye), `sync`
 // (a snapshot of the page's own stage to take over from: answered with
 // `drawn` once a frame of it is on the canvas), `size` (the canvas's size
 // and scale: Stage.sizeOf), `call` with `args` (a Stage
@@ -19,7 +20,7 @@ import { cutSheet } from './eye-sheet.js'
 // the eye is drawn anew, so a loader that shows again never comes up with
 // its last picture. Told to the page: `ready` once this module is in and
 // frames can be asked for here, `pictured` (its style) once a level eye's
-// picture is drawn, and `grown` on every frame of a finish run whose stalk
+// picture is drawn, `kitted` once its stalk-eye's pieces are, and `grown` on every frame of a finish run whose stalk
 // stands at its full length.
 //
 // Every frame drawn here is a whole picture handed to the page, and Safari's
@@ -47,7 +48,8 @@ function onMessage(msg) {
     return
   }
   msg.canvas && (inst.ctx = msg.canvas.getContext('2d'))
-  msg.picture && loadPicture(msg.picture)
+  msg.picture && load(msg.picture, takePicture)
+  msg.kit && load(msg.kit, takeKit)
   msg.sync && Stage.restore(inst.stage, msg.sync)
   msg.size && resize(msg.size)
   msg.call && Stage[msg.call](inst.stage, ...msg.args)
@@ -56,25 +58,36 @@ function onMessage(msg) {
   msg.sync && self.postMessage({ drawn: true })
 }
 //
-// A level eye's picture: fetched, drawn back at its original's size (as
-// the page's loads are: forest-picture.js) and cut. One that fails is
-// asked for again the next time; the loader goes without it meanwhile.
+// A picture fetched and handed to who asked for it. One that fails is asked
+// for again the next time; the loader goes without it meanwhile.
 //
-async function loadPicture({ style, url, compact }) {
-  if (inst.asked.has(style)) return
-  inst.asked.add(style)
+async function load({ style, url, compact }, take) {
+  if (inst.asked.has(url)) return
+  inst.asked.add(url)
   try {
     const response = await fetch(url)
     if (!response.ok) throw new Error(`${response.status} ${url}`)
     const img = await createImageBitmap(await response.blob())
-    const whole = compact ? expand(img, compact) : img
-    Stage.setPicture(inst.stage, style, cutSheet(whole, newCanvas))
-    img.close()
+    const told = take(style, img, compact)
     onDraw(0)
-    self.postMessage({ pictured: style })
+    self.postMessage(told)
   } catch {
-    inst.asked.delete(style)
+    inst.asked.delete(url)
   }
+}
+//
+// A level eye's picture: drawn back at its original's size (as the page's
+// loads are: forest-picture.js) and cut.
+//
+function takePicture(style, img, compact) {
+  const whole = compact ? expand(img, compact) : img
+  Stage.setPicture(inst.stage, style, cutSheet(whole, newCanvas))
+  img.close()
+  return { pictured: style }
+}
+function takeKit(style, img, compact) {
+  Stage.setKit(inst.stage, style, { img, x: compact.x, y: compact.y })
+  return { kitted: style }
 }
 function expand(img, compact) {
   const canvas = newCanvas(compact.w, compact.h)

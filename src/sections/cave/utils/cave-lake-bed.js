@@ -6,11 +6,11 @@ import * as Ground from './cave-ground.js'
 //
 // The lake's bed: what grows on it, of many kinds and heights (KINDS: tufts
 // of grass, leafy branched weed, broad leaves, sponges, corals, curled
-// weed), low by the shores and tall in the deep, in clumps with open sand
+// weed), low by the shores and a little taller in the deep, in clumps with open sand
 // between them, and here and there a stone lying in the deep. They are
 // painted into the terrain bake over the bed's own tint (which would hide
 // them in its dark), the stones pulled toward the deep water's dark teal
-// (SHADE_AMOUNT), the plants in a colder, duller green (PLANT_TONE):
+// (SHADE_AMOUNT), each plant in one of the water's tones (PLANT_TONES):
 // darker than anything growing on dry land, yet still readable; the water
 // drawn over the lake darkens them on. Placed once per page.
 //
@@ -19,18 +19,18 @@ const SHADE_AMOUNT = 0.3
 const TINT = { shade: SHADE, shadeAmount: SHADE_AMOUNT }
 const SEED = 7420
 const HALF = 0.5
-const PLANT_TONE = 'water'
+const PLANT_TONES = ['water', 'waterOlive', 'waterGreen', 'waterRust', 'waterPlum']
 //
 // The kinds of plants: the pieces of each, how often it is picked
 // (`weight`), its height (world px: h..+range, `skew`: most of them near
 // h) and the least depth of water it grows in.
 //
 const KINDS = [
-  { names: ['kitLeaf12', 'kitLeaf13', 'kitLeaf21', 'kitLeaf22', 'kitLeaf27', 'kitLeaf42'], weight: 0.24, h: 16, range: 44, skew: 1.6, depth: 34 },
-  { names: ['kitLeaf28', 'kitLeaf30', 'kitLeaf32', 'kitLeaf33', 'kitLeaf35', 'kitLeaf37', 'kitLeaf39'], weight: 0.26, h: 22, range: 74, skew: 1.3, depth: 70 },
-  { names: ['upD8', 'upD23', 'upD16'], weight: 0.14, h: 46, range: 84, skew: 1.2, depth: 130 },
-  { names: ['bush0', 'bush1', 'upD0', 'upD18', 'upD22'], weight: 0.13, h: 26, range: 56, skew: 1.4, depth: 110 },
-  { names: ['upD4', 'upD19', 'upD21', 'bush3'], weight: 0.12, h: 44, range: 96, skew: 1.2, depth: 150 },
+  { names: ['kitLeaf12', 'kitLeaf13', 'kitLeaf21', 'kitLeaf22', 'kitLeaf27', 'kitLeaf42'], weight: 0.24, h: 12, range: 24, skew: 1.6, depth: 34 },
+  { names: ['kitLeaf28', 'kitLeaf30', 'kitLeaf32', 'kitLeaf33', 'kitLeaf35', 'kitLeaf37', 'kitLeaf39'], weight: 0.26, h: 16, range: 38, skew: 1.3, depth: 70 },
+  { names: ['upD8', 'upD23', 'upD16'], weight: 0.14, h: 28, range: 42, skew: 1.2, depth: 130 },
+  { names: ['bush0', 'bush1', 'upD0', 'upD18', 'upD22'], weight: 0.13, h: 20, range: 34, skew: 1.4, depth: 110 },
+  { names: ['upD4', 'upD19', 'upD21', 'bush3'], weight: 0.12, h: 26, range: 46, skew: 1.2, depth: 150 },
   { names: ['sproutD0', 'sproutD5', 'sproutD9', 'sproutD12', 'grow8', 'grow10'], weight: 0.11, h: 14, range: 24, skew: 1, depth: 50 }
 ]
 const STONES = ['rock1', 'rock3', 'rock5', 'rock7', 'rock8', 'rock10', 'rock12', 'rock13', 'rock17', 'rock19', 'rock20', 'rock22']
@@ -76,7 +76,7 @@ export function paint(ctx, rect) {
   pieces ??= place()
   ctx.save()
   clipOverBed(ctx)
-  pieces.forEach(pc => meets(pc.box, rect) && Atlas.drawPiece(ctx, pc.name, pc.x, pc.y, pc.h, { flip: pc.flip, ...(pc.stone ? TINT : { tone: PLANT_TONE }) }))
+  pieces.forEach(pc => meets(pc.box, rect) && Atlas.drawPiece(ctx, pc.name, pc.x, pc.y, pc.h, { flip: pc.flip, ...(pc.stone ? TINT : { tone: pc.tone }) }))
   ctx.restore()
 }
 function clipOverBed(ctx) {
@@ -134,7 +134,7 @@ function stand(rng, water, x, names, h, stone) {
   const name = names[Math.floor(rng() * names.length)]
   const w = Atlas.widthAt(name, h)
   const y = lowestUnder(water, x, w * ROOT_SHARE) + (stone ? STONE_SINK : UP_SINK)
-  return { name, x, y, h, stone, flip: rng() < FLIP_CHANCE, box: { x1: x - w * HALF, y1: y - h, x2: x + w * HALF, y2: y } }
+  return { name, x, y, h, stone, flip: rng() < FLIP_CHANCE, tone: PLANT_TONES[Math.floor(rng() * PLANT_TONES.length)], box: { x1: x - w * HALF, y1: y - h, x2: x + w * HALF, y2: y } }
 }
 function lowestUnder(water, x, half) {
   let y = -Infinity

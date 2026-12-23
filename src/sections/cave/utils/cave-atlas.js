@@ -54,10 +54,8 @@ import * as Tone from './cave-plant-tone.js'
 // cushion — hangC —,
 // small ones — sproutC; its white cleared as a checker's) and
 // plants_big2.png (big plants growing up — upD — and small ones —
-// sproutD), stones_all.png (the stones in the soil and on its tops, from
-// pebbles to boulders: soilStone) and soil_roots.png (the big roots lying
-// in the soil: soilRoot, see cave-soil-roots.js); plus
-// the forest's buried elements
+// sproutD) and stones_all.png (the stones in the soil and on its tops, from
+// pebbles to boulders: soilStone); plus the forest's buried elements
 // (bones, fossils, shells: elements_ground.png, cut by the forest).
 //
 // The sheets are not clean, so each is prepared as it is cut: faint haze
@@ -107,7 +105,6 @@ const SHEET = {
   BIG: 'plantsBig',
   BIG2: 'plantsBig2',
   SOIL_STONES: 'soilStones',
-  SOIL_ROOTS: 'soilRoots',
   DIRTY_SHROOMS: 'dirtyShrooms'
 }
 //
@@ -182,8 +179,7 @@ const SHEETS = {
   [SHEET.JUMPERS]: { url: 'cave0/compact/jumpers.webp', copy: true, alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
   [SHEET.BIG]: { url: 'cave0/compact/plants_big.webp', alpha: [40, 200], checker: true, gaps: true, isolate: { alpha: 20, keep: SEAM_KEEP }, seams: SEAM_REACH },
   [SHEET.BIG2]: { url: 'cave0/compact/plants_big2.webp', alpha: [40, 200], isolate: { alpha: 20, keep: SEAM_KEEP }, seams: SEAM_REACH },
-  [SHEET.SOIL_STONES]: { url: 'cave0/compact/stones_all.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } },
-  [SHEET.SOIL_ROOTS]: { url: 'cave0/compact/soil_roots.webp', alpha: [40, 200], isolate: { alpha: 20, keep: 4 } }
+  [SHEET.SOIL_STONES]: { url: 'cave0/compact/stones_all.webp', alpha: [40, 200], isolate: { alpha: 128, keep: 2 } }
 }
 const BLOCK_URL = 'cave0/compact/ground_block.webp'
 const FLOWERS_URL = 'cave0/compact/dry_flowers.webp'
@@ -1165,13 +1161,7 @@ const PIECES = {
   soilStone111: [SHEET.SOIL_STONES, 973, 858, 31, 19],
   soilStone112: [SHEET.SOIL_STONES, 1243, 858, 31, 19],
   soilStone113: [SHEET.SOIL_STONES, 204, 859, 33, 19],
-  soilStone114: [SHEET.SOIL_STONES, 109, 860, 34, 18],
-  soilRoot0: [SHEET.SOIL_ROOTS, 1041, 61, 442, 362],
-  soilRoot1: [SHEET.SOIL_ROOTS, 549, 101, 370, 282],
-  soilRoot2: [SHEET.SOIL_ROOTS, 189, 117, 182, 266],
-  soilRoot3: [SHEET.SOIL_ROOTS, 21, 493, 486, 462],
-  soilRoot4: [SHEET.SOIL_ROOTS, 565, 509, 342, 434],
-  soilRoot5: [SHEET.SOIL_ROOTS, 917, 513, 598, 414]
+  soilStone114: [SHEET.SOIL_STONES, 109, 860, 34, 18]
 }
 const sheets = new Map()
 const copies = new Map()

@@ -1,5 +1,4 @@
 import { CFG } from '../cfg.js'
-import { CAVE_CFG } from '../sections/cave/cfg.js'
 import * as RootEye from './loader-root-eye.js'
 import * as CenterEye from './loader-center-eye.js'
 import * as Ring from './loader-ring.js'
@@ -8,8 +7,9 @@ import * as Ring from './loader-ring.js'
 // (loader-root-eye.js) in the forest's look or the cave's, by `style`,
 // and how far its stalk has grown, round that level's own eye
 // (loader-ring.js, loader-center-eye.js): that eye's
-// picture is handed in once it is cut (setPicture; a thread cuts its own,
-// so it is no part of a snapshot). The same stage runs where the loader's
+// picture is handed in once it is cut (setPicture), the stalk-eye's pieces
+// once they are loaded (setKit) — each is drawn from then on; a thread loads
+// its own, so they are no part of a snapshot. The same stage runs where the loader's
 // frames are drawn: off the page's thread (loader-worker.js: the eye goes
 // on swaying, looking about and growing while the page bakes a level in
 // one long task), or on the page itself where that cannot be. So nothing
@@ -39,10 +39,10 @@ import * as Ring from './loader-ring.js'
 export const STYLE = { FOREST: 'forest', CAVE: 'cave' }
 export const PAD = 24
 export const FULL = 100
-const { LEAF, BALL, CLAW } = RootEye.SPROUT
+const INKS = CFG.visual.colors.loader
 const LOOKS = {
-  [STYLE.FOREST]: { inks: CFG.visual.colors.loader, sprouts: [LEAF, LEAF, BALL, LEAF, LEAF] },
-  [STYLE.CAVE]: { inks: CAVE_CFG.loader, sprouts: [CLAW] }
+  [STYLE.FOREST]: { strip: 272, sprouts: [0, 4, 6, 2, 5, 1, 3, 7, 0], inks: INKS },
+  [STYLE.CAVE]: { strip: 104, sprouts: [0, 7, 4, 6, 1, 3, 8, 2, 5], inks: INKS }
 }
 const CENTER_HEIGHT = { [STYLE.FOREST]: 148, [STYLE.CAVE]: 150 }
 const CREEP = { perSec: 22, headroom: 12 }
@@ -64,6 +64,7 @@ export function create(style) {
     eye: RootEye.create(LOOKS[style]),
     center: CenterEye.create(),
     pictures: {},
+    kits: {},
     reported: 0,
     shown: 0,
     creepPerSec: CREEP.perSec,
@@ -113,6 +114,16 @@ export function setStyle(inst, style) {
  */
 export function setPicture(inst, style, sheet) {
   inst.pictures[style] = sheet
+}
+
+/**
+ * Takes the pieces a style's stalk-eye is put together of.
+ * @param {Object} inst - Stage instance
+ * @param {string} style - STYLE.FOREST or STYLE.CAVE
+ * @param {{img: CanvasImageSource, x: number, y: number}} kit - Its kit's picture and where that was cropped from its sheet (px)
+ */
+export function setKit(inst, style, kit) {
+  inst.kits[style] = kit
 }
 
 /**
@@ -175,7 +186,7 @@ export function complete(inst) {
  * @returns {Object} Snapshot
  */
 export function snapshot(inst) {
-  const { eye, center, pictures, ...bar } = inst
+  const { eye, center, pictures, kits, ...bar } = inst
   return { ...bar, time: eye.time, motion: { ...eye.motion } }
 }
 
@@ -226,7 +237,8 @@ export function onDraw(inst, ctx, scale, dt, centerCtx = ctx) {
   centerCtx === ctx || clear(centerCtx, scale)
   RootEye.onUpdate(inst.eye, dt, inst.shown)
   drawCenter(inst, centerCtx, dt, RootEye.headAt(inst.eye, inst.shown))
-  RootEye.onDraw(inst.eye, ctx, inst.shown)
+  const kit = inst.kits[inst.style]
+  kit && RootEye.onDraw(inst.eye, ctx, kit, inst.shown)
 }
 //
 // A cleared canvas, set to the picture's units.

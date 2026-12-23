@@ -16,7 +16,6 @@ const NUMBERS = [
   { key: 'macro', min: 0, max: 2.5, step: 0.05, hasBox: true },
   { key: 'medium', min: 0, max: 2.5, step: 0.05, hasBox: true },
   { key: 'stones', min: 0, max: 3, step: 0.05, hasBox: true },
-  { key: 'roots', min: 0, max: 1.5, step: 0.05, hasBox: true },
   { key: 'shadows', min: 0, max: 2, step: 0.05, hasBox: true },
   { key: 'edge', min: 0, max: 2, step: 0.05, hasBox: true },
   { key: 'moss', min: 0, max: 1.2, step: 0.05, hasBox: true }

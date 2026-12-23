@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, basename, extname, join } from 'node:path'
 import { brotliCompressSync, constants as zlib } from 'node:zlib'
 import puppeteer from 'puppeteer'
-import { LOADER_STILLS } from './loader-stills.js'
+import { LOADER_STILLS, PART } from './loader-stills.js'
 //
 // Makes the compact copies of the game's assets (npm run compact): the
 // originals stay as they are in assets/; beside each one's folder a
@@ -34,8 +34,8 @@ import { LOADER_STILLS } from './loader-stills.js'
 // of their MP3 and decode to the same length, start and loudness. The short ones (steps, taps, the swamp's
 // squelch) stay MP3: a few KB each, an AAC of them is no smaller.
 //
-// The loader's stills (loader-stills.js) are its big eye alone, open, drawn
-// by the loader's own code (the page reads the modules from disk) on its
+// The loader's stills (loader-stills.js) are its big eye alone, open, and its
+// small one with no root grown yet, each drawn by the loader's own code (the page reads the modules from disk) on its
 // picture STILL_SCALE px a unit (a desktop shows the loader 1.94 CSS px a
 // unit), see-through round it.
 //
@@ -60,6 +60,7 @@ const LOSSY = 0.9
 const HALVE = 2
 const STILL_SCALE = 2
 const STILL_QUALITY = 0.8
+const SMALL_SIDE = 64
 //
 // The page the stills are drawn on: an address nothing serves, every
 // request for it answered from the project's files (serveSource).
@@ -119,6 +120,7 @@ const PICTURES = [
   { src: 'cave0/dry_flowers.png', scale: 0.7 },
   { src: 'cave0/dirty_mushrooms.png', scale: 0.4, keep: [[1112, 23, 313, 321], [712, 717, 293, 340]] },
   { src: 'cave0/eye_line.png', scale: 0.8 },
+  { src: 'cave0/loader_kit.png', scale: 1 },
   { src: 'cave0/ground_block.png', scale: 0.5, quality: NEAR_LOSSLESS },
   { src: 'cave0/ground_stones.png', scale: 0.95 },
   { src: 'cave0/ground_top.png', scale: 0.45, quality: NEAR_LOSSLESS },
@@ -143,7 +145,6 @@ const PICTURES = [
   { src: 'cave0/runner.png', scale: 0.15 },
   { src: 'cave0/slug.png', scale: 0.15 },
   { src: 'cave0/small_plants.png', scale: 0.65 },
-  { src: 'cave0/soil_roots.png', scale: 0.9 },
   { src: 'cave0/stones.png', scale: 0.75, keep: LAKE_STONES },
   { src: 'cave0/stones_all.png', scale: 0.6 },
   { src: 'cave0/strider.png', scale: 0.25 },
@@ -159,6 +160,7 @@ const PICTURES = [
   { src: 'forest/dialog.png', scale: 1 },
   { src: 'forest/elements_ground.png', scale: 0.6 },
   { src: 'forest/eye_line.png', scale: 0.8 },
+  { src: 'forest/loader_kit.png', scale: 1 },
   { src: 'forest/grass.png', scale: 0.6 },
   { src: 'forest/hill.png', scale: 0.8 },
   { src: 'forest/left_tree.png', scale: 1 },
@@ -215,8 +217,8 @@ async function makeStills(list) {
   source.on('request', serveSource)
   await source.goto(SOURCE_ORIGIN)
   for (const still of list) {
-    const job = { style: still.style, dataUrl: `data:image/png;base64,${readFileSync(join(ASSETS, still.src)).toString('base64')}`, scale: STILL_SCALE, quality: STILL_QUALITY }
-    const data = await source.evaluate(drawStill, job)
+    const job = { style: still.style, dataUrl: `data:image/png;base64,${readFileSync(join(ASSETS, still.src)).toString('base64')}`, scale: STILL_SCALE, quality: STILL_QUALITY, side: SMALL_SIDE }
+    const data = await source.evaluate(still.part === PART.BIG ? drawStill : drawSmallStill, job)
     process.stdout.write(`${still.url.padEnd(34)} ${String(Math.round(save(still.url, Buffer.from(data, 'base64')) / KB)).padStart(5)}K\n`)
   }
 }
@@ -248,6 +250,23 @@ async function drawStill(job) {
   const still = newCanvas(size.width - pad * 2, size.height - pad * 2)
   still.getContext('2d').drawImage(eye, -pad, -pad)
   return still.toDataURL('image/webp', job.quality).split(',')[1]
+}
+//
+// In the page: the small eye's still, a square of SMALL_SIDE units round its
+// middle (index.html's .loader-small), without its pupil.
+//
+async function drawSmallStill(job) {
+  const RootEye = await import('/src/utils/loader-root-eye.js')
+  const Stage = await import('/src/utils/loader-stage.js')
+  const img = await createImageBitmap(await (await fetch(job.dataUrl)).blob())
+  const { eye } = Stage.create(job.style)
+  const { x, y } = RootEye.headAt(eye, 0)
+  const canvas = Object.assign(document.createElement('canvas'), { width: job.side * job.scale, height: job.side * job.scale })
+  const ctx = canvas.getContext('2d')
+  ctx.scale(job.scale, job.scale)
+  ctx.translate(job.side / 2 - x, job.side / 2 - y)
+  RootEye.drawStill(eye, ctx, { img, x: 0, y: 0 })
+  return canvas.toDataURL('image/webp', job.quality).split(',')[1]
 }
 //
 // A compact copy written under assets/ (its folder made); its size.

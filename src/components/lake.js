@@ -194,6 +194,7 @@ const LAKE_ALGAE_ROOT_W = 0.3
 const LAKE_ALGAE_ROOT_W_MIN = 1
 const LAKE_ALGAE_ROOT_TIP_PX = 0.5
 const LAKE_ALGAE_ROOT_SEED = 7723
+const LAKE_ALGAE_TINT_SEED = 7727
 //
 // A field's blades root up to this far under its bed line.
 //
@@ -410,7 +411,8 @@ export function drawAlgae(k, lake, opacity = 1) {
  * @param {function(number): number} cfg.bedAt - Bed's world Y at a world X
  * @param {number} cfg.surfaceY - Water surface (world Y)
  * @param {Array<{t: number, kind: string}>} [cfg.tufts] - Its own tufts (share of the way along, 'grass', 'frond' or 'weed'), else the lake's
- * @param {string[]} [cfg.tones] - Its blades' colours, dark to light, else the palette's
+ * @param {string[][]} [cfg.tints] - Sets of its blades' colours, each dark to light, a tuft of one of them; else the palette's
+ * @param {number} [cfg.tall=1] - How tall its blades grow, as a share of their kinds' heights
  * @returns {Object} Algae field
  */
 export function createAlgaeField(k, cfg) {
@@ -418,7 +420,7 @@ export function createAlgaeField(k, cfg) {
   const field = buildAlgae(k, cfg.paint, t => cfg.x1 + LAKE_ALGAE_SHORE_CLEAR_PX + t * span, (x, rng) => {
     const rootY = cfg.bedAt(x) + rng() * LAKE_ALGAE_FIELD_SINK_PX
     return { x, y: rootY, room: rootY - cfg.surfaceY - LAKE_OPAQUE_SKIN_PX - LAKE_ALGAE_TOP_CLEAR_PX }
-  }, cfg.tufts, cfg.tones)
+  }, cfg.tufts, cfg.tints, cfg.tall)
   field.x1 = cfg.x1
   field.x2 = cfg.x2
   return field
@@ -1004,26 +1006,29 @@ function buildLakeAlgae(k, lake) {
 //
 // Algae tufts along a lake (`tufts`, LAKE_ALGAE_TUFTS by default): `cxAt(t)` places a tuft,
 // `rootAt(x, rng)` gives a blade's world root and the room it has to grow
-// (it draws from rng once); `hues` are the blades' colours, dark to light
-// (the palette's by default).
+// (it draws from rng once); `tints` are sets of blades' colours, each dark
+// to light (the palette's one by default), a tuft's picked with a seed of
+// its own (LAKE_ALGAE_TINT_SEED); `tall` scales the kinds' heights.
 //
-function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS, hues = [paint.algaeDark, paint.algae, paint.algaeLight]) {
+function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS, tints = [[paint.algaeDark, paint.algae, paint.algaeLight]], tall = 1) {
   const fronds = []
-  const tones = hues.map((hex) => {
+  const sets = tints.map(hues => hues.map((hex) => {
     const c = getRGB(k, hex)
     return k.rgb(c.r, c.g, c.b)
-  })
+  }))
   const rng = lakeBedBakeRng(LAKE_ALGAE_LAYOUT_SEED)
   const rootRng = lakeBedBakeRng(LAKE_ALGAE_ROOT_SEED)
+  const tintRng = lakeBedBakeRng(LAKE_ALGAE_TINT_SEED)
   const rootTone = getRGB(k, paint.algaeRoot)
   for (const tuft of tufts) {
+    const tones = sets[Math.floor(tintRng() * sets.length)]
     const cx = cxAt(tuft.t)
     const kind = LAKE_ALGAE_KINDS[tuft.kind]
     const count = kind.bladesMin + Math.floor(rng() * kind.bladesRange)
     for (let b = 0; b < count; b++) {
       const x = cx + (rng() * 2 - 1) * kind.spread
       const root = rootAt(x, rng)
-      const h = Math.min(kind.hMin + rng() * kind.hRange, root.room)
+      const h = Math.min((kind.hMin + rng() * kind.hRange) * tall, root.room)
       if (h < LAKE_ALGAE_MIN_H) continue
       const width = kind.wMin + rng() * kind.wRange
       const isFrond = Boolean(kind.ribbed)

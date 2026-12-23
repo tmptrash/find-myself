@@ -119,8 +119,8 @@ export const CAVE_CFG = {
   // piece takes a tone's hue (`color`) over its own light and shade, then
   // is pulled down by `dim` (a multiply) — a tone picked as often as its
   // weight: an olive, a moss green, a yellow-green, a khaki, all muted: duller
-  // than what the hero can use. What grows under the water has a colder one
-  // (`water`). The hanging roots have their own (weight 0: never
+  // than what the hero can use. What grows under the water has its own ones
+  // (`water…`: a cold green, an olive, a grass green, a rust, a plum). The hanging roots have their own (weight 0: never
   // picked), so they do not shine out of the dark; so have the painted
   // burrows (`burrow`): a warm brown the scene's darkening takes down to the
   // soil's. A tone's `strength`: how far a piece's own colour gives way to it
@@ -132,17 +132,29 @@ export const CAVE_CFG = {
     yellowGreen: { weight: 0.24, color: '#8A8840', dim: '#dedcb8' },
     khaki: { weight: 0.12, color: '#81764A', dim: '#e4dcc0' },
     water: { weight: 0, color: '#4E8070', dim: '#e2f2ea' },
+    waterOlive: { weight: 0, color: '#A0A028', dim: '#fafae0' },
+    waterGreen: { weight: 0, color: '#3EA034', dim: '#ecfae4' },
+    waterRust: { weight: 0, color: '#C06A30', dim: '#fcf0e4' },
+    waterPlum: { weight: 0, color: '#A04C8C', dim: '#faecf8' },
     root: { weight: 0, color: '#795039', dim: '#a89c9a' },
-    soilRoot: { weight: 0, color: '#6E4D33', dim: '#cbbfb2', strength: 0.72 },
     burrow: { weight: 0, color: '#4A3428', dim: '#c4b8ae', strength: 0.7 }
   },
   //
   // The thin blades drawn by code (cave-sedge.js), dark to lit: sedge at the
-  // lake's edges, weeds on its bed (colder, duller).
+  // lake's edges, weeds on its bed (colder, duller), and the sets the swaying
+  // weeds are coloured by, a tuft of one of them (cave-lake.js).
   //
   plantBlades: {
     sedge: ['#4A5429', '#5F6B2E', '#7C7F3C'],
-    weed: ['#4A7F70', '#649682', '#7FAE96']
+    weed: ['#4A7F70', '#649682', '#7FAE96'],
+    waterTints: [
+      ['#4A7F70', '#649682', '#7FAE96'],
+      ['#7F8428', '#A6A836', '#C9C654'],
+      ['#3A8A36', '#52AA48', '#78CC62'],
+      ['#9C5630', '#C07440', '#DC9A62'],
+      ['#804878', '#A4649A', '#C48ABA'],
+      ['#2A8098', '#40A0B8', '#68C2D2']
+    ]
   },
   //
   // Stones in front of the hero (cave-front.js): pulled toward the
@@ -224,17 +236,6 @@ export const CAVE_CFG = {
       capsule: '#a06a3c',
       share: 0.8,
       kept: [[1000, 1], [1500, 0.74], [1900, 0.5], [2300, 0.3], [2700, 0.16]]
-    },
-    //
-    // The big roots in the soil (cave-soil-roots.js) by how deep they lie in
-    // it: `alpha`, `thick` (px they are swelled by), `shade` the strength of
-    // their contact shadow, `cover` how much of one the soil lies over.
-    // `far`: how many of them have a faint far one by them.
-    //
-    roots: {
-      near: { alpha: 0.92, thick: 1.1, shade: 0.5, cover: 0.35 },
-      middle: { alpha: 0.62, thick: 0.4, shade: 0.35, cover: 0.55 },
-      far: { alpha: 0.26, thick: 0, shade: 0, cover: 0.7, share: 0.75 }
     },
     //
     // The stones in the soil (cave-strata.js lays them, cave-earth.js buries
@@ -1024,27 +1025,6 @@ export const CAVE_CFG = {
   dryFlower: {
     crumb: '#795039',
     cut: '#D9C08C'
-  },
-  //
-  // The loader's small eye on its root (loader-root-eye.js), in the inks the
-  // cave's big eye is painted with (assets/cave0/eye_line.png), a little darker.
-  //
-  loader: {
-    contour: '#120b07',         // Brown-black line round every part
-    crack: '#2c1a11',           // Cracks between the bark's strips
-    barkShade: '#38231a',       // The root's underside
-    bark: '#5c3a2a',            // Its bark, red-brown
-    barkLit: '#724b37',         // Its lit back
-    barkLight: '#8a6149',       // Pale strips of bark
-    mossShade: '#2f3216',       // Moss, its dark
-    moss: '#4f5324',            // Moss
-    mossLight: '#767136',       // Its light tips
-    claw: '#483e37',            // Stone claws
-    clawLit: '#83756a',         // Their lit back
-    white: '#b4bcc4',           // The eye's white, bluish
-    whiteShade: '#7d8790',      // Its shaded rim
-    vein: '#8d4f47',            // The veins in it
-    pupil: '#0b0807'
   },
   //
   // The cave's stalk-eye (cave-stalk-eye.js): kin

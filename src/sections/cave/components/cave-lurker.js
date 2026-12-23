@@ -96,10 +96,10 @@ const ALPHA_OFFSET = 3
 //
 const SINK_CARRY = 0.6
 //
-// The ground on its head runs on NECK_WALK px down the top of its neck
-// (NECK_EDGE of the neck's half width out from its line). The neck is a
-// stem's: thick at its foot in the rosette (NECK_FOOT of its scales'
-// width) and narrowing all the way up to the head, the faster the nearer
+// The ground on its head runs on down the top of its neck as far as that is
+// out of the water, and never less than NECK_WALK px of it (NECK_EDGE of
+// the neck's half width out from its line). The neck is a stem's: thick at
+// its foot in the rosette (NECK_FOOT of its scales' width) and narrowing all the way up to the head, the faster the nearer
 // its foot (by the NECK_CURVE power of how far up it is still to go), to
 // NECK_TOP of that width under the collar, by the jaws.
 //
@@ -1634,19 +1634,25 @@ function placeTop(inst) {
   inst.topSpan = { x1: inst.top[0].x, x2: inst.top[inst.top.length - 1].x }
 }
 //
-// The top of the neck's last NECK_WALK px behind the head (its upper edge:
-// out from its line by half its width the way that is up) added to the
-// ground on its head.
+// The top of the neck from the head down to the water (its upper edge: out
+// from its line by half its width the way that is up) added to the ground
+// on its head: NECK_WALK px of it even under the water (it carries the hero
+// down as it sinks), the rest only while it runs on away from the head.
 //
 function neckTop(inst) {
-  const spine = inst.spine
-  for (let i = spine.length - 1; i > 0 && inst.len - spine[i].s <= NECK_WALK; i--) {
+  const { spine, top } = inst
+  let reached = -Infinity
+  for (let i = spine.length - 1; i > 0; i--) {
     const a = spine[i - 1]
     const b = spine[i]
     const half = neckHalf(inst, b.s) * NECK_EDGE
     const l = Math.hypot(b.x - a.x, b.y - a.y) || 1
     const up = (b.x - a.x) / l > 0 ? -1 : 1
-    inst.top.push({ x: b.x + (b.y - a.y) / l * half * -up, y: b.y + (b.x - a.x) / l * half * up })
+    const x = b.x + (b.y - a.y) / l * half * -up
+    const y = b.y + (b.x - a.x) / l * half * up
+    if (inst.len - b.s > NECK_WALK && (x <= reached || y > CaveLake.surfaceAt(inst.lake, x))) return
+    top.push({ x, y })
+    reached = Math.max(reached, x)
   }
 }
 //

@@ -41,18 +41,19 @@ const SPOT = { w: 40, rise: 6, hang: 2, seed: 6305 }
 const SPOT_PAD = 3
 //
 // Its root: out of the stem's foot, from the ground line on — as thick as the
-// stem and right under it, straight on down at first — through the soil to the left and out
-// of the lake's bank into the water, where it drinks what the flower drips —
-// ROOT.main, its knots from the foot (world px), ROOT.w px thick at the foot
-// to its tip, and a thinner branch (ROOT.side) off it staying in the soil;
+// stem and right under it, straight on down at first — through the soil to
+// the left and out of the lake's bank, only its tip in the water, where it
+// drinks what the flower drips — ROOT.main, its knots from the foot (world
+// px), ROOT.w px thick at the foot to its tip, and a thinner branch
+// (ROOT.side) off it staying in the soil;
 // rootlets on both (ROOT_LETS), hanging free in the water at its end. In the
 // inks of the stalk-eyes' roots.
 //
-const ROOT_SPRITE = 'forest0-water-flower-root-v2'
+const ROOT_SPRITE = 'forest0-water-flower-root-v3'
 const ROOT_GRAIN_SEED = 6307
 const ROOT_SEED = 6311
 const ROOT = {
-  main: { knots: [[0, 0], [0, 12], [-7, 24], [-25, 33], [-54, 29], [-86, 41], [-118, 42], [-146, 52], [-176, 50], [-199, 63]], w: [6.6, 1.6] },
+  main: { knots: [[0, 0], [0, 12], [-7, 24], [-25, 33], [-54, 29], [-86, 41], [-118, 42], [-142, 51], [-156, 57]], w: [6.6, 1.6] },
   side: { knots: [[-10, 26], [-19, 45], [-44, 60], [-62, 78], [-90, 84]], w: [4.6, 1] }
 }
 const ROOT_LETS = { ...RootNet.THICK.rootlets, every: [13, 26], long: [14, 40] }

@@ -6,7 +6,6 @@ import * as Atlas from './cave-atlas.js'
 import * as Burrow from './cave-burrow.js'
 import * as Moss from './cave-moss.js'
 import * as Sedge from './cave-sedge.js'
-import * as SoilRoots from './cave-soil-roots.js'
 import * as Earth from './cave-earth.js'
 import * as Platform from './cave-platform.js'
 import * as Plants from './cave-plants.js'
@@ -95,11 +94,12 @@ let soilLaid = false
  * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect to cover
  * @param {boolean} [withLake=false] - Tint what lies under the lake's surface
  * @param {boolean} [withPlants=true] - Paint its plants too (the layers panel may leave them out)
+ * @param {CanvasRenderingContext2D|null} [mossCtx=null] - World-translated context its moss alone is painted on too
  */
-export function paintTerrain(ctx, rect, withLake = false, withPlants = true) {
+export function paintTerrain(ctx, rect, withLake = false, withPlants = true, mossCtx = null) {
   const water = Ground.waterColumns()
   const inLake = withLake && overlaps(rect, water.x0, Layout.LAKE_SURFACE_Y, water.x0 + water.tops.length, deepestSubmersion())
-  paintGround(ctx, rect)
+  paintGround(ctx, rect, mossCtx)
   withPlants && Plants.paint(ctx, rect)
   inLake && paintSubmersion(ctx)
   inLake && LakeBed.paint(ctx, rect)
@@ -347,11 +347,11 @@ function overlaps(rect, x1, y1, x2, y2) {
 // The ground, on a canvas of its own (with GROUND_PAD px round the rect for
 // what reaches in from outside it): the soil with its stones, the
 // burrows dug in it; then its light taken off — but for what lies under
-// the lake's water — and the big roots laid over it (cave-soil-roots.js),
-// all of that at its brightness and contrast (cfg earth.soil); last the moss
-// along its edges (cave-moss.js), its colours as they are.
+// the lake's water —, all of that at its brightness and contrast (cfg earth.soil); last the moss
+// along its edges (cave-moss.js), its colours as they are — on `mossCtx`,
+// if given, alone too.
 //
-function paintGround(ctx, rect) {
+function paintGround(ctx, rect, mossCtx) {
   const wide = { x1: rect.x1 - GROUND_PAD, y1: rect.y1 - GROUND_PAD, x2: rect.x2 + GROUND_PAD, y2: rect.y2 + GROUND_PAD }
   const ground = newCanvas(wide.x2 - wide.x1, wide.y2 - wide.y1)
   const gctx = ground.getContext('2d')
@@ -362,9 +362,8 @@ function paintGround(ctx, rect) {
   Layout.PLATFORMS.forEach(p => Platform.paint(gctx, wide, p))
   Burrow.paint(gctx, wide)
   GroundDarkening.darken(gctx, wide.x1, wide.y1, ground.width, ground.height, mask => spareWater(mask, wide))
-  SoilRoots.paint(gctx, wide)
   gradeGround(gctx, CAVE_CFG.earth.soil)
-  Moss.paint(ground, wide.x1, wide.y1)
+  Moss.paint(ground, wide.x1, wide.y1, mossCtx)
   ctx.drawImage(ground, GROUND_PAD, GROUND_PAD, rect.x2 - rect.x1, rect.y2 - rect.y1, rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1)
   ground.width = 0
 }

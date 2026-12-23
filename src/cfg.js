@@ -298,25 +298,13 @@ export const CFG = {
         contour: PALETTE.gray0
       },
       //
-      // DOM loader: the forest's small eye on its root, in the inks its big
-      // eye is painted with (assets/forest/eye_line.png), a little darker.
+      // The loader: its message, its small eye's pupil and the glint on it (the
+      // rest of that eye is cut out of the levels' big eyes: loader-root-eye.js).
       //
       loader: {
         message: PALETTE.gray7,
-        contour: '#17110b',         // Brown-black line round every part
-        crack: '#33291d',           // Cracks between the bark's strips
-        barkShade: '#483b2d',       // The root's underside
-        bark: '#6b5847',            // Its bark
-        barkLit: '#7f6a56',         // Its lit back
-        barkLight: '#97806a',       // Pale strips of bark
-        mossShade: '#4f4a20',       // Moss, its dark
-        moss: '#80752f',            // Moss
-        mossLight: '#a8954a',       // Its light tips
-        leaf: '#667038',            // Leaves on the root
-        leafShade: '#47522c',       // Their shaded half
-        white: '#d9cab6',           // The eye's white (and the little eyes on stems)
-        whiteShade: '#ad9b87',      // Its shaded rim
-        pupil: '#0e0b08'
+        pupil: '#000000',
+        glint: '#ffffff'
       },
       //
       // Ready screen colors. The scene runs on a teal+orange
@@ -351,7 +339,7 @@ export const CFG = {
           { color: "#272423", frac: 0.27 },
           { color: "#191818" }
         ],
-        rootAir: "#2A2A2A",            // What the farther roots sink into
+        rootAir: "#342C27",            // What the roots sink into: the soil's own brown
         soilDeepShade: 0.2
       },
       // Hero eye colors (pupils painted into the idle frames, menu text white)

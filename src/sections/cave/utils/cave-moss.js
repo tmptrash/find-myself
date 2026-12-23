@@ -102,8 +102,9 @@ const SHORE_FADE = 14
  * @param {HTMLCanvasElement} ground - The ground, its light already taken off
  * @param {number} x - World X of its left
  * @param {number} y - World Y of its top
+ * @param {CanvasRenderingContext2D|null} [apart=null] - World-translated context the moss alone is painted on too
  */
-export function paint(ground, x, y) {
+export function paint(ground, x, y, apart = null) {
   const spots = spotsOf(ground, x, y)
   if (!spots.length) return
   const moss = document.createElement('canvas')
@@ -120,6 +121,7 @@ export function paint(ground, x, y) {
   out.setTransform(1, 0, 0, 1, 0, 0)
   out.drawImage(moss, 0, 0)
   out.restore()
+  apart?.drawImage(moss, x, y)
   moss.width = 0
 }
 //

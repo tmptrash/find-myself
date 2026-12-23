@@ -9,7 +9,7 @@ import * as Pose from './forest-apple-bug-pose.js'
 //
 // Parts of the apple bug — a lizard with a row of golden-tipped spikes on its
 // tail — cut from assets/forest/apple_bug.png (it lies there stretched out
-// straight, its legs, its neck's golden leaves and its tongue apart). Baked
+// straight, its legs, its head's golden leaves and its tongue apart). Baked
 // BAKE times their world size into one smooth atlas once per live k, graded
 // and grained like the forest's other baked material. The picture loads once
 // first asked for (lazyPicture).
@@ -22,7 +22,7 @@ import * as Pose from './forest-apple-bug-pose.js'
 // tail's line whatever way it bends.
 //
 const URL = 'forest/compact/apple_bug.webp'
-const ATLAS = 'forest0-apple-bug-v8'
+const ATLAS = 'forest0-apple-bug-v9'
 const GRAIN_SEED = 6501
 const BAKE = 2
 const CREATURE = { x: 34, y: 130, w: 1568, h: 180 }
@@ -44,6 +44,13 @@ const PUPIL_R = 14
 const LIPS = { x: 1578, y: 248 }
 const THROAT = { x: 1532, y: 262 }
 //
+// The sheet's neck is thinner than the body the head is put on: the head's
+// back is widened to it, all of it up to `from`, less and less up to `to`
+// (the eye's rim). `y`, `half`: the painted neck's middle and half its
+// thickness; `room`: clear px under the head for its wider throat.
+//
+const NAPE = { from: 1395, to: 1468, y: 247.5, half: 57.5, room: 32 }
+//
 // Its mouth is painted open: shut, every column of its lower jaw is pushed
 // up to the upper lip and the front of that a little down (LIP_DOWN of the
 // gap, past the eye's rim); the chin itself rises by CHIN_UP of the gap only,
@@ -57,7 +64,7 @@ const CHIN_UP = 0.3
 const JAWS = [0, 0.34, 0.67, 1]
 //
 // How large the parts are over the drawing the pose is measured on
-// (forest-apple-bug-pose.js): the head, the legs, the neck's leaves.
+// (forest-apple-bug-pose.js): the head, the legs, the head's leaves.
 //
 const HEAD_SIZE = 0.86
 const LEG_SIZE = 0.66
@@ -92,11 +99,12 @@ const LEGS = [
 ]
 const FAR_UP = 14
 //
-// The neck's golden leaves: their piece (its stem's end a, its tip b), and
-// each one's stem from the joint and the way it points on the drawing.
+// The golden leaves on either side of its head: their piece (its stem's end
+// a, its tip b), and each one's stem right behind the eye, from the neck's
+// joint, and the way it points on the drawing with the head held level.
 //
 const GILL = { x: 340, y: 687, w: 191, h: 84, a: { x: 527, y: 692 }, b: { x: 343, y: 762 } }
-const GILLS = [{ x: -10, y: 4, a: 3.05 }, { x: -4, y: 24, a: 2.82 }, { x: 2, y: 44, a: 2.4 }]
+const GILLS = [{ x: 64, y: -60, a: 3.3 }, { x: 57, y: -38, a: 3.02 }, { x: 60, y: -15, a: 2.72 }]
 //
 // The tail's spikes, tip to root: each one's stalk on the sheet (its middle,
 // and the tail's top edge under it), cut SPIKE_W px wide from SPIKE_TOP down
@@ -124,16 +132,19 @@ const STRAND_BAKE_H = 12
 // raised) and the head seen from TURN_VIEWS angles between their side view
 // and their front, each this deep (half its breadth, drawing px), worked out
 // from side pictures TURN_BAKE times the bake's size. Its hips stand HIP_OUT,
-// its feet FOOT_OUT and its eyes EYE_OUT off its middle line.
+// its feet FOOT_OUT, its eyes EYE_OUT and its leaves GILL_OUT off its middle
+// line. The trunk is laid of slices, each SLICE_OVERLAP times its length: a
+// thick neck held up opens them wide at the throat.
 //
 const TURN_VIEWS = 8
 const TURN_BAKE = 2
 const TRUNK_DEPTH = 84
 const HEAD_DEPTH = 66
 const EYE_OUT = 49
+const GILL_OUT = 64
 const HIP_OUT = 24
 const FOOT_OUT = 84
-const SLICE_OVERLAP = 1.15
+const SLICE_OVERLAP = 2.2
 const BOX = { x1: 10, x2: 760, y1: 372 }
 const image = lazyPicture(URL)
 const bakedByK = new WeakMap()
@@ -167,8 +178,9 @@ export async function load(k, length, lift) {
   Pose.solve(pose, { raise: 1, curl: 1 })
   const along = Pose.skinPlaces(pose)
   const skin = straightSkin(creature, unit)
-  const heads = JAWS.map(open => headOf(creature, open))
   const headScale = unit * HEAD_SIZE
+  const neckHalf = pose.line[Pose.STATIONS - 1].half / headScale
+  const heads = JAWS.map(open => headOf(creature, open, neckHalf))
   const joint = { x: JOINT.x - HEAD.x, y: JOINT.y - HEAD.y }
   const [low, raised] = [0, 1].map(raise => trunkTurns(atlas, skin, pose, along, raise))
   const tongue = cuts.pop()
@@ -185,6 +197,7 @@ export async function load(k, length, lift) {
     spikes: SPIKES.map((spike, i) => spikeOf(atlas, creature, spike, i, unit * SPIKE_SIZE)),
     gill: axisPart(atlas, gill, GILL, unit * GILL_SIZE, GRAIN_SEED + 41),
     gills: GILLS.map(({ x, y, a }) => ({ x: x * unit, y: y * unit, a })),
+    gillOut: GILL_OUT * unit,
     bulb: bulbOf(atlas, tongue, unit),
     strand: strandOf(atlas, tongue),
     skin: { tile: atlas.register(graded(skin, GRAIN_SEED + 20)) },
@@ -297,14 +310,14 @@ function edgesOf(px, width, height, x) {
 }
 //
 // The head with its mouth `open` so far, its painted pupil gone, its back
-// edge fading out over the neck.
+// widened to a neck of `neckHalf` px and its edge fading out over that.
 //
-function headOf(creature, open) {
+function headOf(creature, open, neckHalf) {
   const canvas = document.createElement('canvas')
   canvas.width = HEAD.w
-  canvas.height = HEAD.h
+  canvas.height = HEAD.h + NAPE.room
   const ctx = canvas.getContext('2d')
-  for (let x = 0; x < HEAD.w; x++) shutColumn(ctx, creature, x, 1 - open)
+  for (let x = 0; x < HEAD.w; x++) shutColumn(ctx, creature, x, 1 - open, neckHalf)
   const { x, y, r } = PAINTED_PUPIL
   ctx.globalCompositeOperation = 'source-atop'
   ctx.fillStyle = FOREST_PAL.appleBug.eyeWhite
@@ -316,19 +329,22 @@ function headOf(creature, open) {
   fade.addColorStop(0, 'rgba(0, 0, 0, 0)')
   fade.addColorStop(1, 'rgba(0, 0, 0, 1)')
   ctx.fillStyle = fade
-  ctx.fillRect(0, 0, HEAD.w, HEAD.h)
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
   return canvas
 }
 //
 // One column of the head, its lips brought together by `shut` of the gap
-// between them.
+// between them; behind the mouth it is widened to the neck (NAPE).
 //
-function shutColumn(ctx, creature, x, shut) {
+function shutColumn(ctx, creature, x, shut, neckHalf) {
   const from = HEAD.x - CREATURE.x + x
   const at = HEAD.x + x
   const column = (y, h, to, toH) => h > 0 && toH > 0 && ctx.drawImage(creature, from, y, 1, h, x, to, 1, toH)
   if (at < UPPER_LIP[0][0]) {
-    column(0, HEAD.h, 0, HEAD.h)
+    const wide = napeShare(at)
+    const size = 1 + (neckHalf / NAPE.half - 1) * wide
+    const middle = NAPE.y - HEAD.y
+    column(0, HEAD.h, middle + (JOINT.y - NAPE.y) * wide - middle * size, HEAD.h * size)
     return
   }
   const upper = lipAt(UPPER_LIP, at) - HEAD.y
@@ -338,6 +354,14 @@ function shutColumn(ctx, creature, x, shut) {
   column(upper, lower - upper, upper + down, lower - upper - gap)
   column(0, upper, down, upper)
   column(lower, HEAD.h - lower, lower - gap + down, HEAD.h - lower + gap * (1 - CHIN_UP) - down)
+}
+//
+// How much of the neck's width a column of the head takes: 1 at the joint,
+// easing to 0 at the eye.
+//
+function napeShare(x) {
+  const u = Math.max(0, Math.min(1, (NAPE.to - x) / (NAPE.to - NAPE.from)))
+  return u * u * (3 - 2 * u)
 }
 function lipAt(lip, x) {
   const i = Math.max(1, lip.findIndex(p => p[0] >= x))

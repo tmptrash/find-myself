@@ -58,11 +58,19 @@ const CROWN_SHADE = 0.6
 const STONE_SHADE = 0.16
 const STONE_SHADOW = { blur: 7, down: 3 }
 //
-// The roots sink into the soil's colour (cfg `ready.rootAir`) and blur
-// (`blur`: px of the design) the farther they are, as the trees do in the air.
+// All the roots are pale and close to the soil's own colour (cfg
+// `ready.rootAir`): they sink into it by `share` and let it through by
+// `alpha`, the more and the softer (`blur`: px of the design) the farther they
+// are, as the trees do in the air.
 //
-const FAR_ROOT = { share: 0.6, alpha: 0.75, blur: 1.7 }
-const MID_ROOT = { share: 0.34, alpha: 0.9, blur: 0.8 }
+const FAR_ROOT = { share: 0.78, alpha: 0.52, blur: 1.7 }
+const MID_ROOT = { share: 0.72, alpha: 0.6, blur: 0.8 }
+const NEAR_ROOT = { share: 0.64, alpha: 0.68, blur: 0 }
+//
+// The soil darkens with depth, and the roots with it: by ROOT_DEEP of the way
+// to its deepest earth at the screen's bottom.
+//
+const ROOT_DEEP = 0.6
 //
 // The roots fade toward the words lying over them (CALM.share of the way in
 // the middle), in an ellipse CALM.spread times the words' own size, whole
@@ -379,14 +387,21 @@ function sinkStones(layer, shadeSoil) {
 //
 function sinkDeep(ctx, shadeSoil) {
   const { soil, soilDeepShade } = CFG.visual.colors.ready
+  darkenDown(ctx, soil, soilDeepShade)
+  shadeSoil(ctx)
+}
+//
+// A colour laid under the ground line, none of it at the soil's top, `share`
+// at the screen's bottom.
+//
+function darkenDown(ctx, color, share) {
   const top = soilTop()
-  const [r, g, b] = parseHex(soil)
+  const [r, g, b] = parseHex(color)
   const fade = ctx.createLinearGradient(0, top, 0, height)
   fade.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`)
-  fade.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${soilDeepShade})`)
+  fade.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${share})`)
   ctx.fillStyle = fade
   ctx.fillRect(0, top, width, height - top)
-  shadeSoil(ctx)
 }
 //
 // Where the soil's stones lie (see Plan.STONES), in the design's px.
@@ -443,11 +458,13 @@ function drawStones(ctx, stones, shade) {
 // The roots, the farthest first, faded under the words.
 //
 function drawRoots(ctx, texts) {
-  const { rootAir } = CFG.visual.colors.ready
+  const { rootAir, soilLayers } = CFG.visual.colors.ready
   const layer = layerLike(ctx)
   drawPlane(layer, far => drawSides(far, Plan.FAR_ROOTS), rootAir, FAR_ROOT)
   drawPlane(layer, mid => drawSides(mid, Plan.MID_ROOTS), rootAir, MID_ROOT)
-  drawSides(layer, Plan.ROOTS)
+  drawPlane(layer, near => drawSides(near, Plan.ROOTS), rootAir, NEAR_ROOT)
+  layer.globalCompositeOperation = 'source-atop'
+  darkenDown(layer, soilLayers[soilLayers.length - 1].color, ROOT_DEEP)
   layer.globalCompositeOperation = 'destination-out'
   texts.forEach(text => fadeUnder(layer, text))
   compose(ctx, layer)

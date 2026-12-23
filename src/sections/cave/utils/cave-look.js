@@ -9,9 +9,8 @@ import * as Terrain from './cave-terrain.js'
 // design taken before the first change — or with the look it had before
 // (cfg-before.js, read in only when it is asked for).
 //
-const PARTS = ['detail', 'moss', 'roots', 'stones', 'soil']
-const TONES = ['soilRoot', 'burrow']
-const DEPTHS = ['near', 'middle', 'far']
+const PARTS = ['detail', 'moss', 'stones', 'soil']
+const TONES = ['burrow']
 const EDGE = ['strataAlpha', 'topsoilAlpha', 'crumbAlpha', 'pitAlpha', 'rimAlpha']
 let designed = null
 let wanted = null
@@ -21,7 +20,7 @@ let isBaking = false
  * Bakes the soil with other numbers, the old one drawn till it is done;
  * asked again meanwhile, the last asked is baked next.
  * @param {Object} terrain - Terrain inst (cave-terrain.js)
- * @param {Object} numbers - `isBefore`: the look before; else the ground's `brightness` and `contrast` (as designed if not given) and how many times as strong each part is as designed (1 if not given): texture, grain, macro, medium, stones, roots, shadows, edge, moss
+ * @param {Object} numbers - `isBefore`: the look before; else the ground's `brightness` and `contrast` (as designed if not given) and how many times as strong each part is as designed (1 if not given): texture, grain, macro, medium, stones, shadows, edge, moss
  * @returns {Promise<void>}
  */
 export async function retuneSoil(terrain, numbers) {
@@ -68,10 +67,6 @@ function apply(numbers, old) {
   earth.stones.ao *= times('shadows')
   earth.stones.packed *= times('shadows')
   earth.stones.contact *= times('shadows')
-  DEPTHS.forEach(depth => {
-    earth.roots[depth].alpha = Math.min(1, earth.roots[depth].alpha * times('roots'))
-    earth.roots[depth].shade *= times('shadows')
-  })
   EDGE.forEach(key => (earth.detail[key] = Math.min(1, earth.detail[key] * times('edge'))))
   earth.moss.share = Math.min(1, earth.moss.share * times('moss'))
   PARTS.forEach(part => Object.assign(CAVE_CFG.earth[part], earth[part]))

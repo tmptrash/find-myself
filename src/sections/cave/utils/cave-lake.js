@@ -24,7 +24,9 @@ const BED_OVERLAP = 6
 // What grows on the bed and sways: beds of weed BED..+BED_RANGE tufts wide,
 // TUFT_GAP..+RANGE (shares of the lake's length) between tufts, bare stretches
 // of BARE..+RANGE between the beds; TUFT_KINDS: which of the shared kinds
-// they are, each picked as often as its share (they add up to 1).
+// they are, each picked as often as its share (they add up to 1), and
+// TUFT_TALL: their height as a share of those kinds' own. Each tuft is of
+// one of the cfg's waterTints.
 //
 const TUFT_SEED = 8161
 const TUFT_BED = 3
@@ -33,6 +35,7 @@ const TUFT_GAP = 0.008
 const TUFT_GAP_RANGE = 0.011
 const TUFT_BARE = 0.015
 const TUFT_BARE_RANGE = 0.04
+const TUFT_TALL = 0.5
 const TUFT_KINDS = [{ kind: 'weed', share: 0.3 }, { kind: 'reed', share: 0.18 }, { kind: 'ribbon', share: 0.14 }, { kind: 'frond', share: 0.18 }, { kind: 'grass', share: 0.2 }]
 
 /**
@@ -64,7 +67,7 @@ export function create(k) {
     waveX2: water.wave.x2,
     algae: null
   }
-  inst.algae = Lake.createAlgaeField(k, { paint: PAINT, x1: Math.max(x1, Layout.LAKE_X1), x2, surfaceY: Layout.LAKE_SURFACE_Y, bedAt: x => bedAt(inst, x) - BED_OVERLAP, tufts: layTufts(), tones: CAVE_CFG.plantBlades.weed })
+  inst.algae = Lake.createAlgaeField(k, { paint: PAINT, x1: Math.max(x1, Layout.LAKE_X1), x2, surfaceY: Layout.LAKE_SURFACE_Y, bedAt: x => bedAt(inst, x) - BED_OVERLAP, tufts: layTufts(), tints: CAVE_CFG.plantBlades.waterTints, tall: TUFT_TALL })
   return inst
 }
 

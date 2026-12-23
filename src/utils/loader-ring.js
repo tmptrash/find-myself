@@ -2,8 +2,7 @@
 // The way the loader grows its stalk-eye: round a circle about a level's
 // own watching eye (loader-center-eye.js), clockwise from the top till its
 // head is back at its own root. The loader's eyes draw their stalks along
-// this spine — s units from the root, `off` units aside —, each STALK_W
-// units wide all along.
+// this spine: s units from the root, `off` units aside.
 // Nothing of the page is used: the eyes are drawn off the page's thread
 // too (loader-worker.js).
 //
@@ -27,11 +26,6 @@ const LEAN_RATE = 4
 //
 const CLOSE_LEN = 50
 const CLOSE_FLAT = 14
-
-/**
- * The stalk's width (units): the same from its root to its eye.
- */
-export const STALK_W = 7
 
 /**
  * How a stalk's own wave is laid round the circle: `amp` of its height,

@@ -30,7 +30,6 @@ export const CAVE_BEFORE = {
     ]
   },
   tones: {
-    soilRoot: { weight: 0, color: '#7A5038', dim: '#cdbdb2', strength: 0.5 },
     burrow: { weight: 0, color: '#503326', dim: '#f0e6e0', strength: 0.6 }
   },
   earth: {
@@ -59,11 +58,6 @@ export const CAVE_BEFORE = {
       capsule: '#a06a3c',
       share: 0.95,
       kept: [[0, 1]]
-    },
-    roots: {
-      near: { alpha: 0.8, thick: 0, shade: 0.5, cover: 0 },
-      middle: { alpha: 0.8, thick: 0, shade: 0.5, cover: 0 },
-      far: { alpha: 0, thick: 0, shade: 0, cover: 0, share: 0 }
     },
     stones: {
       tint: '#685140',

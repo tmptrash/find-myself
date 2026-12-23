@@ -3,6 +3,7 @@ import { pauseWhenDue } from '../../../utils/page-yield.js'
 import { unloadSprite } from '../../../utils/sprite-unload.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import * as Layout from './cave-layout.js'
+import * as MossFront from './cave-moss-front.js'
 import * as Scene from './cave-scene.js'
 //
 // The cave's solid world (cave-scene.js) baked into tiles once per live k
@@ -14,7 +15,9 @@ import * as Scene from './cave-scene.js'
 // tiles are baked again without them (once per live k, the first time:
 // BARE_PREFIX) and drawn instead, each as soon as it is loaded. The tiles
 // with the plants are kept between visits (bake-cache.js, under their
-// sprite's name): taken from the store, none is painted.
+// sprite's name): taken from the store, none is painted. With them goes the
+// moss that is drawn over the hero (cave-moss-front.js), cut out of each tile
+// as it is baked: where the store has none of it, the tiles are painted anew.
 //
 const SPRITE_PREFIX = 'cave0-terrain-v1-'
 const BARE_PREFIX = 'cave0-terrain-bare-v1-'
@@ -29,6 +32,7 @@ const GRAIN_SEED = 9200
 const LAYERS_SHARE = 0.75
 const bakedFor = new WeakSet()
 const bareFor = new WeakSet()
+const mossFor = new WeakMap()
 let rebakes = 0
 
 /**
@@ -43,7 +47,7 @@ export function create(cfg) {
   const tiles = layTiles()
   bakedFor.has(k) || bakeTiles(k, tiles, true, cfg.onProgress)
   bakedFor.add(k)
-  return { k, tiles }
+  return { k, tiles, moss: mossFor.get(k) }
 }
 
 /**
@@ -76,9 +80,16 @@ export async function rebake(inst) {
   const tiles = layTiles().map(tile => ({ ...tile, name: tag + tile.name, bare: tag + tile.bare, isTrial: true }))
   const clock = { at: performance.now() }
   Scene.forgetSoil()
-  for (const steps = tileSteps(k, tiles, true); !steps.next().done;) await pauseWhenDue(clock)
+  const steps = tileSteps(k, tiles, true)
+  let step = steps.next()
+  while (!step.done) {
+    await pauseWhenDue(clock)
+    step = steps.next()
+  }
   Scene.releaseBakeInputs()
   const old = inst.tiles
+  MossFront.release(inst.moss)
+  inst.moss = step.value
   inst.tiles = tiles
   bareFor.delete(k)
   old.forEach(tile => tile.isTrial && [tile.name, tile.bare].forEach(name => unloadSprite(k, name)))
@@ -108,6 +119,17 @@ export function onDraw(inst, view, plants = true) {
   }
   inst.tiles.forEach(tile => drawTile(inst.k, tile, view, plants))
 }
+
+/**
+ * Draws the terrain's moss alone round a world point, for what stands in it.
+ * @param {Object} inst - Terrain instance
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {number} reach - How far off the point (world px)
+ */
+export function onDrawMoss(inst, x, y, reach) {
+  MossFront.onDraw(inst.moss, x, y, reach)
+}
 //
 // The tiles the world is cut into.
 //
@@ -130,14 +152,18 @@ function bakeTiles(k, tiles, plants, onProgress = null) {
 }
 //
 // The tiles a step at a time (each soil layer still to build, each tile),
-// telling how far the bake is.
+// telling how far the bake is. The moss over the hero is cut out of them
+// (not of those without plants: it is the same) and handed back at the end.
 //
 function* tileSteps(k, tiles, plants) {
   let built = false
+  const isTrial = tiles[0].isTrial
+  const stored = plants && !isTrial ? MossFront.fromStore(k) : null
+  const moss = plants && !stored ? MossFront.create(k, isTrial ? `t${rebakes}-` : '') : null
   for (let i = 0; i < tiles.length; i++) {
     const t = tiles[i]
     yield built ? LAYERS_SHARE + (1 - LAYERS_SHARE) * i / tiles.length : i / tiles.length
-    const kept = plants && !t.isTrial ? BakeCache.image(Layout.BAKE_SCOPE, t.name) : null
+    const kept = stored ? BakeCache.image(Layout.BAKE_SCOPE, t.name) : null
     if (kept) {
       k.loadSprite(t.name, kept, { singular: true })
       BakeCache.freeCanvas(kept)
@@ -150,9 +176,24 @@ function* tileSteps(k, tiles, plants) {
     canvas.height = t.h
     const ctx = canvas.getContext('2d')
     ctx.translate(-t.x, -t.y)
-    Scene.paintTerrain(ctx, { x1: t.x, y1: t.y, x2: t.x + t.w, y2: t.y + t.h }, true, plants)
+    const apart = moss && mossCanvas(t)
+    Scene.paintTerrain(ctx, { x1: t.x, y1: t.y, x2: t.x + t.w, y2: t.y + t.h }, true, plants, apart?.getContext('2d'))
     applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + i)
+    if (moss) {
+      MossFront.takeTile(moss, canvas, apart, t.x, t.y)
+      BakeCache.freeCanvas(apart)
+    }
     k.loadSprite(plants ? t.name : t.bare, canvas, { singular: true })
     plants && !t.isTrial ? BakeCache.keepImage(Layout.BAKE_SCOPE, t.name, canvas, true) : BakeCache.freeCanvas(canvas)
   }
+  moss && MossFront.finish(moss)
+  plants && !isTrial && mossFor.set(k, stored ?? moss)
+  return moss
+}
+function mossCanvas(t) {
+  const canvas = document.createElement('canvas')
+  canvas.width = t.w
+  canvas.height = t.h
+  canvas.getContext('2d', { willReadFrequently: true }).translate(-t.x, -t.y)
+  return canvas
 }

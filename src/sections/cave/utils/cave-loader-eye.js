@@ -1,3 +1,4 @@
+import * as Bark from '../../../utils/loader-bark.js'
 import * as Ink from '../../../utils/loader-ink.js'
 import { FOREST_EYE_LIT_FRAC, FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y } from '../../forest/utils/forest-eye-light.js'
 import { CAVE_CFG } from '../cfg.js'
@@ -5,15 +6,17 @@ import { BULB_EYE, halfHeight, lowerEdge, upperEdge } from './cave-bulb-eye.js'
 import { FRONT_THORN_SHAPE, SPIKE, SPIKE_SHAPE, STALK_THORN, STALK_THORN_SHAPE, thornLook } from './cave-thorn-look.js'
 //
 // The cave's stalk-eye as the loader draws it (loader-stalk-eye.js): the
-// level's own (cave-stalk-eye.js, cave-creature-paint.js), armed, in its inks
-// and its sizes — a fleshy red stalk tapering to the eye, with a lit line and an
-// ochre vein up it, bone-white thorns on its sides and on its near face, spikes
-// on the bulb the eye sits in, its lids shutting from above. A change of the level's
-// is made here too. Drawn off the page's thread too (loader-worker.js), so
+// level's own (cave-stalk-eye.js, cave-creature-paint.js), armed, in its shapes
+// and its sizes — a stalk tapering to the eye, thorns on its sides and on its near
+// face, spikes on the bulb the eye sits in, its lids shutting from above. It
+// stands big on a darkened backdrop: in the level's red and bone white it shone
+// there, so it wears an old root's bark (loader-bark.js) in inks of its own. A
+// change of the level's shapes is made here too. Drawn off the page's thread too (loader-worker.js), so
 // nothing of the page is used here.
 //
-const C = CAVE_CFG.creature
+const C = { ...CAVE_CFG.creature, ...CAVE_CFG.loaderEye }
 const PX = 1.2
+const BARK_SEED = 7309
 //
 // How big the level's stalk-eyes stand (its STALK_EYE_SCALE): what is as big as
 // that is given by it.
@@ -21,22 +24,19 @@ const PX = 1.2
 const SCALE = 0.6
 //
 // The stalk: its widths at the foot and at the eye, its contour CONTOUR px
-// wider, its lit line LIGHT of its width; its vein VEIN.w px wide (half that at
-// the eye), wandering VEIN.wave of its half width off its middle, VEIN.turn
-// rad a px.
+// wider.
 //
 const W_BASE = 15 * SCALE
 const W_TIP = 9 * SCALE
 const CONTOUR = 2.4
-const LIGHT = 0.35
-const VEIN = { w: 1.1, wave: 0.45, turn: 1.7 / (28 * SCALE), phase: 1.3 }
 //
 // Its thorns: one every `step` px from `from` on, sides taking turns, `len` px
 // long at the foot, `tipLen` at the eye (their shapes and which stand on its
 // near face: cave-thorn-look.js). One comes out over `grow` px of the stalk
-// grown past it.
+// grown past it. Its bone is at its palest BONE_AT of the way up.
 //
 const THORNS = { from: 14, step: 16 * SCALE, len: 26 * SCALE, tipLen: 16 * SCALE, grow: 30 }
+const BONE_AT = 0.75
 //
 // The eye: its ball's radius, the ring round it, its pupil and iris, the glint
 // on that; its lids' edges laid through LID_COLS + 1 points, each a rim
@@ -54,6 +54,7 @@ const LID_PAD = 2
 const LID_RIM = 1.4
 const HALF = 0.5
 const TAU = Math.PI * 2
+const BARK = Bark.create(PX, BARK_SEED, C)
 
 /**
  * The cave's look of the loader's stalk-eye (loader-stalk-eye.js create).
@@ -62,19 +63,15 @@ export const LOOK = { px: PX, pupilOut: LOOK_OUT, drawStalk, drawEye }
 
 //
 // In the level's order: every thorn's edge and those behind the stalk under it,
-// those on its near face over its vein.
+// those on its near face over its bark.
 //
 function drawStalk(ctx, line, len) {
   const thorns = thornsOf(line, len)
   thorns.forEach(thorn => drawThorn(ctx, thorn, false))
   Ink.band(ctx, line, W_BASE + CONTOUR, W_TIP + CONTOUR, C.contour)
-  Ink.band(ctx, line, W_BASE, W_TIP, C.stem)
-  Ink.band(ctx, line, W_BASE * LIGHT, W_TIP * LIGHT, C.stemLight)
-  Ink.band(ctx, line, VEIN.w, VEIN.w * HALF, C.stalkVein, i => veinOff(i, line.length - 1))
+  Bark.onDraw(BARK, ctx, line, len, W_BASE, W_TIP)
+  Bark.drawMoss(BARK, ctx, line, len, W_BASE, W_TIP)
   thorns.forEach(thorn => thorn.front && drawThorn(ctx, thorn, true))
-}
-function veinOff(i, last) {
-  return Math.sin(i * Ink.STEP * VEIN.turn + VEIN.phase) * VEIN.wave * Ink.widthAt(W_BASE, W_TIP, i / last) * HALF
 }
 //
 // The thorns out on a stalk `len` px long: each one's root, its way, length and
@@ -98,8 +95,17 @@ function drawThorn(ctx, { front, x, y, a, len, w }, over) {
   tracePointed(ctx, front ? FRONT_THORN_SHAPE : STALK_THORN_SHAPE, x, y, a, len, w)
   Ink.stroke(ctx, C.contour, STALK_THORN.edge * 2)
   if (front && !over) return
-  ctx.fillStyle = C.thorn
+  ctx.fillStyle = boneAlong(ctx, x, y, a, len)
   ctx.fill()
+}
+//
+// A thorn's bone, brown at its root, paler to its tip.
+//
+function boneAlong(ctx, x, y, a, len) {
+  const bone = ctx.createLinearGradient(x, y, x + Math.cos(a) * len, y + Math.sin(a) * len)
+  bone.addColorStop(0, C.thornRoot)
+  bone.addColorStop(BONE_AT, C.thorn)
+  return bone
 }
 //
 // The path round a thorn's shape (pairs of points up its two sides) from its
@@ -140,7 +146,7 @@ function drawSpike(ctx, x, y, a, len) {
   const root = BULB_R * BULB_EYE.tuftRoot
   tracePointed(ctx, SPIKE_SHAPE, x + Math.cos(a) * root, y + Math.sin(a) * root, a, len, len * SPIKE.base)
   Ink.stroke(ctx, C.contour, SPIKE.contour * 2)
-  ctx.fillStyle = C.thorn
+  ctx.fillStyle = boneAlong(ctx, x + Math.cos(a) * root, y + Math.sin(a) * root, a, len)
   ctx.fill()
 }
 //

@@ -574,6 +574,22 @@ export const CFG = {
           fade: PALETTE.gray0          // Level fade-out after the grab
         },
         //
+        // The loader's stalk-eye of the forest (forest-loader-eye.js): the
+        // trees' bark, as dark as the darkened backdrop it stands on, never
+        // brighter than their lit side there.
+        //
+        forestLoaderEye: {
+          contour: '#1e1512',          // Rim round the stalk and its side stems
+          shade: '#3a271f',            // Bark away from the light
+          body: '#573a2c',             // Bark
+          light: '#76523c',            // Its lit back
+          fibre: '#33221b',            // Dark cracks along it
+          fibreLight: '#8a6549',       // Pale fibres
+          moss: '#3b4626',             // Moss on what faces up
+          mossLight: '#65713a',        // Its lit tops
+          lid: '#573a2c'               // The eye's lid
+        },
+        //
         // Tunnel the flower's roots tear through the island when they drag
         // the hero under: an open soil cut, warm light at the lip, darkness below.
         //

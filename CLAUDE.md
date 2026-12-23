@@ -512,6 +512,7 @@ src/
     ├── loader-stalk-eye.js          # The loader's stalk-eye growing round the hero, in its level's own look (forest-loader-eye.js, cave-loader-eye.js in the sections)
     ├── loader-hero.js               # The hero in the middle of the loader, his eyes on that stalk-eye
     ├── loader-ink.js                # Discs, lines and tapering bands the loader's stalk-eyes are drawn with
+    ├── loader-bark.js                # The bark and moss those stalks wear, in the tones of the loader's darkened backdrop
     ├── loader-sound.js              # What is heard under the loader: bark rubbed (forest), a stone dragged (cave)
     ├── loader-gate.js               # That sound let through only while the loader's root grows (audio thread)
     ├── stone-seat.js                 # How far a stone is let down so no gap shows under it

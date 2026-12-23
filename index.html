@@ -40,23 +40,17 @@
   canvas {
     display: block;
   }
-  /* The loader's small eye looks about till its own frames come */
-  @keyframes loader-start-look {
-    0%, 38% { transform: translate(0, 0); }
-    48%, 88% { transform: translate(42%, 9%); }
-    100% { transform: translate(0, 0); }
-  }
   /* Only the eye of the level played last (the script under these styles) */
   :root:not(.cave-loader) #loader-start .cave-eye,
   :root.cave-loader #loader-start .forest-eye {
     display: none;
   }
   /*
-   * The loader's side: its big eye is as big as the ready screen's eye, which
+   * The loader's side: its circle fits round the ready screen's big eye, which
    * is 287 px tall, smaller on a narrow screen (820 px across) and
    * on a short one (900 px down where under 700) — scenes/ready.js LIFE_HEIGHT,
    * READY_VIEW_MIN_W, READY_VIEW_H, READY_COMPACT_MAX_H. The whole loader is
-   * 240 / 148 of its eye (loader-ring.js SIDE, loader-stage.js CENTER_HEIGHT):
+   * 240 / 148 of that eye (loader-ring.js SIDE, loader-stage.js READY_EYE_HEIGHT):
    * 465.4 px, 56.76 % of the width, 51.71 % of the height. A phone held
    * upright is never short: its world is scaled to its width (world px).
    */
@@ -69,7 +63,7 @@
     }
   }
   /*
-   * The loader before the ready screen: lifted so that its eye is where that
+   * The loader before the ready screen: lifted so that its middle is where that
    * screen's eye will be (scenes/ready.js: the middle of its white 212.5 px
    * over the ground line, 0.66 of the height down; with a mouse raised by 4 %
    * of the height more, as far as the title over it has its room: raiseEye).
@@ -85,10 +79,9 @@
     }
   }
   /*
-   * The still of a level's big eye, in the middle of its loader till the eye
-   * itself is drawn (boot-loader.js), and of the small one at its root's
-   * start (its pupil drawn here: it looks about); the pictures come from
-   * scripts/loader-stills.js.
+   * The still of the hero, in the middle of the loader till he
+   * himself is drawn (boot-loader.js), and of the eye at its stalk's start;
+   * the pictures come from scripts/loader-stills.js.
    */
   .loader-still {
     position: absolute;
@@ -105,17 +98,6 @@
     width: 26.667%;
     height: 26.667%;
     background: center / 100% 100% no-repeat;
-  }
-  .loader-small::after {
-    content: '';
-    position: absolute;
-    left: 42.1%;
-    top: 42.1%;
-    width: 15.8%;
-    height: 15.8%;
-    border-radius: 50%;
-    background: radial-gradient(10.5% 10.5% at 63.5% 32.5%, #fff 88%, #000);
-    animation: loader-start-look 2.6s ease-in-out infinite;
   }
   /* loader-stills */
 </style>
@@ -136,9 +118,9 @@
   <!--
     The loader is on screen from the page's very first paint, before any of
     the game's code has come in (a slow network or CPU would otherwise show
-    a black screen): the loader as boot-loader.js draws it at 0 % — the big
-    eye of the level played last in the middle and its small one at the top
-    of the circle round it (their stills, drawn by the loader's own code) —
+    a black screen): the loader as boot-loader.js draws it at 0 % — the hero
+    in the middle and the eye of the level played last at the top
+    of the circle round him (their stills, drawn by the loader's own code) —
     so the real loader takes over without a jump (it rebuilds this panel:
     showLoader). The stylesheets come after it, so they never hold its first
     paint back.
@@ -146,8 +128,7 @@
   <div id="loader" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 9999; font-family: 'JetBrains Mono', monospace;">
     <div style="display: flex; flex-direction: column; align-items: center; padding: 28px min(40px, 5vw); border-radius: 8px; transform: translate(var(--loader-shift, 0px), var(--loader-lift, 0px));">
       <div id="loader-start" style="position: relative; width: var(--loader-side); height: var(--loader-side);">
-      <div class="loader-still forest forest-eye"></div>
-      <div class="loader-still cave cave-eye"></div>
+      <div class="loader-still"></div>
       <div class="loader-small forest forest-eye"></div>
       <div class="loader-small cave cave-eye"></div>
       </div>

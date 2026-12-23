@@ -297,15 +297,6 @@ export const CFG = {
         contour: PALETTE.gray0
       },
       //
-      // The loader: its message, its small eye's pupil and the glint on it (the
-      // rest of that eye is cut out of the levels' big eyes: loader-root-eye.js).
-      //
-      loader: {
-        message: PALETTE.gray7,
-        pupil: '#000000',
-        glint: '#ffffff'
-      },
-      //
       // Ready screen colors. The scene runs on a teal+orange
       // complementary palette so the on-boarding story already shows the
       // visual grammar the rest of the game speaks. Deep teal backs the

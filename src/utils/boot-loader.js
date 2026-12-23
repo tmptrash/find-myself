@@ -3,26 +3,24 @@ import { COMPACT_ASSETS } from '../compact-assets.js'
 import { versioned } from './asset-url.js'
 import { drawFiltered } from './canvas-filter.js'
 import { focusGameCanvas } from './canvas-focus.js'
-import * as EyeHud from './eye-hud.js'
 import * as LoadProgress from './load-progress.js'
+import { figureOf } from './loader-hero.js'
 import * as Ring from './loader-ring.js'
 import * as Stage from './loader-stage.js'
 import { pause } from './page-yield.js'
 import { get, normalizeSceneName } from './progress.js'
 //
 // Shared DOM loader. Fatal errors may replace innerHTML —
-// ensureLoaderStructure() rebuilds the eye before reuse. It has a level's
-// own watching eye in the middle (loader-center-eye.js: the one of its top
-// right corner) and grows the level's stalk-eye round it (loader-ring.js),
-// the big eye's pupil on the small one, in the cave's look or the forest's
-// (loader-root-eye.js). Its level is the one being loaded
+// ensureLoaderStructure() rebuilds the eye before reuse. It has the hero in
+// the middle (loader-hero.js) and grows a level's stalk-eye round him
+// (loader-ring.js), his eyes on it, in the cave's look or the forest's
+// (loader-stalk-eye.js). Its level is the one being loaded
 // (setLoaderScene); for any other scene (ready, menu) the one played last
-// (the saved lesson), the forest before any was. The big eye's picture is
-// cut by whoever draws it: the page from the HUD eye's sheet (eye-hud.js),
-// the worker from the picture itself (loadEyes); till the canvas shown
-// has it, a still of it stands in the middle (updateStills), as one of the
-// small eye does till its pieces are in (loadKit). index.html holds the same
-// stills for the first paint, before any code is in.
+// (the saved lesson), the forest before any was. The hero's picture is
+// loaded by whoever draws him, the page and the worker each its own
+// (loadHero); till the canvas shown has it, a still of him stands in the
+// middle (updateStill). index.html holds the same still and one of the eye
+// for the first paint, before any code is in.
 //
 // The eye is drawn on a canvas by its stage (loader-stage.js: the eye, how
 // far its stalk has grown). Where the browser can, it is drawn off the
@@ -54,11 +52,11 @@ export const GAME_CANVASES = `canvas:not(.${LOADER_CANVAS_CLASS})`
 // Bumped when loader eye DOM changes so ensureLoaderStructure() rebuilds
 // instead of keeping an old one from a previous bundle.
 //
-const LOADER_EYE_REVISION = 26
+const LOADER_EYE_REVISION = 27
 //
 // The loader's picture (Ring.VIEW: a square) stands in a holder of its size,
 // LOADER_SIDE a side: set in index.html (the start loader is up before any
-// code) so that its big eye is as big as the ready screen's on every
+// code) so that its circle goes round the ready screen's big eye on every
 // screen. The panel's side padding is no more
 // than LOADER_SIDE_PAD_VW. Its canvases reach Stage.PAD units past the
 // holder all round, each as many px as the screen shows of it.
@@ -81,7 +79,7 @@ export const PACKS_DONE_BAR_PCT = 85
 // While the page is too busy to draw the loader (a level baking in one
 // long task: no animation frame for seconds), the browser's compositor
 // sways it on its own: the stalk-eye's canvas turning about the ring's
-// middle, the big eye under it staying still, STALL_SWAY.deg either way —
+// middle, the hero under it staying still, STALL_SWAY.deg either way —
 // as far as the stalk's own sway takes it — over STALL_SWAY.sec a round.
 // That sway is armed anew every frame the loader is drawn (armStallSway) to
 // start STALL_SWAY.after ms later: while frames come it never starts, the
@@ -94,14 +92,10 @@ const STALL_SWAY_NAME = 'loader-stall-sway'
 const STALL_SWAY_CLASS = 'loader-stall'
 const STALL_SWAY_STYLE_ID = 'loader-stall-style'
 //
-// The level eye each style's loader has in its middle.
+// The hero's picture (loader-hero.js): its file and the key of its crop.
 //
-const CENTER_ARTS = { [Stage.STYLE.FOREST]: EyeHud.EYE_ART.FOREST, [Stage.STYLE.CAVE]: EyeHud.EYE_ART.CAVE }
-//
-// The pieces each style's stalk-eye is put together of (loader-root-eye.js).
-//
-const KIT_URLS = { [Stage.STYLE.FOREST]: './forest/compact/loader_kit.webp', [Stage.STYLE.CAVE]: './cave0/compact/loader_kit.webp' }
-const LEADING_DOT = /^\.\//
+const HERO_ASSET = 'compact/loader_hero.webp'
+const HERO_URL = `./${HERO_ASSET}`
 
 export const DEFAULT_GPU_YIELD_FRAMES = 2
 //
@@ -139,15 +133,12 @@ let workerSynced = false
 let workerOn = false
 let workerFailed = false
 //
-// The stills of the big eye and of the small one (see updateStills), the
-// styles whose big eye's picture and whose stalk-eye's pieces the worker has
-// drawn, and the styles whose pieces the page has asked for.
+// The hero's still (see updateStill), whether the worker has drawn the hero,
+// and whether the page has asked for his picture.
 //
 let still = null
-let smallStill = null
-const workerPictured = new Set()
-const workerKitted = new Set()
-const kitsAsked = new Set()
+let workerHasHero = false
+let heroAsked = false
 //
 // Following the pictures loading (followLoads): the bar is set from their
 // share in (load-progress.js) every FOLLOW_EVERY_MS.
@@ -199,9 +190,10 @@ const LEAVE_BACKDROP_MS = 4000
 let leaveBackdrop = null
 //
 // The ready screen has a big eye of its own: the loader over it stands its
-// eye right on that one (eyeSpot: where it is on the scene's canvas — the
+// circle right round that one, the hero in its place (eyeSpot: where it is on
+// the scene's canvas — the
 // middle of its white and its height, shares of the canvas, `w` × `h` CSS
-// px), so nothing moves as one takes the other's place: leaving it
+// px), so the one takes the other's place on the spot: leaving it
 // (setLeaveBackdrop) and coming in (standEye, once the scene is laid out;
 // till then the page's root carries READY_LOADER_CLASS and index.html's
 // --loader-shift and --loader-lift, the same place worked out ahead). Dropped as the loader goes.
@@ -305,8 +297,8 @@ export function setLeaveBackdrop(source, eye) {
 }
 
 /**
- * Stands the loader now on screen with its eye right on the ready screen's
- * (see eyeSpot).
+ * Stands the loader now on screen with its circle right round the ready screen's
+ * eye (see eyeSpot).
  * @param {HTMLCanvasElement} canvas - The scene's canvas
  * @param {{x: number, y: number, height: number}} eye - The middle of the white of its eye and the eye's height, shares of the canvas
  */
@@ -580,11 +572,6 @@ function resolveFinishWaiters() {
 function finishHideLoader() {
   orderStage('complete')
   resolveFinishWaiters()
-  //
-  // The worker gets the levels' eyes ready ahead, once the first screen is
-  // in: a level's loader then comes up with its eye already in the middle.
-  //
-  Object.values(Stage.STYLE).forEach(askWorkerPicture)
   unwatchStalls()
   stopLoaderBarAnimation()
   setLoaderBarCreepBoost(false)
@@ -646,10 +633,8 @@ function buildEyeHolder() {
   holder.dataset.revision = String(LOADER_EYE_REVISION)
   holder.dataset.style = loaderStyle
   still = document.createElement('div')
-  still.className = `loader-still ${loaderStyle}`
-  smallStill = document.createElement('div')
-  smallStill.className = `loader-small ${loaderStyle}`
-  holder.append(still, smallStill)
+  still.className = 'loader-still'
+  holder.appendChild(still)
   Object.assign(holder.style, {
     position: 'relative',
     width: LOADER_SIDE,
@@ -668,7 +653,7 @@ function buildEyeHolder() {
     })
     holder.appendChild(canvas)
   }
-  updateStills()
+  updateStill()
   eyeSize = null
   return holder
 }
@@ -717,8 +702,8 @@ function buildCanvases() {
 function onWorkerMessage(event) {
   event.data.ready && syncWorker()
   event.data.drawn && takeOver()
-  event.data.pictured && takeWorkerPiece(workerPictured, event.data.pictured)
-  event.data.kitted && takeWorkerPiece(workerKitted, event.data.kitted)
+  event.data.heroIn && (workerHasHero = true)
+  updateStill()
   event.data.grown && resolveFinishWaiters()
   event.data.frame && worker?.postMessage({ seen: true })
 }
@@ -730,71 +715,46 @@ function onWorkerMessage(event) {
 function syncWorker() {
   workerSynced = true
   worker.postMessage({ sync: Stage.snapshot(stage), size: eyeSize ?? undefined, run: isLoaderVisible() })
-  askWorkerPicture(stage.style)
+  askWorkerHero()
 }
 //
-// A level's eye for the middle of its loader (see the header) and the pieces
-// of its stalk-eye, for both who may draw them.
+// The hero's picture for both who may draw him. The page's own is loaded
+// once; one that fails is asked for again the next time.
 //
-function loadEyes(style) {
-  askWorkerPicture(style)
-  loadKit(style)
-  const art = CENTER_ARTS[style]
-  EyeHud.loadPictures([art]).then(() => takeCenterEye(style, EyeHud.sheetOf(art)))
-}
-function takeCenterEye(style, sheet) {
-  if (!sheet) return
-  Stage.setPicture(stage, style, sheet)
-  isLoaderVisible() && drawLoaderEye(0)
-  updateStills()
-}
-function takeWorkerPiece(drawn, style) {
-  drawn.add(style)
-  updateStills()
-}
-//
-// The page's own copy of a stalk-eye's pieces, once a style; one that fails
-// is asked for again the next time.
-//
-async function loadKit(style) {
-  if (kitsAsked.has(style)) return
-  kitsAsked.add(style)
+async function loadHero() {
+  askWorkerHero()
+  if (heroAsked) return
+  heroAsked = true
   const img = new Image()
-  img.src = versioned(KIT_URLS[style])
+  img.src = versioned(HERO_URL)
   try {
     await img.decode()
-    const { x, y } = cropOf(KIT_URLS[style])
-    Stage.setKit(stage, style, { img, x, y })
+    Stage.setHero(stage, figureOf(img, COMPACT_ASSETS[HERO_ASSET], newCanvas))
     isLoaderVisible() && drawLoaderEye(0)
-    updateStills()
+    updateStill()
   } catch {
-    kitsAsked.delete(style)
+    heroAsked = false
   }
 }
-function cropOf(url) {
-  return COMPACT_ASSETS[url.replace(LEADING_DOT, '')]
+function newCanvas(width, height) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  return canvas
 }
 //
-// The stills of the level's eyes (index.html's .loader-still, the big one in
-// the middle, and .loader-small, the small one at its root's start) stand
-// there till the canvas shown has their pictures: a loader's level is known
-// from its first frame, however slow the pictures come in.
+// The still (index.html's .loader-still, the hero in the middle) stands there
+// till the canvas shown has his picture, however slow it comes in.
 //
-function updateStills() {
-  if (!still) return
-  still.hidden = workerOn ? workerPictured.has(stage.style) : Boolean(stage.pictures[stage.style])
-  smallStill.hidden = workerOn ? workerKitted.has(stage.style) : Boolean(stage.kits[stage.style])
+function updateStill() {
+  still && (still.hidden = workerOn ? workerHasHero : Boolean(stage.figure))
 }
 //
-// The worker's own copies of both (it asks only once per style: see
-// loader-worker.js).
+// The worker's own copy of him (it loads it only once: see loader-worker.js).
 //
-function askWorkerPicture(style) {
+function askWorkerHero() {
   if (!workerSynced) return
-  worker.postMessage({ kit: workerJob(style, KIT_URLS[style]), picture: workerJob(style, EyeHud.pictureUrl(CENTER_ARTS[style])) })
-}
-function workerJob(style, url) {
-  return { style, url: new URL(versioned(url), document.baseURI).href, compact: cropOf(url) }
+  worker.postMessage({ hero: { url: new URL(versioned(HERO_URL), document.baseURI).href, compact: COMPACT_ASSETS[HERO_ASSET] } })
 }
 //
 // The worker draws the eye from here on: its canvas shows, the page's
@@ -808,7 +768,7 @@ function takeOver() {
   mainCanvas.style.display = 'none'
   centerCanvas.style.display = 'none'
   mainCanvas.classList.remove(STALL_SWAY_CLASS)
-  updateStills()
+  updateStill()
 }
 //
 // The worker failed (its code did not come, it threw): gone for good, the
@@ -826,7 +786,7 @@ function dropWorker() {
   mainCanvas.style.display = 'block'
   centerCanvas.style.display = 'block'
   stage.shown = Math.max(stage.shown, Math.min(stage.reported, FULL))
-  updateStills()
+  updateStill()
   isLoaderVisible() && startLoaderBarAnimation()
 }
 //
@@ -838,13 +798,12 @@ function orderStage(call, ...args) {
   workerSynced && worker.postMessage({ call, args })
 }
 //
-// The style of the loader's eye: its level's — over the ready screen just
-// left, that screen's own eye (the forest's).
+// The style of the loader's eye: its level's, or the one's played last.
 //
 function pickStyle() {
-  const section = loaderSection ?? (isLeaving() ? null : lastPlayedSection())
+  const section = loaderSection ?? lastPlayedSection()
   loaderStyle = section === CAVE_SECTION ? Stage.STYLE.CAVE : Stage.STYLE.FOREST
-  loadEyes(loaderStyle)
+  loadHero()
 }
 function styleSection() {
   return loaderStyle === Stage.STYLE.CAVE ? CAVE_SECTION : FOREST_SECTION
@@ -853,7 +812,7 @@ function isLeaving() {
   return Boolean(leaveBackdrop) && performance.now() <= leaveBackdrop.until
 }
 //
-// The loader's picture put in its place: its eye on the ready screen's while
+// The loader's picture put in its place: round the ready screen's eye while
 // there is one under it (eyeSpot; its frame covers the loader from the top
 // down: opaqueBackground), else in the middle of the screen.
 //
@@ -863,7 +822,7 @@ function placeEye() {
   if (!panel || !holder) return
   const spot = loaderSection ? null : eyeSpot
   const cover = spot && Math.max(loaderEl.clientWidth / spot.w, loaderEl.clientHeight / spot.h)
-  const side = spot ? `${Stage.sideFor(loaderStyle, spot.height * spot.h * cover)}px` : LOADER_SIDE
+  const side = spot ? `${Stage.sideFor(spot.height * spot.h * cover)}px` : LOADER_SIDE
   Object.assign(holder.style, { width: side, height: side })
   panel.style.transform = spot
     ? `translate(${(spot.x - HALF) * spot.w * cover}px, ${spot.y * spot.h * cover - loaderEl.clientHeight * HALF}px)`

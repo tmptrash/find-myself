@@ -16,9 +16,8 @@ import * as Layout from './cave-layout.js'
 // roughened by TUFT): moss where it stands over a height — BARE for a share
 // of 0 (cfg earth.moss.share), COVERED for 1 —, all of it FULL_AT over that. What kind of cushion it
 // is goes by another, slower one (KIND_PATCH): haircap, tall and open, or a
-// low velvety one. The deeper down in the cave the less of it (cfg
-// earth.moss.kept) and the smaller its plants (earth.moss.size), but there is
-// some at the very bottom too.
+// low velvety one. How much of it is left goes by the depth (cfg
+// earth.moss.kept), and the deeper the smaller its plants (earth.moss.size).
 //
 // All of it comes from the ground's own picture (its opaque edge, read once
 // as the picture is baked) and from world coordinates: two pictures beside

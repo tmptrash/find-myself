@@ -29,9 +29,7 @@
 //   frame, all of it in the last, in the one between down to the first
 //   row that is light for LID_ROW of its width.
 //
-// Used by the page (eye-hud.js) and by the loader's worker
-// (loader-worker.js), so it imports nothing and touches nothing of the
-// page: the canvases are made by who asks. The sheet is kept for as long as
+// The canvases are made by who asks (eye-hud.js). The sheet is kept for as long as
 // the page lives, so it is held in plain memory (willReadFrequently on an
 // OffscreenCanvas): a phone that takes the GPU's memory back while the game
 // is in the background empties every other canvas, and the eye came up as a

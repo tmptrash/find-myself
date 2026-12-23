@@ -9,7 +9,6 @@ import { goToMenuAfterAssets } from '../../../utils/lesson-assets.js'
 import { registerForestNativeTeardown, getActiveEngine } from '../../../utils/engine-switch.js'
 import { yieldForGpu, setLoaderBarPct, setLoaderBarCreepBoost } from '../../../utils/boot-loader.js'
 import * as CanvasBackdrop from '../../../utils/canvas-backdrop.js'
-import * as LevelIndicator from '../../../components/lesson-indicator.js'
 import * as TrampMushroom from '../utils/forest-tramp-mushroom.js'
 import * as Predator from '../components/predator.js'
 import { toCanvas, createCanvasAtlasBuilder, shuffledCopy, bindBackToMenuKeys, bindStartGameKeys, releaseGamePhysicalKeys } from '../../../utils/helper.js'
@@ -653,11 +652,6 @@ const GROUND_PEBBLE_H_RANGE = 6
 const GROUND_PEBBLE_SINK = 1
 const GROUND_PEBBLE_SINK_RANGE = 2
 //
-// The life eye sits inside the playfield's top-right corner, this far in from
-// both playfield edges so it clears the rounded corner.
-//
-const FOREST_EYE_HUD_INSET = 24
-//
 // Skip lake fill when the camera is well off the water span.
 //
 const LAKE_SURFACE_CULL_MARGIN = 48
@@ -702,7 +696,6 @@ const SHORE_BRANCH_PLAT_HIDE_Y = -5000
 // Extra offset for the L log + right spikes — landing arc from the walking
 // trampoline reads cleaner slightly higher and east of the chain-eye layout.
 //
-const KEY_LIFE_SHOWN = 'forest.lifeShown'
 const KEY_FLOWER_SEEN = 'forest.flowerSeen'
 const KEY_INTRO_SHOWN = 'forest.introShown'
 const KEY_LEVEL_STATE = 'forest.levelState'
@@ -1651,10 +1644,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     if (await forestBootstrapPause(bootstrap, 74, session)) return
     initTouchInput(k)
     TouchControls.create(k)
-    const levelIndicator = createForestLevelIndicator(k)
-    LevelIndicator.bindEyeHudLookAtHero(levelIndicator, heroInst)
-    LevelIndicator.revealLifeHud(levelIndicator)
-    set(KEY_LIFE_SHOWN, true)
     if (await forestBootstrapPause(bootstrap, 76, session)) return
     if (await forestBootstrapPause(bootstrap, 78, session)) return
     if (await forestBootstrapPause(bootstrap, 80, session)) return
@@ -1741,7 +1730,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       drownToX: null,
       drownSinkFromY: null,
       drownSinkEndY: null,
-      levelIndicator,
       //
       // Thought bubble with the controls (introLock: it is on screen).
       //
@@ -2368,17 +2356,6 @@ function writeForestLastSpawnKeys(inst, heroX, heroY) {
 function persistForestDeathSpawn(inst, deathX, deathY) {
   set(KEY_RESPAWN_NEAR_TREE, false)
   writeForestLastSpawnKeys(inst, deathX, deathY)
-}
-//
-// Creates the forest HUD — the life eye, tucked into the playfield's
-// top-right corner.
-//
-function createForestLevelIndicator(k) {
-  return LevelIndicator.create({
-    k,
-    lifeHudPlayfieldRightX: PLAYFIELD_SCREEN.x2 - FOREST_EYE_HUD_INSET,
-    lifeHudPlayfieldTopY: (PLAYFIELD_ROUNDED ? PLAYFIELD_SCREEN.y1 : 0) + FOREST_EYE_HUD_INSET
-  })
 }
 //
 // HTML5 loop for birds.mp3 — Kaplay k.play().stop() does not reliably restart
@@ -5519,7 +5496,7 @@ function finishDrowning(inst) {
   inst.drownSinkTween = null
   const char = inst.heroInst?.character
   char && (char.hidden = true)
-  bumpForestLifeHudOnDeath(inst)
+  chimeForestDeath(inst)
   inst.dropHint && DropHint.onHeroDeath(inst.dropHint)
   inst.k.wait(DROWN_RESTART_DELAY, () => {
     //
@@ -5549,15 +5526,9 @@ function finishDrowning(inst) {
   })
 }
 //
-// Shared life-HUD update for any death: a gentle chime once the life eye is
-// shown (the eye itself stays as it is: no flash, no burst). Shared by
-// drowning and touch death.
+// Any death's gentle chime (drowning and touch death).
 //
-function bumpForestLifeHudOnDeath(inst) {
-  if (!inst.levelIndicator) {
-    inst.levelIndicator = createForestLevelIndicator(inst.k)
-  }
-  if (!inst.levelIndicator?.lifeRevealed) return
+function chimeForestDeath(inst) {
   Sound.playGentleLifeSound(inst.sound)
   syncForestPitCaveFlag(inst)
 }
@@ -5663,7 +5634,7 @@ function drawForestBittenHero(inst) {
 // Life-HUD bump, then in-level respawn beside the kill.
 //
 function finishForestTouchDeath(inst, cause, deathX, deathY) {
-  bumpForestLifeHudOnDeath(inst)
+  chimeForestDeath(inst)
   inst.dropHint && DropHint.onHeroDeath(inst.dropHint)
   inst.touchDeathCount = (inst.touchDeathCount || 0) + 1
   if (cause === 'predator') {
@@ -5814,10 +5785,6 @@ function respawnForestHeroAfterTouchDeath(inst, deathX, deathY, cause) {
   inst.dreamBubble && (inst.dreamBubble.heroInst = fresh)
   inst.flowerGrab && (inst.flowerGrab.heroInst = fresh)
   inst.predator && (inst.predator.hero = fresh)
-  //
-  // The HUD eye keeps watching the respawned hero, not the destroyed body.
-  //
-  inst.levelIndicator && LevelIndicator.bindEyeHudLookAtHero(inst.levelIndicator, fresh)
   forestLevel0LiveHeroChar = fresh.character
   inst.deathHandled = false
   inst.touchDeathHandled = false

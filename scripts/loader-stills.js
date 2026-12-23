@@ -1,19 +1,20 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 //
-// The stills of the loader's eyes (PART: the big one in the middle of its
-// circle, the small one at the start of its root; made by compact-assets.js — npm run compact), put into index.html's style
-// as it is served or built, in place of MARKER: the eye stands there from
-// the first paint, before the game's code or the eye's picture has come in
-// (on a slow line that is seconds). `style` names the loader's (forest,
-// cave), `src` the picture it is drawn from, `url` the still under assets/.
+// The stills of the loader (PART: the hero in the middle of its circle, the
+// same for every level, and a level's eye at the start of its stalk; made by
+// compact-assets.js — npm run compact), put into index.html's style as it is
+// served or built, in place of MARKER: they stand there from the first
+// paint, before the game's code or the hero's picture has come in (on a slow
+// line that is seconds). `style` names the loader's (forest, cave), `src` the
+// picture the hero is drawn from (the eyes are drawn by code), `url` the
+// still under assets/.
 //
-export const PART = { BIG: 'still', SMALL: 'small' }
+export const PART = { HERO: 'still', EYE: 'small' }
 export const LOADER_STILLS = [
-  { style: 'forest', part: PART.BIG, src: 'forest/eye_line.png', url: 'forest/compact/eye_still.webp' },
-  { style: 'cave', part: PART.BIG, src: 'cave0/eye_line.png', url: 'cave0/compact/eye_still.webp' },
-  { style: 'forest', part: PART.SMALL, src: 'forest/loader_kit.png', url: 'forest/compact/eye_small.webp' },
-  { style: 'cave', part: PART.SMALL, src: 'cave0/loader_kit.png', url: 'cave0/compact/eye_small.webp' }
+  { style: null, part: PART.HERO, src: 'hero.png', url: 'compact/loader_hero_still.webp' },
+  { style: 'forest', part: PART.EYE, src: null, url: 'forest/compact/eye_small.webp' },
+  { style: 'cave', part: PART.EYE, src: null, url: 'cave0/compact/eye_small.webp' }
 ]
 const MARKER = '/* loader-stills */'
 const ASSETS = 'assets'
@@ -35,5 +36,6 @@ export function create() {
 //
 function ruleOf(root, still) {
   const bytes = readFileSync(join(root, ASSETS, still.url))
-  return `.loader-${still.part}.${still.style} { background-image: url(data:image/webp;base64,${bytes.toString('base64')}) }`
+  const level = still.style ? `.${still.style}` : ''
+  return `.loader-${still.part}${level} { background-image: url(data:image/webp;base64,${bytes.toString('base64')}) }`
 }

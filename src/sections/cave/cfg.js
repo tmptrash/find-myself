@@ -227,7 +227,8 @@ export const CAVE_CFG = {
     // their capsules; how much of the edges it grows on (`share`); how much
     // of that is left the deeper down (`kept`: [world Y, share]) and how big
     // its plants are there (`size`) — most of it up in the damp air of the
-    // lake's hall, the less and the lower the deeper, never none.
+    // lake's hall, the lower the deeper; the corridors keep less of it, the
+    // depths a little more than the corridor over them.
     //
     moss: {
       tones: ['#2a3319', '#3d4722', '#525D2A', '#656f33'],
@@ -235,7 +236,7 @@ export const CAVE_CFG = {
       stalk: '#7a4f30',
       capsule: '#a06a3c',
       share: 0.8,
-      kept: [[1000, 1], [1500, 0.88], [1900, 0.78], [2300, 0.68], [2700, 0.58]],
+      kept: [[1000, 1], [1500, 0.88], [1900, 0.78], [2300, 0.84], [2700, 0.8]],
       size: [[1000, 1], [1900, 0.88], [2300, 0.76], [2700, 0.64]]
     },
     //

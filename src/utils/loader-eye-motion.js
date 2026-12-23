@@ -1,6 +1,6 @@
 //
 // The life of a loader eye (boot-loader.js, its stalk-eyes): going round
-// the level's eye, it looks all about it — its pupil darts far out, never
+// the hero, it looks all about it — its pupil darts far out, never
 // straight ahead, each new spot a quarter turn or more from the last
 // (TURN_MIN .. TURN_MAX), and holds there — and now and then it blinks.
 //

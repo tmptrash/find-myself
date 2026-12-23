@@ -34,12 +34,16 @@ import { LOADER_STILLS, PART } from './loader-stills.js'
 // of their MP3 and decode to the same length, start and loudness. The short ones (steps, taps, the swamp's
 // squelch) stay MP3: a few KB each, an AAC of them is no smaller.
 //
-// The loader's stills (loader-stills.js) are its big eye alone, open, and its
-// small one with no root grown yet, each drawn by the loader's own code (the page reads the modules from disk) on its
-// picture STILL_SCALE px a unit (a desktop shows the loader 1.94 CSS px a
-// unit), see-through round it.
+// A second copy of one original (HERO_FIGURE: the loader's hero, off his sheet)
+// is named by `out`.
 //
-// Named on the command line (`npm run compact -- cave0/x.png …`), only
+// The loader's stills (loader-stills.js) are its hero alone, watching, and
+// each level's eye with no stalk grown yet, drawn by the loader's own code
+// (the page reads the modules from disk) STILL_SCALE px a unit (a desktop
+// shows the loader 1.94 CSS px a unit), see-through round them.
+//
+// Named on the command line (`npm run compact -- cave0/x.png …`; an eye's
+// still by its own name, forest/compact/eye_small.webp), only
 // those pictures are made again (ONLY), the rest's entries in MANIFEST
 // kept as they are; no sounds, no fonts then.
 //
@@ -114,13 +118,16 @@ const UNCUT = {
 // sheet's copy keeps: their boxes in cave-atlas.js, a few px wider.
 //
 const LAKE_STONES = [[345, 25, 141, 86], [883, 23, 183, 130], [324, 125, 113, 78], [1019, 130, 77, 51], [201, 229, 168, 89], [973, 199, 181, 125], [543, 274, 163, 104], [1179, 237, 122, 99], [852, 296, 105, 60], [358, 397, 195, 112], [963, 358, 89, 57], [988, 457, 73, 55], [268, 515, 189, 101], [486, 531, 100, 72], [1083, 538, 119, 67], [549, 727, 147, 104], [973, 746, 151, 101], [1218, 736, 107, 61], [825, 780, 118, 73], [1093, 837, 136, 88]]
+//
+// The hero's whole figure on his sheet (its last idle one, with its painted
+// legs): the loader's (loader-hero.js).
+//
+const HERO_FIGURE = [1980, 470, 104, 168]
 const PICTURES = [
   { src: 'cave0/aphid_light.png', scale: 0.1, erase: [[1144, 540, 1292, 768], [740, 540, 884, 768], [944, 540, 1084, 768], [1156, 804, 1268, 1032], [744, 804, 856, 1032], [948, 804, 1056, 1032]] },
   { src: 'cave0/corners.png', scale: 0.5, quality: NEAR_LOSSLESS },
   { src: 'cave0/dry_flowers.png', scale: 0.7 },
   { src: 'cave0/dirty_mushrooms.png', scale: 0.4, keep: [[1112, 23, 313, 321], [712, 717, 293, 340]] },
-  { src: 'cave0/eye_line.png', scale: 0.8 },
-  { src: 'cave0/loader_kit.png', scale: 1 },
   { src: 'cave0/ground_block.png', scale: 0.5, quality: NEAR_LOSSLESS },
   { src: 'cave0/ground_stones.png', scale: 0.95 },
   { src: 'cave0/ground_top.png', scale: 0.45, quality: NEAR_LOSSLESS },
@@ -160,7 +167,6 @@ const PICTURES = [
   { src: 'forest/dialog.png', scale: 1 },
   { src: 'forest/elements_ground.png', scale: 0.6 },
   { src: 'forest/eye_line.png', scale: 0.8 },
-  { src: 'forest/loader_kit.png', scale: 1 },
   { src: 'forest/grass.png', scale: 0.6 },
   { src: 'forest/hill.png', scale: 0.8 },
   { src: 'forest/left_tree.png', scale: 1 },
@@ -175,6 +181,7 @@ const PICTURES = [
   { src: 'forest/tunnel.png', scale: 0.4 },
   { src: 'forest/water_flower.png', scale: 0.2 },
   { src: 'hero.png', scale: 1, quality: NEAR_LOSSLESS },
+  { src: 'hero.png', out: 'loader_hero', scale: 1, keep: [HERO_FIGURE], quality: NEAR_LOSSLESS },
   { src: 'menu.png', scale: 1, keep: [[368, 4, 342, 1442]] },
   { src: 'title.png', scale: 0.7 }
 ]
@@ -188,7 +195,7 @@ const manifest = {}
 let before = 0
 let after = 0
 for (const pic of PICTURES) {
-  const url = compactUrl(pic.src, OUT_EXT)
+  const url = compactUrl(pic.src, OUT_EXT, pic.out)
   if (ONLY.length && !ONLY.includes(pic.src)) {
     kept[url] && (manifest[url] = kept[url])
     continue
@@ -197,7 +204,7 @@ for (const pic of PICTURES) {
   manifest[url] = { w: made.w, h: made.h, x: made.box.x, y: made.box.y, cw: made.box.w, ch: made.box.h }
   tally(pic.src, save(url, Buffer.from(made.data, 'base64')), `${made.ow}x${made.oh}`)
 }
-const stills = LOADER_STILLS.filter(still => !ONLY.length || ONLY.includes(still.src))
+const stills = LOADER_STILLS.filter(still => !ONLY.length || ONLY.includes(still.src ?? still.url))
 stills.length && await makeStills(stills)
 await browser.close()
 writeFileSync(MANIFEST, manifestModule(manifest))
@@ -208,7 +215,7 @@ if (!ONLY.length) {
 }
 process.stdout.write(`all ${Math.round(before / KB)}K -> ${Math.round(after / KB)}K\n`)
 //
-// The loader's stills (see the header), each from its original picture.
+// The loader's stills (see the header).
 //
 async function makeStills(list) {
   const source = await browser.newPage()
@@ -216,8 +223,9 @@ async function makeStills(list) {
   source.on('request', serveSource)
   await source.goto(SOURCE_ORIGIN)
   for (const still of list) {
-    const job = { style: still.style, dataUrl: `data:image/png;base64,${readFileSync(join(ASSETS, still.src)).toString('base64')}`, scale: STILL_SCALE, quality: STILL_QUALITY, side: SMALL_SIDE }
-    const data = await source.evaluate(still.part === PART.BIG ? drawStill : drawSmallStill, job)
+    const job = { style: still.style, scale: STILL_SCALE, quality: STILL_QUALITY, side: SMALL_SIDE, figure: HERO_FIGURE }
+    still.src && (job.dataUrl = `data:image/png;base64,${readFileSync(join(ASSETS, still.src)).toString('base64')}`)
+    const data = await source.evaluate(still.part === PART.HERO ? drawHeroStill : drawEyeStill, job)
     process.stdout.write(`${still.url.padEnd(34)} ${String(Math.round(save(still.url, Buffer.from(data, 'base64')) / KB)).padStart(5)}K\n`)
   }
 }
@@ -232,39 +240,39 @@ function serveSource(request) {
   request.respond({ contentType: 'text/html', body: '<!doctype html>' })
 }
 //
-// In the page: one still — the loader's stage at 0 % with the eye's picture,
-// its big eye drawn on a canvas of its own, the padding cut off.
+// In the page: the hero's still — the loader's stage at 0 % with his picture,
+// he drawn on a canvas of his own, the padding cut off.
 //
-async function drawStill(job) {
+async function drawHeroStill(job) {
   const Stage = await import('/src/utils/loader-stage.js')
-  const { cutSheet } = await import('/src/utils/eye-sheet.js')
+  const { figureOf } = await import('/src/utils/loader-hero.js')
   const newCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height })
-  const img = await createImageBitmap(await (await fetch(job.dataUrl)).blob())
-  const stage = Stage.create(job.style)
-  Stage.setPicture(stage, job.style, cutSheet(img, newCanvas))
+  const sheet = await createImageBitmap(await (await fetch(job.dataUrl)).blob())
+  const [x, y, w, h] = job.figure
+  const stage = Stage.create(Stage.STYLE.FOREST)
+  Stage.setHero(stage, figureOf(await createImageBitmap(sheet, x, y, w, h), { x, y }, newCanvas))
   const size = Stage.sizeOf(job.scale)
-  const eye = newCanvas(size.width, size.height)
-  Stage.onDraw(stage, newCanvas(size.width, size.height).getContext('2d'), job.scale, 0, eye.getContext('2d'))
+  const hero = newCanvas(size.width, size.height)
+  Stage.onDraw(stage, newCanvas(size.width, size.height).getContext('2d'), job.scale, 0, hero.getContext('2d'))
   const pad = Stage.PAD * job.scale
   const still = newCanvas(size.width - pad * 2, size.height - pad * 2)
-  still.getContext('2d').drawImage(eye, -pad, -pad)
+  still.getContext('2d').drawImage(hero, -pad, -pad)
   return still.toDataURL('image/webp', job.quality).split(',')[1]
 }
 //
-// In the page: the small eye's still, a square of SMALL_SIDE units round its
-// middle (index.html's .loader-small), without its pupil.
+// In the page: a level's eye's still, a square of SMALL_SIDE units round its
+// middle (index.html's .loader-small), looking straight ahead.
 //
-async function drawSmallStill(job) {
-  const RootEye = await import('/src/utils/loader-root-eye.js')
+async function drawEyeStill(job) {
+  const StalkEye = await import('/src/utils/loader-stalk-eye.js')
   const Stage = await import('/src/utils/loader-stage.js')
-  const img = await createImageBitmap(await (await fetch(job.dataUrl)).blob())
   const { eye } = Stage.create(job.style)
-  const { x, y } = RootEye.headAt(eye, 0)
+  const { x, y } = StalkEye.headAt(eye, 0)
   const canvas = Object.assign(document.createElement('canvas'), { width: job.side * job.scale, height: job.side * job.scale })
   const ctx = canvas.getContext('2d')
   ctx.scale(job.scale, job.scale)
   ctx.translate(job.side / 2 - x, job.side / 2 - y)
-  RootEye.drawStill(eye, ctx, { img, x: 0, y: 0 })
+  StalkEye.onDraw(eye, ctx, 0)
   return canvas.toDataURL('image/webp', job.quality).split(',')[1]
 }
 //
@@ -303,11 +311,11 @@ function jobOf(pic) {
 }
 //
 // An asset's compact copy, beside its original in that folder's `compact`,
-// under its name with the copy's ending.
+// under its name (or `out`) with the copy's ending.
 //
-function compactUrl(src, ext) {
+function compactUrl(src, ext, out = basename(src, extname(src))) {
   const dir = dirname(src)
-  const name = basename(src, extname(src)) + ext
+  const name = out + ext
   return dir === '.' ? `${OUT_DIR}/${name}` : `${dir}/${OUT_DIR}/${name}`
 }
 //

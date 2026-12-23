@@ -1,6 +1,6 @@
 //
-// The way the loader grows its stalk-eye: round a circle about a level's
-// own watching eye (loader-center-eye.js), clockwise from the top till its
+// The way the loader grows its stalk-eye: round a circle about the
+// hero (loader-hero.js), clockwise from the top till its
 // head is back at its own root. The loader's eyes draw their stalks along
 // this spine: s units from the root, `off` units aside.
 // Nothing of the page is used: the eyes are drawn off the page's thread
@@ -40,7 +40,7 @@ export const WAVE = { amp: 0.55, freq: 1.75 }
 export const VIEW = { w: SIDE, h: SIDE }
 
 /**
- * Where the big eye stands: the circle's middle.
+ * Where the hero stands: the circle's middle.
  */
 export const CENTER = { x: SIDE * HALF, y: SIDE * HALF }
 

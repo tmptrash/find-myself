@@ -466,8 +466,7 @@ src/
 │   ├── menu-frame.js                 # The menu's painted frame: its cells, hero spot and ring picture
 │   ├── wondering-hero.js             # Menu backdrop of a level closed yet: the hero under a swaying "?"
 │   ├── lake.js                       # See-through lake (forest lake, cave's underground lake)
-│   ├── lake-sand.js                  # Its bed of sand: ripples, grains, shell bits
-│   └── lesson-indicator.js           # Life eye HUD
+│   └── lake-sand.js                  # Its bed of sand: ripples, grains, shell bits
 ├── scenes/                           # Top-level scenes
 │   ├── menu.js                       # sceneMenu() - Main menu
 │   └── ready.js                      # sceneReady() - Story/intro screen
@@ -485,7 +484,7 @@ src/
 │       ├── components/               # Cave-specific components
 │       ├── scenes/
 │       │   └── level0.js             # lesson-cave.0
-│       └── utils/                    # Cave-specific utilities (cave-dry-cracks.js: fractal cracks on a withering eye, cave-rock-plan.js, cave-rock-paint.js, cave-rock-worker.js, cave-backdrop.js: the background's rocks drawn by code — their shapes, their look, the worker that paints them, the parallax layers; cave-rock-blur.js: their softness, cave-haze.js: the haze drifting between them; cave-layers.js: what stands in the cave's layers panel, cave-look.js, cave-rock-panel.js, cave-soil-panel.js: its sliders of soil and background; cave-root-system.js: the roots under the level and in the menu's backdrop; cave-soil-tile.js: the soil's even seamless tile; cave-moss.js: moss along the ground's edges, tiny leafy plants with spore stalks; cave-moss-front.js: that moss once more over the hero; cave-lake-sand.js: the big lake's sandy floor its plants stand all over; cave-sedge.js: sedge and a little low weed; cave-channels.js, cave-groove.js, cave-seeps.js: the channels of water in the soil — their ways, their look, the ones with no lake over them; cave-edge-shade.js: the soft shade round every edge of the soil; cave-look-spots.js: where the hero stops to look up or down; cave-hopper-seats.js: all that a grasshopper sits on besides the soil, the standing hero too, ...)
+│       └── utils/                    # Cave-specific utilities (cave-dry-cracks.js: fractal cracks on a withering eye, cave-rock-plan.js, cave-rock-paint.js, cave-rock-worker.js, cave-backdrop.js: the background's rocks drawn by code — their shapes, their look, the worker that paints them, the parallax layers; cave-rock-blur.js: their softness, cave-haze.js: the haze drifting between them; cave-layers.js: what stands in the cave's layers panel, cave-look.js, cave-rock-panel.js, cave-soil-panel.js: its sliders of soil and background; cave-root-system.js: the roots under the level and in the menu's backdrop; cave-soil-tile.js: the soil's even seamless tile; cave-moss.js: moss along the ground's edges, tiny leafy plants with spore stalks; cave-moss-front.js: that moss once more over the hero; cave-lake-sand.js: the big lake's sandy floor its plants stand all over; cave-sedge.js: sedge and a little low weed; cave-channels.js, cave-groove.js, cave-seeps.js: the channels of water in the soil — their ways, their look, the ones with no lake over them; cave-edge-shade.js: the soft shade round every edge of the soil; cave-thorn-look.js: the shapes of a stalk's thorns, for the level and the loader; cave-look-spots.js: where the hero stops to look up or down; cave-hopper-seats.js: all that a grasshopper sits on besides the soil, the standing hero too, ...)
 └── utils/                            # Global utility functions
     ├── game-engine.js                # Kaplay boot (FIXED / NATIVE modes)
     ├── engine-switch.js              # Live engine + resolution mode per scene
@@ -507,8 +506,12 @@ src/
     ├── ready-scenery.js              # The ready screen's scenery put together by that plan for any screen
     ├── ready-soil.js                 # The ready screen's soil: strata of crumbly earth with torn seams
     ├── hero-skin.js                 # The hero from his hips down, body's bottom and legs, as one shape with one contour
+    ├── hero-eye.js                  # His painted eye: its pupil, its lid (the game's bakes, the loader's hero)
     ├── hero-gesture.js              # What the hero does standing still: looks up or down side on, sits down dizzy after a fall, or just sits down now and then
     ├── look-spots.js                # The places where he looks (each level lists its own)
+    ├── loader-stalk-eye.js          # The loader's stalk-eye growing round the hero, in its level's own look (forest-loader-eye.js, cave-loader-eye.js in the sections)
+    ├── loader-hero.js               # The hero in the middle of the loader, his eyes on that stalk-eye
+    ├── loader-ink.js                # Discs, lines and tapering bands the loader's stalk-eyes are drawn with
     ├── loader-sound.js              # What is heard under the loader: bark rubbed (forest), a stone dragged (cave)
     ├── loader-gate.js               # That sound let through only while the loader's root grows (audio thread)
     ├── stone-seat.js                 # How far a stone is let down so no gap shows under it
@@ -537,21 +540,21 @@ assets/
 
 ### Naming Convention
 All localStorage keys must be prefixed by section name, separated by dots:
-- `forest.` — Forest section data (e.g. `forest.lifeShown`, `forest.completed`)
+- `forest.` — Forest section data (e.g. `forest.flowerSeen`, `forest.completed`)
 - `cave.` — Cave section data (e.g. `cave.safeSpot`)
 - Top-level keys without prefix — Global game state (e.g. `sounds`, `lastLesson`)
 
 ### Example
 ```javascript
 // Good: section-prefixed keys
-set('forest.lifeShown', true)
+set('forest.flowerSeen', true)
 get('cave.safeSpot', null)
 
 // Good: global keys (no prefix needed)
 set('lastLesson', 'lesson-cave.0')
 
 // Bad: unprefixed section-specific key
-set('lifeShown', true)  // ❌ Missing section prefix
+set('flowerSeen', true)  // ❌ Missing section prefix
 ```
 
 ### Write frequency

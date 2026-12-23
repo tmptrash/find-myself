@@ -1,15 +1,15 @@
-import { CFG } from '../cfg.js'
-import * as RootEye from './loader-root-eye.js'
-import * as CenterEye from './loader-center-eye.js'
+import * as CaveEye from '../sections/cave/utils/cave-loader-eye.js'
+import * as ForestEye from '../sections/forest/utils/forest-loader-eye.js'
+import * as LoaderHero from './loader-hero.js'
 import * as Ring from './loader-ring.js'
+import * as StalkEye from './loader-stalk-eye.js'
 //
 // What the loader shows (boot-loader.js): its stalk-eye
-// (loader-root-eye.js) in the forest's look or the cave's, by `style`,
-// and how far its stalk has grown, round that level's own eye
-// (loader-ring.js, loader-center-eye.js): that eye's
-// picture is handed in once it is cut (setPicture), the stalk-eye's pieces
-// once they are loaded (setKit) — each is drawn from then on; a thread loads
-// its own, so they are no part of a snapshot. The same stage runs where the loader's
+// (loader-stalk-eye.js) in the forest's look or the cave's, by `style`,
+// and how far its stalk has grown, round the hero
+// (loader-ring.js, loader-hero.js), who watches it: his
+// picture (setHero) is handed in once it is loaded and drawn from then on; a
+// thread loads its own, so it is no part of a snapshot. The same stage runs where the loader's
 // frames are drawn: off the page's thread (loader-worker.js: the eye goes
 // on swaying, looking about and growing while the page bakes a level in
 // one long task), or on the page itself where that cannot be. So nothing
@@ -27,24 +27,19 @@ import * as Ring from './loader-ring.js'
 // what is left of it within FINISH.sec, never slower than FINISH.perSec (a
 // load that was quick ended with a long grow: most of the wait).
 //
-// The big eye's picture is drawn CENTER_HEIGHT units tall (the cave's has
-// roots hanging under it, the forest's sprouts on top: both stay inside
-// the circle's stalk).
+// Over the ready screen the circle goes round that screen's big eye, which is
+// READY_EYE_HEIGHT units of the picture tall there (sideFor).
 //
 // The eye is drawn in its picture's units (Ring.VIEW), PAD of them of room
-// round its picture (what grows on the root leans out of it), `scale` canvas
+// round its picture (what grows on the stalk leans out of it), `scale` canvas
 // px a unit (sizeOf). A frame lasts FRAME_MOST s at the most (a page come
 // back into view, a stall).
 //
 export const STYLE = { FOREST: 'forest', CAVE: 'cave' }
 export const PAD = 24
 export const FULL = 100
-const INKS = CFG.visual.colors.loader
-const LOOKS = {
-  [STYLE.FOREST]: { strip: 272, sprouts: [0, 4, 6, 2, 5, 1, 3, 7, 0], inks: INKS },
-  [STYLE.CAVE]: { strip: 104, sprouts: [0, 7, 4, 6, 1, 3, 8, 2, 5], inks: INKS }
-}
-const CENTER_HEIGHT = { [STYLE.FOREST]: 148, [STYLE.CAVE]: 150 }
+const LOOKS = { [STYLE.FOREST]: ForestEye.LOOK, [STYLE.CAVE]: CaveEye.LOOK }
+const READY_EYE_HEIGHT = 148
 const CREEP = { perSec: 22, headroom: 12 }
 const BOOST = { perSec: 20, headroom: 16 }
 const CATCHUP = { gain: 1.6, most: 45 }
@@ -66,10 +61,9 @@ const MS_PER_SEC = 1000
 export function create(style) {
   return {
     style,
-    eye: RootEye.create(LOOKS[style]),
-    center: CenterEye.create(),
-    pictures: {},
-    kits: {},
+    eye: StalkEye.create(LOOKS[style]),
+    hero: LoaderHero.create(),
+    figure: null,
     reported: 0,
     shown: 0,
     grown: 0,
@@ -91,14 +85,13 @@ export function sizeOf(scale) {
 }
 
 /**
- * How big the whole picture (Ring.VIEW, a square) is once its big eye is
- * `height` tall.
- * @param {string} style - STYLE.FOREST or STYLE.CAVE
- * @param {number} height - The big eye's height
+ * How big the whole picture (Ring.VIEW, a square) is over the ready screen,
+ * its circle round that screen's eye.
+ * @param {number} height - That eye's height
  * @returns {number} The picture's side, in the same px
  */
-export function sideFor(style, height) {
-  return height * Ring.VIEW.h / CENTER_HEIGHT[style]
+export function sideFor(height) {
+  return height * Ring.VIEW.h / READY_EYE_HEIGHT
 }
 
 /**
@@ -109,27 +102,16 @@ export function sideFor(style, height) {
 export function setStyle(inst, style) {
   if (inst.style === style) return
   inst.style = style
-  inst.eye = RootEye.create(LOOKS[style])
+  inst.eye = StalkEye.create(LOOKS[style])
 }
 
 /**
- * Takes a level eye's cut picture for a style's loader.
+ * Takes the hero's picture (the same in every style).
  * @param {Object} inst - Stage instance
- * @param {string} style - STYLE.FOREST or STYLE.CAVE
- * @param {Object} sheet - Its sheet (eye-sheet.js cutSheet)
+ * @param {Object} figure - It made ready to be drawn (loader-hero.js figureOf)
  */
-export function setPicture(inst, style, sheet) {
-  inst.pictures[style] = sheet
-}
-
-/**
- * Takes the pieces a style's stalk-eye is put together of.
- * @param {Object} inst - Stage instance
- * @param {string} style - STYLE.FOREST or STYLE.CAVE
- * @param {{img: CanvasImageSource, x: number, y: number}} kit - Its kit's picture and where that was cropped from its sheet (px)
- */
-export function setKit(inst, style, kit) {
-  inst.kits[style] = kit
+export function setHero(inst, figure) {
+  inst.figure = figure
 }
 
 /**
@@ -192,7 +174,7 @@ export function complete(inst) {
  * @returns {Object} Snapshot
  */
 export function snapshot(inst) {
-  const { eye, center, pictures, kits, ...bar } = inst
+  const { eye, hero, figure, ...bar } = inst
   return { ...bar, time: eye.time, motion: { ...eye.motion } }
 }
 
@@ -243,20 +225,19 @@ export function heardGrowth(inst) {
 
 /**
  * Draws the eye on a cleared canvas, its motion moved on by a frame, with
- * the level's eye in the middle, watching it.
+ * the hero in the middle, watching it.
  * @param {Object} inst - Stage instance
  * @param {CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D} ctx - The canvas's context (see sizeOf)
  * @param {number} scale - Canvas px a unit
  * @param {number} dt - Frame time (s)
- * @param {CanvasRenderingContext2D} [centerCtx=ctx] - Where the level's eye goes: a canvas of its own under the stalk's (the page's, so the stalk can sway without it)
+ * @param {CanvasRenderingContext2D} [centerCtx=ctx] - Where the hero goes: a canvas of its own under the stalk's (the page's, so the stalk can sway without it)
  */
 export function onDraw(inst, ctx, scale, dt, centerCtx = ctx) {
   clear(ctx, scale)
   centerCtx === ctx || clear(centerCtx, scale)
-  RootEye.onUpdate(inst.eye, dt, inst.shown)
-  drawCenter(inst, centerCtx, dt, RootEye.headAt(inst.eye, inst.shown))
-  const kit = inst.kits[inst.style]
-  kit && RootEye.onDraw(inst.eye, ctx, kit, inst.shown)
+  StalkEye.onUpdate(inst.eye, dt, inst.shown)
+  drawHero(inst, centerCtx, dt, StalkEye.headAt(inst.eye, inst.shown))
+  StalkEye.onDraw(inst.eye, ctx, inst.shown)
 }
 //
 // A cleared canvas, set to the picture's units.
@@ -267,12 +248,12 @@ function clear(ctx, scale) {
   ctx.setTransform(scale, 0, 0, scale, PAD * scale, PAD * scale)
 }
 //
-// The level's eye, once its picture is in, watching the stalk-eye's head.
+// The hero, once his picture is in, watching the stalk-eye's head.
 //
-function drawCenter(inst, ctx, dt, target) {
-  const sheet = inst.pictures[inst.style]
-  CenterEye.onUpdate(inst.center, dt)
-  sheet && CenterEye.onDraw(inst.center, ctx, { sheet, x: Ring.CENTER.x, y: Ring.CENTER.y, height: CENTER_HEIGHT[inst.style], target })
+function drawHero(inst, ctx, dt, target) {
+  const { x, y } = Ring.CENTER
+  LoaderHero.onUpdate(inst.hero, dt, target.x - x, target.y - y)
+  inst.figure && LoaderHero.onDraw(inst.hero, ctx, inst.figure, x, y)
 }
 //
 // How far the shown stalk may grow now.

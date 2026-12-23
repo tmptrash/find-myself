@@ -56,7 +56,7 @@ for every future level. Only `forest-complete` still uses the fixed canvas.
     colour (`PLAYFIELD_SCREEN` in `level0.js`).
 - Only when the window is larger than the **whole** playfield on both axes is
   the game drawn as a centred window with rounded corners (`PLAYFIELD_ROUNDED`).
-- Screen-space UI (eye HUD) anchors to `PLAYFIELD_SCREEN`, so it stays
+- Screen-space UI anchors to `PLAYFIELD_SCREEN`, so it stays
   inside the visible playfield in every case.
 
 ### Rules for writing a native-resolution level

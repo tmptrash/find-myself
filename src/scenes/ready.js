@@ -217,7 +217,7 @@ const MS = 1000
 // ground line (the see-through margin under its roots' tips), the whole
 // eye lifted LIFE_RAISE px off it, hovering over the ground; on a desktop
 // by LIFE_RAISE_MORE of the view's height more, as far as the title over it
-// keeps its full size (raiseEye). The loader's eye is as big on every
+// keeps its full size (raiseEye). The loader's circle fits round it on every
 // screen: a change of LIFE_HEIGHT or of the view's scale (READY_VIEW_H) goes
 // into index.html's --loader-side too.
 //
@@ -411,7 +411,7 @@ function recomputeReadyLayout(k) {
   FIREFLY_MAX_Y = VIEW_H - FIREFLY_EDGE_INSET
   FIREFLY_MIN_X = FIREFLY_EDGE_INSET
   FIREFLY_MAX_X = VIEW_W - FIREFLY_EDGE_INSET
-  LIFE_WIDTH = EyeHud.widthAt(EyeHud.EYE_ART.FOREST, LIFE_HEIGHT)
+  LIFE_WIDTH = EyeHud.widthAt(LIFE_HEIGHT)
   LIFE_X = Math.round(VIEW_W / 2 - LIFE_WIDTH / 2)
   LIFE_Y = Scenery.GROUND_Y - LIFE_HEIGHT + LIFE_Y_SINK - LIFE_RAISE
   HERO_N_GROUND_CENTER_Y = Scenery.GROUND_Y + HERO_FEET_PADDING - HERO_N_SPRITE_SIZE / 2 - HERO_N_GROUND_LIFT_PX
@@ -590,12 +590,11 @@ export function sceneReady(k) {
     entry.stopNight = () => ambient.carry || NightSounds.stop(ambient.night)
     //
     // Central illustration: the watching eye — its sprite as big as it is
-    // drawn here, off the GPU again with the scene (a level loads its own
-    // small one).
+    // drawn here, off the GPU again with the scene.
     //
-    EyeHud.load(k, EyeHud.EYE_ART.FOREST, LIFE_HEIGHT)
+    EyeHud.load(k, LIFE_HEIGHT)
     BootLoader.standEye(k.canvas, eyeOnScreen())
-    k.onSceneLeave(() => EyeHud.unload(k, EyeHud.EYE_ART.FOREST))
+    k.onSceneLeave(() => EyeHud.unload(k))
     const readyEyeState = { blink: EyeHud.create(k), hero: null, leave: null }
     k.add([k.pos(0, 0), k.z(Z_ILLUSTRATION), { draw() { onDrawIllustration(k, readyEyeState) } }])
     //
@@ -979,15 +978,14 @@ function onDrawTitle(spiderState, title) {
 //
 // Draws the center illustration: the watching eye centred on the horizon,
 // its pupil on the hero. The one frame taken for the loader's backdrop
-// (snapOnLeave) goes without it: the loader stands its own eye right there,
-// and the two showed one over the other.
+// (snapOnLeave) goes without it: the loader stands its hero right there,
+// and the two would show one over the other.
 //
 function onDrawIllustration(k, readyEyeState) {
   const { leave } = readyEyeState
   if (leave?.wanted && !leave.asked) return
   const target = resolveReadyEyeLookTarget(readyEyeState?.hero)
   EyeHud.onDraw(k, {
-    art: EyeHud.EYE_ART.FOREST,
     x: LIFE_X,
     y: LIFE_Y,
     height: LIFE_HEIGHT,
@@ -1182,11 +1180,11 @@ function snapOnLeave(k, leave) {
   queueMicrotask(() => leaveAfterSnap(k, leave.ambient))
 }
 //
-// Where the centre eye is on the screen, for the loader's own to stand on it
-// (BootLoader.standEye).
+// Where the centre eye is on the screen, for the loader's circle to stand round
+// it (BootLoader.standEye).
 //
 function eyeOnScreen() {
-  const white = EyeHud.whiteAt(EyeHud.EYE_ART.FOREST, LIFE_HEIGHT)
+  const white = EyeHud.whiteAt(LIFE_HEIGHT)
   return { x: (LIFE_X + white.x) / VIEW_W, y: (LIFE_Y + white.y) / VIEW_H, height: LIFE_HEIGHT / VIEW_H }
 }
 function leaveAfterSnap(k, ambient) {

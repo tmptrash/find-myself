@@ -27,7 +27,6 @@ const PUPIL_RGB = [0, 0, 0]
 const SHUT = 0.995
 const FAINT = 0.01
 const ARC_STEPS = 18
-const HALF = 0.5
 //
 // A watching eye's blink: its picture's frames in turn (open, half shut,
 // shut, and back), each `step` s.
@@ -46,31 +45,14 @@ export const EYE_BLINK = { frames: [0, 1, 2, 1, 0], step: 0.09 }
  * @param {number} eye.targetX - X of what it watches
  * @param {number} eye.targetY - Y of it
  * @param {number} [eye.opacity=1]
- * @param {boolean} [eye.fixed=false] - Drawn in screen space
  */
 export function drawEyePupil(k, eye) {
-  const { opacity = 1, fixed = false } = eye
+  const { opacity = 1 } = eye
   if (opacity <= FAINT) return
   const at = pupilOf(eye)
   if (!at) return
-  drawDiscUnderLid(k, at.x, at.y, at.r, at.lidY, k.rgb(...PUPIL_RGB), opacity, fixed)
-  drawDiscUnderLid(k, at.x + GLINT_AT[0] * at.r, at.y + GLINT_AT[1] * at.r, GLINT_R * at.r, at.lidY, k.rgb(...GLINT_RGB), opacity * GLINT_ALPHA, fixed)
-}
-
-/**
- * The same pupil drawn on a 2D canvas (the loader's big eye: no engine
- * there, loader-center-eye.js).
- * @param {CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D} ctx - Canvas context
- * @param {Object} eye - As drawEyePupil's (x, y, rx, ry, cover, targetX, targetY)
- */
-export function paintEyePupil(ctx, eye) {
-  const at = pupilOf(eye)
-  if (!at) return
-  paintDiscUnderLid(ctx, at.x, at.y, at.r, at.lidY, `rgb(${PUPIL_RGB})`)
-  ctx.save()
-  ctx.globalAlpha = GLINT_ALPHA
-  paintDiscUnderLid(ctx, at.x + GLINT_AT[0] * at.r, at.y + GLINT_AT[1] * at.r, GLINT_R * at.r, at.lidY, `rgb(${GLINT_RGB})`)
-  ctx.restore()
+  drawDiscUnderLid(k, at.x, at.y, at.r, at.lidY, k.rgb(...PUPIL_RGB), opacity)
+  drawDiscUnderLid(k, at.x + GLINT_AT[0] * at.r, at.y + GLINT_AT[1] * at.r, GLINT_R * at.r, at.lidY, k.rgb(...GLINT_RGB), opacity * GLINT_ALPHA)
 }
 //
 // Where the pupil lies: its middle and radius, and the lid's edge (a level
@@ -97,24 +79,16 @@ function pupilOf({ x, y, rx, ry, cover, targetX, targetY }) {
 // A disc, what of it lies under the lid's edge (a level line at lidY):
 // whole, or the arc under that line closed straight along it.
 //
-function drawDiscUnderLid(k, cx, cy, r, lidY, color, opacity, fixed) {
+function drawDiscUnderLid(k, cx, cy, r, lidY, color, opacity) {
   if (cy + r <= lidY) return
-  if (cy - r >= lidY) return k.drawCircle({ pos: k.vec2(cx, cy), radius: r, color, opacity, fixed })
+  if (cy - r >= lidY) return k.drawCircle({ pos: k.vec2(cx, cy), radius: r, color, opacity })
   const beta = lidAngle(cy, r, lidY)
   const pts = []
   for (let i = 0; i <= ARC_STEPS; i++) {
     const a = beta + (Math.PI - 2 * beta) * i / ARC_STEPS
     pts.push(k.vec2(cx + r * Math.cos(a), cy + r * Math.sin(a)))
   }
-  k.drawPolygon({ pts, color, opacity, fixed })
-}
-function paintDiscUnderLid(ctx, cx, cy, r, lidY, color) {
-  if (cy + r <= lidY) return
-  const beta = cy - r >= lidY ? -Math.PI * HALF : lidAngle(cy, r, lidY)
-  ctx.fillStyle = color
-  ctx.beginPath()
-  ctx.arc(cx, cy, r, beta, Math.PI - beta)
-  ctx.fill()
+  k.drawPolygon({ pts, color, opacity })
 }
 //
 // The angle at which the lid's edge crosses a disc.

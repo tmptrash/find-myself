@@ -1,9 +1,7 @@
 import { CFG } from '../../../cfg.js'
 import * as DreamBubble from '../../../components/dream-bubble.js'
 import * as Hero from '../../../components/hero.js'
-import * as LevelIndicator from '../../../components/lesson-indicator.js'
 import * as BentPlant from '../../../utils/bent-plant.js'
-import { EYE_ART, hasPicture, loadPictures } from '../../../utils/eye-hud.js'
 import * as Sound from '../../../utils/sound.js'
 import * as CanvasBackdrop from '../../../utils/canvas-backdrop.js'
 import * as TouchControls from '../../../utils/touch-controls.js'
@@ -1001,12 +999,6 @@ const TAU = Math.PI * 2
 //
 const FIREFLY_PAD = 10
 //
-// The cave's watching eye (cave0/eye_line.png) in the window's top right
-// corner, EYE_INSET px off its edges: it follows the hero with its pupil
-// and blinks now and then, as the forest's does.
-//
-const EYE_INSET = 24
-//
 // The hero bounced off the dry mushroom: its crumbs and dust first, its
 // fireflies coming out of its holes SWARM_DELAY s later.
 //
@@ -1092,10 +1084,10 @@ export function create(k) {
   entry = mine
   k.onSceneLeave(() => leftEntry(mine))
   const store = BakeCache.open(Layout.BAKE_SCOPE)
-  const ready = Atlas.isLoaded() && hasPicture(EYE_ART.CAVE) && BakeCache.isOpen(Layout.BAKE_SCOPE) && Backdrop.isLoaded(k) && Terrain.isBaked(k)
+  const ready = Atlas.isLoaded() && BakeCache.isOpen(Layout.BAKE_SCOPE) && Backdrop.isLoaded(k) && Terrain.isBaked(k)
   ready && build(k)
   const rocks = ready ? null : store.then(() => Backdrop.prewarm(View.sizeOn(k)))
-  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), loadPictures([EYE_ART.CAVE]), DreamBubble.load(DREAM_URL), store]).then(() => entry === mine && prepare(k, rocks)).then(() => entry === mine && inFrame(k, () => build(k)), err => entry === mine && inFrame(k, () => failed(err)))
+  built = ready ? Promise.resolve() : Promise.all([Atlas.load(), DreamBubble.load(DREAM_URL), store]).then(() => entry === mine && prepare(k, rocks)).then(() => entry === mine && inFrame(k, () => build(k)), err => entry === mine && inFrame(k, () => failed(err)))
 }
 
 /**
@@ -1320,8 +1312,7 @@ function build(k) {
     ecoNow: { hero: null, beast: null, view: { left: 0, top: 0, right: 0, bottom: 0 } },
     ecoHero: { x: 0, y: 0, feet: 0, vx: 0, grounded: false, on: undefined, prey: false, carried: false },
     heroLastX: null,
-    heroLastDt: 0,
-    lifeEye: null
+    heroLastDt: 0
   }
   inst.eco = Eco.create({ k, runners: inst.runners, hoppers: inst.hoppers, stakes: Stakes.span(), onFight: (x, y) => onNewtFight(inst, x, y), onHiss: (x, y) => onNewtHiss(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y), onRootBite: (spot, x, y) => DryFlowers.bite(inst.dryFlowers, spot, x, y), onRootChew: spot => DryFlowers.chew(inst.dryFlowers, spot) })
   inst.dryFlowers = DryFlowers.create(k)
@@ -1437,7 +1428,6 @@ function build(k) {
   // going — and set back again on every entry.
   //
   keptAt ? shelterStart(inst, keptAt) : hangInHole(inst)
-  createHud(inst)
   inst.layers = Layers.create(layersCfg(inst))
   inst.layers && setMovingLines(inst)
   inst.stopLayersTap = Layers.onToggleTap(() => toggleLayers(inst))
@@ -3585,7 +3575,6 @@ function spawnHero(inst, pose) {
   Hero.spawn(hero)
   inst.heroInst = hero
   inst.dreamBubble && (inst.dreamBubble.heroInst = hero)
-  inst.lifeEye && LevelIndicator.bindEyeHudLookAtHero(inst.lifeEye, hero)
   inst.prevBottom = pose.y + Layout.HERO_FEET_DY
   inst.lastFeet = null
   inst.sideX = null
@@ -4192,13 +4181,6 @@ function addSolid(k, x, y, w, h) {
     k.opacity(0),
     CFG.game.platformName
   ])
-}
-function createHud(inst) {
-  const k = inst.k
-  const win = View.screenRect(inst.view)
-  inst.lifeEye = LevelIndicator.create({ k, art: EYE_ART.CAVE, lifeHudPlayfieldRightX: win.x + win.w - EYE_INSET, lifeHudPlayfieldTopY: win.y + EYE_INSET })
-  LevelIndicator.bindEyeHudLookAtHero(inst.lifeEye, inst.heroInst)
-  LevelIndicator.revealLifeHud(inst.lifeEye)
 }
 //
 // Draw passes: the back wall (its own parallax layer, see

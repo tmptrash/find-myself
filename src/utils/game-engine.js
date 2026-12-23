@@ -230,12 +230,11 @@ export async function bootEngine(resolutionMode) {
   focusGameCanvas()
   installLevelFadeIn(k)
   //
-  // Hero frames are cut from a picture sheet, the watching eye's frames
+  // Hero frames are cut from a picture sheet, the ready screen's watching eye's
   // from its — they must be decoded before the setup tasks bake the
-  // hero's and the scenes load their eye (the forest's: the cave level
-  // loads its own eye's)
+  // hero's and that screen loads its eye.
   //
-  await Promise.all([loadHeroPicture(), EyeHud.loadPictures([EyeHud.EYE_ART.FOREST])])
+  await Promise.all([loadHeroPicture(), EyeHud.loadPicture()])
   const setupTasks = buildSetupTasks(k)
   const soundTasks = buildSoundTasks(k)
   totalTasks = setupTasks.length + soundTasks.length

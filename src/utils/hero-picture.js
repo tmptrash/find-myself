@@ -1,6 +1,7 @@
 import { CFG } from '../cfg.js'
 import { lazyPicture, pictureOf } from '../sections/forest/utils/forest-picture.js'
 import { parseHex } from './helper.js'
+import { bakePupil, EYE_INNER_R, IDLE_EYES, paintEye, PUPIL_SIDE } from './hero-eye.js'
 //
 // The hero's frames cut from assets/hero.png: the leg-less run body (top
 // row, first figure — the leg pieces beside it are ignored), the jump
@@ -68,34 +69,10 @@ const JUMP = [
 const IDLE = { x: 1986, y: 473, w: 92, h: 129, centerX: 2031.5, topY: 476, bottomY: 602 }
 const IDLE_HIPS = [{ x: 2002.8, y: 601 }, { x: 2059, y: 601 }]
 //
-// The idle eyes (ring centres, left then right) and the pupil painted into
-// them, measured from the run/jump eyes: a near-black disc of PUPIL_R that
-// sits PUPIL_TRAVEL off the eye's centre when it looks aside, with a light
-// notch (the glint) on its upper left — GLINT_X/Y off the pupil's centre,
-// GLINT_R wide, cutting GLINT_CUT of the pupil away. Sheet px.
-//
-const IDLE_EYES = [{ x: 2018, y: 502.3 }, { x: 2048.6, y: 502.3 }]
-const PUPIL_R = 5.2
-const PUPIL_TRAVEL = 5
-const GLINT_X = -3.4
-const GLINT_Y = -2.8
-const GLINT_R = 1.9
-const GLINT_CUT = 0.7
-//
-// A lid closing over an open eye (the hero dozing off): its edge is a
-// LID_LINE_W stroke across the ring (EYE_RING_R, the ring line's middle)
-// sagging LID_SAG at the middle; the pupil shows only below it. At lid 0
-// the edge stands EYE_INNER_R above the eye's centre, at 1 as far below.
-// Sheet px.
-//
-const EYE_RING_R = 9.8
-const EYE_INNER_R = 8.5
-//
 // An eye all in all, out to its ring's outer edge: EYE_OUTER_R round its
 // centre (sheet px) — the body round it no part of it.
 //
 const EYE_OUTER_R = 10.8
-const LID_LINE_W = 2.2
 //
 // The body turning from the idle stance side on (bakeTurnFrames): his skin
 // under an eye is taken from TURN_SKIN_DY px lower down and TURN_SKIN_DX
@@ -116,7 +93,6 @@ const TURN_SKIN_DX = 10
 const TURN_SKIN_PAD = 6
 const TURN_EYE_DRUM = 14.5
 const TURN_EYE_LEAST = 0.3
-const LID_SAG = 2
 //
 // The bodies' bellies are painted darkening towards their bottom; next to
 // the live legs (drawn in the body's own colour) that reads as a dark band. In
@@ -240,7 +216,7 @@ export function bakeRunBodyLooking(look) {
   ctx.beginPath()
   ctx.arc(box.eyeX - box.x, box.eyeY - box.y, EYE_INNER_R, 0, FULL_TURN)
   ctx.fill()
-  const pupil = bakePupil()
+  const pupil = newPupil()
   paintEye(ctx, pupil, box.eyeX - box.x, box.eyeY - box.y, look, 0)
   pupil.width = 0
   pupil.height = 0
@@ -327,7 +303,7 @@ export function bakeIdleFrame(pupils, lid = 0) {
   work.height = IDLE.h
   const ctx = work.getContext('2d')
   ctx.drawImage(picture, IDLE.x, IDLE.y, IDLE.w, IDLE.h, 0, 0, IDLE.w, IDLE.h)
-  const pupil = bakePupil()
+  const pupil = newPupil()
   pupils.forEach((look, i) => look && paintEye(ctx, pupil, IDLE_EYES[i].x - IDLE.x, IDLE_EYES[i].y - IDLE.y, look, lid))
   pupil.width = 0
   pupil.height = 0
@@ -608,7 +584,7 @@ function stampEye(ctx, look, x, y, narrow) {
   ectx.arc(half, half, EYE_OUTER_R, 0, FULL_TURN)
   ectx.clip()
   ectx.drawImage(picture, IDLE_EYES[0].x - half, IDLE_EYES[0].y - half, size, size, 0, 0, size, size)
-  const pupil = bakePupil()
+  const pupil = newPupil()
   paintEye(ectx, pupil, half, half, look, 0)
   pupil.width = 0
   pupil.height = 0
@@ -662,37 +638,6 @@ function liftBellyColumn(px, x) {
   }
 }
 //
-// One open eye's pupil, under its lid when the lid has started closing:
-// the pupil is clipped to below the lid's edge, and the edge is drawn.
-//
-function paintEye(ctx, pupil, cx, cy, look, lid) {
-  const px = cx + look.x * PUPIL_TRAVEL - pupil.width / 2
-  const py = cy + look.y * PUPIL_TRAVEL - pupil.height / 2
-  if (lid <= 0) {
-    ctx.drawImage(pupil, px, py)
-    return
-  }
-  const lidY = cy - EYE_INNER_R + lid * EYE_INNER_R * 2
-  const halfW = Math.sqrt(Math.max(0, EYE_RING_R * EYE_RING_R - (lidY - cy) * (lidY - cy)))
-  ctx.save()
-  ctx.beginPath()
-  ctx.moveTo(cx - halfW, lidY)
-  ctx.quadraticCurveTo(cx, lidY + LID_SAG * 2, cx + halfW, lidY)
-  ctx.lineTo(cx + EYE_RING_R, cy + EYE_RING_R)
-  ctx.lineTo(cx - EYE_RING_R, cy + EYE_RING_R)
-  ctx.closePath()
-  ctx.clip()
-  ctx.drawImage(pupil, px, py)
-  ctx.restore()
-  ctx.strokeStyle = CFG.visual.colors.hero.eyeLid
-  ctx.lineWidth = LID_LINE_W
-  ctx.lineCap = 'round'
-  ctx.beginPath()
-  ctx.moveTo(cx - halfW, lidY)
-  ctx.quadraticCurveTo(cx, lidY + LID_SAG * 2, cx + halfW, lidY)
-  ctx.stroke()
-}
-//
 // The white of the idle stance's empty eye (read once off the sheet).
 //
 function eyeWhite() {
@@ -702,23 +647,12 @@ function eyeWhite() {
   return white
 }
 //
-// One pupil at sheet scale, centred in its canvas: the dark disc with the
-// glint notch cut out of it.
+// One pupil (hero-eye.js) at the sheet's scale.
 //
-function bakePupil() {
+function newPupil() {
   const canvas = document.createElement('canvas')
-  canvas.width = Math.ceil(PUPIL_R * 2) + 2
-  canvas.height = canvas.width
-  const ctx = canvas.getContext('2d')
-  const c = canvas.width / 2
-  ctx.fillStyle = CFG.visual.colors.hero.eyePupil
-  ctx.beginPath()
-  ctx.arc(c, c, PUPIL_R, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.globalCompositeOperation = 'destination-out'
-  ctx.globalAlpha = GLINT_CUT
-  ctx.beginPath()
-  ctx.arc(c + GLINT_X, c + GLINT_Y, GLINT_R, 0, Math.PI * 2)
-  ctx.fill()
+  canvas.width = PUPIL_SIDE
+  canvas.height = PUPIL_SIDE
+  bakePupil(canvas.getContext('2d'))
   return canvas
 }

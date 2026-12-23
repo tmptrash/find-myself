@@ -510,10 +510,10 @@ export const CFG = {
           rootLight: PALETTE.rose1
         },
         //
-        // Colour-world earth band under the ground line stays in the green/teal
-        // void family; warmHaze is cool parallax air (gold dawn is sky-only).
+        // Earth thrown up from under the hero's feet: the soil as it is seen on
+        // the screen, its lit edge to its shade.
         //
-        groundDark: PALETTE.teal0,
+        soilDust: ['#5b4a3e', '#4a3a31', '#3b2d26'],
         gold: PALETTE.gold4,
         //
         // The cave at the forest's right end (forest-cave-picture.js): the
@@ -561,7 +561,6 @@ export const CFG = {
           rootContour: '#2a1914',      // The stalks' roots in the soil (as the cave's): their darker rim, a deep dull brown
           root: '#56362b',             // Root body, an old root's faded rust brown
           rootLight: '#7a5443',        // Root's lit top, muted
-          vine: PALETTE.green0,        // Tentacle vines
           leaf: PALETTE.green1,        // Leaf body
           leafLight: PALETTE.green2,   // Lit half of the leaf
           soil: PALETTE.brown0,        // Island earth
@@ -666,10 +665,6 @@ export const CFG = {
           spike: PALETTE.gold1,
           petal: PALETTE.red5        // Flower-like petals around the bud
         },
-        //
-        // The dust a landing on wood throws up.
-        //
-        woodDust: PALETTE.gray1,
         //
         // The eye-berry stalks' roots: the warm rust brown of the wood.
         //
@@ -789,8 +784,8 @@ export const CFG = {
       landDuration: 0.05,
       landFreqStart: 180,
       landFreqEnd: 60,
-      loaderBark: MASTER_VOLUME * 0.2, // Dry bark rubbed and crunching under the forest's loader (loader-sound.js)
-      loaderScrape: MASTER_VOLUME * 0.125, // A stone dragged over the soil under the cave's
+      loaderBark: MASTER_VOLUME * 0.15, // Dry bark rubbed and crunching under the forest's loader (loader-sound.js)
+      loaderScrape: MASTER_VOLUME * 0.095, // A stone dragged over the soil under the cave's
       step: MASTER_VOLUME * 0.75,
       stepFade: MASTER_VOLUME * 0.075,
       stepDuration: 0.05,
@@ -801,7 +796,29 @@ export const CFG = {
       //
       predatorFootNoise: 0.44,
       predatorFootThump: 0.16,
-      predatorHiss: MASTER_VOLUME * 0.45  // The centipede's hiss as it goes for the hero (right by him)
+      predatorHiss: MASTER_VOLUME * 0.45, // The centipede's hiss as it goes for the hero (right by him)
+      //
+      // The apple bug's tongue shot out: a light wet flick, its band sweeping
+      // up, over a tiny pluck dropping in pitch.
+      //
+      bugTongue: {
+        time: 0.12,                     // The flick, from its onset to silence (s)
+        bandFrom: 700,                  // Its band (Hz), at its start…
+        bandTo: 2600,                   // … and at its end
+        q: 1.6,
+        volume: MASTER_VOLUME * 0.13,
+        pluckFrom: 520,                 // The pluck's pitch (Hz)
+        pluckTo: 210,
+        pluckVolume: MASTER_VOLUME * 0.05
+      },
+      //
+      // The apple bug's wet munching: how loud, and how far off its own pitch
+      // a munch may be, either way.
+      //
+      bugChew: {
+        volume: MASTER_VOLUME * 0.2,
+        vary: 0.14
+      }
       },
     //
     // How a sound in the world is heard by its distance from the listener

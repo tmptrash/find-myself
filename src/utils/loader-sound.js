@@ -2,6 +2,7 @@ import { CFG } from '../cfg.js'
 import * as BootLoader from './boot-loader.js'
 import { createSeededRandom } from './seeded-random.js'
 import * as Sound from './sound.js'
+import * as Samples from './sound-samples.js'
 import gateUrl from './loader-gate.js?worker&url'
 //
 // What is heard under the loader, by whose eye is on it: the forest's, dry
@@ -51,7 +52,6 @@ const CRISP = 1.6
 const DECAY = { least: 0.0012, range: 0.0042 }
 const RIDGE_LOUD = 1.5
 const LOUD_POW = 2.2
-const DECAYS_HEARD = 6
 const RASP = { hz: 3400, q: 0.7, loud: 0.07 }
 const FLAKE = { odds: 0.05, hz: 620, vary: { least: 0.7, range: 0.9 }, decay: 0.009, loud: 1.3 }
 //
@@ -109,7 +109,7 @@ function start(inst, section, isGateIn) {
   inst.gate.connect(ctx.destination)
   isGateIn ? followGate(inst.gate) : followGain(inst.gate)
   const out = tone ? wanderingTone(inst.gain, tone) : inst.gain
-  for (let at = FIRST_AT; at < AHEAD_SEC; at += pick(Math.random, gap)) {
+  for (let at = FIRST_AT; at < AHEAD_SEC; at += Samples.pick(Math.random, gap)) {
     inst.sources.push(playTake(out, takes[Math.floor(Math.random() * takes.length)], LEVELS[section].rate, ctx.currentTime + at))
   }
 }
@@ -133,8 +133,8 @@ function wanderingTone(gain, { least, range, every }) {
   const ctx = gain.context
   const filter = ctx.createBiquadFilter()
   filter.type = 'lowpass'
-  filter.frequency.value = pick(Math.random, { least, range })
-  for (let at = 0; at < AHEAD_SEC; at += pick(Math.random, every)) filter.frequency.linearRampToValueAtTime(pick(Math.random, { least, range }), ctx.currentTime + at)
+  filter.frequency.value = Samples.pick(Math.random, { least, range })
+  for (let at = 0; at < AHEAD_SEC; at += Samples.pick(Math.random, every)) filter.frequency.linearRampToValueAtTime(Samples.pick(Math.random, { least, range }), ctx.currentTime + at)
   filter.connect(gain)
   return filter
 }
@@ -143,8 +143,8 @@ function playTake(out, buffer, rate, at) {
   const source = ctx.createBufferSource()
   const loud = ctx.createGain()
   source.buffer = buffer
-  source.playbackRate.value = pick(Math.random, rate)
-  loud.gain.value = pick(Math.random, LOUD)
+  source.playbackRate.value = Samples.pick(Math.random, rate)
+  loud.gain.value = Samples.pick(Math.random, LOUD)
   source.connect(loud)
   loud.connect(out)
   source.start(at)
@@ -183,43 +183,27 @@ function takesOf(ctx, section) {
   return made[section]
 }
 function makeRub(data, rate, rng) {
-  const pulls = Math.floor(pick(rng, HEAVES))
-  const rasp = createBand(RASP.hz, RASP.q, rate)
+  const pulls = Math.floor(Samples.pick(rng, HEAVES))
+  const rasp = Samples.createBand(RASP.hz, RASP.q, rate)
   const long = data.length / rate
-  for (let i = 0; i < data.length; i++) data[i] = throughBand(rasp, rng() * 2 - 1) * RASP.loud * heaveAt(i / data.length, pulls)
+  for (let i = 0; i < data.length; i++) data[i] = Samples.throughBand(rasp, rng() * 2 - 1) * RASP.loud * heaveAt(i / data.length, pulls)
   for (let at = 0; at < long;) {
     const pace = heaveAt(at / long, pulls)
     const isFlake = rng() < FLAKE.odds
-    addCrunch(data, rate, rng, {
+    Samples.addCrunch(data, rate, rng, {
       at,
-      hz: isFlake ? FLAKE.hz * pick(rng, FLAKE.vary) : pick(rng, HZ),
-      decay: isFlake ? FLAKE.decay : pick(rng, DECAY),
+      q: CRISP,
+      hz: isFlake ? FLAKE.hz * Samples.pick(rng, FLAKE.vary) : Samples.pick(rng, HZ),
+      decay: isFlake ? FLAKE.decay : Samples.pick(rng, DECAY),
       loud: (isFlake ? FLAKE.loud : RIDGE_LOUD * rng() ** LOUD_POW) * pace
     })
-    at += pick(rng, RIDGE) / Math.max(SLOWEST, pace)
+    at += Samples.pick(rng, RIDGE) / Math.max(SLOWEST, pace)
   }
 }
-//
-// One ridge caught and let go: a band of noise dying out.
-//
-function addCrunch(data, rate, rng, { at, hz, decay, loud }) {
-  const from = Math.floor(at * rate)
-  const long = Math.min(data.length - from, Math.ceil(decay * DECAYS_HEARD * rate))
-  const band = createBand(hz, CRISP, rate)
-  for (let i = 0; i < long; i++) data[from + i] += throughBand(band, rng() * 2 - 1) * loud * Math.exp(-i / rate / decay)
-}
-function createBand(hz, q, rate) {
-  return { low: 0, mid: 0, step: 2 * Math.sin(Math.PI * hz / rate), damp: 1 / q }
-}
-function throughBand(band, x) {
-  band.low += band.step * band.mid
-  band.mid += band.step * (x - band.low - band.mid * band.damp)
-  return band.mid
-}
 function makeScrape(data, rate, rng) {
-  const heaves = Math.floor(pick(rng, HEAVES))
+  const heaves = Math.floor(Samples.pick(rng, HEAVES))
   const hold = Math.ceil(GRIT.hold * rate)
-  const band = createBand(GRIT.hz, GRIT.q, rate)
+  const band = Samples.createBand(GRIT.hz, GRIT.q, rate)
   let brown = 0
   let rumble = 0
   let grit = 1
@@ -228,7 +212,7 @@ function makeScrape(data, rate, rng) {
     brown = (brown + (rng() * 2 - 1) * BROWN_STEP) / (1 + BROWN_STEP)
     rumble += (brown * BROWN_GAIN - rumble) * (1 - Math.exp(-TAU * (RUMBLE.hz + RUMBLE.rise * pace) / rate))
     i % hold === 0 && (grit = 1 + (rng() * 2 - 1) * GRIT.vary)
-    data[i] = (rumble * RUMBLE.loud + throughBand(band, rng() * 2 - 1) * GRIT.loud * grit) * pace
+    data[i] = (rumble * RUMBLE.loud + Samples.throughBand(band, rng() * 2 - 1) * GRIT.loud * grit) * pace
   }
 }
 //
@@ -237,7 +221,4 @@ function makeScrape(data, rate, rng) {
 //
 function heaveAt(u, heaves) {
   return Math.sin(Math.PI * u) * (1 - HEAVE_DIP * (0.5 + 0.5 * Math.cos(TAU * heaves * u)))
-}
-function pick(rng, { least, range }) {
-  return least + rng() * range
 }

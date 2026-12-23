@@ -1,6 +1,7 @@
 import { CFG } from '../cfg.js'
 import * as Hearing from './hearing.js'
 import * as Side from './sound-side.js'
+import * as Munch from './munch-sound.js'
 import * as Takes from './sound-takes.js'
 import { freeOnEnd } from './audio-free.js'
 import { isTouchDevice } from './touch-input.js'
@@ -79,11 +80,18 @@ const WOOD_IMPACT_TAIL = 0.02
 // A foot on wood — a branch, the stick on the centipede's back; a step
 // along it and a landing on it are the same sound: one of three recorded
 // taps (WOOD_TAKES, sound-takes.js), picked at random, never the same
-// one twice running, each played WOOD_TAKE_PEAK of the step volume and
-// off its own pitch by up to WOOD_TAKE_JITTER either way.
+// one twice running, each off its own pitch by up to WOOD_TAKE_JITTER either
+// way. They are muffled, a soft sole on the bark and not a knock: played as
+// WOOD_TOUCH says (lower than recorded, swelling in with no edge) through a
+// low-pass (WOOD_SOFT_HZ), a step WOOD_STEP_PEAK of the step volume, a landing
+// WOOD_LAND_PEAK, with the scuff of a step on the earth over it.
 //
 const WOOD_TAKES = ['./sounds/wood1.mp3', './sounds/wood2.mp3', './sounds/wood3.mp3']
-const WOOD_TAKE_PEAK = 1.6
+const WOOD_STEP_PEAK = 0.8
+const WOOD_LAND_PEAK = 1.2
+const WOOD_TOUCH = { pitch: 0.8, rise: 0.016 }
+const WOOD_SOFT_HZ = 260
+const WOOD_SOFT_Q = 0.5
 const WOOD_TAKE_JITTER = 0.06
 //
 // The gentle sound of the hero's death: a soft sine sighing down from
@@ -298,6 +306,11 @@ export function create() {
 
   const stepGain = ctx.createGain()
   stepGain.connect(forestSfxGain)
+  const woodSoft = ctx.createBiquadFilter()
+  woodSoft.type = 'lowpass'
+  woodSoft.frequency.value = WOOD_SOFT_HZ
+  woodSoft.Q.value = WOOD_SOFT_Q
+  woodSoft.connect(stepGain)
   const predatorFootGain = ctx.createGain()
   predatorFootGain.gain.value = 0
   const sides = Side.create(ctx, forestSfxGain)
@@ -322,6 +335,7 @@ export function create() {
     jumpGain,
     spawnGain,
     forestSfxGain,
+    woodSoft,
     woodTakes: Takes.create(ctx, WOOD_TAKES),
     waterTakes: Takes.create(ctx, [WATER_STEPS_URL])
   }
@@ -467,7 +481,7 @@ export function playLandSound(instance, currentLevel = null) {
     // Dedicated land hits (same family as steps, louder, via landGain)
     //
     instance._forestSurface === 'wood'
-      ? playForestWoodTap(instance)
+      ? playForestWoodTap(instance, WOOD_LAND_PEAK)
       : playForestGroundLand(instance)
   } else {
     //
@@ -524,7 +538,7 @@ export function playStepSound(instance, currentLevel = null) {
   if (isForestSection) {
     if (instance._forestSurface === 'water') return
     instance._forestSurface === 'wood'
-      ? playForestWoodTap(instance)
+      ? playForestWoodTap(instance, WOOD_STEP_PEAK)
       : playForestGroundStep(instance)
   } else {
     //
@@ -812,11 +826,11 @@ export function playForestTomatoExplosion(instance, near = 1, x) {
 
 //
 // Forest section: a foot on a branch or on the centipede's stick — one of
-// the recorded taps of wood (see WOOD_TAKES), the same for a step and a
-// landing.
+// the recorded taps of wood, muffled (see WOOD_TAKES).
 //
-function playForestWoodTap(instance) {
-  Takes.play(instance.woodTakes, instance.audioContext, instance.stepGain, CFG.audio.sfx.step * WOOD_TAKE_PEAK, WOOD_TAKE_JITTER)
+function playForestWoodTap(instance, peak) {
+  Takes.play(instance.woodTakes, instance.audioContext, instance.woodSoft, CFG.audio.sfx.step * peak, WOOD_TAKE_JITTER, WOOD_TOUCH)
+  playForestGroundStep(instance)
 }
 //
 // Apple on soft forest floor: a dull low "tuk" — a quick sine body dropping
@@ -1362,6 +1376,42 @@ export function playTrampMushroomSnap(instance, near = 1, x) {
   tick.stop(now + TRAMP_SNAP_TICK_SEC)
 }
 /**
+ * The apple bug's tongue shot out: a light wet flick.
+ * @param {Object} instance - Sound instance from create()
+ * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)
+ * @param {number} x - World X it sounds from
+ */
+export function playBugTongue(instance, near, x) {
+  const ctx = runningProceduralContext(instance)
+  if (!ctx || near <= 0) return
+  const { time, bandFrom, bandTo, q, volume, pluckFrom, pluckTo, pluckVolume } = CFG.audio.sfx.bugTongue
+  const { out } = Side.at(instance.sides, x)
+  const now = ctx.currentTime
+  playNoiseSweep(ctx, out, { at: now, type: 'bandpass', from: bandFrom, to: bandTo, q, peak: volume * near, time })
+  const pluck = ctx.createOscillator()
+  pluck.type = 'sine'
+  pluck.frequency.setValueAtTime(pluckFrom, now)
+  pluck.frequency.exponentialRampToValueAtTime(pluckTo, now + time)
+  const env = createFlowerEnvelope(ctx, now, pluckVolume * near, time)
+  pluck.connect(env)
+  env.connect(out)
+  freeOnEnd(pluck, env)
+  pluck.start(now)
+  pluck.stop(now + time)
+}
+/**
+ * One munch of the apple bug, wet and smacking (munch-sound.js).
+ * @param {Object} instance - Sound instance from create()
+ * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)
+ * @param {number} x - World X it sounds from
+ */
+export function playBugChew(instance, near, x) {
+  const ctx = runningProceduralContext(instance)
+  if (!ctx || near <= 0) return
+  const { volume, vary } = CFG.audio.sfx.bugChew
+  Takes.play(Munch.create(ctx), ctx, Side.at(instance.sides, x).out, volume * near, vary)
+}
+/**
  * A stalk-eye's indignant "hmph!" — the hero just landed on it.
  * @param {Object} instance - Sound instance from create()
  */
@@ -1648,6 +1698,25 @@ function playVineCreak(ctx, at, creak) {
   shiver.start(at)
   saw.stop(end)
   shiver.stop(end)
+}
+//
+// A short burst of noise through a filter gliding from `from` to `to` Hz.
+//
+function playNoiseSweep(ctx, out, { at, type, from, to, q, peak, time }) {
+  const noise = ctx.createBufferSource()
+  noise.buffer = createReadyTvNoiseBuffer(ctx, time)
+  const filter = ctx.createBiquadFilter()
+  filter.type = type
+  filter.Q.value = q
+  filter.frequency.setValueAtTime(from, at)
+  filter.frequency.exponentialRampToValueAtTime(to, at + time)
+  const env = createFlowerEnvelope(ctx, at, peak, time)
+  noise.connect(filter)
+  filter.connect(env)
+  env.connect(out)
+  freeOnEnd(noise, filter, env)
+  noise.start(at)
+  noise.stop(at + time)
 }
 //
 // Gain node with a short attack and an exponential tail to silence.

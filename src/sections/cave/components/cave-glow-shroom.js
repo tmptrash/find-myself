@@ -26,8 +26,9 @@ import * as Layout from '../utils/cave-layout.js'
 // height over its foot, HALO of its height round, HALO_ALPHA, breathing BREATH of
 // that at BREATH_HZ) shows them lit by themselves. They give way to the hero
 // and the animals going through them (bent-plant.js; the box they are felt in
-// is BOX_IN of the picture's width in from its sides), each cluster its own way
-// (SWAY_SEED and its X), the glow going with the caps.
+// is BOX_IN of the picture's width in from its sides), a little stiffer than
+// the plants (SWAY), each cluster its own way (SWAY_SEED and its X), the glow
+// going with the caps.
 //
 const SPRITE = 'cave0-glow-shroom-v3'
 const SINK = 3
@@ -42,6 +43,7 @@ const BAKE_OVER = 2
 const GRAIN_SEED = 4471
 const BOX_IN = 0.12
 const SWAY_SEED = 4490
+const SWAY = { ...BentPlant.SWAY_IN.AIR, push: 0.104, kick: 0.65 }
 const UP = { x: 0, y: -1 }
 const WHOLE = { x: 0, y: 0, w: 1, h: 1 }
 //
@@ -91,7 +93,7 @@ export function create(k, spot = Layout.GLOW_SHROOM) {
     caps,
     box: { x1: x1 + w * BOX_IN, y1: top, x2: x1 + w * (1 - BOX_IN), y2: low },
     spring: BentPlant.createSpring(),
-    sway: BentPlant.varied(createSeededRandom(SWAY_SEED + spot.x)),
+    sway: BentPlant.varied(createSeededRandom(SWAY_SEED + spot.x), SWAY, spot.h),
     mesh: BentPlant.createMesh(k, sprite),
     capY: high - spot.h * CAP_UP,
     haloR: spot.h * HALO,

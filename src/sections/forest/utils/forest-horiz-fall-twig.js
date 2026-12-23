@@ -59,9 +59,27 @@ const TWIG_SEAT_SLIDE_MIN = 60
 //
 const TWIG_BACK_REST = TWIG_MAIN_W * 0.5 + 0.5
 //
-// The hero stands on the stick's top face, not on its centre line.
+// The stick's top, read off its picture: px along it from its cut end (`at`)
+// and over its middle line (`up`) — from the sawn face of the stump, bent up at
+// its thick end, down the bend, along the stick, to where its two ends fork in
+// the leaves. The hero stands and walks on all of it.
 //
-const TWIG_TOP_ABOVE_AXIS = TWIG_MAIN_W * 0.5
+const TWIG_TOP = [
+  { at: -11, up: 9.5 },
+  { at: -5, up: 12.5 },
+  { at: 1, up: 15 },
+  { at: 3, up: 14 },
+  { at: 5.5, up: 10 },
+  { at: 8, up: 7.5 },
+  { at: 13, up: 5.8 },
+  { at: 22, up: 5 },
+  { at: 40, up: 5.2 },
+  { at: 50, up: 6 },
+  { at: 58, up: 7.8 },
+  { at: 69, up: 8.6 }
+]
+const TWIG_TOP_FROM = TWIG_TOP[0].at
+const TWIG_TOP_TO = TWIG_TOP[TWIG_TOP.length - 1].at
 //
 // Lying on the back, each of its ends goes with the very point of the body
 // under it. How far they lie apart is how far the stick shows its side (its
@@ -115,13 +133,15 @@ const SHORE_DIR = 1
 const TWIG_ISLAND_DISBARK_TURN_DURATION = 0.95
 const HALF = 0.5
 const TWIG_RIDE_EDGE_SLACK = 12
-const TWIG_RIDE_EDGE_INSET = 4
+const TWIG_RIDE_EDGE_INSET = 2
+const TWIG_RIDE_EDGE_NEAR = 0.5
 const TWIG_RIDE_SHIELD_BELOW = 6
 const TWIG_RIDE_JUMP_VEL_Y = -220
 const TWIG_RIDE_TURN_MIN_SPEED = 40
 const TWIG_FALL_SUBSTEPS = 5
 const TWIG_RIDE_PLAT_H = 8
-const TWIG_RIDE_PLAT_HALF_W = TWIG_MAIN_LEN * 0.46
+const TWIG_RIDE_PLAT_HALF_W = (TWIG_TOP_TO - TWIG_TOP_FROM) * 0.5
+const TWIG_RIDE_PLAT_MID = (TWIG_TOP_TO + TWIG_TOP_FROM) * 0.5
 //
 // The stick's collider holds only a hero coming down onto it: feet that
 // were more than this far under its top one physics step ago (a hero
@@ -130,6 +150,8 @@ const TWIG_RIDE_PLAT_HALF_W = TWIG_MAIN_LEN * 0.46
 // reaches him and kills him (or passes through him while he is shielded).
 // Its rider passes through it too: he is pinned to the stick, and the
 // collider under him carried him along once more, a trembling step ahead.
+// It is as high as the stick's top is right under the hero, and no surface for
+// his feet: each finds the stick's own top (surfaceBelow).
 //
 const TWIG_RIDE_ONE_WAY_TOL = 6
 //
@@ -392,6 +414,23 @@ export function isHeroRidingPredator(inst, char) {
 }
 
 /**
+ * The stick's top under a point while the hero rides it, for his feet.
+ * @param {Object} inst - Twig inst
+ * @param {number} x - World X
+ * @param {number} fromY - From here down (world Y)
+ * @param {number} depth - How far down (px)
+ * @returns {number|null} World Y, null where the stick is not
+ */
+export function surfaceBelow(inst, x, fromY, depth) {
+  const twig = inst?.riderLocked ? carriedTwig(inst) : null
+  if (!twig) return null
+  const at = alongStick(twig, x)
+  if (at < TWIG_TOP_FROM || at > TWIG_TOP_TO) return null
+  const y = twigSurfaceY(twig, x)
+  return y >= fromY && y <= fromY + depth ? y : null
+}
+
+/**
  * True while the hero stands on the collider of the stick on the centipede's
  * back: the frame he lands on it he is on it and not yet its rider.
  * @param {Object} inst - Twig inst
@@ -527,10 +566,10 @@ export function snapHeroPredatorTwigRide(inst, char, hero) {
   // Keep the same point on the stick. Platform carry alone drifted him as
   // the centipede walked.
   //
-  inst.rideOffset = clampRideOffset((inst.rideOffset ?? 0) + riderInputShift(hero))
+  inst.rideOffset = clampRideOffset(mounted, (inst.rideOffset ?? 0) + riderInputShift(hero))
   keepRiderOffIslandSide(inst, mounted, midX)
   const rideX = midX + inst.rideOffset
-  const rideY = twigSurfaceY(mounted) - HERO_SURFACE_DETECT_Y + HERO_LOG_SNAP_EMBED
+  const rideY = twigSurfaceY(mounted, rideX) - HERO_SURFACE_DETECT_Y + HERO_LOG_SNAP_EMBED
   typeof char.moveTo === 'function' ? char.moveTo(rideX, rideY) : (char.pos.x = rideX, char.pos.y = rideY)
   char.vel && (char.vel.x = 0, char.vel.y = 0)
   char.stickToPlatform = false
@@ -566,12 +605,10 @@ const ISLAND_WALL_GAP = 1
 
 function heroLeftRideStick(inst, char, mounted, hero) {
   const footY = char.pos.y + HERO_SURFACE_DETECT_Y
-  if (footY > twigSurfaceY(mounted) + 28) return true
+  if (footY > twigSurfaceY(mounted, char.pos.x) + 28) return true
   const shift = riderInputShift(hero)
   if (!shift || hero?.isSquashing) return false
-  const offset = inst.rideOffset ?? 0
-  const limit = TWIG_RIDE_PLAT_HALF_W - TWIG_RIDE_EDGE_INSET
-  if (Math.abs(offset) < limit - 0.5 || Math.sign(shift) !== Math.sign(offset)) return false
+  if (!isPastRideEnd(mounted, inst.rideOffset ?? 0, shift)) return false
   //
   // Frightened by a burst or running from it, the centipede jerks the stick
   // along under him: a key held then took him off its end at once, as if he
@@ -585,7 +622,7 @@ function heroLeftRideStick(inst, char, mounted, hero) {
   //
   if (!inst.predator?.swimming || isWaitingAtIsland(inst.predator)) return true
   const island = inst.predator.levelInst?.eyeFlower
-  return EyeFlower.isOnIsland(island, char.pos.x + Math.sign(shift) * HERO_HALF_W, twigSurfaceY(mounted))
+  return EyeFlower.isOnIsland(island, char.pos.x + Math.sign(shift) * HERO_HALF_W, twigSurfaceY(mounted, char.pos.x))
 }
 
 //
@@ -603,10 +640,10 @@ function isPredatorScared(pred) {
 //
 function keepRiderOffIslandSide(inst, mounted, midX) {
   const island = inst.predator?.levelInst?.eyeFlower
-  const wallX = EyeFlower.sideWallX(island, twigSurfaceY(mounted))
+  const wallX = EyeFlower.sideWallX(island, twigSurfaceY(mounted, midX + (inst.rideOffset ?? 0)))
   if (wallX == null) return
   const minOffset = wallX + HERO_HALF_W + ISLAND_WALL_GAP - midX
-  inst.rideOffset < minOffset && (inst.rideOffset = clampRideOffset(minOffset))
+  inst.rideOffset < minOffset && (inst.rideOffset = clampRideOffset(mounted, minOffset))
 }
 
 function tryLockRider(inst, char, mounted, midX, velY, hero) {
@@ -618,8 +655,7 @@ function tryLockRider(inst, char, mounted, midX, velY, hero) {
   //
   const shift = riderInputShift(hero)
   const offset = char.pos.x - midX
-  if (shift && Math.sign(shift) === Math.sign(offset) &&
-    Math.abs(offset) >= TWIG_RIDE_PLAT_HALF_W - TWIG_RIDE_EDGE_INSET - 0.5) return
+  if (shift && isPastRideEnd(mounted, offset, shift)) return
   const footY = char.pos.y + HERO_SURFACE_DETECT_Y
   if (isOverPerch(inst, char.pos.x, footY)) return
   const onPlat = char.curPlatform?.() === inst.ridePlat
@@ -629,8 +665,8 @@ function tryLockRider(inst, char, mounted, midX, velY, hero) {
   //
   if (!onPlat && char.isGrounded?.() && char.curPlatform?.()) return
   if (!onPlat && EyeFlower.isOnIsland(inst.predator?.levelInst?.eyeFlower, char.pos.x, footY)) return
-  const overStick = Math.abs(char.pos.x - midX) <= TWIG_RIDE_PLAT_HALF_W + TWIG_RIDE_EDGE_SLACK
-  const surfaceY = twigSurfaceY(mounted)
+  const overStick = Math.abs(char.pos.x - platMidX(mounted)) <= TWIG_RIDE_PLAT_HALF_W + TWIG_RIDE_EDGE_SLACK
+  const surfaceY = twigSurfaceY(mounted, char.pos.x)
   const atTop = footY >= surfaceY - 16 && footY <= surfaceY + 18
   if (!onPlat && !(overStick && atTop)) return
   inst.riderLocked = true
@@ -642,10 +678,10 @@ function tryLockRider(inst, char, mounted, midX, velY, hero) {
   // the rider before him — the stick's middle — and he leapt there, up to
   // 25 px, a frame after he landed.
   //
-  inst.rideOffset = clampRideOffset(char.pos.x - midX)
+  inst.rideOffset = clampRideOffset(mounted, char.pos.x - midX)
   scheduleRideTurnAfterTwigLand(inst)
   const rideX = midX + inst.rideOffset
-  const rideY = surfaceY - HERO_SURFACE_DETECT_Y + HERO_LOG_SNAP_EMBED
+  const rideY = twigSurfaceY(mounted, rideX) - HERO_SURFACE_DETECT_Y + HERO_LOG_SNAP_EMBED
   typeof char.moveTo === 'function' ? char.moveTo(rideX, rideY) : (char.pos.x = rideX, char.pos.y = rideY)
   char.vel && (char.vel.y = 0)
   //
@@ -869,7 +905,7 @@ function syncRiderAirborne(inst, char, mounted) {
   if (!inst.riderAirborne) return
   const footY = char.pos.y + HERO_SURFACE_DETECT_Y
   const landed = (char.isGrounded?.() ?? false) && (char.vel?.y ?? 0) >= 0
-  if (landed || footY > twigSurfaceY(mounted) + TWIG_RIDE_SHIELD_BELOW) inst.riderAirborne = false
+  if (landed || footY > twigSurfaceY(mounted, char.pos.x) + TWIG_RIDE_SHIELD_BELOW) inst.riderAirborne = false
 }
 
 function riderInputShift(hero) {
@@ -877,13 +913,29 @@ function riderInputShift(hero) {
   return (hero.direction ?? 0) * hero.speed * hero.k.dt()
 }
 
-function clampRideOffset(offset) {
-  const half = TWIG_RIDE_PLAT_HALF_W - TWIG_RIDE_EDGE_INSET
-  return Math.max(-half, Math.min(half, offset))
+//
+// The rider's offset from the stick's middle kept on the stick, whichever way
+// it lies.
+//
+function clampRideOffset(twig, offset) {
+  const { least, most } = rideLimits(twig)
+  return Math.max(least, Math.min(most, offset))
+}
+function rideLimits(twig) {
+  const a = TWIG_TOP_FROM + TWIG_RIDE_EDGE_INSET - TWIG_MAIN_LEN * HALF
+  const b = TWIG_TOP_TO - TWIG_RIDE_EDGE_INSET - TWIG_MAIN_LEN * HALF
+  return twig.face < 0 ? { least: -b, most: -a } : { least: a, most: b }
+}
+//
+// Whether a rider at this offset is at an end of the stick and goes on past it.
+//
+function isPastRideEnd(twig, offset, shift) {
+  const { least, most } = rideLimits(twig)
+  return shift > 0 ? offset >= most - TWIG_RIDE_EDGE_NEAR : offset <= least + TWIG_RIDE_EDGE_NEAR
 }
 
 function makeRidePlatform(k) {
-  return k.add([
+  const plat = k.add([
     k.rect(TWIG_RIDE_PLAT_HALF_W * 2, TWIG_RIDE_PLAT_H),
     k.pos(PLATFORM_HIDE_X, PLATFORM_HIDE_Y),
     k.anchor('top'),
@@ -893,6 +945,8 @@ function makeRidePlatform(k) {
     CFG.game.platformName,
     CFG.game.noCeilingTag
   ])
+  plat.hidden = true
+  return plat
 }
 //
 // Whether a body meets the stick's collider from below or from the side:
@@ -1089,7 +1143,7 @@ function placeTwigOnBack(twig, predator, dt, riderLocked, twigInst) {
   twig.y = backTopUnderTwig(predator, under.top, twig.face) - TWIG_BACK_REST
   const from = twigInst?.rideTurnOffsetFace ?? 0
   riderLocked && twigInst.rideTurnPending && Math.abs(from) > FACE_LEAST &&
-    (twigInst.rideOffset = clampRideOffset((twigInst.rideTurnFromOffset ?? 0) * twig.face / from))
+    (twigInst.rideOffset = clampRideOffset(twig, (twigInst.rideTurnFromOffset ?? 0) * twig.face / from))
 }
 //
 // The turning stick goes about its middle just as far round as the body
@@ -1164,8 +1218,27 @@ function backTopUnderTwig(predator, drawnTop, face) {
   return even + (drawnTop - even) * drawn
 }
 
-function twigSurfaceY(twig) {
-  return twig.y - TWIG_TOP_ABOVE_AXIS
+//
+// The stick's top at a world X (past an end: as high as that end).
+//
+function twigSurfaceY(twig, x) {
+  const at = Math.max(TWIG_TOP_FROM, Math.min(TWIG_TOP_TO, alongStick(twig, x)))
+  let i = 1
+  while (i < TWIG_TOP.length - 1 && TWIG_TOP[i].at < at) i++
+  const a = TWIG_TOP[i - 1]
+  const b = TWIG_TOP[i]
+  return twig.y - a.up - (b.up - a.up) * (at - a.at) / (b.at - a.at)
+}
+//
+// How far along the stick from its cut end a world X is; end on to the viewer
+// it is taken no shorter than FACE_LEAST of itself.
+//
+function alongStick(twig, x) {
+  const way = twig.face < 0 ? -1 : 1
+  return TWIG_MAIN_LEN * HALF + (x - twigMidX(twig)) * way / Math.max(FACE_LEAST, Math.abs(twig.face))
+}
+function platMidX(twig) {
+  return twigMidX(twig) + (TWIG_RIDE_PLAT_MID - TWIG_MAIN_LEN * HALF) * twig.face
 }
 
 function twigMidX(twig) {
@@ -1182,8 +1255,8 @@ function syncRidePlatform(inst) {
     hideRidePlatform(inst)
     return
   }
-  const platX = twigMidX(mounted)
-  const platY = twigSurfaceY(mounted)
+  const platX = platMidX(mounted)
+  const platY = twigSurfaceY(mounted, inst._heroChar?.pos?.x ?? platX)
   typeof plat.moveTo === 'function' ? plat.moveTo(platX, platY) : (plat.pos.x = platX, plat.pos.y = platY)
 }
 

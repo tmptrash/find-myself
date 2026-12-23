@@ -38,8 +38,11 @@ export function create(ctx, urls) {
  * @param {AudioNode} out - Where the take sounds
  * @param {number} gain - How loud
  * @param {number} jitter - How far off its own pitch it may be, either way (share)
+ * @param {Object} [touch] - How it is played
+ * @param {number} [touch.pitch=1] - Its pitch (and speed), of its own
+ * @param {number} [touch.rise=0] - How long it swells in (s): a knock with no edge
  */
-export function play(inst, ctx, out, gain, jitter) {
+export function play(inst, ctx, out, gain, jitter, { pitch = 1, rise = 0 } = {}) {
   const count = inst.buffers.length
   if (!count) return
   const others = inst.last < 0 ? count : count - 1
@@ -48,8 +51,12 @@ export function play(inst, ctx, out, gain, jitter) {
   const level = ctx.createGain()
   inst.last = pick
   source.buffer = inst.buffers[pick]
-  source.playbackRate.value = 1 + (Math.random() * 2 - 1) * jitter
+  source.playbackRate.value = pitch * (1 + (Math.random() * 2 - 1) * jitter)
   level.gain.value = gain
+  if (rise) {
+    level.gain.setValueAtTime(0, ctx.currentTime)
+    level.gain.linearRampToValueAtTime(gain, ctx.currentTime + rise)
+  }
   source.connect(level)
   level.connect(out)
   freeOnEnd(source, level)

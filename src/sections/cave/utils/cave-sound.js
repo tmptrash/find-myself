@@ -115,6 +115,12 @@ const SLOSH_GULP_TAU = 0.035
 const SLOSH_GULP_FROM = 0.08
 const SLOSH_GULP_SPREAD = 0.35
 const SLOSH_GULP_GAIN = 0.8
+//
+// A gulp of the lurker's: a tone sinking from `from` to `to` Hz under a wet
+// band of noise sinking too (`wet` as loud), over `time` s; the last one
+// `last` of the pitch and so much longer, with a bubble after it.
+//
+const GULP = { from: 210, to: 85, attack: 0.03, time: 0.2, wetFrom: 900, wetTo: 260, q: 1.4, wet: 1.6, bubble: 0.7, last: 0.72, vary: 0.1, gain: 0.16 }
 const DRIP_PERIOD_JITTER = 0.55
 const DRIP_PERIOD_SCALE = 2.5
 const DRIP_VOLUME = 0.085
@@ -1206,6 +1212,24 @@ export function playSnap(inst, near, x) {
   softBurst(inst, inst.white, at, 'bandpass', SNAP_BAND, SNAP_Q, SNAP_TIME, gain, side)
   softBurst(inst, inst.brown, at, 'lowpass', SNAP_THUD_LP, 1, SNAP_THUD_TIME, gain * SNAP_THUD_SHARE, side)
   crackle(inst, at, SNAP_CRACKLES, SNAP_CRACKLE_SPREAD, SNAP_CRACKLE_BAND, SNAP_CRACKLE_RANGE, SNAP_CRACKLE_TIME, gain * SNAP_CRACKLE_SHARE, side)
+}
+
+/**
+ * The lurker's throat drawing the hero down (right by the listener): a low
+ * wet squeeze, sinking; the last gulp longer and deeper, a bubble after it.
+ * @param {Object} inst - Cave sound instance
+ * @param {boolean} last - The last gulp: all of him is in
+ * @param {number} [x] - World X it sounds from (none: the middle)
+ */
+export function playGulp(inst, last, x) {
+  if (!ready(inst)) return
+  const at = inst.ctx.currentTime
+  const side = Side.at(inst.sides, x)
+  const pitch = vary(GULP.vary) * (last ? GULP.last : 1)
+  const time = GULP.time / pitch
+  padTone(inst, at, GULP.from * pitch, GULP.to * pitch, GULP.attack, time, GULP.gain, side)
+  sweep(inst, at, GULP.wetFrom * pitch, GULP.wetTo * pitch, GULP.q, GULP.attack, time, GULP.gain * GULP.wet, side)
+  last && dropRing(inst, at + time, SLOSH_GULP_PITCH, SLOSH_GULP_GLIDE, SLOSH_GULP_TAU, GULP.gain * GULP.bubble, side)
 }
 
 /**

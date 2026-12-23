@@ -760,10 +760,12 @@ export function createStandLegs(k) {
  * @param {number|null} [cfg.groundY=null] - Ground line Y under the feet, null to let them dangle
  * @param {(x: number) => number} [cfg.groundAt] - The ground's Y under each foot (over groundY)
  * @param {number} [cfg.opacity=1] - Shared opacity
+ * @param {Object|null} [cfg.gesture=null] - HeroGesture inst: his turn side on (left with flipX), step by step, shown over `sprite`
  */
 export function drawStandingHero(k, legs, cfg) {
-  const { x, y, sprite, flipX = false, opacity = 1 } = cfg
-  poseStandingLegs(legs, x, y, cfg.groundY ?? null, cfg.groundAt, flipX)
+  const { x, y, flipX = false, opacity = 1, gesture = null } = cfg
+  const sprite = (gesture && turnedSpriteName(gesture)) ?? cfg.sprite
+  poseStandingLegs(legs, x, y, cfg.groundY ?? null, cfg.groundAt, flipX, gesture && turnOf(k, gesture, flipX ? -1 : 1, sprite), gesture?.lean)
   drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, opacity)
 }
 
@@ -1425,9 +1427,9 @@ function updateIdleAnimation(inst) {
     //
     useHeroSprite(inst, idleLookSpriteName(inst))
   }
-  const turning = HeroGesture.turnFrame(inst.gesture)
-  if (turning >= 0) {
-    useHeroSprite(inst, turnSpriteName(inst.gesture.isUp ? 'up' : 'down', turning))
+  const turned = turnedSpriteName(inst.gesture)
+  if (turned) {
+    useHeroSprite(inst, turned)
     return
   }
   if (HeroGesture.isDizzy(inst.gesture)) {
@@ -1777,15 +1779,15 @@ function poseIdle(inst, landed) {
   inst.standLegsOn || (inst.standLegs.shift = inst.standDy)
   inst.standLegsOn = true
   inst.surfaceCandidates = inst.k.get(CFG.game.platformName)
-  HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt(), facing: ch.flipX ? -1 : 1, sit: HeroGesture.sitShare(inst.gesture), rise: HeroGesture.riseOf(inst.gesture), lean: inst.gesture.lean * inst.direction, turn: turnOf(inst) })
+  HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt(), facing: ch.flipX ? -1 : 1, sit: HeroGesture.sitShare(inst.gesture), rise: HeroGesture.riseOf(inst.gesture), lean: inst.gesture.lean * inst.direction, turn: turnOf(inst.k, inst.gesture, inst.direction, inst.currentEyeSprite) })
   inst.standDy = inst.standLegs.bodyDy
 }
 //
 // How far he is turned side on, for his standing legs; null facing the player.
 //
-function turnOf(inst) {
-  const share = HeroGesture.turnShare(inst.gesture)
-  return share > 0 ? { share, facing: inst.direction, feet: inst.gesture.feet, steps: inst.gesture.steps, body: turnBodyTonesFor.get(inst.k)?.get(inst.currentEyeSprite) ?? null } : null
+function turnOf(k, gesture, facing, sprite) {
+  const share = HeroGesture.turnShare(gesture)
+  return share > 0 ? { share, facing, feet: gesture.feet, steps: gesture.steps, body: turnBodyTonesFor.get(k)?.get(sprite) ?? null } : null
 }
 //
 // A standing frame drawn where the body was last frame.
@@ -1962,11 +1964,13 @@ function drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, opacity, look = nul
   HeroLegs.drawFront(legs, opacity, legsLook(look, legs))
 }
 //
-// A standing pair posed at once on a flat ground line (or dangling).
+// A standing pair posed at once on a flat ground line (or dangling), under a
+// body turned side on (turnOf) and leaning `lean` deg the way it faces, if any.
 //
-function poseStandingLegs(legs, x, y, groundY, groundAt = null, flipX = false) {
+function poseStandingLegs(legs, x, y, groundY, groundAt = null, flipX = false, turn = null, lean = 0) {
+  const facing = flipX ? -1 : 1
   const at = groundAt ?? (groundY === null ? noGroundAt : flatGroundAt.bind(null, groundY))
-  HeroLegs.poseStand(legs, { x, y, groundAt: at, dt: 0, facing: flipX ? -1 : 1 })
+  HeroLegs.poseStand(legs, { x, y, groundAt: at, dt: 0, facing, turn, lean: lean * facing })
 }
 function drawRunPose(inst) {
   const ch = inst.character
@@ -2101,6 +2105,13 @@ function bakeRunPanic(k) {
 //
 function turnSpriteName(look, i) {
   return `${HERO_SPRITE_PREFIX}_turn_${look}_${i}`
+}
+//
+// The one of them his gesture shows now; null: he faces the player.
+//
+function turnedSpriteName(gesture) {
+  const frame = HeroGesture.turnFrame(gesture)
+  return frame < 0 ? null : turnSpriteName(gesture.isUp ? 'up' : 'down', frame)
 }
 //
 // The body all side on, its eye darted: ahead, or as one of SIDE_LOOKS.

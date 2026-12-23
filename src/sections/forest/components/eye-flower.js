@@ -264,6 +264,7 @@ export const GRAB_PHASE = {
   LIFT: 'lift',
   HOLD: 'hold',
   PULL: 'pull',
+  DRAG: 'drag',
   RELEASE: 'release'
 }
 const GRAB_STEP = 1 / 240
@@ -355,14 +356,14 @@ const GRAB_CATCH_GROW_PER_SEC = 120
 // Reach chain length follows the distance to its target with some slack
 // (curved, not a rigid rod), taut while hauling.
 //
-const GRAB_LEN_SLACK = { aware: 1.25, strike: 1.18, lift: 1.08, hold: 1.04, pull: 1, release: 1.2 }
+const GRAB_LEN_SLACK = { aware: 1.25, strike: 1.18, lift: 1.08, hold: 1.04, pull: 1, drag: 1, release: 1.2 }
 const GRAB_LEN_SPRING = { k: 260, c: 24 }
 const GRAB_IK_STIFFNESS = 0.3
 //
 // Reach arc bow per phase: coiled while waiting, straightening under load,
 // almost straight when the vines contract.
 //
-const GRAB_BOW = { aware: 1.5, strike: 1, lift: 0.55, hold: 0.4, pull: 0.12, release: 1.1 }
+const GRAB_BOW = { aware: 1.5, strike: 1, lift: 0.55, hold: 0.4, pull: 0.12, drag: 0.12, release: 0.45 }
 const GRAB_WOBBLE_SPEED = 7
 const GRAB_WOBBLE_AMP = 0.25
 //
@@ -377,6 +378,7 @@ const GRAB_BODY = {
   lift: { tilt: -0.16, stretch: 1.04, k: 110, c: 12 },
   hold: { tilt: -0.22, stretch: 0.94, k: 160, c: 14 },
   pull: { tilt: 0.34, stretch: 0.72, k: 260, c: 16 },
+  drag: { tilt: 0, stretch: 1, k: 45, c: 5 },
   release: { tilt: 0, stretch: 1, k: 45, c: 3.5 }
 }
 const GRAB_STRIKE_TILT_KICK = 2.4
@@ -395,7 +397,6 @@ const GRAB_BERRY_CLEAR = 12
 const GRAB_STEM_GAP = 64
 const GRAB_LEAN_SPEED = 2.5
 const GRAB_OPEN_SPEED = 3.2
-const GRAB_CLOSE_SPEED = 0.7
 const GRAB_BLADE_TILT_FOLLOW = 0.6
 //
 // Coils that pass in front of the hero draw over him; the grabbed hero is
@@ -404,18 +405,31 @@ const GRAB_BLADE_TILT_FOLLOW = 0.6
 //
 const GRAB_FRONT_Z = ISLAND_Z + 0.18
 //
-// Right after the pull the whole plant follows the hero down, accelerating.
-// Vertices that pass the ground line are flattened onto it there: the line
-// sits inside the island soil, which draws over the plant and hides them,
-// so nothing reaches the see-through lake below.
+// The hero dragged under pulls the plant after him: it goes down the same cut,
+// its foot first, once its vines are taut — DRAG_TETHER px over him, on a
+// spring —, and as he drops out of them on to DRAG_END px down, where it stays
+// hanging. What of a stalk or a leaf has not yet come to the hole keeps its
+// shape and is drawn along to it over the ground, its end the last; in the
+// cut it lies along it, the eyes and the leaves folded up between the walls
+// (DRAG_LANE of the way to them, spread within DRAG_SPREAD px of the foot; each
+// eye its own share of that, from BERRY_LANE_LEAST).
+// The cut's middle is reached within DRAG_IN px of the plant's own place.
 //
-const GRAB_SINK_DELAY = 0.08
-const GRAB_SINK_SEC = 0.75
-const GRAB_SINK_DEPTH = 300
+const DRAG_TETHER = 50
+const DRAG_END = 184
+const DRAG_SPRING = { k: 150, c: 20 }
+const DRAG_LANE = 0.55
+const DRAG_SPREAD = 34
+const BERRY_LANE_LEAST = 0.25
+const BERRY_LANE_SPREAD = 5.3
+const DRAG_IN = 26
+const DRAG_TURF_CLEAR = 3
+const VINE_HANG_SPREAD = 1.6
 //
-// Scratch points for ground clipping and coil sampling (no per-segment allocations).
+// Scratch points for the way down and coil sampling (no per-segment allocations).
 //
-const CLIP_SEG = { ax: 0, ay: 0, bx: 0, by: 0, cut: false }
+const WAY_PT = { x: 0, y: 0 }
+const DRAG_SHIFT = { x: 0, y: 0 }
 const COIL_PT = { x: 0, y: 0, front: false }
 const SOFT_DT = 1 / 240
 //
@@ -490,7 +504,7 @@ export function create(cfg) {
     leanHero: { x: baseX, y: baseY },
     stemPts: makePoints(STEM_SEGMENTS + 1),
     head: { x: baseX, y: baseY - STEM_LEN },
-    berries: BERRIES.map(berry => ({ ...berry, pts: makePoints(BERRY_STEM_SEGMENTS + 1) })),
+    berries: BERRIES.map(berry => ({ ...berry, lane: BERRY_LANE_LEAST + (1 - BERRY_LANE_LEAST) * Math.abs(Math.sin(berry.phase * BERRY_LANE_SPREAD)), pts: makePoints(BERRY_STEM_SEGMENTS + 1) })),
     blades: BLADES.map(blade => ({ ...blade, pts: makePoints(BLADE_SEGMENTS + 1) })),
     colors: buildColors(k),
     batch: PolyBatch.create(),
@@ -548,20 +562,24 @@ export function create(cfg) {
  * @param {number} prey.angle - Body rotation in radians
  * @param {number} prey.squash - How much he is squeezed thin (his width shrinks by it)
  * @param {number} prey.tall - How much taller he is drawn for it (his height times this)
- * @param {number} clipY - Ground line: vine parts below it are hidden once the pull starts
+ * @param {number} clipY - Ground line: the plant bends no lower while the hero is held over it
+ * @param {Object} way - The cut he is dragged down
+ * @param {function(number): number} way.xAt - Its middle X at a world Y
+ * @param {function(number): number} way.halfAt - Half its width there
  */
-export function startGrab(inst, prey, clipY) {
+export function startGrab(inst, prey, clipY, way) {
   if (inst.grab) return
   const side = prey.x >= inst.baseX ? 1 : -1
   inst.grab = {
     prey,
     clipY,
-    clip: false,
+    way,
+    isPulled: false,
+    drag: { v: 0, vel: 0 },
     side,
     phase: GRAB_PHASE.AWARE,
     phaseTime: 0,
     time: 0,
-    sinkTime: 0,
     tilt: { v: 0, vel: 0 },
     stretch: { v: 1, vel: 0 },
     aim: { x: inst.leanHero.x, y: inst.leanHero.y, vx: 0, vy: 0 },
@@ -579,7 +597,7 @@ export function setGrabPhase(inst, phase) {
   if (!grab || grab.phase === phase) return
   grab.phase = phase
   grab.phaseTime = 0
-  grab.clip = phase === GRAB_PHASE.PULL || phase === GRAB_PHASE.RELEASE
+  phase === GRAB_PHASE.PULL && (grab.isPulled = true)
   phase === GRAB_PHASE.STRIKE && (grab.tilt.vel += GRAB_STRIKE_TILT_KICK * grab.side)
   phase === GRAB_PHASE.PULL && (grab.tilt.vel += GRAB_PULL_TILT_KICK * grab.side)
   phase === GRAB_PHASE.RELEASE && grab.vines.forEach(releaseVine)
@@ -606,21 +624,29 @@ export function tickGrab(inst, dt) {
   const step = Math.min(dt, GRAB_MAX_DT)
   grab.phaseTime += step
   grab.time += step
-  const sinking = grab.phase === GRAB_PHASE.PULL || grab.phase === GRAB_PHASE.RELEASE
-  sinking && (grab.sinkTime += step)
-  if (grabSink(inst) >= GRAB_SINK_DEPTH) return
   for (let left = step; left > 0; left -= GRAB_STEP) stepGrab(inst, Math.min(GRAB_STEP, left))
   const t = inst.k.time()
-  const releasing = grab.phase === GRAB_PHASE.RELEASE
   inst.lean = approach(inst.lean, 1, GRAB_LEAN_SPEED * step)
-  inst.open = approach(inst.open, releasing ? 0 : 1, (releasing ? GRAB_CLOSE_SPEED : GRAB_OPEN_SPEED) * step)
+  inst.open = approach(inst.open, 1, GRAB_OPEN_SPEED * step)
   inst.leanHero.x = grab.aim.x
   inst.leanHero.y = grab.aim.y
   updateStem(inst, t)
   inst.berries.forEach(berry => updateBerry(inst, berry, t))
   inst.blades.forEach(blade => updateBlade(inst, blade, t))
+  grab.drag.v > 0 && drawDown(inst)
   grab.vines.forEach(tent => poseVine(inst, tent, t))
   for (let left = step; left > 0; left -= SOFT_DT) grab.vines.forEach(tent => softFollow(tent, Math.min(SOFT_DT, left)))
+}
+
+/**
+ * Draws the plant pulled after the hero (from GRAB_PHASE.PULL on), for the cut
+ * it goes down: all of it but the coils in front of him, or those alone.
+ * @param {Object} inst - Eye-flower inst
+ * @param {boolean} front - The coils in front of him
+ */
+export function drawPulled(inst, front) {
+  if (!inst.visible || !inst.grab?.isPulled) return
+  front ? drawCoils(inst) : drawPlant(inst)
 }
 
 /**
@@ -875,13 +901,10 @@ function createVine(inst, spec, side) {
     frontMask: new Array(GRAB_VINE_SEGMENTS).fill(false),
     rootX,
     rootY,
-    restAngle: angle,
     tip: { x: tip.x, y: tip.y, vx: 0, vy: 0 },
     len: { v: spec.restLen, vel: 0 },
     windupX: tip.x - side * GRAB_WINDUP_BACK * spec.windup,
     windupY: tip.y - GRAB_WINDUP_UP * spec.windup,
-    restTipX: tip.x,
-    restTipY: tip.y,
     caught: false,
     released: false,
     wrap: 0
@@ -889,13 +912,11 @@ function createVine(inst, spec, side) {
 }
 
 //
-// Lets go: the coil unwinds and the tip drifts back to its rest spot.
+// Lets go: the coil unwinds and the vine hangs from the plant's foot.
 //
 function releaseVine(tent) {
   tent.caught = false
   tent.released = true
-  tent.restTipX = tent.rootX + Math.cos(tent.restAngle) * tent.restLen
-  tent.restTipY = tent.rootY + Math.sin(tent.restAngle) * tent.restLen
 }
 
 //
@@ -909,7 +930,87 @@ function stepGrab(inst, h) {
   stepSpring(grab.stretch, body.stretch, body.k, body.c, h)
   grab.phase === GRAB_PHASE.HOLD && (grab.tilt.vel += (Math.random() - 0.5) * GRAB_HOLD_TREMBLE * h)
   stepSpring2D(grab.aim, grab.prey.x, Math.min(grab.prey.y, grab.clipY - GRAB_AIM_ABOVE_GROUND), GRAB_AIM_SPRING, h)
+  grab.isPulled && stepDrag(inst, h)
   grab.vines.forEach(tent => stepVine(inst, tent, h))
+}
+//
+// How far down the cut the plant's foot is (see DRAG_TETHER), its vines rooted
+// there.
+//
+function stepDrag(inst, h) {
+  const { drag, prey, phase, vines } = inst.grab
+  const depth = phase === GRAB_PHASE.RELEASE ? DRAG_END : prey.y - DRAG_TETHER - inst.baseY
+  stepSpring(drag, Math.max(0, depth), DRAG_SPRING.k, DRAG_SPRING.c, h)
+  drag.v = Math.max(0, drag.v)
+  vines.forEach(tent => {
+    wayPointInto(WAY_PT, inst, drag.v, tent.dx)
+    tent.rootX = WAY_PT.x
+    tent.rootY = WAY_PT.y - GRAB_VINE_LIFT
+  })
+}
+//
+// The point of the plant's way down `depth` px from its own place, `aside` px
+// off the cut's middle but between its walls.
+//
+function wayPointInto(out, inst, depth, aside) {
+  const { way } = inst.grab
+  const y = inst.baseY + depth
+  const most = way.halfAt(y) * DRAG_LANE
+  out.x = inst.baseX + (way.xAt(y) - inst.baseX) * Math.min(1, depth / DRAG_IN) + Math.max(-most, Math.min(most, aside))
+  out.y = y
+}
+//
+// The posed plant laid along its way down: the stalk, the berries off it, the
+// leaves.
+//
+function drawDown(inst) {
+  const { stemPts, berries, blades } = inst
+  const stemLen = lengthOf(stemPts)
+  drawStrandDown(inst, stemPts, 0, stemLen, 0, 0)
+  berries.forEach(berry => drawStrandDown(inst, berry.pts, berry.at * stemLen, lengthOf(berry.pts), 0, Math.sign(berry.turn) * berry.lane))
+  blades.forEach(blade => drawStrandDown(inst, blade.pts, 0, lengthOf(blade.pts), blade.dx, Math.sign(Math.cos(blade.angle))))
+  inst.head.x = stemPts[STEM_SEGMENTS].x
+  inst.head.y = stemPts[STEM_SEGMENTS].y
+}
+//
+// One strand of it, `from` px along the plant from its foot, `dx` px off the
+// foot, to the `side` wall in the cut (-1 … 1). What has come to the hole lies in the
+// cut, as far down it as it is long; the rest keeps its shape, moved so that
+// it goes on from the hole (a strand not yet there goes with the one it grows
+// from: the last shift worked out), and drags over the turf.
+//
+function drawStrandDown(inst, pts, from, len, dx, side) {
+  const depth = inst.grab.drag.v
+  const last = pts.length - 1
+  const gone = (depth - from) / len * last
+  if (gone >= 0 && gone < last) {
+    const i = Math.floor(gone)
+    const u = gone - i
+    wayPointInto(WAY_PT, inst, 0, asideOf(inst, depth, dx, side))
+    DRAG_SHIFT.x = WAY_PT.x - pts[i].x - (pts[i + 1].x - pts[i].x) * u
+    DRAG_SHIFT.y = WAY_PT.y - pts[i].y - (pts[i + 1].y - pts[i].y) * u
+  }
+  for (let i = 0; i <= last; i++) {
+    const p = pts[i]
+    const at = from + len * i / last
+    if (at <= depth) {
+      wayPointInto(p, inst, depth - at, asideOf(inst, at, dx, side))
+      continue
+    }
+    p.x += DRAG_SHIFT.x
+    p.y = Math.min(p.y + DRAG_SHIFT.y, inst.baseY - DRAG_TURF_CLEAR)
+  }
+}
+//
+// How far aside a strand lies in the cut `at` px along the plant from its foot.
+//
+function asideOf(inst, at, dx, side) {
+  return dx + side * Math.min(1, at / DRAG_SPREAD) * inst.grab.way.halfAt(inst.baseY) * DRAG_LANE
+}
+function lengthOf(pts) {
+  let len = 0
+  for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)
+  return len
 }
 
 //
@@ -919,7 +1020,7 @@ function stepGrab(inst, h) {
 function stepVine(inst, tent, h) {
   const grab = inst.grab
   const phase = grab.phase
-  const hauling = phase === GRAB_PHASE.LIFT || phase === GRAB_PHASE.HOLD || phase === GRAB_PHASE.PULL
+  const hauling = phase === GRAB_PHASE.LIFT || phase === GRAB_PHASE.HOLD || phase === GRAB_PHASE.PULL || phase === GRAB_PHASE.DRAG
   hauling && !tent.caught && !tent.released && (tent.caught = true)
   coilPointInto(COIL_PT, inst, tent, 0)
   const tip = tent.tip
@@ -931,7 +1032,7 @@ function stepVine(inst, tent, h) {
     tip.vy = 0
   } else if (tent.released) {
     tent.wrap = Math.max(0, tent.wrap - h / GRAB_UNWRAP_SEC)
-    stepSpring2D(tip, tent.restTipX, tent.restTipY, GRAB_TIP_SPRING.release, h)
+    stepSpring2D(tip, tent.rootX + tent.dx * VINE_HANG_SPREAD, tent.rootY + tent.restLen, GRAB_TIP_SPRING.release, h)
   } else if (phase === GRAB_PHASE.STRIKE && grab.phaseTime >= tent.delay) {
     strikeVine(inst, tent, h)
   } else {
@@ -1137,14 +1238,16 @@ function blendArc(rest, lean, amount) {
 }
 
 function onDraw(inst) {
-  const sink = grabSink(inst)
-  if (!inst.visible || sink >= GRAB_SINK_DEPTH || !isPlantInView(inst)) return
+  if (!inst.visible || inst.grab?.isPulled || !isPlantInView(inst)) return
+  drawPlant(inst)
+}
+function drawPlant(inst) {
   const batch = inst.batch
   for (let i = 0; i < inst.blades.length; i++) addBlade(inst, inst.blades[i])
   inst.grab?.vines.forEach(tent => addVine(inst, tent, batch, null))
   addStalk(inst)
   for (let i = 0; i < inst.berries.length; i++) addBerry(inst, inst.berries[i])
-  PolyBatch.flush(batch, inst.k, 1, sink, sinkFloorY(inst, sink))
+  PolyBatch.flush(batch, inst.k)
 }
 //
 // Visible world X span from the caller's callback or the live Kaplay camera.
@@ -1192,20 +1295,6 @@ function isPlantInView(inst) {
   return false
 }
 //
-// Eased-in depth the plant has sunk to (0 until the pull starts).
-//
-function grabSink(inst) {
-  const grab = inst.grab
-  if (!grab) return 0
-  const u = Math.min(1, Math.max(0, (grab.sinkTime - GRAB_SINK_DELAY) / GRAB_SINK_SEC))
-  return GRAB_SINK_DEPTH * u * u
-}
-
-function sinkFloorY(inst, sink) {
-  return sink > 0 ? inst.grab.clipY : Infinity
-}
-
-//
 // Red stalk and berry stems: every contour first, then every fill, so no
 // contour cuts across the stalk where a stem branches off. A thin lit line
 // runs up the stalk.
@@ -1243,20 +1332,19 @@ function addBerry(inst, berry) {
 //
 function addVine(inst, tent, batch, mask) {
   const c = inst.colors
-  const clipY = inst.grab?.clip ? inst.grab.clipY : null
-  addVinePass(batch, tent.soft, tent.w + CONTOUR_PAD, GRAB_VINE_TIP_W + CONTOUR_PAD, c.contour, clipY, mask)
-  addVinePass(batch, tent.soft, tent.w, GRAB_VINE_TIP_W, c.stem, clipY, mask)
-  addVinePass(batch, tent.soft, tent.w * GRAB_VINE_LIGHT_FRAC, GRAB_VINE_TIP_W * GRAB_VINE_LIGHT_FRAC, c.stemLight, clipY, mask)
+  addVinePass(batch, tent.soft, tent.w + CONTOUR_PAD, GRAB_VINE_TIP_W + CONTOUR_PAD, c.contour, mask)
+  addVinePass(batch, tent.soft, tent.w, GRAB_VINE_TIP_W, c.stem, mask)
+  addVinePass(batch, tent.soft, tent.w * GRAB_VINE_LIGHT_FRAC, GRAB_VINE_TIP_W * GRAB_VINE_LIGHT_FRAC, c.stemLight, mask)
 }
-function addVinePass(batch, pts, wBase, wTip, color, clipY, mask) {
+function addVinePass(batch, pts, wBase, wTip, color, mask) {
   const last = pts.length - 1
   for (let i = 0; i < last; i++) {
     if (mask && !mask[i]) continue
-    const seg = clipSegment(pts[i], pts[i + 1], clipY)
-    if (!seg) continue
+    const a = pts[i]
+    const b = pts[i + 1]
     const w = wBase + (wTip - wBase) * (i + 0.5) / last
-    PolyBatch.addLine(batch, seg.ax, seg.ay, seg.bx, seg.by, w, color)
-    !seg.cut && PolyBatch.addDisc(batch, seg.bx, seg.by, w * 0.5, color)
+    PolyBatch.addLine(batch, a.x, a.y, b.x, b.y, w, color)
+    PolyBatch.addDisc(batch, b.x, b.y, w * 0.5, color)
   }
 }
 
@@ -1266,32 +1354,12 @@ function addVinePass(batch, pts, wBase, wTip, color, clipY, mask) {
 function addBlade(inst, blade) {
   const c = inst.colors
   const batch = inst.batch
-  const clipY = inst.grab?.clip ? inst.grab.clipY : null
-  addBladePass(batch, blade.pts, blade.w + CONTOUR_PAD, c.contour, clipY)
-  addBladePass(batch, blade.pts, blade.w, c.leaf, clipY)
-  addBladePass(batch, blade.pts, blade.w * BLADE_MIDRIB_FRAC, c.leafLight, clipY)
-}
-
-//
-// One width pass along the blade. `clipY` hides what went under the ground.
-//
-function addBladePass(batch, pts, wMax, color, clipY) {
-  if (clipY == null) {
-    addSmoothBladeRibbon(batch, pts, wMax, color)
-    return
-  }
-  const last = pts.length - 1
-  for (let i = 0; i < last; i++) {
-    const seg = clipSegment(pts[i], pts[i + 1], clipY)
-    if (!seg) continue
-    const u = (i + 0.5) / last
-    const w = wMax * Math.sin(Math.PI * (BLADE_ROOT_PHASE + (BLADE_TIP_PHASE - BLADE_ROOT_PHASE) * u))
-    PolyBatch.addLine(batch, seg.ax, seg.ay, seg.bx, seg.by, w, color)
-    !seg.cut && PolyBatch.addDisc(batch, seg.bx, seg.by, w * 0.5, color)
-  }
+  addSmoothBladeRibbon(batch, blade.pts, blade.w + CONTOUR_PAD, c.contour)
+  addSmoothBladeRibbon(batch, blade.pts, blade.w, c.leaf)
+  addSmoothBladeRibbon(batch, blade.pts, blade.w * BLADE_MIDRIB_FRAC, c.leafLight)
 }
 //
-// Continuous mitered ribbon for unclipped blades — 2 vertices per spine node
+// One width pass along a blade: a continuous mitered ribbon — 2 vertices per spine node
 // instead of a quad + multi-segment disc per segment.
 //
 function addSmoothBladeRibbon(batch, pts, wMax, color) {
@@ -1350,42 +1418,16 @@ function addSmoothBladeRibbon(batch, pts, wMax, color) {
 }
 
 //
-// Segment a→b cut at the ground line (null when it is entirely below).
-//
-function clipSegment(a, b, clipY) {
-  const seg = CLIP_SEG
-  seg.ax = a.x
-  seg.ay = a.y
-  seg.bx = b.x
-  seg.by = b.y
-  seg.cut = false
-  if (clipY == null) return seg
-  const aBelow = a.y > clipY
-  const bBelow = b.y > clipY
-  if (aBelow && bBelow) return null
-  if (!aBelow && !bBelow) return seg
-  const f = (clipY - a.y) / (b.y - a.y)
-  const cx = a.x + (b.x - a.x) * f
-  if (bBelow) {
-    seg.bx = cx
-    seg.by = clipY
-    seg.cut = true
-  } else {
-    seg.ax = cx
-    seg.ay = clipY
-  }
-  return seg
-}
-
-//
 // Coil segments that pass in front of the hero, drawn over him.
 //
 function drawGrabFront(inst) {
   const grab = inst.grab
-  const sink = grabSink(inst)
-  if (!inst.visible || !grab || sink >= GRAB_SINK_DEPTH) return
-  grab.vines.forEach(tent => tent.wrap > 0 && addVine(inst, tent, inst.frontBatch, tent.frontMask))
-  PolyBatch.flush(inst.frontBatch, inst.k, 1, sink, sinkFloorY(inst, sink))
+  if (!inst.visible || !grab || grab.isPulled) return
+  drawCoils(inst)
+}
+function drawCoils(inst) {
+  inst.grab.vines.forEach(tent => tent.wrap > 0 && addVine(inst, tent, inst.frontBatch, tent.frontMask))
+  PolyBatch.flush(inst.frontBatch, inst.k)
 }
 
 function drawIsland(inst) {

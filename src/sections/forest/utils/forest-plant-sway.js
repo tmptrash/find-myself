@@ -205,6 +205,7 @@ function swingRow(row, dt) {
   }
   for (const node of nodes) {
     node.bend = Math.max(-MAX_BEND, Math.min(MAX_BEND, node.bend + node.vel * dt))
+    Math.abs(node.bend) === MAX_BEND && (node.vel = 0)
     Math.abs(node.bend) + Math.abs(node.vel) > REST_EPS && (moving = true)
   }
   row.moving = moving

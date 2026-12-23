@@ -4,7 +4,7 @@ import * as PolyBatch from '../../../utils/poly-batch.js'
 import { FOREST_PAL } from '../utils/forest-palette.js'
 import * as Soil from '../utils/forest-soil.js'
 import * as SoilEdge from '../utils/forest-soil-edge.js'
-import { forestEyeBerryColors, addEyeBerry, addTaperedPass } from '../utils/forest-eye-berry.js'
+import { addTaperedPass } from '../utils/forest-eye-berry.js'
 import { applyForestFilmGrainToCanvas } from '../utils/forest-parallax-grain.js'
 //
 // Tunnel the eye-flower's roots tear through the island while they drag the
@@ -13,8 +13,8 @@ import { applyForestFilmGrainToCanvas } from '../utils/forest-parallax-grain.js'
 // bottom of the playfield, winding a little, narrowing and darkening.
 // The walls are the edge of the cave level's grounds (forest-soil-edge.js):
 // torn soil with moss on it, thin roots and ledges. Living roots run along the
-// walls, coil around the hero and drag him down; the flower's vines and eye-berries
-// trail behind him from the opening.
+// walls, coil around the hero and drag him down; the flower itself is pulled in
+// after him (eye-flower.js drawPulled).
 //
 // Layer sits above the lake fill (12) and the island (11.8) so the cut also
 // shows through the soil under the waterline.
@@ -163,54 +163,31 @@ const TEAR_SPEED = 620
 const REVEAL_COLUMNS = 16
 const REVEAL_JAG_PX = 12
 //
-// Live strands: two trailing flower strands from the opening (a leafy vine
-// and the red stalk with eye-berries) and three roots from the hero down to
-// the tearing front, hugging the walls.
+// Live strands: three roots from the hero down to the tearing front, hugging
+// the walls.
 //
 const STRAND_POINTS = 14
 const STRAND_CONTOUR_W = 1.4
 const STRAND_LIGHT_FRAC = 0.35
 const STRAND_TIP_W = 1.2
 const SWAY_SPEED = 7
-const SWAY_WAVE = 3
+const SWAY_WAVE = 5.4
 const HUG_RAMP_GAIN = 2.2
-const TRAIL_STRANDS = [
-  { kind: 'vine', from: -0.5, dx: -8, dy: -16, w: 4, sway: 5, phase: 0.4 },
-  { kind: 'stalk', from: 0.35, dx: 7, dy: -20, w: 3, sway: 4, phase: 2.1 }
-]
 const PULL_STRANDS = [
   { side: -1, dx: -10, dy: 16, hug: 0.78, w: 5, sway: 3, phase: 1.1, reach: 150 },
   { side: 1, dx: 9, dy: 22, hug: 0.72, w: 4, sway: 4, phase: 3.3, reach: 190 },
   { side: -1, dx: -4, dy: 30, hug: 0.35, w: 3, sway: 5, phase: 5.2, reach: 240 }
 ]
 const PULL_TIP_BACK = 4
-const TRAIL_END_BACK = 10
 const PULL_SWAY_BASE = 0.35
-const PULL_WAVE_MULT = 1.8
 const ROOTLET_EVERY = 3
 const ROOTLET_LEN = 6
 const ROOTLET_DROP = 4
 const ROOTLET_W = 1.4
-const LEAF_EVERY = 3
-const LEAF_RADII = [2.6, 2.2, 1.4]
-const LEAF_STEP = 2.2
-const LEAF_CONTOUR = 1.1
-const BERRY_SPOTS = [0.3, 0.52, 0.74]
-const BERRY_R_MIN = 4
-const BERRY_R_RANGE = 1.6
-const BERRY_STEM_PX = 5
-const BERRY_STEM_W = 1.6
-const BERRY_CONTOUR_W = 1.3
-const PUPIL_R_FRAC = 0.42
-const PUPIL_LOOK_FRAC = 0.42
 //
 // Coils around the hero (sprite-centre offsets, scaled with the hero).
 //
-const COILS = [
-  { dy: -14, kind: 'vine' },
-  { dy: 2, kind: 'root' },
-  { dy: 18, kind: 'vine' }
-]
+const COIL_DYS = [18]
 const COIL_RX = 17
 const COIL_RY = 5
 const COIL_TILT = 3
@@ -250,7 +227,6 @@ const CRUMB_MAX = 60
 export function create(cfg) {
   const { k } = cfg
   const pal = FOREST_PAL.forestRootTunnel
-  const flowerPal = FOREST_PAL.forestEyeFlower
   const surfaceY = cfg.surfaceAt(cfg.surfaceTarget, cfg.x)
   const inst = {
     k,
@@ -283,7 +259,6 @@ export function create(cfg) {
     dragging: false,
     crumbIn: 0,
     crumbs: [],
-    trail: TRAIL_STRANDS.map(newStrandPath),
     pullers: PULL_STRANDS.map(newStrandPath),
     back: PolyBatch.create(),
     front: PolyBatch.create(),
@@ -291,14 +266,8 @@ export function create(cfg) {
       contour: getRGB(k, pal.contour),
       puller: getRGB(k, pal.puller),
       pullerLight: getRGB(k, pal.pullerLight),
-      vine: getRGB(k, flowerPal.vine),
-      leaf: getRGB(k, flowerPal.leaf),
-      leafLight: getRGB(k, flowerPal.leafLight),
-      stem: getRGB(k, flowerPal.stem),
-      stemLight: getRGB(k, flowerPal.stemLight),
       crumbs: [pal.crumb, pal.cavity, pal.stone, pal.clod].map(hex => getRGB(k, hex))
-    },
-    berryColors: forestEyeBerryColors(k)
+    }
   }
   const rng = createSeededRandom(cfg.seed)
   buildSpine(inst, rng)
@@ -356,7 +325,7 @@ export function setDragging(inst, on) {
 
 /**
  * The roots let the hero go at the cut's end: the coils vanish, the
- * pulling roots stay behind and the trailing strands hang down to the end.
+ * pulling roots are gone with them.
  * @param {Object} inst - Root-tunnel inst
  */
 export function release(inst) {
@@ -380,7 +349,7 @@ export function spineX(inst, y) {
  * @param {number} y - World Y
  * @returns {number}
  */
-function halfWidth(inst, y) {
+export function halfWidth(inst, y) {
   const p = probe(inst, y)
   return (p.r - p.l) * 0.5
 }
@@ -903,22 +872,18 @@ function drawCut(inst) {
 }
 function queueBack(inst) {
   const batch = inst.back
-  const c = inst.colors
   inst.released || inst.pullers.forEach(strand => queuePuller(inst, strand))
   inst.crumbs.forEach(crumb => PolyBatch.addDisc(batch, crumb.x, crumb.y, crumb.r, crumb.color))
-  inst.released || COILS.forEach(coil => queueCoilHalf(inst, batch, coil, false, c))
+  inst.released || COIL_DYS.forEach(dy => queueCoilHalf(inst, batch, dy, false))
 }
 function queueFront(inst) {
-  const c = inst.colors
-  inst.released || COILS.forEach(coil => queueCoilHalf(inst, inst.front, coil, true, c))
-  inst.trail.forEach(strand => queueTrail(inst, strand))
+  inst.released || COIL_DYS.forEach(dy => queueCoilHalf(inst, inst.front, dy, true))
 }
 //
 // Path from (x0, y0) to (x1, y1) that bends with the cut, swings with time
-// and hugs one wall: along an arc (trailing strands) or more and more
-// toward the end (roots reaching down to the front).
+// and hugs one wall, more and more toward the end.
 //
-function fillStrandPath(inst, strand, x0, y0, x1, y1, side, hug, ramp) {
+function fillStrandPath(inst, strand, x0, y0, x1, y1, side, hug) {
   const spec = strand.spec
   const c0 = spineX(inst, y0)
   const c1 = spineX(inst, y1)
@@ -927,9 +892,9 @@ function fillStrandPath(inst, strand, x0, y0, x1, y1, side, hug, ramp) {
     const u = i / last
     const y = y0 + (y1 - y0) * u
     const bend = spineX(inst, y) - (c0 + (c1 - c0) * u)
-    const weight = ramp ? Math.min(1, u * HUG_RAMP_GAIN) : Math.sin(u * Math.PI)
-    const swayIn = ramp ? PULL_SWAY_BASE + (1 - PULL_SWAY_BASE) * u : Math.sin(u * Math.PI)
-    const sway = spec.sway * Math.sin(inst.time * SWAY_SPEED + spec.phase + u * SWAY_WAVE * (ramp ? PULL_WAVE_MULT : 1)) * swayIn
+    const weight = Math.min(1, u * HUG_RAMP_GAIN)
+    const swayIn = PULL_SWAY_BASE + (1 - PULL_SWAY_BASE) * u
+    const sway = spec.sway * Math.sin(inst.time * SWAY_SPEED + spec.phase + u * SWAY_WAVE) * swayIn
     p.x = x0 + (x1 - x0) * u + bend + side * hug * halfWidth(inst, y) * weight + sway
     p.y = y
   })
@@ -944,7 +909,7 @@ function queuePuller(inst, strand) {
   const y0 = prey.y + spec.dy * prey.scale
   const y1 = Math.min(inst.revealY - PULL_TIP_BACK, y0 + spec.reach)
   if (y1 <= y0) return
-  fillStrandPath(inst, strand, x0, y0, spineX(inst, y1), y1, spec.side, spec.hug, true)
+  fillStrandPath(inst, strand, x0, y0, spineX(inst, y1), y1, spec.side, spec.hug)
   queueRootlets(inst.back, strand.pts, spec.side, inst.colors)
   queueStrandBody(inst.back, strand.pts, spec.w, inst.colors.puller, inst.colors.pullerLight, inst.colors.contour)
 }
@@ -961,87 +926,22 @@ function queueRootlets(batch, pts, side, c) {
     PolyBatch.addLine(batch, p.x, p.y, ex, ey, ROOTLET_W, c.puller)
   }
 }
-//
-// Flower strand trailing from the opening to the hero: leafy vine or the
-// red stalk with eye-berries watching him.
-//
-function queueTrail(inst, strand) {
-  const spec = strand.spec
-  const prey = inst.prey
-  const c = inst.colors
-  const y0 = inst.surfaceY + TURF_H
-  const x0 = spineX(inst, y0) + spec.from * halfWidth(inst, y0)
-  const endY = inst.bottomY - TRAIL_END_BACK
-  const x1 = inst.released ? spineX(inst, endY) + spec.dx : prey.x + spec.dx * prey.scale
-  const y1 = inst.released ? endY : prey.y + spec.dy * prey.scale
-  fillStrandPath(inst, strand, x0, y0, x1, y1, Math.sign(spec.from), Math.abs(spec.from), false)
-  const vine = spec.kind === 'vine'
-  queueStrandBody(inst.front, strand.pts, spec.w, vine ? c.vine : c.stem, vine ? c.leafLight : c.stemLight, c.contour)
-  vine ? queueLeaves(inst, strand.pts) : queueBerries(inst, strand.pts)
-}
 function queueStrandBody(batch, pts, w, fill, light, contour) {
   addTaperedPass(batch, pts, w + STRAND_CONTOUR_W * 2, STRAND_TIP_W + STRAND_CONTOUR_W * 2, contour)
   addTaperedPass(batch, pts, w, STRAND_TIP_W, fill)
   addTaperedPass(batch, pts, w * STRAND_LIGHT_FRAC, STRAND_TIP_W * STRAND_LIGHT_FRAC, light)
 }
-function queueLeaves(inst, pts) {
-  const batch = inst.front
-  const c = inst.colors
-  for (let i = LEAF_EVERY; i < pts.length - 1; i += LEAF_EVERY) {
-    const p = pts[i]
-    const q = pts[i + 1]
-    const len = Math.hypot(q.x - p.x, q.y - p.y) || 1
-    const flip = (i / LEAF_EVERY) % 2 ? 1 : -1
-    const nx = (-(q.y - p.y) / len) * flip
-    const ny = ((q.x - p.x) / len) * flip
-    LEAF_RADII.forEach((r, j) => PolyBatch.addDisc(batch, p.x + nx * LEAF_STEP * (j + 1), p.y + ny * LEAF_STEP * (j + 1), r + LEAF_CONTOUR, c.contour))
-    LEAF_RADII.forEach((r, j) => PolyBatch.addDisc(batch, p.x + nx * LEAF_STEP * (j + 1), p.y + ny * LEAF_STEP * (j + 1), r, j ? c.leaf : c.leafLight))
-  }
-}
-function queueBerries(inst, pts) {
-  const batch = inst.front
-  const c = inst.colors
-  const prey = inst.prey
-  BERRY_SPOTS.forEach((spot, j) => {
-    const i = Math.round(spot * (pts.length - 1))
-    const p = pts[i]
-    const q = pts[Math.min(pts.length - 1, i + 1)]
-    const len = Math.hypot(q.x - p.x, q.y - p.y) || 1
-    const flip = j % 2 ? 1 : -1
-    const bx = p.x + (-(q.y - p.y) / len) * flip * BERRY_STEM_PX
-    const by = p.y + ((q.x - p.x) / len) * flip * BERRY_STEM_PX
-    const r = BERRY_R_MIN + BERRY_R_RANGE * ((j * 7) % 3) / 2
-    const lookX = prey.x - bx
-    const lookY = prey.y - by
-    const look = Math.hypot(lookX, lookY) || 1
-    PolyBatch.addLine(batch, p.x, p.y, bx, by, BERRY_STEM_W + STRAND_CONTOUR_W * 2, c.contour)
-    PolyBatch.addLine(batch, p.x, p.y, bx, by, BERRY_STEM_W, c.stem)
-    addEyeBerry(
-      batch,
-      bx,
-      by,
-      r,
-      bx + (lookX / look) * r * PUPIL_LOOK_FRAC,
-      by + (lookY / look) * r * PUPIL_LOOK_FRAC,
-      r * PUPIL_R_FRAC,
-      inst.berryColors,
-      BERRY_CONTOUR_W
-    )
-  })
-}
 //
 // Coil band around the hero: the half behind him goes into the back batch,
 // the half in front into the front batch; contour pass first.
 //
-function queueCoilHalf(inst, batch, coil, front, c) {
-  const prey = inst.prey
+function queueCoilHalf(inst, batch, dy, front) {
+  const { prey, colors: c } = inst
   const cx = prey.x
-  const cy = prey.y + coil.dy * prey.scale
+  const cy = prey.y + dy * prey.scale
   const rx = COIL_RX * prey.scale * (1 - prey.squash)
   const ry = COIL_RY * prey.scale
-  const fill = coil.kind === 'vine' ? c.vine : c.puller
-  const light = coil.kind === 'vine' ? c.leafLight : c.pullerLight
-  const passes = [[COIL_W + STRAND_CONTOUR_W * 2, c.contour], [COIL_W, fill], [COIL_W * STRAND_LIGHT_FRAC, light]]
+  const passes = [[COIL_W + STRAND_CONTOUR_W * 2, c.contour], [COIL_W, c.puller], [COIL_W * STRAND_LIGHT_FRAC, c.pullerLight]]
   passes.forEach(([w, color]) => {
     for (let i = 0; i < COIL_SEGMENTS; i++) {
       const a0 = (i / COIL_SEGMENTS) * TAU

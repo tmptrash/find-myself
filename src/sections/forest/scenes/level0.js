@@ -112,7 +112,7 @@ const OUTER = forestRgb('playfieldOuter')
 //
 // Colour-world backdrop split: sky above the ground line, dark earth below.
 //
-const GROUND_DARK = forestRgb('groundDark')
+const SOIL_DUST = FOREST_PAL.soilDust.map(forestRgb)
 //
 // Layout. Forest runs on its own native-resolution engine (see game-engine.js /
 // engine-switch.js): one world pixel is one screen pixel, never scaled. The
@@ -1793,6 +1793,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       midges: inst.midges,
       flower: inst.waterFlower,
       predator,
+      sound,
       fieldTrampX: branchTrampX,
       tunnelZ: BUG_TUNNEL_Z,
       z: BUG_Z
@@ -2256,8 +2257,11 @@ function isHeroInsideForestPitCave(footX, footY) {
 // there, else the ground line — looked for from HERO_RAY_UP px over the ray's
 // start: a swell of the ground may stand higher than his hip, and a ray
 // started inside it went through to the flat line, his foot sunk in the soil.
+// Riding the stick on the centipede's back, it is the stick's top.
 //
 function forestHeroRay(inst, x, fromY, depth) {
+  const stickY = HorizFallTwig.surfaceBelow(inst.shoreFallTwigs, x, fromY - HERO_RAY_UP, depth + HERO_RAY_UP)
+  if (stickY !== null) return stickY
   const caveY = inst.pit ? ForestCave.raycast(inst.pit, x, fromY - HERO_RAY_UP, depth + HERO_RAY_UP) : null
   return caveY ?? ForestGroundLine.raycast(inst.groundLine, x, fromY - HERO_RAY_UP, depth + HERO_RAY_UP)
 }
@@ -7194,14 +7198,8 @@ function spawnForestFootLanding(inst, footX, footY, surface, sceneInst, char) {
     inst,
     footX,
     footY,
-    footParticleColor(surface)
+    SOIL_DUST
   )
-}
-//
-// Picks earth or bark tone for foot particles based on the landing surface
-//
-function footParticleColor(surface) {
-  return surface === 'wood' ? forestRgb(FOREST_PAL.woodDust) : GROUND_DARK
 }
 //
 // The layers panel's hooks into the level (forest-layers.js create).

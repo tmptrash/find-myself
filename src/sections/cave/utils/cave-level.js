@@ -60,6 +60,7 @@ import * as RootSystem from './cave-root-system.js'
 import * as Seeps from './cave-seeps.js'
 import * as Layout from './cave-layout.js'
 import * as Surface from './cave-surface.js'
+import * as Swallow from './cave-swallow.js'
 import * as Track from './cave-track.js'
 import * as Terrain from './cave-terrain.js'
 import * as Backdrop from './cave-backdrop.js'
@@ -753,9 +754,9 @@ const HERO_TOUCH_R = 12
 // box round its point (`half` px either side, `up` px over and `down` px
 // under it), its pace read off how far it went since the last frame (none past
 // PACE_SNAP: put elsewhere at once), the pace that pushes a plant hardest
-// (`full`, px/s: a light animal pushes as hard as the hero only at its own
-// run), how hard it knocks a big stalk (`weight`, 1: as he does), how hard it
-// bends a small one at that pace (`force`, 1 when it has none).
+// (`full`, px/s: it pushes with all its weight only at its own
+// run), how hard it knocks a stalk or bends a small plant then (`weight`, 1: as
+// he does), and a small plant alone (`force`, when it is not the same: a fish).
 //
 const BRUSH = {
   hero: { half: 14, up: 32, down: Layout.HERO_FEET_DY, full: CFG.game.moveSpeed, weight: 1 },
@@ -1004,11 +1005,13 @@ const FIREFLY_PAD = 10
 //
 const SWARM_DELAY = 0.12
 //
-// The hero snatched by the lurker: he is stuck in its jaws while it chews
-// (it draws him there), then gone (his fireflies burst out of its jaws)
-// and back on the bank by the lantern EATEN_RESPAWN s after that.
+// The hero snatched by the lurker: it swallows him whole (it draws him till he
+// is in its throat); he is back on the bank by the lantern EATEN_RESPAWN s
+// after that, the lump he makes gone down its neck. The jaws closing on him
+// as he comes down into them are heard GULP_CATCH of a bite on the bank.
 //
-const EATEN_RESPAWN = 1
+const EATEN_RESPAWN = 1.4
+const GULP_CATCH = 0.6
 const LURKER_DRIP = 0.3
 //
 // The trumpeter's gulp of a fish sounds TRUMPET_GULP of a fish's splash.
@@ -1339,6 +1342,7 @@ function build(k) {
     runnerAbout: runner => lurkerMayTake(inst, runner),
     onSeize: prey => onLurkerSeize(inst, prey),
     onSwallow: (prey, at) => onLurkerSwallow(inst, prey, at),
+    onGulp: (at, event) => onLurkerGulp(inst, at, event),
     onSplash: x => onLurkerSplash(inst, x),
     onDrip: x => onLurkerDrip(inst, x),
     onLungeSnap: at => onLungeSnap(inst, at)
@@ -2240,11 +2244,12 @@ function releaseSwarm(inst) {
 }
 //
 // What the camera looks at: the hero — falling in for the first time, the
-// place he comes down on already.
+// place he comes down on already; carried off by the lurker, its head (a
+// narrow screen would lose him otherwise).
 //
 function heroFocus(inst) {
   const char = inst.heroInst?.character
-  if (inst.dead || !char?.exists?.()) return { x: inst.deathX, y: inst.deathY, vy: 0, grounded: false, view: inst.drawView }
+  if (inst.dead || !char?.exists?.()) return { x: (inst.lurker && Lurker.eatingAt(inst.lurker))?.x ?? inst.deathX, y: inst.deathY, vy: 0, grounded: false, view: inst.drawView }
   if (inst.fallsIn) return { x: Layout.ENTRY_X, y: inst.landY, vy: 0, grounded: true, view: inst.drawView }
   return { x: char.pos.x, y: char.pos.y, vy: char.vel?.y ?? 0, grounded: Boolean(char.isGrounded?.()), view: inst.drawView }
 }
@@ -3837,7 +3842,7 @@ function addFishBrushers(inst, out, dt) {
   }
 }
 function placeBrusher(inst, key, box, x, y, dt, size = 1) {
-  inst.brushSlots.has(key) || inst.brushSlots.set(key, { x, y, x1: 0, x2: 0, y1: 0, y2: 0, vx: 0, vy: 0, half: 0, full: box.full, weight: box.weight, force: box.force ?? 1 })
+  inst.brushSlots.has(key) || inst.brushSlots.set(key, { x, y, x1: 0, x2: 0, y1: 0, y2: 0, vx: 0, vy: 0, half: 0, full: box.full, weight: box.weight, force: box.force ?? box.weight })
   const slot = inst.brushSlots.get(key)
   const went = dt > 0 && Math.abs(x - slot.x) <= PACE_SNAP && Math.abs(y - slot.y) <= PACE_SNAP
   slot.vx = went ? (x - slot.x) / dt : 0
@@ -4703,19 +4708,22 @@ function takeHero(inst, lake) {
 //
 // It has eaten what it caught: a runner's time away starts (it is back a
 // while later: held from the catch, not timed from it — chewed 14 s, it
-// turned up running while still in the jaws); the hero's fireflies burst
-// out of its jaws (out of the water only; under it he is just gone) and
-// he comes back soon after.
+// turned up running while still in the jaws); the hero, all of him down its
+// throat, comes back soon after.
 //
 function onLurkerSwallow(inst, prey, at) {
   if (prey.runner) return Runner.free(prey.runner)
-  const surfaceY = CaveLake.surfaceAt(inst.lake, at.x)
-  const inWater = at.y > surfaceY
-  inWater || CaveSound.playSparkBurst(inst.caveSound)
-  inWater || DeathFireflies.burst(inst.deathFlies, at.x, at.y, DEATH_BURST_COUNT, surfaceY)
   inst.deathX = at.x
   inst.deathY = at.y
   inst.respawnAt = inst.k.time() + EATEN_RESPAWN
+}
+//
+// The lurker swallowing him is heard: its jaws catching him, each gulp of its
+// throat, the last one deeper.
+//
+function onLurkerGulp(inst, at, event) {
+  if (event === Swallow.EVENT.CATCH) CaveSound.playSnap(inst.caveSound, GULP_CATCH, at.x)
+  if (event === Swallow.EVENT.GULP || event === Swallow.EVENT.IN) CaveSound.playGulp(inst.caveSound, event === Swallow.EVENT.IN, at.x)
 }
 //
 // Whether the hero stands on the lurker's jaws (on the step laid along
@@ -4756,13 +4764,14 @@ function lurkerLayer(inst) {
   return ridesLurker(inst) ? Z_LURKER_OUT : Z_LURKER_TOP
 }
 function drawLurker(inst, over) {
-  inst.lakeSeen && shows(inst, Layers.LAYER.LURKER) && Lurker.onDraw(inst.lurker, inst.drawView, (prey, at, angle, size) => (prey.runner ? Runner.drawHeld(prey.runner, at, angle, size) : drawEatenHero(inst, at, angle)), over)
+  inst.lakeSeen && shows(inst, Layers.LAYER.LURKER) && Lurker.onDraw(inst.lurker, inst.drawView, (prey, at, angle, size) => (prey.runner ? Runner.drawHeld(prey.runner, at, angle, size) : drawEatenHero(inst, at, angle, null, size)), over)
 }
 //
 // The hero stuck in the lurker's jaws (or the climber's hand): his calm
-// closed-eyes picture on his dangling legs, turned with what holds him.
+// closed-eyes picture on his dangling legs, turned with what holds him,
+// pressed to `wide` of his width.
 //
-function drawEatenHero(inst, at, angle, bite = null) {
+function drawEatenHero(inst, at, angle, bite = null, wide = 1) {
   const k = inst.k
   const hero = inst.heroInst
   const sprite = hero && `${hero.spritePrefix}_closed`
@@ -4770,6 +4779,7 @@ function drawEatenHero(inst, at, angle, bite = null) {
   k.pushTransform()
   k.pushTranslate(k.vec2(at.x, at.y))
   k.pushRotate(angle)
+  k.pushScale(k.vec2(wide, 1))
   if (bite === null) Hero.drawStandingHero(k, BittenHero.legsOf(inst.bittenHero), { x: 0, y: 0, sprite, groundY: null })
   else BittenHero.drawDented(inst.bittenHero, sprite, bite, PINCH + PINCH_PULSE * (HALF + HALF * Math.sin(inst.k.time() * PINCH_HZ * TAU)), 0, null, true)
   k.popTransform()

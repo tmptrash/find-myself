@@ -6,6 +6,7 @@ import * as Atlas from '../utils/cave-atlas.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as CaveLake from '../utils/cave-lake.js'
 import * as Surface from '../utils/cave-surface.js'
+import * as Swallow from '../utils/cave-swallow.js'
 //
 // The lurker: a plant like a snake (plant_left.png) rooted on the lake's
 // bed right by the left bank. Out of a rosette of leaves grows a long soft
@@ -23,10 +24,11 @@ import * as Surface from '../utils/cave-surface.js'
 // it), the nearer that one comes to the edge the nearer; the hero
 // on the bank's edge, a runner anywhere on it, it strikes at: its head bursts out of the water by
 // the face (a splash), round the bank's top corner and onto the bank at
-// it, jaws wide, snatching it right off the bank. Caught, it is chewed
-// slowly, stuck in its jaws (drawn by the level between them): the hero
-// dragged down under the water and chewed there, the head thrashing; a
-// runner up over the water, the top of its upper jaw then ground the hero
+// it, jaws wide, snatching it right off the bank. The hero it swallows whole
+// (cave-swallow.js): carried out over the water, tossed up, caught head
+// first, gulped down, a lump going down its neck into its foot. A runner is
+// chewed slowly, stuck in its jaws (drawn by the level between them), held
+// up over the water, the top of its upper jaw then ground the hero
 // can jump onto (a moving line along the jaw's own top edge, see
 // topLine) — then the plant sinks back (taking anyone still on its head
 // down into the water).
@@ -54,7 +56,7 @@ const ATLAS_GAP = 4
 // the longest opaque run down each column, not its spines — every
 // STAND_STEP px from STAND_FROM to STAND_TO); the eye's
 // ball (middle, radius) and its stalk's foot; the collar (the neck piece's
-// top COLLAR_H rows) by its ring's middle, the neck's end NECK_INTO px
+// top COLLAR_H rows) by its ring's middle, widening by COLLAR_GIVE of what the neck under it does, the neck's end NECK_INTO px
 // behind it (well under the collar: no joint shows); the neck's scales: BAND columns of the neck piece, BAND_FROM
 // down, BAND_LEN rows (whole rows of scales, so they tile), blended over
 // BAND_BLEND rows into the rows over it so the tiles meet without a seam;
@@ -112,6 +114,7 @@ const EYE = { piece: 'lurkerEye', ball: { x: 58, y: 60 }, r: 54, foot: { x: 61, 
 const NECK_PIECE = 'lurkerNeck'
 const COLLAR_H = 100
 const COLLAR_RING = { x: 78, y: 40 }
+const COLLAR_GIVE = 0.45
 const NECK_INTO = 40
 const BAND = { x: 16, w: 122 }
 const BAND_FROM = 260
@@ -121,12 +124,11 @@ const LEAF = { piece: 'lurkerLeaf', foot: { x: 14, y: 118 }, size: 1.7 }
 const ROSETTE = { piece: 'lurkerBase', foot: { x: 359, y: 542 }, neck: { x: 386, y: 64 } }
 //
 // Its jaws (rad, each turned this far from the painted pose): shut, wide
-// open striking, chewing slowly (from shut up to CHEW_OPEN more, CHEW_HZ
-// times a second — the hero very slowly, HERO_CHEW_HZ; on what it holds
-// HOLD_OPEN more from the start: it is stuck between them, GRIP sheet px
-// out along them from the hinge, shaken HOLD_SHAKE rad as it chews; a
-// runner it chews with smaller bites, RUNNER_OPEN open and RUNNER_CHEW
-// more, the runner shrinking to nothing and sinking RUNNER_SINK px down
+// open striking; on the hero HOLD_OPEN open: he is held between them, GRIP
+// sheet px out along them from the hinge, and as he goes down (GULP_OPEN the
+// widest, GULP_MORE more as each gulp begins); a
+// runner it chews slowly, CHEW_HZ times a second, with small bites,
+// RUNNER_OPEN open and RUNNER_CHEW more, shaken HOLD_SHAKE rad, the runner shrinking to nothing and sinking RUNNER_SINK px down
 // into the lower jaw on the way, drawn behind the jaws); they
 // open at OPEN_RATE and snap shut at SHUT_RATE per s. The
 // eye's stalk sways EYE_SWAY rad at EYE_SWAY_HZ; its pupil (PUPIL_R of the
@@ -135,10 +137,10 @@ const ROSETTE = { piece: 'lurkerBase', foot: { x: 359, y: 542 }, neck: { x: 386,
 //
 const SHUT = -0.19
 const WIDE = 0.55
-const CHEW_OPEN = 0.16
 const CHEW_HZ = 0.7
-const HERO_CHEW_HZ = 0.55
 const HOLD_OPEN = 0.16
+const GULP_OPEN = 0.5
+const GULP_MORE = 0.12
 const RUNNER_OPEN = -0.03
 const RUNNER_CHEW = 0.05
 const RUNNER_SINK = 12
@@ -217,13 +219,27 @@ const VIA = { dx: 130, dy: -62 }
 const CHEW_AT = { dx: 122, dy: -56 }
 const CHEW_DIR = { x: -1, y: 0.05 }
 //
-// The hero it drags down under the water (back round the bank's corner
-// first, at DRAG_SPEED px/s) to DRAG_AT (off the tip and the surface),
-// chewing him there, its head (not its neck: it swings about the collar,
-// the neck held still) thrashing hard every way — turned up to SHAKE_TURN
-// rad on two waves (SHAKE_HZ and SHAKE_HZ2, out of step), so it never
-// shakes the same way twice running.
+// The hero it carries (back round the bank's corner first) to SWALLOW_AT
+// (off the tip and the surface), right over its foot, its jaws turned up
+// (SWALLOW_DIR): gathering way by CARRY_PULL px/s a second, up to CARRY_SPEED
+// px/s, and slowing down as fast; there he is swallowed. All of it on the
+// same spring as when he lands on its head (SAG_K): it bends by CARRY_SAG px
+// under his weight, ducks before the toss (KICK.dip px/s), is flung up with it
+// (KICK.toss), pressed down by the catch (KICK.catch), a little by each gulp.
+// The foot the lump has come into is up to FOOT_SWELL wider, and thins as he
+// is digested (DIGEST_RATE a second); its eye, folded away while he is in the
+// mouth, comes up again at EYE_RATE a second.
 //
+const SWALLOW_AT = { dx: 238, dy: -86 }
+const SWALLOW_DIR = { x: -0.06, y: -1 }
+const SWALLOW_UPRIGHT = 0.97
+const CARRY_SPEED = 380
+const CARRY_PULL = 1300
+const CARRY_SAG = 9
+const KICK = { dip: 190, toss: -330, catch: 260, gulp: 60 }
+const FOOT_SWELL = 0.16
+const DIGEST_RATE = 0.4
+const EYE_RATE = 3
 //
 // The hero landing on its head (held over the water, chewing a runner)
 // bends it down: a kick of SAG_KICK px/s down, a spring (SAG_K, damped
@@ -241,11 +257,6 @@ const SAG_TILT = 0.015
 // them, as the runner is (amongPlants).
 //
 const PLANTS_CLEAR = 40
-const DRAG_AT = { dx: 240, dy: 80 }
-const DRAG_SPEED = 300
-const SHAKE_TURN = 0.75
-const SHAKE_HZ = 2.4
-const SHAKE_HZ2 = 1.5
 //
 // Prey: the hero or a runner on the bank, from WATCH_REACH px short of the
 // lip's tip out to EDGE_PAST px past it (wading in the shallows, his middle up to
@@ -258,8 +269,7 @@ const SHAKE_HZ2 = 1.5
 // misses after STRIKE_TIME s or once the prey is out of the bank's reach.
 // The hero fallen into the lake within WATER_HUNT px out from the bank's
 // edge (off the pad plant, off its head) it goes for under the water, at
-// LUNGE_SPEED, as he sinks. Chewing lasts CHEW_TIME s (the hero
-// CHEW_TIME_HERO from the bite, his drag under included); sinking back it
+// LUNGE_SPEED, as he sinks. Chewing lasts CHEW_TIME s; sinking back it
 // goes at SINK_SPEED (first SINK_DOWN px under the surface) and is home
 // within HOME_R px.
 // Watching, the head eases to its spot at WATCH_RATE per s (at most
@@ -329,7 +339,6 @@ const LUNGE_SPEED = 560
 const BITE_R = 14
 const STRIKE_TIME = 2.4
 const CHEW_TIME = 14
-const CHEW_TIME_HERO = 1.6
 const CHEW_SPEED = 220
 const SINK_SPEED = 160
 const SINK_DOWN = 40
@@ -487,11 +496,15 @@ export function create(cfg) {
     root,
     rest,
     bankEdge: { x: tip, y: CaveLake.surfaceAt(lake, tip) - BANK_LOOK_UP },
-    gripAt: null,
+    swallow: null,
+    carrySpeed: 0,
+    sagShown: 0,
+    eyeUp: 1,
+    foot: 0,
     watch: { x: tip + WATCH.dx, y: surface + WATCH.dy },
     via: { x: tip + VIA.dx, y: surface + VIA.dy },
     chewAt: { x: tip + CHEW_AT.dx, y: surface + CHEW_AT.dy },
-    dragAt: { x: tip + DRAG_AT.dx, y: surface + DRAG_AT.dy },
+    swallowAt: { x: tip + SWALLOW_AT.dx, y: surface + SWALLOW_AT.dy },
     head: { x: rest.x, y: rest.y },
     dir: { x: REST_DIR.x, y: REST_DIR.y },
     state: STATE.REST,
@@ -557,6 +570,7 @@ export function create(cfg) {
  * @param {(prey: {kind: string, runner?: Object}) => boolean} ctx.onSeize - It caught something: whether it could be taken (false: a miss)
  * @param {(prey: {kind: string, runner?: Object}, at: {x: number, y: number}) => void} ctx.onSwallow - It has eaten it
  * @param {(x: number, strength: number) => void} ctx.onSplash - Its head broke the surface
+ * @param {(at: {x: number, y: number}, event: string) => void} [ctx.onGulp] - Swallowing the hero, something is heard (Swallow.EVENT)
  * @param {(x: number) => void} ctx.onDrip - A drop from its mouth fell into the water
  * @param {Array<Object>} ctx.school - The lake's fish
  * @param {(fish: Object) => {x: number, y: number}|null} ctx.fishHead - A fish's head while it swims in the water
@@ -572,6 +586,7 @@ export function onUpdate(inst, ctx, dt = inst.k.dt()) {
   updateSplash(inst, dt)
   updateDrips(inst, ctx, dt)
   updateSag(inst, dt)
+  updateSwallowed(inst, dt)
   const near = nearestPrey(ctx)
   decide(inst, ctx, near, dt)
   inst.swayAmp += (SWAY[inst.state] - inst.swayAmp) * Math.min(1, dt * 2)
@@ -636,6 +651,15 @@ export function headOf(inst) {
 }
 
 /**
+ * Where the hero is while it swallows him (for the camera to go with him).
+ * @param {Object} inst - Lurker instance
+ * @returns {{x: number, y: number}|null} Its head; null when it swallows nobody
+ */
+export function eatingAt(inst) {
+  return inst.swallow ? inst.head : null
+}
+
+/**
  * Its head while it is near the surface or out of the water (for what
  * lives on the surface to fear), else null.
  * @param {Object} inst - Lurker instance
@@ -653,7 +677,7 @@ export function surfacePoint(inst) {
  */
 export function onDrawRosette(inst, view) {
   const parts = atlasFor.get(inst.k)
-  parts && inView(inst, view) && drawPart(inst, parts.rosette, inst.base, 0, false)
+  parts && inView(inst, view) && drawPart(inst, parts.rosette, inst.base, 0, false, 1 + FOOT_SWELL * inst.foot)
 }
 
 /**
@@ -665,7 +689,7 @@ export function onDrawRosette(inst, view) {
  * the water (the water's line stays in front of the neck).
  * @param {Object} inst - Lurker instance
  * @param {{left: number, right: number, top: number, bottom: number}} view - World rect in view
- * @param {(prey: {kind: string, runner?: Object}, at: {x: number, y: number}, angle: number, size: number) => void} drawHeld - Draws what is stuck in its jaws (its middle, its turn in degrees, its size: a runner shrinks to nothing as it is chewed)
+ * @param {(prey: {kind: string, runner?: Object}, at: {x: number, y: number}, angle: number, size: number) => void} drawHeld - Draws what is stuck in its jaws (its middle, its turn in degrees, its size: a runner shrinks to nothing as it is chewed; the hero: how wide he is, pressed in the throat)
  * @param {boolean} [over=false] - The part over the water
  */
 export function onDraw(inst, view, drawHeld, over = false) {
@@ -674,7 +698,7 @@ export function onDraw(inst, view, drawHeld, over = false) {
   const from = over ? outOfWater(inst) : 0
   drawLeaves(inst, parts, from)
   drawNeck(inst, parts, from)
-  ;(over || !isOut(inst)) && drawHead(inst, parts, drawHeld)
+  ;(over || !isOut(inst)) && drawHead(inst, parts, drawHeld, from)
 }
 //
 // The first point of the neck from which on it is all out of the water
@@ -920,7 +944,6 @@ function startStrike(inst, prey) {
   inst.out = false
   inst.pounceFrom = null
   inst.prey = prey
-  inst.gripAt = null
   inst.misses = 0
 }
 //
@@ -959,6 +982,10 @@ function seize(inst, ctx, prey) {
   inst.state = STATE.CHEW
   inst.stateT = 0
   inst.prey = prey
+  if (prey.kind !== PREY.HERO) return
+  inst.swallow = Swallow.create(inst.head)
+  inst.carrySpeed = 0
+  inst.sagShown = 0
 }
 //
 // A bite on nothing (see MISS_TRIES): at a runner still on the bank, again
@@ -1073,18 +1100,18 @@ function livePrey(prey, ctx) {
   return { ...prey, x: p.x, y: p.y }
 }
 //
-// Chewing slowly what it holds: a runner up over the water, the head held
-// at its spot facing left; the hero dragged down under the water and
-// chewed there, very slowly, the head thrashing. Done, it swallows and
-// sinks.
+// Chewing a runner slowly up over the water, the head held at its spot facing
+// left, till it swallows it and sinks; the hero is swallowed whole.
 //
 function chew(inst, ctx, dt) {
   inst.look = null
-  const hero = holdsHero(inst)
-  hero ? devour(inst, dt) : hold(inst, dt)
-  const open = HALF - HALF * Math.cos(inst.stateT * (hero ? HERO_CHEW_HZ : CHEW_HZ) * FULL_TURN)
-  inst.jaw = hero ? SHUT + HOLD_OPEN + CHEW_OPEN * open : SHUT + RUNNER_OPEN + RUNNER_CHEW * open
-  if (inst.stateT < (hero ? CHEW_TIME_HERO : CHEW_TIME)) return
+  if (holdsHero(inst)) {
+    swallow(inst, ctx, dt)
+    return
+  }
+  hold(inst, dt)
+  inst.jaw = SHUT + RUNNER_OPEN + RUNNER_CHEW * (HALF - HALF * Math.cos(inst.stateT * CHEW_HZ * FULL_TURN))
+  if (inst.stateT < CHEW_TIME) return
   ctx.onSwallow(inst.prey, eyeAt(inst))
   startSink(inst)
 }
@@ -1101,38 +1128,61 @@ function hold(inst, dt) {
   inst.drips.push({ from: under[Math.floor(Math.random() * under.length)], hang: true, t: 0, len: 0, x: 0, y: 0, vy: 0 })
 }
 //
-// The hero dragged down: back round the bank's corner while the head is
-// over the bank, then down under the water to its spot, swung to and fro
-// and turned this way and that once it is under.
+// The hero swallowed: carried to its spot, then all that Swallow makes of
+// him, the head answering on its spring to each of it.
 //
-function devour(inst, dt) {
-  const head = inst.head
-  const surface = Layout.LAKE_SURFACE_Y
-  if (head.y < surface && head.x < inst.via.x - OUT_DONE) {
-    moveTo(inst, inst.via, DRAG_SPEED, dt)
-    turnTo(inst, 0, 1, dt)
-    return
-  }
-  if (!inst.gripAt) {
-    moveTo(inst, inst.dragAt, DRAG_SPEED, dt)
-    turnTo(inst, CHEW_DIR.x, CHEW_DIR.y, dt)
-    Math.hypot(head.x - inst.dragAt.x, head.y - inst.dragAt.y) < HOME_R && (inst.gripAt = neckEnd(inst))
-    return
-  }
-  const t = inst.stateT * FULL_TURN
-  const a = Math.sin(t * SHAKE_HZ) * Math.cos(t * SHAKE_HZ2)
-  const b = Math.sin(t * SHAKE_HZ2 + 1) * Math.cos(t * SHAKE_HZ * HALF)
-  const at = Math.atan2(CHEW_DIR.y, CHEW_DIR.x) + (a + b) * SHAKE_TURN
-  inst.dir.x = Math.cos(at)
-  inst.dir.y = Math.sin(at)
-  head.x = inst.gripAt.x + inst.dir.x * NECK_INTO * SCALE
-  head.y = inst.gripAt.y + inst.dir.y * NECK_INTO * SCALE
+function swallow(inst, ctx, dt) {
+  const { head, dir } = inst
+  const isThere = carryHero(inst, dt)
+  const event = Swallow.onUpdate(inst.swallow, { hinge: head, way: dir, grip: GRIP * SCALE, isReady: isThere && -dir.y > SWALLOW_UPRIGHT, neck: inst.len }, dt)
+  inst.sagV += KICK[event] ?? 0
+  inst.jaw += (swallowJaw(inst.swallow) - inst.jaw) * Math.min(1, SHUT_RATE * dt)
+  event && ctx.onGulp?.(head, event)
+  event === Swallow.EVENT.IN && ctx.onSwallow(inst.prey, head)
+  event === Swallow.EVENT.DONE && startSink(inst)
+}
+//
+// The head on its way to where it swallows, or held there (true), bent by
+// its spring.
+//
+function carryHero(inst, dt) {
+  const { head, via, swallowAt } = inst
+  head.y -= inst.sagShown
+  const isRound = head.y < Layout.LAKE_SURFACE_Y && head.x < via.x - OUT_DONE
+  const far = Math.hypot(swallowAt.x - head.x, swallowAt.y - head.y)
+  inst.carrySpeed = Math.min(CARRY_SPEED, inst.carrySpeed + CARRY_PULL * dt, Math.sqrt(2 * CARRY_PULL * far))
+  moveTo(inst, isRound ? via : swallowAt, inst.carrySpeed, dt)
+  isRound ? turnTo(inst, CHEW_DIR.x, CHEW_DIR.y, dt) : turnTo(inst, SWALLOW_DIR.x, SWALLOW_DIR.y, dt)
+  inst.sagShown = inst.sag
+  head.y += inst.sagShown
+  return far < HOME_R
+}
+//
+// How its jaws stand: on him, flung wide for him to come down between them,
+// round what of him is out still, shut over him.
+//
+function swallowJaw(swallow) {
+  const { step } = swallow
+  if (step === Swallow.STEP.CARRY || step === Swallow.STEP.DIP) return SHUT + HOLD_OPEN
+  if (step === Swallow.STEP.TOSS) return WIDE
+  const out = Swallow.outShare(swallow)
+  return SHUT + (GULP_OPEN - SHUT) * Math.sqrt(out) + GULP_MORE * out * Math.max(0, Math.cos(swallow.t * FULL_TURN))
+}
+//
+// What is left to see of one it swallowed: its foot swollen by the lump come
+// into it, thinning after; its eye folded away while its mouth is full.
+//
+function updateSwallowed(inst, dt) {
+  const { swallow } = inst
+  inst.foot = swallow ? Swallow.inFoot(swallow, inst.len) : inst.foot * Math.exp(-DIGEST_RATE * dt)
+  const isFull = swallow && swallow.step !== Swallow.STEP.DOWN
+  inst.eyeUp = isFull ? 0 : Math.min(1, inst.eyeUp + EYE_RATE * dt)
 }
 function startSink(inst) {
   inst.state = STATE.SINK
   inst.stateT = 0
   inst.prey = null
-  inst.gripAt = null
+  inst.swallow = null
 }
 //
 // Sinking back home onto the slope, jaws shut — from over the bank back
@@ -1293,10 +1343,12 @@ function updateDrips(inst, ctx, dt) {
 }
 //
 // Its head's bend under the hero: a damped spring toward SAG_HOLD while he
-// stands on it, else back to none.
+// stands on it, CARRY_SAG while he hangs from its jaws, else back to none.
 //
 function updateSag(inst, dt) {
-  const to = inst.ridden ? SAG_HOLD : 0
+  const step = inst.swallow?.step
+  const carries = step === Swallow.STEP.CARRY || step === Swallow.STEP.DIP
+  const to = inst.ridden ? SAG_HOLD : carries ? CARRY_SAG : 0
   inst.sagV += (SAG_K * (to - inst.sag) - SAG_DAMP * inst.sagV) * dt
   inst.sag += inst.sagV * dt
 }
@@ -1368,13 +1420,13 @@ function blendLine(line, other, w) {
 }
 //
 // The head turned no more than HEAD_BEND_MAX off the way the neck comes
-// up to it (not while it thrashes the hero, nor while it bends over a
+// up to it (not while it bends over a
 // runner to drop on it: the neck arches over then, a question mark).
 //
 function limitHeadBend(inst) {
   const n = inst.neck
   const pouncing = inst.state === STATE.STRIKE && inst.prey?.kind === PREY.RUNNER
-  if (inst.gripAt || pouncing || n.length <= HEAD_BEND_READ) return
+  if (pouncing || n.length <= HEAD_BEND_READ) return
   const a = n[n.length - 1 - HEAD_BEND_READ]
   const b = n[n.length - 1]
   const way = Math.atan2(b.y - a.y, b.x - a.x)
@@ -1776,7 +1828,7 @@ function jawPoint(inst, jaw, p, upper, out) {
 //
 function eyeAt(inst) {
   const a = eyeAngle(inst)
-  const len = (EYE.foot.y - EYE.ball.y) * SCALE
+  const len = (EYE.foot.y - EYE.ball.y) * SCALE * inst.eyeUp
   return { x: inst.head.x + Math.sin(a) * len, y: inst.head.y - Math.cos(a) * len }
 }
 function eyeAngle(inst) {
@@ -1785,7 +1837,7 @@ function eyeAngle(inst) {
 //
 // The neck's leaves from its point `from` on, behind it (their cut feet
 // hidden by it), each at its share of the neck's length, turned off its
-// way to its side.
+// way to its side (and moved out with its skin where a lump widens it).
 //
 function drawLeaves(inst, parts, from) {
   const spine = inst.spine
@@ -1803,8 +1855,9 @@ function drawLeaves(inst, parts, from) {
     const tb = tangentAt(spine, i)
     const way = Math.atan2(ta.y + (tb.y - ta.y) * u, ta.x + (tb.x - ta.x) * u) + Math.PI * HALF
     const flutter = LEAF_FLUTTER * Math.sin(inst.sway + n)
-    inst.leafAt.x = a.x + (b.x - a.x) * u
-    inst.leafAt.y = a.y + (b.y - a.y) * u
+    const out = leaf.side * (neckHalf(inst, s) - ownHalf(inst, s))
+    inst.leafAt.x = a.x + (b.x - a.x) * u - ta.y * out
+    inst.leafAt.y = a.y + (b.y - a.y) * u + ta.x * out
     drawPart(inst, parts.leaf, inst.leafAt, way + leaf.side * LEAF_TILT + flutter, leaf.side < 0, leaf.size)
   })
 }
@@ -1880,9 +1933,13 @@ function pushEdge(strip, a, b, nx, ny, edgeS, sa, sb) {
 //
 // The neck's half width `s` px up it from the rosette: NECK_FOOT of its
 // scales' own at the rosette, NECK_TOP of that at the head (see
-// NECK_CURVE).
+// NECK_CURVE); wider round one it swallows.
 //
 function neckHalf(inst, s) {
+  const own = ownHalf(inst, s)
+  return inst.swallow ? Swallow.neckHalf(inst.swallow, own, inst.len - s) : own
+}
+function ownHalf(inst, s) {
   const u = Math.max(0, Math.min(1, s / (inst.len || 1)))
   return BAND.w * SCALE * HALF * (NECK_TOP + (NECK_FOOT - NECK_TOP) * (1 - u) ** NECK_CURVE)
 }
@@ -1893,23 +1950,42 @@ function stripIndices(count) {
 }
 //
 // The head: the collar on the neck's end, the lower jaw, the eye on its
-// stalk with its pupil, the upper jaw over them.
+// stalk with its pupil, the upper jaw over them; the hero between the jaws, and
+// what of him is down the throat behind the neck's skin and the collar drawn
+// over him (the neck from its point `from` on is what is drawn here).
 //
-function drawHead(inst, parts, drawHeld) {
-  const up = Math.atan2(inst.dir.x, -inst.dir.y)
-  drawPart(inst, parts.collar, inst.head, up, false)
+function drawHead(inst, parts, drawHeld, from) {
+  const { swallow } = inst
   const held = inst.state === STATE.CHEW && inst.prey
-  held && !holdsHero(inst) && drawHeldRunner(inst, drawHeld)
+  const isGulping = swallow?.step === Swallow.STEP.GULP
+  isGulping || drawCollar(inst, parts)
+  held && !swallow && drawHeldRunner(inst, drawHeld)
   drawPart(inst, parts.jawLow, inst.head, jawTurn(inst, false), false)
-  if (held && holdsHero(inst)) {
-    const grip = GRIP * SCALE
-    const shake = HOLD_SHAKE * Math.sin(inst.stateT * HERO_CHEW_HZ * FULL_TURN)
-    drawHeld(inst.prey, { x: inst.head.x + inst.dir.x * grip, y: inst.head.y + inst.dir.y * grip }, (headAngle(inst) + shake) * DEG, 1)
-  } else if (!held) {
-    drawPart(inst, parts.eye, inst.head, eyeAngle(inst), false)
+  swallow && swallow.step !== Swallow.STEP.DOWN && drawHeld(inst.prey, swallow.hero, swallow.turn * DEG, swallow.thin)
+  if (isGulping) {
+    drawNeck(inst, parts, Math.max(from, throatFrom(inst)))
+    drawCollar(inst, parts)
+  }
+  if (inst.eyeUp > 0 && (!held || swallow)) {
+    drawPart(inst, parts.eye, inst.head, eyeAngle(inst), false, inst.eyeUp)
     drawPupil(inst)
   }
   drawPart(inst, parts.jawTop, inst.head, jawTurn(inst, true), false)
+}
+//
+// The collar, as wide as the neck's end is made by what goes through it.
+//
+function drawCollar(inst, parts) {
+  const wide = neckHalf(inst, inst.len) / ownHalf(inst, inst.len)
+  drawPart(inst, parts.collar, inst.head, Math.atan2(inst.dir.x, -inst.dir.y), false, 1, 1 + (wide - 1) * COLLAR_GIVE)
+}
+//
+// The first point of the neck that he makes wider.
+//
+function throatFrom(inst) {
+  const from = inst.len - Swallow.reach(inst.swallow)
+  const at = inst.spine.findIndex(p => p.s >= from)
+  return at < 0 ? inst.spine.length - 1 : at
 }
 //
 // A runner in its mouth, behind its jaws: shrinking as it is chewed and
@@ -1936,7 +2012,7 @@ function holdsHero(inst) {
 //
 function drawPupil(inst) {
   const eye = eyeAt(inst)
-  const r = EYE.r * SCALE
+  const r = EYE.r * SCALE * inst.eyeUp
   const lx = inst.look ? inst.look.x - eye.x : inst.dir.x
   const ly = inst.look ? inst.look.y - eye.y : inst.dir.y
   const l = Math.hypot(lx, ly) || 1
@@ -1944,13 +2020,13 @@ function drawPupil(inst) {
 }
 //
 // One piece of the atlas at a world point (its pivot there), turned (rad),
-// maybe mirrored, `size` times its size.
+// maybe mirrored, `size` times its size, `wide` times as wide.
 //
-function drawPart(inst, part, at, angle, mirrored, size = 1) {
+function drawPart(inst, part, at, angle, mirrored, size = 1, wide = 1) {
   inst.k.drawSprite({
     sprite: SPRITE,
     quad: part.quad,
-    width: part.w * size,
+    width: part.w * size * wide,
     height: part.h * size,
     pos: inst.v.set(at.x, at.y),
     anchor: mirrored ? part.anchorMirrored : part.anchor,

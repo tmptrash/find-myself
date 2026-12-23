@@ -293,11 +293,11 @@ export function start(inst) {
     deepBottomY: Math.max(CavePeek.bottomY(inst.peek), inst.earthBottomY + CAM_DROP_MAX + hiddenHeight(inst.k)) + DEEP_EARTH_PAD,
     drawUnder: () => CavePeek.onDraw(inst.peek),
     seed: TUNNEL_SEED + Math.round(inst.holeX),
-    drawPrey: () => drawHero(inst)
+    drawPrey: () => drawDragged(inst)
   })
   captureHero(hero, char)
   syncPrey(inst)
-  EyeFlower.startGrab(flower, inst.prey, inst.groundY)
+  EyeFlower.startGrab(flower, inst.prey, inst.groundY, { xAt: RootTunnel.spineX.bind(null, inst.tunnel), halfAt: RootTunnel.halfWidth.bind(null, inst.tunnel) })
   setBeat(inst, BEAT.AWARE)
   inst.sound && Sound.playFlowerRustle(inst.sound)
 }
@@ -430,7 +430,7 @@ function setBeat(inst, beat) {
       inst.descendFromY = inst.heroY
       RootTunnel.setDragging(inst.tunnel, true)
       burstSoil(inst, flower.baseX, PLANT_BURST, inst.soilColors)
-      EyeFlower.setGrabPhase(flower, EyeFlower.GRAB_PHASE.RELEASE)
+      EyeFlower.setGrabPhase(flower, EyeFlower.GRAB_PHASE.DRAG)
       break
     case BEAT.BREAK:
       RootTunnel.release(inst.tunnel)
@@ -438,6 +438,7 @@ function setBeat(inst, beat) {
       inst.sound && Sound.playFlowerEarthGulp(inst.sound)
       break
     case BEAT.FALL:
+      EyeFlower.setGrabPhase(flower, EyeFlower.GRAB_PHASE.RELEASE)
       inst.fallVy = 0
       inst.fallFromX = inst.heroX
       inst.fallFromY = inst.heroY
@@ -668,6 +669,14 @@ function heroSprites(inst, hero) {
   }
 }
 
+//
+// In the cut: the plant pulled in after him, he himself, its coils round him.
+//
+function drawDragged(inst) {
+  EyeFlower.drawPulled(inst.flower, false)
+  drawHero(inst)
+  EyeFlower.drawPulled(inst.flower, true)
+}
 //
 // Grabbed hero: rotated with the dangle and squashed by the coils, his live
 // legs hanging free.

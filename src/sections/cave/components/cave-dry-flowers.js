@@ -149,8 +149,9 @@ const ARCH_SEED = 5839
 //
 // The sway (cave-soft-sway.js): the whole stalk leans from its foot as the
 // hero runs by (his feet no higher than its tip nor STALK_PAD px under its
-// foot). A bite flicks it BITE_KICK px/s, a chew trembles it CHEW_KICK.
+// foot), GIVE of the common sway: dry, they give way only a little. A bite flicks it BITE_KICK px/s, a chew trembles it CHEW_KICK.
 //
+const GIVE = 0.65
 const BITE_KICK = 14
 const CHEW_KICK = 3
 //
@@ -185,7 +186,7 @@ export function create(k) {
       foot: { x: look.x, y: look.ground },
       mesh: Sway.createMesh(k, look.sprite, BEND_ROWS),
       span: { x1: look.x, x2: look.x, y1: look.ground - look.tall, y2: look.ground + STALK_PAD },
-      sway: Sway.create({ tall: look.tall, phase: i * GOLDEN }),
+      sway: Sway.create({ tall: look.tall, phase: i * GOLDEN, give: GIVE }),
       humps: [...SIDES.map((way, side) => ({ way, x: way * HUMP_X, feet: look.humpFeet[side], state: 0, regrow: REGROW })), ...look.outer.map(hump => ({ ...hump }))]
     })),
     crumbs: Array.from({ length: CRUMB_SLOTS }, () => ({ x: 0, y: 0, vx: 0, vy: 0, floor: 0, left: 0, pale: false })),

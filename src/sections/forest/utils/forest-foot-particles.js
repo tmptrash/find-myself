@@ -158,7 +158,8 @@ export function clear(inst) {
   inst && (inst.particles = [])
 }
 //
-// Splash on landing — countMult scales density (crack stomps use a higher mult)
+// Splash on landing: `color` one colour or several, each crumb one of them;
+// countMult scales density (crack stomps use a higher mult)
 //
 export function spawnLanding(inst, footX, footY, color, countMult = 1) {
   if (!inst) return
@@ -247,7 +248,7 @@ function pushParticle(inst, footX, footY, color, speedMin, speedRange, splash) {
   const side = splash ? (Math.random() < 0.5 ? -1 : 1) : (Math.random() < 0.5 ? -1 : 1)
   const angle = (5 + Math.random() * 28) * (Math.PI / 180)
   const speed = speedMin + Math.random() * speedRange
-  const c = color || forestRgb('void')
+  const c = (Array.isArray(color) ? color[Math.floor(Math.random() * color.length)] : color) || forestRgb('void')
   inst.particles.push({
     x: footX + side * (4 + Math.random() * 14),
     y: footY - 2 + Math.random() * 4,

@@ -5,7 +5,9 @@ import * as Layout from './cave-layout.js'
 // into the lake from either bank (BANK px of it), into the chamber from the
 // tongue's tip, into the muddy pool from the crest before it, down the shaft
 // from the corridor's lip, into the pit and the glowing pool in the depths;
-// up at the hole he fell in by, and up at the stalk-eye asleep over the hall.
+// up into the hall where he fell in (HALL_AHEAD px to the right of the hole:
+// wherever he stands under it, he looks the way he is to go), and up at the
+// stalk-eye asleep over the hall.
 //
 const BANK = 110
 const WADES = 6
@@ -16,6 +18,7 @@ const SHAFT_LIP = 90
 const PIT_EDGE = 80
 const GLOW_EDGE = 90
 const HOLE_HALF = 90
+const HALL_AHEAD = 260
 const EYE_NEAR = 24
 const EYE_REACH = 130
 const HALL_LOW = Layout.LAKE_SURFACE_Y + 20
@@ -40,7 +43,7 @@ export function create() {
       { ...depths, x1: shaft.x, x2: shaft.x + SHAFT_LIP, at: shaft.x - INTO },
       { ...depths, x1: PIT.mouth, x2: PIT.mouth + PIT_EDGE, at: PIT.x1 },
       { ...depths, x1: GLOW_POOL.x1 - GLOW_EDGE, x2: GLOW_POOL.x1, at: GLOW_POOL.x },
-      { ...hall, x1: Layout.ENTRY_X - HOLE_HALF, x2: Layout.ENTRY_X + HOLE_HALF, at: Layout.ENTRY_X, up: true },
+      { ...hall, x1: Layout.ENTRY_X - HOLE_HALF, x2: Layout.ENTRY_X + HOLE_HALF, at: Layout.ENTRY_X + HALL_AHEAD, up: true },
       ...Layout.STALK_EYES.filter(eye => eye.gentle).flatMap(({ x }) => [
         { ...hall, x1: x - EYE_REACH, x2: x - EYE_NEAR, at: x, up: true },
         { ...hall, x1: x + EYE_NEAR, x2: x + EYE_REACH, at: x, up: true }

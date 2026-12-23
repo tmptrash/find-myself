@@ -282,14 +282,9 @@ export function addTaperedRibbon(inst, pts, wBase, wTip, color, capTip = true, s
  * @param {Object} inst - Batch inst
  * @param {Object} k - Kaplay instance
  * @param {number} [opacity=1] - Shared opacity
- * @param {number} [shiftY=0] - Moves every vertex down by this many px
- * @param {number} [maxY=Infinity] - Vertices below this line (after the shift) are flattened onto it
  */
-export function flush(inst, k, opacity = 1, shiftY = 0, maxY = Infinity) {
-  if (fit(inst)) {
-    if (shiftY !== 0 || maxY < Infinity) shiftVertices(inst.pts, shiftY, maxY)
-    k.drawPolygon({ pts: inst.pts, colors: inst.colors, indices: inst.indices, opacity })
-  }
+export function flush(inst, k, opacity = 1) {
+  fit(inst) && k.drawPolygon({ pts: inst.pts, colors: inst.colors, indices: inst.indices, opacity })
   reset(inst)
 }
 //
@@ -310,12 +305,6 @@ function addTriIndices(inst, a, b, c) {
   out[n + 1] = b
   out[n + 2] = c
   inst.indexCount = n + 3
-}
-function shiftVertices(pts, shiftY, maxY) {
-  for (let i = 0; i < pts.length; i++) {
-    const p = pts[i]
-    p.y = Math.min(p.y + shiftY, maxY)
-  }
 }
 function discSegmentCount(radius) {
   if (radius < 3.5) return 6

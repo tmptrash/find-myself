@@ -10,8 +10,8 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 // is still until something runs through it: the hero, the apple bug and the
 // centipede (the level reports them as movers) bend the blades they pass
 // along their way, and each blade then swings back on its own spring — its
-// own stiffness, damping and push, some blades pushed the wrong way, some
-// not at all — so no two passes look alike.
+// own stiffness, damping and push, a long blade slower than a short one. One
+// standing in the grass keeps the blades round it parted.
 //
 const BLADE_VARIANTS = 14
 const CELL_W = 16
@@ -61,20 +61,19 @@ const TUFT_H = 24
 // DAMP_MIN..+RANGE, so it rings for a second or two). A mover faster than
 // MIN_SHARE of its own full speed (the hero's: MOVER_FULL_SPEED; a slow heavy
 // animal's is lower) pushes the blades within its reach with PUSH * its speed
-// share (of the full one) * how near it is * the blade's own push,
-// on a random PUSH_CHANCE of the frames; WRONG_WAY of the blades are pushed
-// the other way. A swing never bends a blade past MAX_BEND, a mover that
+// share (of the full one) * how near it is * the blade's own push; the slower
+// it goes, the more it only holds them off itself to either side, by up to
+// PART rad (each blade its own share of it). A swing never bends a blade past MAX_BEND, a mover that
 // jumps further than MOVER_MAX_STEP in a frame (a respawn) pushes nothing.
 //
 const STIFF_MIN = 55
 const STIFF_RANGE = 60
 const DAMP_MIN = 2.6
 const DAMP_RANGE = 3
-const PUSH = 26
+const PUSH = 15.6
 const PUSH_MIN = 0.4
 const PUSH_RANGE = 1.1
-const PUSH_CHANCE = 0.6
-const WRONG_WAY = 0.14
+const PART = 0.4
 const MIN_SHARE = 0.08
 const MOVER_FULL_SPEED = 320
 const MOVER_MAX_STEP = 220
@@ -200,7 +199,7 @@ function plantClump(inst, rng, x, footAt, baseY) {
     for (let b = 0; b < blades; b++) {
       const bx = tx + (rng() * 2 - 1) * TUFT_SPREAD
       const middle = 1 - Math.abs(bx - tx) / TUFT_SPREAD
-      inst.blades.push({
+      const blade = {
         x: bx,
         y: baseY(bx) + ROOT_SINK,
         variant: Math.floor(rng() * BLADE_VARIANTS),
@@ -209,11 +208,15 @@ function plantClump(inst, rng, x, footAt, baseY) {
         rest: (rng() * 2 - 1) * REST_LEAN,
         ang: 0,
         vel: 0,
+        aside: 0,
         stiff: STIFF_MIN + rng() * STIFF_RANGE,
         damp: DAMP_MIN + rng() * DAMP_RANGE,
         push: PUSH_MIN + rng() * PUSH_RANGE,
-        wrongWay: rng() < WRONG_WAY
-      })
+        part: rng() * PART
+      }
+      blade.stiff /= blade.scale
+      blade.damp /= Math.sqrt(blade.scale)
+      inst.blades.push(blade)
     }
   }
 }
@@ -233,21 +236,22 @@ function measureMovers(inst, dt) {
   }
 }
 //
-// The blades within each mover's reach get pushed along its way.
+// The blades within each mover's reach get pushed along its way and held off
+// it (`aside`: the angle each is held at this frame).
 //
 function pushBlades(inst, dt) {
   const blades = inst.blades
   for (let m = 0; m < inst.moverCount; m++) {
     const mover = inst.movers[m]
     const { share } = mover
-    if (mover.reach <= 0 || share < MIN_SHARE) continue
-    const dir = Math.sign(mover.vx)
+    if (mover.reach <= 0) continue
+    const push = share < MIN_SHARE ? 0 : Math.sign(mover.vx) * PUSH * share * dt
     for (let i = firstBladeAtOrAfter(blades, mover.x - mover.reach); i < blades.length; i++) {
       const blade = blades[i]
       if (blade.x > mover.x + mover.reach) break
-      if (Math.random() > PUSH_CHANCE) continue
       const near = 1 - Math.abs(blade.x - mover.x) / mover.reach
-      blade.vel += (blade.wrongWay ? -dir : dir) * PUSH * share * near * blade.push * dt
+      blade.vel += push * near * blade.push
+      blade.aside = Math.sign(blade.x - mover.x) * near * blade.part * (1 - share)
     }
   }
 }
@@ -259,9 +263,11 @@ function swingBlades(blades, dt, view) {
   for (let i = from; i < blades.length; i++) {
     const blade = blades[i]
     if (view && blade.x > view.x2 + VIEW_PAD) break
-    if (blade.ang === 0 && blade.vel === 0) continue
-    blade.vel += (-blade.stiff * blade.ang - blade.damp * blade.vel) * dt
+    if (blade.ang === 0 && blade.vel === 0 && blade.aside === 0) continue
+    blade.vel += (blade.stiff * (blade.aside - blade.ang) - blade.damp * blade.vel) * dt
+    blade.aside = 0
     blade.ang = Math.max(-MAX_BEND, Math.min(MAX_BEND, blade.ang + blade.vel * dt))
+    Math.abs(blade.ang) === MAX_BEND && (blade.vel = 0)
     if (Math.abs(blade.ang) < REST_EPS && Math.abs(blade.vel) < REST_EPS) {
       blade.ang = 0
       blade.vel = 0

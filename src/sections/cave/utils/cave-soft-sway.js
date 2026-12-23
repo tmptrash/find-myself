@@ -6,11 +6,17 @@
 // after one swing) toward its rest — a slow breath (BREATH of its height, BREATH_HZ)
 // and, the hero passing by, up to LEAN of its height at his run speed (never
 // over LEAN_MOST of it; the same share for all: a tall one sways wider), coming on as
-// he comes near and off as he goes (nothing over BRUSH_R px from him): no
-// flick, it only gives way. The foot turns CURVE less than the top: dry wood
+// he comes near and off as he goes (nothing over BRUSH_R px from him; the
+// lighter the one going by, the less and the nearer): no flick, it only gives
+// way, and one standing against it holds it off himself (HELD of that lean).
+// A tall one swings slower than a low one (STIFF, DAMP are those of one
+// TALL px high; LONG: within these times). The foot turns CURVE less than the top: dry wood
 // hardly bends. Drawn as a mesh of rows, each turned about the foot as a
 // whole, so it is nowhere sheared nor thinned.
 //
+const TALL = 90
+const LONG = [0.55, 1.6]
+const HELD = 0.3
 const STIFF = 22
 const DAMP = 5.2
 const DT_MOST = 1 / 30
@@ -32,13 +38,14 @@ const TAU = Math.PI * 2
  */
 export function create(cfg) {
   const give = cfg.tall * (cfg.give ?? 1)
-  return { tall: cfg.tall, lean: give * LEAN, most: give * LEAN_MOST, breath: give * BREATH, phase: cfg.phase ?? 0, bend: 0, speed: 0 }
+  const quick = Math.sqrt(Math.max(LONG[0], Math.min(LONG[1], TALL / cfg.tall)))
+  return { tall: cfg.tall, stiff: STIFF * quick * quick, damp: DAMP * quick, lean: give * LEAN, most: give * LEAN_MOST, breath: give * BREATH, phase: cfg.phase ?? 0, bend: 0, speed: 0 }
 }
 
 /**
  * Runs the sway on by a frame.
  * @param {Object} inst - Sway inst
- * @param {Array<{x: number, y1: number, y2: number, vx: number, half: number, full: number}>} swayers - Who is about: middle, top and foot, pace (px/s), half width (px), the pace that pushes hardest
+ * @param {Array<{x: number, y1: number, y2: number, vx: number, half: number, full: number, force: number}>} swayers - Who is about: middle, top and foot, pace (px/s), half width (px), the pace that pushes hardest, how hard it pushes then (`force`, 1: as the hero)
  * @param {{x1: number, y1: number, x2: number, y2: number}} span - Where their feet are when they are at it (world rect)
  * @param {number} dt - Frame time (s)
  * @param {number} time - The scene's time (s)
@@ -47,11 +54,10 @@ export function onUpdate(inst, swayers, span, dt, time) {
   const step = Math.min(dt, DT_MOST)
   let push = 0
   for (let i = 0; i < swayers.length; i++) {
-    const one = pushOf(swayers[i], span)
-    push = Math.abs(one) > Math.abs(push) ? one : push
+    push += pushOf(swayers[i], span)
   }
-  const rest = Math.sin(time * BREATH_HZ * TAU + inst.phase) * inst.breath + push * inst.lean
-  inst.speed += ((rest - inst.bend) * STIFF - inst.speed * DAMP) * step
+  const rest = Math.sin(time * BREATH_HZ * TAU + inst.phase) * inst.breath + Math.max(-1, Math.min(1, push)) * inst.lean
+  inst.speed += ((rest - inst.bend) * inst.stiff - inst.speed * inst.damp) * step
   inst.bend = Math.max(-inst.most, Math.min(inst.most, inst.bend + inst.speed * step))
 }
 
@@ -135,5 +141,7 @@ export function draw(mesh, sway, foot, pic, opacity = 1) {
 function pushOf(who, span) {
   if (who.y2 <= span.y1 || who.y1 >= span.y2) return 0
   const off = Math.max(span.x1 - who.x - who.half, who.x - who.half - span.x2, 0)
-  return Math.max(0, 1 - off / BRUSH_R) * Math.max(-1, Math.min(1, who.vx / who.full))
+  const share = Math.max(-1, Math.min(1, who.vx / who.full))
+  const side = off > 0 ? 0 : Math.max(-1, Math.min(1, ((span.x1 + span.x2) / 2 - who.x) / who.half))
+  return (Math.max(0, 1 - off / (BRUSH_R * who.force)) * share + side * HELD * (1 - Math.abs(share))) * who.force
 }

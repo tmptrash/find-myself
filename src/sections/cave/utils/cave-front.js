@@ -108,7 +108,7 @@ export function onUpdate(inst, brushers, dt) {
   for (let i = 0; i < brushers.length; i++) brush(inst, brushers[i])
   for (const i of inst.moving) {
     const cell = inst.cells[i]
-    BentPlant.onUpdate(inst.springs[i], cell.sway, BentPlant.pushOn(cell.plant.box, brushers), dt) || inst.moving.delete(i)
+    BentPlant.onUpdate(inst.springs[i], cell.sway, BentPlant.pushOn(cell.plant.box, brushers, cell.dir.y !== 0), dt) || inst.moving.delete(i)
   }
 }
 
@@ -344,7 +344,9 @@ function swayBuckets(cells) {
     const plant = cell.plant
     if (!plant || STILL_KINDS.some(prefix => plant.name?.startsWith(prefix))) return
     placeRoot(cell, plant)
-    cell.sway = BentPlant.varied(rng, plant.y > Layout.LAKE_SURFACE_Y && cell.part === FRONT_PART.BED_PLANTS ? BentPlant.SWAY_IN.WATER : BentPlant.SWAY_IN.AIR)
+    const { box } = plant
+    const tall = cell.dir.y !== 0 ? box.y2 - box.y1 : box.x2 - box.x1
+    cell.sway = BentPlant.varied(rng, plant.y > Layout.LAKE_SURFACE_Y && cell.part === FRONT_PART.BED_PLANTS ? BentPlant.SWAY_IN.WATER : BentPlant.SWAY_IN.AIR, tall)
     for (let b = Math.floor(plant.box.x1 / BUCKET_W); b <= Math.floor(plant.box.x2 / BUCKET_W); b++) {
       buckets.has(b) || buckets.set(b, [])
       buckets.get(b).push(i)

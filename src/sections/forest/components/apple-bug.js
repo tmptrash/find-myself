@@ -9,6 +9,8 @@ import * as WaterFlower from './water-flower.js'
 import * as PredatorFeast from './predator-fruit-feast.js'
 import * as TreeFruit from '../utils/forest-tree-fruit.js'
 import * as Atmosphere from '../utils/forest-level-atmosphere.js'
+import * as Sound from '../../../utils/sound.js'
+import { CFG } from '../../../cfg.js'
 import { FOREST_CFG } from '../cfg.js'
 import { FOREST_PAL } from '../utils/forest-palette.js'
 import * as GroundLine from '../utils/forest-ground-line.js'
@@ -248,13 +250,15 @@ const JAW_SNAP = 22
 //
 // A caught midge is chewed for CHEW_TIME s, its jaws opening up to CHEW_OPEN
 // CHEW_HZ times a second: it glows between them, less at every bite, and is
-// gone CHEW_GONE of the way through.
+// gone CHEW_GONE of the way through. Each time they shut it is heard munching,
+// CHEW_LOUD as loud as when it bites an apple.
 //
 const CHEW_TIME = 1.7
 const CHEW_HZ = 3.2
 const CHEW_OPEN = 0.75
 const CHEW_GONE = 0.7
 const CHEW_AT = 0.45
+const CHEW_LOUD = 0.6
 //
 // Its big eye: the pupil turns towards what it is after, else to a new spot
 // every GAZE_WAIT_MIN..GAZE_WAIT_MAX s, mostly up ahead (GAZE_REST, spread by
@@ -304,6 +308,7 @@ const FLICK_OUT = 0.07
 const FLICK_BACK = 0.1
 const FLICK_WAIT_MIN = 1.8
 const FLICK_WAIT_MAX = 4
+const FLICK_LOUD = 0.35
 //
 // Apple: it is held this share of its radius in front of the mouth and a
 // little lower; the bug grabs it over GRAB_DURATION. Inside, it comes out
@@ -441,12 +446,13 @@ const pictureByK = new WeakMap()
  * @param {Object} [cfg.midges] - Midges controller (prey over the lake)
  * @param {Object} [cfg.flower] - Water flower inst (its falling water scares the bug)
  * @param {Object} [cfg.predator] - Crawler inst (the bug leaves an apple it eats)
+ * @param {Object} [cfg.sound] - Sound instance (its tongue and its munching are heard)
  * @param {number} cfg.tunnelZ - Draw layer of the burrow (and the apples in its cave)
  * @param {number} cfg.z - Draw layer of the bug
  * @returns {Object|null} Bug inst (null if its pictures are not baked)
  */
 export function create(cfg) {
-  const { k, holeX, groundY, groundLine, lakeX2, treeX, levelInst, midges = null, flower = null, predator = null, fieldTrampX = null } = cfg
+  const { k, holeX, groundY, groundLine, lakeX2, treeX, levelInst, midges = null, flower = null, predator = null, fieldTrampX = null, sound = null } = cfg
   const baked = pictureByK.get(k)
   if (!baked) return null
   const { bug, tunnel } = baked
@@ -455,6 +461,7 @@ export function create(cfg) {
   const tunnelTopY = groundY
   const inst = {
     k,
+    sound,
     bug,
     tunnel,
     holeX,
@@ -1056,6 +1063,7 @@ function takeBite(inst) {
   const { fruit } = inst.meal
   TreeFruit.biteForestFruit(fruit, EATER_ON_LEFT, inst.bitesLeft, Math.random)
   inst.bitesLeft -= 1
+  soundChew(inst, 1)
 }
 //
 // Back to the foot of the shaft's left wall, its front just short of the
@@ -1829,7 +1837,7 @@ function updateBody(inst, dt) {
   inst.wave += ((gait.on ? 0 : REST_WAVE) - inst.wave) * ease(WAVE_SNAP)
   inst.wavePhase += REST_WAVE_SPEED * dt
   updateSag(inst, pace, bent, dt)
-  inst.chewLeft = Math.max(0, inst.chewLeft - dt)
+  chew(inst, dt)
   inst.jaw += (jawTarget(inst) - inst.jaw) * ease(JAW_SNAP)
   Pose.solve(inst.pose, {
     raise: inst.raise,
@@ -1900,6 +1908,18 @@ function curlTarget(inst) {
   if (inst.wall) return 1 - Math.abs(inst.wayScratch.a) / QUARTER_TURN
   if (inst.wary === WARY.CROUCH || inst.bombCowerLeft > 0) return CURL_CROUCHED
   return 1 - Math.min(1, paceOf(inst) / CURL_LOST_AT)
+}
+//
+// A frame of its chewing: heard each time its jaws come shut.
+//
+function chew(inst, dt) {
+  if (inst.chewLeft <= 0) return
+  const munches = munchesSoFar(inst)
+  inst.chewLeft = Math.max(0, inst.chewLeft - dt)
+  munchesSoFar(inst) > munches && soundChew(inst, CHEW_LOUD)
+}
+function munchesSoFar(inst) {
+  return Math.floor((CHEW_TIME - inst.chewLeft) * CHEW_HZ)
 }
 function jawTarget(inst) {
   const { phase } = inst.tongue
@@ -2041,6 +2061,14 @@ function flickTongue(inst) {
   Object.assign(inst.tongue, {
     phase: TONGUE.OUT, t: 0, shot: false, prey: null, caught: null, out: FLICK_OUT, back: FLICK_BACK
   })
+  soundTongue(inst, mouthWorld(inst), FLICK_LOUD)
+}
+function soundTongue(inst, { x, y }, loud) {
+  Sound.playBugTongue(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.step) * loud, x)
+}
+function soundChew(inst, loud) {
+  const { x, y } = mouthWorld(inst)
+  Sound.playBugChew(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.step) * loud, x)
 }
 function retractTongue(inst) {
   const { tongue } = inst
@@ -2066,7 +2094,10 @@ function updateTongue(inst, dt) {
   if (tongue.phase === TONGUE.AIM) {
     tongue.t = Math.min(1, tongue.t + dt / PARAMS.tongueAim)
     aimTongue(inst, mouth)
-    tongue.t >= 1 && (tongue.t = 0, tongue.phase = TONGUE.OUT)
+    if (tongue.t < 1) return
+    tongue.t = 0
+    tongue.phase = TONGUE.OUT
+    soundTongue(inst, mouth, 1)
     return
   }
   if (tongue.phase === TONGUE.OUT) {

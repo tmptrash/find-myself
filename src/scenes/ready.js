@@ -14,6 +14,7 @@ import * as Fullscreen from '../utils/fullscreen.js'
 import { registerEngineTeardown } from '../utils/engine-teardown.js'
 import { getActiveSceneName } from '../utils/engine-switch.js'
 import { unloadSprite } from '../utils/sprite-unload.js'
+import * as HeroGesture from '../utils/hero-gesture.js'
 import { loadHeroSprites, HERO_SPRITE_PREFIX, HERO_FEET_OFFSET_Y, heroLookSpriteName, heroWinkSpriteName, createRunLegs, drawRunningHero, createStandLegs, drawStandingHero } from '../components/hero.js'
 import { renderHintWithEnter, renderHintLine } from '../utils/touch-tap-button.js'
 import { isTouchDevice } from '../utils/touch-input.js'
@@ -305,12 +306,13 @@ const HERO_N_WAKE_BOTH_EYES_DURATION = 1
 const HERO_N_GONE_MENU_DELAY = 2
 const HERO_N_WAKE_PUPIL_FREQ = 0.7
 //
-// Final beat: stop this far from the right edge, face the centre eye, then
-// walk off-screen while the eye fades out over the same horizontal span.
+// Final beat: he stops this far from the right edge, turns side on to the
+// centre eye by small steps, as the levels have him look up at something
+// (hero-gesture.js), looks at it, turns back likewise and walks off-screen.
 //
 const HERO_N_LOOK_LEFT_TRIGGER_MARGIN = 80
 const HERO_N_LOOK_LEFT_DURATION = 10
-const HERO_N_LOOK_LEFT_RUN_FRAME = 2
+const EYE_LOOK = { up: true }
 //
 // Now drawn at the native 96px bake resolution (see HERO_N_SPRITE_SIZE),
 // the same scale as the central illustration hero, so the lone hero
@@ -1009,6 +1011,7 @@ function createReadyHero(k) {
   return {
     heroLegs: createRunLegs(k),
     heroStandLegs: createStandLegs(k),
+    heroGesture: HeroGesture.create(),
     heroPhase: 'watch',
     heroX: LIFE_X + LIFE_WIDTH + HERO_WATCH_GAP_X + HERO_CHAR_WIDTH * creatureScale / 2,
     heroY: HERO_N_GROUND_CENTER_Y,
@@ -1311,6 +1314,7 @@ function updateHeroN(spider, state, sound, dt) {
       spider.heroLookLeftDone = true
       spider.heroLookLeftTimer = 0
       spider.heroX = lookLeftX
+      HeroGesture.setLook(spider.heroGesture, EYE_LOOK)
       return
     }
     if (spider.heroRunTimer >= spider.heroBurstDuration) {
@@ -1326,7 +1330,9 @@ function updateHeroN(spider, state, sound, dt) {
   }
   if (spider.heroPhase === 'lookLeft') {
     spider.heroLookLeftTimer += dt
-    spider.heroLookLeftTimer >= HERO_N_LOOK_LEFT_DURATION && startHeroNFinalWalk(spider)
+    spider.heroLookLeftTimer >= HERO_N_LOOK_LEFT_DURATION && HeroGesture.setLook(spider.heroGesture, null)
+    HeroGesture.onUpdate(spider.heroGesture, true, dt)
+    HeroGesture.isLooking(spider.heroGesture) || startHeroNFinalWalk(spider)
     return
   }
   if (spider.heroPhase === 'finalWalk') {
@@ -1343,7 +1349,7 @@ function updateHeroN(spider, state, sound, dt) {
   }
 }
 //
-// Turns back right and walks the last span off-screen (eye fades on this leg).
+// Walks the last span off-screen.
 //
 function startHeroNFinalWalk(spider) {
   spider.heroPhase = 'finalWalk'
@@ -1383,7 +1389,7 @@ function drawTitleHero(k, spider) {
 //
 function drawTitleHeroPose(k, spider) {
   const phase = spider.heroPhase
-  if (phase === 'run' || phase === 'finalWalk' || phase === 'lookLeft') {
+  if (phase === 'run' || phase === 'finalWalk') {
     drawTitleRunner(k, spider)
     return
   }
@@ -1391,22 +1397,22 @@ function drawTitleHeroPose(k, spider) {
     x: spider.heroX,
     y: spider.heroY,
     sprite: heroFrameName(spider),
+    flipX: phase === 'lookLeft',
+    gesture: spider.heroGesture,
     groundY: spider.heroY + HERO_FEET_OFFSET_Y,
     groundAt: spider.groundAt
   })
 }
 //
 // The running hero on its live legs: the gait follows the burst's frame
-// clock smoothly; facing left it holds one mid-stride pose (both legs
-// clearly apart).
+// clock smoothly.
 //
 function drawTitleRunner(k, spider) {
-  const lookLeft = spider.heroPhase === 'lookLeft'
-  const frame = lookLeft ? HERO_N_LOOK_LEFT_RUN_FRAME : spider.heroRunFrame + spider.heroFrameTimer / HERO_N_RUN_FRAME_TIME
+  const frame = spider.heroRunFrame + spider.heroFrameTimer / HERO_N_RUN_FRAME_TIME
   drawRunningHero(k, spider.heroLegs, {
     x: spider.heroX,
     y: spider.heroY,
-    facing: lookLeft ? -1 : 1,
+    facing: 1,
     phase: frame / HERO_N_RUN_FRAME_COUNT,
     groundY: spider.heroY + HERO_FEET_OFFSET_Y,
     groundAt: spider.groundAt
@@ -1423,16 +1429,18 @@ function heroFrameName(spider) {
   if (phase === 'idle' || phase === 'wakeBothEyes') return `${P}_closed`
   if (phase === 'wakeOneEye') return heroWinkSpriteName(P, Math.sin(spider.heroWakeTimer * HERO_N_WAKE_PUPIL_FREQ * Math.PI * 2))
   if (phase === 'watch') return heroWatchSpriteName(spider)
+  if (phase === 'lookLeft') return heroWatchSpriteName(spider, -1)
   return `${P}_0_0`
 }
 //
-// Pupils turned toward the centre eye while the hero waits beside it.
+// Pupils turned toward the centre eye while the hero waits beside it, or
+// before he turns to it (`side` -1: drawn mirrored).
 //
-function heroWatchSpriteName(spider) {
+function heroWatchSpriteName(spider, side = 1) {
   const dx = LIFE_X + LIFE_WIDTH / 2 - spider.heroX
   const dy = LIFE_Y + LIFE_HEIGHT / 2 - heroViewY(spider, spider.heroY - HERO_N_SPRITE_SIZE / 2 + HERO_EYE_CANVAS_Y)
   const len = Math.hypot(dx, dy) || 1
-  return heroLookSpriteName(HERO_SPRITE_PREFIX, dx / len, dy / len)
+  return heroLookSpriteName(HERO_SPRITE_PREFIX, dx / len * side, dy / len)
 }
 //
 // Where a height on the hero's sprite (its own px about the ground under

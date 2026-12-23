@@ -25,7 +25,7 @@ import * as Surface from './cave-surface.js'
 // soil, so many px aside; none at the mouth, all of it WANDER_IN px over
 // it), and each piece bows up to BOW px of its own. It widens from
 // one fork to the next on up — the water gathers into it from the lake's bed
-// above and runs down ever thinner to its mouth: WIDTHS are the half widths
+// above and runs down ever thinner to its mouth, a mere thread at the soil's end: WIDTHS are the half widths
 // at the mouth, the first fork, the second and the tips —, here wider,
 // there narrower (UNEVEN of it, by waves UNEVEN_LEN px long) as the soil gave
 // way. Each piece is a polygon round its middle line (a point every STEP
@@ -70,7 +70,7 @@ const SPREAD_SHRINK = 0.38
 const BOW = 4
 const WANDER = [{ len: 46, amp: 9, seed: 7791 }, { len: 15, amp: 2.6, seed: 7792 }]
 const WANDER_IN = 60
-const WIDTHS = [2, 2.9, 3.7, 4.8]
+const WIDTHS = [0.8, 2.4, 3.7, 4.8]
 const UNEVEN = 0.5
 const UNEVEN_LEN = 9
 const UNEVEN_SEED = 7793
@@ -80,7 +80,7 @@ const LEAST_W = 0.35
 const TAU = Math.PI * 2
 const HALF = 0.5
 const SEEP_SEED = 7796
-const SEEP_WIDTHS = [1.9, 2.6, 2.9, 2.5]
+const SEEP_WIDTHS = [0.7, 2.5, 3, 2.7]
 const SEEP_SPREAD = 58
 const SEEP_PAST = 30
 const SEEP_THREE = 0.06

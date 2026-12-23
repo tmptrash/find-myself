@@ -1056,7 +1056,7 @@ function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS, tints = [[
         rootW: Math.max(LAKE_ALGAE_ROOT_W_MIN, width * LAKE_ALGAE_ROOT_W),
         box: { x1: Math.min(worldX, worldX + lean * h) - LAKE_ALGAE_TOUCH_PX, y1: worldY - h, x2: Math.max(worldX, worldX + lean * h) + LAKE_ALGAE_TOUCH_PX, y2: worldY },
         spring: BentPlant.createSpring(),
-        give: BentPlant.varied(giveRng, BentPlant.SWAY_IN.WATER),
+        give: BentPlant.varied(giveRng, BentPlant.SWAY_IN.WATER, h),
         baseX,
         baseY,
         halfW,

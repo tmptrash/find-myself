@@ -248,15 +248,20 @@ const HERO_WATCH_GAP_X = 40
 const HERO_CHAR_WIDTH = 30
 //
 // The hero and the newt are drawn READY_CREATURE_SCALE times their own size
-// on this screen (they looked small beside the eye), and on a desktop taller
-// than CREATURE_VIEW_H px bigger still, as the forest is there, by up to
-// CREATURE_GROWN (creatureScale, set as the scene starts): the hero scaled
-// about the ground under him, his steps and pace grown with him (his feet
-// never slide); the newt in a world of its own px (ReadyNewt cfg.scale).
+// on this screen (they looked small beside the eye), and bigger still on a
+// desktop taller than CREATURE_VIEW_H px, as the forest is there, by up to
+// CREATURE_GROWN, and on a phone, where the whole scene is scaled down to the
+// screen (VIEW_SCALE), by up to PHONE_GROWN held on its side and PHONE_GROWN_UPRIGHT
+// held upright (little room there); a tablet, scaled down little, hardly changes
+// (creatureScale, set as the scene starts): the hero scaled about the ground
+// under him, his steps and pace grown with him (his feet never slide); the newt
+// in a world of its own px (ReadyNewt cfg.scale).
 //
 const READY_CREATURE_SCALE = 1.5
 const CREATURE_VIEW_H = 1080
 const CREATURE_GROWN = 1.25
+const PHONE_GROWN = 1.6
+const PHONE_GROWN_UPRIGHT = 1.3
 let creatureScale = READY_CREATURE_SCALE
 //
 // Height of the hero's eyes in its 96 px sprite (the watch aims from there).
@@ -406,7 +411,10 @@ function recomputeReadyLayout(k) {
   VIEW_SCALE = Math.min(shortScale, k.width() / READY_VIEW_MIN_W, 1)
   VIEW_W = Math.round(k.width() / VIEW_SCALE)
   VIEW_H = Math.round(k.height() / VIEW_SCALE)
-  creatureScale = READY_CREATURE_SCALE * (isTouchDevice() ? 1 : Math.min(CREATURE_GROWN, Math.max(1, VIEW_H / CREATURE_VIEW_H)))
+  const phoneGrown = VIEW_H > VIEW_W ? PHONE_GROWN_UPRIGHT : PHONE_GROWN
+  creatureScale = READY_CREATURE_SCALE * (isTouchDevice()
+    ? Math.min(phoneGrown, 1 / VIEW_SCALE)
+    : Math.min(CREATURE_GROWN, Math.max(1, VIEW_H / CREATURE_VIEW_H)))
   Scenery.recomputeLayout(VIEW_W, VIEW_H)
   HINT_Y = VIEW_H - HINT_BOTTOM_MARGIN
   FIREFLY_MIN_Y = FIREFLY_EDGE_INSET

@@ -6434,11 +6434,15 @@ function createForestHeroGaze(inst) {
 }
 //
 // The propeller bud runs from the hero along its stops (see
-// PROPELLER_BUD_START_SHARE) and starts from the one saved last time.
+// PROPELLER_BUD_START_SHARE) and starts from the one saved last time — with the
+// stick saved on the centipede's back, past the big trees' branches, shut to it
+// then (the stick itself is put there later: restoreForestLevelState).
 //
 function createForestPropellerBud(inst) {
   const stops = buildForestPropellerBudStops(inst)
-  inst.propellerBudSavedStop = get(KEY_LEVEL_STATE, null)?.propellerBudStop ?? 0
+  const saved = get(KEY_LEVEL_STATE, null)
+  const least = saved?.twigOnPredator ? stops.findIndex(stop => !stop.isShut) : 0
+  inst.propellerBudSavedStop = Math.max(least, saved?.propellerBudStop ?? 0)
   return PropellerBud.create({
     k: inst.k,
     stops,
@@ -6453,24 +6457,28 @@ function createForestPropellerBud(inst) {
 }
 //
 // The bud's stops in order; one whose place is missing from the level is
-// left out.
+// left out. The big trees' branches are behind the hero once their stick lies
+// on the centipede's back: the bud sits on neither then, but by the bomb tree.
 //
 function buildForestPropellerBudStops(inst) {
   const perch = PropellerBud.PERCH
+  const isShut = () => HorizFallTwig.isTwigOnPredator(inst.shoreFallTwigs)
   const stops = []
   const start = inst.startBranch
   start && stops.push({
     x: start.x1 + (start.x2 - start.x1) * PROPELLER_BUD_START_SHARE,
     y: start.y,
     perch: perch.BRANCH,
-    heroOn: () => isHeroOnStartBranch(inst, inst.heroInst?.character)
+    heroOn: () => isHeroOnStartBranch(inst, inst.heroInst?.character),
+    isShut
   })
   const shore = inst.shoreTree?.treeData?.horizBranch
   shore && stops.push({
     x: shore.x1 + (shore.x2 - shore.x1) * PROPELLER_BUD_BRANCH_SHARE,
     y: shore.physY,
     perch: perch.BRANCH,
-    heroOn: () => isHeroOnShoreBranch(inst, inst.heroInst?.character)
+    heroOn: () => isHeroOnShoreBranch(inst, inst.heroInst?.character),
+    isShut
   })
   const trees = inst.earTrees?.trees ?? []
   const bombTree = trees.length ? trees.reduce((best, tree) => (tree.x > best.x ? tree : best)) : null

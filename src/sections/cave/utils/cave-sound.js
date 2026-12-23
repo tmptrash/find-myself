@@ -122,7 +122,7 @@ const SLOSH_GULP_GAIN = 0.8
 // A gulp of the lurker's (cave-gulp-sound.js): how loud, and how far off its
 // own pitch it may be, either way.
 //
-const GULP = { gain: 0.3, vary: 0.08 }
+const GULP = { gain: 0.24, vary: 0.08 }
 const DRIP_PERIOD_JITTER = 0.55
 const DRIP_PERIOD_SCALE = 2.5
 const DRIP_VOLUME = 0.085
@@ -1225,7 +1225,7 @@ export function playSnap(inst, near, x) {
 
 /**
  * The lurker's slimy throat drawing the hero down (right by the listener);
- * the last gulp longer and lower, slow bubbles after it.
+ * the last gulp longer and lower, a slow bubble after it.
  * @param {Object} inst - Cave sound instance
  * @param {boolean} last - The last gulp: all of him is in
  * @param {number} [x] - World X it sounds from (none: the middle)

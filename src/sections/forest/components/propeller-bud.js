@@ -14,11 +14,11 @@ import * as PolyBatch from '../../../utils/poly-batch.js'
 // into the soil, asleep and breathing while the hero is far; near, it
 // wakes and its light pupils dart about the black eyes, coming back to him
 // now and then. Once he gets to its stop (a branch stop: he stands on it;
-// a ground stop: he comes close, or its own check says so), it pulls its
-// paws in and flies on to the next stop, gliding along one smooth,
-// looping arc on the way. At the last one it stays for good (a resting bud
-// leaves each stop after a random rest instead, from the last one back to the
-// first). In the air the propeller is the
+// a ground stop: he comes close, or its own check says so), or that stop is
+// shut to it (its isShut), it pulls its paws in and flies on to the next open
+// stop, gliding along one smooth, looping arc on the way. At the last one it
+// stays for good (a resting bud leaves each stop after a random rest instead,
+// from the last one back to the first). In the air the propeller is the
 // moving point and the body hangs under it on a slack rope, so the body
 // trails the propeller, bows the rope, and squashes under the pull of a
 // turn or a stop. The head is drawn turned right; flying left, the
@@ -237,10 +237,11 @@ const pictureByK = new WeakMap()
  * Creates the bud sitting at one of its stops. Needs load(k) to have
  * resolved first. Each stop is where it sits and what chases it on: a stop
  * with heroOn leaves once that check is true, any other once the hero
- * comes within fleeReach. At the last stop it stays, whoever comes.
+ * comes within fleeReach. A stop whose isShut is true is left at once and
+ * passed over. At the last stop it stays, whoever comes.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
- * @param {Array<{x: number, y: number, perch: string, heroOn?: Function}>} cfg.stops - Its stops in order (perch: PERCH.BRANCH or PERCH.GROUND; y the surface it stands on)
+ * @param {Array<{x: number, y: number, perch: string, heroOn?: Function, isShut?: () => boolean}>} cfg.stops - Its stops in order (perch: PERCH.BRANCH or PERCH.GROUND; y the surface it stands on)
  * @param {{min: number, max: number}|null} [cfg.rest=null] - With it, the bud ignores the hero and leaves every stop after a random rest of min..max seconds, round and round
  * @param {number} [cfg.scale=1] - Drawn size (a scene painted smaller than the level); the bud lives in its own space, its stops and hero given there (screen / scale)
  * @param {number} [cfg.startStop=0] - Stop it starts at (the first if there is no such stop)
@@ -427,20 +428,31 @@ function tickState(inst, dt, hero) {
 //
 function tickSit(inst, dt, hero) {
   if (!readyToLeave(inst, dt, hero)) return
-  inst.stop = (inst.stop + 1) % inst.stops.length
+  inst.stop = nextStop(inst)
   takeOff(inst, inst.stops[inst.stop])
 }
 //
-// Resting: it stays its rest out. Else the hero chasing it on, but off the
-// last stop: his check at the stop, or him coming close.
+// The next stop open to it (the last one, if all on the way are shut).
+//
+function nextStop({ stop, stops }) {
+  const last = stops.length - 1
+  let next = (stop + 1) % stops.length
+  while (next < last && stops[next].isShut?.()) next++
+  return next
+}
+//
+// Resting: it stays its rest out. Else, but at the last stop: the stop shut to
+// it, or the hero chasing it on — his check at the stop, or him coming close.
 //
 function readyToLeave(inst, dt, hero) {
   if (inst.rest) {
     inst.restLeft -= dt
     return inst.restLeft <= 0
   }
-  if (!hero || inst.stop === inst.stops.length - 1) return false
+  if (inst.stop === inst.stops.length - 1) return false
   const here = inst.stops[inst.stop]
+  if (here.isShut?.()) return true
+  if (!hero) return false
   return here.heroOn ? here.heroOn() : heroDistance(inst, hero) < PARAMS.fleeReach
 }
 function pickRest(inst) {

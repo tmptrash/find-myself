@@ -4,23 +4,23 @@ import * as Samples from '../../../utils/sound-samples.js'
 // The lurker's slimy throat drawing the hero in, a few takes of a gulp made
 // once an audio context and played as recorded ones are (sound-takes.js).
 // Nothing in it knocks or rasps: no tone falls (a drum's does), no noise is
-// broken up fast. Slime is air squeezed through something thick: a chain of
-// round bubbles running into each other (GLUGS), each swelling in softly and
-// sliding up as it closes, the chain itself climbing and sinking back by
-// `arch`; small ones popping among them (FROTH); and under them a narrow
-// smooth band of noise, the wet skin sucking at him (SUCK), swaying slowly.
-// The last gulp is longer and lower, and a few slow bubbles come up after it.
+// broken up fast. It is short and muffled, heard through the thick of its neck:
+// a few low round bubbles running into each other (GLUGS), each swelling in
+// softly and sliding up a little as it closes, the chain itself climbing and
+// sinking back by `arch`; a faint small one or two among them (FROTH); and under
+// them a low smooth band of noise, the wet skin sucking at him (SUCK), swaying
+// slowly. The last gulp is longer and lower, and one slow bubble comes up after it.
 //
 const SEED = 6151
 const VARIANTS = 5
 const LAST_VARIANTS = 2
-const TAIL = 0.12
-const GULP = { long: 0.26, pitch: 1, glugs: 6, froth: 11, after: 0 }
-const LAST = { long: 0.46, pitch: 0.76, glugs: 9, froth: 18, after: 3 }
-const GLUGS = { hz: { least: 270, range: 70 }, arch: 0.75, glide: { least: 0.5, range: 0.5 }, long: { least: 0.07, range: 0.035 }, off: 0.012, loud: { least: 0.3, range: 0.16 }, over: 0.22 }
-const FROTH = { hz: { least: 620, range: 900 }, glide: { least: 0.5, range: 0.7 }, long: { least: 0.018, range: 0.026 }, loud: { least: 0.05, range: 0.11 } }
-const SUCK = { low: 420, up: 760, q: 6, sway: { least: 9, range: 5 }, swayBy: 0.35, loud: 0.2 }
-const AFTER = { gap: { least: 0.07, range: 0.05 }, hz: { least: 300, range: 160 }, glide: { least: 0.8, range: 0.5 }, long: { least: 0.05, range: 0.03 }, loud: { least: 0.2, range: 0.14 } }
+const TAIL = 0.06
+const GULP = { long: 0.13, pitch: 1, glugs: 3, froth: 1, after: 0 }
+const LAST = { long: 0.22, pitch: 0.82, glugs: 4, froth: 2, after: 1 }
+const GLUGS = { hz: { least: 215, range: 50 }, arch: 0.4, glide: { least: 0.3, range: 0.25 }, long: { least: 0.065, range: 0.02 }, off: 0.008, loud: { least: 0.26, range: 0.08 }, over: 0.08 }
+const FROTH = { hz: { least: 480, range: 260 }, glide: { least: 0.3, range: 0.3 }, long: { least: 0.028, range: 0.016 }, loud: { least: 0.03, range: 0.03 } }
+const SUCK = { low: 300, up: 260, q: 3, sway: { least: 9, range: 5 }, swayBy: 0.35, loud: 0.13 }
+const AFTER = { gap: { least: 0.03, range: 0.03 }, hz: { least: 260, range: 80 }, glide: { least: 0.4, range: 0.3 }, long: { least: 0.05, range: 0.03 }, loud: { least: 0.1, range: 0.06 } }
 const TAU = Math.PI * 2
 //
 // The takes of each audio context.

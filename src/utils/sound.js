@@ -2,6 +2,7 @@ import { CFG } from '../cfg.js'
 import * as Hearing from './hearing.js'
 import * as Side from './sound-side.js'
 import * as BerrySound from './berry-sound.js'
+import * as RopeSound from './rope-sound.js'
 import * as Takes from './sound-takes.js'
 import { freeOnEnd } from './audio-free.js'
 import { isTouchDevice } from './touch-input.js'
@@ -1376,7 +1377,8 @@ export function playTrampMushroomSnap(instance, near = 1, x) {
   tick.stop(now + TRAMP_SNAP_TICK_SEC)
 }
 /**
- * The apple bug's tongue shot out: a light wet flick.
+ * The apple bug's tongue shot out: like a rope thrown and pulled taut
+ * (rope-sound.js).
  * @param {Object} instance - Sound instance from create()
  * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)
  * @param {number} x - World X it sounds from
@@ -1384,20 +1386,8 @@ export function playTrampMushroomSnap(instance, near = 1, x) {
 export function playBugTongue(instance, near, x) {
   const ctx = runningProceduralContext(instance)
   if (!ctx || near <= 0) return
-  const { time, bandFrom, bandTo, q, volume, pluckFrom, pluckTo, pluckVolume } = CFG.audio.sfx.bugTongue
-  const { out } = Side.at(instance.sides, x)
-  const now = ctx.currentTime
-  playNoiseSweep(ctx, out, { at: now, type: 'bandpass', from: bandFrom, to: bandTo, q, peak: volume * near, time })
-  const pluck = ctx.createOscillator()
-  pluck.type = 'sine'
-  pluck.frequency.setValueAtTime(pluckFrom, now)
-  pluck.frequency.exponentialRampToValueAtTime(pluckTo, now + time)
-  const env = createFlowerEnvelope(ctx, now, pluckVolume * near, time)
-  pluck.connect(env)
-  env.connect(out)
-  freeOnEnd(pluck, env)
-  pluck.start(now)
-  pluck.stop(now + time)
+  const { volume, vary } = CFG.audio.sfx.bugTongue
+  Takes.play(RopeSound.create(ctx), ctx, Side.at(instance.sides, x).out, volume * near, vary)
 }
 /**
  * The apple bug eating: like ripe berries squashed (berry-sound.js).
@@ -1698,25 +1688,6 @@ function playVineCreak(ctx, at, creak) {
   shiver.start(at)
   saw.stop(end)
   shiver.stop(end)
-}
-//
-// A short burst of noise through a filter gliding from `from` to `to` Hz.
-//
-function playNoiseSweep(ctx, out, { at, type, from, to, q, peak, time }) {
-  const noise = ctx.createBufferSource()
-  noise.buffer = createReadyTvNoiseBuffer(ctx, time)
-  const filter = ctx.createBiquadFilter()
-  filter.type = type
-  filter.Q.value = q
-  filter.frequency.setValueAtTime(from, at)
-  filter.frequency.exponentialRampToValueAtTime(to, at + time)
-  const env = createFlowerEnvelope(ctx, at, peak, time)
-  noise.connect(filter)
-  filter.connect(env)
-  env.connect(out)
-  freeOnEnd(noise, filter, env)
-  noise.start(at)
-  noise.stop(at + time)
 }
 //
 // Gain node with a short attack and an exponential tail to silence.

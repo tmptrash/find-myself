@@ -518,6 +518,7 @@ src/
     ├── sound-samples.js             # Pieces of sounds written sample by sample: bands of noise, crunches, bubbles
     ├── munch-sound.js               # The newts' wet munching, made of them
     ├── berry-sound.js               # The apple bug eating, like ripe berries squashed, made of them
+    ├── rope-sound.js                # Its tongue shot out, like a rope thrown and pulled taut, made of them
     ├── loader-gate.js               # That sound let through only while the loader's root grows (audio thread)
     ├── stone-seat.js                 # How far a stone is let down so no gap shows under it
     ├── sound.js                      # Audio (Web Audio API + background music)

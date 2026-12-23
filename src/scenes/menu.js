@@ -1597,6 +1597,7 @@ function createMenuForestLife(inst) {
     k,
     x: WaterFlower.footXUnderHeart(appleTreeX) + Math.round(MENU_WATER_FLOWER_SHIFT * scale),
     y: groundY,
+    lakeX2: lake.x2,
     z: MENU_WATER_FLOWER_Z,
     startDelay: MENU_FLOWER_START_DELAY,
     rootArea: { x1: 0, x2: k.width() },

@@ -6,17 +6,17 @@ import * as Samples from './sound-samples.js'
 // (sound-takes.js). A berry's skin holds, then gives with a soft low pup
 // (SKIN); its pulp is pressed out: noise through a smooth band, swelling in
 // and sinking as there is less of it left (PULP); and juice comes out in tiny
-// drops, thick at first and then fewer (JUICE). One berry of the mouthful
-// bursts after another, each weaker (BERRIES). Nothing in it is hard or sharp:
-// no click, no hiss.
+// drops, thick at first and then fewer (JUICE). It is a short bite: one berry,
+// or two right after one another, the second weaker (BERRIES). Nothing in it is
+// hard or sharp: no click, no hiss.
 //
 const VARIANTS = 6
-const LONG = 0.26
+const LONG = 0.13
 const SEED = 9181
-const BERRIES = { count: { least: 2, range: 2 }, gap: { least: 0.03, range: 0.03 }, fade: 0.68 }
+const BERRIES = { count: { least: 1, range: 2 }, gap: { least: 0.016, range: 0.012 }, fade: 0.68 }
 const SKIN = { hz: { least: 290, range: 130 }, glide: 0.7, decay: 0.011, loud: 0.3 }
-const PULP = { long: { least: 0.09, range: 0.04 }, from: { least: 950, range: 250 }, sink: 0.5, q: 1.9, swell: 0.18, loud: 0.34 }
-const JUICE = { count: { least: 7, range: 5 }, within: 0.1, hz: { least: 650, range: 1150 }, glide: 0.6, decay: { least: 0.003, range: 0.005 }, loud: { least: 0.05, range: 0.13 } }
+const PULP = { long: { least: 0.05, range: 0.018 }, from: { least: 950, range: 250 }, sink: 0.5, q: 1.9, swell: 0.18, loud: 0.34 }
+const JUICE = { count: { least: 5, range: 3 }, within: 0.045, hz: { least: 650, range: 1150 }, glide: 0.6, decay: { least: 0.0025, range: 0.003 }, loud: { least: 0.05, range: 0.13 } }
 //
 // The takes of each audio context.
 //

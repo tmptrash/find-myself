@@ -41,20 +41,23 @@ const SPOT_PAD = 3
 //
 // Its root: out of the stem's foot, from the ground line on — as thick as the
 // stem and right under it, straight on down at first — through the soil to
-// the left and out of the lake's bank, only its tip in the water, where it
+// the left and just out of the lake's bank, only its tip in the water, where it
 // drinks what the flower drips — ROOT.main, its knots from the foot (world
-// px), ROOT.w px thick at the foot to its tip, and a thinner branch
-// (ROOT.side) off it staying in the soil;
+// px; drawn in or out along the ground for its tip to end ROOT_PAST_SHORE px
+// past the lake's shore line, where the bank is at its depth), w px thick at the
+// foot to its tip, and a thinner branch (ROOT.side) off it staying in the soil;
 // rootlets on both (ROOT_LETS), hanging free in the water at its end. In the
 // inks of the stalk-eyes' roots.
 //
-const ROOT_SPRITE = 'forest0-water-flower-root-v3'
+const ROOT_SPRITE = 'forest0-water-flower-root-v4'
 const ROOT_GRAIN_SEED = 6307
 const ROOT_SEED = 6311
 const ROOT = {
-  main: { knots: [[0, 0], [0, 12], [-7, 24], [-25, 33], [-54, 29], [-86, 41], [-118, 42], [-142, 51], [-156, 57]], w: [6.6, 1.6] },
+  main: { knots: [[0, 0], [0, 12], [-7, 24], [-25, 33], [-54, 29], [-86, 41], [-118, 42], [-150, 40], [-180, 33], [-206, 32], [-227, 29]], w: [6.6, 2] },
   side: { knots: [[-10, 26], [-19, 45], [-44, 60], [-62, 78], [-90, 84]], w: [4.6, 1] }
 }
+const ROOT_REACH = 227
+const ROOT_PAST_SHORE = 59
 const ROOT_LETS = { ...RootNet.THICK.rootlets, every: [13, 26], long: [14, 40] }
 const ROOT_LETS_FROM = 16
 const ROOT_LETS_TOP = 7
@@ -62,6 +65,7 @@ const ROOT_PAD = 4
 const ROOT_INKS = FOREST_PAL.forestEyeFlower
 const image = lazyPicture(URL)
 const bakedByK = new WeakMap()
+const rootsByK = new WeakMap()
 
 /**
  * Bakes the picture once per live k, graded and grained like the forest's
@@ -71,8 +75,7 @@ const bakedByK = new WeakMap()
  * @returns {Promise<Object|null>} layout(height) plus the sprite name and the
  *   stem's foot as its anchor ({ x, y } in -1..1 across the sprite), to draw
  *   it rotated round the foot, and the moss spot's sprite with its centre
- *   below the foot ({ sprite, dy }), and its root's with its top left from the
- *   foot ({ sprite, dx, dy }) (null if the picture failed to load)
+ *   below the foot ({ sprite, dy }) (null if the picture failed to load)
  */
 export async function load(k, height) {
   const cached = bakedByK.get(k)
@@ -87,9 +90,24 @@ export async function load(k, height) {
   const place = layout(height)
   bakeSpot(k)
   const spot = { sprite: SPOT_SPRITE, dy: 0 }
-  const out = { ...place, sprite: SPRITE, anchor: footAnchor(place, canvas), spot, root: bakeRoot(k) }
+  const out = { ...place, sprite: SPRITE, anchor: footAnchor(place, canvas), spot }
   bakedByK.set(k, out)
   return out
+}
+
+/**
+ * The flower's root, reaching the lake's bank, baked once per live k and
+ * distance.
+ * @param {Object} k - Kaplay instance
+ * @param {number} toShore - World px from the stem's foot left to the lake's shore line
+ * @returns {{sprite: string, dx: number, dy: number}} Its sprite, its top left from the foot
+ */
+export function rootTo(k, toShore) {
+  const roots = rootsByK.get(k) ?? new Map()
+  rootsByK.set(k, roots)
+  const reach = Math.round(toShore) + ROOT_PAST_SHORE
+  roots.has(reach) || roots.set(reach, bakeRoot(k, reach))
+  return roots.get(reach)
 }
 
 /**
@@ -144,9 +162,11 @@ function mirrored(src) {
 //
 // The root (see ROOT), its sprite's top left from the stem's foot.
 //
-function bakeRoot(k) {
+function bakeRoot(k, reach) {
   const rng = createSeededRandom(ROOT_SEED)
-  const lines = [ROOT.side, ROOT.main].map(spec => growRoot(rng, spec))
+  const main = { ...ROOT.main, knots: ROOT.main.knots.map(([x, y]) => [x * reach / ROOT_REACH, y]) }
+  const lines = [ROOT.side, main].map(spec => growRoot(rng, spec))
+  const sprite = `${ROOT_SPRITE}-${reach}`
   const rootlets = RootNet.sproutAll(rng, lines, ROOT_LETS_FROM, isUnderGround, ROOT_LETS)
   const box = RootNet.boxOf([...lines, ...rootlets], ROOT_PAD)
   const canvas = document.createElement('canvas')
@@ -157,8 +177,8 @@ function bakeRoot(k) {
     ...FOREST_LAYER_GRADE.material,
     grainBlockSize: FOREST_GRAIN_BLOCK_PX
   }, ROOT_GRAIN_SEED)
-  k.loadSprite(ROOT_SPRITE, canvas)
-  return { sprite: ROOT_SPRITE, dx: box.x1, dy: box.y1 }
+  k.loadSprite(sprite, canvas)
+  return { sprite, dx: box.x1, dy: box.y1 }
 }
 function growRoot(rng, { knots, w }) {
   const line = RootNet.growLine(rng, knots, isUnderGround)

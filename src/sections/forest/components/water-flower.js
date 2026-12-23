@@ -83,7 +83,7 @@ const CLEAR_PAD = 14
 // Drawn while its stem's foot is this near the view (its root reaches about
 // that far to the left).
 //
-const VIEW_PAD = 240
+const VIEW_PAD = 280
 const PUDDLE_REACH = 1.4
 const RAD_TO_DEG = 180 / Math.PI
 //
@@ -107,6 +107,7 @@ const pictureByK = new WeakMap()
  * @param {Object} cfg.k - Kaplay instance
  * @param {number} cfg.x - World X of the stem's foot
  * @param {number} cfg.y - World Y of the ground line
+ * @param {number} cfg.lakeX2 - World X of the lake's shore line, left of it (its root reaches the bank there)
  * @param {number} cfg.z - Draw layer of the plant and its drop
  * @param {number} [cfg.rootZ=cfg.z] - Draw layer of its root (over the soil, under the lake's water)
  * @param {number} [cfg.waterZ=cfg.z] - Draw layer of the spilt water (puddle, drops, burst ring)
@@ -117,10 +118,12 @@ const pictureByK = new WeakMap()
  * @returns {Object|null} Flower inst (null if the picture is not baked)
  */
 export function create(cfg) {
-  const { k, x, y, z, waterZ = z, rootZ = z, sfx = null, rootArea = null, onSoilWatered = null, startDelay = PARAMS.startDelay } = cfg
+  const { k, x, y, lakeX2, z, waterZ = z, rootZ = z, sfx = null, rootArea = null, onSoilWatered = null, startDelay = PARAMS.startDelay } = cfg
   const picture = pictureByK.get(k)
   if (!picture) return null
+  const root = FlowerPicture.rootTo(k, x - lakeX2)
   const inst = {
+    rootSprite: root.sprite,
     k,
     x,
     groundY: y,
@@ -131,7 +134,7 @@ export function create(cfg) {
     footPos: k.vec2(x, y),
     footAnchor: k.vec2(picture.anchor.x, picture.anchor.y),
     spotPos: k.vec2(x, y + picture.spot.dy),
-    rootPos: k.vec2(x + picture.root.dx, y + picture.root.dy),
+    rootPos: k.vec2(x + root.dx, y + root.dy),
     heartX: x + picture.heart.x,
     heartY: y + picture.heart.y,
     jolt: TreeJolt.create(),
@@ -373,7 +376,7 @@ function onDrawSpiltWater(inst) {
   GroundWater.drawSplash(inst.ground)
 }
 function onDrawRoot(inst) {
-  isFlowerInView(inst) && inst.k.drawSprite({ sprite: inst.picture.root.sprite, pos: inst.rootPos, anchor: 'topleft' })
+  isFlowerInView(inst) && inst.k.drawSprite({ sprite: inst.rootSprite, pos: inst.rootPos, anchor: 'topleft' })
 }
 //
 // The sway swings the hanging drop round the flower's heart on a slow

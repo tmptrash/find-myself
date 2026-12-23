@@ -1773,6 +1773,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       k,
       x: WATER_FLOWER_X,
       y: LEFT_TREE_FOOT.y,
+      lakeX2,
       z: WATER_FLOWER_Z,
       waterZ: WATER_FLOWER_SPILT_Z,
       rootZ: LAKE_ALGAE_Z,

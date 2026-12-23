@@ -801,18 +801,12 @@ export const CFG = {
       predatorFootThump: 0.16,
       predatorHiss: MASTER_VOLUME * 0.45, // The centipede's hiss as it goes for the hero (right by him)
       //
-      // The apple bug's tongue shot out: a light wet flick, its band sweeping
-      // up, over a tiny pluck dropping in pitch.
+      // The apple bug's tongue shot out, like a rope thrown and pulled taut:
+      // how loud, and how far off its own pitch it may be, either way.
       //
       bugTongue: {
-        time: 0.12,                     // The flick, from its onset to silence (s)
-        bandFrom: 700,                  // Its band (Hz), at its start…
-        bandTo: 2600,                   // … and at its end
-        q: 1.6,
-        volume: MASTER_VOLUME * 0.13,
-        pluckFrom: 520,                 // The pluck's pitch (Hz)
-        pluckTo: 210,
-        pluckVolume: MASTER_VOLUME * 0.05
+        volume: MASTER_VOLUME * 0.14,
+        vary: 0.08
       },
       //
       // The apple bug squashing what it eats, like berries: how loud, and how

@@ -347,6 +347,7 @@ export const CFG = {
         eyeWhite: "#FFFFFF",           // Eye white
         eyePupil: "#000000",           // Pupil
         eyeLid: "#2D2925",             // Edge of a lid closing over an eye (the eye rings' ink)
+        dizzyLight: "#FFFFFF",         // Fireflies circling over his head after a fall
         sheetEdge: "#4D4740",          // hero.png's outline, for the soft edge left where its paper background is keyed out
         //
         // Live legs. Both take the body's own line colour, the near leg
@@ -549,16 +550,19 @@ export const CFG = {
         groundDark: PALETTE.teal0,
         gold: PALETTE.gold4,
         //
-        // Pit cave interior: muted reddish-brown stones with a warm lit cap,
-        // dark soil shade, and the deepest warm brown for the recessed back.
+        // The cave at the forest's right end (forest-cave-picture.js): the
+        // layers of earth round it dark to lit, its back's layers from the
+        // nearest to the farthest (each dark to lit), the daylight in it.
         //
         forestCave: {
-          stone: PALETTE.rose1,        // Stone body
-          stoneShade: PALETTE.brown0,  // Shaded stones / dark soil clods
-          stoneLight: PALETTE.brown1,  // Lit cap on the upper left of a stone
-          void: '#1D1817',             // Its hollow: the soil's darkest tone (cave cfg earth.soil)
-          recess: '#111413',           // Darkest recessed back of the cave
-          lip: PALETTE.brown1          // Faint daylight on soil under the mouth
+          back: [
+            ['#15110E', '#221A14', '#32261C', '#463527'],
+            ['#121110', '#1D1814', '#2A221B', '#3B3027'],
+            ['#0F1211', '#181A17', '#221F1A', '#322C24'],
+            ['#0C1112', '#131917', '#1C221F', '#303630']
+          ],
+          moss: ['#2F3A17', '#46551F', '#64752A', '#859638', '#A9B94A'],
+          hair: '#6B4A33'
         },
         //
         // Scatter caps — same family, slight hue steps (no cool rainbow caps).
@@ -920,6 +924,8 @@ export const CFG = {
       landDuration: 0.05,
       landFreqStart: 180,
       landFreqEnd: 60,
+      loaderBark: MASTER_VOLUME * 0.8, // Dry bark rubbed and crunching under the forest's loader (loader-sound.js)
+      loaderScrape: MASTER_VOLUME * 0.5, // A stone dragged over the soil under the cave's
       step: MASTER_VOLUME * 0.75,
       stepFade: MASTER_VOLUME * 0.075,
       stepDuration: 0.05,

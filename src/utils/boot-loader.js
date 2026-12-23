@@ -39,6 +39,7 @@ import { get, normalizeSceneName } from './progress.js'
 // the worker fails (dropWorker).
 //
 const CAVE_SECTION = 'cave'
+const FOREST_SECTION = 'forest'
 const KEY_LAST_LESSON = 'lastLesson'
 const LOADER_PANEL_ID = 'loader-panel'
 const LOADER_EYE_ID = 'loader-eye'
@@ -107,6 +108,13 @@ export const DEFAULT_GPU_YIELD_FRAMES = 2
 // Told whenever the loader comes on screen or goes (onLoaderToggle).
 //
 let loaderToggleListener = null
+//
+// Told when the loader comes on screen, and whose eye is on it, or goes (onLevelLoader), and
+// the section it was told of last (null: none is up).
+//
+let levelLoaderListener = null
+let levelLoaderSection = null
+let growthListener = null
 //
 // The page's own stage (the eye and its stalk's length: reported progress
 // against the shown one) and its frames while it draws the eye itself:
@@ -400,6 +408,7 @@ export function showLoader(opts = {}) {
     canvas.style.visibility = 'hidden'
   })
   loaderToggleListener?.(true)
+  tellLevelLoader(true)
 }
 
 /**
@@ -409,6 +418,37 @@ export function showLoader(opts = {}) {
  */
 export function onLoaderToggle(listener) {
   loaderToggleListener = listener
+}
+
+/**
+ * Asks to be told when the loader comes on screen — of which level its eye is
+ * ('forest', 'cave'), whatever is being loaded — and when it goes (null).
+ * @param {(section: string|null) => void} listener - The one listener (a later call replaces it)
+ */
+export function onLevelLoader(listener) {
+  levelLoaderListener = listener
+  levelLoaderSection = null
+  tellLevelLoader(isLoaderVisible())
+}
+
+/**
+ * Asks to be told with every frame of the loader how loud its stalk's growth
+ * is to be heard (Stage.heardGrowth), by whoever draws it.
+ * @param {(loud: number) => void} listener - For the frames the page draws
+ * @param {MessagePort} port - For the worker's: handed over to it
+ */
+export function onGrowth(listener, port) {
+  growthListener = listener
+  worker?.postMessage({ heard: port }, [port])
+}
+//
+// Tells levelLoaderListener what became of the loader, once for each change.
+//
+function tellLevelLoader(visible) {
+  const section = visible ? styleSection() : null
+  if (section === levelLoaderSection) return
+  levelLoaderSection = section
+  levelLoaderListener?.(section)
 }
 /**
  * Opaque loader backdrop again once the loader is done, so a later bare
@@ -561,6 +601,7 @@ function finishHideLoader() {
   })
   focusGameCanvas()
   loaderToggleListener?.(false)
+  tellLevelLoader(false)
   hideWatcher?.()
   const once = [...hideOnce]
   hideOnce.clear()
@@ -806,6 +847,9 @@ function pickStyle() {
   loaderStyle = section === CAVE_SECTION ? Stage.STYLE.CAVE : Stage.STYLE.FOREST
   loadEyes(loaderStyle)
 }
+function styleSection() {
+  return loaderStyle === Stage.STYLE.CAVE ? CAVE_SECTION : FOREST_SECTION
+}
 function isLeaving() {
   return Boolean(leaveBackdrop) && performance.now() <= leaveBackdrop.until
 }
@@ -895,6 +939,7 @@ function onLoaderFrame(ts) {
   lastFrameAt = ts
   Stage.onUpdate(stage, dt)
   drawLoaderEye(dt)
+  growthListener?.(Stage.heardGrowth(stage))
   armStallSway()
   stage.shown >= FULL && resolveFinishWaiters()
   loaderBarAnimFrame = requestAnimationFrame(onLoaderFrame)

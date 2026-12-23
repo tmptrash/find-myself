@@ -59,8 +59,9 @@ const TUFT_H = 24
 //
 // Swing: a blade is a spring (stiffness STIFF_MIN..+RANGE, damping
 // DAMP_MIN..+RANGE, so it rings for a second or two). A mover faster than
-// MOVER_MIN_SPEED pushes the blades within its reach with PUSH * its speed
-// share (up to MOVER_FULL_SPEED) * how near it is * the blade's own push,
+// MIN_SHARE of its own full speed (the hero's: MOVER_FULL_SPEED; a slow heavy
+// animal's is lower) pushes the blades within its reach with PUSH * its speed
+// share (of the full one) * how near it is * the blade's own push,
 // on a random PUSH_CHANCE of the frames; WRONG_WAY of the blades are pushed
 // the other way. A swing never bends a blade past MAX_BEND, a mover that
 // jumps further than MOVER_MAX_STEP in a frame (a respawn) pushes nothing.
@@ -74,7 +75,7 @@ const PUSH_MIN = 0.4
 const PUSH_RANGE = 1.1
 const PUSH_CHANCE = 0.6
 const WRONG_WAY = 0.14
-const MOVER_MIN_SPEED = 25
+const MIN_SHARE = 0.08
 const MOVER_FULL_SPEED = 320
 const MOVER_MAX_STEP = 220
 const MAX_BEND = 0.75
@@ -132,12 +133,14 @@ export function beginMovers(inst) {
  * @param {Object} inst - Grass inst
  * @param {number} x - World X of the thing
  * @param {number} reach - How far to each side it reaches (px); 0 for one that is not on the ground now
+ * @param {number} [fullSpeed=MOVER_FULL_SPEED] - The speed it pushes with all its strength at (px/s)
  */
-export function addMover(inst, x, reach) {
+export function addMover(inst, x, reach, fullSpeed = MOVER_FULL_SPEED) {
   const i = inst.moverCount++
-  const mover = inst.movers[i] ?? (inst.movers[i] = { x: 0, reach: 0, vx: 0 })
+  const mover = inst.movers[i] ?? (inst.movers[i] = { x: 0, reach: 0, vx: 0, share: 0, fullSpeed })
   mover.x = x
   mover.reach = reach
+  mover.fullSpeed = fullSpeed
 }
 
 /**
@@ -223,6 +226,7 @@ function measureMovers(inst, dt) {
     const mover = inst.movers[i]
     const moved = mover.x - (inst.prevX[i] ?? mover.x)
     mover.vx = Math.abs(moved) > MOVER_MAX_STEP ? 0 : moved / dt
+    mover.share = Math.min(1, Math.abs(mover.vx) / mover.fullSpeed)
     inst.prevX[i] = mover.x
   }
 }
@@ -233,9 +237,8 @@ function pushBlades(inst, dt) {
   const blades = inst.blades
   for (let m = 0; m < inst.moverCount; m++) {
     const mover = inst.movers[m]
-    const speed = Math.abs(mover.vx)
-    if (mover.reach <= 0 || speed < MOVER_MIN_SPEED) continue
-    const share = Math.min(1, speed / MOVER_FULL_SPEED)
+    const { share } = mover
+    if (mover.reach <= 0 || share < MIN_SHARE) continue
     const dir = Math.sign(mover.vx)
     for (let i = firstBladeAtOrAfter(blades, mover.x - mover.reach); i < blades.length; i++) {
       const blade = blades[i]

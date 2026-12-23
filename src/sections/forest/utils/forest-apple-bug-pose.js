@@ -54,8 +54,18 @@ const SWAY = [1, 0.72, 0.42, 0.16, 0]
 // much of it each knot takes (from the tail's tip), each WAVE_LAG rad of it
 // after the one before it.
 //
-const WAVE = [1, 0.86, 0.72, 0.6, 0.5, 0.42, 0.4, 0.38, 0.34, 0.28, 0.2, 0.12]
+const WAVE = [1, 0.88, 0.76, 0.66, 0.58, 0.52, 0.5, 0.48, 0.42, 0.32, 0.2, 0.1]
 const WAVE_LAG = 0.62
+//
+// How much of the trunk's sag each knot takes: it hangs soft between its
+// two pairs of legs, the neck and the tail's root lifting a little against
+// it.
+//
+const SAG = [-0.1, -0.12, -0.16, -0.1, 0.18, 0.62, 1, 0.92, 0.4, -0.02, -0.16, -0.2]
+//
+// Stretched it is this much thinner a share it is longer.
+//
+const THINNER = 0.85
 export const STATIONS = LAST * PIECES + 1
 export const TAIL_STATIONS = (TAIL.length - 1) * PIECES + 1
 
@@ -87,6 +97,8 @@ export function create(unit, lift) {
   return {
     unit,
     lift,
+    long: 1,
+    thick: 1,
     knots: Array.from({ length: KNOTS }, () => ({ x: 0, y: 0, half: 0, moved: 0 })),
     line: Array.from({ length: STATIONS }, () => ({ x: 0, y: 0, nx: 0, ny: -1, half: 0 })),
     joint: { x: 0, y: 0, a: 0 }
@@ -115,12 +127,16 @@ export function fromDrawing(inst, x, y) {
  * @param {number} [how.pitch=0] - Turn of it all round its origin (nose down positive)
  * @param {number} [how.wave=0] - How far the wave down its body swings its tail's tip (local px)
  * @param {number} [how.phase=0] - Where that wave is (rad)
+ * @param {number} [how.sag=0] - How far its trunk hangs down between its legs (local px; negative: arched up)
+ * @param {number} [how.stretch=0] - Share it is stretched by along its way (negative: drawn together)
  * @param {number} [how.crane=0] - How far its neck is bent to turn the head (rad, up negative)
  */
-export function solve(inst, { raise, curl, sway = 0, breath = 0, pitch = 0, wave = 0, phase = 0, crane = 0 }) {
+export function solve(inst, { raise, curl, sway = 0, breath = 0, pitch = 0, wave = 0, phase = 0, sag = 0, stretch = 0, crane = 0 }) {
   const c = Math.cos(pitch)
   const s = Math.sin(pitch)
-  inst.knots.forEach((knot, i) => { knot.moved = wave * (WAVE[i] ?? 0) * Math.sin(phase + i * WAVE_LAG) })
+  inst.knots.forEach((knot, i) => { knot.moved = wave * WAVE[i] * Math.sin(phase + i * WAVE_LAG) + sag * SAG[i] })
+  inst.long = 1 + stretch
+  inst.thick = 1 - stretch * THINNER
   let n = 0
   TAIL.forEach((knot, i) => setKnot(inst, n++, knot.trailing, knot.curled, curl, knot.half, -sway * SWAY[i], c, s))
   TRUNK.forEach(knot => setKnot(inst, n++, knot.at, knot.at, 0, knot.half * (1 + breath), 0, c, s))
@@ -160,13 +176,13 @@ export function skinPlaces(inst) {
   return at.map(s => s / at[STATIONS - 1])
 }
 function setKnot(inst, i, from, to, share, half, aside, c, s) {
-  const { unit, lift } = inst
-  const x = (from[0] + (to[0] - from[0]) * share - ORIGIN_X) * unit + aside
+  const { unit, lift, long, thick } = inst
+  const x = (from[0] + (to[0] - from[0]) * share - ORIGIN_X) * unit * long + aside
   const y = (from[1] + (to[1] - from[1]) * share - GROUND_Y) * unit + lift
   const knot = inst.knots[i]
   knot.x = x * c - y * s
   knot.y = x * s + y * c + knot.moved
-  knot.half = half * unit
+  knot.half = half * unit * thick
 }
 //
 // The neck bent bit by bit from the trunk on, all of `crane` at the head.

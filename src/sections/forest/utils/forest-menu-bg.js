@@ -1,7 +1,8 @@
 import { FOREST_PAL, forestRgb, forestFlatSkyRgb } from './forest-palette.js'
 import * as Soil from './forest-soil.js'
 import { forestFloorPainterColors, loadForestFloorHill, paintForestFloorHill, releaseForestFloorHill } from '../components/forest-floor.js'
-import { getCrackZone, paintForestPitStill } from './forest-level-atmosphere.js'
+import { getCrackZone } from './forest-level-atmosphere.js'
+import * as ForestCave from '../components/forest-cave.js'
 import { CFG } from '../../../cfg.js'
 import { forestContactShadowRgb, paintForestContactShadow } from './forest-atmosphere.js'
 import { applyForestFilmGrainToCanvas, applyParallaxPostFxToContext, FOREST_LAYER_GRADE } from './forest-parallax-grain.js'
@@ -355,30 +356,32 @@ function paintFrontScene(ctx, width, height, layout, scale) {
   const rng = createSeededRandom(LAYOUT_SEED)
   paintSoil(ctx, width, height, groundY, scale)
   const toX = menuWorldToScreenX(width, height)
-  paintCave(ctx, width, groundY, toX)
-  paintForestFloorHill(ctx, toX(LEVEL_WORLD_W), groundY, scale)
+  paintCave(ctx, width, groundY, toX, scale)
+  const mouth = { x1: toX(ForestCave.mouthLeftX(LEVEL_WORLD_W)), x2: toX(ForestCave.rockX(LEVEL_WORLD_W)) }
+  paintForestFloorHill(ctx, mouth.x2, groundY, scale)
   paintGroundStones(ctx, toX, groundY, scale)
   const rimColors = forestFloorPainterColors().rim
   drawGroundRimToCanvas(ctx, { x1: 0, x2: lake.x1, floorY: groundY, rng, colors: rimColors })
-  drawGroundRimToCanvas(ctx, { x1: lake.x2, x2: width, floorY: groundY, rng, colors: rimColors })
+  drawGroundRimToCanvas(ctx, { x1: lake.x2, x2: Math.min(width, mouth.x1), floorY: groundY, rng, colors: rimColors })
   drawLeftTreeToCanvas(ctx, { x: toX(LEVEL_LEFT_TREE_X), y: groundY }, scale, { shut: [{ x1: lake.x1, y1: groundY, x2: lake.x2, y2: groundY + LAKE_ROOTS_UNDER * scale }] })
   drawShoreTreeToCanvas(ctx, { x: toX(LEVEL_RIGHT_TREE_X), y: groundY }, LEVEL_RIGHT_TREE_SCALE * scale, scale)
   Stump.paintOnCanvas(ctx, { x: toX(LEVEL_STUMP_X), y: groundY }, scale)
-  paintGroundPlants(ctx, rng, width, groundY, lake, toX, scale)
+  paintGroundPlants(ctx, rng, Math.min(width, mouth.x1), groundY, lake, toX, scale)
 }
 //
-// The level's open cave, moved from its place in the level to the menu's
-// ground line with its crack's left edge where the level's world X maps, and the
-// trampoline mushroom on its floor. Its void runs on to the screen's
-// right edge (the level's world wall hides where it ends).
+// The level's open cave where the level has it, at the menu's scale, running
+// on to the screen's right edge, and the trampoline mushroom on its floor.
 //
-function paintCave(ctx, width, groundY, toX) {
-  const zoneX1 = getCrackZone(LEVEL_WORLD_W, LEVEL_FLOOR_Y).x1
-  const dx = toX(zoneX1) - zoneX1
+function paintCave(ctx, width, groundY, toX, scale) {
+  const edgeX = ForestCave.hollowSpan(LEVEL_WORLD_W).x2
+  const spot = ForestCave.trampSpot(LEVEL_WORLD_W, LEVEL_FLOOR_Y)
+  const x = toX(edgeX)
+  if (x + (ForestCave.hollowSpan(LEVEL_WORLD_W).x1 - edgeX) * scale > width) return
   ctx.save()
-  ctx.translate(dx, groundY - LEVEL_FLOOR_Y)
-  const cave = paintForestPitStill(ctx, LEVEL_WORLD_W, LEVEL_FLOOR_Y, width - dx)
-  paintTrampMushroom(ctx, TrampMushroom.TRAMP_MUSHROOM.CAVE, cave.trampX, cave.bottomY, CAVE_MUSHROOM_W, forestContactShadowRgb())
+  ctx.translate(x, groundY)
+  ctx.scale(scale, scale)
+  ForestCave.paintStill(ctx, Math.max(0, (width - x) / scale), { x: edgeX, y: LEVEL_FLOOR_Y })
+  paintTrampMushroom(ctx, TrampMushroom.TRAMP_MUSHROOM.CAVE, spot.x - edgeX, spot.y - LEVEL_FLOOR_Y, CAVE_MUSHROOM_W, forestContactShadowRgb())
   ctx.restore()
 }
 //
@@ -443,7 +446,7 @@ function paintParallaxRow(row, width, height, groundY) {
 function paintGroundStones(ctx, toX, groundY, scale) {
   const rng = createSeededRandom(STONE_SEED)
   const x1 = LEVEL_LAKE_X2_CORE + STONE_STRIP_LAKE_PAD
-  const x2 = getCrackZone(LEVEL_WORLD_W, LEVEL_FLOOR_Y).x1 - STONE_STRIP_CAVE_PAD
+  const x2 = getCrackZone(LEVEL_WORLD_W).x1 - STONE_STRIP_CAVE_PAD
   ctx.save()
   ctx.imageSmoothingQuality = 'high'
   scatterStones(forestGroundStones(), x1, x2, GROUND_STONE_STEP, rng)
@@ -499,14 +502,15 @@ function paintGroundPlants(ctx, rng, width, groundY, lake, toX, scale) {
   const rooted = Stump.rootedPlants().map(plant => ({ x: stumpX + plant.x * scale, size: plant.size * scale }))
   FERN_SPOTS.filter(wx => !byStump(toX(wx))).forEach(wx => {
     const x = toX(wx)
+    if (x > width) return
     const size = FERN_SIZE_MIN + rng() * FERN_SIZE_RANGE
     paintForestContactShadow(ctx, x, groundY, size * 0.42, CONTACT_SHADOW_RY, shadow)
     drawForestPlant(ctx, { x, baseY: groundY, size, rng })
     rooted.push({ x, size })
   })
   menuTrampSpots(toX, groundY, scale).forEach(t => paintForestContactShadow(ctx, t.x, t.footY, t.width * 0.45, CONTACT_SHADOW_RY, shadow))
-  MUSHROOM_GROUP_SPOTS.forEach(wx => byStump(toX(wx)) || drawForestMushroom(ctx, { x: toX(wx), baseY: groundY, rng }))
-  SPOTTED_MUSHROOM_SPOTS.forEach(wx => byStump(toX(wx)) || drawForestMushroom(ctx, { x: toX(wx), baseY: groundY, rng }))
+  MUSHROOM_GROUP_SPOTS.forEach(wx => byStump(toX(wx)) || toX(wx) > width || drawForestMushroom(ctx, { x: toX(wx), baseY: groundY, rng }))
+  SPOTTED_MUSHROOM_SPOTS.forEach(wx => byStump(toX(wx)) || toX(wx) > width || drawForestMushroom(ctx, { x: toX(wx), baseY: groundY, rng }))
   for (let i = 0; i < TUFT_COUNT; i++) {
     const t = Math.pow(rng(), TUFT_EDGE_BIAS) * 0.5
     const x = (i % 2 === 0 ? t : 1 - t) * width

@@ -29,8 +29,8 @@ import * as Surface from './cave-surface.js'
 // the wet soil under it reads as a torn band, no smooth line. Its
 // surface's springs run
 // across all of it: the drops falling into it and the hero wading in it
-// break it (disturb). It is shallow: the hero walks on its floor, the
-// water over his feet (holds: only within BED_LOOK px under its level —
+// break it (disturb). The hero walks down its floor, the
+// water over his feet, and drowns far down (holds: only within BED_LOOK px under its level —
 // the depths' floor lies right under it, far down, and is no water).
 // What of the hero goes into its banks' soil under its level is hidden
 // (drawBank: the soil from BANK_MARGIN px either side of it, every
@@ -45,19 +45,19 @@ import * as Surface from './cave-surface.js'
 const COLORS = CAVE_CFG.pool
 const WATER_KEY = 'cave0-pool'
 const SHALLOW = 1
-const BED_LOOK = 200
+const BED_LOOK = 230
 const WET = 10
 const WET_SEAM = 23
 const BANK_MARGIN = 40
 const BANK_STEP = 2
-const BANK_DEEP = 140
+const BANK_DEEP = 210
 const BED_OVERLAP = 7
 const SAND_LOOK = { h: 5, drift: 2, driftLen: 60, ripple: 0.8, rippleLen: 11, steep: 1.3, under: 1 }
 const SAND_UNDER_WATER = 3
 const SAND_PAD = 8
 const SAND_SEED = 7750
 const SAND_GRAIN_SEED = 7760
-const SAND_SPRITE = 'cave0-pool-sand-v1'
+const SAND_SPRITE = 'cave0-pool-sand-v4'
 const PEBBLE_SINK = 0.3
 const ALGAE = [{ t: 0.3, kind: 'grass' }, { t: 0.78, kind: 'grass' }]
 //

@@ -3,7 +3,6 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as Hero from '../../../components/hero.js'
 import { set, get } from '../../../utils/progress.js'
 import * as Sound from '../../../utils/sound.js'
-import * as Hearing from '../../../utils/hearing.js'
 import { initTouchInput, isTouchDevice } from '../../../utils/touch-input.js'
 import * as TouchControls from '../../../utils/touch-controls.js'
 import { goToMenuAfterAssets } from '../../../utils/lesson-assets.js'
@@ -21,7 +20,6 @@ import {
 } from '../utils/forest-ground-reveal.js'
 import {
   FOREST_PAL,
-  forestCaveEarthDeepRgb,
   forestRgb,
   forestContourRgb,
   snapToPalette,
@@ -41,23 +39,10 @@ import {
   createForestMidges,
   updateForestMidges,
   syncForestMidgesZones,
-  createForestPit,
-  prewarmForestPit,
-  forestPitEarthSpan,
-  updateForestPit,
-  drawForestPit,
-  drawForestPitCaveForegroundDecor,
-  drawForestPitCaveSeamCoverRocks,
-  drawForestPitCaveFrontStones,
   isCrackDecorExcluded,
-  getCrackZone,
-  getForestPitHeroStandY,
-  getForestPitEarthBandMouthCutoutForPit,
-  isForestOpenPitMouthWorldX,
-  getForestPitFloorCollider,
-  getForestCaveMouthFloorLeftX,
-  getForestPitCaveTrampolineX
+  getCrackZone
 } from '../utils/forest-level-atmosphere.js'
+import * as ForestCave from '../components/forest-cave.js'
 import {
   createForestTreeApples,
   waterForestTreeApples,
@@ -79,6 +64,8 @@ import * as WaterFlower from '../components/water-flower.js'
 import * as AppleBug from '../components/apple-bug.js'
 import * as DropHint from '../utils/forest-drop-hint.js'
 import * as HeroGaze from '../utils/forest-hero-gaze.js'
+import * as ForestLookSpots from '../utils/forest-look-spots.js'
+import * as LookSpots from '../../../utils/look-spots.js'
 import { TREE_SHEET, loadForestPictureTrees, drawForestPictureTrees } from '../utils/forest-picture-trees.js'
 import { loadForestPlants } from '../utils/forest-plants.js'
 import { loadForestMushrooms, drawForestMushroom, forestMushroomBounds } from '../utils/forest-mushrooms.js'
@@ -115,6 +102,7 @@ import * as ForestGrass from '../utils/forest-grass.js'
 import * as PlantSway from '../utils/forest-plant-sway.js'
 import * as PlantRoots from '../utils/forest-plant-roots.js'
 import * as Layers from '../utils/forest-layers.js'
+import * as GroundRelief from '../utils/forest-ground-relief.js'
 import * as ForestGroundLine from '../utils/forest-ground-line.js'
 import * as ForestCamera from '../utils/forest-camera.js'
 import { versioned } from '../../../utils/asset-url.js'
@@ -288,12 +276,10 @@ const LEFT_TREE_CLEAR_SPANS = [WATER_FLOWER_CLEAR_SPAN, BUG_HOLE_CLEAR_SPAN]
 const LEFT_TREE_ROOT_HALF = 180
 //
 // The left tree's roots keep LEFT_TREE_ROOTS_LAKE_GAP px off the lake's
-// right end and pass LEFT_TREE_ROOTS_UNDER_LAKE px under its water line; the
-// bomb trees' stay TREE_ROOTS_CAVE_GAP px short of the open cave.
+// right end and pass LEFT_TREE_ROOTS_UNDER_LAKE px under its water line.
 //
 const LEFT_TREE_ROOTS_LAKE_GAP = 34
 const LEFT_TREE_ROOTS_UNDER_LAKE = 104
-const TREE_ROOTS_CAVE_GAP = 46
 //
 // The centipede passes in front of the left big tree's trunk and the apple
 // bug's burrow but behind the plants at the tree's foot; elsewhere it stays
@@ -726,7 +712,6 @@ const FOREST_DECOR_CULL_MARGIN = 64
 //
 // Hero body tone for lesson-forest.0.
 //
-const HERO_BODY_COLOR = FOREST_PAL.heroBodyGray
 //
 // Zone persistence keys (forest.* prefix).
 //
@@ -785,14 +770,6 @@ const KEY_RESPAWN_GRACE = 'forest.respawnGrace'
 // the whole ground.
 //
 const KEY_PREDATOR_HUNTS = 'forest.predatorHunts'
-//
-// Feet may rise above the mouth lip while jumping inside the collapsed pit.
-//
-const PIT_CAVE_AIR_ABOVE_LIP = 210
-//
-// Main playfield in front of the mouth — hero stays on the normal sprite here.
-//
-const PIT_CAVE_APPROACH_GROUND_FEET = 20
 const DROWN_RESPAWN_LAKE_CLEARANCE = 56
 //
 // Ambient birds loop for the whole level.
@@ -827,8 +804,6 @@ const INTRO_ADVANCE_KEY_NAMES = ['space', 'enter']
 // After the opening camera settles, wait this long before showing the controls bubble.
 //
 const CAMERA_INTRO_BUBBLE_DELAY = 1
-const FOREST_PROXIMITY_SOUND_RADIUS = 120
-const FOREST_PROXIMITY_SOUND_MAX_VOLUME = CFG.audio.ambient.volume
 //
 // A trampoline mushroom's idle plop is heard this far from the hero.
 //
@@ -895,23 +870,29 @@ const GROUND_FRONT_Z = 20
 const PIT_CAVE_HERO_FOREGROUND_Z = GROUND_FRONT_Z + 14
 const PIT_CAVE_FRONT_STONES_Z = PIT_CAVE_HERO_FOREGROUND_Z + 1
 //
-// Colour-world forest floor: hill and cream mushrooms behind the hero (under
+// Colour-world forest floor: ground, hill and cream mushrooms behind the hero (under
 // the decor mushrooms at z 7), ferns and plumes in front of him.
 //
 const FOREST_FLOOR_BACK_Z = 6.5
+const FOREST_FLOOR_GROUND_Z = 7.5
+const FOREST_PLANT_ROOTS_Z = FOREST_FLOOR_GROUND_Z + 0.1
 const FOREST_FLOOR_FRONT_Z = GROUND_FRONT_Z - 1
 const GROUND_STONE_FRONT_Z = FOREST_FLOOR_FRONT_Z - 0.5
 const FOREST_FLOOR_STALK_EYE_CLEAR_HALF = 22
 //
 // Grass: in front of the hero, the bug and the centipede; it ends before the
-// hill. Things on the ground bend it within
+// cave's mouth. Things on the ground bend it within
 // their reach (px); the hero counts as on the ground within GRASS_FOOT_TOL
-// of the floor.
+// of the floor. The bug and the centipede walk slowly but push as hard as he
+// does running: each has a full speed of its own.
 //
-const GRASS_HILL_GAP = 12
+const GRASS_MOUTH_GAP = 12
 const GRASS_HERO_REACH = 20
-const GRASS_BUG_REACH = 30
-const GRASS_PREDATOR_REACH = 26
+const GRASS_BUG_REACH = 18
+const GRASS_BUG_POINTS = [-28, 0, 28]
+const GRASS_BUG_FULL_SPEED = 90
+const GRASS_PREDATOR_REACH = 20
+const GRASS_PREDATOR_FULL_SPEED = 170
 //
 // The small roots of plants nearer the open cave than this are left out.
 //
@@ -919,7 +900,6 @@ const PLANT_ROOTS_PIT_GAP = 60
 const GRASS_FOOT_TOL = 14
 const FOREST_FLOOR_SHORE_TRUNK_CLEAR_HALF = 30
 const FOREST_EAR_TREE_ROOTS_Z = GROUND_FRONT_Z + 1
-const PIT_CAVE_WALL_STONES_Z = FOREST_EAR_TREE_ROOTS_Z + 0.5
 const FOREST_EAR_TREE_TRUNK_OVERLAY_Z = GROUND_FRONT_Z + 2
 const FOREST_FALL_TWIG_FRONT_Z = FOREST_EAR_TREE_TRUNK_OVERLAY_Z - 0.5
 const FOREST_EAR_TREE_BRANCHES_Z = GROUND_FRONT_Z + 3
@@ -941,8 +921,7 @@ const DREAM_BUBBLE_Z = FOREST_FRUIT_Z + 1
 // bomb tree, and the lake's island (PROPELLER_BUD_ISLAND_SHARE of the way
 // from the eye flower to the island's walkable end), which it leaves once
 // the hero rides the centipede within PROPELLER_BUD_ISLAND_REACH px of it
-// or steps on the island. Then it flies off PROPELLER_BUD_EXIT_PAST px past
-// the world's right edge, PROPELLER_BUD_EXIT_RISE px over the ground.
+// or steps on the island. Then it flies back to the first stop.
 //
 const PROPELLER_BUD_Z = FOREST_SPIKY_TOMATO_Z
 const PROPELLER_BUD_ROOTS_Z = FOREST_EAR_TREE_ROOTS_Z
@@ -951,8 +930,6 @@ const PROPELLER_BUD_BRANCH_SHARE = 0.4
 const PROPELLER_BUD_BOMB_TREE_GAP = 70
 const PROPELLER_BUD_ISLAND_SHARE = 1
 const PROPELLER_BUD_ISLAND_REACH = 200
-const PROPELLER_BUD_EXIT_PAST = 200
-const PROPELLER_BUD_EXIT_RISE = 220
 const TOMATO_BURST_HERO_SAFE_RADIUS = 100
 const TOMATO_BURST_HERO_SAFE_SEC = 3.2
 const FOREST_EAR_TREE_COUNT = 2
@@ -1196,6 +1173,10 @@ const FOREST_MUSHROOM_WHISTLE_SMOOTH = 7
 // Hero foot offset — matches COLLISION_HEIGHT/2 + COLLISION_OFFSET_Y in hero.js.
 //
 const SURFACE_DETECT_Y = 38
+//
+// How far over a foot's ray the ground is looked for (see forestHeroRay).
+//
+const HERO_RAY_UP = 14
 //
 // The hero stands this far under the ground line (his feet sink a little
 // into the ground): the floor colliders' top and his ground spots.
@@ -1565,7 +1546,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     const hasSavedPose = !respawnNearTree && lastSpawnX != null && lastSpawnY != null && lastSpawnMode
     if (hasSavedPose) {
       heroSpawnX = lastSpawnX
-      heroSpawnY = lastSpawnY
+      heroSpawnY = lastSpawnMode === SPAWN_MODE_CAVE ? lastSpawnY : overGroundY(lastSpawnX, lastSpawnY)
     }
     //
     // A ground-mode pose saved in the air over a mushroom (left mid-bounce)
@@ -1669,7 +1650,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     bindForestHeroFootSounds(heroInst, sound)
     branchPlatBundle.plats.forEach(plat => tagWoodPlatform(plat, sound))
     tagGroundPlatform(floorPlat, sound)
-    floorBounds.postCaveFloor && tagGroundPlatform(floorBounds.postCaveFloor, sound)
     const waterX2 = forestLakeWaterX2()
     const trampBundle = createMushroomTrampoline(k, trampX, FLOOR_Y, zones, {
       drawZ: CFG.visual.zIndex.player + 1,
@@ -1698,8 +1678,9 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     // (stones, mushrooms, the floor's rim) are laid into it as they are made.
     //
     const groundLine = ForestGroundLine.create(HERO_FLOOR_Y)
-    const rockObjs = createForestRocks(k, decorAtlas, computeForestPredatorPatrolBounds(lakeX2), forestAnchorFruitGroundClearSpan(treeFruitAnchorCfg), groundLine)
-    const mushObjs = createForestMushrooms(k, lakeX1, lakeX2, trampX, branchTrampX, decorAtlas, groundLine)
+    const relief = createForestRelief(lakeX2, trampX, branchTrampX, earTreeSpots)
+    const rockObjs = createForestRocks(k, decorAtlas, computeForestPredatorPatrolBounds(lakeX2), forestAnchorFruitGroundClearSpan(treeFruitAnchorCfg), groundLine, relief)
+    const mushObjs = createForestMushrooms(k, lakeX1, lakeX2, trampX, branchTrampX, decorAtlas, groundLine, relief)
     decorAtlas.build(k)
     if (await forestBootstrapPause(bootstrap, 54, session)) return
     const predatorPatrolBounds = computeForestPredatorPatrolBounds(lakeX2)
@@ -1788,6 +1769,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       birdsMusic,
       heroInst,
       groundLine,
+      relief,
       zones,
       treeObj,
       treeData,
@@ -1943,18 +1925,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     updatePlayfieldBorderColors(inst)
     inst.zones._sceneRef = inst
     if (await forestBootstrapPause(bootstrap, 91, session)) return
-    inst.pit = createForestPit({
-      k,
-      floorY: FLOOR_Y,
-      screenW: WORLD_W,
-      heroInst,
-      sound,
-      levelIndicator,
-      heroBodyColor: HERO_BODY_COLOR,
-      groundColor: GROUND_DARK
-    })
-    inst.pit.sceneRef = inst
-    prewarmForestPit(k, inst.pit)
+    inst.pit = ForestCave.create({ k, worldW: WORLD_W, floorY: FLOOR_Y })
     applyForestCaveSpawnResume(inst, heroSpawnX, heroSpawnY, wasInCaveSpawn)
     setupForestPitCaveTrampoline(inst)
     inst.footParticles = ForestFootParticles.create({ k })
@@ -1989,7 +1960,8 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       woodPlatformBands: chainBuoyWoodBands,
       platformXMargin: FOREST_CHAIN_BUOY_PLATFORM_X_MARGIN,
       earthBottomY: PLAYFIELD_EARTH_BOTTOM_Y,
-      rootSpan: forestChainBuoyRootSpan(inst.lakeX2)
+      rootSpan: forestChainBuoyRootSpan(inst.lakeX2),
+      shut: ForestCave.rootBoxes(WORLD_W, FLOOR_Y)
     })
     ChainBuoy.prewarm(inst.chainBuoys)
     const shoreTreeLayout = ShoreTree.buildForestShoreTreeLayout(chainBuoySpots, FLOOR_Y)
@@ -2033,7 +2005,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       k,
       spots: earTreeSpots,
       sway: plantSway,
-      rootsRight: getForestCaveMouthFloorLeftX(getCrackZone(WORLD_W, FLOOR_Y)) - TREE_ROOTS_CAVE_GAP
+      shut: ForestCave.rootBoxes(WORLD_W, FLOOR_Y)
     })
     inst.spikyTomatoes = SpikyTomato.create({
       k,
@@ -2044,6 +2016,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       onExplode: (x, y) => onForestTomatoExplode(inst, x, y)
     })
     inst.heroGaze = createForestHeroGaze(inst)
+    inst.lookSpots = ForestLookSpots.create({ trees: [TREE_X, inst.shoreTree?.x].filter(Number.isFinite), lakeX2, burrowX: BUG_HOLE_X, worldW: WORLD_W, floorY: FLOOR_Y })
     inst.propellerBud = createForestPropellerBud(inst)
     inst.budCine = inst.propellerBud ? BudCine.create({ bud: inst.propellerBud }) : null
     createForestChainBuoyLayer(k, zones)
@@ -2051,7 +2024,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     createForestShoreTreeLayer(k, inst)
     createForestStump(k, inst)
     const forestFloorBlockers = buildForestFloorBlockers(trampX, branchTrampX, chainBuoySpots, shoreTreeLayout, earTreeSpots, treeFruitAnchorCfg)
-    const caveLeftX = getForestCaveMouthFloorLeftX(getCrackZone(WORLD_W, FLOOR_Y))
     await ForestFloor.loadForestFloorHill()
     if (forestInitStale(session)) return
     inst.forestFloor = ForestFloor.create({
@@ -2059,27 +2031,31 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       floorY: FLOOR_Y,
       xMin: TREE_X + TRUNK_EXCLUDE_HALF,
       xMax: WORLD_W - RIGHT_MARGIN,
-      hillX2: WORLD_W,
-      rimSpans: [{ x1: inst.lakeX2, x2: caveLeftX }],
+      hillX1: ForestCave.rockX(WORLD_W),
+      edgeX: WORLD_W,
+      relief,
+      rimSpans: [{ x1: inst.lakeX2, x2: ForestCave.mouthLeftX(WORLD_W) }],
       isSpotFree: (x, halfW) => isForestFloorSpotFree(inst, forestFloorBlockers, x, halfW),
       accentXs: earTreeSpots.map(spot => spot.x),
       sway: plantSway,
       getOpacity: () => 1,
       backZ: FOREST_FLOOR_BACK_Z,
+      groundZ: FOREST_FLOOR_GROUND_Z,
       frontZ: FOREST_FLOOR_FRONT_Z
     })
     ForestFloor.addToGroundLine(inst.forestFloor, groundLine)
-    Hero.setSurfaceRay(heroInst, ForestGroundLine.raycast.bind(null, groundLine))
+    Hero.setSurfaceRay(heroInst, forestHeroRay.bind(null, inst))
     inst.grass = ForestGrass.create({
       k,
       x1: TREE_X + TRUNK_EXCLUDE_HALF,
-      x2: inst.forestFloor.hill.x1 - GRASS_HILL_GAP,
+      x2: ForestCave.mouthLeftX(WORLD_W) - GRASS_MOUTH_GAP,
       isSpotFree: (x, halfW) => isForestFloorSpotFree(inst, forestFloorBlockers, x, halfW),
       baseY: x => ForestGroundLine.surfaceY(groundLine, x, FLOOR_Y)
     })
     createForestGrassLayer(k, inst)
     ChainBuoy.clearRoots(inst.chainBuoys, forestTreeRootLayers(inst, leftTree), soilFrontsByK.get(k))
     inst.earth = mergeForestEarth(inst, leftTree)
+    createForestPlantRootsLayer(k, inst)
     leftTree && !inst.earth?.merged.has(leftTree.roots.sprite) && k.add([
       k.sprite(leftTree.roots.sprite),
       k.pos(leftTree.roots.x, leftTree.roots.y),
@@ -2124,7 +2100,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     })
     if (await forestBootstrapPause(bootstrap, 95, session)) return
     if (forestInitStale(session)) return
-    ensureForestPitDrawLayer(inst)
     if (await forestBootstrapPause(bootstrap, 96, session)) return
     k.onDraw(() => onDraw(inst))
     k.onUpdate(() => onUpdate(inst))
@@ -2162,18 +2137,10 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       }
     ])
     k.add([
-      k.z(PIT_CAVE_WALL_STONES_Z),
-      {
-        draw() {
-          inst.pit && drawForestPitCaveRocksOverEarthBand(inst)
-        }
-      }
-    ])
-    k.add([
       k.z(PIT_CAVE_FRONT_STONES_Z),
       {
         draw() {
-          inst.pit && drawForestPitCaveFrontStones(k, inst.pit)
+          inst.pit && ForestCave.onDrawFront(inst.pit)
         }
       }
     ])
@@ -2397,26 +2364,21 @@ function trackForestSafeHeroPose(inst, char, heroX, footY, grounded) {
   inst.safeHeroPose.y = char.pos.y
 }
 //
-// True while the hero stands inside the open pit cave (collapsed mouth).
+// True while the hero is down in the open cave (never on the ground by its
+// mouth, nor in the air over it).
 //
-function isHeroInsideForestPitCave(inst, heroX, heroY, footY = heroY + SURFACE_DETECT_Y) {
-  const pit = inst.pit
-  if (pit?.zone && pit.collapsed) {
-    const { leftX, rightX } = getForestPitEarthBandMouthCutoutForPit(pit)
-    const { innerX, innerW } = getForestPitFloorCollider(pit.zone)
-    const minX = Math.min(leftX + 6, innerX + 6)
-    const maxX = Math.max(rightX - 6, innerX + innerW - 6)
-    if (heroX < minX || heroX > maxX) return false
-    //
-    // Walking on the outdoor lip left of the mouth is not “inside” — only past
-    // the drop or airborne within the mouth column counts.
-    //
-    if (footY <= pit.floorY + PIT_CAVE_APPROACH_GROUND_FEET) return false
-    const halfH = Hero.HERO_BAKE_SPRITE_SIZE * 0.5
-    const topY = heroY - halfH
-    return topY >= pit.floorY - PIT_CAVE_AIR_ABOVE_LIP
-  }
-  return isHeroInForestCaveVolume(heroX, footY)
+function isHeroInsideForestPitCave(footX, footY) {
+  return ForestCave.isInside(WORLD_W, FLOOR_Y, footX, footY)
+}
+//
+// The surface under one of the hero's feet: the cave's floor when he is down
+// there, else the ground line — looked for from HERO_RAY_UP px over the ray's
+// start: a swell of the ground may stand higher than his hip, and a ray
+// started inside it went through to the flat line, his foot sunk in the soil.
+//
+function forestHeroRay(inst, x, fromY, depth) {
+  const caveY = inst.pit ? ForestCave.raycast(inst.pit, x, fromY - HERO_RAY_UP, depth + HERO_RAY_UP) : null
+  return caveY ?? ForestGroundLine.raycast(inst.groundLine, x, fromY - HERO_RAY_UP, depth + HERO_RAY_UP)
 }
 //
 // Keeps the in-pit-cave flag (camera follow) aligned with the hero pose,
@@ -2429,15 +2391,7 @@ function syncForestPitCaveFlag(inst) {
     return
   }
   const footY = char.pos.y + SURFACE_DETECT_Y
-  inst._inForestPitCave = isHeroInsideForestPitCave(inst, char.pos.x, char.pos.y, footY)
-}
-//
-// Crack-mouth volume before the pit inst exists (spawn persist on teardown).
-//
-function isHeroInForestCaveVolume(heroX, footY, floorY = FLOOR_Y, screenW = WORLD_W) {
-  const zone = getCrackZone(screenW, floorY)
-  if (heroX < zone.x1 + 8 || heroX > zone.x2 - 8) return false
-  return footY >= floorY - 6
+  inst._inForestPitCave = isHeroInsideForestPitCave(char.pos.x, footY)
 }
 //
 // Restores a saved cave pose after the pit collider is ready, and lets the
@@ -2448,7 +2402,7 @@ function applyForestCaveSpawnResume(inst, heroSpawnX, heroSpawnY, wasInCave) {
   const ch = inst.heroInst?.character
   if (!ch?.exists?.()) return
   ch.pos.x = heroSpawnX
-  ch.pos.y = inst.pit?.collapsed ? getForestPitHeroStandY(inst.pit) : heroSpawnY
+  ch.pos.y = inst.pit ? ForestCave.heroStandY(inst.pit) : heroSpawnY
   ch.vel && (ch.vel.x = 0, ch.vel.y = 0)
   ch.gravityScale = 1
   snapForestCameraToHero(inst.camera, inst.heroInst, true)
@@ -2504,9 +2458,7 @@ function writeForestLastSpawnKeys(inst, heroX, heroY) {
   const footY = heroY + SURFACE_DETECT_Y
   set(KEY_LAST_SPAWN_X, heroX)
   set(KEY_LAST_SPAWN_Y, heroY)
-  const inCave = isHeroInsideForestPitCave(inst, heroX, heroY, footY) ||
-    isHeroInForestCaveVolume(heroX, footY)
-  if (inCave) {
+  if (isHeroInsideForestPitCave(heroX, footY)) {
     set(KEY_LAST_SPAWN_MODE, SPAWN_MODE_CAVE)
     return
   }
@@ -2641,47 +2593,6 @@ function ensureForestBirdsBackgroundPlaying(inst) {
   syncForestWorldBirdsVolume(inst)
 }
 //
-// Emits the same continuous background ambience the menu scene plays while
-// hovering an anti-hero (Sound.startAmbient's drone + noise pad) near still-
-// hidden discovery spots. Only the horizontal distance to the nearest spot's
-// centre matters: within FOREST_PROXIMITY_SOUND_RADIUS px to either side the
-// current grows into a steady stream the closer the hero walks to the centre
-// X (as every sound of the level fades with its distance: Hearing.fade),
-// and fades back to silence outside that band. Branch and right mushroom
-// pads stay silent.
-//
-function updateForestProximitySound(inst, char) {
-  if (inst.drowning || inst.sound?._forestSfxMuted || !char?.pos) {
-    Sound.stopAmbient(inst.sound)
-    return
-  }
-  const targetXs = []
-  if (!inst.pit?.collapsed) {
-    const cave = getCrackZone(WORLD_W, FLOOR_Y)
-    appendForestProximityTarget(targetXs, (cave.x1 + cave.x2) * 0.5)
-  }
-  if (!targetXs.length) {
-    Sound.stopAmbient(inst.sound)
-    return
-  }
-  const nearestX = targetXs.reduce((best, targetX) => (Math.abs(char.pos.x - targetX) < Math.abs(char.pos.x - best) ? targetX : best))
-  const nearestDistance = Math.abs(char.pos.x - nearestX)
-  if (nearestDistance >= FOREST_PROXIMITY_SOUND_RADIUS) {
-    Sound.stopAmbient(inst.sound)
-    return
-  }
-  const proximity = Hearing.fade(1 - nearestDistance / FOREST_PROXIMITY_SOUND_RADIUS)
-  !Sound.isAmbientPlaying(inst.sound) && Sound.startAmbient(inst.sound)
-  Sound.setAmbientVolume(inst.sound, FOREST_PROXIMITY_SOUND_MAX_VOLUME * proximity, nearestX)
-}
-//
-// Adds a valid hidden discovery point's centre X to the proximity-sound
-// target list.
-//
-function appendForestProximityTarget(targetXs, x) {
-  x != null && targetXs.push(x)
-}
-//
 // Full dry birds mix. Until the shared AudioContext runs, the bare element
 // plays unfiltered so the start is never silent; the filtered chain takes
 // over once it resumes.
@@ -2711,12 +2622,12 @@ function applyZoneVisibility(inst) {
   const z = inst.zones
   const leftGroundOpen = z.groundDecorLeft
   const showsMushrooms = shows(inst, Layers.LAYER.MUSHROOMS)
+  const caveX = ForestCave.mouthLeftX(WORLD_W)
   inst.trampBundle.drawLayer.hidden = !isRightTrampolineVisible(z)
   inst.branchTrampBundle.drawLayer.hidden = !isBranchTrampolineVisible(z)
-  syncPitCaveTrampolineDrawLayer(inst)
   inst.rockObjs.forEach(o => {
     const wxRock = o._decorWorldX ?? o._homeX ?? 0
-    if (isForestOpenPitMouthWorldX(inst.pit, wxRock)) {
+    if (wxRock >= caveX) {
       setDecorObjVisible(o, false)
       return
     }
@@ -2725,7 +2636,7 @@ function applyZoneVisibility(inst) {
   })
   inst.mushObjs.forEach(o => {
     const wx = o._decorWorldX ?? o._homeX ?? 0
-    if (isForestOpenPitMouthWorldX(inst.pit, wx)) {
+    if (wx >= caveX) {
       setDecorObjVisible(o, false)
       return
     }
@@ -2854,12 +2765,13 @@ function tickForestGrass(inst, dt) {
   ForestGrass.beginMovers(grass)
   const char = inst.heroInst?.character
   const footY = (char?.pos?.y ?? 0) + SURFACE_DETECT_Y
-  const heroOnFloor = char?.pos && (footY >= FLOOR_Y - GRASS_FOOT_TOL || EyeFlower.isOnIsland(inst.eyeFlower, char.pos.x, footY))
+  const heroOnFloor = char?.pos && !isHeroInsideForestPitCave(char.pos.x, footY) && (footY >= FLOOR_Y - GRASS_FOOT_TOL || EyeFlower.isOnIsland(inst.eyeFlower, char.pos.x, footY))
   ForestGrass.addMover(grass, char?.pos?.x ?? 0, heroOnFloor ? GRASS_HERO_REACH : 0)
   const bug = inst.appleBug
-  ForestGrass.addMover(grass, bug?.x ?? 0, AppleBug.isOnSurface(bug) && shows(inst, Layers.LAYER.APPLE_BUG) ? GRASS_BUG_REACH : 0)
+  const bugReach = AppleBug.isOnSurface(bug) && shows(inst, Layers.LAYER.APPLE_BUG) ? GRASS_BUG_REACH : 0
+  GRASS_BUG_POINTS.forEach(dx => ForestGrass.addMover(grass, (bug?.x ?? 0) + dx, bugReach, GRASS_BUG_FULL_SPEED))
   const predator = inst.predator
-  !predator?.obj?.hidden && predator?.segments.forEach(seg => ForestGrass.addMover(grass, seg.x, GRASS_PREDATOR_REACH))
+  !predator?.obj?.hidden && predator?.segments.forEach(seg => ForestGrass.addMover(grass, seg.x, GRASS_PREDATOR_REACH, GRASS_PREDATOR_FULL_SPEED))
   const view = forestCameraViewXRange(grass.k, inst, FOREST_DECOR_CULL_MARGIN)
   ForestGrass.onUpdate(grass, dt, view)
   PlantSway.onUpdate(inst.plantSway, grass.movers, grass.moverCount, dt, view)
@@ -2942,6 +2854,23 @@ function buildForestFloorBlockers(trampX, branchTrampX, buoySpots, shoreTreeLayo
   LEFT_TREE_CLEAR_SPANS.forEach(span => blockers.push(spanBlocker(span)))
   shoreTreeLayout && blockers.push({ x: shoreTreeLayout.x, half: FOREST_FLOOR_SHORE_TRUNK_CLEAR_HALF })
   return blockers
+}
+//
+// The uneven top of the ground from the lake to the cave, flat where
+// something stands right on the ground line.
+//
+function createForestRelief(lakeX2, trampX, branchTrampX, earTreeSpots) {
+  const flats = [
+    { x: TREE_X, half: TRUNK_EXCLUDE_HALF },
+    { x: trampX, half: TRAMP_CAP_HALF },
+    { x: branchTrampX, half: TRAMP_CAP_HALF },
+    { x: STUMP_X, half: STUMP_CLEAR_HALF },
+    ...earTreeSpots.map(spot => ({ x: spot.x, half: EAR_TREE_TRUNK_CLEAR_HALF })),
+    ...LEFT_TREE_CLEAR_SPANS.map(spanBlocker)
+  ]
+  const shoreX = forestShoreTreeTrunkXFromTramp(trampX)
+  shoreX != null && flats.push({ x: shoreX, half: FOREST_FLOOR_SHORE_TRUNK_CLEAR_HALF })
+  return GroundRelief.create({ x1: lakeX2, x2: ForestCave.mouthLeftX(WORLD_W), flats })
 }
 //
 // Fern / plume patches and hill plants skip the anchor-apple landing strip.
@@ -3387,7 +3316,7 @@ function buildForestChainBuoySpot(x, opts = null) {
 // short of the cave's mouth by as much as the eyes keep off it.
 //
 function forestChainBuoyRootSpan(lakeX2) {
-  return { x1: lakeX2, x2: getCrackZone(WORLD_W, FLOOR_Y).x1 - FOREST_CAVE_DECOR_CLEAR }
+  return { x1: lakeX2, x2: getCrackZone(WORLD_W).x1 - FOREST_CAVE_DECOR_CLEAR }
 }
 function tryAddForestChainBuoySpot(spots, x, lakeX1, lakeX2, eastX1, cave, woodBands, earTreeSpots, trampX, branchTrampX) {
   if (Math.abs(x - TREE_X) < FOREST_CHAIN_BUOY_TREE_CLEAR_HALF) return false
@@ -3416,7 +3345,7 @@ function tryAddForestChainBuoySpot(spots, x, lakeX1, lakeX2, eastX1, cave, woodB
 function buildForestChainBuoySpots(lakeX1, lakeX2, woodBands, earTreeSpots, trampX, branchTrampX) {
   const spots = []
   const eastX1 = forestEastGroundStartX()
-  const cave = getCrackZone(WORLD_W, FLOOR_Y)
+  const cave = getCrackZone(WORLD_W)
   const target = FOREST_CHAIN_BUOY_COUNT_MIN +
     Math.floor(Math.random() * (FOREST_CHAIN_BUOY_COUNT_MAX - FOREST_CHAIN_BUOY_COUNT_MIN + 1))
   const sideXs = []
@@ -3653,7 +3582,7 @@ function buildForestEarTreeSpots(layoutCfg) {
     TREE_X + TRUNK_EXCLUDE_HALF + BRANCH_TRAMP_OFFSET_X
   const trampX = layoutCfg?.trampX ?? null
   const shoreTrunkX = forestShoreTreeTrunkXFromTramp(trampX)
-  const cave = getCrackZone(WORLD_W, FLOOR_Y)
+  const cave = getCrackZone(WORLD_W)
   //
   // The branch (left) mushroom trampoline sits at TREE_X + a modest offset —
   // well inside the right-side placement range below — and its own footprint
@@ -3835,11 +3764,9 @@ function createLevelBounds(k) {
   addWall(WORLD_W - RIGHT_MARGIN / 2, WORLD_H / 2, RIGHT_MARGIN, WORLD_H)
   addWall(WORLD_W / 2, TOP_MARGIN / 2, WORLD_W, TOP_MARGIN)
   //
-  // Main floor stops before the right-edge crack band (lid is a separate body)
+  // The main floor ends at the open cave's mouth.
   //
-  const crack = getCrackZone(WORLD_W, FLOOR_Y)
-  const floorEndX = getForestCaveMouthFloorLeftX(crack)
-  const floorW = Math.max(40, floorEndX - LEFT_MARGIN)
+  const floorW = ForestCave.mouthLeftX(WORLD_W) - LEFT_MARGIN
   const floor = k.add([
     k.rect(floorW, FLOOR_PHYS_H),
     k.pos(LEFT_MARGIN, HERO_FLOOR_Y),
@@ -3849,23 +3776,7 @@ function createLevelBounds(k) {
     k.opacity(0),
     CFG.game.platformName
   ])
-  //
-  // Ground strip past the cave mouth — decor continues to the edge.
-  //
-  const postCaveW = Math.max(0, WORLD_W - RIGHT_MARGIN - crack.x2)
-  let postCaveFloor = null
-  if (postCaveW > 0) {
-    postCaveFloor = k.add([
-      k.rect(postCaveW, FLOOR_PHYS_H),
-      k.pos(crack.x2, HERO_FLOOR_Y),
-      k.anchor('topleft'),
-      k.area(),
-      k.body({ isStatic: true }),
-      k.opacity(0),
-      CFG.game.platformName
-    ])
-  }
-  return { floor, postCaveFloor, walls }
+  return { floor, walls }
 }
 //
 // Rounded corners — one baked mask sprite per corner, rotated into place.
@@ -4000,13 +3911,13 @@ function tagWoodPlatform(platform, sound) {
 // flower. The strip ends short of the cave mouth, so no stone lies
 // above the entrance; none in the crack's decor gap either.
 //
-function createForestRocks(k, decorAtlas, bounds, appleSpan, groundLine) {
+function createForestRocks(k, decorAtlas, bounds, appleSpan, groundLine, relief) {
   let plans = groundStonePlansByK.get(k)
   if (!plans) {
     plans = planForestRocks(bounds, appleSpan)
     groundStonePlansByK.set(k, plans)
   }
-  return plans.map(plan => placeGroundStone(k, plan, decorAtlas, groundLine))
+  return plans.map(plan => placeGroundStone(k, plan, decorAtlas, groundLine, relief))
 }
 //
 // Where the stones lie and their baked pictures, chosen and baked once per
@@ -4098,8 +4009,9 @@ function placeGroundStonePlan(canvas, x, bounds, front, appleSpan, sink) {
 // planned in front; a taller one only hides the line's pieces it stands in
 // front of.
 //
-function placeGroundStone(k, plan, decorAtlas, groundLine) {
-  const { canvas, front, posX, posY } = plan
+function placeGroundStone(k, plan, decorAtlas, groundLine, relief) {
+  const { canvas, front, posX } = plan
+  const posY = plan.posY - Math.round(GroundRelief.leastRise(relief, posX, posX + canvas.width))
   const low = ForestGroundLine.isLowPiece(groundLine, canvas, posY)
   const z = front && !low ? GROUND_STONE_FRONT_Z : GROUND_STONE_Z
   const obj = {
@@ -4199,14 +4111,14 @@ function forestMushroomRandom(k) {
 // bank MUSHROOM_SHORE_CLEAR px on from the water (its lip over the water:
 // a mushroom there stood on the lake's very edge).
 //
-function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, decorAtlas, groundLine) {
+function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, decorAtlas, groundLine, relief) {
   const objs = []
   const rng = forestMushroomRandom(k)
   const left = LEFT_MARGIN + 60
   //
   // Decor mushrooms stay left of the cave mouth (never above the entrance)
   //
-  const right = getCrackZone(WORLD_W, FLOOR_Y).x1 - 88
+  const right = getCrackZone(WORLD_W).x1 - 88
   //
   // A random X is rejected while it falls inside the water band OR inside
   // the keep-out band around the trampoline mushroom (nothing may cover it).
@@ -4244,7 +4156,7 @@ function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, decorA
     // Anchor at the base so whistle lean rotates around the ground, not the cap
     //
     const baseX = posX
-    const baseY = FLOOR_Y + MUSHROOM_EXTRA_LOWER
+    const baseY = FLOOR_Y + MUSHROOM_EXTRA_LOWER - Math.round(GroundRelief.riseAt(relief, posX))
     const halfW = totalW * 0.5
     const obj = {
       pos: { x: baseX, y: PLATFORM_HIDE_Y },
@@ -4313,7 +4225,7 @@ function createMushroomTrampoline(k, trampX, floorY, zones, opts = {}) {
     }
   ])
   drawLayer.hidden = pitCaveTramp
-    ? !isPitCaveTrampolineVisible(zones._sceneRef)
+    ? false
     : gateBranchTramp
       ? !isBranchTrampolineVisible(zones)
       : !isRightTrampolineVisible(zones)
@@ -4326,7 +4238,6 @@ function createMushroomTrampoline(k, trampX, floorY, zones, opts = {}) {
 function drawTrampoline(k, zones, state, sprite, kind) {
   if (!sprite) return
   if (kind.pitCaveTramp) {
-    if (!isPitCaveTrampolineVisible(zones._sceneRef)) return
   } else if (kind.gateBranchTramp) {
     if (!isBranchTrampolineVisible(zones)) return
   } else if (!isRightTrampolineVisible(zones)) {
@@ -4708,16 +4619,6 @@ function drawWorldSpriteClipped(k, inst, earth, opacity = 1) {
   const clipLeft = Math.max(0, visLeft)
   const clipRight = Math.min(WORLD_W, visRight)
   if (clipRight <= clipLeft + 1) return
-  const cutout = forestPitEarthBandCutoutForInst(inst)
-  if (cutout && cutout.leftX < clipRight && cutout.rightX > clipLeft) {
-    const leftEnd = Math.min(clipRight, cutout.leftX)
-    leftEnd > clipLeft + 1 &&
-      drawWorldSpriteSlice(k, clipLeft, leftEnd, earth, opacity)
-    const rightStart = Math.max(clipLeft, cutout.rightX)
-    clipRight > rightStart + 1 &&
-      drawWorldSpriteSlice(k, rightStart, clipRight, earth, opacity)
-    return
-  }
   drawWorldSpriteSlice(k, clipLeft, clipRight, earth, opacity)
 }
 //
@@ -4992,114 +4893,14 @@ function enableCanvasLinearFilter(canvas) {
   tex.unbind()
 }
 //
-// Pit mouth gap for onDraw earth/static layers (includes floor extended west).
-//
-function forestPitEarthBandCutoutForInst(inst) {
-  const pit = inst.pit
-  if (!pit?.zone) return null
-  return getForestPitEarthBandMouthCutoutForPit(pit)
-}
-//
-// Pit interior is painted at the start of onDrawWorld; the cave hero blit uses
-// PIT_CAVE_HERO_FOREGROUND_Z so it stacks above mouth rocks and forest decor.
-//
-function ensureForestPitDrawLayer(inst) {
-  inst._forestPitDrawInOnDrawWorld = true
-}
-//
-// Paints the open cave and interior rocks at a low z-index.
-//
-function drawForestPitPass(inst) {
-  if (!inst.pit) return
-  const k = inst.k
-  drawForestPitInteriorVoidBackdrop(inst, k)
-  drawForestPit(k, inst.pit)
-}
-//
-// Fills the earth-band cutout with cave void — never light playfield gray inside
-// the open pit (that read as a wall in front of the hero).
-//
-function drawForestPitInteriorVoidBackdrop(inst, k) {
-  const pit = inst.pit
-  if (!pit?.collapsed || !pit.zone) return
-  const { leftX, rightX } = getForestPitEarthBandMouthCutoutForPit(pit)
-  const { left: visLeft, right: visRight } = visibleWorldXRange(inst)
-  if (rightX <= visLeft || leftX >= visRight) return
-  const w = rightX - leftX
-  const interiorH = pit.zone.depth
-  const voidRgb = forestCaveEarthDeepRgb()
-  interiorH > 0 && k.drawRect({
-    pos: k.vec2(leftX, pit.floorY),
-    width: w,
-    height: interiorH,
-    color: k.rgb(voidRgb.r, voidRgb.g, voidRgb.b)
-  })
-}
-function drawForestPitCutoutBelowFloorFill(inst, k) {
-  const pit = inst.pit
-  if (!pit?.collapsed || !pit.zone) return
-  const bottomY = pit.floorY + pit.zone.depth
-  const bandEndY = pit.floorY + CAVE_BAND_H
-  if (bandEndY <= bottomY) return
-  const { leftX, rightX } = getForestPitEarthBandMouthCutoutForPit(pit)
-  const { left: visLeft, right: visRight } = visibleWorldXRange(inst)
-  const clipLeft = Math.max(leftX, visLeft)
-  const clipRight = Math.min(rightX, visRight)
-  if (clipRight <= clipLeft) return
-  //
-  // Prefer the same baked static-earth slice the strip left of the cave uses
-  // (film grain included).
-  //
-  if (k.getSprite(BG_STATIC_COLOR)) {
-    drawWorldSpriteBandSlice(k, clipLeft, clipRight, bottomY, bandEndY, inst.earth ?? FOREST_PLAIN_EARTH)
-    return
-  }
-  const rgb = forestPitBelowCaveEarthRgb()
-  k.drawRect({
-    pos: k.vec2(clipLeft, bottomY),
-    width: clipRight - clipLeft,
-    height: bandEndY - bottomY,
-    color: k.rgb(rgb.r, rgb.g, rgb.b)
-  })
-}
-//
-// Earth-band fill under the cave floor — bottom tone of the baked static band.
-//
-function forestPitBelowCaveEarthRgb() {
-  return Soil.color()
-}
-//
-// Horizontal and vertical slice of the earth sprite ({sprite, y, h}).
-//
-function drawWorldSpriteBandSlice(k, x1, x2, y1, y2, earth, opacity = 1) {
-  const w = x2 - x1
-  const h = y2 - y1
-  if (w <= 0 || h <= 0) return
-  const opts = {
-    sprite: earth.sprite,
-    pos: k.vec2(x1, y1),
-    width: w,
-    height: h,
-    quad: {
-      x: x1 / WORLD_W,
-      y: (y1 - earth.y) / earth.h,
-      w: w / WORLD_W,
-      h: h / earth.h
-    },
-    anchor: 'topleft'
-  }
-  opacity < 0.999 && (opts.opacity = opacity)
-  k.drawSprite(opts)
-}
-//
 // Merges the earth band and the static decor under the ground line into one
 // sprite (forest-earth-merge.js), back to front in the order their z drew
-// them: the small plants' roots, buoy stalks, left tree and stump roots, the bug's tunnel,
+// them: buoy stalks, left tree and stump roots, the bug's tunnel,
 // bomb tree roots, shore tree roots. Decor over the open cave stays apart.
 //
 function mergeForestEarth(inst, leftTree) {
   const k = inst.k
-  const pitSpan = forestPitEarthSpan(k, inst.pit)
+  const pitSpan = ForestCave.hollowSpan(WORLD_W)
   //
   // The bomb trees' greens stand only once their sprites are baked, here.
   //
@@ -5109,7 +4910,6 @@ function mergeForestEarth(inst, leftTree) {
     band: BG_STATIC_COLOR,
     bandY: PAR_STATIC_WORLD_Y,
     layers: [
-      ...PlantRoots.layers(k, rootedForestPlants(inst, pitSpan), FLOOR_Y),
       ...ChainBuoy.undergroundLayers(inst.chainBuoys),
       ...leftTreeRootLayers(leftTree),
       ...Stump.undergroundLayers(k, STUMP_X, FLOOR_Y),
@@ -5117,7 +4917,7 @@ function mergeForestEarth(inst, leftTree) {
       ...bombRoots,
       ...shoreTreeRootLayers(inst)
     ],
-    excludeSpans: pitSpan ? [pitSpan] : []
+    excludeSpans: [pitSpan]
   })
   EarthMerge.markMerged([inst.chainBuoys, inst.appleBug, inst.earTrees, inst.shoreTree], earth)
   return earth
@@ -5134,12 +4934,25 @@ function bakeForestLeftTree(k) {
   }])
 }
 //
+// The small roots of the ground's plants, over its uneven top.
+//
+function createForestPlantRootsLayer(k, inst) {
+  const strips = PlantRoots.strips(k, rootedForestPlants(inst), x => FLOOR_Y - GroundRelief.riseAt(inst.relief, x))
+  const items = strips.map(strip => ({ x1: strip.x, x2: strip.x + strip.w, opts: { sprite: strip.sprite, pos: k.vec2(strip.x, strip.y) } }))
+  k.add([k.z(FOREST_PLANT_ROOTS_Z), { draw() { drawForestPlantRoots(inst, items) } }])
+}
+function drawForestPlantRoots(inst, items) {
+  const { left, right } = visibleWorldXRange(inst)
+  items.forEach(item => item.x2 > left && item.x1 < right && inst.k.drawSprite(item.opts))
+}
+//
 // Every plant of the ground with small roots of its own, clear of the open
 // cave (what reaches into that is never merged into the earth).
 //
-function rootedForestPlants(inst, pitSpan) {
+function rootedForestPlants(inst) {
+  const pitSpan = ForestCave.hollowSpan(WORLD_W)
   const plants = [...ForestFloor.rootedPlants(inst.forestFloor), ...inst.plantSway.rooted, ...inst.grass.tufts]
-  return pitSpan ? plants.filter(plant => plant.x < pitSpan.x1 - PLANT_ROOTS_PIT_GAP) : plants
+  return plants.filter(plant => plant.x < pitSpan.x1 - PLANT_ROOTS_PIT_GAP)
 }
 //
 // The trees' roots under the ground (the left tree's, the bomb trees',
@@ -5154,15 +4967,6 @@ function leftTreeRootLayers(leftTree) {
 }
 function shoreTreeRootLayers(inst) {
   return inst.shoreTree ? ShoreTree.undergroundLayers(inst.shoreTree) : []
-}
-//
-// Cave rocks/pebbles/seams — a layer over the tree roots (z PIT_CAVE_WALL_STONES_Z), so earth-band fills never clip them.
-//
-function drawForestPitCaveRocksOverEarthBand(inst) {
-  const pit = inst.pit
-  if (!pit) return
-  drawForestPitCaveForegroundDecor(inst.k, pit)
-  drawForestPitCaveSeamCoverRocks(inst.k, pit)
 }
 //
 // Main draw — the world layers (the cave's stones are their own layer).
@@ -5184,13 +4988,7 @@ function onDrawWorld(inst) {
   shows(inst, Layers.LAYER.BACKDROP) && drawForestParallaxRows(inst)
   drawWorldSpriteClipped(k, inst, inst.earth ?? FOREST_PLAIN_EARTH, 1)
   drawEdgeEarth(inst)
-  drawForestPitCutoutBelowFloorFill(inst, k)
-  drawForestPitMouthEarthGapFill(inst, k)
-  //
-  // Last in onDrawWorld — earth/static/parallax must not repaint over the pit;
-  // pixel-snapped cave bake avoids a shimmering left wall while the hero jumps.
-  //
-  inst._forestPitDrawInOnDrawWorld && inst.pit && drawForestPitPass(inst)
+  inst.pit && ForestCave.onDraw(inst.pit)
 }
 //
 // The forest behind the level: the far rows, then the near one.
@@ -5215,43 +5013,6 @@ function drawPlayfieldBottomCornerOverlay(inst) {
   const { bottomY, leftX, rightX } = playfieldCornerPositions()
   drawPlayfieldCornerMask(k, leftX, bottomY, 270)
   drawPlayfieldCornerMask(k, rightX, bottomY, 180)
-}
-//
-// Flat earth in the pit mouth cutout (earth band only) — matches the strip
-// left of the cave; drawn in onDrawWorld before the pit void, not over the
-// cave interior in onDraw. When the baked earth slice already covers the band
-// below the pit floor and drawForestPitPass paints the void, both rects are
-// redundant and skipped so no extra primitive batch is emitted.
-//
-function drawForestPitMouthEarthGapFill(inst, k) {
-  if (!inst.zones.predatorAwake) return
-  const pit = inst.pit
-  if (!pit?.collapsed || !pit.zone) return
-  const { leftX, rightX } = getForestPitEarthBandMouthCutoutForPit(pit)
-  const { left: visLeft, right: visRight } = visibleWorldXRange(inst)
-  if (rightX <= visLeft || leftX >= visRight) return
-  const w = rightX - leftX
-  if (w <= 0) return
-  const interiorH = Math.min(pit.zone.depth, CAVE_BAND_H)
-  const belowH = CAVE_BAND_H - interiorH
-  if (!inst._forestPitDrawInOnDrawWorld && interiorH > 0) {
-    const voidRgb = forestCaveEarthDeepRgb()
-    k.drawRect({
-      pos: k.vec2(leftX, FLOOR_Y),
-      width: w,
-      height: interiorH,
-      color: k.rgb(voidRgb.r, voidRgb.g, voidRgb.b)
-    })
-  }
-  if (!k.getSprite(BG_STATIC_COLOR) && belowH > 0) {
-    const bottomRgb = forestPitBelowCaveEarthRgb()
-    k.drawRect({
-      pos: k.vec2(leftX, FLOOR_Y + interiorH),
-      width: w,
-      height: belowH,
-      color: k.rgb(bottomRgb.r, bottomRgb.g, bottomRgb.b)
-    })
-  }
 }
 //
 // Above the playfield (only on a screen taller than it): the void round a
@@ -5519,7 +5280,7 @@ function isOnTrampolineCap(inst, char, state = inst.trampState) {
   const heroX = char.pos.x
   const heroFeet = char.pos.y + SURFACE_DETECT_Y
   if (!isHeroAtTrampolineCap(heroX, heroFeet, state)) return false
-  if (state.pitCaveTramp) return isPitCaveTrampolineColliderActive(inst)
+  if (state.pitCaveTramp) return true
   const branchPad = state === inst.branchTrampState
   return branchPad
     ? isBranchTrampolineColliderActive(inst.zones)
@@ -5588,11 +5349,8 @@ function syncOneTrampolinePad(inst, pad, state, bounceAirKey) {
   if (!pad || !state) return
   const pitPad = state.pitCaveTramp
   const branchPad = !pitPad && state === inst.branchTrampState
-  const colliderActive = pitPad
-    ? isPitCaveTrampolineColliderActive(inst)
-    : branchPad
-      ? isBranchTrampolineColliderActive(inst.zones)
-      : isRightTrampolineColliderActive(inst.zones)
+  const colliderActive = pitPad ||
+    (branchPad ? isBranchTrampolineColliderActive(inst.zones) : isRightTrampolineColliderActive(inst.zones))
   //
   // A hero riding the centipede's stick passes the cap — a live pad here
   // shoved him up over the mushroom.
@@ -5864,7 +5622,7 @@ function runForestTrampolineLatePass(inst) {
     ) || bounced
   }
   const onPitCaveTrampCap = isOnTrampolineCap(inst, char, inst.pitCaveTrampState)
-  if (isPitCaveTrampolineColliderActive(inst) &&
+  if (inst.pitCaveTrampState &&
     wantsTrampolineCapLaunch(inst, char, onPitCaveTrampCap, inst.pitCaveTrampState)) {
     bounced = tryPitCaveTrampTeleport(inst, inst.pitCaveTrampState, char) || bounced
   }
@@ -6137,8 +5895,8 @@ function computeForestTouchDeathRespawnPose(inst, deathX, deathY, cause) {
   if (cause === 'predator') {
     const pred = inst.predator
     if (!pred) return { x: deathX, y: deathY }
-    let spawnX = resolveForestPredatorRespawnX(deathX, deathY, pred)
-    const spawnY = deathY
+    const spawnY = Math.min(deathY, FLOOR_Y - SURFACE_DETECT_Y)
+    let spawnX = resolveForestPredatorRespawnX(deathX, spawnY, pred)
     const footY = spawnY + SURFACE_DETECT_Y
     const spawnOnBranch = isHeroOverStartBranchX(inst, spawnX) &&
       footY <= inst.startBranch.y + LOG_SNAP_STANDING_MAX
@@ -6153,7 +5911,14 @@ function computeForestTouchDeathRespawnPose(inst, deathX, deathY, cause) {
     })
     return { x: spawnX, y: spawnY }
   }
-  return { x: deathX, y: deathY }
+  return { x: deathX, y: overGroundY(deathX, deathY) }
+}
+//
+// The hero's Y at a spot, never down in the soil: one killed in the cave comes
+// back over the centipede's ground, and the cave's depth is no place there.
+//
+function overGroundY(x, y) {
+  return isHeroInsideForestPitCave(x, y + SURFACE_DETECT_Y) ? y : Math.min(y, FLOOR_Y - SURFACE_DETECT_Y)
 }
 //
 // Picks ground X behind the crawler (opposite its facing) at the current head
@@ -6251,14 +6016,13 @@ function respawnForestHeroAfterTouchDeath(inst, deathX, deathY, cause) {
     y: pose.y
   })
   Hero.spawn(fresh)
-  Hero.setSurfaceRay(fresh, ForestGroundLine.raycast.bind(null, inst.groundLine))
+  Hero.setSurfaceRay(fresh, forestHeroRay.bind(null, inst))
   fresh.onPlayStepSound = stepSound
   fresh.onPlayLandSound = landSound
   inst.heroInst = fresh
   inst.startBubble && (inst.startBubble.heroInst = fresh)
   inst.dreamBubble && (inst.dreamBubble.heroInst = fresh)
   inst.flowerGrab && (inst.flowerGrab.heroInst = fresh)
-  inst.pit && (inst.pit.heroInst = fresh)
   inst.predator && (inst.predator.hero = fresh)
   //
   // The HUD eye keeps watching the respawned hero, not the destroyed body.
@@ -6348,7 +6112,7 @@ function revealGroundDecorLeft(inst, silent = false) {
 // Midges follow which sides of the ground the hero has opened.
 //
 function syncForestAtmosphereZones(inst) {
-  syncForestMidgesZones(inst.midges, Boolean(inst.pit?.collapsed))
+  syncForestMidgesZones(inst.midges, true)
 }
 //
 // Checks whether the hero position should unlock left/right ground decor.
@@ -6359,19 +6123,12 @@ function checkGroundDecorReveal(inst, heroX, footY, grounded) {
   updateGroundRightStripReveal(inst, heroX)
 }
 //
-// Pit level indicator ref — keep the live HUD pointer on the pit state.
-//
-function syncForestPitLevelIndicator(inst) {
-  if (!inst.pit || !inst.levelIndicator) return
-  inst.pit.levelIndicator = inst.levelIndicator
-}
-//
 // True when the hero's feet are on the open cave pit floor collider.
 //
 function isHeroOnForestPitFloor(inst, char, grounded, footY) {
   const pit = inst.pit
-  if (!pit?.collapsed || !char?.pos) return false
-  const bottomY = pit.floorY + pit.zone.depth
+  if (!pit || !char?.pos) return false
+  const { bottomY } = pit
   return grounded && footY >= bottomY - 28 && footY <= bottomY + 10
 }
 //
@@ -6546,7 +6303,7 @@ function syncForestHeroTrampolinePads(inst, char, heroX, footY) {
     snapHeroToOneTrampolineCap(inst, char, heroX, footY, inst.trampState)
   isBranchTrampolineColliderActive(inst.zones) &&
     snapHeroToOneTrampolineCap(inst, char, heroX, footY, inst.branchTrampState)
-  isPitCaveTrampolineColliderActive(inst) &&
+  inst.pitCaveTrampState &&
     snapHeroToOneTrampolineCap(inst, char, heroX, footY, inst.pitCaveTrampState)
   pinHeroToMainFloorOverTrampoline(inst, char, inst.trampState)
   pinHeroToMainFloorOverTrampoline(inst, char, inst.branchTrampState)
@@ -6607,7 +6364,6 @@ function onUpdate(inst) {
   }
   syncShoreBranchPlatform(inst)
   ChainEyeTramp.syncChainEyeTrampPads(inst)
-  syncForestPitLevelIndicator(inst)
   inst.trampState.cooldown > 0 && (inst.trampState.cooldown = Math.max(0, inst.trampState.cooldown - k.dt()))
   inst.branchTrampState?.cooldown > 0 &&
     (inst.branchTrampState.cooldown = Math.max(0, inst.branchTrampState.cooldown - k.dt()))
@@ -6615,7 +6371,7 @@ function onUpdate(inst) {
     (inst.pitCaveTrampState.cooldown = Math.max(0, inst.pitCaveTrampState.cooldown - k.dt()))
   tickTrampIdleSqueeze(k, inst, inst.trampState, isRightTrampolineVisible(inst.zones))
   tickTrampIdleSqueeze(k, inst, inst.branchTrampState, isBranchTrampolineVisible(inst.zones))
-  tickTrampIdleSqueeze(k, inst, inst.pitCaveTrampState, isPitCaveTrampolineVisible(inst))
+  tickTrampIdleSqueeze(k, inst, inst.pitCaveTrampState, true)
   inst.trampState.squash > 0 && (inst.trampState.squash = Math.max(0, inst.trampState.squash - k.dt() * TrampMushroom.SQUASH_RELAX))
   inst.branchTrampState?.squash > 0 &&
     (inst.branchTrampState.squash = Math.max(0, inst.branchTrampState.squash - k.dt() * TrampMushroom.SQUASH_RELAX))
@@ -6645,7 +6401,6 @@ function onUpdate(inst) {
   //
   inst.dreamBubble && DreamBubble.onUpdate(inst.dreamBubble, k.dt(), isDreamBubbleAllowed(k, inst, char, heroX), !inst.pendingForestIntro && !StartBubble.isActive(inst.startBubble))
   StartBubble.onUpdate(inst.startBubble, k.dt(), forestBubbleView(k, inst))
-  updateForestProximitySound(inst, char)
   const grounded = char.isGrounded?.() ?? false
   const justLanded = grounded && !inst.wasGrounded
   trackForestSafeHeroPose(inst, char, heroX, footY, grounded)
@@ -6761,8 +6516,9 @@ function onUpdate(inst) {
   tickForestWaterFlowerLanding(inst, char, grounded, justLanded)
   updateForestDropHint(inst, char, grounded)
   inst.heroGaze && HeroGaze.onUpdate(inst.heroGaze, hero, isForestHeroStill(inst, char, grounded))
+  LookSpots.onUpdate(inst.lookSpots, hero, k.dt())
   updateForestMidges(inst.midges, k.dt(), 1)
-  updateForestPit(inst.pit, char)
+  inst.pit && ForestCave.onUpdate(inst.pit, hero)
   refreshForestPitFloorJumpState(inst, char, grounded, footY)
   inst.footParticles && ForestFootParticles.onUpdate(inst.footParticles, k.dt())
   syncForestAtmosphereZones(inst)
@@ -6810,8 +6566,7 @@ function predatorHomeX(trampX, bombTreeXs) {
   return bombTreeXs.reduce((home, x) => Math.min(home, x - PREDATOR_BOMB_TREE_CLEAR_PX), trampX)
 }
 function computeForestPredatorPatrolBounds(lakeX2) {
-  const crack = getCrackZone(WORLD_W, FLOOR_Y)
-  const caveMouthX = getForestCaveMouthFloorLeftX(crack)
+  const caveMouthX = ForestCave.mouthLeftX(WORLD_W)
   let minX = LEFT_MARGIN + 36
   let maxX = caveMouthX - PREDATOR_CAVE_MOUTH_PAD
   if (lakeX2 != null) {
@@ -6984,7 +6739,6 @@ function createForestPropellerBud(inst) {
   return PropellerBud.create({
     k: inst.k,
     stops,
-    exit: { x: WORLD_W + PROPELLER_BUD_EXIT_PAST, y: FLOOR_Y - PROPELLER_BUD_EXIT_RISE },
     startStop: inst.propellerBudSavedStop,
     getHeroPos: () => isForestHeroUnseen(inst) ? null : inst.heroInst?.character?.pos ?? null,
     getEarPos: () => inst.heroInst?.character?.pos ?? null,
@@ -7412,11 +7166,8 @@ function snapHeroToOneTrampolineCap(inst, char, heroX, footY, state) {
   if (!state) return
   const pitPad = state.pitCaveTramp
   const branchPad = !pitPad && state === inst.branchTrampState
-  const colliderActive = pitPad
-    ? isPitCaveTrampolineColliderActive(inst)
-    : branchPad
-      ? isBranchTrampolineColliderActive(inst.zones)
-      : isRightTrampolineColliderActive(inst.zones)
+  const colliderActive = pitPad ||
+    (branchPad ? isBranchTrampolineColliderActive(inst.zones) : isRightTrampolineColliderActive(inst.zones))
   if (!colliderActive) return
   if (forestHeroInTrampLandingPose(inst.heroInst)) return
   if (isHeroWalkingPastTrampOnMainFloor(char, footY)) return
@@ -7628,24 +7379,13 @@ function snapHeroToStartBranch(inst, char, heroX, footY) {
   inst._startBranchTunnelArmed = false
   settleHeroOnLog(inst, char, platTop)
 }
-//
-// Prevents rare fall-through on the main floor (hero sinks below the floor line).
-//
-function isHeroOverOpenCaveMouth(inst, heroX) {
-  const pit = inst.pit
-  if (!pit?.collapsed) return false
-  const crack = getCrackZone(WORLD_W, FLOOR_Y)
-  return heroX >= crack.x1 - 12 && heroX <= crack.x2 + 12
-}
 function snapHeroToMainGround(inst, char, heroX, footY) {
   if (inst.drowning) return
-  const crack = getCrackZone(WORLD_W, FLOOR_Y)
   //
-  // Never snap over the crack mouth — the hero must fall through into the pit.
+  // Never over the cave's mouth or within it — there the hero is to fall, or
+  // stands on the cave's own floor.
   //
-  const floorEndX = getForestCaveMouthFloorLeftX(crack)
-  if (heroX < LEFT_MARGIN + 8 || heroX >= floorEndX - 16) return
-  if (isHeroOverOpenCaveMouth(inst, heroX)) return
+  if (heroX < LEFT_MARGIN + 8 || heroX >= ForestCave.mouthLeftX(WORLD_W) - 16 || isHeroInsideForestPitCave(heroX, footY)) return
   if (isHeroStandingOnTrampolineCap(inst, heroX, footY, inst.trampState)) return
   if (isHeroStandingOnTrampolineCap(inst, heroX, footY, inst.branchTrampState)) return
   const velY = char.vel?.y ?? 0
@@ -7950,7 +7690,7 @@ function placeForestHero(inst, spot, on) {
 }
 function forestSpotX(inst, spot) {
   if (spot === Layers.HERO_SPOT.LAKE_SHORE) return inst.lakeX2 + SPOT_SHORE_GAP
-  return getForestPitEarthBandMouthCutoutForPit(inst.pit).leftX - SPOT_PIT_GAP
+  return ForestCave.mouthLeftX(WORLD_W) - SPOT_PIT_GAP
 }
 //
 // Shows the crawler once the branch mushroom has woken it.
@@ -7969,7 +7709,7 @@ function syncForestPitCaveHeroForegroundDraw(inst, char, footY) {
     inst.pitCaveHeroForeground && (char.hidden = false, inst.pitCaveHeroForeground = false)
     return
   }
-  const inCave = isHeroInsideForestPitCave(inst, char.pos.x, char.pos.y, footY)
+  const inCave = isHeroInsideForestPitCave(char.pos.x, footY)
   if (inCave) {
     inst.pitCaveHeroForeground = true
     char.hidden = true
@@ -7986,13 +7726,13 @@ function syncForestPitCaveHeroForegroundDraw(inst, char, footY) {
 function syncForestPitHeroDrawOrder(inst, char, footY) {
   if (!char?.pos || inst.drowning || inst.deathHandled || inst.touchDeathHandled) return
   const pit = inst.pit
-  if (!pit?.zone || !pit.collapsed) return
+  if (!pit) return
   if (inst.pitCaveHeroForeground) return
-  if (isHeroInsideForestPitCave(inst, char.pos.x, char.pos.y, footY)) {
+  if (isHeroInsideForestPitCave(char.pos.x, footY)) {
     char.z = CFG.visual.zIndex.player + 24
     return
   }
-  const inMouthX = char.pos.x >= pit.zone.x1 && char.pos.x <= pit.zone.x2
+  const inMouthX = char.pos.x >= ForestCave.mouthLeftX(WORLD_W)
   const pastLip = footY > pit.floorY + 3
   inMouthX && pastLip && (char.z = CFG.visual.zIndex.player + 8)
 }
@@ -8059,7 +7799,7 @@ function syncHeroTrampDrawOrder(inst) {
     (targetZ = predatorZ + PREDATOR_RIDER_DZ)
   const footY = ch.pos.y + SURFACE_DETECT_Y
   !inst.pitCaveHeroForeground &&
-    isHeroInsideForestPitCave(inst, ch.pos.x, ch.pos.y, footY) &&
+    isHeroInsideForestPitCave(ch.pos.x, footY) &&
     (targetZ = CFG.visual.zIndex.player + 24)
   ch.z !== targetZ && (ch.z = targetZ)
 }
@@ -8107,12 +7847,9 @@ const PIT_MUSH_GROUND_LAUNCH_MULT = 1.12
 //
 const PIT_CAVE_TRAMP_TUNNEL_FLOOR_CLEAR = LOG_SNAP_STANDING_MAX + 6
 function setupForestPitCaveTrampoline(inst) {
-  const pit = inst.pit
-  if (!pit?.zone) return
   const k = inst.k
-  const pitFloorY = pit.floorY + pit.zone.depth
-  const trampX = getForestPitCaveTrampolineX(pit) ?? pit.portalX
-  const bundle = createMushroomTrampoline(k, trampX, pitFloorY, inst.zones, {
+  const spot = ForestCave.trampSpot(WORLD_W, FLOOR_Y)
+  const bundle = createMushroomTrampoline(k, spot.x, spot.y, inst.zones, {
     pitCaveTramp: true,
     drawZ: PIT_CAVE_FRONT_STONES_Z - 0.5,
     mushroom: TrampMushroom.TRAMP_MUSHROOM.CAVE
@@ -8129,17 +7866,6 @@ function setupForestPitCaveTrampoline(inst) {
     CFG.game.platformName
   ])
   inst.pitCaveTrampBounceAir = false
-  syncPitCaveTrampolineDrawLayer(inst)
-}
-function isPitCaveTrampolineVisible(inst) {
-  return Boolean(inst?.pit)
-}
-function isPitCaveTrampolineColliderActive(inst) {
-  return isPitCaveTrampolineVisible(inst)
-}
-function syncPitCaveTrampolineDrawLayer(inst) {
-  const layer = inst.pitCaveTrampBundle?.drawLayer
-  layer && (layer.hidden = !isPitCaveTrampolineVisible(inst))
 }
 //
 // Pit cave mushroom — same exit as the old ground portal: teleport between the

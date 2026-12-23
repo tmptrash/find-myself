@@ -32,7 +32,7 @@ const HASH = { x: 12.9898, y: 78.233, k: 37.719, scale: 43758.5453 }
  * @param {Object} opts
  * @param {number} opts.x1 - Left end
  * @param {number} opts.x2 - Right end
- * @param {number} opts.y - The ground line it lies on
+ * @param {number|function(number): number} opts.y - The ground line it lies on (an uneven one: its Y at an X)
  * @param {number} opts.rise - How high its tallest dome stands (px)
  * @param {number} opts.hang - How far its longest tongue reaches down (px)
  * @param {string[]} opts.tones - Its tones, dark to lit
@@ -42,8 +42,9 @@ export function paint(ctx, { x1, x2, y, rise, hang, tones, seed }) {
   const rng = createSeededRandom(seed)
   const domes = growDomes(rng, x1, x2, rise)
   const tongues = Array.from({ length: Math.ceil((x2 - x1) / TONGUE_STEP) + 2 }, () => TONGUE_LOW + rng() * (1 - TONGUE_LOW))
-  const line = Math.round(y)
+  const lineAt = typeof y === 'function' ? y : () => y
   for (let x = Math.round(x1); x < x2; x++) {
+    const line = Math.round(lineAt(x))
     const dome = tallestAt(domes, x)
     const top = Math.round(dome.up)
     const deep = Math.round(hang * endShare(x, x1, x2) * tongueAt(tongues, (x - x1) / TONGUE_STEP))

@@ -77,6 +77,8 @@ import * as Woodlouse from '../components/cave-woodlouse.js'
 import * as Aphid from '../components/cave-aphid.js'
 import * as View from './cave-view.js'
 import * as Layers from './cave-layers.js'
+import * as CaveLookSpots from './cave-look-spots.js'
+import * as LookSpots from '../../../utils/look-spots.js'
 //
 // Cave lesson 0 — the hero drops in from the forest down the tunnel the
 // forest eye-flower's roots tore through the ceiling, onto the lake's left
@@ -900,10 +902,14 @@ const DEATH_SHAKE = 16
 //
 // Under the pool's water (Layout.POCKET_POOL) or the lake's with all of him — his head,
 // POOL_HEAD px over his feet, under its surface too — POOL_DROWN s on end,
-// he drowns there; any of him over it, he breathes.
+// he drowns there; any of him over it, he breathes. His head down POOL_DEEP
+// px under the surface, he drowns at once.
 //
 const POOL_HEAD = 60
-const POOL_DROWN = 3
+const POOL_DROWN = 2
+const POOL_DEEP = 45
+const HANG_UP = 90
+const HANG_SEC = 0.4
 const FALL_OUT_Y = Layout.WORLD_H + 120
 //
 // The loader's bar while the level is built (see BootLoader.PACKS_DONE_BAR_PCT):
@@ -1225,6 +1231,10 @@ function build(k) {
     deathX: 0,
     deathY: 0,
     lakeDeath: false,
+    hangs: false,
+    fallsIn: false,
+    landY: 0,
+    dropHang: null,
     airFor: 0,
     bittenHero: BittenHero.create(k),
     heldHero: null,
@@ -1392,6 +1402,7 @@ function build(k) {
   inst.stakes = Stakes.create({ k })
   BootLoader.setLoaderBarPct(BUILD_BAR.world)
   setMovingLines(inst)
+  inst.lookSpots = CaveLookSpots.create()
   const keptAt = keptPose(inst)
   spawnHero(inst, keptAt ?? entryPose())
   //
@@ -1400,7 +1411,7 @@ function build(k) {
   // shooter's reach had him bitten or shot within a second of the loader
   // going — and set back again on every entry.
   //
-  keptAt && shelterStart(inst, keptAt)
+  keptAt ? shelterStart(inst, keptAt) : hangInHole(inst)
   createHud(inst)
   inst.layers = Layers.create(layersCfg(inst))
   inst.layers && setMovingLines(inst)
@@ -1427,6 +1438,7 @@ function onUpdate(inst) {
   if (inst.dead) updateBitten(inst) || updateRespawn(inst)
   else if (inst.inTrumpet) holdInTrumpet(inst)
   else if (FlyLift.isOn(inst.lift)) holdInLift(inst, char)
+  else if (inst.hangs) holdInHole(inst, char)
   else char?.exists?.() && updateHero(inst, char)
   watchDead(inst)
   watchHero(inst)
@@ -1543,6 +1555,7 @@ function updateHero(inst, char) {
   trackLanding(inst, char)
   Lantern.onUpdate(inst.lantern, shows(inst, Layers.LAYER.MUSHROOM) ? inst.heroInst : null) && lanternBounce(inst)
   trackSafeSpot(inst, char)
+  LookSpots.onUpdate(inst.lookSpots, inst.heroInst, inst.k.dt(), !inst.thrown && !inst.underLake)
   const { x, y } = char.pos
   const feet = y + Layout.HERO_FEET_DY
   const prevFeet = inst.lastFeet ?? feet
@@ -1583,14 +1596,17 @@ function poisonedByGlowPool(inst, x, feet) {
 }
 //
 // How long he has been all under the pool's or the lake's water (see
-// POOL_DROWN), his eyes darting about in a panic all the while: whether he drowns now.
+// POOL_DROWN), his eyes darting about in a panic all the while: whether he drowns now
+// (too long under or too deep, POOL_DEEP). A hidden hero walks along the bed unharmed.
 //
 function holdBreath(inst, char) {
-  inst.underLake = Layout.isInLake(char.pos.x, char.pos.y - POOL_HEAD)
-  const under = inst.underLake || Pool.holds(inst.pool, char.pos.x, char.pos.y + Layout.HERO_FEET_DY - POOL_HEAD)
+  const { x, y } = char.pos
+  const head = y + Layout.HERO_FEET_DY - POOL_HEAD
+  inst.underLake = Layout.isInLake(x, y - POOL_HEAD)
+  const under = !heroHidden(inst) && (inst.underLake || Pool.holds(inst.pool, x, head))
   Hero.setPanic(inst.heroInst, under)
   inst.underFor = under ? inst.underFor + inst.k.dt() : 0
-  return inst.underFor >= POOL_DROWN
+  return under && (inst.underFor >= POOL_DROWN || Layout.isInLake(x, y - POOL_HEAD - POOL_DEEP) || Pool.holds(inst.pool, x, head - POOL_DEEP))
 }
 //
 // Landings are heard by the level, not by the hero's own landing hook (it
@@ -1608,6 +1624,8 @@ function trackLanding(inst, char) {
   if (inst.airFor >= LAND_MIN_AIR) {
     playHeroStep(inst, inst.heroInst, true)
     startleRunners(inst, char.pos)
+    inst.fallsIn && Hero.sitDizzy(inst.heroInst)
+    inst.fallsIn = false
   }
   inst.airFor = 0
 }
@@ -2204,9 +2222,14 @@ function releaseSwarm(inst) {
   inst.swarmIn -= inst.k.dt()
   inst.swarmIn <= 0 && Swarm.release(inst.swarm, Lantern.holes(inst.lantern))
 }
+//
+// What the camera looks at: the hero — falling in for the first time, the
+// place he comes down on already.
+//
 function heroFocus(inst) {
   const char = inst.heroInst?.character
   if (inst.dead || !char?.exists?.()) return { x: inst.deathX, y: inst.deathY, vy: 0, grounded: false, view: inst.drawView }
+  if (inst.fallsIn) return { x: Layout.ENTRY_X, y: inst.landY, vy: 0, grounded: true, view: inst.drawView }
   return { x: char.pos.x, y: char.pos.y, vy: char.vel?.y ?? 0, grounded: Boolean(char.isGrounded?.()), view: inst.drawView }
 }
 function heroPos(inst) {
@@ -3470,6 +3493,28 @@ function shelterStart(inst, pose) {
   Eco.clearNewtsAt(inst.eco, pose.x, pose.y + Layout.HERO_FEET_DY, RESPAWN_CLEAR)
 }
 //
+// The hero's first way into the cave: he hangs unseen in the roots' hole
+// (HANG_UP px over its lower lip) till the loader is gone and HANG_SEC more,
+// then falls down through it and sits, his head going round (trackLanding).
+//
+function hangInHole(inst) {
+  inst.hangs = true
+  inst.landY = inst.heroInst.character.pos.y
+  inst.fallsIn = true
+  inst.dropHang = BootLoader.isLoaderVisible() ? BootLoader.onceHidden(() => dropFromHole(inst)) : null
+  inst.dropHang || dropFromHole(inst)
+}
+function dropFromHole(inst) {
+  inst.k.wait(HANG_SEC, () => (inst.hangs = false))
+}
+function holdInHole(inst, char) {
+  if (!char?.exists?.()) return
+  char.pos.x = Layout.ENTRY_X
+  char.pos.y = Layout.ENTRY_Y - HANG_UP
+  char.vel.x = 0
+  char.vel.y = 0
+}
+//
 // On the ledge under the roots' hole, where he first lands.
 //
 function entryPose() {
@@ -3543,6 +3588,8 @@ function spawnHero(inst, pose) {
   inst.prevBottom = pose.y + Layout.HERO_FEET_DY
   inst.lastFeet = null
   inst.sideX = null
+  inst.hangs = false
+  inst.fallsIn = false
   inst.inTrumpet = false
   inst.thrown = false
   inst.rodeStep = false
@@ -4594,7 +4641,7 @@ function updateLurker(inst, dt) {
   const ctx = inst.lurkerCtx
   const char = inst.heroInst?.character
   ctx.hero = heroFor(inst, Layers.LAYER.LURKER)
-  ctx.sinking = inst.underLake && !inst.dead && char?.exists?.() && shows(inst, Layers.LAYER.LURKER) ? char.pos : null
+  ctx.sinking = inst.underLake && !inst.dead && !heroHidden(inst) && char?.exists?.() && shows(inst, Layers.LAYER.LURKER) ? char.pos : null
   Lurker.bear(inst.lurker, ridesLurker(inst))
   Pads.bear(inst.pads, ridesPads(inst))
   Pads.onUpdate(inst.pads, dt)
@@ -5017,7 +5064,7 @@ function updateLakeLife(inst, dt) {
   ctx.swarm = Swarm.center(inst.swarm)
   const fish = shows(inst, Layers.LAYER.FISH)
   ctx.threats.length = 0
-  inst.underLake && hero && ctx.threats.push(hero)
+  inst.underLake && !heroHidden(inst) && hero && ctx.threats.push(hero)
   inst.fish.forEach(fish => Fish.onUpdate(fish, ctx, dt))
   inst.trumpetCtx.school = fish && shows(inst, Layers.LAYER.TRUMPET) ? inst.fish : NO_PREY
   Trumpet.onUpdate(inst.trumpet, inst.trumpetCtx, dt)
@@ -5133,6 +5180,7 @@ function bindLeave(inst) {
   const back = bindBackToMenuKeys(k, () => goToMenuAfterAssets(k))
   k.onSceneLeave(() => {
     back.cancel()
+    inst.dropHang?.()
     leave()
     unregisterNativeTeardown(leave)
     CanvasBackdrop.clearCanvasBackdrop(k)

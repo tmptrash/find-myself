@@ -194,7 +194,7 @@ const CLEAR_TRIES = 12
 const CLEAR_REACH = [0.9, 0.9, 0.6, 0.6, 1.3, 1.3]
 const CLEAR_SWAY = [12, 7]
 const CLEAR_STEP = 3
-const CLEAR_KEY = '|clear'
+const CLEAR_KEY = '|clear-cave'
 const RGBA = 4
 const ALPHA_AT = 3
 //
@@ -244,6 +244,7 @@ const BUOY_CULL_PAD = 60
  * @param {Array<{x1: number, x2: number}>} [cfg.woodPlatformBands] - Wood platforms the buoys under which stay hidden
  * @param {number} [cfg.platformXMargin] - Px past a platform's ends still under it
  * @param {{x1: number, x2: number}|null} [cfg.rootSpan] - World X span the roots keep inside (none: any)
+ * @param {Array<{x1: number, y1: number, x2: number, y2: number}>} [cfg.shut] - World boxes no root comes into (the open cave)
  * @returns {Object} Chain-buoy inst
  */
 export function create(cfg) {
@@ -304,6 +305,7 @@ export function create(cfg) {
     buoys,
     roots: null,
     rootSpan: cfg.rootSpan ?? null,
+    shut: cfg.shut ?? [],
     rootTiles: null,
     visibleScratch: [],
     pupilScratch: { x: 0, y: 0 },
@@ -480,7 +482,7 @@ function layRoots(inst, mask) {
   const x1 = Math.max(Math.min(...xs) - ROOT_LEAD, (span?.x1 ?? -Infinity) + ROOT_SLACK)
   const x2 = Math.min(Math.max(...xs) + ROOT_TAIL, (span?.x2 ?? Infinity) - ROOT_SLACK)
   const y = Math.min(bottom - CLEAR_FLOOR, Math.max(ground + (bottom - ground) * ROOT_DEPTH, deepestInk(mask, x1, x2) + ROOT_W[1]))
-  const soil = { x1: span?.x1 ?? x1 - ROOT_SLACK, x2: span?.x2 ?? x2 + ROOT_SLACK, top: ground + ROOT_TOP_PAD, bottom: bottom + ROOT_OUT + ROOT_SLACK }
+  const soil = { shut: inst.shut, x1: span?.x1 ?? x1 - ROOT_SLACK, x2: span?.x2 ?? x2 + ROOT_SLACK, top: ground + ROOT_TOP_PAD, bottom: bottom + ROOT_OUT + ROOT_SLACK }
   const grows = growsIn(soil, mask)
   const keeps = keepsIn(soil, mask)
   const rng = createSeededRandom(ROOT_NET_SEED)
@@ -560,10 +562,13 @@ function inkHits(pts, mask) {
 // by ROOT_TOP_PAD px, clear of the ink), and where their side roots may.
 //
 function growsIn(soil, mask) {
-  return (x, y) => x >= soil.x1 && x <= soil.x2 && y >= soil.top && y <= soil.bottom && !isInked(mask, x, y)
+  return (x, y) => x >= soil.x1 && x <= soil.x2 && y >= soil.top && y <= soil.bottom && !isShut(soil, x, y) && !isInked(mask, x, y)
 }
 function keepsIn(soil, mask) {
-  return (x, y) => y >= soil.top && !isInked(mask, x, y)
+  return (x, y) => y >= soil.top && !isShut(soil, x, y) && !isInked(mask, x, y)
+}
+function isShut({ shut }, x, y) {
+  return shut.some(box => x > box.x1 && x < box.x2 && y > box.y1 && y < box.y2)
 }
 //
 // The trees' roots' ink (see CLEAR_CELL): one part a layer whose texture

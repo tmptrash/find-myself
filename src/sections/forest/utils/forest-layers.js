@@ -1,6 +1,7 @@
 import * as Panel from '../../../utils/layers-panel.js'
 import { FOREST_CFG } from '../cfg.js'
 import * as AppleBug from '../components/apple-bug.js'
+import * as ForestCave from '../components/forest-cave.js'
 import * as WaterFlower from '../components/water-flower.js'
 import * as Atmosphere from './forest-level-atmosphere.js'
 import * as ForestGroundLine from './forest-ground-line.js'
@@ -169,17 +170,28 @@ function entriesOf(inst) {
   return entries.filter(entry => entry.animal && (!entry.key || Panel.shows(inst, entry.key)))
 }
 //
-// The ground line over the view, while its box is ticked.
+// The ground line over the view, while its box is ticked: to the cave's
+// mouth, and the cave's own floor.
 //
 function drawGroundLine(inst) {
   if (inst.hidden[LAYER.RAY]) return
   const { k, level } = inst
   const half = k.width() / 2 / (k.getCamScale().x || 1)
   const x1 = Math.floor(k.getCamPos().x - half)
-  const count = Math.ceil(half * 2 / LINE_STEP) + 2
+  const x2 = level.pit ? Math.min(x1 + half * 2, ForestCave.mouthX(level.pit)) : x1 + half * 2
+  const count = Math.max(0, Math.ceil((x2 - x1) / LINE_STEP)) + 1
   inst.linePts?.length === count || (inst.linePts = Array.from({ length: count }, () => k.vec2(0, 0)))
   inst.linePts.forEach((p, i) => p.set(x1 + i * LINE_STEP, ForestGroundLine.surfaceY(level.groundLine, x1 + i * LINE_STEP, level.floorY)))
-  k.drawLines({ pts: inst.linePts, width: LINE_W, color: inst.joint })
+  count > 1 && k.drawLines({ pts: inst.linePts, width: LINE_W, color: inst.joint })
+  level.pit && drawCaveLine(inst)
+}
+//
+// The cave's floor, as the hero's feet find it.
+//
+function drawCaveLine(inst) {
+  const { k, level } = inst
+  inst.cavePts ??= ForestCave.floorPoints(level.pit, LINE_STEP).map(p => k.vec2(p.x, p.y))
+  k.drawLines({ pts: inst.cavePts, width: LINE_W, color: inst.joint })
 }
 //
 // An animal's skeleton: the centipede's back and each leg from its segment

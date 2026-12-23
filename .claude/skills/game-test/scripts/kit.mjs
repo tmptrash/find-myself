@@ -64,7 +64,8 @@ export async function open(page, scene, port = WORK_PORT, wait = WAIT) {
 }
 
 /**
- * Puts the cave's hero at a world point, let go of what he stood on, safe
+ * Puts the cave's hero at a world point, let go of what he stood on (and out
+ * of the hole he falls in by at the start), safe
  * from death for the rest of the test.
  * @param {Object} page - Page with the cave open
  * @param {number} x - World X
@@ -77,6 +78,8 @@ export function put(page, x, y) {
     const hero = level.heroInst.character
     Hero.letGoOfPlatform(level.heroInst)
     level.stepPlatform = null
+    level.hangs = false
+    level.fallsIn = false
     level.step.pos = level.k.vec2(0, PARKED_Y)
     level.graceUntil = level.k.time() + 1e6
     hero.pos = level.k.vec2(x, y)

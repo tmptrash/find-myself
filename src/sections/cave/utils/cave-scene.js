@@ -6,6 +6,7 @@ import * as Atlas from './cave-atlas.js'
 import * as Burrow from './cave-burrow.js'
 import * as Moss from './cave-moss.js'
 import * as Sedge from './cave-sedge.js'
+import * as EdgeShade from './cave-edge-shade.js'
 import * as Earth from './cave-earth.js'
 import * as Platform from './cave-platform.js'
 import * as Plants from './cave-plants.js'
@@ -349,7 +350,8 @@ function overlaps(rect, x1, y1, x2, y2) {
 // burrows dug in it; then its light taken off — but for what lies under
 // the lake's water —, all of that at its brightness and contrast (cfg earth.soil); last the moss
 // along its edges (cave-moss.js), its colours as they are — on `mossCtx`,
-// if given, alone too.
+// if given, alone too —, and behind it all the soft shade the soil casts on
+// the far wall (cave-edge-shade.js).
 //
 function paintGround(ctx, rect, mossCtx) {
   const wide = { x1: rect.x1 - GROUND_PAD, y1: rect.y1 - GROUND_PAD, x2: rect.x2 + GROUND_PAD, y2: rect.y2 + GROUND_PAD }
@@ -363,7 +365,9 @@ function paintGround(ctx, rect, mossCtx) {
   Burrow.paint(gctx, wide)
   GroundDarkening.darken(gctx, wide.x1, wide.y1, ground.width, ground.height, mask => spareWater(mask, wide))
   gradeGround(gctx, CAVE_CFG.earth.soil)
+  const shade = EdgeShade.castShape(ground)
   Moss.paint(ground, wide.x1, wide.y1, mossCtx)
+  EdgeShade.paint(gctx, shade)
   ctx.drawImage(ground, GROUND_PAD, GROUND_PAD, rect.x2 - rect.x1, rect.y2 - rect.y1, rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1)
   ground.width = 0
 }

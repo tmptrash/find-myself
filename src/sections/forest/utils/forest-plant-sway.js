@@ -25,8 +25,7 @@ const PUSH = 9
 const PUSH_MIN = 0.45
 const PUSH_RANGE = 0.9
 const REACH_MORE = 14
-const MIN_SPEED = 25
-const FULL_SPEED = 320
+const MIN_SHARE = 0.08
 const MAX_BEND = 0.42
 const REST_EPS = 0.002
 const MAX_DT = 0.033
@@ -85,7 +84,7 @@ export function addFootPlants(inst, plants, x, groundY) {
 /**
  * Lets the movers push the plants they pass and every plant in view swing.
  * @param {Object} inst - Sway inst
- * @param {Array<{x: number, reach: number, vx: number}>} movers - What runs through them (vx px/s)
+ * @param {Array<{x: number, reach: number, vx: number, share: number}>} movers - What runs through them (vx px/s, share of its full speed)
  * @param {number} count - How many of the movers count
  * @param {number} dt - Frame delta
  * @param {{x1: number, x2: number}|null} view - Visible world X range
@@ -184,11 +183,10 @@ function leanAt(up, bendH) {
   return up < bendH ? up * up / bendH : up * 2 - bendH
 }
 function pushRow(row, mover, dt) {
-  const speed = Math.abs(mover.vx)
-  if (mover.reach <= 0 || speed < MIN_SPEED) return
+  if (mover.reach <= 0 || mover.share < MIN_SHARE) return
   const reach = mover.reach + REACH_MORE
   if (mover.x < row.x - reach || mover.x > row.x + row.w + reach) return
-  const kick = Math.sign(mover.vx) * Math.min(1, speed / FULL_SPEED) * PUSH * dt
+  const kick = Math.sign(mover.vx) * mover.share * PUSH * dt
   for (const node of row.nodes) {
     const near = 1 - Math.abs(node.x - mover.x) / reach
     if (near <= 0) continue

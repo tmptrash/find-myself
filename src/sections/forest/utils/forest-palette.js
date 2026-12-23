@@ -27,15 +27,6 @@ export function forestRgb(keyOrHex) {
 }
 
 /**
- * The open cave's void: the soil's own darkest tone, so the pit reads as a
- * hollow in it.
- * @returns {{ r: number, g: number, b: number }}
- */
-export function forestCaveEarthDeepRgb() {
-  return forestRgb(FOREST_PAL.forestCave.void)
-}
-
-/**
  * Forest contour ink by role (forest / eye / platform / gameplay).
  * @param {'forest'|'eye'|'platform'|'gameplay'} [role='forest']
  * @returns {{ r: number, g: number, b: number }}

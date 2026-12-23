@@ -10,6 +10,7 @@ import * as PerfReadout from "./utils/perf-readout.js"
 import * as FpsReadout from "./utils/fps-readout.js"
 import * as ContextRecovery from "./utils/context-recovery.js"
 import * as FreshBuild from "./utils/fresh-build.js"
+import * as LoaderSound from "./utils/loader-sound.js"
 import * as LoaderWatchdog from "./utils/loader-watchdog.js"
 import { fitPageSize } from "./utils/page-size.js"
 import * as ResumeScene from "./utils/resume-scene.js"
@@ -69,6 +70,7 @@ async function boot() {
   const startScene = ResumeScene.take() || new URLSearchParams(location.search).get('scene') || READY_SCENE
   BootLoader.setLoaderScene(startScene)
   BootLoader.showLoader()
+  LoaderSound.create()
   BootLoader.setLoaderBarPct(0)
   //
   // The size the canvas is made for is noted before the engine boots: a

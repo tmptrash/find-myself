@@ -16,9 +16,9 @@ import * as PolyBatch from '../../../utils/poly-batch.js'
 // now and then. Once he gets to its stop (a branch stop: he stands on it;
 // a ground stop: he comes close, or its own check says so), it pulls its
 // paws in and flies on to the next stop, gliding along one smooth,
-// looping arc on the way. From the last one it flies off to its exit and
-// is gone for good (with no exit it goes round its stops; a resting bud
-// leaves each one after a random rest instead). In the air the propeller is the
+// looping arc on the way. From the last one it flies back to the first, so
+// it is always somewhere in the level (a resting bud leaves each stop after
+// a random rest instead). In the air the propeller is the
 // moving point and the body hangs under it on a slack rope, so the body
 // trails the propeller, bows the rope, and squashes under the pull of a
 // turn or a stop. The head is drawn turned right; flying left, the
@@ -29,13 +29,11 @@ const STATES = {
   ROOTS_IN: 'rootsIn',
   FLY: 'fly',
   LAND: 'land',
-  ROOTS_OUT: 'rootsOut',
-  GONE: 'gone'
+  ROOTS_OUT: 'rootsOut'
 }
 export const PERCH = {
   GROUND: 'ground',
-  BRANCH: 'branch',
-  EXIT: 'exit'
+  BRANCH: 'branch'
 }
 const PARAMS = FOREST_CFG.propellerBud
 const COLORS = FOREST_PAL.propellerBud
@@ -239,15 +237,14 @@ const pictureByK = new WeakMap()
  * Creates the bud sitting at one of its stops. Needs load(k) to have
  * resolved first. Each stop is where it sits and what chases it on: a stop
  * with heroOn leaves once that check is true, any other once the hero
- * comes within fleeReach. From the last stop it flies to the exit and is
- * gone (stops.length as the start stop means it is already gone).
+ * comes within fleeReach. From the last stop it flies back to the first,
+ * round and round.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
  * @param {Array<{x: number, y: number, perch: string, heroOn?: Function}>} cfg.stops - Its stops in order (perch: PERCH.BRANCH or PERCH.GROUND; y the surface it stands on)
- * @param {{x: number, y: number}|null} [cfg.exit=null] - Where its hub flies off to from the last stop (out of view); without one it flies from the last stop back to the first, round and round
  * @param {{min: number, max: number}|null} [cfg.rest=null] - With it, the bud ignores the hero and leaves every stop after a random rest of min..max seconds
- * @param {number} [cfg.scale=1] - Drawn size (a scene painted smaller than the level); the bud lives in its own space, its stops, exit and hero given there (screen / scale)
- * @param {number} [cfg.startStop=0] - Stop it starts at
+ * @param {number} [cfg.scale=1] - Drawn size (a scene painted smaller than the level); the bud lives in its own space, its stops and hero given there (screen / scale)
+ * @param {number} [cfg.startStop=0] - Stop it starts at (the first if there is no such stop)
  * @param {Function} cfg.getHeroPos - () => {x, y} of the hero's middle, or null
  * @param {Function} [cfg.getEarPos] - () => {x, y} the whirr is heard from (defaults to getHeroPos): a hero the bud must not notice is still the one who hears it
  * @param {Function} [cfg.isVisible] - () => boolean; hidden and still while false
@@ -255,14 +252,15 @@ const pictureByK = new WeakMap()
  * @param {number} [cfg.humFloor=0] - Least loudness (0..1) of the whirr however far the hero is (a backdrop where no hero walks by)
  * @param {number} cfg.z - Draw layer of the bud
  * @param {number} cfg.rootsZ - Draw layer of its roots under the ground
- * @returns {Object|null} Bud inst (null if its picture is not baked, it has no stops or it is gone)
+ * @returns {Object|null} Bud inst (null if its picture is not baked, it has no stops)
  */
 export function create(cfg) {
-  const { k, stops, exit = null, rest = null, scale = 1, startStop = 0, getHeroPos, isVisible = () => true } = cfg
+  const { k, stops, rest = null, scale = 1, startStop = 0, getHeroPos, isVisible = () => true } = cfg
   const look = pictureByK.get(k)
-  if (!look || startStop >= stops.length) return null
-  const home = stops[startStop]
-  const spanXs = [...stops.map(stop => stop.x), ...(exit ? [exit.x] : [])]
+  if (!look || !stops.length) return null
+  const first = startStop < stops.length ? startStop : 0
+  const home = stops[first]
+  const spanXs = stops.map(stop => stop.x)
   const inst = {
     k,
     look,
@@ -274,9 +272,8 @@ export function create(cfg) {
     scaleScratch: k.vec2(1, 1),
     spineScratch: Array.from({ length: ROPE_SEGMENTS + 1 }, () => ({ x: 0, y: 0, nx: 0, ny: 0, w: 0, u: 0 })),
     fibreScratch: Array.from({ length: ROPE_SEGMENTS + 1 }, () => ({ x: 0, y: 0 })),
-    exit,
     rest,
-    stop: startStop,
+    stop: first,
     getHeroPos,
     getEarPos: cfg.getEarPos ?? getHeroPos,
     isVisible,
@@ -327,16 +324,14 @@ export function create(cfg) {
     eye: { open: 0, x: 0, y: 0, tx: 0, ty: 0, dartLeft: 0, onHero: false }
   }
   inst.restLeft = pickRest(inst)
-  const rootsObj = k.add([k.pos(0, 0), k.scale(scale), k.z(cfg.rootsZ), { draw() { onDrawRoots(inst) } }])
+  k.add([k.pos(0, 0), k.scale(scale), k.z(cfg.rootsZ), { draw() { onDrawRoots(inst) } }])
   const obj = k.add([k.pos(0, 0), k.scale(scale), k.z(cfg.z), { draw() { onDraw(inst) } }])
   obj.onUpdate(() => onUpdate(inst))
-  inst.layers = [rootsObj, obj]
   return inst
 }
 
 /**
- * The stop the bud sits at or flies to (stops.length once it is leaving or
- * gone), to save and start from next time.
+ * The stop the bud sits at or flies to, to save and start from next time.
  * @param {Object} inst - Bud inst
  * @returns {number}
  */
@@ -346,7 +341,7 @@ export function stopIndex(inst) {
 
 /**
  * True while the bud is taking off, flying, landing or settling its roots
- * (not while it sits or is gone).
+ * (not while it sits).
  * @param {Object} inst - Bud inst
  * @returns {boolean}
  */
@@ -398,7 +393,6 @@ export async function load(k) {
 // faces, whether it sleeps and where its pupils dart.
 //
 function onUpdate(inst) {
-  if (inst.state === STATES.GONE) return
   //
   // Hidden (the menu's backdrop turned to another level): it stands still,
   // but its whirr still fades out — else it would hang at its last loudness.
@@ -411,10 +405,6 @@ function onUpdate(inst) {
   if (dt <= 0) return
   const hero = inst.getHeroPos()
   tickState(inst, dt, hero)
-  //
-  // Gone this very frame: the hum must not start up again after leave().
-  //
-  if (inst.state === STATES.GONE) return
   updateRope(inst, dt)
   updateSquash(inst, dt)
   updatePropeller(inst, dt)
@@ -434,18 +424,13 @@ function tickState(inst, dt, hero) {
   }
 }
 //
-// Once the hero gets to its stop it flies on to the next one, or off to
-// the exit from the last.
+// Once the hero gets to its stop it flies on to the next one, from the last
+// back to the first.
 //
 function tickSit(inst, dt, hero) {
   if (!readyToLeave(inst, dt, hero)) return
-  if (!inst.exit) {
-    inst.stop = (inst.stop + 1) % inst.stops.length
-    takeOff(inst, inst.stops[inst.stop])
-    return
-  }
-  inst.stop += 1
-  takeOff(inst, inst.stops[inst.stop] ?? { x: inst.exit.x, y: inst.exit.y, perch: PERCH.EXIT })
+  inst.stop = (inst.stop + 1) % inst.stops.length
+  takeOff(inst, inst.stops[inst.stop])
 }
 //
 // Resting: it stays its rest out. Else the hero chasing it on: his check
@@ -491,7 +476,7 @@ function startFlight(inst) {
 }
 //
 // Waypoints after the lift: a few points round the way (now and then back
-// the other way), then the hover over the spot (or the exit point itself).
+// the other way), then the hover over the spot.
 //
 function buildRoute(inst, lift) {
   const end = flightEnd(inst)
@@ -571,8 +556,7 @@ function pointAlong(curve, s) {
   return curve.pts[curve.pts.length - 1]
 }
 //
-// Glides along the whole curve, then lands (or is gone at the exit). The
-// hang steps off the hub's real frame-to-frame velocity, so the body sways
+// Glides along the whole curve, then lands. The hang steps off the hub's real frame-to-frame velocity, so the body sways
 // through the turns.
 //
 function tickFly(inst, dt) {
@@ -580,16 +564,7 @@ function tickFly(inst, dt) {
   stepHang(inst, dt, 0)
   applyHang(inst)
   if (inst.curve.total - inst.curve.s > FLIGHT_ARRIVE) return
-  inst.goal.perch === PERCH.EXIT ? leave(inst) : startLand(inst)
-}
-//
-// Out of view at the exit: it stops whirring and is gone for good.
-//
-function leave(inst) {
-  inst.state = STATES.GONE
-  inst.spin = false
-  inst.sound && Sound.stopPropellerHum(inst.sound)
-  inst.layers.forEach(layer => layer.destroy())
+  startLand(inst)
 }
 function stepPropAlong(inst, dt) {
   const { curve, prop } = inst
@@ -862,7 +837,6 @@ function propRestAt(inst, spot) {
 }
 function flightEnd(inst) {
   const { goal } = inst
-  if (goal.perch === PERCH.EXIT) return { x: goal.x, y: goal.y }
   const rest = propRestAt(inst, goal)
   return { x: rest.x, y: rest.y - LAND_CLEAR }
 }

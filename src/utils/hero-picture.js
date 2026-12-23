@@ -96,6 +96,19 @@ const EYE_INNER_R = 8.5
 //
 const EYE_OUTER_R = 10.8
 const LID_LINE_W = 2.2
+//
+// The body turning from the idle stance side on (bakeTurnFrame): his skin
+// under an eye is taken from TURN_SKIN_DY px lower down and TURN_SKIN_DX
+// nearer his middle (as wide as the eye and TURN_SKIN_PAD more, its edge
+// fading out over that); the eye that goes out of sight does it round the
+// body as round a drum, from TURN_EYE_FROM of a quarter turn off its middle
+// on past its side.
+//
+const TURN_SKIN_DY = 42
+const TURN_SKIN_DX = 10
+const TURN_SKIN_PAD = 6
+const TURN_EYE_FROM = 0.2
+const HALF_WAY = 0.5
 const LID_SAG = 2
 //
 // The bodies' bellies are painted darkening towards their bottom; next to
@@ -199,7 +212,8 @@ export function bakeRunBody() {
 }
 
 /**
- * The leg-less run body looking along `look` (a panic's darting eye): its
+ * The leg-less run body looking along `look` (a panic's darting eye, a look
+ * down or up at something): its
  * painted pupil wiped out with the white of the idle stance's empty eye
  * (EYE_INNER_R px round its eye) and a pupil painted there as the idle
  * frames' are (null until load() has resolved).
@@ -227,6 +241,62 @@ export function bakeRunBodyLooking(look) {
   work.height = 0
   liftBellyShading(canvas)
   return canvas
+}
+
+/**
+ * A frame of the leg-less body on its way from the idle stance to side on
+ * (facing right): the idle body, past half-way the run one, drawn as wide
+ * and where it would be by then, one eye going over to where the run body
+ * has its, the other out of sight round its side (null until load() has
+ * resolved).
+ * @param {number} turn - How far round, 0 idle … 1 side on
+ * @param {{x: number, y: number}} look - Where his eyes look, length 0..1
+ * @returns {HTMLCanvasElement|null}
+ */
+export function bakeTurnFrame(turn, look) {
+  if (!picture) return null
+  const from = placed(IDLE, IDLE_CENTER_X - (IDLE.centerX - IDLE.x) * IDLE_SCALE, IDLE_SCALE)
+  const to = placed(RUN_BODY, RUN_EYE_X - (RUN_BODY.eyeX - RUN_BODY.x) * RUN_SCALE, RUN_SCALE)
+  const x = mix(from.x, to.x, turn)
+  const w = mix(from.w, to.w, turn)
+  const body = turn < HALF_WAY ? from : to
+  const own = document.createElement('canvas')
+  own.width = body.box.w
+  own.height = body.box.h
+  const octx = own.getContext('2d')
+  octx.drawImage(picture, body.box.x, body.box.y, body.box.w, body.box.h, 0, 0, body.box.w, body.box.h)
+  eyesOf(body.box).forEach(eye => coverEye(octx, eye, body.box))
+  const canvas = document.createElement('canvas')
+  canvas.width = FRAME_SIZE
+  canvas.height = FRAME_SIZE
+  const ctx = canvas.getContext('2d')
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(own, 0, 0, own.width, own.height, x, body.y, w, body.h)
+  own.width = 0
+  own.height = 0
+  liftBellyShading(canvas)
+  ctx.globalCompositeOperation = 'source-atop'
+  turnEyeSpots(turn).reverse().forEach(eye => stampEye(ctx, look, eye.x, eye.y, eye.narrow))
+  return canvas
+}
+
+/**
+ * The eyes of a frame bakeTurnFrame gives: the one that stays, and the other
+ * while it is in sight.
+ * @param {number} turn - As bakeTurnFrame's
+ * @returns {Array<{x: number, y: number, r: number, narrow: number}>} Frame px, `narrow`: its width's share
+ */
+export function turnEyeSpots(turn) {
+  const [stays, goes] = IDLE_EYE_SPOTS
+  const [side] = RUN_EYE_SPOTS
+  const y = mix(stays.y, side.y, turn)
+  const spots = [{ x: mix(stays.x, side.x, turn), y, r: stays.r, narrow: 1 }]
+  const angle = (TURN_EYE_FROM + turn) * Math.PI / 2
+  if (angle >= Math.PI / 2) return spots
+  const start = TURN_EYE_FROM * Math.PI / 2
+  const edge = RUN_EYE_X + (RUN_BODY.x + RUN_BODY.w - RUN_BODY.eyeX) * RUN_SCALE
+  const x = mix(goes.x, edge, (Math.sin(angle) - Math.sin(start)) / (1 - Math.sin(start)))
+  return [...spots, { x, y, r: goes.r, narrow: Math.cos(angle) / Math.cos(start) }]
 }
 
 /**
@@ -354,6 +424,64 @@ function floodPaper(image) {
 function isPaperPixel(px, i) {
   if (px[i + 3] < OPAQUE_ALPHA) return true
   return (px[i] + px[i + 1] + px[i + 2]) / RGB >= KEY_PAPER_MIN_LUM && Math.abs(px[i] - px[i + 2]) <= KEY_NEUTRAL_SPREAD
+}
+//
+// A leg-less body's sheet box and where it lies in a frame (px).
+//
+function placed(box, x, scale) {
+  return { box, x, y: RUN_BODY_BOTTOM_Y - (box.bottomY - box.y) * scale, w: box.w * scale, h: box.h * scale }
+}
+function eyesOf(box) {
+  return box === IDLE ? IDLE_EYES : [{ x: box.eyeX, y: box.eyeY }]
+}
+//
+// An eye painted over with the skin from under it, the patch soft-edged.
+//
+function coverEye(ctx, eye, box) {
+  const r = EYE_OUTER_R + TURN_SKIN_PAD
+  const patch = document.createElement('canvas')
+  patch.width = Math.ceil(r) * 2
+  patch.height = patch.width
+  const c = patch.width / 2
+  const pctx = patch.getContext('2d')
+  const soft = pctx.createRadialGradient(c, c, EYE_OUTER_R + 1, c, c, r)
+  soft.addColorStop(0, '#000000ff')
+  soft.addColorStop(1, '#00000000')
+  pctx.fillStyle = soft
+  pctx.fillRect(0, 0, patch.width, patch.height)
+  pctx.globalCompositeOperation = 'source-in'
+  pctx.drawImage(picture, eye.x - c + TURN_SKIN_DX * (eye.x > box.x + box.w / 2 ? -1 : 1), eye.y - c + TURN_SKIN_DY, patch.width, patch.height, 0, 0, patch.width, patch.height)
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.drawImage(patch, eye.x - box.x - c, eye.y - box.y - c)
+  patch.width = 0
+  patch.height = 0
+}
+//
+// An idle eye looking along `look`, set in a frame at (x, y), its width
+// `narrow` of itself.
+//
+function stampEye(ctx, look, x, y, narrow) {
+  const size = Math.ceil(EYE_OUTER_R) * 2
+  const half = size / 2
+  const eye = document.createElement('canvas')
+  eye.width = size
+  eye.height = size
+  const ectx = eye.getContext('2d')
+  ectx.beginPath()
+  ectx.arc(half, half, EYE_OUTER_R, 0, FULL_TURN)
+  ectx.clip()
+  ectx.drawImage(picture, IDLE_EYES[0].x - half, IDLE_EYES[0].y - half, size, size, 0, 0, size, size)
+  const pupil = bakePupil()
+  paintEye(ectx, pupil, half, half, look, 0)
+  pupil.width = 0
+  pupil.height = 0
+  const h = size * IDLE_SCALE
+  ctx.drawImage(eye, x - h * narrow / 2, y - h / 2, h * narrow, h)
+  eye.width = 0
+  eye.height = 0
+}
+function mix(a, b, share) {
+  return a + (b - a) * share
 }
 //
 // A sheet box scaled into a fresh FRAME_SIZE canvas with its top-left at (x, y).

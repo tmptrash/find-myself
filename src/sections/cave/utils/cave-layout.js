@@ -251,7 +251,7 @@ const PRONG_FADE = { x1: -20, x2: 76, width: 30, root: 100 }
 //
 export const GUARD_EYE_X = 2925
 const PASSAGE_CREST_X = 3790
-const PASSAGE_TOP = [[0, 1872], [180, 1868], [300, 1886], [340, 1884], [356, 1876], [372, 1856], [390, 1832], [406, 1814], [420, 1808], [434, 1812], [452, 1832], [472, 1854], [494, 1869], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2060, 1828], [2160, 1790], [2250, 1758], [2340, 1720], [2430, 1686], [2520, 1647], [2600, 1615], [2680, 1579], [2750, 1549], [2810, 1521], [2860, 1496], [2895, 1479], [GUARD_EYE_X, 1462], [2938, 1465], [2950, 1475], [2975, 1481], [3000, 1473], [3040, 1461], [3075, 1438], [3110, 1401], [3140, 1360], [3180, 1316], [3215, 1287], [3252, 1266], [3284, 1228], [3300, 1216], [3330, 1193], [3355, 1163], [3380, 1123], [3405, 1081], [3430, 1040], [3448, 1010], [3462, 996], [3474, 1000], [3490, 1022], [3510, 1026], [3530, 1020], [3600, 998], [3650, 990], [3680, 973], [3712, 957], [3744, 941], [3772, 930], [PASSAGE_CREST_X, 926], [3815, 928], [3842, 948], [3865, 976], [3888, 1004], [3915, 1021], [3950, 1029], [3990, 1026], [4030, 1031], [4068, 1025], [4095, 1013], [4125, 990], [4150, 959], [4175, 931], [4200, 916], [4230, 898], [4262, 888], [4300, 885], [WORLD_W, 886]]
+const PASSAGE_TOP = [[0, 1872], [180, 1868], [300, 1886], [340, 1884], [356, 1876], [372, 1856], [390, 1832], [406, 1814], [420, 1808], [434, 1812], [452, 1832], [472, 1854], [494, 1869], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2060, 1828], [2160, 1790], [2250, 1758], [2340, 1720], [2430, 1686], [2520, 1647], [2600, 1615], [2680, 1579], [2750, 1549], [2810, 1521], [2860, 1496], [2895, 1479], [GUARD_EYE_X, 1462], [2938, 1465], [2950, 1475], [2975, 1481], [3000, 1473], [3040, 1461], [3075, 1438], [3110, 1401], [3140, 1360], [3180, 1316], [3215, 1287], [3252, 1266], [3284, 1228], [3300, 1216], [3330, 1193], [3355, 1163], [3380, 1123], [3405, 1081], [3430, 1040], [3448, 1010], [3462, 996], [3474, 1000], [3490, 1022], [3510, 1026], [3530, 1020], [3600, 998], [3650, 990], [3680, 973], [3712, 957], [3744, 941], [3772, 930], [PASSAGE_CREST_X, 926], [3815, 928], [3840, 946], [3860, 972], [3882, 1008], [3904, 1031], [3930, 1044], [3954, 1068], [3978, 1086], [4004, 1089], [4036, 1076], [4072, 1062], [4104, 1068], [4134, 1080], [4152, 1072], [4170, 1048], [4186, 1032], [4206, 1018], [4224, 988], [4240, 960], [4258, 930], [4280, 904], [4304, 890], [WORLD_W, 886]]
 //
 // The crests of the mounds no woodlouse gets over on its own — only shoved
 // by the hero (cave-woodlouse.js): at the corridor's left end and at the
@@ -262,8 +262,8 @@ export const LOUSE_RIDGES = [{ on: 'passage', x: 420 }, { on: 'passage', x: 3462
 // The basin holds water (cave-pool.js): its surface at `level` — under
 // the crest's top, so it never spills over — from where the basin's floor
 // first dips under it (looked for from `from`, the crest's top) on to where
-// the rising floor comes out of it (x2 is the wall's face), shallow enough
-// to wade in; x1 is where its basin is held to begin (what grows, walks and
+// the rising floor comes out of it (x2 is the wall's face), too deep and
+// long to be crossed along its bed (POOL_DEEP of cave-level.js); x1 is where its basin is held to begin (what grows, walks and
 // lands by it keeps to that).
 //
 export const POCKET_POOL = { on: 'passage', x1: 3835, x2: WORLD_W - WALL_COLLIDE_W, level: 972, from: PASSAGE_CREST_X }
@@ -273,7 +273,7 @@ export const POCKET_POOL = { on: 'passage', x1: 3835, x2: WORLD_W - WALL_COLLIDE
 // level down (JUMPER_TOP: a little under the lake's surface, so none ever
 // lives over the lake).
 //
-const POOL_DEEPEST = 110
+const POOL_DEEPEST = 190
 const JUMPER_ABOVE_POOL = 110
 export const JUMPER_TOP = POCKET_POOL.level - JUMPER_ABOVE_POOL
 //

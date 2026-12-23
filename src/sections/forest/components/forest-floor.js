@@ -8,9 +8,10 @@ import { forgetPicture, lazyPicture, pictureOf } from '../utils/forest-picture.j
 import { SMALL_PLANT_MAX_H, drawForestPlant, forestPlantBounds } from '../utils/forest-plants.js'
 import { drawForestMushroom, forestMushroomBounds } from '../utils/forest-mushrooms.js'
 import * as ForestGroundLine from '../utils/forest-ground-line.js'
+import * as Relief from '../utils/forest-ground-relief.js'
 //
 // Colour-world forest floor dressing from the reference art: the ragged
-// ground rim and one wide mossy hill behind the hero (a picture,
+// ground's uneven top (forest-ground-relief.js) with its rim and one mossy hill of rock by the cave (a picture,
 // assets/forest/hill.png, loaded with this module), patches of picture
 // plants (forest-plants.js) mostly behind him and some low ones in front of
 // him, and picture mushrooms (forest-mushrooms.js) on the ground. This
@@ -20,7 +21,7 @@ import * as ForestGroundLine from '../utils/forest-ground-line.js'
 //
 const LAYOUT_SEED = 40213
 const CHUNK_W = 420
-const BAKE_VARIANT = 'v13'
+const BAKE_VARIANT = 'v14'
 const BAKE_HOLDER_ID = 'forest-floor'
 const SEED_GROUND = 7100
 const SEED_BACK = 7200
@@ -69,8 +70,8 @@ const MUSH_STEP_RANGE = 170
 const MUSH_GROUP_HALF_W = 16
 //
 // The hill on its picture (px; its bottom row stands on the ground line,
-// HILL_SINK px under it) and its width in the world; the slope climbs to
-// the right edge.
+// HILL_SINK px under it) and its width in the world. It is drawn mirrored:
+// its steep side stands at its left end, over the cave's mouth.
 //
 const HILL_URL = 'forest/compact/hill.webp'
 const HILL_RECT = { x: 33, y: 128, w: 1979, h: 555 }
@@ -98,17 +99,17 @@ export function releaseForestFloorHill() {
 }
 
 /**
- * Paints the level's mossy hill onto a canvas (the menu backdrop): its peak
- * side at x2, standing on the ground line, at the given scale of its level
+ * Paints the level's mossy hill onto a canvas (the menu backdrop): its steep
+ * side at x1, standing on the ground line, at the given scale of its level
  * size. Needs loadForestFloorHill first.
  * @param {CanvasRenderingContext2D} ctx - Target context
- * @param {number} x2 - X of the hill's right (peak) edge
+ * @param {number} x1 - X of the hill's left (steep) side
  * @param {number} floorY - Ground line Y
  * @param {number} [scale=1] - Size relative to the level's hill
  */
-export function paintForestFloorHill(ctx, x2, floorY, scale = 1) {
+export function paintForestFloorHill(ctx, x1, floorY, scale = 1) {
   const w = HILL_W * scale
-  paintHillPicture(ctx, { x1: x2 - w, x2, floorY, height: w * HILL_RECT.h / HILL_RECT.w }, scale)
+  paintHillPicture(ctx, { x1, x2: x1 + w, floorY, height: w * HILL_RECT.h / HILL_RECT.w }, scale)
 }
 
 /**
@@ -119,28 +120,33 @@ export function paintForestFloorHill(ctx, x2, floorY, scale = 1) {
  * @param {number} cfg.floorY - Walkable ground Y
  * @param {number} cfg.xMin - Leftmost world X for scattered plants
  * @param {number} cfg.xMax - Rightmost world X for scattered plants
- * @param {number} cfg.hillX2 - World X of the hill peak (the slope climbs to it from the left)
+ * @param {number} cfg.hillX1 - World X of the hill's steep left side
+ * @param {number} cfg.edgeX - World X past which nothing of it is baked (the level's end)
+ * @param {Object} cfg.relief - The ground's uneven top (forest-ground-relief.js)
  * @param {Array<{x1: number, x2: number}>} cfg.rimSpans - Ground runs that get the ragged rim
  * @param {Function} cfg.isSpotFree - (x, halfW) => boolean, false over water, trampolines, trunks, cave
  * @param {number[]} [cfg.accentXs] - World X of red accent plants (ear-trees) that fern / spike patches keep clear of
  * @param {Object} cfg.sway - The level's swaying plants (forest-plant-sway.js)
  * @param {Function} cfg.getOpacity - () => number, 0 outside the colour world
  * @param {number} cfg.backZ - Z of the layer behind the hero
+ * @param {number} cfg.groundZ - Z of the ground's top and the hill (over the stones lying on it, behind the hero)
  * @param {number} cfg.frontZ - Z of the layer in front of the hero
  * @returns {Object} Forest-floor inst
  */
 export function create(cfg) {
-  const { k, floorY, xMin, xMax, hillX2, rimSpans, isSpotFree, getOpacity, backZ, frontZ } = cfg
+  const { k, floorY, xMin, xMax, hillX1, edgeX, relief, rimSpans, isSpotFree, getOpacity, backZ, groundZ, frontZ } = cfg
   const inst = {
     k,
     floorY,
+    relief,
     getOpacity,
     isSpotFree,
     sway: cfg.sway,
     accentXs: cfg.accentXs ?? [],
     colors: { ...forestFloorPainterColors(), contactShadow: forestContactShadowRgb() },
-    hill: { x1: hillX2 - HILL_W, x2: hillX2, floorY, height: HILL_W * HILL_RECT.h / HILL_RECT.w },
+    hill: { x1: hillX1, x2: hillX1 + HILL_W, edgeX, floorY, height: HILL_W * HILL_RECT.h / HILL_RECT.w },
     backZ,
+    groundZ,
     frontZ,
     items: [],
     ground: [],
@@ -161,6 +167,7 @@ export function create(cfg) {
     ...rowsOf(inst, bakeChunks(inst, lowItems, 'low', SEED_LOW), true)
   ]
   k.add([k.z(backZ), { draw() { onDraw(inst, 'back') } }])
+  k.add([k.z(groundZ), { draw() { drawGround(inst) } }])
   k.add([k.z(frontZ), { draw() { onDraw(inst, 'front') } }])
   return inst
 }
@@ -196,7 +203,6 @@ function onDraw(inst, layer) {
   const opacity = inst.getOpacity()
   if (opacity < MIN_DRAW_OPACITY) return
   const view = viewXRange(inst.k)
-  layer === 'back' && inst.ground.forEach(chunk => isChunkInView(chunk, view) && drawStaticDecorSprite(inst.k, chunk.baked, opacity))
   inst[layer].forEach(chunk => isChunkInView(chunk, view) && PlantSway.drawRow(chunk.row, opacity))
 }
 
@@ -207,6 +213,13 @@ function onDraw(inst, layer) {
  */
 export function forestFloorPainterColors() {
   return buildPainterColors(FOREST_PAL.forestFloor)
+}
+//
+// The ground's top and the hill, in one pass.
+//
+function drawGround(inst) {
+  const view = viewXRange(inst.k)
+  inst.ground.forEach(chunk => isChunkInView(chunk, view) && drawStaticDecorSprite(inst.k, chunk.baked, inst.getOpacity()))
 }
 //
 // Maps the flat forestFloor cfg block onto each painter's colour contract.
@@ -241,7 +254,7 @@ function buildRimItems(rimSpans, rng) {
 // Hill plus mushroom groups on the free ground around it.
 //
 function buildBackItems(inst, rng, xMin, xMax) {
-  const items = [{ kind: KIND.HILL, x: (inst.hill.x1 + inst.hill.x2) / 2, seed: nextSeed(rng) }]
+  const items = [{ kind: KIND.HILL, x: inst.hill.x1, seed: nextSeed(rng) }]
   for (let x = xMin + rng() * MUSH_STEP_MIN; x < xMax; x += MUSH_STEP_MIN + rng() * MUSH_STEP_RANGE) {
     if (isInHill(inst, x, MUSH_GROUP_HALF_W) || !inst.isSpotFree(x, MUSH_GROUP_HALF_W)) continue
     items.push({ kind: KIND.MUSHROOMS, x, seed: nextSeed(rng), front: true })
@@ -290,10 +303,11 @@ function isNearAccent(inst, x, halfW) {
   return inst.accentXs.some(ax => Math.abs(ax - x) < PATCH_ACCENT_CLEAR_HALF + halfW)
 }
 //
-// What a chunk's bake depends on: its items' kinds, places and seeds.
+// What a chunk's bake depends on: its items' kinds, places and seeds, and
+// the ground's relief.
 //
-function chunkSignature(group) {
-  return group.map(item => `${item.kind}@${Math.round(item.x)}#${item.seed}`).join(',')
+function chunkSignature(inst, group) {
+  return group.map(item => `${item.kind}@${Math.round(item.x)}#${item.seed}`).join(',') + inst.relief.key
 }
 function isInHill(inst, x, halfW) {
   return x + halfW >= inst.hill.x1 && x - halfW <= inst.hill.x2
@@ -315,7 +329,7 @@ function bakeChunks(inst, items, slot, seedBase) {
   groups.forEach((group, key) => {
     const bounds = group.reduce((b, item) => mergeBounds(b, itemBounds(inst, item)), null)
     const baked = ensureStaticDecorSprite(
-      inst.k, holder, `${slot}-${key}`, `${BAKE_VARIANT}:${chunkSignature(group)}`, bounds,
+      inst.k, holder, `${slot}-${key}`, `${BAKE_VARIANT}:${chunkSignature(inst, group)}`, bounds,
       ctx => group.forEach(item => paintItem(ctx, inst, item)),
       seedBase + key
     )
@@ -336,18 +350,17 @@ function isGround(item) {
 function rowsOf(inst, chunks, isLow = false) {
   return chunks.map(({ baked }) => ({
     baked,
-    row: PlantSway.addRow(inst.sway, { sprite: baked.sprite, x: baked.x, y: baked.y, baseAt: () => inst.floorY, isLow })
+    row: PlantSway.addRow(inst.sway, { sprite: baked.sprite, x: baked.x, y: baked.y, baseAt: x => groundYAt(inst, x), isLow })
   }))
 }
 function isChunkInView({ baked }, view) {
   return isWorldSpanInView(baked.x, baked.x + baked.w, view)
 }
 function itemBounds(inst, item) {
-  if (item.kind === KIND.RIM) return groundRimBounds(item.x1, item.x2, inst.floorY)
+  if (item.kind === KIND.RIM) return groundRimBounds(item.x1, item.x2, inst.floorY, Relief.MOST)
   if (item.kind === KIND.HILL) return hillBounds(inst.hill)
-  if (item.kind === KIND.FERN) return forestPlantBounds(item.x, inst.floorY, item.size)
-  if (item.kind === KIND.PLUME) return forestPlantBounds(item.x, inst.floorY, item.size)
-  return forestMushroomBounds(item.x, inst.floorY)
+  const y = groundYAt(inst, item.x)
+  return item.kind === KIND.MUSHROOMS ? forestMushroomBounds(item.x, y) : forestPlantBounds(item.x, y, item.size)
 }
 //
 // One piece painted alone on a canvas of its bounds, then scanned. The rim
@@ -356,7 +369,7 @@ function itemBounds(inst, item) {
 //
 function addItemToGroundLine(inst, item, groundLine) {
   const b = itemBounds(inst, item)
-  const z = item.front ? inst.frontZ : inst.backZ
+  const z = isGround(item) ? inst.groundZ : item.front ? inst.frontZ : inst.backZ
   if (item.kind !== KIND.RIM) {
     const canvas = itemCanvas(b)
     paintItem(canvas.getContext('2d'), inst, item)
@@ -368,8 +381,7 @@ function addItemToGroundLine(inst, item, groundLine) {
   const cushions = itemCanvas(b)
   const twigs = itemCanvas(b)
   const parts = { ground: ground.getContext('2d'), cushions: cushions.getContext('2d'), twigs: twigs.getContext('2d') }
-  const { colors, floorY } = inst
-  drawGroundRimToCanvas(parts.ground, { x1: item.x1, x2: item.x2, floorY, rng: createSeededRandom(item.seed), colors: colors.rim, parts })
+  paintRim(parts.ground, inst, item, parts)
   ForestGroundLine.addGround(groundLine, ground, b.x1, b.y1, z)
   ForestGroundLine.addPiece(groundLine, cushions, b.x1, b.y1, z)
   releaseCanvas(ground)
@@ -396,9 +408,10 @@ function mergeBounds(a, b) {
 }
 function paintItem(ctx, inst, item) {
   const rng = createSeededRandom(item.seed)
-  const { colors, floorY } = inst
+  const { colors } = inst
   const { x, size } = item
-  if (item.kind === KIND.RIM) drawGroundRimToCanvas(ctx, { x1: item.x1, x2: item.x2, floorY, rng, colors: colors.rim })
+  const floorY = groundYAt(inst, x)
+  if (item.kind === KIND.RIM) paintRim(ctx, inst, item)
   else if (item.kind === KIND.HILL) paintHill(ctx, inst)
   else if (item.kind === KIND.FERN) {
     paintForestFloorContactShadow(ctx, x, floorY, size * 0.42, 5, colors)
@@ -414,6 +427,21 @@ function paintItem(ctx, inst, item) {
   }
 }
 //
+// The ground's top along one run: the swelling soil, the rim on it.
+//
+function paintRim(ctx, inst, item, parts) {
+  const { colors, floorY, relief } = inst
+  const { x1, x2, seed } = item
+  Relief.paint(ctx, relief, x1, x2, floorY)
+  drawGroundRimToCanvas(ctx, { x1, x2, floorY, riseAt: x => Relief.riseAt(relief, x), rng: createSeededRandom(seed), colors: colors.rim, parts })
+}
+//
+// The ground's own top at an X.
+//
+function groundYAt(inst, x) {
+  return inst.floorY - Relief.riseAt(inst.relief, x)
+}
+//
 // The hill picture standing on the ground line (nothing if it failed to load).
 //
 function paintHill(ctx, inst) {
@@ -423,6 +451,8 @@ function paintHillPicture(ctx, hill, scale) {
   if (!hillImage) return
   ctx.save()
   ctx.imageSmoothingQuality = 'high'
+  ctx.translate(hill.x1 + hill.x2, 0)
+  ctx.scale(-1, 1)
   ctx.drawImage(hillImage, HILL_RECT.x, HILL_RECT.y, HILL_RECT.w, HILL_RECT.h,
     hill.x1, hill.floorY + HILL_SINK * scale - hill.height, hill.x2 - hill.x1, hill.height)
   ctx.restore()
@@ -434,7 +464,7 @@ function hillBounds(hill) {
   return {
     x1: hill.x1 - HILL_BOUNDS_PAD,
     y1: hill.floorY + HILL_SINK - hill.height - HILL_BOUNDS_PAD,
-    x2: hill.x2 + HILL_BOUNDS_PAD,
+    x2: Math.min(hill.x2 + HILL_BOUNDS_PAD, hill.edgeX),
     y2: hill.floorY + HILL_SINK + HILL_BOUNDS_PAD
   }
 }

@@ -44,7 +44,6 @@ export const CAVE_BEFORE = {
       pitLip: '#9a6a54',
       rim: '#AFB964',
       under: '#0a0708',
-      clear: '#00000000',
       strataAlpha: 0.08,
       topsoilAlpha: 0.55,
       crumbAlpha: 0.38,

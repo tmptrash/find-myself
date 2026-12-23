@@ -141,6 +141,7 @@ export function beginIslandShoreRetreat(pred, stopFirst = false) {
     tw.rideTurnElapsed = 0
     pred.rideTurnFromSegs = null
     pred.rideTurnBlend = null
+    pred.rideTurnPivot = null
     pred.rideTurnPoseDir = null
   }
 }

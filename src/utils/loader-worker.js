@@ -16,7 +16,9 @@ import { cutSheet } from './eye-sheet.js'
 // and scale: Stage.sizeOf), `call` with `args` (a Stage
 // function run on the stage here, as the page runs it on its own), `run`
 // (the loader shows: frames go on; or it has gone: they stop), `seen`
-// (the page has got to a frame drawn here). After each but the last
+// (the page has got to a frame drawn here), `heard` (a port to the loader's
+// sound: told with every frame drawn how loud the stalk's growth is,
+// Stage.heardGrowth). After each but the last
 // the eye is drawn anew, so a loader that shows again never comes up with
 // its last picture. Told to the page: `ready` once this module is in and
 // frames can be asked for here, `pictured` (its style) once a level eye's
@@ -38,7 +40,7 @@ const AHEAD_BYTES = 380e6
 const AHEAD_FREE = 8
 const BUSY_GAP = 30
 const BYTES_PER_PX = 4
-const inst = { stage: Stage.create(Stage.STYLE.FOREST), ctx: null, scale: 1, running: false, frame: null, lastAt: 0, ahead: 0, drawnAt: 0, asked: new Set() }
+const inst = { stage: Stage.create(Stage.STYLE.FOREST), ctx: null, scale: 1, running: false, frame: null, lastAt: 0, ahead: 0, drawnAt: 0, heard: null, asked: new Set() }
 self.onmessage = event => onMessage(event.data)
 typeof self.requestAnimationFrame === 'function' && self.postMessage({ ready: true })
 
@@ -47,6 +49,7 @@ function onMessage(msg) {
     inst.ahead--
     return
   }
+  msg.heard && (inst.heard = msg.heard)
   msg.canvas && (inst.ctx = msg.canvas.getContext('2d'))
   msg.picture && load(msg.picture, takePicture)
   msg.kit && load(msg.kit, takeKit)
@@ -138,6 +141,7 @@ function mayDraw(ts) {
 function drawFrame(ts, dt) {
   inst.drawnAt = ts
   onDraw(dt)
+  inst.heard?.postMessage(Stage.heardGrowth(inst.stage))
   if (!PILES_UP) return
   inst.ahead++
   self.postMessage({ frame: true })

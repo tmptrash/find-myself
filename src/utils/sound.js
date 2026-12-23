@@ -396,6 +396,14 @@ export function watchEngineAudio(ctx) {
 }
 
 /**
+ * The page's one AudioContext, for what makes its sounds itself.
+ * @returns {AudioContext}
+ */
+export function sharedContext() {
+  return getAudioContext()
+}
+
+/**
  * Wakes an AudioContext that sleeps ('suspended', or 'interrupted' on a
  * phone) — not while the game itself holds it asleep (suspendGlobalAudio),
  * nor while the page is hidden (see sleepAudio).

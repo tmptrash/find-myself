@@ -119,6 +119,8 @@ const LEG_OUTLINE = 1.5
 const BONE_LEN = 7.4
 const HIP_TUCK = 4
 const CONTOUR_COVER = 3
+const SEAM_UP = 2
+const SEAM_DOWN = 0.5
 const RUN_COVER = 4
 const RING_FROM = 1.5
 const FADE_IN = 3
@@ -177,6 +179,10 @@ const STAND_FOLD_LEN = 3
 const STAND_SINK_MAX = 14
 const STAND_SPLAY = 3
 const STAND_KNEE_SHARE = 0.3
+const RUB_KNEE = 9
+const SIT_SINK = 7
+const SIT_SPREAD = 11
+const SIT_DOWN = 3
 //
 // Gait, one cycle per RUN_CYCLE_SEC, the legs half a cycle apart: a foot
 // plants STRIDE/2 ahead of its hip, slides back along the surface for the
@@ -302,15 +308,16 @@ export function sampleBodyTones(canvas, hip = HeroPicture.RUN_HIP_POINTS[NEAR_LE
  * @param {number} cfg.phase - Gait phase 0..1
  * @param {function(number, number): (number|null)} cfg.groundAt - Surface Y under (x, from y), null when none
  * @param {number} cfg.dt - Seconds since the last pose (0 snaps the body to its surface height)
+ * @param {Array<{stance: boolean, ahead: number, lift: number}>|null} [cfg.feet=null] - Standing side on instead: where each foot is (far first)
  */
 export function pose(inst, cfg) {
-  const { x, y, facing, phase, groundAt, dt } = cfg
+  const { x, y, facing, phase, groundAt, dt, feet = null } = cfg
   const flatGround = y + HeroPicture.FEET_Y - HALF
   const count = inst.hips.length
   let sum = 0
   let planted = 0
   inst.hips.forEach((hip, i) => {
-    const gait = legGait(phase + i / count)
+    const gait = feet ? feet[i] : legGait(phase + i / count)
     const leg = inst.legs[i]
     leg.fx = x + (hip.x - HALF + gait.ahead) * facing
     const ground = groundAt(leg.fx, y + hip.y - HALF)
@@ -322,7 +329,7 @@ export function pose(inst, cfg) {
   })
   const target = planted ? clampShift(sum / planted) : 0
   inst.shift = dt > 0 ? inst.shift + (target - inst.shift) * Math.min(1, dt * SURFACE_SHIFT_RATE) : target
-  inst.bodyDy = inst.shift + BOB * 0.5 * Math.cos(phase * Math.PI * 2 * count)
+  inst.bodyDy = inst.shift + (feet ? 0 : BOB * 0.5 * Math.cos(phase * Math.PI * 2 * count))
   inst.bodyX = x
   inst.bodyTop = y + inst.bodyDy - HALF
   inst.facing = facing
@@ -349,6 +356,9 @@ export function pose(inst, cfg) {
  * @param {function(number, number): (number|null)} cfg.groundAt - Surface Y under (x, from y), null when none
  * @param {number} cfg.dt - Seconds since the last pose (0 snaps the body to its height)
  * @param {number} [cfg.facing=1] - -1: the body is drawn mirrored
+ * @param {number} [cfg.sit=0] - Sitting down on the ground, legs stretched out: how far (0 … 1)
+ * @param {{leg: number, over: number, lift: number}|null} [cfg.rub] - One foot off the ground: which leg's, px over to the other leg, px up
+ * @param {{share: number, facing: number, feet: Array<{ahead: number}>}|null} [cfg.turn] - Turning side on: how far (0 … 1), which way, where the feet stand then
  */
 export function poseStand(inst, cfg) {
   const { x, y, groundAt, dt } = cfg
@@ -361,7 +371,7 @@ export function poseStand(inst, cfg) {
   let hangs = false
   inst.hips.forEach((hip, i) => {
     const leg = inst.legs[i]
-    leg.fx = x + hip.x - HALF
+    leg.fx = x + hipDx(hip, i, cfg.turn)
     const ground = groundAt(leg.fx, y + hip.y - HALF)
     inst.ground[i] = ground
     hangs = hangs || ground === null
@@ -378,19 +388,22 @@ export function poseStand(inst, cfg) {
   const reached = low > stand && low <= fold ? Math.min(low, STAND_SINK_MAX) : stand
   const target = planted && (hangs || low > fold) ? Math.min(fold, STAND_SINK_MAX) : reached
   inst.shift = dt > 0 ? inst.shift + (target - inst.shift) * Math.min(1, dt * SURFACE_SHIFT_RATE) : target
-  inst.bodyDy = inst.shift
+  const sit = cfg.sit ?? 0
+  inst.bodyDy = inst.shift + sit * SIT_SINK
   inst.bodyX = x
   inst.bodyTop = y + inst.bodyDy - HALF
   inst.facing = cfg.facing ?? 1
   inst.hips.forEach((hip, i) => {
     const leg = inst.legs[i]
     const side = Math.sign(hip.x - HALF) || 1
-    leg.hx = x + hip.x - HALF
+    leg.hx = x + hipDx(hip, i, cfg.turn)
     leg.hy = y + hip.y - HALF - HIP_TUCK + inst.bodyDy
     const ground = inst.ground[i] ?? groundOver(groundAt, leg.fx, y + hip.y - HALF)
     const footY = ground === null ? leg.hy + REACH : Math.max(leg.hy, ground - FOOT_R)
     leg.fx = leg.hx + side * splayOf(footY - leg.hy)
-    solveKnee(leg, leg.fx, footY, side, STAND_KNEE_SHARE)
+    if (sit > 0) stretchOut(leg, footY, side, sit)
+    else if (cfg.rub?.leg === i) foldOver(leg, footY, side, cfg.rub)
+    else solveKnee(leg, leg.fx, footY, side, STAND_KNEE_SHARE)
     layJoin(leg)
   })
 }
@@ -460,6 +473,20 @@ export function drawBehind(inst, opacity = 1, look = null) {
 export function drawFront(inst, opacity = 1, look = null) {
   drawLayer(inst, FRONT, opacity, look)
 }
+
+/**
+ * Lays the body's own tone over its bottom contour between a standing pair's
+ * legs (after the body, before drawFront): on a see-through hero that dark
+ * line stood out as a bar across the tops of his legs.
+ * @param {Object} inst - Legs inst
+ */
+export function drawSeam(inst) {
+  const [left, right] = inst.legs
+  const top = Math.min(left.startY, right.startY) - SEAM_UP
+  const x = Math.min(left.hx, right.hx)
+  const { r, g, b } = toneAt(inst, inst.bodyX) ?? inst.colors[NEAR_LEG].tone
+  inst.k.drawRect({ pos: inst.k.vec2(x, top), width: Math.abs(right.hx - left.hx), height: SEAM_UP + CONTOUR_COVER + SEAM_DOWN, color: inst.k.rgb(r, g, b) })
+}
 //
 // One leg's pose state and its join's shape (fillet, veil, contour cap).
 //
@@ -508,6 +535,39 @@ function legGait(phase) {
   const u = (p - STANCE_SHARE) / (1 - STANCE_SHARE)
   const eased = u * u * (3 - 2 * u)
   return { stance: false, ahead: STRIDE * (eased - 0.5), lift: LIFT * Math.sin(Math.PI * u) }
+}
+//
+// A standing leg's hip off the body's middle — turning, on its way to where
+// the side-on body has that leg's (the one on the side he turns to: the
+// near leg's).
+//
+function hipDx(hip, i, turn) {
+  const dx = hip.x - HALF
+  if (!turn) return dx
+  const at = turn.facing > 0 ? i : HeroPicture.RUN_HIP_POINTS.length - 1 - i
+  return dx + ((HeroPicture.RUN_HIP_POINTS[at].x - HALF + turn.feet[at].ahead) * turn.facing - dx) * turn.share
+}
+//
+// A standing leg lifted over to the other one: its thigh hangs straight down
+// out of the body (tilted, its contour stood out of the body's side), only
+// the shin goes over.
+//
+function foldOver(leg, footY, side, { over, lift }) {
+  leg.fx -= side * over
+  leg.fy = footY - lift
+  leg.kx = leg.hx
+  leg.ky = Math.min(leg.fy, leg.hy + RUB_KNEE)
+}
+//
+// A sitting hero's leg (`sit`: how far down he is): stretched out towards the
+// player, straight, its foot out to its own side and a little lower on the
+// screen than where he stood.
+//
+function stretchOut(leg, footY, side, sit) {
+  leg.fx += side * SIT_SPREAD * sit
+  leg.fy = footY + SIT_DOWN * sit
+  leg.kx = (leg.hx + leg.fx) / 2
+  leg.ky = (leg.hy + leg.fy) / 2
 }
 //
 // Two-bone IK: the foot pulled within reach of the hip, the knee off the

@@ -478,14 +478,14 @@ src/
 │   │   ├── scenes/
 │   │   │   ├── level0.js             # lesson-forest.0
 │   │   │   └── forest-complete.js    # Section completion scene
-│   │   └── utils/                    # Forest-specific utilities (forest-layers.js: what stands in the forest's layers panel; forest-plant-sway.js: the painted plants bending as someone brushes past, the small ones in front of the hero; forest-plant-roots.js: the small roots of grass, ferns and bushes; forest-soil.js: the cave's soil in the forest; forest-tree-roots.js: the trees' and the stump's roots; forest-apple-bug-pose.js: the line its body lies along; forest-bug-way.js: the way it bends along into its burrow; forest-walk-line.js: the uneven ground rounded for a long low body; forest-turned-view.js: the apple bug's head seen as it turns round, with its width, ...)
+│   │   └── utils/                    # Forest-specific utilities (forest-layers.js: what stands in the forest's layers panel; forest-plant-sway.js: the painted plants bending as someone brushes past, the small ones in front of the hero; forest-plant-roots.js: the small roots of grass, ferns and bushes; forest-soil.js: the cave's soil in the forest; forest-tree-roots.js: the trees' and the stump's roots; forest-apple-bug-pose.js: the line its body lies along; forest-bug-way.js: the way it bends along into its burrow; forest-walk-line.js: the uneven ground rounded for a long low body; forest-turned-view.js: the apple bug's head seen as it turns round, with its width; forest-ground-relief.js: the uneven line of the ground; forest-cave-picture.js: the look of the cave at the level's right end (components/forest-cave.js); forest-look-spots.js: where the hero stops to look up or down, ...)
 │   └── cave/
 │       ├── cfg.js                    # Cave section config
 │       ├── cfg-before.js             # The soil's and background's numbers before the new look (the layers panel's "old look")
 │       ├── components/               # Cave-specific components
 │       ├── scenes/
 │       │   └── level0.js             # lesson-cave.0
-│       └── utils/                    # Cave-specific utilities (cave-dry-cracks.js: fractal cracks on a withering eye, cave-rock-plan.js, cave-rock-paint.js, cave-rock-worker.js, cave-backdrop.js: the background's rocks drawn by code — their shapes, their look, the worker that paints them, the parallax layers; cave-rock-blur.js: their softness, cave-haze.js: the haze drifting between them; cave-layers.js: what stands in the cave's layers panel, cave-look.js, cave-rock-panel.js, cave-soil-panel.js: its sliders of soil and background; cave-root-system.js: the roots under the level and in the menu's backdrop; cave-soil-tile.js: the soil's even seamless tile; cave-moss.js: moss along the ground's edges, tiny leafy plants with spore stalks; cave-moss-front.js: that moss once more over the hero; cave-sedge.js: sedge and a little low weed; cave-channels.js, cave-groove.js, cave-seeps.js: the channels of water in the soil — their ways, their look, the ones with no lake over them, ...)
+│       └── utils/                    # Cave-specific utilities (cave-dry-cracks.js: fractal cracks on a withering eye, cave-rock-plan.js, cave-rock-paint.js, cave-rock-worker.js, cave-backdrop.js: the background's rocks drawn by code — their shapes, their look, the worker that paints them, the parallax layers; cave-rock-blur.js: their softness, cave-haze.js: the haze drifting between them; cave-layers.js: what stands in the cave's layers panel, cave-look.js, cave-rock-panel.js, cave-soil-panel.js: its sliders of soil and background; cave-root-system.js: the roots under the level and in the menu's backdrop; cave-soil-tile.js: the soil's even seamless tile; cave-moss.js: moss along the ground's edges, tiny leafy plants with spore stalks; cave-moss-front.js: that moss once more over the hero; cave-sedge.js: sedge and a little low weed; cave-channels.js, cave-groove.js, cave-seeps.js: the channels of water in the soil — their ways, their look, the ones with no lake over them; cave-edge-shade.js: the soft shade round every edge of the soil; cave-look-spots.js: where the hero stops to look up or down, ...)
 └── utils/                            # Global utility functions
     ├── game-engine.js                # Kaplay boot (FIXED / NATIVE modes)
     ├── engine-switch.js              # Live engine + resolution mode per scene
@@ -506,6 +506,10 @@ src/
     ├── ready-forest-plan.js          # The ready screen's forest laid out: which painted piece stands where
     ├── ready-scenery.js              # The ready screen's scenery put together by that plan for any screen
     ├── ready-soil.js                 # The ready screen's soil: strata of crumbly earth with torn seams
+    ├── hero-gesture.js              # What the hero does standing still: looks up or down side on, rubs a leg, sits dizzy after a fall
+    ├── look-spots.js                # The places where he looks (each level lists its own)
+    ├── loader-sound.js              # What is heard under the loader: bark rubbed (forest), a stone dragged (cave)
+    ├── loader-gate.js               # That sound let through only while the loader's root grows (audio thread)
     ├── stone-seat.js                 # How far a stone is let down so no gap shows under it
     ├── sound.js                      # Audio (Web Audio API + background music)
     ├── resume-scene.js               # The scene a page reloaded by the game itself (a lost GPU) opens again
@@ -613,6 +617,7 @@ The rest lives next to the work it is for. `.claude/rules/*.md` load by themselv
 | skill `mobile-check` | phones and tablets | any visible change, before it is done |
 | skill `new-level` | the steps of a new section or level | adding one |
 | skill `game-test` | running, measuring and comparing the game headless | checking any change |
+| skill `commit` | the message with flatline's tasks in English, checks, push | any commit ("залей") |
 
 What must hold whether or not they are loaded:
 

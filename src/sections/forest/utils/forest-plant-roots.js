@@ -11,8 +11,8 @@ import * as RootNet from '../../../utils/root-net.js'
 // fanned out (FAN rad either way), each wandering a little (BEND of its
 // length aside) and thinning to a hair, with a few hairs of its own (HAIRS).
 // Painted in the inks of FOREST_PAL.forestPlantRoots as the other roots are.
-// Baked in strips STRIP px wide, once per live k; the level merges them into
-// its earth sprite (forest-earth-merge.js), so they cost no draw of their own.
+// Baked in strips STRIP px wide, once per live k, drawn over the ground's
+// uneven top, which each root starts from.
 //
 const SPRITE = 'forest-plant-roots'
 const SEED = 50311
@@ -37,19 +37,19 @@ const bakedByK = new WeakMap()
  * Bakes the roots of the level's plants (once per live k).
  * @param {Object} k - Kaplay instance
  * @param {Array<{x: number, size: number}>} plants - Every plant's foot (world X) and height
- * @param {number} groundY - The ground line
- * @returns {Array<{sprite: string, x: number, y: number}>} The strips, as layers of the earth sprite
+ * @param {function(number): number} groundAt - The ground's Y at a world X
+ * @returns {Array<{sprite: string, x: number, y: number, w: number}>} The strips
  */
-export function layers(k, plants, groundY) {
+export function strips(k, plants, groundAt) {
   const cached = bakedByK.get(k)
   if (cached) return cached
-  const strips = new Map()
-  growAll(plants, groundY, 1).forEach(root => {
+  const rows = new Map()
+  growAll(plants, groundAt, 1).forEach(root => {
     const at = Math.floor(root[0][0].x / STRIP)
-    strips.has(at) || strips.set(at, [])
-    strips.get(at).push(...root)
+    rows.has(at) || rows.set(at, [])
+    rows.get(at).push(...root)
   })
-  const baked = [...strips].map(([at, lines]) => bakeStrip(k, `${SPRITE}-${at}`, lines, GRAIN_SEED + at))
+  const baked = [...rows].map(([at, lines]) => bakeStrip(k, `${SPRITE}-${at}`, lines, GRAIN_SEED + at))
   bakedByK.set(k, baked)
   return baked
 }
@@ -63,15 +63,15 @@ export function layers(k, plants, groundY) {
  * @param {number} scale - Size over the level's
  */
 export function paint(ctx, plants, groundY, scale) {
-  paintLines(ctx, growAll(plants, groundY, scale).flat(), 0, 0)
+  paintLines(ctx, growAll(plants, () => groundY, scale).flat(), 0, 0)
 }
 
 //
 // Every plant's roots, each root a line with its hairs after it; plants are
 // seeded by their order.
 //
-function growAll(plants, groundY, scale) {
-  return plants.flatMap((plant, i) => growPlant(createSeededRandom(SEED + i), plant, groundY, scale))
+function growAll(plants, groundAt, scale) {
+  return plants.flatMap((plant, i) => growPlant(createSeededRandom(SEED + i), plant, groundAt(plant.x), scale))
 }
 function growPlant(rng, { x, size }, groundY, scale) {
   const tall = size / scale
@@ -115,5 +115,5 @@ function bakeStrip(k, sprite, lines, seed) {
     grainBlockSize: forestFilmGrainBlockPxForTier('gameplay')
   }, seed)
   k.loadSprite(sprite, canvas)
-  return { sprite, x: box.x1, y: top }
+  return { sprite, x: box.x1, y: top, w: box.x2 - box.x1 }
 }

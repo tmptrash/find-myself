@@ -8,8 +8,7 @@ import * as Strata from './cave-strata.js'
 // The soil's own small life, laid over a platform's layer once it is
 // painted (paint): earth, not rock — nothing of it a hard edge. All of it
 // on the soil only (drawn atop what is there: a layer's outline, its
-// solid pixels, stay as they were — what reads the layer reads the same),
-// but the shade under an overhang, behind it:
+// solid pixels, stay as they were — what reads the layer reads the same):
 // - faint layers along its top (STRATA: each about `deep` px under the
 //   top, wandering up to `wave` px off it over about `len` px — a value
 //   noise, finer ripples STRATA_RIPPLE of that over STRATA_RIPPLE_LEN of
@@ -56,10 +55,8 @@ import * as Strata from './cave-strata.js'
 // - along an underside (a ledge's, the ceiling's) the same loose earth as
 //   along the top, turned over (UNDER_EDGE of it: the band, the crumbs, the
 //   grains, the lit edge — no layers, pits nor pebbles): the ceiling over
-//   the hero is of the same soil as the ground under him;
-// - under a ledge (its lowest soil in a column with nothing under it),
-//   behind it on the far wall, a soft shade UNDER_H px down from it
-//   (UNDER_ALPHA at the most, never as strong as the soil is solid).
+//   the hero is of the same soil as the ground under him. A column whose
+//   soil runs to within UNDER_H px of the layer's bottom has no underside.
 // Seeded by the platform (built again, a layer gets the same).
 //
 const C = CAVE_CFG.earth.detail
@@ -119,7 +116,6 @@ const OPEN_FADE = 14
 const UNDER_EDGE = 0.8
 const UNDER_SEED = 57
 const UNDER_H = 16
-const UNDER_ALPHA = 0.32
 const BYTE_MAX = 255
 const RGBA = 4
 const ALPHA_AT = 3
@@ -143,7 +139,7 @@ const HASH_SPAN = 4294967296
  */
 export function paint(layer, p, lasts) {
   const rng = createSeededRandom(SEED + p.seed)
-  const { ctx, canvas } = layer
+  const { ctx } = layer
   const under = lowestSoil(layer, lasts)
   const open = openLine(layer, layer.surface)
   const top = { line: layer.surface, open, way: 1 }
@@ -157,8 +153,6 @@ export function paint(layer, p, lasts) {
   paintPebbles(ctx, rng, layer, open, p)
   paintRim(ctx, layer, top)
   paintUnderEdge(layer, under, p.seed, p)
-  ctx.globalCompositeOperation = 'destination-over'
-  paintUnderShade(ctx, layer, under, canvas.width, p.fadeUnder)
   ctx.restore()
 }
 
@@ -175,15 +169,31 @@ export function paintUnder(layer, lasts, seed) {
   paintUnderEdge(layer, lowestSoil(layer, lasts), seed)
   layer.ctx.restore()
 }
+
+/**
+ * Lays the loose earth of the grounds' edges along one edge of a soil layer
+ * that is no part of the cave (the forest's cave).
+ * @param {{canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, x: number, y: number}} layer - Its layer
+ * @param {{line: Float32Array, open: Float32Array, way: number}} edge - The edge's world Y a column (NaN where none), how open it is there (0 … 1), 1 for a top and -1 for an underside
+ * @param {number} seed - Seed
+ */
+export function paintEdge(layer, edge, seed) {
+  layer.ctx.save()
+  layer.ctx.globalCompositeOperation = 'source-atop'
+  paintLooseEarth(layer, edge, seed)
+  layer.ctx.restore()
+}
 //
 // The loose earth along an underside (`under`: its world Y a column) — none
 // where it runs inside another mass or fades into it (a platform's
 // `edgeGap`, `fadeUnder`).
 //
 function paintUnderEdge(layer, under, seed, { edgeGap, fadeUnder } = {}) {
-  const rng = createSeededRandom(SEED + UNDER_SEED + seed)
   const open = openLine(layer, under).map((share, i) => (isInside(layer.x + i, under[i], edgeGap, fadeUnder) ? 0 : share * UNDER_EDGE))
-  const edge = { line: under, open, way: -1 }
+  paintLooseEarth(layer, { line: under, open, way: -1 }, seed)
+}
+function paintLooseEarth(layer, edge, seed) {
+  const rng = createSeededRandom(SEED + UNDER_SEED + seed)
   paintTopsoil(layer, edge, seed + UNDER_SEED)
   paintCrumbs(layer.ctx, rng, layer, edge)
   paintGrains(layer.ctx, rng, layer, edge)
@@ -432,27 +442,6 @@ function openLine(layer, line) {
     open[i] = Math.max(0, Math.min(1, out / OPEN_FADE))
   }
   return open
-}
-//
-// The soft shade under the layer's lowest soil (see UNDER_H), where
-// nothing is under it in its column (`under`: that soil's world Y a
-// column, NaN where none) — none where its underside fades into a ledge
-// growing out of it (`fade`, the platform's `fadeUnder`): there it lies
-// on that ledge, a dark line across its root.
-//
-function paintUnderShade(ctx, layer, under, w, fade) {
-  for (let i = 0; i < w; i++) {
-    const y = under[i]
-    const x = layer.x + i
-    if (Number.isNaN(y) || (fade && x >= fade.x1 && x <= fade.x2)) continue
-    const shade = ctx.createLinearGradient(0, y, 0, y + UNDER_H)
-    shade.addColorStop(0, C.under)
-    shade.addColorStop(1, C.clear)
-    ctx.globalAlpha = UNDER_ALPHA
-    ctx.fillStyle = shade
-    ctx.fillRect(x, y, 1, UNDER_H)
-  }
-  ctx.globalAlpha = 1
 }
 //
 // The lowest solid px of every column (world Y, NaN where a column holds

@@ -10,10 +10,11 @@ import * as HeroLegs from '../../../utils/hero-legs.js'
 //
 // Only what shows counts: every picture laid in (the ground's surface, low
 // and tall pieces alike) keeps its solid mask, draw z and the order it was
-// laid in (seq — pictures at one z draw in that order), and a low piece or
-// the ground's surface shapes the line over a column only where its top
+// laid in (seq — pictures at one z draw in that order), and a low piece
+// shapes the line over a column only where its top
 // pixel there is not covered by a shown picture drawn over it (a moss
-// cushion behind a big stone does not lift the line). Where nothing that
+// cushion behind a big stone does not lift the line). The ground's own
+// surface always does: it is the same soil behind a tuft of grass. Where nothing that
 // shapes the line shows, the line drops to the ground line (the level's flat
 // platform).
 //
@@ -138,7 +139,7 @@ function surfaceAt(inst, col) {
     const e = entries[i]
     if (!e.tops || !isShown(e)) continue
     const y = e.tops[col - e.x1]
-    if (y === undefined || y === Infinity || (best !== null && y >= best) || isCovered(entries, e, col, y)) continue
+    if (y === undefined || y === Infinity || (best !== null && y >= best) || (e.kind !== KIND.GROUND && isCovered(entries, e, col, y))) continue
     best = y
   }
   return best

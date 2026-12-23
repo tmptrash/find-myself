@@ -174,7 +174,7 @@ const APPLE_BUG = {
 //
 // Propeller bud "Valera" (components/propeller-bud.js): a rooted leafy cone
 // with a seed propeller over its head that flies on from stop to stop ahead
-// of the hero and at last off the level for good. The whole creature,
+// of the hero and from the last one back to the first. The whole creature,
 // propeller included, stands about 70px. Lengths in world px, times in
 // seconds, speeds in px/s.
 //

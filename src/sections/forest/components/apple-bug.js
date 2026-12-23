@@ -106,14 +106,21 @@ const FIELD_STAND_MAX = 200
 const FIELD_WANDER_PAST = 220
 //
 // What else it fears out in the open: the centipede itself coming within
-// CRAWLER_NEAR_FEAR px (any part of it) sends it home, and its strolls keep
+// CRAWLER_NEAR_FEAR px (any part of it, from the front or from behind) sends
+// it home with a start — or, with the centipede between it and its burrow,
+// running CRAWLER_RUN_DIST px away from it —, and its strolls keep
 // that far from the centipede's head; the hero landing within
-// HERO_LAND_SCARE px makes it dash HERO_DODGE_DIST px aside, away from him,
-// then go back to what it was doing (him just walking by does not).
+// HERO_LAND_SCARE px makes it start and dash HERO_DODGE_DIST px aside, away
+// from him (past him, with less than DODGE_ROOM px left on that side), wait
+// DODGE_WAIT s there and go back to what it was doing (him just walking by
+// does not).
 //
-const CRAWLER_NEAR_FEAR = 130
-const HERO_LAND_SCARE = 120
-const HERO_DODGE_DIST = 110
+const CRAWLER_NEAR_FEAR = 190
+const CRAWLER_RUN_DIST = 170
+const HERO_LAND_SCARE = 160
+const HERO_DODGE_DIST = 120
+const DODGE_ROOM = 60
+const DODGE_WAIT = 1.4
 //
 // The states it keeps watch in out in the open (a crawler it sees there
 // makes it freeze, crouch or run), and the stages of that wariness.
@@ -198,12 +205,28 @@ const SPIKE_MIN_NARROW = 0.5
 // WAVE_AT px/s and faster (eased by WAVE_SNAP a second), one wave every
 // WAVE_STRIDE px of its way.
 //
-const WAVE = 5
-const WAVE_AT = 130
+const WAVE = 8
+const WAVE_AT = 80
 const WAVE_SNAP = 8
 const WAVE_STRIDE = 62
-const BREATH = 0.022
+const BREATH = 0.045
 const BREATH_SPEED = 2.4
+//
+// Its trunk is soft. It hangs between the legs on a spring (SOFT: stiffness
+// and damping): every step sinks it by STEP_SAG px as far as it walks at its
+// full wave, a breath by BREATH_SAG, and setting off or stopping throws it by
+// PACE_SAG px a px/s of the change; standing, a slow wave REST_WAVE px high
+// goes on through it, REST_WAVE_SPEED rad/s. A step also draws it together
+// and lets it out again by STEP_STRETCH of its length.
+//
+const SOFT = { stiff: 150, damp: 9 }
+const STEP_SAG = 2.6
+const BREATH_SAG = 0.9
+const PACE_SAG = 0.05
+const SAG_MOST = 5
+const REST_WAVE = 1.5
+const REST_WAVE_SPEED = 1.3
+const STEP_STRETCH = 0.05
 //
 // How far its mouth is open (0 … 1): a little round an apple it holds, wide
 // as it bites or shoots its tongue.
@@ -501,6 +524,7 @@ export function create(cfg) {
     sway: 0,
     wave: 0,
     wavePhase: 0,
+    sag: { at: 0, speed: 0, pace: 0 },
     jaw: JAW.SHUT,
     gaze: { x: GAZE_REST.x, y: GAZE_REST.y, toX: GAZE_REST.x, toY: GAZE_REST.y, waitLeft: 0 },
     skin: StripMesh.create(k, bug.along),
@@ -642,13 +666,8 @@ export function onHeroLanded(inst, heroX) {
   if (!inst || (inst.state !== STATES.HUNT && inst.state !== STATES.WANDER)) return
   if (Math.abs(heroX - inst.x) > HERO_LAND_SCARE) return
   const side = Math.sign(inst.x - heroX) || 1
-  const away = besideMouth(inst, Math.max(inst.wanderX1, Math.min(inst.wanderX2, inst.x + side * HERO_DODGE_DIST)))
-  retractTongue(inst)
-  inst.dodgeBack = inst.state
-  inst.goalX = away
-  inst.dash.active = false
-  inst.dash.pauseLeft = 0
-  inst.state = STATES.DODGE
+  const away = strollSpot(inst, inst.x + side * HERO_DODGE_DIST)
+  runAside(inst, Math.abs(away - inst.x) < DODGE_ROOM ? strollSpot(inst, heroX - side * HERO_DODGE_DIST) : away)
 }
 
 /**
@@ -1375,7 +1394,7 @@ function checkCrawler(inst, dt) {
   const eatingNear = mealX !== null && isInFront(inst, mealX) && Math.abs(mealX - inst.x) <= PARAMS.crawlerFearReach
   const sudden = dist !== null && dist <= PARAMS.crawlerCrouchReach &&
     (prev === null || (prev - dist) / dt > PARAMS.crawlerSuddenSpeed)
-  if (eatingNear || sudden || (dist !== null && dist <= CRAWLER_NEAR_FEAR)) return fleeFromCrawler(inst)
+  if (eatingNear || sudden || crawlerAround(inst, CRAWLER_NEAR_FEAR)) return fleeFromCrawler(inst)
   if (dist === null || dist > PARAMS.crawlerFreezeReach) {
     inst.wary && newPose(inst)
     inst.wary = null
@@ -1384,16 +1403,53 @@ function checkCrawler(inst, dt) {
   inst.wary = dist <= PARAMS.crawlerCrouchReach ? WARY.CROUCH : WARY.FREEZE
 }
 function fleeFromCrawler(inst) {
-  inst.fruit && releaseApple(inst)
-  retractTongue(inst)
   inst.wary = null
   inst.bombCowerLeft = 0
   restHead(inst)
+  if (runFromCrawler(inst)) return
+  inst.fruit && releaseApple(inst)
+  retractTongue(inst)
+  startle(inst)
   inst.fled = true
   inst.nextHide = randomIn(PARAMS.hideMin, PARAMS.hideMax)
   inst.dash.active = false
   inst.dash.pauseLeft = 0
   inst.state = STATES.FLEE
+}
+//
+// With the centipede between it and its burrow's door it runs from it instead, as
+// long as there is room; whether it does.
+//
+function runFromCrawler(inst) {
+  const head = crawlerHead(inst)
+  const home = inst.mouthX - DOOR_DX - inst.x
+  if (!head || (head.x - inst.x) * home <= 0 || Math.abs(head.x - inst.x) > Math.abs(home) + DODGE_ROOM) return false
+  if (inst.state === STATES.DODGE) return true
+  const away = strollSpot(inst, inst.x + Math.sign(inst.x - head.x) * CRAWLER_RUN_DIST)
+  if (Math.abs(away - inst.x) < DODGE_ROOM) return false
+  inst.fruit && releaseApple(inst)
+  runAside(inst, away)
+  return true
+}
+//
+// Off to a spot at once with a little start, and back to its hunting or its
+// stroll after a while.
+//
+function runAside(inst, goalX) {
+  retractTongue(inst)
+  inst.state !== STATES.DODGE && (inst.dodgeBack = inst.state === STATES.HUNT ? STATES.HUNT : STATES.WANDER)
+  inst.hop = STARTLE_HOP
+  inst.goalX = goalX
+  inst.dodgeLeft = DODGE_WAIT
+  inst.dash.active = false
+  inst.dash.pauseLeft = 0
+  inst.state = STATES.DODGE
+}
+//
+// The nearest place to an X it goes to on its strolls.
+//
+function strollSpot(inst, x) {
+  return besideMouth(inst, Math.max(inst.wanderX1, Math.min(inst.wanderX2, x)))
 }
 //
 // Stands still, its tongue in, pressed to the ground when the crawler is
@@ -1488,6 +1544,8 @@ function crawlerHead(inst) {
 //
 function tickDodge(inst, dt) {
   if (!walk(inst, dt, PARAMS.flee)) return
+  inst.dodgeLeft -= dt
+  if (inst.dodgeLeft > 0) return
   inst.state = inst.dodgeBack ?? STATES.WANDER
   inst.dodgeBack = null
   inst.state === STATES.WANDER && (inst.goalX = wanderGoal(inst))
@@ -1718,8 +1776,10 @@ function updateBody(inst, dt) {
   inst.raise += (raiseTarget(inst) - inst.raise) * ease(RAISE_SNAP)
   inst.curl += (curlTarget(inst) - inst.curl) * ease(CURL_SNAP)
   inst.sway += (TAIL_SWAY * Math.sin(inst.time * TAIL_SPEED) + drag - inst.sway) * ease(TAIL_SNAP)
-  inst.wave += (WAVE * Math.min(1, pace / WAVE_AT) - inst.wave) * ease(WAVE_SNAP)
-  inst.wavePhase += pace * dt / WAVE_STRIDE * Math.PI * 2
+  const going = Math.min(1, pace / WAVE_AT)
+  inst.wave += (REST_WAVE + (WAVE - REST_WAVE) * going - inst.wave) * ease(WAVE_SNAP)
+  inst.wavePhase += (pace / WAVE_STRIDE * Math.PI * 2 + REST_WAVE_SPEED * (1 - going)) * dt
+  updateSag(inst, pace, going, dt)
   inst.chewLeft = Math.max(0, inst.chewLeft - dt)
   inst.jaw += (jawTarget(inst) - inst.jaw) * ease(JAW_SNAP)
   Pose.solve(inst.pose, {
@@ -1730,10 +1790,23 @@ function updateBody(inst, dt) {
     pitch: inst.pitch,
     wave: inst.wave,
     phase: inst.wavePhase,
+    sag: inst.sag.at,
+    stretch: STEP_STRETCH * going * Math.sin(inst.wavePhase),
     crane: inst.crane
   })
   layTurn(inst)
   updateGaze(inst, dt)
+}
+//
+// The trunk hanging on its spring: thrown by a change of pace, drawn down
+// by each step and each breath.
+//
+function updateSag({ sag, time, wavePhase }, pace, going, dt) {
+  const rest = STEP_SAG * going * Math.sin(wavePhase * 2) + BREATH_SAG * Math.sin(time * BREATH_SPEED)
+  sag.speed += Math.max(-SAG_MOST, Math.min(SAG_MOST, (sag.pace - pace) * PACE_SAG)) * SOFT.damp
+  sag.pace = pace
+  sag.speed += ((rest - sag.at) * SOFT.stiff - sag.speed * SOFT.damp) * dt
+  sag.at = Math.max(-SAG_MOST, Math.min(SAG_MOST, sag.at + sag.speed * dt))
 }
 function raiseTarget(inst) {
   if (inst.wall || inst.wary === WARY.CROUCH || inst.bombCowerLeft > 0) return RAISE.LOW

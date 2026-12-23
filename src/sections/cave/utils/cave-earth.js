@@ -342,13 +342,15 @@ export function hideBehind(ctx, ox, oy, box) {
  * @param {{x1: number, y1: number, x2: number, y2: number}} box - World rect
  * @param {number} seed - What its stones and elements are laid by
  * @param {boolean} [bare=false] - Nothing laid in it, only the soil and its quiet changes
+ * @param {function(): void} [onLaid] - Called with the soil laid and its light still on it: what more is painted on it takes the ground's shade too
  * @returns {Array<Object>} The stones laid (pickFronts)
  */
-export function paintPlot(ctx, box, seed, bare = false) {
+export function paintPlot(ctx, box, seed, bare = false, onLaid = null) {
   const core = [{ x: box.x1, y: box.y1 }, { x: box.x2, y: box.y1 }, { x: box.x2, y: box.y2 }, { x: box.x1, y: box.y2 }]
   const rng = createSeededRandom(seed)
   const stones = paintCore(ctx, rng, core, bare)
   bare && paintSoilVariation(ctx, rng, bounds(core))
+  onLaid?.()
   GroundDarkening.darken(ctx, box.x1, box.y1, box.x2 - box.x1, box.y2 - box.y1)
   return stones
 }

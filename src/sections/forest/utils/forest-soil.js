@@ -37,9 +37,10 @@ export function paint(ctx, box) {
  * enough for a picture made while the level is played.
  * @param {CanvasRenderingContext2D} ctx - World-translated context
  * @param {{x1: number, y1: number, x2: number, y2: number}} box - World rect
+ * @param {function(): void} [onLaid] - Called before the soil takes its shade and brightness (Earth.paintPlot)
  */
-export function paintBare(ctx, box) {
-  Earth.paintPlot(ctx, box, SEED, true)
+export function paintBare(ctx, box, onLaid = null) {
+  Earth.paintPlot(ctx, box, SEED, true, onLaid)
   Earth.brightenPlot(ctx, box)
 }
 

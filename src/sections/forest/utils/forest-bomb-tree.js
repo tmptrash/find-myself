@@ -114,13 +114,13 @@ export function releaseForestBombTrees() {
  * @param {Object} cfg.k - Kaplay inst
  * @param {Object} cfg.sway - The level's swaying plants (forest-plant-sway.js)
  * @param {Array<{x: number, groundY: number}>} cfg.spots - World points where the trunks meet the ground
- * @param {number} [cfg.rootsRight] - World X the roots stay left of (the open cave's wall)
+ * @param {Array<{x1: number, y1: number, x2: number, y2: number}>} [cfg.shut] - World boxes no root comes into (the open cave)
  * @returns {Object} Bomb tree inst
  */
 export function create(cfg) {
-  const { k, spots, sway, rootsRight = Infinity } = cfg
+  const { k, spots, sway, shut = [] } = cfg
   const trees = spots.map((spot, i) => ({ x: spot.x, groundY: spot.groundY, look: TREES[i % TREES.length], lookIndex: i % TREES.length, sprites: null, roots: null, jolt: TreeJolt.create() }))
-  const inst = { k, trees, sway, rootsRight }
+  const inst = { k, trees, sway, shut }
   ensureSprites(inst)
   return inst
 }
@@ -237,7 +237,7 @@ function ensureSprites(inst) {
       tree: tree.look.roots,
       bark: { img: sheet, rect: BARK },
       foot: { x: tree.x, y: tree.groundY },
-      right: inst.rootsRight
+      shut: inst.shut
     })
     tree.greens = PlantSway.addFootPlants(inst.sway, footPlants(inst.k, tree, i), tree.x, tree.groundY)
   })

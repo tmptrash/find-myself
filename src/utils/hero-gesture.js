@@ -1,0 +1,224 @@
+//
+// What the hero does of his own accord while he stands still, and the one
+// thing that happens to him: the state of it and its clock (hero.js draws it).
+//
+// LOOK: he looks down or up at something (setLook, given by the level:
+// look-spots.js): his eyes go there first (EYES_SEC), then he turns side on
+// after them over TURN_SEC (TURN_FRAMES pictures between), his body leaning
+// by LEAN deg down, up; asked no more, he turns back to the player likewise.
+// SCRATCH: at a random moment (WAIT s of standing still), facing the player,
+// he rubs one leg with the other foot: it is lifted over UP_SEC, goes up and
+// down the other shin RUBS times in RUB_SEC and is set down again.
+// DIZZY: fallen from high, he sits down on the ground over DOWN_SEC, his eyes
+// going round and white fireflies circling over his head, then gets up over
+// RISE_SEC. Nothing he is told to do reaches him meanwhile (isDizzy).
+//
+// The first two end the moment he moves.
+//
+export const KIND = { LOOK: 'look', SCRATCH: 'scratch', DIZZY: 'dizzy' }
+const LEAN = { down: 9, up: -9 }
+const LEAN_RATE = 5
+const EYES_SEC = 0.3
+const TURN_SEC = 0.6
+export const TURN_FRAMES = 9
+const WAIT = { least: 6, range: 9 }
+const UP_SEC = 0.2
+const RUB_SEC = 1.5
+const RUBS = 5
+const SCRATCH_SEC = UP_SEC * 2 + RUB_SEC
+//
+// Where the feet stand side on (px ahead of their hips, the far one first),
+// and what the rubbing foot does: how far over to the other leg it is, how
+// high, and how much of both a stroke takes; where he looks meanwhile.
+//
+const STAND_AHEAD = [2.5, -1.5]
+const RUB = { over: 9, overReach: 1.5, lift: 3, liftReach: 2.5 }
+export const SCRATCH_LOOK = { x: 0.25, y: 0.9 }
+const DOWN_SEC = 0.16
+const SIT_SEC = 2.3
+const RISE_SEC = 0.45
+const DIZZY_SEC = DOWN_SEC + SIT_SEC + RISE_SEC
+const EYE_TURNS = 1.15
+const TAU = Math.PI * 2
+const HALF = 0.5
+
+/**
+ * Creates the gestures' state, none on.
+ * @returns {Object} Gesture inst
+ */
+export function create() {
+  return {
+    kind: null,
+    t: 0,
+    still: false,
+    scratchIn: scratchWait(),
+    isUp: false,
+    isAsked: false,
+    turn: 0,
+    lean: 0,
+    feet: STAND_AHEAD.map(ahead => ({ stance: true, ahead, lift: 0 })),
+    rub: { leg: 1, over: 0, lift: 0 },
+    eyes: { x: 0, y: 0 }
+  }
+}
+
+/**
+ * Runs the gesture on for a frame.
+ * @param {Object} inst - Gesture inst
+ * @param {boolean} still - Whether the hero stands still on the ground, told nothing
+ * @param {number} dt - Frame delta
+ */
+export function onUpdate(inst, still, dt) {
+  inst.still = still
+  inst.t += dt
+  if (inst.kind === KIND.DIZZY) {
+    inst.t >= DIZZY_SEC && end(inst)
+    inst.eyes.x = Math.cos(inst.t * EYE_TURNS * TAU)
+    inst.eyes.y = Math.sin(inst.t * EYE_TURNS * TAU)
+    return
+  }
+  if (!still) {
+    end(inst)
+    return
+  }
+  inst.kind === null && waitScratch(inst, dt)
+  inst.kind === KIND.SCRATCH && scratch(inst)
+  inst.kind === KIND.LOOK && turn(inst, dt)
+  inst.lean += (leanOf(inst) - inst.lean) * Math.min(1, dt * LEAN_RATE)
+}
+
+/**
+ * Has the hero look side on up or down while he stands still, or turn back.
+ * @param {Object} inst - Gesture inst
+ * @param {{up: boolean}|null} look - Null: no more
+ */
+export function setLook(inst, look) {
+  if (inst.kind === KIND.DIZZY) return
+  inst.isAsked = Boolean(look)
+  if (!look) return
+  inst.kind === KIND.LOOK || begin(inst, KIND.LOOK)
+  inst.isUp = look.up
+}
+
+/**
+ * Sits the hero down, his head going round.
+ * @param {Object} inst - Gesture inst
+ */
+export function dizzy(inst) {
+  begin(inst, KIND.DIZZY)
+}
+
+/**
+ * Whether the hero's head is going round (he does nothing he is told).
+ * @param {Object} inst - Gesture inst
+ * @returns {boolean}
+ */
+export function isDizzy(inst) {
+  return inst.kind === KIND.DIZZY
+}
+
+/**
+ * Whether he is shown all side on, standing.
+ * @param {Object} inst - Gesture inst
+ * @returns {boolean}
+ */
+export function isSideOn(inst) {
+  return inst.kind === KIND.LOOK && inst.turn >= 1
+}
+
+/**
+ * Whether he looks down or up at something now, turned to it or not yet.
+ * @param {Object} inst - Gesture inst
+ * @returns {boolean}
+ */
+export function isLooking(inst) {
+  return inst.kind === KIND.LOOK
+}
+
+/**
+ * How far round he is from facing the player to side on.
+ * @param {Object} inst - Gesture inst
+ * @returns {number} 0 … 1, eased
+ */
+export function turnShare(inst) {
+  return inst.kind === KIND.LOOK ? ease(inst.turn) : 0
+}
+
+/**
+ * Which of the TURN_FRAMES pictures between the two he shows.
+ * @param {Object} inst - Gesture inst
+ * @returns {number} Its index; -1: none, he is not turning
+ */
+export function turnFrame(inst) {
+  const share = turnShare(inst)
+  return share > 0 && share < 1 ? Math.min(TURN_FRAMES - 1, Math.floor(share * TURN_FRAMES)) : -1
+}
+
+/**
+ * What his rubbing foot does now.
+ * @param {Object} inst - Gesture inst
+ * @returns {{leg: number, over: number, lift: number}|null} Which leg's foot, px over to the other leg and px up; null: he does not scratch
+ */
+export function rubbing(inst) {
+  return inst.kind === KIND.SCRATCH ? inst.rub : null
+}
+
+/**
+ * How far down he sits.
+ * @param {Object} inst - Gesture inst
+ * @returns {number} 0 standing … 1 on the ground
+ */
+export function sitShare(inst) {
+  if (!isDizzy(inst)) return 0
+  return ease(Math.min(inst.t / DOWN_SEC, (DIZZY_SEC - inst.t) / RISE_SEC))
+}
+//
+// Round to what he looks at, or back to the player.
+//
+function turn(inst, dt) {
+  const way = inst.isAsked ? 1 : -1
+  if (way < 0 || inst.t >= EYES_SEC) inst.turn = Math.max(0, Math.min(1, inst.turn + way * dt / TURN_SEC))
+  !inst.isAsked && inst.turn === 0 && end(inst)
+}
+function begin(inst, kind) {
+  inst.kind = kind
+  inst.t = 0
+  inst.lean = 0
+  inst.turn = 0
+}
+function end(inst) {
+  inst.kind = null
+  inst.t = 0
+  inst.lean = 0
+  inst.turn = 0
+  inst.scratchIn = scratchWait()
+}
+function scratchWait() {
+  return WAIT.least + Math.random() * WAIT.range
+}
+function waitScratch(inst, dt) {
+  inst.scratchIn -= dt
+  if (inst.scratchIn > 0) return
+  begin(inst, KIND.SCRATCH)
+  inst.rub.leg = Math.random() < HALF ? 0 : 1
+}
+//
+// The foot lifted, rubbing the other leg's shin, set down again.
+//
+function scratch(inst) {
+  if (inst.t >= SCRATCH_SEC) {
+    end(inst)
+    return
+  }
+  const up = ease(Math.min(inst.t, SCRATCH_SEC - inst.t) / UP_SEC)
+  const rub = Math.sin(Math.max(0, Math.min(1, (inst.t - UP_SEC) / RUB_SEC)) * RUBS * TAU)
+  inst.rub.over = (RUB.over + rub * RUB.overReach) * up
+  inst.rub.lift = (RUB.lift + rub * RUB.liftReach) * up
+}
+function leanOf(inst) {
+  return inst.kind === KIND.LOOK && inst.isAsked ? turnShare(inst) * (inst.isUp ? LEAN.up : LEAN.down) : 0
+}
+function ease(share) {
+  const u = Math.max(0, Math.min(1, share))
+  return u * u * (3 - 2 * u)
+}

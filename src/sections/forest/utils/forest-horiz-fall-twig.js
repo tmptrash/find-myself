@@ -3,7 +3,7 @@ import { predatorBackCatchPoint } from '../components/predator.js'
 import * as EyeFlower from '../components/eye-flower.js'
 import * as Fright from '../components/predator-fright.js'
 import { beginIslandShoreRetreat, isWaitingAtIsland } from '../components/predator-move.js'
-import { samplePredatorSpineHitPoints } from '../components/predator-body.js'
+import { rideTurnShare, samplePredatorSpineHitPoints } from '../components/predator-body.js'
 
 //
 // The broken branch hung under the shore tree's horizontal branch (its
@@ -63,33 +63,54 @@ const TWIG_BACK_REST = TWIG_MAIN_W * 0.5 + 0.5
 //
 const TWIG_TOP_ABOVE_AXIS = TWIG_MAIN_W * 0.5
 //
-// In a turn each end of the stick goes with the very point of the body under
-// it: the end by the head comes over first, the far one after it, as the turn
-// runs down the body. How far they lie apart is how far the stick shows its
-// side (its face: 1 full side on, 0 end on); the points are laid out by
+// Lying on the back, each of its ends goes with the very point of the body
+// under it. How far they lie apart is how far the stick shows its side (its
+// face: 1 full side on, 0 end on); the points are laid out by
 // TWIG_REACH_GAIN over what the body gives, so one only a little bent still
 // carries the stick straight. The stick lies as high as that same stretch of
 // the body: on the drawn body while it is turned off its
 // side (all the way from TWIG_DRAWN_FACE down), on the even one, without the
-// beat of the steps, while it lies straight. Its thick end by the head turns
-// to the viewer, its leaves away from them; turned off its side (|face|
-// under TWIG_SIDE_ON) it is drawn as a round log: its picture cut into
-// TWIG_SLICE_PX wide upright slices, the far end's first, each set where the
-// turn takes that point of the stick and widened to the stick's thickness as
-// seen from there, so in every in-between pose it keeps its body. A turn with
-// the hero on it is a quick wave down the centipede's body (predator-body.js)
-// over TWIG_RIDE_TURN_DURATION s (at the island, letting him off,
-// TWIG_ISLAND_DISBARK_TURN_DURATION); the rider's place on the stick turns
-// over with it (his offset from its middle mirrored through none), so he
-// keeps his place on the centipede instead of ending up at the stick's other
-// end.
+// beat of the steps, while it lies straight.
+//
+// The centipede turns round about the stick's middle, the stick and the body
+// under it as one (predator-body.js), in TWIG_RIDE_TURN_DURATION s (at the
+// island, letting him off, TWIG_ISLAND_DISBARK_TURN_DURATION). The stick's
+// thick end by the head comes round towards the viewer, its leaves away from
+// them; turned off its side (|face| under TWIG_SIDE_ON) it is drawn in its
+// parts (TWIG_PARTS, shares of its picture from the leaves to the stump):
+// each stands where the turn takes it and narrows with the turn, but to no
+// less than its own `least` share — the leaves are a round tuft and the
+// stump is as thick from its end —, the near end let down and the far one
+// lifted by TWIG_TILT of its way to the viewer. The rider's place on the
+// stick turns over with it (his offset from its middle mirrored through
+// none), so he keeps his place on the centipede instead of ending up at the
+// stick's other end.
 //
 const TWIG_REACH_GAIN = 1.12
 const TWIG_DRAWN_FACE = 0.7
 const TWIG_SIDE_ON = 0.97
-const TWIG_SLICE_PX = 2
-const FACE_EPS = 0.01
-const TWIG_RIDE_TURN_DURATION = 0.62
+const TWIG_PARTS = [
+  { from: 0.66, to: 1, least: 0.6 },
+  { from: 0.2, to: 0.7, least: 0 },
+  { from: 0, to: 0.24, least: 0.55 }
+]
+const TWIG_PART_LAP = 0.5
+const TWIG_TILT = 0.07
+//
+// Under this face a rider coming onto the turning stick keeps his offset as
+// it is: there is next to nothing of the stick to mirror it by.
+//
+const FACE_LEAST = 0.3
+//
+// Turning, eating or frightened the centipede moves its body itself: the
+// stick then only goes with it.
+//
+const NO_TURN_STATES = ['feast', Fright.STATE]
+const TWIG_RIDE_TURN_DURATION = 0.75
+//
+// From the island the shore lies to the right.
+//
+const SHORE_DIR = 1
 const TWIG_ISLAND_DISBARK_TURN_DURATION = 0.8
 const HALF = 0.5
 const TWIG_RIDE_EDGE_SLACK = 12
@@ -647,6 +668,10 @@ function armPredatorIslandRetreat(twigInst, levelInst, islandX) {
   const pred = twigInst.predator
   if (!pred || islandX == null) return
   if (pred.islandRetreatX != null) return
+  if (twigInst.rideTurnPending && twigInst.rideTurnTargetDir === SHORE_DIR) {
+    twigInst.islandRetreatAfterTurn = true
+    return
+  }
   const minX = EyeFlower.predatorMinX(levelInst.eyeFlower)
   minX != null && pred.x < minX && (pred.x = minX, pred.vx = 0)
   const skipTurnAnim = pred.state === 'feast' || pred.state === 'coast'
@@ -670,24 +695,49 @@ function schedulePredatorMountedTurn(inst, disembark) {
     inst.rideDir == null && (inst.rideDir = 1)
     return
   }
+  inst.rideTurnDisembark = Boolean(disembark)
+  inst.rideTurnDurationSec = disembark ? TWIG_ISLAND_DISBARK_TURN_DURATION : null
+  beginTurn(inst, pred, disembark ? SHORE_DIR : -(pred.dir || inst.rideDir || 1))
+}
+//
+// Sets the turn off: from the way the body and the stick lie now to `next`,
+// about the stick's middle. On land that is moved as far as the head needs
+// to come round within the centipede's ground.
+//
+function beginTurn(inst, pred, next) {
   const mounted = mountedTwig(inst)
-  const next = -(pred.dir || inst.rideDir || 1)
-  inst.rideTurnFromFace = mounted?.face ?? -(pred.dir || 1)
-  inst.rideTurnFromOffset = inst.rideOffset ?? 0
+  if (!mounted) return
+  const nearAt = pred.segments[0].radius + TWIG_BEHIND_HEAD
+  const at = nearAt + TWIG_MAIN_LEN * HALF
+  const headX = twigMidX(mounted) + next * at
+  const x = (pred.swimming ? headX : Math.max(pred.minX, Math.min(pred.maxX, headX))) - next * at
+  inst.rideTurnFrom = { face: mounted.face, x: twigMidX(mounted) }
+  keepOffsetFrom(inst, mounted)
   inst.rideTurnTargetDir = next
   inst.rideTurnPending = true
   inst.rideTurnElapsed = 0
-  inst.rideTurnDisembark = Boolean(disembark)
-  inst.rideTurnDurationSec = disembark ? TWIG_ISLAND_DISBARK_TURN_DURATION : null
-  pred.rideTurnFromSegs = pred.segments?.map(seg => ({ x: seg.x, y: seg.y, link: seg.link })) ?? null
+  mounted.nearLeft = mounted.farLeft = 0
+  pred.rideTurnFromSegs = pred.segments.map(seg => ({ x: seg.x, y: seg.y, link: seg.link }))
+  pred.rideTurnPivot = { at, nearAt, farAt: nearAt + TWIG_MAIN_LEN, x }
   pred.rideTurnPoseDir = next
   pred.rideTurnBlend = 0
   pred.vx = 0
   pred.holdFacing = true
 }
+//
+// The rider's offset from the stick's middle and the face it is taken at.
+//
+function keepOffsetFrom(inst, mounted) {
+  inst.rideTurnFromOffset = inst.rideOffset ?? 0
+  inst.rideTurnOffsetFace = mounted.face
+}
 
 function scheduleRideTurnAfterTwigLand(inst) {
   const pred = inst.predator
+  if (inst.rideTurnPending) {
+    keepOffsetFrom(inst, mountedTwig(inst))
+    return
+  }
   if (!pred) {
     inst.rideDir == null && (inst.rideDir = 1)
     return
@@ -710,20 +760,17 @@ function isPredatorSteeringItself(pred) {
 //
 // A flee waypoint flips the heading in one frame. With a rider that snapped
 // the stick across the head and threw him sideways, so the flip goes through
-// the same eased turn as on land.
+// the same eased turn as on land; without one too: the stick lies on the
+// back the wrong way for its heading then.
 //
-function startFleeRideTurn(inst, pred, mounted) {
-  inst.rideTurnFromFace = mounted.face
-  inst.rideTurnFromOffset = inst.rideOffset ?? 0
-  inst.rideTurnTargetDir = pred.dir
-  inst.rideTurnPending = true
-  inst.rideTurnElapsed = 0
-  pred.rideTurnFromSegs = pred.segments?.map(seg => ({ x: seg.x, y: seg.y, link: seg.link })) ?? null
-  pred.rideTurnPoseDir = pred.dir
-  pred.rideTurnBlend = 0
-  pred.dir = inst.rideDir
-  pred.vx = 0
-  pred.holdFacing = true
+function startOwnTurn(inst, pred) {
+  const next = pred.dir
+  pred.dir = -next
+  beginTurn(inst, pred, next)
+}
+function wantsOwnTurn(inst, pred, twig) {
+  if (inst.rideTurnPending || twig.nearLeft || twig.farLeft) return false
+  return twig.face * pred.dir > 0 && pred.islandRetreatX == null && !NO_TURN_STATES.includes(pred.state)
 }
 
 //
@@ -737,7 +784,6 @@ function rideTurnProgress(inst) {
 
 function tickRideTurn(inst, dt) {
   if (!inst.rideTurnPending) return
-  if (!inst.riderLocked && !inst.rideTurnDisembark) return
   const pred = inst.predator
   if (!pred) {
     clearRideTurnPose(inst, pred)
@@ -750,7 +796,7 @@ function tickRideTurn(inst, dt) {
   pred.vx = 0
   pred.holdFacing = true
   inst.rideTurnDisembark && (pred.stretch += (1 - pred.stretch) * Math.min(1, dt * 5))
-  blend >= HALF && (pred.dir = inst.rideTurnTargetDir)
+  rideTurnShare(blend) >= HALF && (pred.dir = inst.rideTurnTargetDir)
   if (!mountedTwig(inst)) clearRideTurnPose(inst, pred)
 }
 
@@ -778,12 +824,12 @@ function completeRideTurn(inst, pred) {
 function clearRideTurnPose(inst, pred) {
   inst.rideTurnPending = false
   inst.rideTurnElapsed = 0
-  inst.rideTurnAnchorX = null
   inst.rideTurnDisembark = false
   inst.rideTurnDurationSec = null
   if (!pred) return
   pred.rideTurnFromSegs = null
   pred.rideTurnBlend = null
+  pred.rideTurnPivot = null
   pred.rideTurnPoseDir = null
   pred.spineFollowRate = null
 }
@@ -799,8 +845,6 @@ function detachHeroFromRidePlatform(char) {
 
 function releaseRider(inst, char) {
   if (!inst.riderLocked) return
-  const pred = inst.predator
-  const wasTurning = inst.rideTurnPending
   inst.riderLocked = false
   inst.rideDir = null
   inst.rideOffset = 0
@@ -810,14 +854,9 @@ function releaseRider(inst, char) {
   // jump() clears Kaplay's curPlatform. A raw vel write leaves the link, and
   // the next static-platform move (hide at x=-500, or a cap snapping home)
   // carries the body across the level — a hop off the right side landed in
-  // the lake.
+  // the lake. A turn he leaves in goes on to its end without him.
   //
   detachHeroFromRidePlatform(char)
-  if (wasTurning && pred) {
-    pred.dir = inst.rideTurnTargetDir ?? pred.dir
-    pred.vx = (pred.dir || 1) * TWIG_RIDE_TURN_MIN_SPEED
-  }
-  clearRideTurnPose(inst, pred)
 }
 
 //
@@ -930,7 +969,7 @@ function stepTwig(twig, dt, floorY, predator, inst) {
           predator.holdFacing = true
         } else if (isPredatorSteeringItself(predator)) {
           inst.rideDir != null && predator.dir !== inst.rideDir
-            ? startFleeRideTurn(inst, predator, twig)
+            ? startOwnTurn(inst, predator)
             : (inst.rideDir = predator.dir)
           !inst.rideTurnPending && (predator.holdFacing = false)
         } else {
@@ -938,10 +977,9 @@ function stepTwig(twig, dt, floorY, predator, inst) {
           predator.holdFacing = true
           predator.dir = inst.rideDir
         }
-      } else if (inst.rideTurnDisembark && inst.rideTurnPending) {
-        predator.holdFacing = true
       } else {
-        predator.holdFacing = false
+        wantsOwnTurn(inst, predator, twig) && startOwnTurn(inst, predator)
+        predator.holdFacing = Boolean(inst.rideTurnPending)
       }
     }
     placeTwigOnBack(twig, predator, dt, riding, inst)
@@ -1002,31 +1040,30 @@ function tryMountTwig(twig, predator) {
   return true
 }
 //
-// A stick turning on the back as a round log: its picture slice by slice
-// from its far end up to the cut stump by the head, the end nearest the
-// viewer, each slice where the turn puts that point of the stick (its offset
-// from the stump times the face) and as wide as the stick's thickness shows
-// from there.
+// A stick turning on the back, part by part from its far end to the stump
+// (see TWIG_PARTS).
 //
 function drawTurningStick(k, look, twig, opacity) {
   const data = k.getSprite(look.sprite)?.data
   if (!data) return
-  const w = data.width
-  const h = data.height
-  const stumpX = (look.anchorX + 1) * HALF * w
+  const { width: w, height: h } = data
+  const side = Math.abs(twig.face)
+  const toViewer = Math.sqrt(1 - side * side)
+  const cutX = (look.anchorX + 1) * HALF * w
   const top = twig.y - (look.anchorY + 1) * HALF * h
-  const thick = TWIG_MAIN_W * Math.sqrt(Math.max(0, 1 - twig.face * twig.face))
-  const sliceW = Math.abs(twig.face) * TWIG_SLICE_PX + thick
-  for (let sx = (Math.ceil(w / TWIG_SLICE_PX) - 1) * TWIG_SLICE_PX; sx >= 0; sx -= TWIG_SLICE_PX) {
+  TWIG_PARTS.forEach(({ from, to, least }) => {
+    const along = (from + to) * HALF * w - cutX
+    const width = (to - from) * w * Math.max(side, least) + TWIG_PART_LAP
     k.drawSprite({
       sprite: look.sprite,
-      pos: k.vec2(twig.x + (sx - stumpX) * twig.face - sliceW * HALF, top),
-      width: sliceW,
+      pos: k.vec2(twig.x + along * twig.face - width * HALF, top + (TWIG_MAIN_LEN * HALF - along) * toViewer * TWIG_TILT),
+      width,
       height: h,
-      quad: { x: sx / w, y: 0, w: TWIG_SLICE_PX / w, h: 1 },
+      quad: { x: from, y: 0, w: to - from, h: 1 },
+      flipX: twig.face < 0,
       opacity
     })
-  }
+  })
 }
 //
 // face: +1 = stick runs to +X from its end by the head, -1 = to -X (see
@@ -1038,14 +1075,26 @@ function placeTwigOnBack(twig, predator, dt, riderLocked, twigInst) {
   twig.nearLeft = slideToSeat(twig.nearLeft, dt)
   twig.farLeft = slideToSeat(twig.farLeft, dt)
   const under = bodyUnderStick(predator.segments)
-  const nearX = under.nearX + twig.nearLeft
-  twig.face = Math.max(-1, Math.min(1, (under.farX + twig.farLeft - nearX) / TWIG_MAIN_LEN))
+  if (predator.rideTurnPivot) {
+    turnWithBody(twig, twigInst, predator)
+  } else {
+    twig.x = under.nearX + twig.nearLeft
+    twig.face = Math.max(-1, Math.min(1, (under.farX + twig.farLeft - twig.x) / TWIG_MAIN_LEN))
+  }
   twig.rot = 0
-  twig.x = nearX
   twig.y = backTopUnderTwig(predator, under.top, twig.face) - TWIG_BACK_REST
-  const from = twigInst?.rideTurnFromFace ?? 0
-  riderLocked && twigInst.rideTurnPending && Math.abs(from) > FACE_EPS &&
+  const from = twigInst?.rideTurnOffsetFace ?? 0
+  riderLocked && twigInst.rideTurnPending && Math.abs(from) > FACE_LEAST &&
     (twigInst.rideOffset = clampRideOffset((twigInst.rideTurnFromOffset ?? 0) * twig.face / from))
+}
+//
+// The turning stick goes about its middle just as far round as the body
+// under it has.
+//
+function turnWithBody(twig, { rideTurnFrom: from, rideTurnTargetDir: next }, { rideTurnPivot: pivot, rideTurnBlend: blend }) {
+  const share = rideTurnShare(blend)
+  twig.face = from.face + (-next - from.face) * share
+  twig.x = from.x + (pivot.x - from.x) * share - twig.face * TWIG_MAIN_LEN * HALF
 }
 //
 // The stretch of the body the stick lies on (points from the head back):

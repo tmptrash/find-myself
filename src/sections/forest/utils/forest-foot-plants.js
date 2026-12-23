@@ -7,7 +7,8 @@ import { drawForestMushroom } from './forest-mushrooms.js'
 //
 // Greens hiding the seam where a picture tree's trunk meets its roots: ferns,
 // pictured stones, mushrooms and a row of grass tufts standing on the ground
-// line round the trunk's foot, back to front, with soft contact shadows;
+// line round the trunk's foot, back to front, with soft contact shadows on
+// the ground alone (over the line they lay as a bluish strip across the bark);
 // baked into two sprites — the small ones (no taller than SMALL_PLANT_MAX_H)
 // apart, to stand in front of the hero —, graded and grained like the forest
 // floor (or painted as they are on one canvas, for the menu's backdrop:
@@ -99,18 +100,18 @@ function paintPlants(cfg, apart) {
   const baseY = above
   ferns.forEach(f => {
     if (inClear(f.x, f.size * FOOTPRINT_SHARE, clear)) return
-    paintForestContactShadow(ctx, cx + f.x, baseY, f.size * FERN_SHADOW_RX, FERN_SHADOW_RY, shadow)
+    paintShadow(ctx, cx + f.x, baseY, f.size * FERN_SHADOW_RX, FERN_SHADOW_RY, shadow)
     drawForestPlant(f.size > SMALL_PLANT_MAX_H ? ctx : smallCtx, { x: cx + f.x, baseY, size: f.size, rng })
     rooted.push(f)
   })
   stones.forEach(s => {
     if (inClear(s.x, s.w / 2, clear)) return
-    paintForestContactShadow(ctx, cx + s.x, baseY, s.w * STONE_SHADOW_RX, STONE_SHADOW_RY, shadow)
+    paintShadow(ctx, cx + s.x, baseY, s.w * STONE_SHADOW_RX, STONE_SHADOW_RY, shadow)
     ctx.drawImage(s.canvas, cx + s.x - s.w / 2, baseY - s.h * (1 - STONE_SINK_SHARE), s.w, s.h)
   })
   mushrooms.forEach(x => {
     if (inClear(x, MUSHROOM_MAX_SIZE * FOOTPRINT_SHARE, clear)) return
-    paintForestContactShadow(ctx, cx + x, baseY, MUSH_SHADOW_RX, MUSH_SHADOW_RY, shadow)
+    paintShadow(ctx, cx + x, baseY, MUSH_SHADOW_RX, MUSH_SHADOW_RY, shadow)
     drawForestMushroom(smallCtx, { x: cx + x, baseY, rng })
   })
   spotted.forEach(x => {
@@ -118,11 +119,22 @@ function paintPlants(cfg, apart) {
   })
   for (let x = tufts.from; x <= tufts.to; x += tufts.step) {
     if (inClear(x, TUFT_MAX_SIZE * FOOTPRINT_SHARE, clear)) continue
-    paintForestContactShadow(ctx, cx + x, baseY, TUFT_SHADOW_RX, TUFT_SHADOW_RY, shadow)
+    paintShadow(ctx, cx + x, baseY, TUFT_SHADOW_RX, TUFT_SHADOW_RY, shadow)
     drawForestPlant(smallCtx, { x: cx + x, baseY, rng })
     rooted.push({ x, size: TUFT_MAX_SIZE })
   }
   return { canvas, front, dx: -halfW, dy: -above, rooted }
+}
+//
+// A contact shadow with nothing of it over the ground line.
+//
+function paintShadow(ctx, x, groundY, rx, ry, shadow) {
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(x - rx, groundY, rx * 2, ry * 2)
+  ctx.clip()
+  paintForestContactShadow(ctx, x, groundY, rx, ry, shadow)
+  ctx.restore()
 }
 function plantsCanvas(w, h) {
   const canvas = document.createElement('canvas')

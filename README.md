@@ -1,10 +1,8 @@
-# rootward
+# A quiet 2D platformer
 
-A quiet 2D platformer about going down to face your fear.
+A small hand-made game about going down to face your fear.
 
 **[Play online](https://tmptrash.github.io/find-myself/)**
-
-![Forest](assets/screenshots/forest.png)
 
 ## Concept
 

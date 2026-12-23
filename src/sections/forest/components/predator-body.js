@@ -50,14 +50,15 @@ const SQUEEZE_HUMP = 15
 //
 const REAR_CURVE = 3
 //
-// Turning round with the hero on its back (the stick turn), it turns the
-// same way, its head held still: the turn runs down the body as a wave —
-// the head's end first, each segment later by its share of RIDE_TURN_WAVE
-// of the turn — each segment crossing over the one in front arched up by
-// up to RIDE_TURN_ARCH px, so the body folds over itself.
+// Turning round with a stick on its back (the stick turn), it turns about
+// the stick's middle: its head goes first, the part under the stick
+// RIDE_TURN_LEAD of the turn after it, all of it as one with the stick, and
+// the tail follows as a wave, its tip RIDE_TURN_WAVE of the turn behind the
+// head. Crossing over, the body arches up by up to RIDE_TURN_ARCH px.
 //
-const RIDE_TURN_WAVE = 0.55
-const RIDE_TURN_ARCH = 9
+const RIDE_TURN_LEAD = 0.1
+const RIDE_TURN_WAVE = 0.5
+const RIDE_TURN_ARCH = 6
 //
 // It stands up and squats on its legs: its ride height grows by up to
 // RISE_PX (inst.rise, 0..1). Standing still it rises to look round and
@@ -165,6 +166,15 @@ export function samplePredatorSpineHitPoints(inst) {
 }
 
 /**
+ * How far the stick (and the body under it) has turned in a stick turn.
+ * @param {number} blend - The turn's time, 0..1
+ * @returns {number} 0 as it lay … 1 turned round
+ */
+export function rideTurnShare(blend) {
+  return easedShare(blend, RIDE_TURN_LEAD)
+}
+
+/**
  * Pulls the chain after the head. stretch lengthens the gaps during a charge.
  * @param {Object} inst - Predator inst
  * @param {number} dt - Seconds
@@ -259,54 +269,66 @@ function ride(inst, index) {
 // The stick turn: the body goes from the pose captured when the turn began
 // to the reversed spine link by link — every link (a segment's step from
 // the one in front) turns from its old lie to its new one at its own point
-// of the wave (see RIDE_TURN_WAVE), and the segment is set that link on
-// from the one in front, arched up while it crosses over. So no link is
-// ever longer than it was or will be: the body folds over itself and is
-// drawn through the fold. Each segment sent on its own from its old place
-// to its new one, the ones down the body left later across a longer way,
-// and neighbours stood up to 32 px apart mid-turn (their link is 9 px).
+// of the turn, and the segment is set that link on from the one in front.
+// So no link is ever longer than it was or will be. The whole of it is then
+// moved so that the point under the stick's middle (`pivot.at` px of the
+// body behind the head) goes its even way to `pivot.x`.
 //
 function applyBlendedRideTurn(inst) {
   const from = inst.rideTurnFromSegs
   const blend = inst.rideTurnBlend
-  if (!from?.length || blend == null) return false
+  const pivot = inst.rideTurnPivot
+  if (!from?.length || blend == null || !pivot) return false
   const dir = inst.rideTurnPoseDir ?? inst.dir
-  const n = inst.segments.length
-  const t = Math.max(0, Math.min(1, blend))
-  let atX = 0
-  let atY = 0
-  let frontSrc = null
-  let frontX = 0
-  let frontY = 0
-  for (let i = 0; i < n; i++) {
-    const x = inst.x - dir * inst.stretch * OFFSETS[i]
-    const y = inst.groundAt(x) - ride(inst, i) - inst.headLift * (1 - i / Math.max(1, n - 1))
-    const seg = inst.segments[i]
-    const src = from[i] ?? seg
-    const u = rideTurnWave(t, i, n)
+  const headX = pivot.x + dir * pivot.at
+  const { segments } = inst
+  const last = segments.length - 1
+  let bodyAt = 0
+  segments.forEach((seg, i) => {
+    const src = from[i]
+    const front = from[i - 1] ?? src
+    const u = rideTurnShareAt(blend, bodyAt, pivot)
+    const oldX = src.x - front.x
+    const newX = i ? -dir * inst.stretch * GAPS[i] : 0
+    const x = headX - dir * inst.stretch * OFFSETS[i]
+    const y = inst.groundAt(x) - ride(inst, i) - inst.headLift * (1 - i / last)
     seg.link = src.link + (GAPS[i] * inst.stretch - src.link) * u
-    const oldX = frontSrc ? src.x - frontSrc.x : src.x
-    const oldY = frontSrc ? src.y - frontSrc.y : src.y
-    const newX = frontSrc ? x - frontX : x
-    const newY = frontSrc ? y - frontY : y
-    atX += oldX + (newX - oldX) * u
-    atY += oldY + (newY - oldY) * u
-    seg.x = atX
-    seg.y = atY - Math.sin(u * Math.PI) * RIDE_TURN_ARCH
-    frontSrc = src
-    frontX = x
-    frontY = y
-  }
+    seg.x = (segments[i - 1]?.x ?? 0) + oldX + (newX - oldX) * u
+    seg.y = src.y + (y - src.y) * u - Math.sin(u * Math.PI) * RIDE_TURN_ARCH
+    bodyAt += seg.link
+  })
+  const middle = xAlong(segments, pivot.at)
+  pivot.fromX ??= from[0].x + middle - segments[0].x
+  const shift = pivot.fromX + (pivot.x - pivot.fromX) * rideTurnShare(blend) - middle
+  segments.forEach(seg => { seg.x += shift })
+  inst.x = segments[0].x
   return true
 }
 //
-// A segment's point of the stick turn's wave (index along the body, from
-// the head), eased.
+// How far a place `at` px behind the head has turned: with the head, with
+// the stick, or later down the tail.
 //
-function rideTurnWave(t, index, count) {
-  const at = count > 1 ? Math.min(1, index / (count - 1)) : 0
-  const u = Math.max(0, Math.min(1, (t - at * RIDE_TURN_WAVE) / (1 - RIDE_TURN_WAVE)))
+function rideTurnShareAt(blend, at, { nearAt, farAt }) {
+  if (at < nearAt) return easedShare(blend, RIDE_TURN_LEAD * at / nearAt)
+  if (at <= farAt) return rideTurnShare(blend)
+  const down = Math.min(1, (at - farAt) / (BODY_LENGTH - farAt))
+  return easedShare(blend, RIDE_TURN_LEAD + (RIDE_TURN_WAVE - RIDE_TURN_LEAD) * down)
+}
+function easedShare(blend, late) {
+  const u = Math.max(0, Math.min(1, (blend - late) / (1 - RIDE_TURN_WAVE)))
   return u * u * (3 - 2 * u)
+}
+//
+// Where the body is `at` px behind its head.
+//
+function xAlong(segments, at) {
+  let gone = 0
+  for (let i = 1; i < segments.length; i++) {
+    const { x, link } = segments[i]
+    if (gone + link >= at) return segments[i - 1].x + (x - segments[i - 1].x) * (at - gone) / link
+    gone += link
+  }
+  return segments[segments.length - 1].x
 }
 
 //

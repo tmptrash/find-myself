@@ -4,7 +4,8 @@ import * as MossCushion from './moss-cushion.js'
 // Canvas2D ragged ground rim: replaces a ruler-straight ground line with the
 // reference's busy edge — a dark wavy soil lip, crumbly earth lumps, cushions
 // of green and of yellow moss (moss-cushion.js) with bare stretches between,
-// and a few fallen twigs. The walkable line itself stays at floorY.
+// and a few fallen twigs. It lies on the walkable line floorY or, where the
+// ground is uneven (riseAt), as far over it as the ground rises there.
 //
 const RIM_STEP = 3
 const RIM_LIP_DEPTH_MIN = 3.5
@@ -42,6 +43,7 @@ const RIM_BOUNDS_DOWN = 12
  * @param {number} opts.x1 - Left world X
  * @param {number} opts.x2 - Right world X
  * @param {number} opts.floorY - Walkable ground Y
+ * @param {function(number): number} [opts.riseAt] - How far the ground rises over it at an X (px)
  * @param {() => number} opts.rng - Seeded random in [0, 1)
  * @param {Object} opts.colors - CSS colours
  * @param {string} opts.colors.soil - Dark soil lip
@@ -54,12 +56,13 @@ const RIM_BOUNDS_DOWN = 12
  *   missing one falls back to ctx
  */
 export function drawGroundRimToCanvas(ctx, opts) {
-  const { x1, x2, floorY, rng, colors, parts = {} } = opts
+  const { x1, x2, floorY, riseAt = flat, rng, colors, parts = {} } = opts
+  const lineAt = x => floorY - riseAt(x)
   const ground = parts.ground ?? ctx
-  paintSoilLip(ground, x1, x2, floorY, rng, colors.soil)
-  paintLumps(ground, x1, x2, floorY, rng, colors.earth)
-  paintPatches(parts.cushions ?? ctx, { x1, x2, floorY, rng, colors })
-  paintTwigs(parts.twigs ?? ctx, x1, x2, floorY, rng, colors.soil)
+  paintSoilLip(ground, x1, x2, lineAt, rng, colors.soil)
+  paintLumps(ground, x1, x2, lineAt, rng, colors.earth)
+  paintPatches(parts.cushions ?? ctx, { x1, x2, lineAt, rng, colors })
+  paintTwigs(parts.twigs ?? ctx, x1, x2, lineAt, rng, colors.soil)
 }
 
 /**
@@ -67,42 +70,47 @@ export function drawGroundRimToCanvas(ctx, opts) {
  * @param {number} x1 - Left world X
  * @param {number} x2 - Right world X
  * @param {number} floorY - Walkable ground Y
+ * @param {number} [rise=0] - The most the ground rises over it (px)
  * @returns {{x1: number, y1: number, x2: number, y2: number}}
  */
-export function groundRimBounds(x1, x2, floorY) {
-  return { x1: x1 - RIM_BOUNDS_UP, y1: floorY - RIM_BOUNDS_UP, x2: x2 + RIM_BOUNDS_UP, y2: floorY + RIM_BOUNDS_DOWN }
+export function groundRimBounds(x1, x2, floorY, rise = 0) {
+  return { x1: x1 - RIM_BOUNDS_UP, y1: floorY - rise - RIM_BOUNDS_UP, x2: x2 + RIM_BOUNDS_UP, y2: floorY + RIM_BOUNDS_DOWN }
+}
+function flat() {
+  return 0
 }
 //
 // Dark band hugging the ground line; its lower edge waves and steps so the
 // topsoil reads torn rather than ruled.
 //
-function paintSoilLip(ctx, x1, x2, floorY, rng, color) {
+function paintSoilLip(ctx, x1, x2, lineAt, rng, color) {
   const phase = rng() * Math.PI * 2
   ctx.fillStyle = color
   ctx.beginPath()
-  ctx.moveTo(x1, floorY - 1)
-  ctx.lineTo(x2, floorY - 1)
+  ctx.moveTo(x1, lineAt(x1) - 1)
+  for (let x = x1 + 1; x < x2; x++) ctx.lineTo(x, lineAt(x) - 1)
+  ctx.lineTo(x2, lineAt(x2) - 1)
   for (let x = x2; x >= x1; x -= RIM_STEP) {
     const wave = Math.sin(x * RIM_LIP_WAVE_A + phase) * RIM_LIP_WAVE_A_AMP + Math.sin(x * RIM_LIP_WAVE_B) * RIM_LIP_WAVE_B_AMP
     const depth = RIM_LIP_DEPTH_MIN + RIM_LIP_DEPTH_RANGE * (0.5 + wave / (2 * (RIM_LIP_WAVE_A_AMP + RIM_LIP_WAVE_B_AMP)))
-    ctx.lineTo(x, floorY + depth + (rng() - 0.5) * RIM_LIP_JITTER)
+    ctx.lineTo(x, lineAt(x) + depth + (rng() - 0.5) * RIM_LIP_JITTER)
   }
   ctx.closePath()
   ctx.fill()
 }
-function paintLumps(ctx, x1, x2, floorY, rng, color) {
+function paintLumps(ctx, x1, x2, lineAt, rng, color) {
   ctx.fillStyle = color
   for (let x = x1 + rng() * RIM_LUMP_SPACING_MIN; x < x2; x += RIM_LUMP_SPACING_MIN + rng() * RIM_LUMP_SPACING_RANGE) {
     const r = RIM_LUMP_R_MIN + rng() * RIM_LUMP_R_RANGE
     ctx.beginPath()
-    ctx.arc(x, floorY + r * 0.3, r, Math.PI, 0)
+    ctx.arc(x, lineAt(x) + r * 0.3, r, Math.PI, 0)
     ctx.fill()
   }
 }
 //
 // Alternating green-moss / yellow-moss / bare runs along the line.
 //
-function paintPatches(ctx, { x1, x2, floorY, rng, colors }) {
+function paintPatches(ctx, { x1, x2, lineAt, rng, colors }) {
   let x = x1
   while (x < x2) {
     const len = RIM_PATCH_MIN + rng() * RIM_PATCH_RANGE
@@ -111,7 +119,7 @@ function paintPatches(ctx, { x1, x2, floorY, rng, colors }) {
     roll < RIM_PATCH_MOSS_CHANCE + RIM_PATCH_DRY_CHANCE && MossCushion.paint(ctx, {
       x1: x,
       x2: Math.min(x2, x + len),
-      y: floorY,
+      y: lineAt,
       rise: RIM_PATCH_RISE_MIN + rng() * RIM_PATCH_RISE_RANGE,
       hang: RIM_PATCH_HANG_MIN + rng() * RIM_PATCH_HANG_RANGE,
       tones,
@@ -120,7 +128,7 @@ function paintPatches(ctx, { x1, x2, floorY, rng, colors }) {
     x += len + rng() * RIM_PATCH_GAP_MAX
   }
 }
-function paintTwigs(ctx, x1, x2, floorY, rng, color) {
+function paintTwigs(ctx, x1, x2, lineAt, rng, color) {
   ctx.strokeStyle = color
   ctx.lineWidth = RIM_TWIG_PX
   ctx.lineCap = 'round'
@@ -128,8 +136,9 @@ function paintTwigs(ctx, x1, x2, floorY, rng, color) {
     const len = RIM_TWIG_LEN_MIN + rng() * RIM_TWIG_LEN_RANGE
     const tilt = (rng() - 0.5) * 0.5
     ctx.beginPath()
-    ctx.moveTo(x, floorY - 1)
-    ctx.lineTo(x + Math.cos(tilt) * len, floorY - 1 + Math.sin(tilt) * len)
+    const y = lineAt(x) - 1
+    ctx.moveTo(x, y)
+    ctx.lineTo(x + Math.cos(tilt) * len, y + Math.sin(tilt) * len)
     ctx.stroke()
   }
 }

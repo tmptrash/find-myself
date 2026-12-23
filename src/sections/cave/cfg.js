@@ -187,8 +187,7 @@ export const CAVE_CFG = {
       pit: '#33221c',           // A small pit's hollow (and a dark grain)
       pitLip: '#6e5140',        // The lit lip under it
       rim: '#a98a6c',           // The open surface's lit edge: a dry light brown, comes out #524637
-      under: '#0a0708',         // The shade under a ledge on the far wall
-      clear: '#00000000',       // A soft shape's rim: nothing
+      under: '#0a0708',         // The soft shade the soil casts on the far wall
       strataAlpha: 0.05,
       topsoilAlpha: 0.38,
       crumbAlpha: 0.22,

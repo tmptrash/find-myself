@@ -21,8 +21,10 @@ import * as Path from '../../../utils/root-path.js'
 // of the tree's roots goes, `faint` how many faint ones are lost in the soil
 // round it (none by the stalk-eyes, whose own roots keep clear of a tree's).
 // `left` and `right`: they keep between those. A caller may close boxes to them (`shut`: a
-// lake) and give the room there is on the right (`right`: the open cave's
-// wall): the main roots going that way are then drawn in to it.
+// lake, the open cave) and give the room there is on the right (`right`):
+// the main roots going that way are then drawn in to it. A bomb tree's main
+// roots together are a little narrower than its trunk; the wide one's go
+// left and into the lip of the cave it stands by.
 //
 export const TREE = { LEFT: 'left', SHORE: 'shore', STUMP: 'stump', BOMB_SLIM: 'bombSlim', BOMB_WIDE: 'bombWide' }
 const TREES = {
@@ -65,20 +67,20 @@ const TREES = {
     deep: 146,
     left: -92,
     mains: [
-      { at: -11, w: 11, way: [[-36, 34], [-58, 62], [-80, 96]] },
-      { at: -1, w: 14, way: [[-14, 54], [6, 92], [-22, 138]] },
-      { at: 10, w: 11, way: [[34, 42], [68, 66], [106, 98]] }
+      { at: -8, w: 8, way: [[-22, 34], [-52, 62], [-80, 96]] },
+      { at: 0, w: 11, way: [[-9, 54], [6, 92], [-22, 138]] },
+      { at: 8, w: 8, way: [[20, 40], [60, 66], [106, 98]] }
     ]
   },
   [TREE.BOMB_WIDE]: {
     seed: 8161,
     deep: 146,
-    left: -76,
+    left: -110,
     mains: [
-      { at: -19, w: 13, way: [[-44, 36], [-58, 66], [-68, 100]] },
-      { at: -8, w: 16, way: [[-20, 52], [-30, 96], [-40, 140]] },
-      { at: 6, w: 16, way: [[10, 50], [-4, 94], [22, 138]] },
-      { at: 18, w: 13, way: [[52, 32], [92, 60], [138, 82]] }
+      { at: -14, w: 9, way: [[-28, 24], [-64, 34], [-104, 52]] },
+      { at: -5, w: 12, way: [[-14, 26], [-56, 44], [-80, 84], [-92, 138]] },
+      { at: 5, w: 11, way: [[4, 20], [-16, 34], [-56, 52], [-70, 98]] },
+      { at: 14, w: 8, way: [[24, 16], [44, 21], [62, 20]] }
     ]
   }
 }

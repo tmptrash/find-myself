@@ -51,6 +51,11 @@ const CATCHUP = { gain: 1.6, most: 45 }
 const FINISH = { perSec: 140, sec: 0.25 }
 const SHOWN_MOST = 99
 const FRAME_MOST = 0.05
+//
+// How the stalk's growth is heard (heardGrowth): not at all under
+// HEARD.least % a second (it looks to stand), at its loudest from HEARD.full.
+//
+const HEARD = { least: 1.2, full: 20, soft: 0.6 }
 const MS_PER_SEC = 1000
 
 /**
@@ -67,6 +72,7 @@ export function create(style) {
     kits: {},
     reported: 0,
     shown: 0,
+    grown: 0,
     creepPerSec: CREEP.perSec,
     headroom: CREEP.headroom,
     finishing: false,
@@ -220,7 +226,19 @@ export function frameSeconds(ms) {
  */
 export function onUpdate(inst, dt) {
   const ceiling = ceilingPct(inst)
+  const from = inst.shown
   inst.shown < ceiling && (inst.shown = Math.min(ceiling, inst.shown + growthPerSec(inst) * dt))
+  inst.grown = dt > 0 ? (inst.shown - from) / dt : 0
+}
+
+/**
+ * How loud the stalk's growth of the last frame is to be heard.
+ * @param {Object} inst - Stage instance
+ * @returns {number} 0 (it stands) … 1
+ */
+export function heardGrowth(inst) {
+  if (inst.grown < HEARD.least) return 0
+  return Math.min(1, inst.grown / HEARD.full) ** HEARD.soft
 }
 
 /**

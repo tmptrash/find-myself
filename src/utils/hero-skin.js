@@ -84,7 +84,7 @@ export function noteEdge(px) {
  * @returns {Object} Skin inst
  */
 export function create() {
-  return { field: null, cos: 1, sin: 0, x: 0, y: 0, facing: 1, near: 1, grey: 0, shelves: [{ left: 0, right: 0 }, { left: 0, right: 0 }], x1: 0, y1: 0, x2: 0, y2: 0 }
+  return { field: null, cos: 1, sin: 0, x: 0, y: 0, facing: 1, near: 1, grey: 0, farR: 0, shelves: [{ left: 0, right: 0 }, { left: 0, right: 0 }], x1: 0, y1: 0, x2: 0, y2: 0 }
 }
 
 /**
@@ -101,6 +101,7 @@ export function create() {
  * @param {number} cfg.near - Which leg lies over the other
  * @param {number} cfg.grey - How grey the other one is (0 … 1)
  * @param {number} cfg.legR - Half a leg's width, its line in it
+ * @param {number} cfg.farR - The same of the leg behind the other
  */
 export function lay(inst, cfg) {
   const { body, legs, legR } = cfg
@@ -112,6 +113,7 @@ export function lay(inst, cfg) {
   inst.facing = cfg.facing
   inst.near = cfg.near
   inst.grey = cfg.grey
+  inst.farR = cfg.farR
   inst.x1 = inst.y1 = Infinity
   inst.x2 = inst.y2 = -Infinity
   for (let row = TOP_ROW; row <= BOTTOM_ROW; row++) {
@@ -122,8 +124,9 @@ export function lay(inst, cfg) {
   const side = body.silhouette[CUT_ROW]
   legs.forEach((leg, i) => {
     const hip = (inst.cos * (leg.hx - inst.x) + inst.sin * (leg.hy - inst.y)) * inst.facing + HALF
-    inst.shelves[i].left = side ? hip - legR - side.left : FILLET
-    inst.shelves[i].right = side ? side.right + 1 - hip - legR : FILLET
+    const half = i === cfg.near ? legR : cfg.farR
+    inst.shelves[i].left = side ? hip - half - side.left : FILLET
+    inst.shelves[i].right = side ? side.right + 1 - hip - half : FILLET
     inst.x1 = Math.min(inst.x1, leg.hx - legR, leg.kx - legR, leg.fx - legR)
     inst.x2 = Math.max(inst.x2, leg.hx + legR, leg.kx + legR, leg.fx + legR)
     inst.y2 = Math.max(inst.y2, leg.ky + legR, leg.fy + legR)
@@ -155,7 +158,7 @@ export function shadePoint(inst, at, cfg, px) {
   if (by < TOP_ROW - 1) return
   const body = gapAt(inst.field, bx, by)
   legGap(inst, near, at, cfg.legs[inst.near], cfg.legR)
-  legGap(inst, far, at, cfg.legs[1 - inst.near], cfg.legR)
+  legGap(inst, far, at, cfg.legs[1 - inst.near], inst.farR)
   const front = joined(inst, bx, by, body, near, inst.shelves[inst.near])
   const behind = mixed(joined(inst, bx, by, body, far, inst.shelves[1 - inst.near]), far.gap, inst.grey)
   const gap = Math.min(front, behind)

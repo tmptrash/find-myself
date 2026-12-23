@@ -125,6 +125,12 @@ const POSE_PER_LEG = 6
 const POSE_BODY = 7
 const FILL_W = LEG_W + LEG_OUTLINE
 const FOOT_R = LEG_W / 2 + LEG_OUTLINE
+//
+// The far leg is thinner by FAR_THINNER px a side: as wide as the near one, it
+// looked the bigger of the two — its grey runs into its dark line in one blot,
+// where of the near one the eye takes in only what is light inside the line.
+//
+const FAR_THINNER = 1.1
 const REACH = BONE_LEN * 2 - 0.01
 //
 // The upper bone's line is read past its ends no farther than BONE_PAST of
@@ -334,8 +340,9 @@ export function pose(inst, cfg) {
     leg.hx = x + (hip.x - HALF) * facing
     leg.hy = y + hip.y - HALF - HIP_TUCK + inst.bodyDy
     const ground = inst.ground[i] ?? groundOver(groundAt, leg.fx, y + hip.y - HALF)
-    const lifted = ground === null ? leg.hy + REACH : ground - FOOT_R - inst.lift[i]
-    const footY = ground === null ? lifted : Math.max(leg.hy, lifted, Math.min(ground - FOOT_R, leg.hy + HIP_TUCK + FOOT_R + FOOT_CLEAR))
+    const footR = legR(inst, i)
+    const lifted = ground === null ? leg.hy + REACH : ground - footR - inst.lift[i]
+    const footY = ground === null ? lifted : Math.max(leg.hy, lifted, Math.min(ground - footR, leg.hy + HIP_TUCK + footR + FOOT_CLEAR))
     solveKnee(leg, leg.fx, footY, facing)
     layJoin(leg)
   })
@@ -406,7 +413,7 @@ export function poseStand(inst, cfg) {
     leg.hy = y + hip.y - HALF - HIP_TUCK + inst.bodyDy
     const ground = inst.ground[i] ?? groundOver(groundAt, leg.fx, y + hip.y - HALF)
     const lift = (stepOf(cfg.turn, i)?.lift ?? 0) * STEP_LIFT
-    const footY = ground === null ? leg.hy + REACH : Math.max(leg.hy, ground - FOOT_R - lift)
+    const footY = ground === null ? leg.hy + REACH : Math.max(leg.hy, ground - legR(inst, i) - lift)
     leg.fx += side * splayOf(footY + lift - leg.hy)
     if (rise) side === rise.side ? pushUp(leg, footY, side, rise, groundAt) : drawIn(leg, footY, side, rise, groundAt)
     else if (sit > 0) stretchOut(leg, footY, side, sit, groundAt)
@@ -553,6 +560,13 @@ function hipDx(hip, i, turn, share = turn?.share) {
   if (!turn) return dx
   const at = turn.facing > 0 ? i : HeroPicture.RUN_HIP_POINTS.length - 1 - i
   return dx + ((HeroPicture.RUN_HIP_POINTS[at].x - HALF + turn.feet[at]) * turn.facing - dx) * share
+}
+//
+// Half a leg's width, its line in it: the far one's less, as far as he is
+// turned side on (see FAR_THINNER).
+//
+function legR(inst, i) {
+  return i === inst.near ? FOOT_R : FOOT_R - FAR_THINNER * inst.grey
 }
 //
 // The step a standing leg's foot makes in a turn (HeroGesture's: the foot on
@@ -816,7 +830,7 @@ function spanMesh(mesh, legs) {
 //
 function spanSkin(inst) {
   const { skin, legs } = inst
-  HeroSkin.lay(skin, { body: inst.body, legs, bodyX: inst.bodyX, bodyTop: inst.bodyTop, facing: inst.facing, lean: inst.lean, near: inst.near, grey: inst.grey, legR: FOOT_R })
+  HeroSkin.lay(skin, { body: inst.body, legs, bodyX: inst.bodyX, bodyTop: inst.bodyTop, facing: inst.facing, lean: inst.lean, near: inst.near, grey: inst.grey, legR: FOOT_R, farR: legR(inst, 1 - inst.near) })
   inst.skinCfg ??= { legs, legR: FOOT_R, seam: inst.standing ? SKIN_SEAM.standing : SKIN_SEAM.running, toneAt: columnTone.bind(null, inst), line: inst.colors[NEAR_LEG].outline, farCore: hexRgb(CFG.visual.colors.hero.legFar.core) }
   sizeMesh(inst.mesh, skin.x1, skin.y1, skin.x2, skin.y2, inst.standing ? SKIN_CELL.standing : SKIN_CELL.running)
 }

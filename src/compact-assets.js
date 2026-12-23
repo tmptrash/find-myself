@@ -42,7 +42,7 @@ export const COMPACT_ASSETS = {
   'cave0/compact/triton_no_eyes.webp': { w: 1774, h: 887, x: 0, y: 0, cw: 1716, ch: 887 },
   'cave0/compact/woodlouse.webp': { w: 1536, h: 1024, x: 119, y: 45, cw: 1265, ch: 911 },
   'cave0/compact/worm.webp': { w: 1448, h: 1086, x: 15, y: 52, cw: 1420, ch: 1007 },
-  'forest/compact/apple_bug.webp': { w: 1634, h: 962, x: 11, y: 0, cw: 1621, ch: 962 },
+  'forest/compact/apple_bug.webp': { w: 1634, h: 962, x: 13, y: 19, cw: 1621, ch: 943 },
   'forest/compact/big_mushrooms.webp': { w: 1448, h: 1086, x: 53, y: 127, cw: 1261, ch: 846 },
   'forest/compact/bombs.webp': { w: 1448, h: 1086, x: 0, y: 3, cw: 1436, ch: 1083 },
   'forest/compact/bushes.webp': { w: 1774, h: 887, x: 0, y: 0, cw: 1774, ch: 887 },

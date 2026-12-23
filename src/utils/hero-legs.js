@@ -357,7 +357,7 @@ export function poseStand(inst, cfg) {
   const body = cfg.turn?.body ?? inst.ownBody
   inst.body = body
   inst.lean = cfg.lean ?? 0
-  inst.near = cfg.turn?.facing < 0 ? FAR_LEG : NEAR_LEG
+  inst.near = cfg.turn?.facing > 0 ? FAR_LEG : NEAR_LEG
   inst.grey = cfg.turn?.share ?? 0
   inst.tones = body?.columns ?? null
   inst.silhouette = body?.silhouette ?? null

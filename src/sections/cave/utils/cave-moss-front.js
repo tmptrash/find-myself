@@ -2,7 +2,8 @@ import * as BakeCache from '../../../utils/bake-cache.js'
 import { unloadSprite } from '../../../utils/sprite-unload.js'
 import * as Layout from './cave-layout.js'
 //
-// The moss once more, to be drawn over the hero: it is painted into the
+// The moss of the tops once more, to be drawn over the hero's feet (what grows
+// on ceilings and walls is behind him, as their soil is): it is painted into the
 // terrain's tiles (cave-moss.js, cave-terrain.js), which lie under him. As a
 // tile is baked, what of it is moss is cut out of the finished tile — so
 // it is the very same moss, to the pixel — in cells of CELL px, and only
@@ -12,7 +13,7 @@ import * as Layout from './cave-layout.js'
 //
 // The tiles' sides are whole numbers of cells, so no cell lies on two tiles.
 //
-const SPRITE_PREFIX = 'cave0-moss-front-v1-'
+const SPRITE_PREFIX = 'cave0-moss-front-v2-'
 const CELLS_BAKE = 'moss-front-cells'
 const CELL = 30
 const GAP = 2
@@ -85,16 +86,16 @@ export function finish(inst) {
 }
 
 /**
- * Draws the moss round a world point, as far as `reach` px off it.
+ * Draws the moss round a world point and down from it, as far as `reach` px off it.
  * @param {Object} inst - Front moss inst
  * @param {number} x - World X
- * @param {number} y - World Y
+ * @param {number} y - World Y it is drawn from (its cell's top)
  * @param {number} reach - World px
  */
 export function onDraw(inst, x, y, reach) {
   const right = Math.floor((x + reach) / CELL)
   const bottom = Math.floor((y + reach) / CELL)
-  for (let row = Math.floor((y - reach) / CELL); row <= bottom; row++) {
+  for (let row = Math.floor(y / CELL); row <= bottom; row++) {
     for (let col = Math.max(0, Math.floor((x - reach) / CELL)); col <= right && col < COLS; col++) {
       const cell = inst.cells.get(row * COLS + col)
       cell && inst.k.drawSprite({ sprite: cell.sprite, quad: cell.quad, width: CELL, height: CELL, pos: inst.pos.set(col * CELL, row * CELL) })

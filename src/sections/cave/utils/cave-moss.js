@@ -109,12 +109,28 @@ const POOLS = [
  * @param {HTMLCanvasElement} ground - The ground, its light already taken off
  * @param {number} x - World X of its left
  * @param {number} y - World Y of its top
- * @param {CanvasRenderingContext2D|null} [apart=null] - World-translated context the moss alone is painted on too
+ * @param {CanvasRenderingContext2D|null} [apart=null] - World-translated context the moss of the tops alone is painted on too
  * @param {boolean} [isDry=false] - Nowhere near water: none of it is cleared off under a lake's surface
  */
 export function paint(ground, x, y, apart = null, isDry = false) {
   const spots = spotsOf(ground, x, y)
   if (!spots.length) return
+  const moss = grow(spots, ground, x, y, isDry)
+  const out = ground.getContext('2d')
+  out.save()
+  out.setTransform(1, 0, 0, 1, 0, 0)
+  out.drawImage(moss, 0, 0)
+  out.restore()
+  moss.width = 0
+  if (!apart) return
+  const tops = grow(spots.filter(spot => spot.way.y < -TOP_FACE), ground, x, y, isDry)
+  apart.drawImage(tops, x, y)
+  tops.width = 0
+}
+//
+// The moss of these spots on a canvas of its own, as large as the ground's.
+//
+function grow(spots, ground, x, y, isDry) {
   const moss = document.createElement('canvas')
   moss.width = ground.width
   moss.height = ground.height
@@ -124,13 +140,7 @@ export function paint(ground, x, y, apart = null, isDry = false) {
   spots.forEach(spot => paintFelt(ctx, spot))
   ROWS.forEach((row, n) => spots.forEach(spot => paintRow(ctx, spot, row, n)))
   isDry || clearWaters(ctx, x, y)
-  const out = ground.getContext('2d')
-  out.save()
-  out.setTransform(1, 0, 0, 1, 0, 0)
-  out.drawImage(moss, 0, 0)
-  out.restore()
-  apart?.drawImage(moss, x, y)
-  moss.width = 0
+  return moss
 }
 //
 // The edge's pixels moss grows at: where in the world, the way out of the

@@ -522,7 +522,6 @@ export const CFG = {
         // its burrow.
         //
         appleBug: {
-          eyeWhite: '#E9DCCB',         // Its big eye's white, where the painted pupil was
           pupil: '#211C1B',
           glint: '#F6F1EA',
           farTint: '#D2D2D2',          // Its far legs, darker than the near ones

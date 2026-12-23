@@ -41,6 +41,15 @@ const MIN_SIZE_DELTA = 4
 //
 const RESIZE_LOOP_MAX = 3
 const RESIZE_LOOP_WINDOW_MS = 20000
+//
+// A phone's keyboard, up while a number is typed (the layers panel), leaves
+// the window lower but just as wide: that is no new size to lay the game out
+// for. Such a resize is passed over while the field is being typed in and
+// KEYBOARD_GONE_MS after it is left (the keyboard slides away), and the size
+// is looked at then.
+//
+const KEYBOARD_FIELD = 'input[type="number"]'
+const KEYBOARD_GONE_MS = 800
 const rebootTimes = []
 
 let lastW = 0
@@ -57,6 +66,8 @@ let rebootCount = 0
 // reboot. A size that changes again while rebooting is caught right after.
 //
 let coverShown = false
+let keyboardLeaving = false
+let keyboardTimer = null
 
 /**
  * @returns {number} Engine reboots caused by window resizes in this page's life
@@ -86,6 +97,7 @@ export function installWindowResizeReboot() {
   document.addEventListener('fullscreenchange', onLayoutChange)
   document.addEventListener('webkitfullscreenchange', onLayoutChange)
   document.addEventListener('visibilitychange', onVisibilityChange)
+  document.addEventListener('focusout', onFieldLeft)
   //
   // A window that grows back from the background without a 'resize' (an
   // Android tablet's home-screen app) still grows the visual viewport and
@@ -107,7 +119,27 @@ function settleLayout() {
   onWindowResize()
 }
 
+function onFieldLeft(event) {
+  if (!event.target.matches?.(KEYBOARD_FIELD)) return
+  keyboardLeaving = true
+  clearTimeout(keyboardTimer)
+  keyboardTimer = setTimeout(onKeyboardGone, KEYBOARD_GONE_MS)
+}
+function onKeyboardGone() {
+  keyboardLeaving = false
+  onWindowResize()
+}
+//
+// Whether the window is only made lower by a phone's keyboard (turned
+// meanwhile, it is another width).
+//
+function isKeyboardOver() {
+  if (!isTouchDevice() || Math.abs(window.innerWidth - lastW) >= MIN_SIZE_DELTA) return false
+  return keyboardLeaving || Boolean(document.activeElement?.matches(KEYBOARD_FIELD))
+}
+
 function onWindowResize() {
+  if (isKeyboardOver()) return
   const w = window.innerWidth
   const h = window.innerHeight
   if (Math.abs(w - lastW) < MIN_SIZE_DELTA && Math.abs(h - lastH) < MIN_SIZE_DELTA) return

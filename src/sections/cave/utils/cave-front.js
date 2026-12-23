@@ -34,6 +34,10 @@ import * as Sedge from './cave-sedge.js'
 // its box and PLANT_PAD px round it), loaded once per live k; each part
 // is drawn apart (FRONT_PART), so a level lays each where it belongs.
 //
+// Only what grows up from a top stands before the hero: what hangs from a
+// ceiling or grows out of a wall is behind him, as the soil it grows from is
+// (onDrawBehind).
+//
 export const FRONT_PART = { STONES: 'stones', STONES_OVER: 'stonesOver', PLANTS: 'plants', ROCK_PLANTS: 'rockPlants', BED_PLANTS: 'bedPlants' }
 const SPRITE = 'cave0-front-v13'
 const GRAIN_SEED = 9600
@@ -119,7 +123,21 @@ export function onUpdate(inst, brushers, dt) {
  */
 export function onDraw(inst, view, part) {
   if (part === FRONT_PART.PLANTS && !inst.plants) return
-  for (let i = 0; i < inst.cells.length; i++) inst.cells[i].part === part && drawCell(inst, i, view)
+  for (let i = 0; i < inst.cells.length; i++) inst.cells[i].part === part && !isBehind(inst.cells[i]) && drawCell(inst, i, view)
+}
+
+/**
+ * Draws the plants on the ceilings and the walls, which the hero is in front
+ * of, where the window overlaps them.
+ * @param {Object} inst - Front stones instance
+ * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
+ * @param {boolean} [rock=true] - The plants of the rock too, not the low ones alone (those go by inst.plants)
+ */
+export function onDrawBehind(inst, view, rock = true) {
+  for (let i = 0; i < inst.cells.length; i++) {
+    const cell = inst.cells[i]
+    isBehind(cell) && (cell.part === FRONT_PART.PLANTS ? inst.plants : rock) && drawCell(inst, i, view)
+  }
 }
 
 /**
@@ -295,6 +313,12 @@ function isPerched({ part, plant }) {
   if (part === FRONT_PART.STONES) return true
   return (part === FRONT_PART.PLANTS || part === FRONT_PART.ROCK_PLANTS) && !plant.turned && !plant.hang
 }
+//
+// Whether a plant grows from a ceiling or a wall (the lake's own are apart).
+//
+function isBehind({ part, plant }) {
+  return (part === FRONT_PART.PLANTS || part === FRONT_PART.ROCK_PLANTS) && !plant.up
+}
 function isStone(cell) {
   return cell.part === FRONT_PART.STONES || cell.part === FRONT_PART.STONES_OVER
 }
@@ -398,7 +422,7 @@ function perchesOf(data, w, cell, at) {
     const ax = cell.ax + Math.round(cell.w * share)
     for (let ay = cell.ay; ay < cell.ay + cell.h; ay++) {
       if (data[(ay * w + ax) * RGBA + ALPHA] < BASE_ALPHA) continue
-      out.push({ x: cell.x + ax - cell.ax, y: cell.y + ay - cell.ay, front: cell.part === FRONT_PART.PLANTS, cell: at, share })
+      out.push({ x: cell.x + ax - cell.ax, y: cell.y + ay - cell.ay, front: cell.part === FRONT_PART.PLANTS && !isBehind(cell), cell: at, share })
       break
     }
   }

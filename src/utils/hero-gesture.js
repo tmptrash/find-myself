@@ -26,7 +26,7 @@ export const TURN_FRAMES = 24
 const WAIT = { least: 8, range: 9 }
 //
 // Where the legs stand side on (px ahead of where a running body has them, the
-// far one first): the near one shows whole, the far one a good half hidden
+// near one first): the near one shows whole, the far one a good half hidden
 // behind it.
 //
 const STAND_AHEAD = [1.7, 0.4]

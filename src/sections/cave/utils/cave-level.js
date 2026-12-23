@@ -300,10 +300,13 @@ const Z_TERRAIN = Z_WORLD + 0.4
 const Z_STONES = Z_WORLD + 0.357
 const Z_STONES_OVER_HERO = CFG.visual.zIndex.player + 0.001
 //
-// So does the ground's moss, over him in his own shape: as far as MOSS_REACH
-// px round his middle.
+// So does the moss of the ground he stands on, over him in his own shape: as
+// far as MOSS_REACH px round his middle, from MOSS_UP px over his feet down
+// (a ceiling's, a wall's and a ledge's beside him are behind him as their
+// soil is).
 //
 const MOSS_REACH = 75
+const MOSS_UP = 24
 //
 // The stalk-eyes' roots run through the soil just over its picture (a
 // trace in it), behind everything that lives in the cave.
@@ -539,6 +542,11 @@ const Z_FRONT_PLANTS = CFG.visual.zIndex.player + 0.25
 //
 const Z_ROCK_PLANTS = CFG.visual.zIndex.player + 0.05
 const Z_FRONT_FLIES = Z_FRONT_PLANTS + 0.01
+//
+// What grows from a ceiling or a wall is behind him, as its soil is, and
+// behind him wading in the lake too.
+//
+const Z_PLANTS_BEHIND = Z_WADING_HERO - 0.01
 const Z_HELD = CFG.visual.zIndex.player + 0.5
 //
 // The slug on the prong over the plants growing there with it, as deep
@@ -4259,6 +4267,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_BITTEN_HERO), { draw: () => drawBittenByNewt(inst) }])
   k.add([k.z(Z_BITTEN_HERO), { draw: () => drawCoiledHero(inst) }])
   k.add([k.z(Z_LIGHTS), { draw: () => drawLights(inst) }])
+  k.add([k.z(Z_PLANTS_BEHIND), { draw: () => Front.onDrawBehind(inst.front, inst.drawView, shows(inst, Layers.LAYER.ROCK_PLANTS)) }])
   k.add([k.z(Z_FRONT_PLANTS), { draw: () => Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.PLANTS) }])
   const stones = () => Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.STONES)
   const overHero = () => drawOverHero(inst)
@@ -4275,12 +4284,12 @@ function drawWorld(inst) {
 }
 //
 // What of the ground stands before the hero, seen only over him: the moss
-// round him, then the big stones (with the moss at their feet on them) and the
+// at his feet, then the big stones (with the moss at their feet on them) and the
 // sedge before those.
 //
 function drawOverHero(inst) {
   const pos = inst.heroInst.character?.pos
-  pos && Terrain.onDrawMoss(inst.terrain, pos.x, pos.y, MOSS_REACH)
+  pos && Terrain.onDrawMoss(inst.terrain, pos.x, pos.y + Layout.HERO_FEET_DY - MOSS_UP, MOSS_REACH)
   Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.STONES_OVER)
   shows(inst, Layers.LAYER.ALGAE) && Front.onDrawBeforeStones(inst.front, inst.drawView)
 }

@@ -321,6 +321,7 @@ function drawWorldLife(inst) {
   inst.seepDrip && Drip.onDraw(inst.seepDrip)
   inst.roots && StalkRoots.onDrawNet(inst.roots)
   inst.seeps && Seeps.onDraw(inst.seeps, inst.world)
+  inst.front && Front.onDrawBehind(inst.front, inst.world)
   inst.lake && drawLake(inst)
   inst.eyes.forEach(eye => StalkEye.draw(eye))
   inst.front && Front.onDraw(inst.front, inst.world, Front.FRONT_PART.ROCK_PLANTS)

@@ -1,7 +1,6 @@
 import { forgetPicture, lazyPicture, pictureOf, cutPicture, cutSheetPieces } from './forest-picture.js'
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 import { forestFilmGrainBlockPxForTier } from './forest-pixel-density.js'
-import { FOREST_PAL } from './forest-palette.js'
 import { createCanvasAtlasBuilder } from '../../../utils/helper.js'
 import * as TurnedView from './forest-turned-view.js'
 import * as Pose from './forest-apple-bug-pose.js'
@@ -22,34 +21,32 @@ import * as Pose from './forest-apple-bug-pose.js'
 // tail's line whatever way it bends.
 //
 const URL = 'forest/compact/apple_bug.webp'
-const ATLAS = 'forest0-apple-bug-v9'
+const ATLAS = 'forest0-apple-bug-v10'
 const GRAIN_SEED = 6501
 const BAKE = 2
-const CREATURE = { x: 34, y: 130, w: 1568, h: 180 }
+const CREATURE = { x: 28, y: 124, w: 1580, h: 194 }
 const SKIN = { x1: 318, x2: 1395 }
 const SKIN_PAD = 2
 const SOLID_ALPHA = 60
 //
 // The head on the creature (sheet px): its box, the joint it turns on, its
-// eye (the white's middle and radius, the painted pupil that is painted
-// over: the live one moves), the lips' front and the throat its tongue comes
-// from.
+// eye (the white's middle and radius; the pupil on it is drawn live), the
+// lips' front and the throat its tongue comes from.
 //
-const HEAD = { x: 1360, y: 130, w: 242, h: 180 }
+const HEAD = { x: 1360, y: 124, w: 248, h: 194 }
 const HEAD_FADE = 34
-const JOINT = { x: 1395, y: 239 }
-const EYE = { x: 1511, y: 191, r: 36 }
-const PAINTED_PUPIL = { x: 1529, y: 172, r: 15 }
-const PUPIL_R = 14
-const LIPS = { x: 1578, y: 248 }
-const THROAT = { x: 1532, y: 262 }
+const JOINT = { x: 1395, y: 242 }
+const EYE = { x: 1507, y: 193, r: 38 }
+const PUPIL_R = 15
+const LIPS = { x: 1578, y: 254 }
+const THROAT = { x: 1534, y: 268 }
 //
 // The sheet's neck is thinner than the body the head is put on: the head's
 // back is widened to it, all of it up to `from`, less and less up to `to`
 // (the eye's rim). `y`, `half`: the painted neck's middle and half its
 // thickness; `room`: clear px under the head for its wider throat.
 //
-const NAPE = { from: 1395, to: 1468, y: 247.5, half: 57.5, room: 32 }
+const NAPE = { from: 1395, to: 1468, y: 250.5, half: 62, room: 32 }
 //
 // Its mouth is painted open: shut, every column of its lower jaw is pushed
 // up to the upper lip and the front of that a little down (LIP_DOWN of the
@@ -57,8 +54,8 @@ const NAPE = { from: 1395, to: 1468, y: 247.5, half: 57.5, room: 32 }
 // the jaw over it stretched, so it stays one smooth line. The lips' inner edges, from the mouth's corner
 // to the snout; JAWS: how far open each baked head is.
 //
-const UPPER_LIP = [[1515, 261], [1532, 243], [1560, 225], [1586, 210], [1602, 204]]
-const LOWER_LIP = [[1515, 262], [1537, 281], [1565, 285], [1586, 277], [1602, 279]]
+const UPPER_LIP = [[1515, 264], [1530, 253], [1549, 241], [1573, 224], [1588, 213], [1602, 205]]
+const LOWER_LIP = [[1515, 265], [1524, 277], [1536, 285], [1556, 290], [1574, 290], [1588, 285], [1602, 279]]
 const LIP_DOWN = { from: 1552, to: 1590, share: 0.4 }
 const CHIN_UP = 0.3
 const JAWS = [0, 0.34, 0.67, 1]
@@ -76,14 +73,14 @@ const GILL_SIZE = 0.5
 //
 const LEG_PIECES = {
   near: [
-    { x: 22, y: 457, w: 139, h: 131, a: { x: 122, y: 490 }, b: { x: 58, y: 556 } },
-    { x: 172, y: 464, w: 87, h: 151, a: { x: 226, y: 488 }, b: { x: 236, y: 594 } },
-    { x: 272, y: 532, w: 116, h: 80, a: { x: 296, y: 556 }, b: { x: 296, y: 608 } }
+    { x: 17, y: 452, w: 148, h: 144, a: { x: 122, y: 491 }, b: { x: 58, y: 558 } },
+    { x: 166, y: 459, w: 98, h: 166, a: { x: 226, y: 489 }, b: { x: 236, y: 599 } },
+    { x: 265, y: 529, w: 127, h: 97, a: { x: 294, y: 560 }, b: { x: 294, y: 618 } }
   ],
   far: [
-    { x: 848, y: 458, w: 126, h: 121, a: { x: 940, y: 488 }, b: { x: 880, y: 549 } },
-    { x: 988, y: 462, w: 85, h: 146, a: { x: 1042, y: 486 }, b: { x: 1050, y: 587 } },
-    { x: 1089, y: 532, w: 114, h: 82, a: { x: 1113, y: 556 }, b: { x: 1113, y: 610 } }
+    { x: 844, y: 454, w: 138, h: 135, a: { x: 941, y: 489 }, b: { x: 882, y: 552 } },
+    { x: 984, y: 459, w: 98, h: 160, a: { x: 1044, y: 487 }, b: { x: 1051, y: 594 } },
+    { x: 1084, y: 531, w: 126, h: 95, a: { x: 1113, y: 560 }, b: { x: 1113, y: 618 } }
   ]
 }
 //
@@ -103,7 +100,7 @@ const FAR_UP = 14
 // a, its tip b), and each one's stem right behind the eye, from the neck's
 // joint, and the way it points on the drawing with the head held level.
 //
-const GILL = { x: 340, y: 687, w: 191, h: 84, a: { x: 527, y: 692 }, b: { x: 343, y: 762 } }
+const GILL = { x: 328, y: 684, w: 216, h: 101, a: { x: 536, y: 694 }, b: { x: 336, y: 767 } }
 const GILLS = [{ x: 64, y: -60, a: 3.3 }, { x: 57, y: -38, a: 3.02 }, { x: 60, y: -15, a: 2.72 }]
 //
 // The tail's spikes, tip to root: each one's stalk on the sheet (its middle,
@@ -111,7 +108,7 @@ const GILLS = [{ x: 64, y: -60, a: 3.3 }, { x: 57, y: -38, a: 3.02 }, { x: 60, y
 // to SPIKE_ROOT px into the tail; where each stands along the tail (share of
 // it from its tip).
 //
-const SPIKES = [{ x: 56, y: 235 }, { x: 111, y: 233 }, { x: 166, y: 230 }, { x: 223, y: 226 }, { x: 285, y: 220 }]
+const SPIKES = [{ x: 54, y: 239 }, { x: 110, y: 237 }, { x: 165, y: 234 }, { x: 222, y: 230 }, { x: 283, y: 224 }]
 const SPIKE_W = 34
 const SPIKE_TOP = 174
 const SPIKE_ROOT = 6
@@ -122,8 +119,8 @@ const SPIKE_STEP = 0.19
 // The tongue: its strand (it is stretched to any length) and the sticky
 // bulb at its end, by its neck.
 //
-const STRAND = { x: 236, y: 849, w: 1270, h: 73 }
-const BULB = { x: 58, y: 849, w: 178, h: 73, neck: { x: 230, y: 885 }, tip: { x: 62, y: 885 } }
+const STRAND = { x: 236, y: 848, w: 1270, h: 82 }
+const BULB = { x: 50, y: 848, w: 186, h: 82, neck: { x: 230, y: 888 }, tip: { x: 57, y: 889 } }
 const BULB_SIZE = 0.72
 const STRAND_BAKE_W = 96
 const STRAND_BAKE_H = 12
@@ -303,8 +300,8 @@ function edgesOf(px, width, height, x) {
   return { top, bottom }
 }
 //
-// The head with its mouth `open` so far, its painted pupil gone, its back
-// widened to a neck of `neckHalf` px and its edge fading out over that.
+// The head with its mouth `open` so far, its back widened to a neck of
+// `neckHalf` px and its edge fading out over that.
 //
 function headOf(creature, open, neckHalf) {
   const canvas = document.createElement('canvas')
@@ -312,12 +309,6 @@ function headOf(creature, open, neckHalf) {
   canvas.height = HEAD.h + NAPE.room
   const ctx = canvas.getContext('2d')
   for (let x = 0; x < HEAD.w; x++) shutColumn(ctx, creature, x, 1 - open, neckHalf)
-  const { x, y, r } = PAINTED_PUPIL
-  ctx.globalCompositeOperation = 'source-atop'
-  ctx.fillStyle = FOREST_PAL.appleBug.eyeWhite
-  ctx.beginPath()
-  ctx.arc(x - HEAD.x, y - HEAD.y, r, 0, Math.PI * 2)
-  ctx.fill()
   ctx.globalCompositeOperation = 'destination-in'
   const fade = ctx.createLinearGradient(0, 0, HEAD_FADE, 0)
   fade.addColorStop(0, 'rgba(0, 0, 0, 0)')

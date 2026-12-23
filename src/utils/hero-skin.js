@@ -18,7 +18,8 @@ import * as HeroPicture from './hero-picture.js'
 // FILLET_BY_SHELF times what the body stands out beyond the leg on that side (its shelf): a fillet at his sides,
 // where the two are flush, swelled out and broke the line.
 //
-// Turned side on, the leg he turns to is the near one: it lies over the far
+// Turned side on, the leg he turns away from is the near one (it comes round to
+// the viewer with his front, as his eyes do): it lies over the far
 // one with its own line round it (RING_ROWS px under the body's bottom that
 // line is whole), and the far one goes grey as he turns, from the body's own
 // colour at the hip over GREY_ROWS px.

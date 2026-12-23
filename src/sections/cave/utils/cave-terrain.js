@@ -109,11 +109,12 @@ export function onDraw(inst, view) {
 }
 
 /**
- * Draws the terrain's moss alone round a world point, for what stands in it.
+ * Draws the moss of the terrain's tops alone round a world point and down from
+ * it, for what stands in it.
  * @param {Object} inst - Terrain instance
  * @param {number} x - World X
- * @param {number} y - World Y
- * @param {number} reach - How far off the point (world px)
+ * @param {number} y - World Y it is drawn from
+ * @param {number} reach - How far off the point, to the sides and down (world px)
  */
 export function onDrawMoss(inst, x, y, reach) {
   MossFront.onDraw(inst.moss, x, y, reach)

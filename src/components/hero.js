@@ -269,8 +269,8 @@ const DOZE_LOOK_SEC = 0.25
 const DOZE_CLOSE_SEC = 0.75
 const DOZE_LIDS = [0.25, 0.33, 0.41, 0.49, 0.57, 0.65, 0.73, 0.82]
 //
-// His gestures (hero-gesture.js). Side on, standing, he is the run body over
-// both legs planted, its eye turned down or up (SIDE_LOOKS), leaning
+// His gestures (hero-gesture.js). Turned side on, standing, he is the run body over
+// his standing legs, its eye turned down or up (SIDE_LOOKS), leaning
 // round SIDE_PIVOT_Y (px under his middle: where his legs join it); drawn
 // aslant, those frames are sampled smoothly (LEANED: his edge came out wavy). Sat down
 // dizzy he sits, his legs stretched out before him, and LIGHTS white fireflies circle over
@@ -314,6 +314,11 @@ const runPanicFor = new WeakSet()
 // those right over it).
 //
 const idleBodyTonesFor = new WeakMap()
+//
+// The same of every picture of him turned (by its sprite's name): his body
+// narrows and rounds off over his legs as he turns.
+//
+const turnBodyTonesFor = new WeakMap()
 /**
  * Creates hero or anti-hero with full logic setup
  * @param {Object} config - Hero configuration
@@ -1643,10 +1648,6 @@ function updateIdleAnimation(inst) {
     //
     useHeroSprite(inst, idleLookSpriteName(inst))
   }
-  if (HeroGesture.isSideOn(inst.gesture)) {
-    inst.currentEyeSprite !== RUN_BLANK_SPRITE && useHeroSprite(inst, RUN_BLANK_SPRITE)
-    return
-  }
   const turning = HeroGesture.turnFrame(inst.gesture)
   if (turning >= 0) {
     useHeroSprite(inst, turnSpriteName(inst.gesture.isUp ? 'up' : 'down', turning))
@@ -2186,7 +2187,7 @@ function posePicture(inst, touchdown) {
   }
   inst.standLegsOn = false
   inst.surfaceCandidates = inst.k.get(CFG.game.platformName)
-  HeroLegs.pose(inst.legs, { x: ch.pos.x, y: ch.pos.y, facing: inst.direction, phase: inst.runPhase, groundAt: inst.groundAt, dt, feet: sideFeet(inst) })
+  HeroLegs.pose(inst.legs, { x: ch.pos.x, y: ch.pos.y, facing: inst.direction, phase: inst.runPhase, groundAt: inst.groundAt, dt })
   inst.standDy = inst.legs.bodyDy
 }
 //
@@ -2205,17 +2206,11 @@ function poseIdle(inst, landed) {
   inst.standDy = inst.standLegs.bodyDy
 }
 //
-// How far he is on his way side on, for his standing legs; null facing the player.
+// How far he is turned side on, for his standing legs; null facing the player.
 //
 function turnOf(inst) {
   const share = HeroGesture.turnShare(inst.gesture)
-  return share > 0 ? { share, facing: inst.direction, feet: inst.gesture.feet } : null
-}
-//
-// Where his feet are as he stands side on; null as he runs.
-//
-function sideFeet(inst) {
-  return !inst.isRunning && HeroGesture.isSideOn(inst.gesture) ? inst.gesture.feet : null
+  return share > 0 ? { share, facing: inst.direction, feet: inst.gesture.feet, body: turnBodyTonesFor.get(inst.k)?.get(inst.currentEyeSprite) ?? null } : null
 }
 //
 // A standing frame drawn where the body was last frame.
@@ -2393,10 +2388,8 @@ function poseStandingLegs(legs, x, y, groundY, groundAt = null, flipX = false) {
 function drawRunPose(inst) {
   const ch = inst.character
   const panic = inst.panic && runPanicFor.has(inst.k) && runPanicName(Math.max(0, Math.floor(inst.panicDir / RUN_PANIC_EVERY)))
-  const isSide = !inst.isRunning && HeroGesture.isSideOn(inst.gesture)
-  const own = isSide ? sideSpriteName(inst.gesture.isUp ? 'up' : 'down') : RUN_BODY_SPRITE
-  const body = panic && inst.k.getSprite(panic)?.data ? panic : own
-  drawRunBodyOverLegs(inst.k, inst.legs, ch.pos.x, ch.pos.y, inst.direction, ch.opacity ?? 1, inst.look, body, isSide ? inst.gesture.lean : 0)
+  const body = panic && inst.k.getSprite(panic)?.data ? panic : RUN_BODY_SPRITE
+  drawRunBodyOverLegs(inst.k, inst.legs, ch.pos.x, ch.pos.y, inst.direction, ch.opacity ?? 1, inst.look, body)
 }
 //
 // The far leg and the near leg's contour, the run body over their hips
@@ -2494,8 +2487,8 @@ function bakeHeroFrames(k) {
   DOZE_LIDS.forEach((lid, i) => commitHeroFrame(k, dozeSpriteName(i), HeroPicture.bakeIdleFrame([LOOK_AHEAD, LOOK_AHEAD], lid)))
   WINK_SIDES.forEach(side => commitHeroFrame(k, heroWinkSpriteName(P, side), HeroPicture.bakeIdleFrame([null, { x: side, y: 0 }])))
   commitHeroFrame(k, RUN_BODY_SPRITE, HeroPicture.bakeRunBody(), runBodyGraded)
-  Object.entries(SIDE_LOOKS).forEach(([name, look]) => commitHeroFrame(k, sideSpriteName(name), HeroPicture.bakeRunBodyLooking(look), null, LEANED))
-  turnFrames().forEach(({ name, look, turn }) => commitHeroFrame(k, name, HeroPicture.bakeTurnFrame(turn, look), null, LEANED))
+  turnBodyTonesFor.set(k, new Map())
+  turnFrames().forEach(({ name, look, turn }) => commitHeroFrame(k, name, HeroPicture.bakeTurnFrame(turn, look), turnBodyGraded.bind(null, name), LEANED))
   commitHeroFrame(k, RUN_BLANK_SPRITE, blankFrame())
   for (let f = 0; f < JUMP_FRAME_COUNT; f++) commitHeroFrame(k, `${P}-jump-${f}`, HeroPicture.bakeJumpFrame(f))
 }
@@ -2512,13 +2505,7 @@ function bakeRunPanic(k) {
   })
 }
 //
-// The side-on body's frame for one of SIDE_LOOKS.
-//
-function sideSpriteName(look) {
-  return `${RUN_BODY_SPRITE}-${look}`
-}
-//
-// The pictures between facing the player and side on, for either look (drawn
+// The pictures of him turning from the player to side on, for either look (drawn
 // over his standing legs: named as the idle frames are).
 //
 function turnSpriteName(look, i) {
@@ -2528,7 +2515,7 @@ function turnFrames() {
   return Object.entries(SIDE_LOOKS).flatMap(([name, look]) => Array.from({ length: HeroGesture.TURN_FRAMES }, (_, i) => ({
     name: turnSpriteName(name, i),
     look,
-    turn: (i + 0.5) / HeroGesture.TURN_FRAMES
+    turn: (i + 1) / HeroGesture.TURN_FRAMES
   })))
 }
 function runPanicName(i) {
@@ -2541,7 +2528,6 @@ function noteEyeSpots() {
   if (eyeSpots.size) return
   heroFrameSpriteNames().forEach(name => eyeSpots.set(name, HeroPicture.IDLE_EYE_SPOTS))
   eyeSpots.set(RUN_BODY_SPRITE, HeroPicture.RUN_EYE_SPOTS)
-  Object.keys(SIDE_LOOKS).forEach(name => eyeSpots.set(sideSpriteName(name), HeroPicture.RUN_EYE_SPOTS))
   turnFrames().forEach(({ name, turn }) => eyeSpots.set(name, HeroPicture.turnEyeSpots(turn)))
   eyeSpots.set(RUN_BLANK_SPRITE, NO_EYES)
   HeroPicture.JUMP_EYE_SPOTS.forEach((spots, f) => eyeSpots.set(`${HERO_SPRITE_PREFIX}-jump-${f}`, spots))
@@ -2568,6 +2554,12 @@ function idleBodyGraded(k, canvas) {
   idleBodyTonesFor.set(k, HeroLegs.sampleBodyTones(canvas, HeroPicture.IDLE_HIP_POINTS[1], HeroLegs.STAND_TONE_ROWS))
 }
 //
+// A finished picture of him turned: likewise.
+//
+function turnBodyGraded(name, k, canvas) {
+  turnBodyTonesFor.get(k).set(name, HeroLegs.sampleBodyTones(canvas, HeroPicture.IDLE_HIP_POINTS[1], HeroLegs.STAND_TONE_ROWS))
+}
+//
 // Grains one baked frame, lets the caller read the finished pixels, and
 // hands it to Kaplay (`opts`: loadSprite's).
 //
@@ -2591,7 +2583,6 @@ function heroFrameSpriteNames() {
     ...LOOK_VECTORS.map((_, i) => `${P}_look_${i}`),
     ...WINK_SIDES.map(side => heroWinkSpriteName(P, side)),
     RUN_BODY_SPRITE,
-    ...Object.keys(SIDE_LOOKS).map(sideSpriteName),
     ...turnFrames().map(({ name }) => name),
     RUN_BLANK_SPRITE,
     ...Array.from({ length: JUMP_FRAME_COUNT }, (_, f) => `${P}-jump-${f}`)
@@ -2860,7 +2851,7 @@ function bakeIdleNoteGlyphCanvas(glyph, fontFamily) {
 //
 function tickGesture(inst, isMoving, isGrounded) {
   const still = inst.isSpawned && !isMoving && isGrounded && inst.jumpPhase === 'none' && !inst.isSquashing && !inst.eyesClosed
-  HeroGesture.onUpdate(inst.gesture, still && !inst.panic && !inst.controlsDisabled && !inst.carrierPinned, inst.k.dt())
+  HeroGesture.onUpdate(inst.gesture, still && !inst.panic && !inst.controlsDisabled && !inst.carrierPinned, inst.k.dt(), HeroLegs.longLeg(inst.standLegs))
   inst.dozeStill = still
 }
 //

@@ -39,20 +39,22 @@ const LIP_CORE_INSET = 2
 // point of that (measured off the bed), so it never stops short of the
 // bed anywhere; it darkens toward the water's own depth colour
 // (depthDark), so the bed lies in the dark the deep water does, not in a
-// lighter band under it. Its lower edge follows the bed evened out over
+// lighter band under it. Whole down to the bed, it fades out in the soil under
+// it (in SUBMERSION_FADES steps: a hard edge read as a second bank under the
+// real one) toward a line that follows the bed evened out over
 // SUBMERSION_EVEN px either way (windowOf; the bed's own clods and stones
 // carried down under it stood as square steps), nears it to nothing in the
 // shallows (its whole reach only from SUBMERSION_FULL_DEPTH px of water on:
 // at the waterline it ended as an upright edge in the soil) and is torn by smooth waves of
 // three sizes (SUBMERSION_TEARS: their length and how far each lifts or
-// drops it, each its own seed SUBMERSION_SEED_STEP on) — rounded tongues
-// and notches, never a plumb cut.
+// drops it, each its own seed SUBMERSION_SEED_STEP on).
 //
 const WATER = CAVE_CFG.water
 const RGBA = 4
 const TONES = 256
 const SUBMERSION_INTO_BED = 30
 const SUBMERSION_EVEN = 24
+const SUBMERSION_FADES = 12
 const SUBMERSION_FULL_DEPTH = 150
 const SUBMERSION_TEARS = [{ len: 37, amp: 7 }, { len: 15, amp: 3.5 }, { len: 6, amp: 1.5 }]
 const SUBMERSION_SEED = 31
@@ -206,15 +208,28 @@ function paintSubmersion(ctx) {
   const g = ctx.createLinearGradient(0, top, 0, bottom)
   g.addColorStop(0, hexAlpha(WATER.water, SUBMERSION_TOP_ALPHA))
   g.addColorStop(1, hexAlpha(WATER.paint.depthDark, SUBMERSION_DEEP_ALPHA))
-  ctx.save()
-  ctx.beginPath()
   const edge = submersionEdgeOf(x0, beds)
-  tops.forEach((y, i) => Number.isNaN(y) || ctx.rect(x0 + i, y, 1, edge[i] - y))
-  ctx.clip()
+  ctx.save()
   ctx.globalCompositeOperation = 'source-atop'
   ctx.fillStyle = g
-  ctx.fillRect(x0, top, tops.length, bottom - top)
+  for (let step = 0; step <= SUBMERSION_FADES; step++) {
+    ctx.beginPath()
+    tops.forEach((y, i) => {
+      if (Number.isNaN(y)) return
+      const from = step ? fadeLineAt(beds[i], edge[i], step - 1) : y
+      ctx.rect(x0 + i, from, 1, fadeLineAt(beds[i], edge[i], step) - from)
+    })
+    ctx.globalAlpha = 1 - step / (SUBMERSION_FADES + 1)
+    ctx.fill()
+  }
   ctx.restore()
+}
+//
+// Where a step of the tint's fading ends in a column, in whole px (parts of
+// one laid side by side left seams between the steps).
+//
+function fadeLineAt(bed, edge, step) {
+  return Math.round(bed + (edge - bed) * step / SUBMERSION_FADES)
 }
 //
 // The lowest Y the tint reaches: SUBMERSION_INTO_BED under the bed's
@@ -235,7 +250,8 @@ function deepestSubmersion() {
 function submersionEdgeOf(x0, beds) {
   if (submersionEdge) return submersionEdge
   const deepest = beds.map((_, i) => windowOf(beds, i, Math.max, -Infinity))
-  submersionEdge = beds.map((_, i) => windowOf(deepest, i, (a, b) => a + b, 0) / windowOf(deepest, i, countFinite, 0) + (SUBMERSION_INTO_BED + tearAt(x0 + i)) * Math.min(1, (beds[i] - Layout.LAKE_SURFACE_Y) / SUBMERSION_FULL_DEPTH))
+  submersionEdge = beds.map((_, i) => windowOf(deepest, i, (a, b) => a + b, 0) / windowOf(deepest, i, countFinite, 0))
+    .map((even, i) => beds[i] + (even - beds[i] + SUBMERSION_INTO_BED + tearAt(x0 + i)) * Math.min(1, (beds[i] - Layout.LAKE_SURFACE_Y) / SUBMERSION_FULL_DEPTH))
   return submersionEdge
 }
 //

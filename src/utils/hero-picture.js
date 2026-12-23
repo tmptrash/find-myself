@@ -102,13 +102,16 @@ const LID_LINE_W = 2.2
 // nearer his middle (as wide as the eye and TURN_SKIN_PAD more, its edge
 // fading out over that); the eye that goes out of sight does it round the
 // body as round a drum, from TURN_EYE_FROM of a quarter turn off its middle
-// on past its side.
+// on past its side. The body is laid TURN_FINE times finer, row by row, and
+// then made small; an eye keeps TURN_EYE_INSET px inside its sides, off its
+// contour.
 //
+const TURN_FINE = 4
+const TURN_EYE_INSET = 1.6
 const TURN_SKIN_DY = 42
 const TURN_SKIN_DX = 10
 const TURN_SKIN_PAD = 6
 const TURN_EYE_FROM = 0.2
-const HALF_WAY = 0.5
 const LID_SAG = 2
 //
 // The bodies' bellies are painted darkening towards their bottom; next to
@@ -245,8 +248,8 @@ export function bakeRunBodyLooking(look) {
 
 /**
  * A frame of the leg-less body on its way from the idle stance to side on
- * (facing right): the idle body, past half-way the run one, drawn as wide
- * and where it would be by then, one eye going over to where the run body
+ * (facing right): the idle body turning into the run one, every row of it as
+ * wide and where it would be by then, one eye going over to where the run body
  * has its, the other out of sight round its side (null until load() has
  * resolved).
  * @param {number} turn - How far round, 0 idle … 1 side on
@@ -257,24 +260,37 @@ export function bakeTurnFrame(turn, look) {
   if (!picture) return null
   const from = placed(IDLE, IDLE_CENTER_X - (IDLE.centerX - IDLE.x) * IDLE_SCALE, IDLE_SCALE)
   const to = placed(RUN_BODY, RUN_EYE_X - (RUN_BODY.eyeX - RUN_BODY.x) * RUN_SCALE, RUN_SCALE)
-  const x = mix(from.x, to.x, turn)
-  const w = mix(from.w, to.w, turn)
-  const body = turn < HALF_WAY ? from : to
-  const own = document.createElement('canvas')
-  own.width = body.box.w
-  own.height = body.box.h
-  const octx = own.getContext('2d')
-  octx.drawImage(picture, body.box.x, body.box.y, body.box.w, body.box.h, 0, 0, body.box.w, body.box.h)
-  eyesOf(body.box).forEach(eye => coverEye(octx, eye, body.box))
+  const bodies = [bareBody(from), bareBody(to)]
+  const y1 = mix(from.y + bodies[0].top * IDLE_SCALE, to.y + bodies[1].top * RUN_SCALE, turn)
+  const y2 = mix(from.y + from.h, to.y + to.h, turn)
+  const fine = document.createElement('canvas')
+  fine.width = FRAME_SIZE * TURN_FINE
+  fine.height = FRAME_SIZE * TURN_FINE
+  const fctx = fine.getContext('2d')
+  const inside = new Path2D()
+  for (let row = Math.floor(y1 * TURN_FINE); row < y2 * TURN_FINE; row++) {
+    const down = Math.max(0, Math.min(1, (row / TURN_FINE - y1) / (y2 - y1)))
+    const spans = bodies.map(body => rowSpan(body, down))
+    const x = mix(spans[0].x, spans[1].x, turn)
+    const w = mix(spans[0].w, spans[1].w, turn)
+    bodies.forEach((body, i) => {
+      fctx.globalAlpha = i ? turn : 1
+      fctx.drawImage(body.canvas, spans[i].from, spans[i].row, spans[i].long, 1, x * TURN_FINE, row, w * TURN_FINE, 1)
+    })
+    w > TURN_EYE_INSET * 2 && inside.rect(x + TURN_EYE_INSET, row / TURN_FINE, w - TURN_EYE_INSET * 2, 1 / TURN_FINE)
+  }
   const canvas = document.createElement('canvas')
   canvas.width = FRAME_SIZE
   canvas.height = FRAME_SIZE
   const ctx = canvas.getContext('2d')
   ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(own, 0, 0, own.width, own.height, x, body.y, w, body.h)
-  own.width = 0
-  own.height = 0
+  ctx.drawImage(fine, 0, 0, FRAME_SIZE, FRAME_SIZE)
+  ;[fine, ...bodies.map(body => body.canvas)].forEach(used => {
+    used.width = 0
+    used.height = 0
+  })
   liftBellyShading(canvas)
+  ctx.clip(inside)
   ctx.globalCompositeOperation = 'source-atop'
   turnEyeSpots(turn).reverse().forEach(eye => stampEye(ctx, look, eye.x, eye.y, eye.narrow))
   return canvas
@@ -430,6 +446,38 @@ function isPaperPixel(px, i) {
 //
 function placed(box, x, scale) {
   return { box, x, y: RUN_BODY_BOTTOM_Y - (box.bottomY - box.y) * scale, w: box.w * scale, h: box.h * scale }
+}
+//
+// A placed body's picture (sheet px) with its eyes painted over, and where
+// every row of it begins and ends, from its first row that has any (`top`).
+//
+function bareBody(body) {
+  const { box } = body
+  const canvas = document.createElement('canvas')
+  canvas.width = box.w
+  canvas.height = box.h
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.drawImage(picture, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h)
+  eyesOf(box).forEach(eye => coverEye(ctx, eye, box))
+  const px = ctx.getImageData(0, 0, box.w, box.h).data
+  const rows = Array.from({ length: box.h }, (_, y) => {
+    let from = 0
+    let to = box.w
+    while (from < box.w && px[(y * box.w + from) * RGBA + 3] < OPAQUE_ALPHA) from++
+    while (to > from && px[(y * box.w + to - 1) * RGBA + 3] < OPAQUE_ALPHA) to--
+    return { from, to }
+  })
+  return { ...body, canvas, rows, top: rows.findIndex(row => row.to > row.from), bottom: rows.findLastIndex(row => row.to > row.from) }
+}
+//
+// A bare body's row at a share of the way down it: which it is and what of it
+// is solid (sheet px), and where that lies in a frame.
+//
+function rowSpan(body, down) {
+  const row = Math.round(body.top + (body.bottom - body.top) * down)
+  const { from, to } = body.rows[row]
+  const scale = body.w / body.box.w
+  return { row, from, long: to - from, x: body.x + from * scale, w: (to - from) * scale }
 }
 function eyesOf(box) {
   return box === IDLE ? IDLE_EYES : [{ x: box.eyeX, y: box.eyeY }]

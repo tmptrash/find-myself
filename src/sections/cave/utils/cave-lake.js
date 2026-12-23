@@ -17,7 +17,8 @@ const PAINT = COLORS.paint
 const WATER_KEY = 'cave0-lake'
 //
 // The water reaches this far under the bowl's top so no gap shows under
-// the soil's lumps.
+// the soil's lumps — but by the shores no more than it is deep there, so it
+// thins out to nothing at its ends.
 //
 const BED_OVERLAP = 6
 //
@@ -84,7 +85,7 @@ export function bowl() {
   const cols = []
   for (let i = first; i <= last; i++) {
     const top = Number.isNaN(tops[i]) ? Layout.LAKE_SURFACE_Y : tops[i]
-    cols.push({ x: x0 + i, top, y: Number.isNaN(beds[i]) ? top : beds[i] + BED_OVERLAP })
+    cols.push({ x: x0 + i, top, y: Number.isNaN(beds[i]) ? top : beds[i] + Math.min(BED_OVERLAP, beds[i] - top) })
   }
   return cols
 }

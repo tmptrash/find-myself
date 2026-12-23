@@ -339,9 +339,14 @@ const FAR_DARK = 0.016
 //
 // The bent body is a round one: TUBE_ROWS points across it on the side that is
 // seen. Seen more from its front than KNEE_OUT (the sine of how far round it
-// is), its far legs' knees point out as the near ones' do.
+// is), its far legs' knees point out as the near ones' do. Where it goes round
+// the bend its flank bulges out to TUBE_BULGE of half its height, drawn in
+// towards its back and its belly (a true round there read as a body cut off
+// plumb), and darkens by up to EDGE_DARK towards that outer edge.
 //
-const TUBE_ROWS = 7
+const TUBE_ROWS = 11
+const TUBE_BULGE = 1.2
+const EDGE_DARK = 0.42
 const KNEE_OUT = 0.7
 const HURRIED = new Set([STATES.FLEE, STATES.DODGE, STATES.CARRY])
 //
@@ -2210,11 +2215,11 @@ function layRing(inst, flank, i, spot, way) {
   const half = p.half / inst.bug.skinFill * (1 - Math.max(0, spot.far) * FAR_THIN)
   for (let row = 0; row < TUBE_ROWS; row++) {
     const up = 1 - 2 * row / (TUBE_ROWS - 1)
-    const out = Math.sqrt(1 - up * up)
-    const across = half * (up * p.nx * spot.c + out * way * spot.s)
+    const out = 1 - up * up
+    const across = half * (up * p.nx * spot.c + out * TUBE_BULGE * way * spot.s)
     TubeMesh.setPoint(flank, i, row, placeOf(inst, spot.along + across, p.y + half * up * p.ny - spot.far * FAR_LIFT, inst.topScratch))
+    TubeMesh.setTint(flank, i, row, inst.tint, lightOf(spot) * (1 - EDGE_DARK * out * spot.s * spot.s))
   }
-  TubeMesh.setTint(flank, i, inst.tint, lightOf(spot))
 }
 //
 // How much of its light what lies farther off than its head keeps.

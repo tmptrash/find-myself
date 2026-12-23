@@ -61,7 +61,10 @@ const STAND_EDGE_PAD = 28
 // px past the lake's ends and down to WATER_DEEP px under its surface; a
 // column's water is its first open run under the surface at least
 // WATER_MIN_RUN px tall (a speck in a ragged rim, or a sliver in a
-// bank's sloping face, is none) down to the soil.
+// bank's sloping face, is none) down to the soil. From its first and its
+// last such column the water runs on up either shore, ever thinner, to where
+// the soil comes up through its surface (runAshore): it ended there with an
+// upright edge WATER_MIN_RUN px high.
 //
 const WATER_REACH = 220
 const WATER_DEEP = 320
@@ -305,7 +308,31 @@ function scanWater(layer) {
       break
     }
   }
+  const top = layer.y + from
+  const depthAt = i => openRun(solid, x0 + i - layer.x, from, to)
+  runAshore(tops, beds, top, depthAt, tops.findIndex(y => !Number.isNaN(y)), -1)
+  runAshore(tops, beds, top, depthAt, tops.findLastIndex(y => !Number.isNaN(y)), 1)
   return { x0, tops, beds }
+}
+//
+// How far down a column is open from a row on.
+//
+function openRun(solid, c, from, to) {
+  let y = from
+  while (y < to && !solid(c, y)) y++
+  return y - from
+}
+//
+// The water's columns on from one of its ends up the shore (`step`: which
+// way), each from the surface down to the soil, till there is none.
+//
+function runAshore(tops, beds, top, depthAt, end, step) {
+  for (let i = end + step; end >= 0 && i >= 0 && i < tops.length; i += step) {
+    const depth = depthAt(i)
+    if (depth <= 0) return
+    tops[i] = top
+    beds[i] = top + depth
+  }
 }
 //
 // A layer's solid pixels in `n` columns from column c0, from row `from` to

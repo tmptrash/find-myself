@@ -4,11 +4,14 @@
 //
 // LOOK: he looks down or up at something (setLook, given by the level:
 // look-spots.js): his eyes go there first (EYES_SEC), then he turns side on
-// after them over TURN_SEC (TURN_FRAMES pictures between), his body leaning
+// after them over TURN_SEC (by TURN_FRAMES pictures, the last one all side on), his body leaning
 // by LEAN deg down, up; asked no more, he turns back to the player likewise.
 // SCRATCH: at a random moment (WAIT s of standing still), facing the player,
 // he rubs one leg with the other foot: it is lifted over UP_SEC, goes up and
-// down the other shin RUBS times in RUB_SEC and is set down again.
+// down the other shin RUBS times in RUB_SEC and is set down again. Standing
+// unevenly he rubs with the longer leg, the bent one straightened first, his
+// body rising with it over STRAIGHTEN_SEC (and sinking back at the end);
+// evenly, with either.
 // DIZZY: fallen from high, he sits down on the ground over DOWN_SEC, his eyes
 // going round and white fireflies circling over his head, then gets up over
 // RISE_SEC. Nothing he is told to do reaches him meanwhile (isDizzy).
@@ -20,18 +23,19 @@ const LEAN = { down: 9, up: -9 }
 const LEAN_RATE = 5
 const EYES_SEC = 0.3
 const TURN_SEC = 0.6
-export const TURN_FRAMES = 9
+export const TURN_FRAMES = 12
 const WAIT = { least: 6, range: 9 }
 const UP_SEC = 0.2
 const RUB_SEC = 1.5
 const RUBS = 5
 const SCRATCH_SEC = UP_SEC * 2 + RUB_SEC
+const STRAIGHTEN_SEC = 0.3
 //
 // Where the feet stand side on (px ahead of their hips, the far one first),
 // and what the rubbing foot does: how far over to the other leg it is, how
 // high, and how much of both a stroke takes; where he looks meanwhile.
 //
-const STAND_AHEAD = [2.5, -1.5]
+const STAND_AHEAD = [-0.5, 2.5]
 const RUB = { over: 9, overReach: 1.5, lift: 3, liftReach: 2.5 }
 export const SCRATCH_LOOK = { x: 0.25, y: 0.9 }
 const DOWN_SEC = 0.16
@@ -56,8 +60,8 @@ export function create() {
     isAsked: false,
     turn: 0,
     lean: 0,
-    feet: STAND_AHEAD.map(ahead => ({ stance: true, ahead, lift: 0 })),
-    rub: { leg: 1, over: 0, lift: 0 },
+    feet: STAND_AHEAD,
+    rub: { leg: 1, up: 0, over: 0, lift: 0, isUneven: false, straight: 0 },
     eyes: { x: 0, y: 0 }
   }
 }
@@ -67,8 +71,9 @@ export function create() {
  * @param {Object} inst - Gesture inst
  * @param {boolean} still - Whether the hero stands still on the ground, told nothing
  * @param {number} dt - Frame delta
+ * @param {number} longLeg - Which of his legs is the longer as he stands (HeroLegs.longLeg)
  */
-export function onUpdate(inst, still, dt) {
+export function onUpdate(inst, still, dt, longLeg) {
   inst.still = still
   inst.t += dt
   if (inst.kind === KIND.DIZZY) {
@@ -81,7 +86,7 @@ export function onUpdate(inst, still, dt) {
     end(inst)
     return
   }
-  inst.kind === null && waitScratch(inst, dt)
+  inst.kind === null && waitScratch(inst, dt, longLeg)
   inst.kind === KIND.SCRATCH && scratch(inst)
   inst.kind === KIND.LOOK && turn(inst, dt)
   inst.lean += (leanOf(inst) - inst.lean) * Math.min(1, dt * LEAN_RATE)
@@ -118,15 +123,6 @@ export function isDizzy(inst) {
 }
 
 /**
- * Whether he is shown all side on, standing.
- * @param {Object} inst - Gesture inst
- * @returns {boolean}
- */
-export function isSideOn(inst) {
-  return inst.kind === KIND.LOOK && inst.turn >= 1
-}
-
-/**
  * Whether he looks down or up at something now, turned to it or not yet.
  * @param {Object} inst - Gesture inst
  * @returns {boolean}
@@ -145,19 +141,18 @@ export function turnShare(inst) {
 }
 
 /**
- * Which of the TURN_FRAMES pictures between the two he shows.
+ * Which of the TURN_FRAMES pictures of him turned he shows.
  * @param {Object} inst - Gesture inst
- * @returns {number} Its index; -1: none, he is not turning
+ * @returns {number} Its index, the last one all side on; -1: none, he faces the player
  */
 export function turnFrame(inst) {
-  const share = turnShare(inst)
-  return share > 0 && share < 1 ? Math.min(TURN_FRAMES - 1, Math.floor(share * TURN_FRAMES)) : -1
+  return Math.ceil(turnShare(inst) * TURN_FRAMES) - 1
 }
 
 /**
  * What his rubbing foot does now.
  * @param {Object} inst - Gesture inst
- * @returns {{leg: number, over: number, lift: number}|null} Which leg's foot, px over to the other leg and px up; null: he does not scratch
+ * @returns {{leg: number, up: number, over: number, lift: number, straight: number}|null} Which leg's foot, how far it is lifted to rub (0 … 1), px over to the other leg and px up, how far the other leg, a bent one, is straightened (0 … 1); null: he does not scratch
  */
 export function rubbing(inst) {
   return inst.kind === KIND.SCRATCH ? inst.rub : null
@@ -196,22 +191,27 @@ function end(inst) {
 function scratchWait() {
   return WAIT.least + Math.random() * WAIT.range
 }
-function waitScratch(inst, dt) {
+function waitScratch(inst, dt, longLeg) {
   inst.scratchIn -= dt
   if (inst.scratchIn > 0) return
   begin(inst, KIND.SCRATCH)
-  inst.rub.leg = Math.random() < HALF ? 0 : 1
+  inst.rub.isUneven = longLeg >= 0
+  inst.rub.leg = inst.rub.isUneven ? longLeg : Number(Math.random() < HALF)
 }
 //
 // The foot lifted, rubbing the other leg's shin, set down again.
 //
 function scratch(inst) {
-  if (inst.t >= SCRATCH_SEC) {
+  const lead = inst.rub.isUneven ? STRAIGHTEN_SEC : 0
+  const t = inst.t - lead
+  if (t >= SCRATCH_SEC + lead) {
     end(inst)
     return
   }
-  const up = ease(Math.min(inst.t, SCRATCH_SEC - inst.t) / UP_SEC)
-  const rub = Math.sin(Math.max(0, Math.min(1, (inst.t - UP_SEC) / RUB_SEC)) * RUBS * TAU)
+  inst.rub.straight = lead && ease(Math.min(inst.t, SCRATCH_SEC + lead - t) / STRAIGHTEN_SEC)
+  const up = ease(Math.min(t, SCRATCH_SEC - t) / UP_SEC)
+  const rub = Math.sin(Math.max(0, Math.min(1, (t - UP_SEC) / RUB_SEC)) * RUBS * TAU)
+  inst.rub.up = up
   inst.rub.over = (RUB.over + rub * RUB.overReach) * up
   inst.rub.lift = (RUB.lift + rub * RUB.liftReach) * up
 }

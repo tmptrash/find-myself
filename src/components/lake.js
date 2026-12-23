@@ -44,7 +44,7 @@ export const LAKE_OPAQUE_SKIN_PX = 5.2
 //
 // Bed bake version (its sprite name).
 //
-const LAKE_BAKE_GEOMETRY_VERSION = 24
+const LAKE_BAKE_GEOMETRY_VERSION = 25
 const LAKE_TUNE = FOREST_CFG.lakeWater
 const LAKE_BED_SEGMENTS = 160
 const LAKE_BED_BACK_RISE_PX = 27
@@ -56,6 +56,13 @@ const LAKE_BED_EDGE_PX = 2
 const LAKE_BED_FLOOR_OVERLAP_PX = 2
 const LAKE_BED_SLOPE_PROBE_PX = 3
 const LAKE_BED_SAND_MAX_SLOPE = 0.55
+//
+// Water this wide (px) takes sand on slopes up to LAKE_BED_SAND_MAX_SLOPE; a
+// narrower lake's terraces are the same ones squeezed together, steeper by
+// as much, and take it up to as much steeper a slope: its floor of sand
+// lies as full as a wide lake's.
+//
+const LAKE_BED_SAND_REF_SPAN_PX = 850
 //
 // The floor face is sand (lake-sand.js). On the right bank's wall
 // (from LAKE_SAND_WALL_FROM_U along the bed, ramping in over
@@ -531,8 +538,9 @@ function lakeGeometry(cfg) {
   const canvasH = Math.ceil(LAKE_BED_MAX_DEPTH + topMargin) + 2
   const originY = surfaceY - topMargin
   const islandShoreLocalX = (cfg.waterStartX ?? x1) - x1
+  const squeeze = Math.max(1, LAKE_BED_SAND_REF_SPAN_PX / (bakeSpan - islandShoreLocalX))
   const bedSprite = `${spriteKey}-lake-bed-v${LAKE_BAKE_GEOMETRY_VERSION}`
-  const lake = { x1, x2Core, surfaceY, floorY, originY, canvasW: 0, canvasH, bakeSpan, spanX: bakeSpan, coreSpan, topMargin, islandShoreLocalX, bedSprite, hollow: null, pal: cfg.palette ?? DEFAULT_PALETTE }
+  const lake = { x1, x2Core, surfaceY, floorY, originY, canvasW: 0, canvasH, bakeSpan, spanX: bakeSpan, coreSpan, topMargin, islandShoreLocalX, sandMaxSlope: LAKE_BED_SAND_MAX_SLOPE * squeeze, bedSprite, hollow: null, pal: cfg.palette ?? DEFAULT_PALETTE }
   cfg.bankHollow && (lake.hollow = buildHollow(lake, cfg.bankHollow))
   lake.spanX = lake.hollow ? lake.hollow.x2 : bakeSpan
   lake.canvasW = Math.ceil(lake.spanX) + 1
@@ -654,7 +662,7 @@ function lakeBedTopLocalY(lake, localX) {
 function sandRiseAt(lake, localX) {
   const bottom = bottomLocalY(lake, localX, false)
   const slope = Math.abs(bottomLocalY(lake, localX + LAKE_BED_SLOPE_PROBE_PX, false) - bottomLocalY(lake, localX - LAKE_BED_SLOPE_PROBE_PX, false)) / (LAKE_BED_SLOPE_PROBE_PX * 2)
-  const flat01 = Math.max(0, 1 - slope / LAKE_BED_SAND_MAX_SLOPE)
+  const flat01 = Math.max(0, 1 - slope / lake.sandMaxSlope)
   const depth01 = Math.min(1, (bottom - lake.topMargin) / LAKE_BED_BACK_FULL_DEPTH_PX)
   const wobble = SoilSeam.seamValueNoise(localX / LAKE_BED_BACK_WOBBLE_WAVELENGTH, LAKE_BED_BACK_WOBBLE_SEED) * LAKE_BED_BACK_WOBBLE_PX
   const u = (localX - lake.islandShoreLocalX) / (lake.bakeSpan - lake.islandShoreLocalX)

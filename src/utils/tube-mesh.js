@@ -1,7 +1,7 @@
 //
 // A picture laid along a round body seen from its side: rings of `rows`
 // points at stations along it, from its back's edge to its belly's, each
-// station shaded on its own. For a body coming round towards the viewer, whose
+// point shaded on its own. For a body coming round towards the viewer, whose
 // breadth shows as it does (the apple bug's turn); a body seen flat from the
 // side needs only a strip (strip-mesh.js).
 //
@@ -53,19 +53,18 @@ export function setPoint(inst, i, row, at) {
 }
 
 /**
- * Tints one station.
+ * Tints one point.
  * @param {Object} inst - Tube inst
  * @param {number} i - Station
+ * @param {number} row - Across it, 0 at the picture's top edge
  * @param {{r: number, g: number, b: number}} tint
  * @param {number} light - Share of that tint's light it is drawn with
  */
-export function setTint(inst, i, tint, light) {
-  for (let row = 0; row < inst.rows; row++) {
-    const color = inst.colors[i * inst.rows + row]
-    color.r = tint.r * light
-    color.g = tint.g * light
-    color.b = tint.b * light
-  }
+export function setTint(inst, i, row, tint, light) {
+  const color = inst.colors[i * inst.rows + row]
+  color.r = tint.r * light
+  color.g = tint.g * light
+  color.b = tint.b * light
 }
 
 /**

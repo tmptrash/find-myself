@@ -573,20 +573,23 @@ export const CFG = {
           fade: PALETTE.gray0          // Level fade-out after the grab
         },
         //
-        // The loader's stalk-eye of the forest (forest-loader-eye.js): the
-        // trees' bark, as dark as the darkened backdrop it stands on, never
-        // brighter than their lit side there.
+        // The loader's stalk-eye of the forest (forest-loader-eye.js), till
+        // its painting is in: the tones of that painting. The pupil and the
+        // lid are drawn so on the painted eye too.
         //
         forestLoaderEye: {
-          contour: '#1e1512',          // Rim round the stalk and its side stems
-          shade: '#3a271f',            // Bark away from the light
-          body: '#573a2c',             // Bark
-          light: '#76523c',            // Its lit back
-          fibre: '#33221b',            // Dark cracks along it
-          fibreLight: '#8a6549',       // Pale fibres
-          moss: '#3b4626',             // Moss on what faces up
-          mossLight: '#65713a',        // Its lit tops
-          lid: '#573a2c'               // The eye's lid
+          contour: '#3a1c10',          // Rim round the stalk and its side stems
+          shade: '#6b3a20',            // Bark away from the light
+          body: '#8f5330',             // Bark
+          light: '#b0713f',            // Its lit back
+          fibre: '#5c2f1a',            // Dark cracks along it
+          fibreLight: '#cf9458',       // Pale fibres
+          moss: '#5d6b1c',             // Moss on what faces up
+          mossLight: '#a3ad38',        // Its lit tops
+          white: '#f3e6cd',            // The eye
+          whiteShade: '#d6c2a2',       // Its shaded side
+          pupil: '#2b2927',            // Its pupil
+          lid: '#8f5330'               // Its lid
         },
         //
         // Tunnel the flower's roots tear through the island when they drag
@@ -812,11 +815,11 @@ export const CFG = {
         pluckVolume: MASTER_VOLUME * 0.05
       },
       //
-      // The apple bug's jaws clapping shut as it eats: how loud, and how far
-      // off its own pitch a clap may be, either way.
+      // The apple bug squashing what it eats, like berries: how loud, and how
+      // far off its own pitch it may be, either way.
       //
       bugChew: {
-        volume: MASTER_VOLUME * 0.24,
+        volume: MASTER_VOLUME * 0.14,
         vary: 0.14
       }
       },

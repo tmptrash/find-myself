@@ -22,8 +22,8 @@ const FULL = 100
  * @param {Object} look - How its level draws it
  * @param {number} look.px - Units of the loader's picture a px of the level
  * @param {number} look.pupilOut - How far its pupil looks off the middle (px)
- * @param {(ctx: Object, line: Array<Object>, len: number) => void} look.drawStalk - Draws the stalk `len` px long along its line (loader-ink.js)
- * @param {(ctx: Object, pupilX: number, pupilY: number, lid: number) => void} look.drawEye - Draws the eye round the origin
+ * @param {(ctx: Object, line: Array<Object>, len: number, kit: Object|null, time: number) => void} look.drawStalk - Draws the stalk `len` px long along its line (loader-ink.js), from its painted pieces once they are in
+ * @param {(ctx: Object, pupilX: number, pupilY: number, lid: number, kit: Object|null) => void} look.drawEye - Draws the eye round the origin
  * @returns {Object} Eye instance: its sway's time (s), its head's lean, its lid, its pupil's and lid's motion
  */
 export function create(look) {
@@ -59,16 +59,17 @@ export function headAt(inst, pct) {
  * @param {Object} inst - Eye instance
  * @param {CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D} ctx - Canvas context, set to the picture's units
  * @param {number} pct - Shown progress (0..100)
+ * @param {Object} [kit] - Its look's painted pieces (none: not in yet, or it has none)
  */
-export function onDraw(inst, ctx, pct) {
+export function onDraw(inst, ctx, pct, kit = null) {
   const { look, motion, lid } = inst
   const len = lengthAt(pct)
   const tip = pointAt(inst, len, len)
   ctx.save()
   ctx.scale(look.px, look.px)
-  len >= look.px * STEP && look.drawStalk(ctx, lineOf(inst, len), len / look.px)
+  len >= look.px * STEP && look.drawStalk(ctx, lineOf(inst, len), len / look.px, kit, inst.time)
   ctx.translate(tip.x / look.px, tip.y / look.px)
-  look.drawEye(ctx, motion.pupilX, motion.pupilY, lid)
+  look.drawEye(ctx, motion.pupilX, motion.pupilY, lid, kit)
   ctx.restore()
 }
 //

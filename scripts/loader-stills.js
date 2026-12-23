@@ -7,14 +7,14 @@ import { join } from 'node:path'
 // served or built, in place of MARKER: they stand there from the first
 // paint, before the game's code or the hero's picture has come in (on a slow
 // line that is seconds). `style` names the loader's (forest, cave), `src` the
-// picture the hero is drawn from (the eyes are drawn by code), `url` the
+// picture the hero or the eye is drawn from, `url` the
 // still under assets/.
 //
 export const PART = { HERO: 'still', EYE: 'small' }
 export const LOADER_STILLS = [
   { style: null, part: PART.HERO, src: 'hero.png', url: 'compact/loader_hero_still.webp' },
-  { style: 'forest', part: PART.EYE, src: null, url: 'forest/compact/eye_small.webp' },
-  { style: 'cave', part: PART.EYE, src: null, url: 'cave0/compact/eye_small.webp' }
+  { style: 'forest', part: PART.EYE, src: 'forest/compact/loader_kit.webp', url: 'forest/compact/eye_small.webp' },
+  { style: 'cave', part: PART.EYE, src: 'cave0/compact/loader_kit.webp', url: 'cave0/compact/eye_small.webp' }
 ]
 const MARKER = '/* loader-stills */'
 const ASSETS = 'assets'

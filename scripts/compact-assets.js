@@ -136,6 +136,7 @@ const PICTURES = [
   { src: 'cave0/hole3.png', scale: 0.84 },
   { src: 'cave0/worm_holes.png', scale: 0.88 },
   { src: 'cave0/haggy_waggy.png', scale: 0.5 },
+  { src: 'cave0/loader_kit.png', scale: 0.78 },
   { src: 'cave0/jumpers.png', scale: 0.3 },
   { src: 'cave0/level_start.png', scale: 0.6 },
   { src: 'cave0/mushroom.png', scale: 0.2 },
@@ -167,6 +168,7 @@ const PICTURES = [
   { src: 'forest/dialog.png', scale: 1 },
   { src: 'forest/elements_ground.png', scale: 0.6 },
   { src: 'forest/eye_line.png', scale: 0.8 },
+  { src: 'forest/loader_kit.png', scale: 0.78 },
   { src: 'forest/grass.png', scale: 0.6 },
   { src: 'forest/hill.png', scale: 0.8 },
   { src: 'forest/left_tree.png', scale: 1 },
@@ -204,7 +206,7 @@ for (const pic of PICTURES) {
   manifest[url] = { w: made.w, h: made.h, x: made.box.x, y: made.box.y, cw: made.box.w, ch: made.box.h }
   tally(pic.src, save(url, Buffer.from(made.data, 'base64')), `${made.ow}x${made.oh}`)
 }
-const stills = LOADER_STILLS.filter(still => !ONLY.length || ONLY.includes(still.src ?? still.url))
+const stills = LOADER_STILLS.filter(still => !ONLY.length || ONLY.includes(still.src) || ONLY.includes(still.url))
 stills.length && await makeStills(stills)
 await browser.close()
 writeFileSync(MANIFEST, manifestModule(manifest))
@@ -224,7 +226,8 @@ async function makeStills(list) {
   await source.goto(SOURCE_ORIGIN)
   for (const still of list) {
     const job = { style: still.style, scale: STILL_SCALE, quality: STILL_QUALITY, side: SMALL_SIDE, figure: HERO_FIGURE }
-    still.src && (job.dataUrl = `data:image/png;base64,${readFileSync(join(ASSETS, still.src)).toString('base64')}`)
+    still.src && (job.dataUrl = `data:image/${still.src.split('.').pop()};base64,${readFileSync(join(ASSETS, still.src)).toString('base64')}`)
+    job.crop = manifest[still.src] ?? kept[still.src]
     const data = await source.evaluate(still.part === PART.HERO ? drawHeroStill : drawEyeStill, job)
     process.stdout.write(`${still.url.padEnd(34)} ${String(Math.round(save(still.url, Buffer.from(data, 'base64')) / KB)).padStart(5)}K\n`)
   }
@@ -266,13 +269,15 @@ async function drawHeroStill(job) {
 async function drawEyeStill(job) {
   const StalkEye = await import('/src/utils/loader-stalk-eye.js')
   const Stage = await import('/src/utils/loader-stage.js')
-  const { eye } = Stage.create(job.style)
+  const stage = Stage.create(job.style)
+  const { eye } = stage
+  Stage.setKit(stage, job.style, await createImageBitmap(await (await fetch(job.dataUrl)).blob()), job.crop)
   const { x, y } = StalkEye.headAt(eye, 0)
   const canvas = Object.assign(document.createElement('canvas'), { width: job.side * job.scale, height: job.side * job.scale })
   const ctx = canvas.getContext('2d')
   ctx.scale(job.scale, job.scale)
   ctx.translate(job.side / 2 - x, job.side / 2 - y)
-  StalkEye.onDraw(eye, ctx, 0)
+  StalkEye.onDraw(eye, ctx, 0, stage.kits[job.style])
   return canvas.toDataURL('image/webp', job.quality).split(',')[1]
 }
 //

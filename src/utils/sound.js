@@ -1,7 +1,7 @@
 import { CFG } from '../cfg.js'
 import * as Hearing from './hearing.js'
 import * as Side from './sound-side.js'
-import * as JawSound from './jaw-sound.js'
+import * as BerrySound from './berry-sound.js'
 import * as Takes from './sound-takes.js'
 import { freeOnEnd } from './audio-free.js'
 import { isTouchDevice } from './touch-input.js'
@@ -1400,7 +1400,7 @@ export function playBugTongue(instance, near, x) {
   pluck.stop(now + time)
 }
 /**
- * The apple bug's small jaws clapping shut as it eats (jaw-sound.js).
+ * The apple bug eating: like ripe berries squashed (berry-sound.js).
  * @param {Object} instance - Sound instance from create()
  * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)
  * @param {number} x - World X it sounds from
@@ -1409,7 +1409,7 @@ export function playBugChew(instance, near, x) {
   const ctx = runningProceduralContext(instance)
   if (!ctx || near <= 0) return
   const { volume, vary } = CFG.audio.sfx.bugChew
-  Takes.play(JawSound.create(ctx), ctx, Side.at(instance.sides, x).out, volume * near, vary)
+  Takes.play(BerrySound.create(ctx), ctx, Side.at(instance.sides, x).out, volume * near, vary)
 }
 /**
  * A stalk-eye's indignant "hmph!" — the hero just landed on it.

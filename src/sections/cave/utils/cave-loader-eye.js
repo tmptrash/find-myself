@@ -1,18 +1,22 @@
 import * as Bark from '../../../utils/loader-bark.js'
+import * as Branch from '../../../utils/loader-branch.js'
 import * as Ink from '../../../utils/loader-ink.js'
 import { FOREST_EYE_LIT_FRAC, FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y } from '../../forest/utils/forest-eye-light.js'
 import { CAVE_CFG } from '../cfg.js'
 import { BULB_EYE, halfHeight, lowerEdge, upperEdge } from './cave-bulb-eye.js'
+import { PLAN } from './cave-loader-branch.js'
 import { FRONT_THORN_SHAPE, SPIKE, SPIKE_SHAPE, STALK_THORN, STALK_THORN_SHAPE, thornLook } from './cave-thorn-look.js'
 //
-// The cave's stalk-eye as the loader draws it (loader-stalk-eye.js): the
+// The cave's stalk-eye as the loader draws it (loader-stalk-eye.js): an old
+// thorny root in the owner's painting of it (cave-loader-branch.js), its lids
+// covered with its bark. Till that painting is in (a slow line), a plain one: the
 // level's own (cave-stalk-eye.js, cave-creature-paint.js), armed, in its shapes
 // and its sizes — a stalk tapering to the eye, thorns on its sides and on its near
 // face, spikes on the bulb the eye sits in, its lids shutting from above. It
 // stands big on a darkened backdrop: in the level's red and bone white it shone
 // there, so it wears an old root's bark (loader-bark.js) in inks of its own. A
-// change of the level's shapes is made here too. Drawn off the page's thread too (loader-worker.js), so
-// nothing of the page is used here.
+// change of the level's shapes is made here too. Drawn off the page's thread too
+// (loader-worker.js), so nothing of the page is used here.
 //
 const C = { ...CAVE_CFG.creature, ...CAVE_CFG.loaderEye }
 const PX = 1.2
@@ -52,6 +56,11 @@ const LOOK_OUT = EYE_R * 0.42
 const LID_COLS = 16
 const LID_PAD = 2
 const LID_RIM = 1.4
+//
+// The painted eye's lids: where they meet, rad round the ball down from its middle.
+//
+const LIDS_MEET = 0.42
+const QUARTER = Math.PI / 2
 const HALF = 0.5
 const TAU = Math.PI * 2
 const BARK = Bark.create(PX, BARK_SEED, C)
@@ -62,10 +71,16 @@ const BARK = Bark.create(PX, BARK_SEED, C)
 export const LOOK = { px: PX, pupilOut: LOOK_OUT, drawStalk, drawEye }
 
 //
+// The painted root, once it is in.
+//
+function drawStalk(ctx, line, len, kit, time) {
+  kit ? Branch.onDraw(PLAN, kit, ctx, line, len, PX, time) : drawPlainStalk(ctx, line, len)
+}
+//
 // In the level's order: every thorn's edge and those behind the stalk under it,
 // those on its near face over its bark.
 //
-function drawStalk(ctx, line, len) {
+function drawPlainStalk(ctx, line, len) {
   const thorns = thornsOf(line, len)
   thorns.forEach(thorn => drawThorn(ctx, thorn, false))
   Ink.band(ctx, line, W_BASE + CONTOUR, W_TIP + CONTOUR, C.contour)
@@ -121,10 +136,27 @@ function tracePointed(ctx, shape, x, y, a, len, w) {
   ctx.closePath()
 }
 //
+// The painted eye, its lids drawn only as they shut, or the plain one.
+//
+function drawEye(ctx, pupilX, pupilY, lid, kit) {
+  if (!kit) return drawPlainEye(ctx, pupilX, pupilY, lid)
+  Branch.drawEye(PLAN, kit, ctx, PX, pupilX, pupilY)
+  lid > 0 && drawBarkLids(ctx, lid, kit)
+}
+//
+// Its lids, round shells of bark: the lower one comes up to where they meet, the
+// upper one down onto it.
+//
+function drawBarkLids(ctx, close, kit) {
+  const lid = { px: PX, r: EYE_R, ink: C }
+  Branch.drawLid(PLAN, kit, ctx, { ...lid, edge: -QUARTER + (QUARTER - LIDS_MEET) * close, turn: -QUARTER })
+  Branch.drawLid(PLAN, kit, ctx, { ...lid, edge: -QUARTER + (LIDS_MEET + QUARTER) * close, turn: QUARTER })
+}
+//
 // The eye: the bulb, set back behind the ball away from where the pupil looks,
 // with the spikes on its back and its lit top; the ball; the lids over it.
 //
-function drawEye(ctx, pupilX, pupilY, lid) {
+function drawPlainEye(ctx, pupilX, pupilY, lid) {
   const back = Math.atan2(-pupilY, -pupilX)
   const x = Math.cos(back) * EYE_R * BULB_EYE.back
   const y = Math.sin(back) * EYE_R * BULB_EYE.back

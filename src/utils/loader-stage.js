@@ -1,5 +1,6 @@
 import * as CaveEye from '../sections/cave/utils/cave-loader-eye.js'
 import * as ForestEye from '../sections/forest/utils/forest-loader-eye.js'
+import * as Branch from './loader-branch.js'
 import * as LoaderHero from './loader-hero.js'
 import * as Ring from './loader-ring.js'
 import * as StalkEye from './loader-stalk-eye.js'
@@ -9,7 +10,8 @@ import * as StalkEye from './loader-stalk-eye.js'
 // and how far its stalk has grown, round the hero
 // (loader-ring.js, loader-hero.js), who watches it: his
 // picture (setHero) is handed in once it is loaded and drawn from then on; a
-// thread loads its own, so it is no part of a snapshot. The same stage runs where the loader's
+// thread loads its own, so it is no part of a snapshot; neither are the painted
+// pieces of the styles' stalks (setKit). The same stage runs where the loader's
 // frames are drawn: off the page's thread (loader-worker.js: the eye goes
 // on swaying, looking about and growing while the page bakes a level in
 // one long task), or on the page itself where that cannot be. So nothing
@@ -64,6 +66,7 @@ export function create(style) {
     eye: StalkEye.create(LOOKS[style]),
     hero: LoaderHero.create(),
     figure: null,
+    kits: {},
     reported: 0,
     shown: 0,
     grown: 0,
@@ -112,6 +115,17 @@ export function setStyle(inst, style) {
  */
 export function setHero(inst, figure) {
   inst.figure = figure
+}
+
+/**
+ * Takes the painted pieces of a style's stalk (loader-branch.js).
+ * @param {Object} inst - Stage instance
+ * @param {string} style - STYLE.FOREST or STYLE.CAVE
+ * @param {CanvasImageSource} img - Their sheet
+ * @param {Object} crop - Its crop (src/compact-assets.js)
+ */
+export function setKit(inst, style, img, crop) {
+  inst.kits[style] = Branch.kitOf(img, crop)
 }
 
 /**
@@ -174,7 +188,7 @@ export function complete(inst) {
  * @returns {Object} Snapshot
  */
 export function snapshot(inst) {
-  const { eye, hero, figure, ...bar } = inst
+  const { eye, hero, figure, kits, ...bar } = inst
   return { ...bar, time: eye.time, motion: { ...eye.motion } }
 }
 
@@ -237,7 +251,7 @@ export function onDraw(inst, ctx, scale, dt, centerCtx = ctx) {
   centerCtx === ctx || clear(centerCtx, scale)
   StalkEye.onUpdate(inst.eye, dt, inst.shown)
   drawHero(inst, centerCtx, dt, StalkEye.headAt(inst.eye, inst.shown))
-  StalkEye.onDraw(inst.eye, ctx, inst.shown)
+  StalkEye.onDraw(inst.eye, ctx, inst.shown, inst.kits[inst.style])
 }
 //
 // A cleared canvas, set to the picture's units.

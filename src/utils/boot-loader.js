@@ -18,7 +18,7 @@ import { get, normalizeSceneName } from './progress.js'
 // (setLoaderScene); for any other scene (ready, menu) the one played last
 // (the saved lesson), the forest before any was. The hero's picture is
 // loaded by whoever draws him, the page and the worker each its own
-// (loadHero); till the canvas shown has it, a still of him stands in the
+// (loadPictures); till the canvas shown has it, a still of him stands in the
 // middle (updateStill). index.html holds the same still and one of the eye
 // for the first paint, before any code is in.
 //
@@ -52,7 +52,7 @@ export const GAME_CANVASES = `canvas:not(.${LOADER_CANVAS_CLASS})`
 // Bumped when loader eye DOM changes so ensureLoaderStructure() rebuilds
 // instead of keeping an old one from a previous bundle.
 //
-const LOADER_EYE_REVISION = 27
+const LOADER_EYE_REVISION = 29
 //
 // The loader's picture (Ring.VIEW: a square) stands in a holder of its size,
 // LOADER_SIDE a side: set in index.html (the start loader is up before any
@@ -95,7 +95,13 @@ const STALL_SWAY_STYLE_ID = 'loader-stall-style'
 // The hero's picture (loader-hero.js): its file and the key of its crop.
 //
 const HERO_ASSET = 'compact/loader_hero.webp'
-const HERO_URL = `./${HERO_ASSET}`
+//
+// The painted pieces of each style's stalk (loader-branch.js), likewise.
+//
+const KIT_ASSETS = {
+  [Stage.STYLE.FOREST]: 'forest/compact/loader_kit.webp',
+  [Stage.STYLE.CAVE]: 'cave0/compact/loader_kit.webp'
+}
 
 export const DEFAULT_GPU_YIELD_FRAMES = 2
 //
@@ -134,11 +140,11 @@ let workerOn = false
 let workerFailed = false
 //
 // The hero's still (see updateStill), whether the worker has drawn the hero,
-// and whether the page has asked for his picture.
+// and the pictures the page has asked for.
 //
 let still = null
 let workerHasHero = false
-let heroAsked = false
+const picturesAsked = new Set()
 //
 // Following the pictures loading (followLoads): the bar is set from their
 // share in (load-progress.js) every FOLLOW_EVERY_MS.
@@ -715,26 +721,40 @@ function onWorkerMessage(event) {
 function syncWorker() {
   workerSynced = true
   worker.postMessage({ sync: Stage.snapshot(stage), size: eyeSize ?? undefined, run: isLoaderVisible() })
-  askWorkerHero()
+  askWorkerPictures()
 }
 //
-// The hero's picture for both who may draw him. The page's own is loaded
-// once; one that fails is asked for again the next time.
+// The hero's picture and the shown style's stalk's pieces, for both who may draw
+// them. The page's own are loaded once; one that fails is asked for again the
+// next time.
 //
-async function loadHero() {
-  askWorkerHero()
-  if (heroAsked) return
-  heroAsked = true
+function loadPictures() {
+  askWorkerPictures()
+  loadPicture(HERO_ASSET, takeHero)
+  loadPicture(KIT_ASSETS[loaderStyle], takeKit.bind(null, loaderStyle))
+}
+async function loadPicture(asset, take) {
+  if (picturesAsked.has(asset)) return
+  picturesAsked.add(asset)
   const img = new Image()
-  img.src = versioned(HERO_URL)
+  img.src = pictureUrl(asset)
   try {
     await img.decode()
-    Stage.setHero(stage, figureOf(img, COMPACT_ASSETS[HERO_ASSET], newCanvas))
+    take(img, COMPACT_ASSETS[asset])
     isLoaderVisible() && drawLoaderEye(0)
     updateStill()
   } catch {
-    heroAsked = false
+    picturesAsked.delete(asset)
   }
+}
+function takeHero(img, crop) {
+  Stage.setHero(stage, figureOf(img, crop, newCanvas))
+}
+function takeKit(style, img, crop) {
+  Stage.setKit(stage, style, img, crop)
+}
+function pictureUrl(asset) {
+  return new URL(versioned(`./${asset}`), document.baseURI).href
 }
 function newCanvas(width, height) {
   const canvas = document.createElement('canvas')
@@ -750,11 +770,15 @@ function updateStill() {
   still && (still.hidden = workerOn ? workerHasHero : Boolean(stage.figure))
 }
 //
-// The worker's own copy of him (it loads it only once: see loader-worker.js).
+// The worker's own copies of them (it loads each only once: see
+// loader-worker.js).
 //
-function askWorkerHero() {
+function askWorkerPictures() {
   if (!workerSynced) return
-  worker.postMessage({ hero: { url: new URL(versioned(HERO_URL), document.baseURI).href, compact: COMPACT_ASSETS[HERO_ASSET] } })
+  worker.postMessage({ hero: pictureJob(HERO_ASSET), kit: { ...pictureJob(KIT_ASSETS[loaderStyle]), style: loaderStyle } })
+}
+function pictureJob(asset) {
+  return { url: pictureUrl(asset), compact: COMPACT_ASSETS[asset] }
 }
 //
 // The worker draws the eye from here on: its canvas shows, the page's
@@ -803,7 +827,7 @@ function orderStage(call, ...args) {
 function pickStyle() {
   const section = loaderSection ?? lastPlayedSection()
   loaderStyle = section === CAVE_SECTION ? Stage.STYLE.CAVE : Stage.STYLE.FOREST
-  loadHero()
+  loadPictures()
 }
 function styleSection() {
   return loaderStyle === Stage.STYLE.CAVE ? CAVE_SECTION : FOREST_SECTION

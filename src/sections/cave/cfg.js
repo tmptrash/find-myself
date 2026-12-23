@@ -1066,24 +1066,24 @@ export const CAVE_CFG = {
     dry: '#7a6446'              // A withered thorn shooter: every colour of it goes toward this dry, dead-grass brown
   },
   //
-  // The loader's stalk-eye of the cave (cave-loader-eye.js), over creature's:
-  // an old root's bark with a little of the flesh's red left in it, thorns of
-  // old bone, all as dark as the darkened backdrop it stands on.
+  // The loader's stalk-eye of the cave (cave-loader-eye.js), over creature's,
+  // till its painting is in: the tones of that painting. The painted
+  // eye's lids are lit and shaded in `light` and `contour` too.
   //
   loaderEye: {
-    contour: '#170f0e',         // Rim round every part
-    shade: '#35201d',           // Bark away from the light
-    body: '#553430',            // Bark, a dusky red brown
-    light: '#744b40',           // Its lit back
-    fibre: '#2a1817',           // Dark cracks along it
-    fibreLight: '#8a6248',      // Pale fibres, what is left of the ochre vein
-    moss: '#37421f',            // Moss on what faces up
-    mossLight: '#5F6B2E',       // Its lit tops
-    thorn: '#a3977d',           // A thorn's tip, old bone
-    thornRoot: '#5f4c3c',       // … its root, gone brown
-    bulb: '#5c3531',            // The bulb the eye sits in, and its lids
-    bulbLight: '#7a5046',       // Its lit top
-    lidRim: '#86604f'           // Its lids' thick rims
+    contour: '#1f1210',         // Rim round every part
+    shade: '#4a2a1e',           // Bark away from the light
+    body: '#7a4a33',            // Bark, a warm red brown
+    light: '#a2694a',           // Its lit back
+    fibre: '#3a1f17',           // Dark cracks along it
+    fibreLight: '#c08a5e',      // Pale fibres
+    moss: '#5c5614',            // Moss on what faces up
+    mossLight: '#908a28',       // Its lit tops
+    thorn: '#d8c8a4',           // A thorn's tip, old bone
+    thornRoot: '#8a7358',       // … its root, gone brown
+    bulb: '#7a4a33',            // The bulb the eye sits in, and its lids
+    bulbLight: '#a2694a',       // Its lit top
+    lidRim: '#b07a55'           // Its lids' thick rims
   },
   //
   // The roots in the soil (cave-stalk-roots.js): the stalk-eyes' old brown

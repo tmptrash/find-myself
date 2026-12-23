@@ -244,15 +244,15 @@ const WAVE_SNAP = 8
 //
 // How far its mouth is open (0 … 1): a little round an apple it holds, wide
 // as it bites or shoots its tongue. Coming shut on food its jaws are heard
-// clapping as they meet: once they are down to JAW_MEET.
+// squashing it once they are down to JAW_PRESS.
 //
 const JAW = { SHUT: 0, HOLD: 0.67, AIM: 0.4, WIDE: 1 }
 const JAW_SNAP = 22
-const JAW_MEET = 0.2
+const JAW_PRESS = 0.35
 //
 // A caught midge is chewed for CHEW_TIME s, its jaws opening up to CHEW_OPEN
 // CHEW_HZ times a second: it glows between them, less at every bite, and is
-// gone CHEW_GONE of the way through. Each time they shut they are heard clapping,
+// gone CHEW_GONE of the way through. Each time they shut they are heard squashing it,
 // CHEW_LOUD as loud as when it bites an apple.
 //
 const CHEW_TIME = 1.7
@@ -559,7 +559,7 @@ export function create(cfg) {
     gait: { at: 0, pace: 0, on: false, stride: GAIT.stride, ground: GAIT.ground, bend: 0 },
     sag: { at: 0, speed: 0, pace: 0 },
     jaw: JAW.SHUT,
-    clapLoud: 0,
+    squashLoud: 0,
     gaze: { x: GAZE_REST.x, y: GAZE_REST.y, toX: GAZE_REST.x, toY: GAZE_REST.y, waitLeft: 0 },
     skin: StripMesh.create(k, bug.along),
     flanks: [TubeMesh.create(k, bug.along, TUBE_ROWS), TubeMesh.create(k, bug.along, TUBE_ROWS)],
@@ -1066,7 +1066,7 @@ function takeBite(inst) {
   const { fruit } = inst.meal
   TreeFruit.biteForestFruit(fruit, EATER_ON_LEFT, inst.bitesLeft, Math.random)
   inst.bitesLeft -= 1
-  inst.clapLoud = 1
+  inst.squashLoud = 1
 }
 //
 // Back to the foot of the shaft's left wall, its front just short of the
@@ -1842,7 +1842,7 @@ function updateBody(inst, dt) {
   updateSag(inst, pace, bent, dt)
   chew(inst, dt)
   inst.jaw += (jawTarget(inst) - inst.jaw) * ease(JAW_SNAP)
-  inst.clapLoud > 0 && inst.jaw <= JAW_MEET && clapJaws(inst)
+  inst.squashLoud > 0 && inst.jaw <= JAW_PRESS && squashFood(inst)
   Pose.solve(inst.pose, {
     raise: inst.raise,
     curl: inst.curl,
@@ -1914,13 +1914,13 @@ function curlTarget(inst) {
   return 1 - Math.min(1, paceOf(inst) / CURL_LOST_AT)
 }
 //
-// A frame of its chewing: its jaws clap each time they come shut.
+// A frame of its chewing: its jaws squash it each time they come shut.
 //
 function chew(inst, dt) {
   if (inst.chewLeft <= 0) return
   const munches = munchesSoFar(inst)
   inst.chewLeft = Math.max(0, inst.chewLeft - dt)
-  munchesSoFar(inst) > munches && (inst.clapLoud = CHEW_LOUD)
+  munchesSoFar(inst) > munches && (inst.squashLoud = CHEW_LOUD)
 }
 function munchesSoFar(inst) {
   return Math.floor((CHEW_TIME - inst.chewLeft) * CHEW_HZ)
@@ -2070,10 +2070,10 @@ function flickTongue(inst) {
 function soundTongue(inst, { x, y }, loud) {
   Sound.playBugTongue(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.step) * loud, x)
 }
-function clapJaws(inst) {
+function squashFood(inst) {
   const { x, y } = mouthWorld(inst)
-  Sound.playBugChew(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.step) * inst.clapLoud, x)
-  inst.clapLoud = 0
+  Sound.playBugChew(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.step) * inst.squashLoud, x)
+  inst.squashLoud = 0
 }
 function retractTongue(inst) {
   const { tongue } = inst

@@ -9,7 +9,8 @@ import { figureOf } from './loader-hero.js'
 // The page's messages, each any of: `canvas` (once: the canvas to draw
 // on), `hero` (the hero's picture to fetch: its address and compact crop,
 // src/compact-assets.js — done here, once, so a page busy with a level never
-// holds it back), `sync`
+// holds it back), `kit` (the painted
+// pieces of a `style`'s stalk, the same way), `sync`
 // (a snapshot of the page's own stage to take over from: answered with
 // `drawn` once a frame of it is on the canvas), `size` (the canvas's size
 // and scale: Stage.sizeOf), `call` with `args` (a Stage
@@ -38,7 +39,7 @@ const AHEAD_BYTES = 380e6
 const AHEAD_FREE = 8
 const BUSY_GAP = 30
 const BYTES_PER_PX = 4
-const inst = { stage: Stage.create(Stage.STYLE.FOREST), ctx: null, scale: 1, running: false, frame: null, lastAt: 0, ahead: 0, drawnAt: 0, heard: null, heroAsked: false }
+const inst = { stage: Stage.create(Stage.STYLE.FOREST), ctx: null, scale: 1, running: false, frame: null, lastAt: 0, ahead: 0, drawnAt: 0, heard: null, asked: new Set() }
 self.onmessage = event => onMessage(event.data)
 typeof self.requestAnimationFrame === 'function' && self.postMessage({ ready: true })
 
@@ -49,7 +50,8 @@ function onMessage(msg) {
   }
   msg.heard && (inst.heard = msg.heard)
   msg.canvas && (inst.ctx = msg.canvas.getContext('2d'))
-  msg.hero && loadHero(msg.hero)
+  msg.hero && loadPicture(msg.hero, takeHero)
+  msg.kit && loadPicture(msg.kit, takeKit)
   msg.sync && Stage.restore(inst.stage, msg.sync)
   msg.size && resize(msg.size)
   msg.call && Stage[msg.call](inst.stage, ...msg.args)
@@ -58,21 +60,27 @@ function onMessage(msg) {
   msg.sync && self.postMessage({ drawn: true })
 }
 //
-// The hero's picture, fetched once. One that fails is asked for again the
-// next time; the loader goes without him meanwhile.
+// A picture (the hero's, a stalk's pieces), fetched once. One that fails is asked
+// for again the next time; the loader goes without it meanwhile.
 //
-async function loadHero({ url, compact }) {
-  if (inst.heroAsked) return
-  inst.heroAsked = true
+async function loadPicture({ url, compact, style }, take) {
+  if (inst.asked.has(url)) return
+  inst.asked.add(url)
   try {
     const response = await fetch(url)
     if (!response.ok) throw new Error(`${response.status} ${url}`)
-    Stage.setHero(inst.stage, figureOf(await createImageBitmap(await response.blob()), compact, newCanvas))
+    take(await createImageBitmap(await response.blob()), compact, style)
     onDraw(0)
-    self.postMessage({ heroIn: true })
   } catch {
-    inst.heroAsked = false
+    inst.asked.delete(url)
   }
+}
+function takeHero(img, compact) {
+  Stage.setHero(inst.stage, figureOf(img, compact, newCanvas))
+  self.postMessage({ heroIn: true })
+}
+function takeKit(img, compact, style) {
+  Stage.setKit(inst.stage, style, img, compact)
 }
 function newCanvas(width, height) {
   return new OffscreenCanvas(width, height)

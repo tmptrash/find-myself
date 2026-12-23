@@ -759,14 +759,13 @@ export function createStandLegs(k) {
  * @param {boolean} [cfg.flipX=false] - Mirror the body
  * @param {number|null} [cfg.groundY=null] - Ground line Y under the feet, null to let them dangle
  * @param {(x: number) => number} [cfg.groundAt] - The ground's Y under each foot (over groundY)
- * @param {number} [cfg.opacity=1] - Shared opacity
  * @param {Object|null} [cfg.gesture=null] - HeroGesture inst: his turn side on (left with flipX), step by step, shown over `sprite`
  */
 export function drawStandingHero(k, legs, cfg) {
-  const { x, y, flipX = false, opacity = 1, gesture = null } = cfg
+  const { x, y, flipX = false, gesture = null } = cfg
   const sprite = (gesture && turnedSpriteName(gesture)) ?? cfg.sprite
   poseStandingLegs(legs, x, y, cfg.groundY ?? null, cfg.groundAt, flipX, gesture && turnOf(k, gesture, flipX ? -1 : 1, sprite), gesture?.lean)
-  drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, opacity)
+  drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, 1)
 }
 
 /**

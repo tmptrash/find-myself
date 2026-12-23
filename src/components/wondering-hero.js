@@ -1,4 +1,5 @@
 import * as Hero from './hero.js'
+import * as FadeLayer from '../utils/fade-layer.js'
 import { getRGB } from '../utils/helper.js'
 
 //
@@ -14,10 +15,16 @@ import { getRGB } from '../utils/helper.js'
 // stands in the middle of what is left beside it, as much smaller as that
 // takes (SIDE_ROOM of its width).
 //
+// Coming in or going out with the backdrop he and his shadow are drawn whole
+// first, then faded as one (fade-layer.js; within REACH of his own px round his
+// middle): his body and his legs, each faded by itself, showed a line where
+// they lie over one another.
+//
 const HERO_SCALE = 2.6
 const HERO_HALF_W = 26
 const HERO_HEAD_UP = 29
 const SIDE_ROOM = 0.62
+const REACH = 48
 const GAP = 16
 const SWAY = [{ deg: 7, hz: 0.31 }, { deg: 3.5, hz: 0.53 }]
 const BOB = 4
@@ -53,7 +60,9 @@ export function create(cfg) {
   const room = (width - left) * HALF * SIDE_ROOM
   const scale = Math.min(HERO_SCALE * s, room / HERO_HALF_W)
   const half = HERO_HALF_W * scale
-  return {
+  const x = Math.round(width * HALF - half > left ? width * HALF : (width + left) * HALF)
+  const y = Math.round(height * HALF)
+  const inst = {
     k,
     width,
     height,
@@ -62,8 +71,10 @@ export function create(cfg) {
     shadowColor,
     s,
     scale: k.vec2(scale, scale),
-    x: Math.round(width * HALF - half > left ? width * HALF : (width + left) * HALF),
-    y: Math.round(height * HALF),
+    x,
+    y,
+    rect: { x: x - REACH * scale, y: y - REACH * scale, w: REACH * 2 * scale, h: REACH * 2 * scale },
+    drawFn: null,
     headUp: HERO_HEAD_UP * scale,
     legs: Hero.createStandLegs(k),
     t: Math.random() * TAU,
@@ -74,6 +85,8 @@ export function create(cfg) {
     eyeX: 0,
     eyeY: 0
   }
+  inst.drawFn = drawHero.bind(null, inst)
+  return inst
 }
 
 /**
@@ -98,15 +111,22 @@ export function onUpdate(inst, dt) {
  * @param {number} opacity - Backdrop opacity (0..1)
  */
 export function onDraw(inst, opacity) {
-  const { k, legs, scale } = inst
+  const { k } = inst
   k.drawRect({ pos: k.vec2(0, 0), width: inst.width, height: inst.height, color: getRGB(k, inst.color), opacity })
+  opacity < 1 ? FadeLayer.drawFaded(k, inst.rect, opacity, inst.drawFn) : drawHero(inst)
+  k.drawSprite({ sprite: inst.sprite, pos: k.vec2(inst.x, inst.y - inst.headUp - GAP * inst.s + bobOf(inst)), anchor: 'bot', angle: swayOf(inst), opacity })
+}
+//
+// Him on his shadow.
+//
+function drawHero(inst) {
+  const { k, legs } = inst
   k.pushTransform()
   k.pushTranslate(k.vec2(inst.x, inst.y))
-  k.pushScale(scale)
-  k.drawEllipse({ pos: k.vec2(0, Hero.HERO_FEET_OFFSET_Y), radiusX: SHADOW.rx, radiusY: SHADOW.ry, color: getRGB(k, inst.shadowColor), opacity: SHADOW.opacity * opacity })
-  Hero.drawStandingHero(k, legs, { x: 0, y: 0, sprite: Hero.heroLookSpriteName(Hero.HERO_SPRITE_PREFIX, inst.eyeX, inst.eyeY), groundY: Hero.HERO_FEET_OFFSET_Y, opacity })
+  k.pushScale(inst.scale)
+  k.drawEllipse({ pos: k.vec2(0, Hero.HERO_FEET_OFFSET_Y), radiusX: SHADOW.rx, radiusY: SHADOW.ry, color: getRGB(k, inst.shadowColor), opacity: SHADOW.opacity })
+  Hero.drawStandingHero(k, legs, { x: 0, y: 0, sprite: Hero.heroLookSpriteName(Hero.HERO_SPRITE_PREFIX, inst.eyeX, inst.eyeY), groundY: Hero.HERO_FEET_OFFSET_Y })
   k.popTransform()
-  k.drawSprite({ sprite: inst.sprite, pos: k.vec2(inst.x, inst.y - inst.headUp - GAP * inst.s + bobOf(inst)), anchor: 'bot', angle: swayOf(inst), opacity })
 }
 //
 // His next look: up at the "?" once it is time, else about.

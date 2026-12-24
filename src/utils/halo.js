@@ -8,10 +8,12 @@ import { get, set } from './progress.js'
 // again — a small halo of warm light behind it (PAD px and SPREAD times its
 // own half size past its middle) and the thing itself lighting up with it, OVER
 // as bright (its own `draw`, else the same soft light laid over it). It winks
-// again only once he has been FAR px away from it and AGAIN s have gone by. He
-// stands still: he looks at it for LOOK s (lookAt). The level says which thing
-// is needed (`at`: null when it is not); one he has made use of (use) never
-// winks again, this is saved. One thing at a time. Each has a layer right
+// again only once he has been FAR px away from it and AGAIN s have gone by, as
+// it comes to its next `stage` — or as the level starts anew (a level's entry,
+// a comeback after a death: restart): START s after that, he being near it. He
+// stands still: he looks at it for LOOK s (lookAt). The things are given in the
+// order he needs them: only the first he has not made use of (use: saved) nor
+// is past (`isDone`) may wink. Each has a layer right
 // under its own and one right over it. The light is baked once per live k.
 //
 const SPRITE = 'thing-halo'
@@ -19,13 +21,14 @@ const BAKE_R = 64
 const GRAIN_SEED = 5519
 const PAD = 6
 const SPREAD = 1.04
-const NEAR = 260
+const NEAR = 300
 const FAR = 420
 const AGAIN = 20
 const WINKS = 2
 const WINK = 0.75
 const SHOW = WINKS * WINK
 const LOOK = 3
+const START = 1.6
 const OVER = 0.4
 const CORE_STOP = 0.6
 const bakedFor = new WeakSet()
@@ -35,15 +38,15 @@ const bakedFor = new WeakSet()
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
  * @param {string} cfg.usedKey - localStorage key of the things he has made use of
- * @param {Array<{name: string, under: number, over: number, at: () => ({x: number, y: number, rx: number, ry: number, floor?: number}|null), draw?: (light: number) => void}>} cfg.things - Each
- *   one's name, the layers under it and over it; where it is while it is needed: its middle, half its width and
- *   height, the ground's Y under it (world px; null: not needed now); how it draws its own light, 0 … 1 bright
+ * @param {Array<{name: string, under: number, over: number, isDone: () => boolean, at: () => ({x: number, y: number, rx: number, ry: number, floor?: number, stage?: number}|null), draw?: (light: number) => void}>} cfg.things - Each
+ *   one's name (several may share one), the layers under it and over it, whether he is past needing it; where it
+ *   is: its middle, half its width and height, the ground's Y under it (world px; null: not there now), its stage; how it draws its own light, 0 … 1 bright
  * @returns {Object} Halo inst
  */
 export function create({ k, usedKey, things }) {
   bakedFor.has(k) || bake(k)
   bakedFor.add(k)
-  const inst = { k, usedKey, used: get(usedKey, {}), lights: things.map(newLight), shown: null, t: 0 }
+  const inst = { k, usedKey, used: get(usedKey, {}), lights: things.map(newLight), shown: null, t: 0, waitFor: START }
   inst.lights.forEach(light => {
     k.add([k.z(light.under), { draw: () => drawHalo(inst, light) }])
     k.add([k.z(light.over), { draw: () => drawOver(inst, light) }])
@@ -60,7 +63,23 @@ export function create({ k, usedKey, things }) {
 export function onUpdate(inst, dt, hero) {
   inst.t += dt
   inst.shown && inst.t >= LOOK && (inst.shown = null)
-  for (let i = 0; i < inst.lights.length; i++) updateLight(inst, inst.lights[i], dt, hero)
+  hero && (inst.waitFor -= dt)
+  const next = inst.lights.find(light => !inst.used[light.name] && !light.isDone())
+  for (let i = 0; i < inst.lights.length; i++) updateLight(inst, inst.lights[i], dt, inst.lights[i].name === next?.name ? hero : null)
+}
+
+/**
+ * The level starts anew for the hero (he has come back after a death): what he
+ * needs now winks at him again, if he is near it.
+ * @param {Object} inst - Halo inst
+ */
+export function restart(inst) {
+  inst.shown = null
+  inst.waitFor = START
+  inst.lights.forEach(light => {
+    light.isMet = false
+    light.restFor = 0
+  })
 }
 
 /**
@@ -83,27 +102,29 @@ export function lookAt(inst) {
   return inst.shown
 }
 function newLight(thing) {
-  return { ...thing, x: 0, y: 0, rx: 0, ry: 0, floor: Infinity, isMet: false, restFor: 0 }
+  return { ...thing, x: 0, y: 0, rx: 0, ry: 0, floor: Infinity, stage: 0, isMet: false, restFor: 0 }
 }
 //
-// Where a needed thing is now, and whether the hero has just come up to it.
+// Where a thing is now, and whether the hero has just come up to it (`hero`
+// null: it is not its turn).
 //
 function updateLight(inst, light, dt, hero) {
   light.restFor -= dt
-  const spot = inst.used[light.name] ? null : light.at()
-  if (!spot) {
-    light.isMet = false
-    return
-  }
+  const spot = hero && light.at()
+  if (!spot) return
   light.x = spot.x
   light.y = spot.y
   light.rx = spot.rx
   light.ry = spot.ry
   light.floor = spot.floor ?? Infinity
-  if (!hero) return
+  if (spot.stage !== undefined && spot.stage !== light.stage) {
+    light.stage = spot.stage
+    light.isMet = false
+    light.restFor = 0
+  }
   const d = Math.hypot(light.x - hero.x, light.y - hero.y)
   d > FAR && (light.isMet = false)
-  if (light.isMet || d > NEAR || light.restFor > 0 || inst.shown) return
+  if (light.isMet || d > NEAR || light.restFor > 0 || inst.shown || inst.waitFor > 0) return
   light.isMet = true
   light.restFor = AGAIN
   inst.shown = light

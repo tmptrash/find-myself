@@ -1472,8 +1472,8 @@ function build(k) {
     k,
     usedKey: KEY_USED_THINGS,
     things: [
-      { name: THING.MUSHROOM, under: Z_TERRAIN - HALO_GAP, over: Z_TERRAIN + HALO_GAP, at: () => (shows(inst, Layers.LAYER.MUSHROOM) ? Lantern.box(inst.lantern) : null), draw: light => Lantern.onDrawLight(inst.lantern, light) },
-      { name: THING.PADS, under: Z_LURKER - HALO_GAP, over: Z_LAKE_SURFACE + HALO_GAP, at: () => padsHaloAt(inst), draw: light => Pads.onDrawCrownLight(inst.pads, light) }
+      { name: THING.MUSHROOM, under: Z_TERRAIN - HALO_GAP, over: Z_TERRAIN + HALO_GAP, isDone: () => inst.crossedLake, at: () => (shows(inst, Layers.LAYER.MUSHROOM) ? Lantern.box(inst.lantern) : null), draw: light => Lantern.onDrawLight(inst.lantern, light) },
+      { name: THING.PADS, under: Z_LURKER - HALO_GAP, over: Z_LAKE_SURFACE + HALO_GAP, isDone: () => inst.crossedLake, at: () => padsHaloAt(inst), draw: light => Pads.onDrawCrownLight(inst.pads, light) }
     ]
   })
   const keptAt = keptPose(inst)
@@ -3511,6 +3511,7 @@ function updateRespawn(inst) {
   startClean(inst)
   spawnHero(inst, pose)
   startRespawnGrace(inst)
+  Halo.restart(inst.halo)
   Eco.clearNewtsAt(inst.eco, pose.x, pose.y + Layout.HERO_FEET_DY, RESPAWN_CLEAR)
   Fireflies.burst(inst.fireflies, pose.x, pose.y, RESPAWN_BURST_COUNT)
   inst.dead = false
@@ -4475,7 +4476,7 @@ function padsHaloAt(inst) {
   const { x1, x2 } = Pads.crownSpan(inst.pads)
   const x = (x1 + x2) / 2
   const y = Pads.crownLine(inst.pads).at(x)
-  return shows(inst, Layers.LAYER.PADS) && !inst.crossedLake && y !== null ? { x, y, rx: (x2 - x1) / 2, ry: PADS_HALO_HALF_H } : null
+  return shows(inst, Layers.LAYER.PADS) && y !== null ? { x, y, rx: (x2 - x1) / 2, ry: PADS_HALO_HALF_H } : null
 }
 //
 // The runners: afraid of the hero, of the climber or the newt out in the

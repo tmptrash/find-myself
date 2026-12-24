@@ -952,16 +952,6 @@ export function topAt(p, x) {
   return ay + (by - ay) * u
 }
 
-
-/**
- * A platform's base line as segments.
- * @param {Object} p - PLATFORMS entry
- * @returns {Array<{x1: number, y1: number, x2: number, y2: number}>}
- */
-export function baseSegments(p) {
-  return segmentsOf(baseKnots(p))
-}
-
 /**
  * The platform whose floor holds the lake (its bowl is the lake's bed).
  * @returns {Object} PLATFORMS entry
@@ -1183,9 +1173,6 @@ function curveY(c, x) {
   const t = Math.abs(a) < KNOT_EPS ? -k / b : (-b + Math.sqrt(Math.max(0, b * b - 4 * a * k))) / (2 * a)
   const u = 1 - t
   return u * u * c.ay + 2 * u * t * c.ky + t * t * c.by
-}
-function segmentsOf(knots) {
-  return knots.slice(1).map((k, i) => ({ x1: knots[i][0], y1: knots[i][1], x2: k[0], y2: k[1] }))
 }
 //
 // [x, y] knots as drawn, their Y's moved down as the slabs over them grew

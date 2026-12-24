@@ -234,8 +234,6 @@ const OUTER_SIDES = {
   edgeL: 'l',
   edgeR: 'r',
   edgeB: 'b',
-  slopeUp: 'tr',
-  slopeDown: 'tl',
   cornerTL: 'tl',
   cornerTR: 'tr',
   cornerBL: 'bl',
@@ -259,8 +257,7 @@ const SOLID_ALPHA = 128
 // cutting the sheet's solid parts into islands). The soil edges: edgeT /
 // edgeL / edgeR / edgeB have their ragged face on the top / left / right /
 // bottom and fade into the soil on the other side; a corner (cornerTL...)
-// is ragged on its two outer sides; slopeUp / slopeDown are top edges
-// rising / falling to the right. float: soil platforms of platforms.png that
+// is ragged on its two outer sides. float: soil platforms of platforms.png that
 // hang in the air, narrowest first — three lumps (the last two hanging
 // to a point), a wide one with a crater in its top, a dish, a slope, one
 // with drips hanging under it, an arch, a block (the sheet's two long
@@ -274,12 +271,10 @@ const PIECES = {
   edgeL: [SHEET.CORNERS, 420, 75, 179, 378],
   edgeR: [SHEET.CORNERS, 737, 73, 181, 377],
   edgeB: [SHEET.CORNERS, 951, 254, 378, 206],
-  slopeUp: [SHEET.CORNERS, 1362, 136, 397, 274],
   cornerTL: [SHEET.CORNERS, 24, 516, 311, 319],
   cornerTR: [SHEET.CORNERS, 381, 516, 287, 322],
   cornerBL: [SHEET.CORNERS, 702, 517, 294, 315],
   cornerBR: [SHEET.CORNERS, 1032, 523, 290, 307],
-  slopeDown: [SHEET.CORNERS, 1355, 527, 404, 283],
   rock1: [SHEET.ROCKS, 349, 29, 133, 78],
   rock3: [SHEET.ROCKS, 887, 27, 175, 122],
   rock5: [SHEET.ROCKS, 328, 129, 105, 70],

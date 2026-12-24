@@ -14,8 +14,7 @@ import * as LayerScan from './cave-layer-scan.js'
 //   a ragged underside (edgeB pieces) along its lobed bottom, at each free
 //   end a ragged face (edgeB pieces on their side) with corner pieces,
 //   the top strips along its base line (Layout) — fading out over the top
-//   corner at a free end, running on into a wall or into the mass it joins
-//   — and a slope piece on each of its rises and falls;
+//   corner at a free end, running on into a wall or into the mass it joins;
 // - a ground is the same soil down to the world's bottom;
 // - a float is a short soil platform of platforms.png hanging in the air,
 //   the middle of its top on its line (a top flat, sloping, dished or
@@ -182,14 +181,6 @@ const FEATHER_ABOVE_UNDER = 40
 // How far in from its end a bottom corner piece reaches (world px).
 //
 const CORNER_REACH = 110
-//
-// A top run steeper than this (px over the run) gets a slope piece — not
-// one steeper than SLOPE_MAX (px per px): a drop that sheer is no slope a piece could lie on; nor one in the pool's basin
-// (Layout.POCKET_POOL): the floor's fillet lifts the top there off the
-// knots, and a piece laid on them would stick up out of its bottom.
-//
-const SLOPE_MIN_RISE = 10
-const SLOPE_MAX = 5
 //
 // A big stone showing less than SHOWN_LEAST of itself over the soil (up a
 // steep rise, sunk by the lowest ground under its foot) is not drawn in
@@ -564,16 +555,10 @@ function artSpan(p) {
   }
 }
 //
-// The top strips along the base line, rounded at a free end, with a
-// slope piece on every rise and fall of its knots.
+// The top strips along the base line, rounded at a free end.
 //
 function topOf(p, span) {
   return { x1: span.x1, x2: span.x2, at: x => baseAt(p, x), fadeL: span.freeL, fadeR: span.freeR }
-}
-function slopesOf(p) {
-  const pool = Layout.POCKET_POOL
-  const inPool = s => p.id === pool.on && s.x2 > pool.x1 && s.x1 < pool.x2
-  return Layout.baseSegments(p).filter(s => Math.abs(s.y2 - s.y1) > SLOPE_MIN_RISE && Math.abs(s.y2 - s.y1) <= SLOPE_MAX * (s.x2 - s.x1) && !inPool(s)).map(s => ({ x1: s.x1, x2: s.x2 }))
 }
 //
 // A ledge: its core between the top and the lobed underside, the
@@ -617,7 +602,7 @@ function ledgeBody(p) {
     ...faceL.map(pt => ({ x: pt.x - ENVELOPE, y: pt.y })).reverse()
   ]
   const fades = p.fadeUnder ? [{ pts: line(p.fadeUnder.x1, p.fadeUnder.x2, bottomAt), width: p.fadeUnder.width }] : []
-  return { core, edges, corners, top: topOf(p, span), slopes: slopesOf(p), envelope, feathers: joinedBelow ? [joinFeather(p, underL)] : [], fades }
+  return { core, edges, corners, top: topOf(p, span), envelope, feathers: joinedBelow ? [joinFeather(p, underL)] : [], fades }
 }
 //
 // A chain with its points inside a box left out (a ledge's underside where
@@ -702,7 +687,7 @@ function groundBody(p) {
   const span = artSpan(p)
   const bottom = Layout.WORLD_H + ART_PAD
   const core = [...line(span.x1, span.x2, x => baseAt(p, x) + Earth.TOP_INSET), { x: span.x2, y: bottom }, { x: span.x1, y: bottom }]
-  return { core, top: topOf(p, span), slopes: slopesOf(p) }
+  return { core, top: topOf(p, span) }
 }
 //
 // A float: its piece of platforms.png scaled to its width, the middle of

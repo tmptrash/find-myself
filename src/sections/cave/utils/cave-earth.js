@@ -193,19 +193,6 @@ const TOP_REJOIN = 80
 const TOP_KEEP = 0.45
 const TOP_GONE = 0.57
 //
-// The slope pieces (slopeUp rising to the right, slopeDown falling): the
-// points of its top this far in from either end (sheet px) are laid on the
-// run's line, and the share of it at its low end that fades out into the
-// top strips. Its lower part fades on the sheet into a pale haze (what is
-// left of the sheet's white): kept whole down to SLOPE_KEEP of its height,
-// gone by SLOPE_GONE — its haze laid along a long slope showed through the
-// soil as a light line.
-//
-const SLOPE_END_IN = 40
-const SLOPE_FADE = 0.12
-const SLOPE_KEEP = 0.58
-const SLOPE_GONE = 0.8
-//
 // A layer reaches LAYER_PAD past the body.
 //
 const LAYER_PAD = 60
@@ -242,19 +229,16 @@ const fronts = new Map()
 const baselines = new Map()
 let blockTile = null
 let scratch = null
-const slopeFits = new Map()
-const slopesFaded = new Map()
 const topsFaded = new Map()
 
 /**
  * A soil body's layer (built fresh): core, laid stones, edges, corners,
- * top and slopes; its 2D context reads back fast (for a scan of its top).
+ * top; its 2D context reads back fast (for a scan of its top).
  * @param {Object} body
  * @param {Array<{x: number, y: number}>} body.core - Outline the soil block fills (inside the ragged edges)
  * @param {Array<{name: string, pts: Array<{x: number, y: number}>}>} [body.edges] - Edge chains along a ragged face (edgeT / edgeB left to right, edgeL / edgeR top to bottom)
  * @param {Array<{name: string, x: number, y: number, angle?: number, keep?: Array<{x: number, y: number}>}>} [body.corners] - Corner pieces at their outer corner point (turned by angle, rad; drawn inside the keep outline only)
  * @param {{x1: number, x2: number, at: function(number): number, fadeL: boolean, fadeR: boolean}} [body.top] - Top strips along a line, fading out at a free end
- * @param {Array<{x1: number, x2: number}>} [body.slopes] - Runs where the top rises or falls
  * @param {Array<{x1: number, x2: number, y1: number, y2: number}>} [body.feathers] - Rects where the body fades out, gone at x1, whole at x2
  * @param {Array<{pts: Array<{x: number, y: number}>, width: number}>} [body.fades] - Lines along its edge where it fades out into what lies under it: gone on the line, whole `width` px in from it
  * @param {boolean} [body.bare=false] - Nothing laid in the core (no stones, patches or elements)
@@ -279,7 +263,6 @@ export function soilLayer(body, seed, key = null) {
   body.edges?.forEach(edge => paintEdgeChain(ctx, rng, edge))
   body.corners?.forEach(corner => paintCorner(ctx, corner))
   body.top && paintTopBand(ctx, rng, body.top)
-  body.top && body.slopes?.forEach(run => paintSlope(ctx, body.top, run))
   body.holes?.forEach(hole => cutOut(ctx, hole.last))
   body.envelope && clipTo(ctx, body.envelope)
   const picture = hardenEdges(ctx, canvas.width, canvas.height)
@@ -1126,82 +1109,6 @@ function stripBase(name) {
   const base = (ys[Math.floor(ys.length / 2)] ?? 0) * SOIL_SCALE
   baselines.set(name, base)
   return base
-}
-//
-// A slope piece on a run of the top: its high rounded end at the run's
-// high end, turned so its top follows the run.
-//
-function paintSlope(ctx, top, run) {
-  const y1 = top.at(run.x1)
-  const y2 = top.at(run.x2)
-  const rising = y2 < y1
-  const name = rising ? 'slopeUp' : 'slopeDown'
-  const src = Atlas.piece(name)
-  if (!src) return
-  const fit = slopeOf(name, src, rising)
-  Atlas.drawSlice(ctx, name, {
-    src: fadedSlope(name, src, rising),
-    u: 0,
-    w: src.width,
-    scale: SOIL_SCALE,
-    angle: Math.atan2(y2 - y1, run.x2 - run.x1) - fit.angle,
-    px: fit.endX,
-    py: fit.endY,
-    x: rising ? run.x2 : run.x1,
-    y: rising ? y2 : y1
-  })
-}
-//
-// A slope piece faded out toward its low end and its lower part (see
-// SLOPE_KEEP), once per page.
-//
-function fadedSlope(name, src, rising) {
-  if (slopesFaded.has(name)) return slopesFaded.get(name)
-  const canvas = document.createElement('canvas')
-  canvas.width = src.width
-  canvas.height = src.height
-  const ctx = canvas.getContext('2d')
-  ctx.drawImage(src, 0, 0)
-  const fade = src.width * SLOPE_FADE
-  const from = rising ? 0 : src.width
-  const g = ctx.createLinearGradient(from, 0, rising ? fade : src.width - fade, 0)
-  g.addColorStop(0, hexAlpha(COLORS.shade, 0))
-  g.addColorStop(1, COLORS.shade)
-  ctx.globalCompositeOperation = 'destination-in'
-  ctx.fillStyle = g
-  ctx.fillRect(rising ? 0 : src.width - fade, 0, fade, src.height)
-  const low = ctx.createLinearGradient(0, src.height * SLOPE_KEEP, 0, src.height * SLOPE_GONE)
-  low.addColorStop(0, COLORS.shade)
-  low.addColorStop(1, hexAlpha(COLORS.shade, 0))
-  ctx.fillStyle = low
-  ctx.fillRect(0, src.height * SLOPE_KEEP, src.width, src.height * (1 - SLOPE_KEEP))
-  slopesFaded.set(name, canvas)
-  return canvas
-}
-//
-// A slope piece's top: the angle of the chord between its points
-// SLOPE_END_IN in from either end, and its high point (the pivot).
-//
-function slopeOf(name, src, rising) {
-  if (slopeFits.has(name)) return slopeFits.get(name)
-  const top = Atlas.profile(name).top
-  const left = SLOPE_END_IN
-  const right = src.width - SLOPE_END_IN
-  const yl = topNear(top, left)
-  const yr = topNear(top, right)
-  const fit = { angle: Math.atan2(yr - yl, right - left), endX: rising ? right : left, endY: rising ? yr : yl }
-  slopeFits.set(name, fit)
-  return fit
-}
-//
-// A profile's top at a column, or the nearest column that has one.
-//
-function topNear(top, col) {
-  for (let d = 0; d < top.length; d++) {
-    if (!Number.isNaN(top[col + d])) return top[col + d]
-    if (!Number.isNaN(top[col - d])) return top[col - d]
-  }
-  return 0
 }
 //
 // Everything painted cut to an outline.

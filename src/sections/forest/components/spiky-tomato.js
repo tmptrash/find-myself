@@ -163,13 +163,13 @@ export function restoreHits(inst, hits) {
 }
 
 /**
- * Draws a tree's bomb once more as light over itself (it winks: halo.js).
+ * Draws a tree's bomb once more as it winks (halo.js).
  * @param {Object} inst - Bomb inst
  * @param {number} index - Its tree's index
- * @param {number} light - How bright (0 … 1)
+ * @param {Object} paint - What it is drawn with: opacity, colour, shader, blend
  */
-export function onDrawLight(inst, index, light) {
-  drawTomato(inst, inst.tomatoes[index], light, inst.k.BlendMode.Add)
+export function onDrawLight(inst, index, paint) {
+  drawTomato(inst, inst.tomatoes[index], paint)
 }
 
 /**
@@ -178,7 +178,7 @@ export function onDrawLight(inst, index, light) {
  * @param {number} [opacity=1] - Reveal fade shared with the trees
  */
 export function onDraw(inst, opacity = 1) {
-  inst.tomatoes.forEach(tomato => tomato.state !== STATE_GONE && drawTomato(inst, tomato, opacity))
+  inst.tomatoes.forEach(tomato => tomato.state !== STATE_GONE && drawTomato(inst, tomato, { opacity }))
 }
 //
 // One jolt: the tree rocks, and enough of them shake the bomb loose.
@@ -251,7 +251,7 @@ function tomatoGrowScale(tomato) {
 // The bomb flower picture, turning slowly while it hangs (faster with every
 // jolt), growing back after a burst and spinning while it falls.
 //
-function drawTomato(inst, tomato, opacity, blend) {
+function drawTomato(inst, tomato, paint) {
   const look = BombTree.getBombLook(inst.earTrees, tomato.index)
   if (!look) return
   const k = inst.k
@@ -271,7 +271,6 @@ function drawTomato(inst, tomato, opacity, blend) {
     angle: tomato.spin * RAD_TO_DEG,
     width: look.w * scale,
     height: look.h * scale,
-    opacity,
-    blend
+    ...paint
   })
 }

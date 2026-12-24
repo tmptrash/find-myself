@@ -243,13 +243,13 @@ export function onDrawCrown(inst, view) {
 }
 
 /**
- * Draws the crown once more as light over itself (it winks: halo.js), as
+ * Draws the crown once more as it winks (halo.js), as
  * onDrawCrown laid it.
  * @param {Object} inst - Pads instance
- * @param {number} light - How bright (0 … 1)
+ * @param {Object} paint - What it is drawn with: opacity, colour, shader, blend
  */
-export function onDrawCrownLight(inst, light) {
-  drawMesh(inst, inst.crownMesh, light, inst.k.BlendMode.Add)
+export function onDrawCrownLight(inst, paint) {
+  drawMesh(inst, inst.crownMesh, paint)
 }
 //
 // Where the hero walks on the leaves at a world X (null off them): a little
@@ -301,9 +301,9 @@ function layRow(inst, mesh, r, x, y, follow) {
     p.y = y + (inst.sag + inst.bobs[c]) * follow
   }
 }
-function drawMesh(inst, mesh, opacity = 1, blend) {
+function drawMesh(inst, mesh, paint = null) {
   const tex = inst.k.getSprite(SPRITE)?.data?.frames?.[0]?.tex
-  tex && inst.k.drawPolygon({ pts: mesh.pts, uv: mesh.uv, indices: mesh.indices, tex, color: inst.color, opacity, blend })
+  tex && inst.k.drawPolygon({ pts: mesh.pts, uv: mesh.uv, indices: mesh.indices, tex, color: inst.color, ...paint })
 }
 //
 // The hero landed on the leaves: they give under him, and waves run off

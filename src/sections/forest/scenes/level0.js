@@ -43,7 +43,9 @@ import {
   hasForestRipeTreeApple,
   computeForestAnchorFruitDropX,
   forestAnchorFruitGroundClearSpan,
+  freshForestTreeApple,
   mountForestTreeFruitLayer,
+  onDrawFreshAppleLight,
   hasForestAnchorFruitDropInWorld,
   releaseForestAnchorFruit,
   swingForestAnchorFruit,
@@ -1119,11 +1121,11 @@ const GRASS_Z = FOREST_EAR_TREE_TRUNK_OVERLAY_Z + 0.1
 // its middle this share of the stick from the cut, its half width and height.
 //
 const HALO_GAP = 0.01
-const STICK_HALO = { along: 0.85, rx: 44, ry: 26 }
-const BELL_HALO_R = 15
+const STICK_MIDDLE = 0.85
+const APPLE_WINK_NEAR = 620
 const DROP_STAGE = { GROWING: 0, RIPE: 1 }
 const KEY_USED_THINGS = 'forest.usedThings'
-const THING = { BRANCH_TRAMP: 'branchTramp', RIGHT_TRAMP: 'rightTramp', DROP: 'drop', STICK: 'stick', BOMB: 'bomb' }
+const THING = { BRANCH_TRAMP: 'branchTramp', RIGHT_TRAMP: 'rightTramp', DROP: 'drop', STICK: 'stick', BOMB: 'bomb', APPLE: 'apple' }
 //
 // The two trampoline mushrooms' own layers.
 //
@@ -4157,7 +4159,7 @@ function createMushroomTrampoline(k, trampX, floorY, zones, opts = {}) {
 // The mushroom picture standing on its foot, squashed down while the
 // landing presses it.
 //
-function drawTrampoline(k, zones, state, sprite, opacity = 1, blend) {
+function drawTrampoline(k, zones, state, sprite, paint = null) {
   if (!sprite) return
   if (zones.trampsHidden && !state.pitCaveTramp) return
   const view = forestCameraViewXRange(k, zones._sceneRef, TRAMP_CAP_W)
@@ -4175,8 +4177,7 @@ function drawTrampoline(k, zones, state, sprite, opacity = 1, blend) {
     pos,
     anchor: 'bot',
     scale: scaleVec,
-    opacity,
-    blend
+    ...paint
   })
 }
 //
@@ -6483,18 +6484,20 @@ function tickForestWaterFlowerLanding(inst, char, grounded, justLanded) {
 // the level: the water flower's drop, till he has shaken it down; the mushroom
 // up to the left tree's branch; the far mushroom; the stick, once he is up on
 // the right tree it hangs from, till it lies on the centipede's back; then the
-// bombs in their trees, both at once.
+// bombs in their trees, both at once. An apple winks out of that order, as soon
+// as it is ripe (he sees it from the ground: APPLE_WINK_NEAR px).
 //
 function forestHaloThings(inst) {
   const { branchTrampBundle, trampBundle, spikyTomatoes } = inst
   const isLeft = () => isForestBranchReached(inst, KEY_LEFT_BRANCH_REACHED)
   const isRight = () => isForestBranchReached(inst, KEY_RIGHT_BRANCH_REACHED)
   return [
-    haloThing(THING.DROP, WATER_FLOWER_Z, isRight, () => dropHaloAt(inst)),
-    haloThing(THING.BRANCH_TRAMP, BRANCH_TRAMP_Z, isLeft, () => trampHaloAt(inst, branchTrampBundle.state), light => drawTrampLight(inst, branchTrampBundle, light)),
-    haloThing(THING.RIGHT_TRAMP, RIGHT_TRAMP_Z, isRight, () => trampHaloAt(inst, trampBundle.state), light => drawTrampLight(inst, trampBundle, light)),
-    haloThing(THING.STICK, FOREST_FALL_TWIG_FRONT_Z, () => HorizFallTwig.isTwigOnPredator(inst.shoreFallTwigs), () => stickHaloAt(inst), light => HorizFallTwig.onDrawLight(inst.shoreFallTwigs, light)),
-    ...(spikyTomatoes?.tomatoes ?? []).map(({ index }) => haloThing(THING.BOMB, FOREST_SPIKY_TOMATO_Z, () => false, () => bombHaloAt(inst, index), light => SpikyTomato.onDrawLight(spikyTomatoes, index, light)))
+    { ...haloThing(THING.APPLE, FOREST_FRUIT_Z, () => false, () => (shows(inst, Layers.LAYER.APPLES) ? freshForestTreeApple(inst) : null), paint => onDrawFreshAppleLight(inst, paint)), near: APPLE_WINK_NEAR, isAside: true },
+    haloThing(THING.DROP, WATER_FLOWER_Z, isRight, () => dropHaloAt(inst), paint => WaterFlower.onDrawLight(inst.waterFlower, paint)),
+    haloThing(THING.BRANCH_TRAMP, BRANCH_TRAMP_Z, isLeft, () => trampHaloAt(inst, branchTrampBundle.state), paint => drawTrampLight(inst, branchTrampBundle, paint)),
+    haloThing(THING.RIGHT_TRAMP, RIGHT_TRAMP_Z, isRight, () => trampHaloAt(inst, trampBundle.state), paint => drawTrampLight(inst, trampBundle, paint)),
+    haloThing(THING.STICK, FOREST_FALL_TWIG_FRONT_Z, () => HorizFallTwig.isTwigOnPredator(inst.shoreFallTwigs), () => stickHaloAt(inst), paint => HorizFallTwig.onDrawLight(inst.shoreFallTwigs, paint)),
+    ...(spikyTomatoes?.tomatoes ?? []).map(({ index }) => haloThing(THING.BOMB, FOREST_SPIKY_TOMATO_Z, () => false, () => bombHaloAt(inst, index), paint => SpikyTomato.onDrawLight(spikyTomatoes, index, paint)))
   ]
 }
 function haloThing(name, z, isDone, at, draw) {
@@ -6503,28 +6506,28 @@ function haloThing(name, z, isDone, at, draw) {
 function isForestBranchReached(inst, key) {
   return inst.branchGoals.some(goal => goal.key === key && goal.reached)
 }
-function drawTrampLight(inst, bundle, light) {
-  drawTrampoline(inst.k, inst.zones, bundle.state, bundle.sprite, light, inst.k.BlendMode.Add)
+function drawTrampLight(inst, bundle, paint) {
+  drawTrampoline(inst.k, inst.zones, bundle.state, bundle.sprite, paint)
 }
 function trampHaloAt(inst, { x }) {
-  return inst.zones.trampsHidden ? null : { x, y: FLOOR_Y - TRAMP_TOTAL_H / 2, rx: TRAMP_CAP_HALF, ry: TRAMP_TOTAL_H / 2, floor: FLOOR_Y }
+  return inst.zones.trampsHidden ? null : { x, y: FLOOR_Y - TRAMP_TOTAL_H / 2, onGround: true }
 }
 //
-// The drop — or, while it is still growing, the bell it grows in: that winks
+// The drop — or, while it is still growing, the flower it grows in: that winks
 // as the level starts, the drop once more as it is ripe.
 //
 function dropHaloAt(inst) {
   const flower = inst.waterFlower
   if (!shows(inst, Layers.LAYER.WATER_FLOWER)) return null
-  if (!WaterFlower.isRipe(flower)) return { x: flower.heartX, y: flower.heartY, rx: BELL_HALO_R, ry: BELL_HALO_R, stage: DROP_STAGE.GROWING }
-  const { x, y, r } = WaterFlower.ripeSpot(flower)
-  return { x, y, rx: r, ry: r, stage: DROP_STAGE.RIPE }
+  if (!WaterFlower.isRipe(flower)) return { x: flower.heartX, y: flower.heartY, onGround: true, stage: DROP_STAGE.GROWING }
+  const { x, y } = WaterFlower.ripeSpot(flower)
+  return { x, y, stage: DROP_STAGE.RIPE }
 }
 function stickHaloAt(inst) {
   const stick = isHeroUpShoreTree(inst) ? HorizFallTwig.hangingAt(inst.shoreFallTwigs) : null
   if (!stick) return null
-  const along = HorizFallTwig.HORIZ_FALL_TWIG_STICK_LEN * STICK_HALO.along
-  return { x: stick.x + Math.cos(stick.rot) * along, y: stick.y + Math.sin(stick.rot) * along, rx: STICK_HALO.rx, ry: STICK_HALO.ry }
+  const along = HorizFallTwig.HORIZ_FALL_TWIG_STICK_LEN * STICK_MIDDLE
+  return { x: stick.x + Math.cos(stick.rot) * along, y: stick.y + Math.sin(stick.rot) * along }
 }
 //
 // Whether he is up on the right tree's branch — jumping on it too: till he has
@@ -6538,7 +6541,7 @@ function isHeroUpShoreTree(inst) {
 function bombHaloAt(inst, index) {
   if (!shows(inst, Layers.LAYER.BOMBS)) return null
   const bomb = SpikyTomato.hangingAt(inst.spikyTomatoes, index)
-  return bomb && { x: bomb.x, y: bomb.y, rx: bomb.r, ry: bomb.r }
+  return bomb && { x: bomb.x, y: bomb.y }
 }
 //
 // The drop's water in the soil under the left tree: an apple starts to grow.

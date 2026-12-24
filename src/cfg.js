@@ -254,13 +254,9 @@ export const CFG = {
     colors: {
       outline: "#000000",
       //
-      // The halo behind what the hero needs now, as it winks (halo.js): warm gold light
+      // The glow round what the hero needs now, as it winks (halo.js): warm gold light
       //
-      halo: {
-        core: "#FFF0B0F2",             // Over the thing itself
-        mid: "#FFDD7CD0",              // Round its edge
-        rim: "#FFD05A00"               // Gone at the halo's rim
-      },
+      halo: "#FFDD7C",
       //
       // The ?perf=1 readout's key numbers (perf-readout.js), each in its
       // own colour on the dark box; the labels stay white.

@@ -145,7 +145,7 @@ export function forestAnchorFruitGroundClearSpan(cfg) {
  * @returns {Object} Crop inst (levelInst.treeApples)
  */
 export function createForestTreeApples(hangs, picture) {
-  return { hangs, picture, sprouts: [] }
+  return { hangs, picture, sprouts: [], fresh: null, ripened: 0 }
 }
 
 /**
@@ -186,6 +186,28 @@ export function restoreForestTreeApples(levelInst, count) {
  */
 export function hasForestRipeTreeApple(levelInst) {
   return levelInst.treeFruitSpots?.some(isRipeTreeApple) ?? false
+}
+
+/**
+ * The apple that has ripened last, while it hangs on the tree (null: none has
+ * since the level was entered — the saved ones hang there ripe —, or it is off).
+ * @param {Object} levelInst - Forest level inst
+ * @returns {{x: number, y: number, stage: number}|null} Its middle; how many have ripened with it
+ */
+export function freshForestTreeApple(levelInst) {
+  const crop = levelInst.treeApples
+  if (!crop?.fresh?.attached) return null
+  return { x: crop.fresh.x, y: crop.fresh.y, stage: crop.ripened }
+}
+
+/**
+ * Draws that apple once more as it winks (halo.js).
+ * @param {Object} levelInst - Forest level inst
+ * @param {Object} paint - What it is drawn with: opacity, colour, shader, blend
+ */
+export function onDrawFreshAppleLight(levelInst, paint) {
+  const fresh = levelInst.treeApples?.fresh
+  fresh?.attached && drawTreeApple(levelInst.k, fresh, paint.opacity, paint)
 }
 
 /**
@@ -511,9 +533,10 @@ function drawFruitPicture(k, fruit, op) {
 }
 //
 // An apple on the tree swells from its stem (the picture's top stays put)
-// and its green copy gives way to the red one as it ripens.
+// and its green copy gives way to the red one as it ripens. `paint`: the ripe
+// one's colour, shader and blend as it winks.
 //
-function drawTreeApple(k, fruit, op) {
+function drawTreeApple(k, fruit, op, paint = null) {
   const pic = fruit.picture
   const age = fruit.age
   const s = appleGrowScale(age)
@@ -525,7 +548,7 @@ function drawTreeApple(k, fruit, op) {
   if (swing === 0) {
     const pos = k.vec2(fruit.x + pic.dx * s, fruit.y + pic.dy)
     ripe < 1 && k.drawSprite({ sprite: pic.unripe, pos, width, height, opacity: fade })
-    ripe > 0 && k.drawSprite({ sprite: pic.sprite, pos, width, height, opacity: fade * ripe })
+    ripe > 0 && k.drawSprite({ sprite: pic.sprite, pos, width, height, ...paint, opacity: fade * ripe })
     return
   }
   //
@@ -535,7 +558,7 @@ function drawTreeApple(k, fruit, op) {
   const anchor = k.vec2(-2 * pic.dx / pic.w - 1, -1)
   const angle = swing * RAD_TO_DEG
   ripe < 1 && k.drawSprite({ sprite: pic.unripe, pos, anchor, angle, width, height, opacity: fade })
-  ripe > 0 && k.drawSprite({ sprite: pic.sprite, pos, anchor, angle, width, height, opacity: fade * ripe })
+  ripe > 0 && k.drawSprite({ sprite: pic.sprite, pos, anchor, angle, width, height, ...paint, opacity: fade * ripe })
 }
 //
 // Size share of a growing apple: an ease-out that goes a little past full
@@ -559,8 +582,17 @@ function growTreeApples(levelInst, dt) {
     t > 0 ? (sprouts[left++] = t) : sproutTreeApple(levelInst, 0)
   }
   sprouts.length = left
-  levelInst.treeFruitSpots.forEach(f => f.attached && (f.age = Math.min(APPLE_RIPE_AGE, f.age + dt)))
+  levelInst.treeFruitSpots.forEach(f => f.attached && f.age < APPLE_RIPE_AGE && ageApple(crop, f, dt))
   levelInst.treeFruitSpots.forEach(f => f.attached && f.swingVel != null && stepAppleSwing(f, dt))
+}
+//
+// An apple grows older; ripe, it is the crop's fresh one.
+//
+function ageApple(crop, fruit, dt) {
+  fruit.age = Math.min(APPLE_RIPE_AGE, fruit.age + dt)
+  if (fruit.age < APPLE_RIPE_AGE) return
+  crop.fresh = fruit
+  crop.ripened++
 }
 //
 // A swinging apple is a damped pendulum round its stem; once it has all

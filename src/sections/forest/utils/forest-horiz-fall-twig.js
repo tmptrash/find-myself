@@ -406,11 +406,11 @@ export function onDraw(inst, view, mounted = false) {
 }
 
 /**
- * Draws the hanging branch once more as light over itself (it winks: halo.js).
+ * Draws the hanging branch once more as it winks (halo.js).
  * @param {Object} inst - Twig inst
- * @param {number} light - How bright (0 … 1)
+ * @param {Object} paint - What it is drawn with: opacity, colour, shader, blend
  */
-export function onDrawLight(inst, light) {
+export function onDrawLight(inst, paint) {
   const twig = hangingAt(inst)
   const { k, look } = inst
   if (!twig || !look) return
@@ -419,8 +419,7 @@ export function onDrawLight(inst, light) {
     pos: k.vec2(twig.x, twig.y),
     anchor: k.vec2(look.anchorX, look.anchorY),
     angle: (twig.rot + inst.shake.angle) * RAD_TO_DEG,
-    opacity: light,
-    blend: k.BlendMode.Add
+    ...paint
   })
 }
 

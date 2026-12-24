@@ -277,6 +277,23 @@ export function ripeSpot(inst) {
 }
 
 /**
+ * Draws what winks of it once more (halo.js): its full-size drop, or, while
+ * that is still growing, the flower itself.
+ * @param {Object} inst - Flower inst
+ * @param {Object} paint - What it is drawn with: opacity, colour, shader, blend
+ */
+export function onDrawLight(inst, paint) {
+  if (!isRipe(inst)) {
+    drawPlant(inst, paint)
+    return
+  }
+  const r = hangingRadius(inst)
+  const stretch = 1 + inst.wobble.value
+  const c = hangingCentre(inst, r, stretch, inst.centre)
+  WaterDrop.drawLight(inst.drop, c.x, c.y, r, stretch, hangingTip(inst, r), -inst.sway.value, paint)
+}
+
+/**
  * Something ran past the stem: the plant leans along its way and swings back.
  * @param {Object|null} inst - Flower inst
  * @param {{x: number, reach: number, vx: number}} mover - What runs (the grass's mover, forest-grass.js)
@@ -357,12 +374,7 @@ function onDraw(inst) {
   const { state } = inst
   const hanging = state === STATES.GROWING || state === STATES.RIPE
   hanging && drawHanging(inst)
-  inst.k.drawSprite({
-    sprite: inst.picture.sprite,
-    pos: inst.footPos,
-    anchor: inst.footAnchor,
-    angle: inst.shakeAngle * RAD_TO_DEG
-  })
+  drawPlant(inst, null)
   inst.k.drawSprite({ sprite: inst.picture.spot.sprite, pos: inst.spotPos, anchor: 'center' })
   state === STATES.FALLING && drawFalling(inst)
 }
@@ -481,6 +493,15 @@ function hangingCentre(inst, r, stretch, out) {
   out.x = inst.heartX + Math.sin(a) * reach
   out.y = inst.heartY + Math.cos(a) * reach
   return out
+}
+function drawPlant(inst, paint) {
+  inst.k.drawSprite({
+    sprite: inst.picture.sprite,
+    pos: inst.footPos,
+    anchor: inst.footAnchor,
+    angle: inst.shakeAngle * RAD_TO_DEG,
+    ...paint
+  })
 }
 function drawHanging(inst) {
   const r = hangingRadius(inst)

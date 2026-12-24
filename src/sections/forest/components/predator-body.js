@@ -38,7 +38,9 @@ const MAX_STRETCH = 1.3
 // when the head was there. The bend is TURN_BEND px of the body long and runs
 // down it as fast as the head runs, and TURN_FLOW px/s more, so it turns
 // round standing still too (slower where the spine is told to follow slower
-// than FOLLOW_RATE). The head's heading is kept every TRAIL_STEP px of its
+// than FOLLOW_RATE). Walking round a bend of the ground (inst.turnPace: how fast
+// its head goes along it, px/s) it runs down the body just as fast as that:
+// every segment comes by where the head went. The head's heading is kept every TRAIL_STEP px of its
 // way. What lies nearer to the viewer is drawn lower, by DEPTH_TILT of how
 // much nearer it is (a segment's `lane`). In the bend the segments keep to
 // their places closely (TIGHT_EASE per second).
@@ -265,7 +267,7 @@ function tickTurn(inst, dt) {
   const to = inst.dir > 0 ? 0 : 1
   if (turn.at === to && turn.left <= 0) return
   const flow = Math.min(1, Math.max(TURN_FLOW_LEAST, (inst.spineFollowRate ?? FOLLOW_RATE) / FOLLOW_RATE))
-  const way = (Math.abs(inst.vx) + TURN_FLOW * flow) * dt
+  const way = (inst.turnPace ?? Math.abs(inst.vx) + TURN_FLOW * flow) * dt
   const before = headYaw(inst)
   const step = Math.min(Math.abs(to - turn.at), way / TURN_BEND)
   turn.left = step > 0 ? TRAIL_COUNT * TRAIL_STEP : turn.left - way
@@ -358,7 +360,7 @@ function tickRise(inst, dt) {
 
 // Advances the stride by the distance run and eases the bob in and out with speed
 function tickGait(inst, dt) {
-  const speed = inst.swimming ? 0 : Math.abs(inst.vx)
+  const speed = inst.swimming ? 0 : inst.turnPace ?? Math.abs(inst.vx)
   inst.gaitPhase += speed * dt * GAIT_PHASE_PER_PX
   inst.gaitGain += (Math.min(1, speed / GAIT_FULL_SPEED) - inst.gaitGain) * Math.min(1, dt * GAIT_GAIN_EASE)
 }

@@ -555,7 +555,6 @@ const Z_LIGHTS = 9
 // high.
 //
 const HALO_GAP = 0.004
-const PADS_HALO_HALF_H = 9
 const KEY_USED_THINGS = 'cave.usedThings'
 const THING = { MUSHROOM: 'mushroom', PADS: 'pads' }
 const Z_FRONT = CFG.visual.zIndex.player + 1
@@ -1472,8 +1471,8 @@ function build(k) {
     k,
     usedKey: KEY_USED_THINGS,
     things: [
-      { name: THING.MUSHROOM, under: Z_TERRAIN - HALO_GAP, over: Z_TERRAIN + HALO_GAP, isDone: () => inst.crossedLake, at: () => (shows(inst, Layers.LAYER.MUSHROOM) ? Lantern.box(inst.lantern) : null), draw: light => Lantern.onDrawLight(inst.lantern, light) },
-      { name: THING.PADS, under: Z_LURKER - HALO_GAP, over: Z_LAKE_SURFACE + HALO_GAP, isDone: () => inst.crossedLake, at: () => padsHaloAt(inst), draw: light => Pads.onDrawCrownLight(inst.pads, light) }
+      { name: THING.MUSHROOM, under: Z_TERRAIN - HALO_GAP, over: Z_TERRAIN + HALO_GAP, isDone: () => inst.crossedLake, at: () => (shows(inst, Layers.LAYER.MUSHROOM) ? Lantern.middle(inst.lantern) : null), draw: paint => Lantern.onDrawLight(inst.lantern, paint) },
+      { name: THING.PADS, under: Z_LURKER - HALO_GAP, over: Z_LAKE_SURFACE + HALO_GAP, isDone: () => inst.crossedLake, at: () => padsHaloAt(inst), draw: paint => Pads.onDrawCrownLight(inst.pads, paint) }
     ]
   })
   const keptAt = keptPose(inst)
@@ -4476,7 +4475,7 @@ function padsHaloAt(inst) {
   const { x1, x2 } = Pads.crownSpan(inst.pads)
   const x = (x1 + x2) / 2
   const y = Pads.crownLine(inst.pads).at(x)
-  return shows(inst, Layers.LAYER.PADS) && y !== null ? { x, y, rx: (x2 - x1) / 2, ry: PADS_HALO_HALF_H } : null
+  return shows(inst, Layers.LAYER.PADS) && y !== null ? { x, y } : null
 }
 //
 // The runners: afraid of the hero, of the climber or the newt out in the

@@ -183,6 +183,7 @@ export function create(cfg) {
     idleTime: 0,
     wobblePhase: Math.random() * 6,
     orientKick: false,
+    turnPace: null,
     lungeT: 0,
     look: PredatorDraw.create(cfg.k),
     tailSnapIn: TAIL_SNAP_MIN + Math.random() * TAIL_SNAP_RANGE,

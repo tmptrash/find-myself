@@ -82,9 +82,27 @@ export function draw(inst, cx, cy, r, stretch, tip, angle) {
   buildOutline(inst, r, stretch, tip)
   const cos = Math.cos(angle)
   const sin = Math.sin(angle)
-  drawBody(inst, cx, cy, r, cos, sin)
+  drawBody(inst, cx, cy, r, cos, sin, null)
   drawOval(inst, cx, cy, GLINT_X * r, GLINT_Y * r * stretch, GLINT_RX * r, GLINT_RY * r, GLINT_ANGLE, cos, sin, GLINT_OPACITY)
   drawOval(inst, cx, cy, SPARK_X * r, SPARK_Y * r * stretch, SPARK_R * r, SPARK_R * r, 0, cos, sin, SPARK_OPACITY)
+}
+
+/**
+ * Draws the drop's body once more as it winks (halo.js): the shape `draw`
+ * gives it, as dense all over.
+ * @param {Object} inst - Drop inst
+ * @param {number} cx - World X of its belly's centre
+ * @param {number} cy - World Y of its belly's centre
+ * @param {number} r - Belly radius
+ * @param {number} stretch - Belly height share
+ * @param {number} tip - How far the tip reaches over the belly's top (world px)
+ * @param {number} angle - Turn of the drop round its centre (radians)
+ * @param {Object} paint - What it is drawn with: opacity, colour, shader, blend
+ */
+export function drawLight(inst, cx, cy, r, stretch, tip, angle, paint) {
+  if (r < MIN_RADIUS) return
+  buildOutline(inst, r, stretch, tip)
+  drawBody(inst, cx, cy, r, Math.cos(angle), Math.sin(angle), paint)
 }
 //
 // Outline round the centre (local px, tip up) from the top clockwise: the
@@ -107,13 +125,20 @@ function buildOutline(inst, r, stretch, tip) {
   }
 }
 //
-// The belly and tip as one fan round a pale core up on the left.
+// The belly and tip as one fan round a pale core up on the left; with a paint
+// of the halo's evenly dense, in the paint's colour if it has one.
 //
-function drawBody(inst, cx, cy, r, cos, sin) {
+function drawBody(inst, cx, cy, r, cos, sin, paint) {
   const poly = resetPoly(inst)
   pushPoint(poly, cx, cy, CORE_X * r, CORE_Y * r, cos, sin, inst.core)
   for (let i = 0; i < OUTLINE_SEGMENTS; i++) pushPoint(poly, cx, cy, inst.outline[i].x, inst.outline[i].y, cos, sin, inst.shade[i])
   for (let i = 1; i <= OUTLINE_SEGMENTS; i++) poly.indices.push(0, i, i === OUTLINE_SEGMENTS ? 1 : i + 1)
+  if (paint) {
+    poly.pts.length = poly.count
+    poly.colors.length = poly.count
+    inst.k.drawPolygon({ pts: poly.pts, colors: paint.color ? undefined : poly.colors, indices: poly.indices, ...paint })
+    return
+  }
   const opacities = inst.opacities
   opacities.length = poly.count
   opacities.fill(RIM_OPACITY)

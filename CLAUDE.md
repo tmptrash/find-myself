@@ -516,7 +516,7 @@ src/
     ├── hero-skin.js                 # The hero from his hips down, body's bottom and legs, as one shape with one contour
     ├── hero-eye.js                  # His painted eye: its pupil, its lid (the game's bakes, the loader's hero)
     ├── hero-gesture.js              # What the hero does standing still: looks up or down side on, sits down dizzy after a fall, or squats down now and then, peering about
-    ├── halo.js                      # What the hero needs now winks a couple of times as he comes up to it, with a small warm halo; standing still, he looks at it
+    ├── halo.js                      # What the hero needs now winks a couple of times as he comes up to it (an apple as it ripens), with a warm glow along its own outline; standing still, he looks at it
     ├── look-spots.js                # The places where he looks (each level lists its own)
     ├── loader-stalk-eye.js          # The loader's stalk-eye growing round the hero, in its level's own look (forest-loader-eye.js, cave-loader-eye.js in the sections)
     ├── loader-hero.js               # The hero in the middle of the loader, his eyes on that stalk-eye

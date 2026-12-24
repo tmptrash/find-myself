@@ -22,7 +22,8 @@ import * as ResumeScene from './resume-scene.js'
 // - FIXED: legacy virtual canvas at CFG.visual.screen (1920x1080), stretched
 //   to fit the window via Kaplay's letterbox. Used by forest-complete.
 // - NATIVE: canvas (and Kaplay's internal coordinate space) matches the real
-//   window resolution 1:1 — no internal offscreen buffer, no stretch, so
+//   window resolution 1:1 — no internal offscreen buffer, no stretch (but on
+//   phones and in a window bigger than the forest: nativeWorldScale), so
 //   hairline art (the hero's 1px outline) never aliases regardless of the
 //   user's monitor. Used by "ready", "menu", Forest and Cave — the whole
 //   hub flow shares one engine with no swap between them —
@@ -64,6 +65,17 @@ const SMALL_VIEW_WORLD_H = 562
 // band over its sky); the hero comes out a little bigger than in landscape.
 //
 const UPRIGHT_MAX_WORLD_H = CFG.visual.forest.playfieldHeight
+//
+// A window bigger than the forest's playfield (a big monitor) is filled by it,
+// drawn as much larger as that takes: 1:1 it stood in the middle with bare
+// bands round it, the hero small. The buffer still has one px a world px, the
+// browser stretches it whole. The width counts too: a very wide window shows
+// less of it top to bottom, the camera following the hero there. Stretched by
+// whole px (Kaplay's `crisp`) at such a scale, some px came out one screen px
+// wide and some two, and hairlines went jagged: the browser smooths it.
+//
+const ENLARGED_RENDERING = 'auto'
+const FILL_WORLD = { w: CFG.visual.forest.worldWidth - CFG.visual.forest.sideMargin * 2, h: CFG.visual.forest.playfieldHeight }
 const KAPLAY_INIT_RETRY_BASE_MS = 200
 const KAPLAY_INIT_RETRY_STEP_MS = 400
 //
@@ -407,6 +419,7 @@ async function initKaplayWithRetry(resolutionMode) {
     canvas.style.visibility = 'hidden'
     try {
       const k = kaplay(buildKaplayOpts(resolutionMode, canvas))
+      resolutionMode === RESOLUTION_MODE.NATIVE && nativeWorldScale() > 1 && (canvas.style.imageRendering = ENLARGED_RENDERING)
       //
       // Kaplay resets <html> / <body> to 100% size; where that falls
       // short of the screen (iPhone home-screen app) stretch them again,
@@ -461,13 +474,14 @@ function buildKaplayOpts(resolutionMode, canvas) {
   }
 }
 //
-// World px per CSS px for a native-resolution engine (see SMALL_VIEW_MAX_H).
+// CSS px per world px for a native-resolution engine (see SMALL_VIEW_MAX_H,
+// FILL_WORLD).
 //
 function nativeWorldScale() {
   const w = pageWidth()
   const h = pageHeight()
   const side = Math.min(w, h)
-  if (!TouchInput.isTouchDevice() || side >= SMALL_VIEW_MAX_H) return 1
+  if (!TouchInput.isTouchDevice() || side >= SMALL_VIEW_MAX_H) return Math.max(1, w / FILL_WORLD.w, h / FILL_WORLD.h)
   const scale = Math.max(side, SMALL_VIEW_MIN_H) / SMALL_VIEW_WORLD_H
   return h > w ? Math.max(scale, h / UPRIGHT_MAX_WORLD_H) : scale
 }

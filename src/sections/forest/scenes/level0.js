@@ -141,8 +141,8 @@ const TOP_MARGIN = BOTTOM_MARGIN
 //
 const FOREST_CLOUD_TOP_GAP = 6
 const FOREST_CLOUD_Z = CFG.visual.zIndex.background
-const LEFT_MARGIN = 100
-const RIGHT_MARGIN = 100
+const LEFT_MARGIN = CFG.visual.forest.sideMargin
+const RIGHT_MARGIN = CFG.visual.forest.sideMargin
 const FLOOR_PHYS_H = 20
 const DESIGN_SCREEN_W = CFG.visual.screen.width
 const DESIGN_SCREEN_H = CFG.visual.screen.height

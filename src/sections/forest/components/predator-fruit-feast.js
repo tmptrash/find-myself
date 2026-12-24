@@ -65,6 +65,16 @@ export function isPredatorEatingFruit(pred, fruit) {
 }
 
 /**
+ * True while the crawler runs for a fruit, lying or carried off by someone.
+ * @param {Object} pred - Predator inst
+ * @param {Object} fruit - Tree fruit spot
+ * @returns {boolean}
+ */
+export function isPredatorAfterFruit(pred, fruit) {
+  return pred?.state === 'feast' && pred.feastPhase === 'approach' && Boolean(pred.feastCluster?.includes(fruit))
+}
+
+/**
  * Where the crawler is biting into a fruit, while it eats (not on its way).
  * @param {Object} pred - Predator inst
  * @returns {number|null} World X of the fruit it eats (null while it does not)
@@ -136,7 +146,7 @@ export function tickPredatorFruitFeast(pred, levelInst, dt) {
 
 function tickActiveFeast(pred, levelInst, dt) {
   const fruit = pred.feastFruit
-  if (!fruit || fruit.removed || fruit.carried) {
+  if (!fruit || fruit.removed || (fruit.carried && pred.feastPhase !== 'approach')) {
     endFeast(pred)
     return
   }
@@ -152,7 +162,15 @@ function tickFeastApproach(pred, fruit, dt) {
   facePredatorTowardFruit(pred, fruit)
   const gap = snoutToFruitSurfaceGap(pred, fruit)
   const notice = fruitFeastNoticeDist(pred, fruit)
-  if (gap <= FEAST_APPROACH_SNAP_GAP || notice < FEAST_APPROACH_SNAP_DIST || pred.feastApproachT >= FEAST_APPROACH_MAX_SEC) {
+  //
+  // The apple bug has it in its mouth: it goes on after the thief, right up to
+  // it — the bug, caught up with, throws it down (apple-bug.js checkCaught).
+  //
+  if (fruit.carried && pred.feastApproachT >= FEAST_APPROACH_MAX_SEC) {
+    endFeast(pred)
+    return
+  }
+  if (!fruit.carried && (gap <= FEAST_APPROACH_SNAP_GAP || notice < FEAST_APPROACH_SNAP_DIST || pred.feastApproachT >= FEAST_APPROACH_MAX_SEC)) {
     pred.vx = 0
     beginFeastEatingCycle(pred, fruit)
     return

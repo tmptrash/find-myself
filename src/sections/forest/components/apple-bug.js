@@ -40,7 +40,9 @@ import { getRGB } from '../../../utils/helper.js'
 // it; it grabs the apple in its mouth and carries it home. The flower's
 // falling water hitting it on its way scares it: it turns, drops what it
 // carries and flees into the burrow, and comes straight out again. A crawler may race it for
-// the same apple until the bug has it in its mouth.
+// the same apple, and goes after it with the apple in its mouth: caught up
+// with before it is in its burrow (the crawler's head within CRAWLER_CATCH px
+// of its body), it throws the apple down and runs home without it.
 //
 // Its burrow is a shaft going down from a mouth on the ground into a cave,
 // and it lives in the cave: it starts the level there and rests there
@@ -120,6 +122,7 @@ const FIELD_WANDER_PAST = 220
 //
 const CRAWLER_NEAR_FEAR = 190
 const CRAWLER_RUN_DIST = 170
+const CRAWLER_CATCH = 26
 const HERO_LAND_SCARE = 160
 const HERO_DODGE_DIST = 120
 const DODGE_ROOM = 60
@@ -760,6 +763,7 @@ function onUpdate(inst) {
   updateTongue(inst, dt)
   rotLoose(inst, dt)
   if (inst.floor) return
+  checkCaught(inst)
   checkWater(inst)
   checkCrawler(inst, dt)
 }
@@ -1373,11 +1377,7 @@ function checkWater(inst) {
   const hit = hitsBody(inst, water)
   if (!hit && !nearBody(inst, water)) return
   hit && WaterFlower.burstFallingWater(inst.flower)
-  if (inst.carrying) {
-    const mouth = mouthWorld(inst)
-    TreeFruit.dropForestCarriedFruit(inst.fruit, mouth.x + inst.f * inst.fruit.r * APPLE_HOLD_AHEAD, mouth.y)
-    inst.carrying = false
-  }
+  inst.carrying && throwApple(inst)
   inst.fruit && releaseApple(inst)
   retractTongue(inst)
   startle(inst)
@@ -1387,6 +1387,38 @@ function checkWater(inst) {
   inst.dash.active = false
   inst.dash.pauseLeft = 0
   inst.state = STATES.FLEE
+}
+//
+// The apple out of its mouth, down onto the ground.
+//
+function throwApple(inst) {
+  const { x, y } = applePlace(inst)
+  TreeFruit.dropForestCarriedFruit(inst.fruit, x, y)
+  inst.carrying = false
+}
+//
+// Where the apple in its mouth is.
+//
+function applePlace(inst) {
+  const mouth = mouthWorld(inst)
+  return { x: mouth.x + inst.f * inst.fruit.r * APPLE_HOLD_AHEAD, y: mouth.y }
+}
+//
+// On its way home with an apple, the crawler after it: the apple is told where
+// it is (the crawler runs for it), and caught up with, it throws it down and
+// runs home — not once it is on its way down into the burrow.
+//
+function checkCaught(inst) {
+  if (!inst.carrying || inst.state === STATES.SINK) return
+  Object.assign(inst.fruit, applePlace(inst))
+  const head = crawlerHead(inst)
+  if (!head || !PredatorFeast.isPredatorAfterFruit(inst.predator, inst.fruit)) return
+  const { box } = inst.bug
+  const xa = inst.x + inst.f * box.x1
+  const xb = inst.x + inst.f * box.x2
+  if (Math.max(Math.min(xa, xb) - head.x, head.x - Math.max(xa, xb)) > CRAWLER_CATCH) return
+  throwApple(inst)
+  fleeFromCrawler(inst)
 }
 //
 // It jerks towards the burrow (not past its doorway); facing the other way it

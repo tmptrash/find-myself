@@ -163,6 +163,7 @@ export const CFG = {
     //
     forest: {
       worldWidth: 3000,
+      sideMargin: 100,              // The world's walls, left and right of the playfield
       playfieldHeight: 1117         // Playfield height inside the world's walls: fills a 1728x1117 screen
     },
     //

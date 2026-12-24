@@ -190,6 +190,14 @@ const JOINT_BEND = 39
 // side at the art's width (times the anatomy's thickness and taper).
 //
 const SPINE_POINTS = A.segments * A.subdivide + 1
+//
+// Over its last JOIN_POINTS pieces a limb's strip turns across to the way its
+// hand lies (joinTurn), so its end's two edges meet the palm's: cut off square
+// to the limb, a limb coming aslant to its hand left a wedge open between them
+// on one side and a corner of the palm sticking out, as if the wrist were
+// broken.
+//
+const JOIN_POINTS = 5
 const HALF_W = TILE.h * ARM_SCALE * 0.5 * A.thickness
 const WRIST_HALF = (PALM_BACK.bottom - PALM_BACK.top) * ARM_SCALE * 0.5
 //
@@ -372,6 +380,7 @@ export function drawArm(inst, arm) {
   strip.q = frame.q
   strip.band = parts.band.quad
   const end = SPINE_POINTS - 1
+  const join = joinTurn(arm)
   arm.colors.length = 0
   arm.opacities.length = 0
   headFrame(inst)
@@ -387,8 +396,11 @@ export function drawArm(inst, arm) {
     const b = spine[Math.min(end, i + 1)]
     const tl = vecLen(b.x - a.x, b.y - a.y) || 1
     const half = halfWidth(arm, p.s / (arm.len || 1))
-    const nx = (b.y - a.y) / tl * half
-    const ny = -(b.x - a.x) / tl * half
+    const by = join * smoothStep((i - end + JOIN_POINTS) / JOIN_POINTS)
+    const c = Math.cos(by) * half / tl
+    const s = Math.sin(by) * half / tl
+    const nx = (b.y - a.y) * c + (b.x - a.x) * s
+    const ny = -(b.x - a.x) * c + (b.y - a.y) * s
     const back = arm.len - p.s
     const cell = Math.floor(back / tile)
     if (i > 0) {
@@ -502,6 +514,16 @@ export function drawButtons(inst, arm) {
   }
 }
 
+//
+// How far (rad) its hand's way is turned off the way a limb's curve ends.
+//
+function joinTurn({ spine, d }) {
+  const p = spine[SPINE_POINTS - 2]
+  const q = spine[SPINE_POINTS - 1]
+  const x = q.x - p.x
+  const y = q.y - p.y
+  return Math.atan2(x * d.ay - y * d.ax, x * d.ax + y * d.ay)
+}
 //
 // A limb's half width `u` of the way along it (0 the shoulder, 1 the
 // wrist): the art's, tapered, times how thick its flesh is now

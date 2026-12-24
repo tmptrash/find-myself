@@ -341,8 +341,8 @@ export function notifyKill(inst) {
 }
 
 /**
- * Burst at fromX — a crawler within range takes fright (predator-fright.js)
- * and then flees; one in the water or already on the run flees at once.
+ * Burst at fromX — a crawler within range flees at once; one on land and not
+ * on the run yet takes fright too (predator-fright.js).
  * @param {Object} inst - Predator inst
  * @param {number} fromX - Burst world X
  */
@@ -352,23 +352,22 @@ export function startFlee(inst, fromX) {
   // and that swim owns it till it is ashore: a flight begun now only waited
   // and then ran its stale way, back out to the island.
   //
-  if (!inst || inst.obj?.hidden || inst.islandRetreatX != null || inst.state === Fright.STATE) return
+  if (!inst || inst.obj?.hidden || inst.islandRetreatX != null) return
   const centerX = predatorBodyCenterX(inst)
   if (Math.abs(centerX - fromX) > FLEE_TRIGGER_RADIUS) return
   isPredatorFeasting(inst) && cancelPredatorFeast(inst)
-  const away = roomyWay(inst, centerX >= fromX ? 1 : -1)
-  if (inst.swimming || inst.state === 'flee') startFleeMove(inst, away)
-  else Fright.start(inst, fromX, away)
+  !inst.swimming && inst.state !== 'flee' && Fright.start(inst)
+  startFleeMove(inst, roomyWay(inst, centerX >= fromX ? 1 : -1))
 }
 
 /**
- * Whether a burst has it on the run now: frightened, fleeing or swimming back
- * from the island.
+ * Whether a burst has it on the run now: fleeing or swimming back from the
+ * island.
  * @param {Object|null} inst - Predator inst
  * @returns {boolean}
  */
 export function isFleeing(inst) {
-  return Boolean(inst) && (inst.state === Fright.STATE || inst.state === 'flee' || inst.islandRetreatX != null)
+  return Boolean(inst) && (inst.state === 'flee' || inst.islandRetreatX != null)
 }
 
 //

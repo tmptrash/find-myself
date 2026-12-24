@@ -1,6 +1,5 @@
 import { isTwigPausingPredatorMove, turnRideAround, turnBackFromIsland } from '../utils/forest-horiz-fall-twig.js'
 import * as EyeFlower from './eye-flower.js'
-import * as Fright from './predator-fright.js'
 
 //
 // Distance bands around the hero (world px — ~100 px per meter on this level):
@@ -33,7 +32,7 @@ const PURSUIT_DURATION = 4.5
 const PURSUIT_HEAD_LIFT = 7
 const PURSUIT_STRETCH = 1.22
 const PURSUIT_POSE_EASE = 6
-const HERO_BLIND_STATES = ['feast', 'flee', 'coast', Fright.STATE]
+const HERO_BLIND_STATES = ['feast', 'flee', 'coast']
 
 //
 // Off the ground line the crawler drifts back to its home (homeX), not a
@@ -70,9 +69,9 @@ const PURSUIT_LAST_SEEN_ARRIVE_PX = 24
 // Flight from a tomato burst: a sharp jerk away, a sprint along the patrol
 // strip, and (to the left) a swim across the lake and back to the shore.
 //
-const FLEE_RUN_SPEED = 330
+export const FLEE_RUN_SPEED = 330
 const FLEE_SWIM_SPEED = 150
-export const FLEE_JERK_SPEED = FLEE_RUN_SPEED * 1.35
+const FLEE_JERK_SPEED = FLEE_RUN_SPEED * 1.35
 const FLEE_SPEED_EASE = 6
 const FLEE_ARRIVE_PX = 6
 const FLEE_SHORE_INLAND_PX = 60
@@ -159,15 +158,11 @@ export function tickMove(inst, dt, hero) {
     softenHeadPose(inst, dt)
     return
   }
-  if (inst.levelInst?.shoreFallTwigs?.rideTurnPending) {
-    inst.vx = 0
-    return
-  }
+  //
+  // The stick's turn moves the body itself (forest-horiz-fall-twig.js).
+  //
+  if (inst.levelInst?.shoreFallTwigs?.rideTurnPending) return
   applyRideFacingLock(inst)
-  if (inst.state === Fright.STATE) {
-    Fright.tick(inst, dt) && startFleeMove(inst, inst.fright.away)
-    return
-  }
   if (rideFacingLocked(inst)) {
     //
     // A rider on the stick must not cancel a lake flee — that used to swap in

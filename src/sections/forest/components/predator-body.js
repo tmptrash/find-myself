@@ -53,11 +53,9 @@ const TRAIL_STEP = 3
 export const DEPTH_TILT = 0.17
 const TIGHT_EASE = 14
 //
-// Its head thrown up, the body rises toward it evenly; in fright only its
-// front does (REAR_CURVE), the legs further back keep to the ground. Its head
-// bowed to an apple, only its neck goes down with it (BOW_CURVE).
+// Its head thrown up, the body rises toward it evenly; its head bowed to an
+// apple, only its neck goes down with it (BOW_CURVE).
 //
-const REAR_CURVE = 3
 const BOW_CURVE = 6
 //
 // How soon the head comes up to where it is thrown (per second).
@@ -227,7 +225,7 @@ export function tickBody(inst, dt) {
   head.yaw = headYaw(inst)
   head.y = inst.groundAt(inst.x) - ride0 - inst.liftNow - gaitLift(inst, 0)
   const stretch = totalStretch(inst)
-  const rear = inst.state === 'fright' ? REAR_CURVE : inst.liftNow < 0 ? BOW_CURVE : 1
+  const rear = inst.liftNow < 0 ? BOW_CURVE : 1
   const followBase = 1 - Math.exp(-dt * (inst.spineFollowRate ?? FOLLOW_RATE))
   const maxStretch = inst.swimming ? Math.max(1, inst.stretch) * SWIM_MAX_GAP_STRETCH : Infinity
   for (let i = 1; i < inst.segments.length; i++) {
@@ -380,7 +378,8 @@ function ride(inst, index) {
 // link on from the one in front. So the body bends and is never longer than
 // it was or will be. The whole of it is then moved so that the point under
 // the stick's middle (`pivot.at` px of the body behind the head) goes its
-// even way to `pivot.x` and keeps to its lane.
+// even way to `pivot.x` and keeps to its lane. Running as it turns, all of it
+// is `pivot.run` px further on by now, over the ground that is there.
 //
 function applyBlendedRideTurn(inst, dt) {
   const from = inst.rideTurnFromSegs
@@ -389,7 +388,7 @@ function applyBlendedRideTurn(inst, dt) {
   if (!from?.length || blend == null || !pivot) return false
   const dir = inst.rideTurnPoseDir ?? inst.dir
   const nextYaw = dir > 0 ? 0 : Math.PI
-  const headX = pivot.x + dir * pivot.at
+  const headX = pivot.x + pivot.run + dir * pivot.at
   const { segments } = inst
   const last = segments.length - 1
   let bodyAt = 0
@@ -400,13 +399,15 @@ function applyBlendedRideTurn(inst, dt) {
     const u = rideTurnShareAt(blend, bodyAt, pivot)
     const x = headX - dir * inst.stretch * OFFSETS[i]
     const y = inst.groundAt(x) - ride(inst, i) - inst.liftNow * (1 - i / last)
+    const hill = inst.groundAt(src.x + pivot.run) - inst.groundAt(src.x)
+    const fromY = src.y - src.lane + hill
     const slack = i ? src.x - front.x + Math.cos(src.yaw) * src.link : 0
     seg.vx = seg.x
     seg.yaw = src.yaw + (nextYaw - src.yaw) * u
     seg.link = src.link + (GAPS[i] * inst.stretch - src.link) * u
     i && (near -= Math.sin(seg.yaw) * seg.link)
     seg.x = i ? segments[i - 1].x - Math.cos(seg.yaw) * seg.link + slack * (1 - u) : 0
-    seg.y = src.y - src.lane + (y - src.y + src.lane) * u
+    seg.y = fromY + (y - fromY) * u
     seg.lane = near * DEPTH_TILT
     bodyAt += seg.link
   })
@@ -414,7 +415,7 @@ function applyBlendedRideTurn(inst, dt) {
   const middleLane = alongBody(segments, pivot.at, segmentLane)
   const lanes = Math.min(1, blend / RIDE_TURN_LANES)
   pivot.fromX ??= from[0].x + middle - segments[0].x
-  const shift = pivot.fromX + (pivot.x - pivot.fromX) * rideTurnShare(blend) - middle
+  const shift = pivot.run + pivot.fromX + (pivot.x - pivot.fromX) * rideTurnShare(blend) - middle
   segments.forEach((seg, i) => {
     seg.x += shift
     seg.vx = dt > 0 ? (seg.x - seg.vx) / dt : 0

@@ -1,11 +1,9 @@
-import * as Fright from './predator-fright.js'
 //
 // The centipede's eye and mood: one large eye with a vertical pupil that
 // runs about.
 //
 // The pupil darts between look targets in saccades and locks onto the hero
-// once the creature has noticed him, or onto a bomb burst that frightened it
-// (predator-fright.js). Its rage (inst.anger, 0..1, by state,
+// once the creature has noticed him. Its rage (inst.anger, 0..1, by state,
 // eased at ANGER_EASE per second) makes the back plates bristle; the eye itself
 // stays wide open.
 //
@@ -39,11 +37,6 @@ export function tickEyes(inst, dt, hero) {
   inst.anger += ((ANGER_BY_STATE[inst.state] ?? 0) - inst.anger) * Math.min(1, dt * ANGER_EASE)
   const lock = inst.state === 'stalk' || inst.state === 'hunt' || inst.state === 'lunge' || inst.state === 'feast'
   inst.eyes.forEach(eye => {
-    if (inst.state === Fright.STATE) {
-      eye.px = Math.sign(inst.fright.fromX - inst.x) * inst.dir
-      eye.py = 0
-      return
-    }
     if (lock && hero) {
       const dx = hero.x - inst.x
       const dy = (hero.y - 16) - inst.segments[0].y

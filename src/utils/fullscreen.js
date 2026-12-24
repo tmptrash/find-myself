@@ -1,3 +1,4 @@
+import * as Locale from './locale.js'
 import { CFG } from '../cfg.js'
 import { isTouchDevice } from './touch-input.js'
 import { isLoaderVisible, onLoaderToggle } from './boot-loader.js'
@@ -58,10 +59,9 @@ const ICON_BACK = `${ICON_SVG_HEAD}<path d="M19 12H5M11 6l-6 6 6 6"/></svg>`
 // video. The one way to lose the browser bars there is the game opened from
 // the Home Screen (manifest.webmanifest, apple-mobile-web-app-capable in
 // index.html): then the fullscreen button is not needed and is left out; in the
-// browser it shows how to get there (INSTALL_HINT_TEXT, in the buttons'
+// browser it shows how to get there ('installHint' of locale.js, in the buttons'
 // look, gone on a tap or after INSTALL_HINT_MS).
 //
-const INSTALL_HINT_TEXT = 'Full screen on iPhone: tap Share, then “Add to Home Screen”, and start the game from its icon.'
 const INSTALL_HINT_MS = 7000
 const INSTALL_HINT_WIDTH = 300
 const INSTALL_HINT_FONT_SIZE = 14
@@ -119,7 +119,7 @@ export function createFullscreenButton(k) {
   if (!fullscreenBtn && !standalone) {
     fullscreenBtn = createHudButton({
       icon: fullscreenIcon(),
-      ariaLabel: 'Toggle fullscreen',
+      ariaLabel: Locale.text('fullscreen'),
       width: FULLSCREEN_BTN_WIDTH,
       top: BTN_TOP,
       onClick: toggleFullscreen
@@ -136,7 +136,7 @@ export function createFullscreenButton(k) {
   if (!escBtn && k) {
     escBtn = createHudButton({
       icon: ICON_BACK,
-      ariaLabel: 'Back',
+      ariaLabel: Locale.text('goBack'),
       width: ESC_BTN_WIDTH,
       top: standalone ? BTN_TOP : BTN_TOP + BTN_HEIGHT + BTN_GAP,
       onClick: () => dispatchEscape(kaplayRef)
@@ -395,7 +395,8 @@ function toggleInstallHint() {
     return
   }
   installHint = document.createElement('div')
-  installHint.textContent = INSTALL_HINT_TEXT
+  installHint.textContent = Locale.text('installHint')
+  installHint.dir = 'auto'
   installHint.style.cssText = installHintCss()
   installHint.addEventListener('click', hideInstallHint)
   document.body.appendChild(installHint)

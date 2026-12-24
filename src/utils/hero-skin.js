@@ -43,6 +43,7 @@ const FADE_ROWS = 5
 const TOP_ROW = CUT_ROW - FADE_ROWS
 const INSIDE_SOFT = 1.5
 const FILLET = 6
+const FILLET_MOST = FILLET / 4
 const FILLET_BY_SHELF = 2.5
 const THIGH = 8
 const RING_ROWS = 4
@@ -67,6 +68,7 @@ const RAD = Math.PI / 180
 const MESH_PAD = 2
 const near = { gap: 0, x: 0, y: 0 }
 const far = { gap: 0, x: 0, y: 0 }
+const slope = { known: false, x: 0, y: 0, long: 0 }
 
 /**
  * Keeps the opacities of a body frame's last rows, for its edge (fieldOf).
@@ -159,6 +161,12 @@ export function shadePoint(inst, at, cfg, px) {
   const body = gapAt(inst.field, bx, by)
   legGap(inst, near, at, cfg.legs[inst.near], cfg.legR)
   legGap(inst, far, at, cfg.legs[1 - inst.near], inst.farR)
+  //
+  // Out of reach of all three, whatever a fillet adds (a quarter of its size at
+  // the most): most of the mesh's points.
+  //
+  if (Math.min(body, near.gap, far.gap) - FILLET_MOST > LINE_OUT) return
+  slope.known = false
   const front = joined(inst, bx, by, body, near, inst.shelves[inst.near])
   const behind = mixed(joined(inst, bx, by, body, far, inst.shelves[1 - inst.near]), far.gap, inst.grey)
   const gap = Math.min(front, behind)
@@ -245,18 +253,28 @@ function takeIn(inst, bx, by) {
 // How far a point is outside the body and a leg grown together: the nearer of
 // the two, the fillet between them taken off (the smaller the more the two
 // edges face the same way, and the narrower the body's shelf on that side of the leg).
+// The body's own slope is worked out only where a fillet may be, once a point.
 //
 function joined(inst, bx, by, body, leg, shelf) {
   const least = Math.min(body, leg.gap)
   const apart = Math.abs(body - leg.gap)
   if (apart >= FILLET) return least
-  const gx = (gapAt(inst.field, bx + SLOPE_STEP, by) - gapAt(inst.field, bx - SLOPE_STEP, by)) * inst.facing
-  const gy = gapAt(inst.field, bx, by + SLOPE_STEP) - gapAt(inst.field, bx, by - SLOPE_STEP)
-  const long = Math.max(EPS, Math.hypot(gx, gy))
-  const same = ((inst.cos * gx - inst.sin * gy) * leg.x + (inst.sin * gx + inst.cos * gy) * leg.y) / long
   const toRight = (1 + (inst.cos * leg.x + inst.sin * leg.y) * inst.facing) / 2
-  const size = Math.min(FILLET, Math.max(0, mixed(shelf.left, shelf.right, toRight) * FILLET_BY_SHELF)) * (1 - clamp01(same) ** 2)
+  const most = Math.min(FILLET, Math.max(0, mixed(shelf.left, shelf.right, toRight) * FILLET_BY_SHELF))
+  if (apart >= most) return least
+  slope.known || findSlope(inst, bx, by)
+  const same = ((inst.cos * slope.x - inst.sin * slope.y) * leg.x + (inst.sin * slope.x + inst.cos * slope.y) * leg.y) / slope.long
+  const size = most * (1 - clamp01(same) ** 2)
   return apart >= size ? least : least - (size - apart) ** 2 / (4 * size)
+}
+//
+// Which way the body's distance grows at a point of its frame.
+//
+function findSlope(inst, bx, by) {
+  slope.x = (gapAt(inst.field, bx + SLOPE_STEP, by) - gapAt(inst.field, bx - SLOPE_STEP, by)) * inst.facing
+  slope.y = gapAt(inst.field, bx, by + SLOPE_STEP) - gapAt(inst.field, bx, by - SLOPE_STEP)
+  slope.long = Math.max(EPS, Math.sqrt(slope.x * slope.x + slope.y * slope.y))
+  slope.known = true
 }
 //
 // How far a point is outside a leg (its bones, and THIGH px of it on up into the

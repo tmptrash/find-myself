@@ -1,12 +1,12 @@
 import * as BootLoader from './boot-loader.js'
 import { normalizeSceneName } from './progress.js'
 import { ensureEngineForScene, getActiveResolutionMode, resolutionModeForScene, setActiveSceneName } from './engine-switch.js'
-import { waitForForestLevel0Bootstrap } from '../sections/forest/scenes/level0.js'
 import { RESOLUTION_MODE } from './game-engine.js'
-import { isMenuPrewarmed, prewarmMenuAssets, releaseMenuAssets } from '../scenes/menu.js'
-import * as CaveLevel from '../sections/cave/utils/cave-level.js'
+import { ensurePlayScenes, playCode } from './play-code.js'
 
+const READY_SCENE = 'ready'
 const FOREST_LEVEL0_SCENE = 'lesson-forest.0'
+const CAVE_LEVEL0_SCENE = 'lesson-cave.0'
 const FOREST_SCENE_PREFIX = 'lesson-forest'
 const LEVEL_SCENE_PREFIX = 'lesson-'
 //
@@ -144,13 +144,14 @@ export async function enterPreparedScene(k, sceneName, afterGo) {
   switched && onEngineResolutionSwapped()
   switched && await prepareSceneAssets(sceneName, { deferLoaderReveal: true })
   setActiveSceneName(sceneName)
+  sceneName === READY_SCENE || await ensurePlayScenes(liveK)
   sceneName.startsWith(LEVEL_SCENE_PREFIX) && releaseMenuOnLeave(liveK, sceneName.startsWith(FOREST_SCENE_PREFIX))
   //
   // The cave's pictures — seconds of loading, decoding and drawing on a slow
   // tablet — move the bar on from the packs' share to LOADER_DONE_BAR_PCT as
   // they come in; its build then takes it on (cave-level.js BUILD_BAR).
   //
-  const followsPictures = sceneName === CaveLevel.SCENE_NAME
+  const followsPictures = sceneName === CAVE_LEVEL0_SCENE
   followsPictures && BootLoader.followLoads(HUB_LOADER_BAR_PCT, LOADER_DONE_BAR_PCT)
   const entered = sceneEntered(liveK)
   liveK.go(sceneName)
@@ -202,7 +203,7 @@ export function goToMenuAfterAssets(k) {
 function releaseMenuOnLeave(k, forestRuns) {
   const ev = k.onSceneLeave(() => {
     ev.cancel()
-    releaseMenuAssets(k, forestRuns)
+    playCode().releaseMenuAssets(k, forestRuns)
   })
 }
 //
@@ -225,20 +226,21 @@ function sceneEntered(k) {
 // callback).
 //
 function levelReady(sceneName) {
-  if (sceneName === FOREST_LEVEL0_SCENE) return waitForForestLevel0Bootstrap()
-  if (sceneName === CaveLevel.SCENE_NAME) return CaveLevel.whenBuilt()
+  if (sceneName === FOREST_LEVEL0_SCENE) return playCode().waitForForestLevel0Bootstrap()
+  if (sceneName === CAVE_LEVEL0_SCENE) return playCode().waitForCaveLevel0()
   return Promise.resolve()
 }
 //
 // Lets the loader paint, then bakes the menu for the current size — the
-// bar following its pictures as they come in (the ready screen began
-// loading them: on a slow line some may still be on their way).
+// bar following its code and pictures as they come in (the ready screen
+// began loading them: on a slow line some may still be on their way).
 //
 async function rebakeMenu(k) {
   BootLoader.followLoads(LOADER_START_BAR_PCT, MENU_LOADS_BAR_PCT)
   try {
     await BootLoader.yieldForGpu(LOADER_YIELD_FRAMES)
-    if (k.canvas.isConnected) await prewarmMenuAssets(k)
+    const play = await ensurePlayScenes(k)
+    if (k.canvas.isConnected) await play.prewarmMenuAssets(k)
   } finally {
     BootLoader.stopFollowingLoads()
   }
@@ -268,7 +270,7 @@ async function goToMenu(k) {
   // window changed since boot) is baked again under the loader first — else
   // its bakes run inside the scene change and the screen freezes for seconds.
   //
-  const rebake = !modeChanging && !isMenuPrewarmed(k)
+  const rebake = !modeChanging && !playCode()?.isMenuPrewarmed(k)
   if (modeChanging || rebake) {
     BootLoader.showLoader()
     BootLoader.setLoaderBarPct(0)

@@ -166,6 +166,10 @@ const CRUMB_LIFE = 1.4
 const CRUMB_SIZE = 1.8
 const CRUMB_SPREAD = 34
 const CRUMB_UP = 30
+//
+// A body is on a stalk within TOUCH_HALF px of its middle (meets).
+//
+const TOUCH_HALF = 4
 const bakedFor = new WeakMap()
 const laidPixels = new WeakMap()
 
@@ -217,6 +221,22 @@ export function spots(inst) {
  */
 export function eaten(inst, spot) {
   return inst.flowers[spot.flower].humps[spot.side].state
+}
+
+/**
+ * Whether a body is on a flower now: on its stalk or on its head as they
+ * sway.
+ * @param {Object} inst - Dry flowers inst
+ * @param {number} i - Which flower
+ * @param {{x1: number, x2: number, y1: number, y2: number}} body - The body's box (world px)
+ * @returns {boolean}
+ */
+export function meets(inst, i, body) {
+  const { foot, tall, headR } = inst.flowers[i]
+  if (body.y1 > foot.y || body.y2 < foot.y - tall) return false
+  if (body.x1 <= foot.x + TOUCH_HALF && body.x2 >= foot.x - TOUCH_HALF) return true
+  const head = headOf(inst, i)
+  return body.x1 <= head.x + headR && body.x2 >= head.x - headR && body.y1 <= head.y + headR && body.y2 >= head.y - headR
 }
 
 /**

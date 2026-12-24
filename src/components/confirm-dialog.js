@@ -1,3 +1,5 @@
+import * as Locale from '../utils/locale.js'
+import * as TextLine from '../utils/text-line.js'
 import { CFG } from '../cfg.js'
 import { getRGB, parseHex } from '../utils/helper.js'
 import * as NoMouse from '../utils/no-mouse.js'
@@ -105,6 +107,12 @@ const TEXT_LINE_HEIGHT = 1.15
 const QUESTION_LINE_GAP = 10
 const QUESTION_SHADOW = 2
 const QUESTION_TO_TAGS = 34
+//
+// Longer words are set smaller: the question's and the note's lines no wider
+// than QUESTION_MOST px, a tag's label than TAG_TEXT_MOST.
+//
+const QUESTION_MOST = 500
+const TAG_TEXT_MOST = 130
 //
 // The note under the question: NOTE_SIZE letters NOTE_GAP px under it.
 //
@@ -946,13 +954,22 @@ function paintScaledPlate(ctx, plate, x, y, w, h, s, seed, bare = false) {
 //
 function paintQuestion(ctx, text, pad, w, s, pal, top = BOARD_PAD_TOP) {
   const { lines, lineH, note } = text
-  ctx.font = `${Math.round(QUESTION_SIZE * s)}px ${CFG.visual.fonts.regularFull}`
+  setFont(ctx, lines, QUESTION_SIZE, QUESTION_MOST, s)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'top'
   lines.forEach((line, i) => paintLine(ctx, line, pad + w / 2, pad + (top + i * (lineH + QUESTION_LINE_GAP)) * s, s, pal.text, pal))
   if (!note) return
-  ctx.font = `${Math.round(NOTE_SIZE * s)}px ${CFG.visual.fonts.regularFull}`
+  setFont(ctx, [note], NOTE_SIZE, QUESTION_MOST, s)
   paintLine(ctx, note, pad + w / 2, pad + (top + lines.length * lineH + (lines.length - 1) * QUESTION_LINE_GAP + NOTE_GAP) * s, s, pal.note, pal)
+}
+//
+// The font for some lines: `size` design px, or as much smaller as makes the
+// longest no wider than `most`.
+//
+function setFont(ctx, lines, size, most, s) {
+  const family = CFG.visual.fonts.regularFull
+  ctx.font = `${Math.round(TextLine.fitSize(lines, size, family, most) * s)}px ${family}`
+  ctx.direction = Locale.direction()
 }
 //
 // One line of text in the font set, over its dark shadow.
@@ -1002,7 +1019,7 @@ function bakeTag(label, s, selected, pal) {
     TAG_SPROUT_ANGLES.forEach((angle, i) => paintLeaf(ctx, pad + TAG_SPROUT_X * s, pad + TAG_SPROUT_Y * s, angle,
       TAG_SPROUT_LEAF * s * (i === 0 ? 1 : TAG_SPROUT_SECOND_SCALE), pal.leaf[i + 1], s, pal))
   }
-  ctx.font = `${Math.round(TAG_TEXT_SIZE * s)}px ${CFG.visual.fonts.regularFull}`
+  setFont(ctx, [label], TAG_TEXT_SIZE, TAG_TEXT_MOST, s)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = selected ? pal.tagSelectedText : pal.text
@@ -1043,7 +1060,7 @@ function bakePlateTag(label, s, selected, pal, plate) {
     TAG_SPROUT_ANGLES.forEach((angle, i) => paintLeaf(ctx, pad + TAG_SPROUT_X * s, pad + TAG_SPROUT_Y * s, angle,
       TAG_SPROUT_LEAF * s * (i === 0 ? 1 : TAG_SPROUT_SECOND_SCALE), pal.leaf[i + 1], s, pal))
   }
-  ctx.font = `${Math.round(TAG_TEXT_SIZE * s)}px ${CFG.visual.fonts.regularFull}`
+  setFont(ctx, [label], TAG_TEXT_SIZE, TAG_TEXT_MOST, s)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = selected ? pal.tagSelectedText : pal.text

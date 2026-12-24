@@ -391,6 +391,16 @@ const WING_RASP_BAND = 1700
 const WING_RASP_Q = 1.4
 const WING_GAIN = 0.07
 //
+// Someone touching a stalk-eye (playEyeTouch): a light soft tap on something
+// damp and springy — low noise under `lp` Hz, a dull tone gliding `from` → `to`
+// Hz in it (`toneShare` as loud) and a faint smack of its wet skin a moment
+// later (`wet`). A dry flower (playDryTouch): a thin rustle about `band` Hz
+// and a few tiny crackles in it. No two alike (`jitter` of the pitch, `vary`
+// of the loudness).
+//
+const EYE_TOUCH = { gain: 0.075, lp: 620, time: 0.1, from: 210, to: 125, toneTime: 0.09, toneShare: 0.7, attack: 0.008, jitter: 0.3, vary: 0.25, wet: { after: 0.05, band: 1500, q: 2.4, time: 0.035, share: 0.22 } }
+const DRY_TOUCH = { gain: 0.05, band: 3100, q: 0.9, time: 0.13, jitter: 0.35, vary: 0.3, cracks: 3, crackBand: 2400, crackRange: 2200, crackTime: 0.012, crackShare: 0.5 }
+//
 // A grasshopper springing off: a light, soft push-off — a little puff of
 // low noise (HOP_LP Hz, HOP_TIME s) with a faint soft tap in it (a sine
 // gliding HOP_TAP_FROM → HOP_TAP_TO Hz over HOP_TAP_TIME s, HOP_TAP_SHARE
@@ -1013,6 +1023,40 @@ export function playRustle(inst, near, x) {
   swellOn(voice.swell, at, RUSTLE_BAND * pitch, PAT_ATTACK, RUSTLE_TIME, gain)
   swellOn(voice.pad, at, RUSTLE_PAD_LP * pitch, PAT_ATTACK, RUSTLE_PAD_TIME, gain * RUSTLE_PAD_SHARE)
   for (let i = 0; i < RUSTLE_GRAINS; i++) swellOn(voice.grains[i], at + Math.random() * RUSTLE_GRAIN_SPREAD, RUSTLE_GRAIN_BAND * pitch * (1 + Math.random() * HALF), 0, RUSTLE_GRAIN_TIME, gain * RUSTLE_GRAIN_SHARE)
+}
+
+/**
+ * Someone touching a stalk-eye: a light damp tap (see EYE_TOUCH).
+ * @param {Object} inst - Cave sound instance
+ * @param {number} near - 1 by the hero, falling off with distance (less for a small body)
+ * @param {number} [x] - World X it sounds from (none: the middle)
+ */
+export function playEyeTouch(inst, near, x) {
+  if (!ready(inst) || near <= 0) return
+  const at = inst.ctx.currentTime
+  const side = Side.at(inst.sides, x)
+  const pitch = 1 + (Math.random() - HALF) * EYE_TOUCH.jitter
+  const gain = EYE_TOUCH.gain * near * vary(EYE_TOUCH.vary)
+  const { wet } = EYE_TOUCH
+  softBurst(inst, inst.brown, at, 'lowpass', EYE_TOUCH.lp * pitch, 1, EYE_TOUCH.time, gain, side)
+  padTone(inst, at, EYE_TOUCH.from * pitch, EYE_TOUCH.to * pitch, EYE_TOUCH.attack, EYE_TOUCH.toneTime, gain * EYE_TOUCH.toneShare, side)
+  softBurst(inst, inst.white, at + wet.after, 'bandpass', wet.band * pitch, wet.q, wet.time, gain * wet.share, side)
+}
+
+/**
+ * Someone touching a dry flower: a thin dry rustle (see EYE_TOUCH).
+ * @param {Object} inst - Cave sound instance
+ * @param {number} near - 1 by the hero, falling off with distance (less for a small body)
+ * @param {number} [x] - World X it sounds from (none: the middle)
+ */
+export function playDryTouch(inst, near, x) {
+  if (!ready(inst) || near <= 0) return
+  const at = inst.ctx.currentTime
+  const side = Side.at(inst.sides, x)
+  const pitch = 1 + (Math.random() - HALF) * DRY_TOUCH.jitter
+  const gain = DRY_TOUCH.gain * near * vary(DRY_TOUCH.vary)
+  softBurst(inst, inst.white, at, 'bandpass', DRY_TOUCH.band * pitch, DRY_TOUCH.q, DRY_TOUCH.time, gain, side)
+  crackle(inst, at, DRY_TOUCH.cracks, DRY_TOUCH.time, DRY_TOUCH.crackBand * pitch, DRY_TOUCH.crackRange, DRY_TOUCH.crackTime, gain * DRY_TOUCH.crackShare, side)
 }
 
 /**

@@ -15,6 +15,7 @@ import { fileURLToPath } from 'url'
 import { createServer } from 'vite'
 import * as BakeKey from '../../../../scripts/bake-key.js'
 import * as BuildKey from '../../../../scripts/build-key.js'
+import * as FirstPictures from '../../../../scripts/first-pictures.js'
 import * as LoaderStills from '../../../../scripts/loader-stills.js'
 import { BASE_PORT, WORK_PORT, say } from './kit.mjs'
 const PROJECT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
@@ -27,6 +28,7 @@ const HANDLES = [
   { file: '/src/utils/boot-loader.js', at: 'export function setLoaderBarPct(pct) {\n', add: `${MARK}pct])\n` },
   { file: '/src/utils/boot-loader.js', at: 'export function hideLoader() {\n', add: `${MARK}'hide'])\n` }
 ]
+const buildKey = BuildKey.create()
 const commit = process.argv[2]
 const root = commit ? checkOut(commit) : PROJECT
 const port = commit ? BASE_PORT : WORK_PORT
@@ -38,7 +40,7 @@ const server = await createServer({
   cacheDir: path.join(os.tmpdir(), `rootward-vite-${port}`),
   server: { port, strictPort: true, hmr: false },
   optimizeDeps: { exclude: ['kaplay'] },
-  plugins: [{ name: 'test-handles', transform: addHandles }, BakeKey.create(), LoaderStills.create(), BuildKey.create()]
+  plugins: [{ name: 'test-handles', transform: addHandles }, BakeKey.create(), LoaderStills.create(), buildKey, FirstPictures.create(buildKey)]
 })
 await server.listen()
 say(`${commit ?? 'the working tree'} on http://localhost:${port} (pid ${process.pid})`)

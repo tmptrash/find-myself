@@ -1,23 +1,19 @@
+import * as Locale from './locale.js'
 import kaplay from "kaplay"
 import { CFG } from "../cfg.js"
 import { sceneReady } from "../scenes/ready.js"
-import { sceneMenu } from "../scenes/menu.js"
-import { sceneForestLevel0 } from "../sections/forest/scenes/level0.js"
-import { sceneForestComplete } from "../sections/forest/scenes/forest-complete.js"
-import { sceneCaveLevel0 } from "../sections/cave/scenes/level0.js"
 import { loadHeroSprites, loadHeroPicture } from "../components/hero.js"
 import * as EyeHud from "./eye-hud.js"
 import * as TouchInput from "./touch-input.js"
 import * as TouchControls from "./touch-controls.js"
 import * as Fullscreen from "./fullscreen.js"
 import * as BootLoader from "./boot-loader.js"
-import { installLevelFadeIn } from "./transition.js"
+import { installLevelFadeIn } from "./level-fade-in.js"
 import { setFocusCanvas, focusGameCanvas } from "./canvas-focus.js"
 import { resetPhysicalInputLayer } from "./helper.js"
 import { watchEngineAudio } from "./sound.js"
 import { fitPageSize, pageHeight, pageWidth } from "./page-size.js"
 import { unloadSprite } from "./sprite-unload.js"
-import { settledWithin } from './settled-within.js'
 import { versioned } from './asset-url.js'
 import * as ResumeScene from './resume-scene.js'
 
@@ -71,12 +67,6 @@ const UPRIGHT_MAX_WORLD_H = CFG.visual.forest.playfieldHeight
 const KAPLAY_INIT_RETRY_BASE_MS = 200
 const KAPLAY_INIT_RETRY_STEP_MS = 400
 //
-// Cap concurrent network loads at boot so the browser does not fire 30+ parallel
-// mp3/png requests simultaneously. Smaller batches behave better under HMR and
-// keep the GPU process responsive while it's acquiring a WebGL context.
-//
-const ASSET_LOAD_CONCURRENCY = 4
-//
 // If we reload immediately after context loss the GPU may still be reclaiming VRAM;
 // the next kaplay() then fails all retries → fatal "WebGL not available". Longer
 // delay during boot when the burst of textures is largest.
@@ -92,8 +82,6 @@ const WEBGL_LOST_RELOAD_MS_INGAME = 2500
 const WEBGL_LOST_MAX_RELOADS = 2
 const WEBGL_LOST_WINDOW_MS = 60000
 const WEBGL_LOST_RELOADS_KEY = 'webglLostReloads'
-const WEBGL_LOST_TAP_HINT = 'Graphics stopped responding. Close other tabs, then tap to reload. If it keeps happening, restart the browser.'
-const WEBGL_UNAVAILABLE_HINT = 'WebGL is not available right now. Close other tabs or restart the browser, then tap to reload.'
 //
 // An engine's WebGL context is released explicitly when it is torn down
 // (WEBGL_lose_context), RELEASE_DELAY_FRAMES frames later so the stopped
@@ -156,8 +144,7 @@ const RESET_KEY_EVENTS = [
 let completedTasks = 0
 let totalTasks = 0
 //
-// setupTasks/soundTasks mostly just queue k.loadSprite/loadSound/loadFont
-// calls rather than waiting for the actual network fetch + decode — that
+// The setup tasks mostly just queue k.loadSprite/loadFont calls rather than waiting for the actual network fetch + decode — that
 // real work happens later, inside the k.onLoad() flush wait in bootEngine.
 // Without this split, the bar would race to 100% almost immediately (the
 // queueing loop is fast) and then sit frozen at 100% for the whole real
@@ -167,11 +154,8 @@ let totalTasks = 0
 //
 const TASK_QUEUE_BAR_SHARE = 0.12
 //
-// Boot never hangs on an asset: a sound whose load has not settled within
-// LOAD_STALL_MS goes on without it, and so does the wait for Kaplay's own
-// loader once its progress has not moved for LOAD_STALL_MS (on phones a
-// sound's decode could hang for good — its AudioContext unusable — and the
-// loader stood still at a third of its way).
+// Boot never hangs on an asset: the wait for Kaplay's own loader goes on
+// without it once its progress has not moved for LOAD_STALL_MS.
 //
 const LOAD_STALL_MS = 8000
 //
@@ -202,8 +186,8 @@ let activeCanvas = null
 /**
  * Boots a fresh Kaplay engine in the given resolution mode: creates the
  * canvas, retries on transient WebGL failure, wires up global input/cursor/
- * fullscreen helpers, registers every scene and loads every core asset
- * (fonts, hero sprites, sounds), then resolves once Kaplay's own loader
+ * fullscreen helpers, registers the first scene and loads every core asset
+ * (fonts, hero sprites), then resolves once Kaplay's own loader
  * confirms everything is ready.
  * @param {string} resolutionMode - One of RESOLUTION_MODE
  * @returns {Promise<Object>} The new Kaplay instance
@@ -215,7 +199,7 @@ export async function bootEngine(resolutionMode) {
   try {
     k = await initKaplayWithRetry(resolutionMode)
   } catch (err) {
-    BootLoader.showFatalLoaderError(WEBGL_UNAVAILABLE_HINT, { onTap: reloadPage })
+    BootLoader.showFatalLoaderError(Locale.text('gpuUnavailable'), { onTap: reloadPage })
     throw err
   }
   guardSpriteReload(k)
@@ -236,10 +220,9 @@ export async function bootEngine(resolutionMode) {
   //
   await Promise.all([loadHeroPicture(), EyeHud.loadPicture()])
   const setupTasks = buildSetupTasks(k)
-  const soundTasks = buildSoundTasks(k)
-  totalTasks = setupTasks.length + soundTasks.length
+  totalTasks = setupTasks.length
   //
-  // Phase 1: synchronous setup work, yielding to the GPU after a step that
+  // Synchronous setup work, yielding to the GPU after a step that
   // uploads to it (the hero's bakes). The others only queue a font or
   // register a scene: two frames waited after each of them were a third
   // of a second of every boot with nothing to wait for.
@@ -256,10 +239,6 @@ export async function bootEngine(resolutionMode) {
     updateLoaderBar()
     task.gpu && await BootLoader.yieldForGpu(BootLoader.DEFAULT_GPU_YIELD_FRAMES)
   }
-  //
-  // Phase 2: parallel-limited sound loading — actually awaits each network load
-  //
-  await runWithConcurrency(soundTasks, ASSET_LOAD_CONCURRENCY, onTaskFinished)
   //
   // Core assets queued — wait for Kaplay's own loader to flush before handing
   // the instance back (guards against a scene reading a still-loading sprite).
@@ -311,12 +290,12 @@ export function reloadForLostContext() {
   //
   const delayMs = kaplayBootReachedOnLoad ? WEBGL_LOST_RELOAD_MS_INGAME : WEBGL_LOST_RELOAD_MS_AFTER_BOOT
   if (!noteContextLossReload()) {
-    BootLoader.showFatalLoaderError(WEBGL_LOST_TAP_HINT, { onTap: reloadPage })
+    BootLoader.showFatalLoaderError(Locale.text('gpuStopped'), { onTap: reloadPage })
     return
   }
   const hint = kaplayBootReachedOnLoad
-    ? 'Graphics context lost. Reloading…'
-    : 'GPU was overloaded while loading assets. Waiting before reload…'
+    ? Locale.text('gpuReload')
+    : Locale.text('gpuWait')
   BootLoader.showFatalLoaderError(hint)
   setTimeout(reloadPage, delayMs)
 }
@@ -329,7 +308,7 @@ export function reloadForLostContext() {
  */
 export function reloadIntoScene(sceneName) {
   if (!noteContextLossReload()) {
-    BootLoader.showFatalLoaderError(WEBGL_LOST_TAP_HINT, { onTap: reloadPage })
+    BootLoader.showFatalLoaderError(Locale.text('gpuStopped'), { onTap: reloadPage })
     return
   }
   ResumeScene.keep(sceneName)
@@ -552,8 +531,9 @@ function noteContextLossReload() {
 function onWebGLContextRestored() {}
 
 /**
- * Build the list of synchronous setup tasks (fonts, minimal sprites, scene
- * registration), each with `run` and, where it uploads to the GPU, `gpu`.
+ * Build the list of synchronous setup tasks (fonts, minimal sprites, the
+ * first screen's scene; the others' are registered with their code:
+ * play-code.js), each with `run` and, where it uploads to the GPU, `gpu`.
  * Identical for every resolution mode so both engines can reach any scene
  * — only the canvas/coordinate configuration differs.
  */
@@ -562,47 +542,8 @@ function buildSetupTasks(k) {
     { run: () => k.loadFont(CFG.visual.fonts.regularFull.replace(/'/g, ''), versioned("./fonts/compact/JetBrainsMono_Regular.woff2")) },
     { run: () => k.loadFont(CFG.visual.fonts.boldFull.replace(/'/g, ''), versioned("./fonts/compact/JetBrainsMono_Bold.woff2")) },
     { run: () => loadHeroSprites(k), gpu: true },
-    { run: () => sceneReady(k) },
-    { run: () => sceneMenu(k) },
-    { run: () => sceneForestLevel0(k) },
-    { run: () => sceneForestComplete(k) },
-    { run: () => sceneCaveLevel0(k) }
+    { run: () => sceneReady(k) }
   ]
-}
-/**
- * Build the list of async sound-load tasks (each returns a Promise).
- * Loaded with limited concurrency to avoid request bursts at boot.
- */
-function buildSoundTasks(k) {
-  const sounds = [
-    ['birds', './sounds/compact/birds.m4a']
-  ]
-  return sounds.map(([name, path]) => () => settledWithin(k.loadSound(name, versioned(path)), LOAD_STALL_MS))
-}
-/**
- * Run a list of async task factories with a fixed concurrency limit.
- * Each task is a function returning a Promise. onDone is called after each task.
- */
-async function runWithConcurrency(tasks, limit, onDone) {
-  let cursor = 0
-  async function worker() {
-    while (cursor < tasks.length) {
-      const idx = cursor++
-      try {
-        await tasks[idx]()
-      } catch (_) {
-        //
-        // Individual asset failures must not block the rest of the boot
-        //
-      }
-      onDone?.()
-    }
-  }
-  const workers = []
-  for (let i = 0; i < Math.min(limit, tasks.length); i++) {
-    workers.push(worker())
-  }
-  await Promise.all(workers)
 }
 /**
  * Update the loader progress bar based on completed task count.
@@ -611,13 +552,6 @@ function updateLoaderBar() {
   if (totalTasks === 0) return
   const frac = Math.min(1, completedTasks / totalTasks) * TASK_QUEUE_BAR_SHARE
   BootLoader.setLoaderBarPct(Math.round(frac * BootLoader.ENGINE_BAR_PCT))
-}
-//
-// Increment task counter and refresh the loader bar (used by async batches)
-//
-function onTaskFinished() {
-  completedTasks++
-  updateLoaderBar()
 }
 //
 // Reflects Kaplay's own live asset-loading fraction (k.loadProgress(), 0..1)

@@ -1,7 +1,7 @@
 import { COMPACT_ASSETS } from '../../../compact-assets.js'
 import * as LoadProgress from '../../../utils/load-progress.js'
 import { settledWithin } from '../../../utils/settled-within.js'
-import { versioned } from '../../../utils/asset-url.js'
+import { pictureUrl } from '../../../utils/picture-format.js'
 import * as PageYield from '../../../utils/page-yield.js'
 //
 // Shared helpers for forest art cut from picture sheets: loading a sheet,
@@ -83,6 +83,16 @@ export function holdPictureWork() {
 }
 
 /**
+ * Downloads a picture into the browser's cache, ahead of the load that will
+ * use it: pictures worked on one after another were downloaded so too.
+ * @param {string} url - Picture URL
+ * @returns {Promise<void>} Resolves once it is in (or has failed: its load asks again)
+ */
+export async function downloadPicture(url) {
+  await fetch(await pictureUrl(url)).then(res => res.arrayBuffer()).catch(() => null)
+}
+
+/**
  * Lets the held pictures be decoded and cut up (see holdPictureWork).
  */
 export function releasePictureWork() {
@@ -116,6 +126,15 @@ async function loadCopy(url) {
   return { img, compact }
 }
 //
+// A held picture: downloaded into the browser's cache (a failed download
+// is the decode's to retry), then waited on till the hold is let go.
+//
+async function downloadHeld(url) {
+  const hold = held
+  await downloadPicture(url)
+  await hold.promise
+}
+//
 // A picture's download is waited for to its end however long it takes (a
 // slow line: one cut off after PICTURE_WAIT_MS lost its picture, and with
 // it whatever was made of it — on 3G whole parts of a level, and a level
@@ -124,22 +143,13 @@ async function loadCopy(url) {
 // PICTURE_WAIT_MS at the most: a phone can leave decode() pending though
 // the picture is drawable.
 //
-//
-// A held picture: downloaded into the browser's cache (a failed download
-// is the decode's to retry), then waited on till the hold is let go.
-//
-async function downloadHeld(url) {
-  const hold = held
-  await fetch(versioned(url)).then(res => res.blob()).catch(() => null)
-  await hold.promise
-}
 async function decodePicture(url) {
   const img = new Image()
   const loaded = new Promise(resolve => {
     img.onload = () => resolve(true)
     img.onerror = () => resolve(false)
   })
-  img.src = versioned(url)
+  img.src = await pictureUrl(url)
   if (!await loaded) return null
   await settledWithin(img.decode().catch(() => null), PICTURE_WAIT_MS)
   return img.naturalWidth ? img : null

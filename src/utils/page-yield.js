@@ -28,6 +28,15 @@ export function turn() {
 }
 
 /**
+ * Resolves after a while.
+ * @param {number} ms - How long
+ * @returns {Promise<void>}
+ */
+export function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms))
+}
+
+/**
  * A pause, if the work since the last one has taken long enough for it.
  * @param {{at: number}} clock - When the last one was (performance.now()), kept here
  * @returns {Promise<void>}

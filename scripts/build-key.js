@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { extname, join, relative } from 'node:path'
+import { extname, join, relative, resolve } from 'node:path'
 import { filesUnder } from './bake-key.js'
 //
 // The build's version (`import { BUILD_KEY } from 'virtual:build-key'`): a
@@ -30,7 +30,7 @@ const STYLESHEET_LINK = /(<link\b[^>]*\brel="stylesheet"[^>]*\bhref=")([^"?#]+)(
 const CSS_URL = /url\((['"]?)(?!data:|https?:|#)([^'")?#]+)\1\)/g
 
 /**
- * The plugin serving the build key and putting it on the page's
+ * The plugin serving the build key (`api.withKey`: an address with it) and putting it on the page's
  * stylesheets and on the files they name.
  * @returns {Object} Vite plugin
  */
@@ -38,10 +38,11 @@ export function create() {
   const inst = { root: process.cwd(), dist: '', build: false, key: '' }
   return {
     name: 'build-key',
+    api: { withKey: url => (inst.key ? withKey(inst, url) : url) },
     configResolved(config) {
       inst.root = config.root
       inst.build = config.command === 'build'
-      inst.dist = join(config.root, config.build.outDir)
+      inst.dist = resolve(config.root, config.build.outDir)
     },
     buildStart() {
       inst.build && (inst.key = computeKey(inst.root))

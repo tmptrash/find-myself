@@ -135,16 +135,10 @@ const PLANT_BASE_SINK = 2
 //
 // Whole bush leans toward the hero as he approaches (0 = standing like an
 // ordinary plant, 1 = stretched almost to him). Distances are from the plant
-// root to the hero; the lean eases in over time so it never snaps.
+// root to the hero; the lean comes on softly (LEAN_SPRING), never snaps.
 //
 const LEAN_FAR = 1300
 const LEAN_NEAR = 600
-const LEAN_SPEED = 0.42
-//
-// Lagged aim point the stem and blades chase (hero position snaps instantly
-// without this — the flower would move in lockstep with him).
-//
-const LEAN_HERO_LAG_SPEED = 105
 //
 // Stretched blades and the stem bow upward over the water: each is a circular
 // arc whose chord points at its target and whose half-turn is this angle.
@@ -324,8 +318,9 @@ const GRAB_BAND_IN = 1
 const GRAB_BAND_RY = 4
 const GRAB_BAND_SPIRAL = 9
 const TAU = Math.PI * 2
+const HALF = 0.5
 const GRAB_WRAP_SEC = 0.2
-const GRAB_UNWRAP_SEC = 0.45
+const GRAB_UNWRAP_SEC = 0.35
 const GRAB_HOLDING_WRAP = 0.85
 const GRAB_SQUEEZE = 0.12
 const GRAB_SQUEEZE_PULSE = 0.06
@@ -369,8 +364,8 @@ const GRAB_WOBBLE_AMP = 0.25
 //
 // Stem springs: tilt (radians, positive = toward the hero and down) and
 // length multiplier. The plant crouches back, lunges at the strike, leans
-// back with the weight, trembles before the pull, slams down, then settles
-// with a loose, wobbling follow-through.
+// back with the weight, trembles before the pull, slams down over the hole,
+// heaves there at every tug, then settles with a loose, wobbling follow-through.
 //
 const GRAB_BODY = {
   aware: { tilt: -0.2, stretch: 0.88, k: 70, c: 9 },
@@ -378,8 +373,8 @@ const GRAB_BODY = {
   lift: { tilt: -0.16, stretch: 1.04, k: 110, c: 12 },
   hold: { tilt: -0.22, stretch: 0.94, k: 160, c: 14 },
   pull: { tilt: 0.34, stretch: 0.72, k: 260, c: 16 },
-  drag: { tilt: 0, stretch: 1, k: 45, c: 5 },
-  release: { tilt: 0, stretch: 1, k: 45, c: 3.5 }
+  drag: { tilt: 0.16, stretch: 0.9, k: 55, c: 5 },
+  release: { tilt: 0.05, stretch: 0.96, k: 26, c: 3 }
 }
 const GRAB_STRIKE_TILT_KICK = 2.4
 const GRAB_PULL_TILT_KICK = 4
@@ -405,31 +400,62 @@ const GRAB_BLADE_TILT_FOLLOW = 0.6
 //
 const GRAB_FRONT_Z = ISLAND_Z + 0.18
 //
-// The hero dragged under pulls the plant after him: it goes down the same cut,
-// its foot first, once its vines are taut — DRAG_TETHER px over him, on a
-// spring —, and as he drops out of them on to DRAG_END px down, where it stays
-// hanging. What of a stalk or a leaf has not yet come to the hole keeps its
-// shape and is drawn along to it over the ground, its end the last; in the
-// cut it lies along it, the eyes and the leaves folded up between the walls
-// (DRAG_LANE of the way to them, spread within DRAG_SPREAD px of the foot; each
-// eye its own share of that, from BERRY_LANE_LEAST).
-// The cut's middle is reached within DRAG_IN px of the plant's own place.
+// The hero is dragged under, the plant stays where it grows, bent over the
+// hole: its vines alone go down the cut after him, paid out as he sinks —
+// from its foot up over the turf (HOLE_HUMP px), over the cut's lip and down
+// between its walls, each in its own lane (HOLE_LANE of the way to them), a
+// slow ripple running down them (HOLE_WAVE); held out by the hole's own way
+// within HOLE_IN px under the lip. At every tug on him the plant heaves (TUG).
+// He dropped, each vine opens where it held him and draws itself back up out
+// of the hole after a pause of its own (VINE_BACK: s, px/s², px/s at the most,
+// by spells of PULSE rad/s), its loose end trailing by links no longer than
+// TAIL_LINK px, curling (TAIL_CURL rad a link), and coils up in the bush again.
 //
-const DRAG_TETHER = 50
-const DRAG_END = 184
-const DRAG_SPRING = { k: 150, c: 20 }
-const DRAG_LANE = 0.55
-const DRAG_SPREAD = 34
-const BERRY_LANE_LEAST = 0.25
-const BERRY_LANE_SPREAD = 5.3
-const DRAG_IN = 26
-const DRAG_TURF_CLEAR = 3
-const VINE_HANG_SPREAD = 1.6
+const HOLE_HUMP = 20
+const HOLE_LANE = 0.55
+const HOLE_IN = 34
+const HOLE_WAVE = { px: 2.4, turn: 0.055, hz: 5 }
+const HOLE_TIP_EASE = 30
+const HOLE_SLACK = 1.03
+const TUG = { tilt: 2.1, stretch: 1.5 }
+const VINE_BACK = { wait: 0.12, waitRange: 0.45, speedUp: 520, most: 300, pulse: 9, pulseShare: 0.45 }
+const TAIL_LINK = 3.4
+const TAIL_CURL = 0.1
+const VINE_LANE_DX = 12
 //
-// Scratch points for the way down and coil sampling (no per-segment allocations).
+// Nothing of the plant moves as one stiff piece. Its lean and what it leans at
+// come on and settle on soft springs (LEAN_SPRING, LEAN_AIM_SPRING: no faster than
+// LEAN_AIM_MOST px/s); as the stalk turns, its top trails behind and whips over
+// (WHIP); every eye swings on its stem by its own weight as the stalk jerks
+// under it (BERRY_SWING: `heavy` of the jerk, bent by `most` rad at the most);
+// every leaf gives after the stalk in its own time (BLADE_SWING), its tip
+// trailing (BLADE_TRAIL). The breath it
+// sways with is two waves that never fall together (SWAY_2: the second one's
+// pace and share).
+//
+const LEAN_SPRING = { k: 1.6, c: 2.5 }
+const LEAN_REST = 0.002
+const LEAN_AIM_SPRING = { k: 5, c: 4.2 }
+const LEAN_AIM_MOST = 160
+const WHIP = { share: 0.16, most: 0.8, k: 70, c: 7 }
+const BERRY_SWING = { heavy: 0.55, most: 0.8, k: 110, c: 6.5, jerkMost: 900 }
+const BLADE_SWING = { k: 42, kRange: 70, c: 5.5 }
+const BLADE_TRAIL = 0.06
+const SWAY_2 = { pace: 1.73, share: 0.45 }
+//
+// The eyes do not slide after the hero: each looks at where he was, holds it
+// for GAZE_HOLD..+GAZE_RANGE s (GAZE_QUICK of that once it has seized him), then
+// darts there (GAZE_RATE per s), a little off now and then (GAZE_OFF rad).
+//
+const GAZE_HOLD = 0.12
+const GAZE_RANGE = 0.5
+const GAZE_QUICK = 0.4
+const GAZE_RATE = 22
+const GAZE_OFF = 0.16
+//
+// Scratch points for the vines' way and coil sampling (no per-segment allocations).
 //
 const WAY_PT = { x: 0, y: 0 }
-const DRAG_SHIFT = { x: 0, y: 0 }
 const COIL_PT = { x: 0, y: 0, front: false }
 const SOFT_DT = 1 / 240
 //
@@ -501,14 +527,18 @@ export function create(cfg) {
     posed: false,
     open: 0,
     lean: 0,
-    leanHero: { x: baseX, y: baseY },
+    leanV: 0,
+    leanHero: { x: baseX, y: baseY, vx: 0, vy: 0 },
+    whip: { v: 0, vel: 0 },
+    stemAngle: null,
     stemPts: makePoints(STEM_SEGMENTS + 1),
     head: { x: baseX, y: baseY - STEM_LEN },
-    berries: BERRIES.map(berry => ({ ...berry, lane: BERRY_LANE_LEAST + (1 - BERRY_LANE_LEAST) * Math.abs(Math.sin(berry.phase * BERRY_LANE_SPREAD)), pts: makePoints(BERRY_STEM_SEGMENTS + 1) })),
-    blades: BLADES.map(blade => ({ ...blade, pts: makePoints(BLADE_SEGMENTS + 1) })),
+    berries: BERRIES.map(berry => ({ ...berry, pts: makePoints(BERRY_STEM_SEGMENTS + 1), swing: { v: 0, vel: 0 }, at0: null, gaze: { x: 0, y: 0, tx: 0, ty: 0, hold: 0 } })),
+    blades: BLADES.map(blade => ({ ...blade, pts: makePoints(BLADE_SEGMENTS + 1), swing: { v: 0, vel: 0 }, k: BLADE_SWING.k + BLADE_SWING.kRange * Math.abs(Math.sin(blade.phase)) })),
     colors: buildColors(k),
     batch: PolyBatch.create(),
     frontBatch: PolyBatch.create(),
+    backBatch: PolyBatch.create(),
     grab: null
   }
   k.add([
@@ -575,7 +605,6 @@ export function startGrab(inst, prey, clipY, way) {
     clipY,
     way,
     isPulled: false,
-    drag: { v: 0, vel: 0 },
     side,
     phase: GRAB_PHASE.AWARE,
     phaseTime: 0,
@@ -600,7 +629,19 @@ export function setGrabPhase(inst, phase) {
   phase === GRAB_PHASE.PULL && (grab.isPulled = true)
   phase === GRAB_PHASE.STRIKE && (grab.tilt.vel += GRAB_STRIKE_TILT_KICK * grab.side)
   phase === GRAB_PHASE.PULL && (grab.tilt.vel += GRAB_PULL_TILT_KICK * grab.side)
-  phase === GRAB_PHASE.RELEASE && grab.vines.forEach(releaseVine)
+  phase === GRAB_PHASE.RELEASE && grab.vines.forEach(tent => releaseVine(tent, grab.prey))
+}
+
+/**
+ * The hero under the ground is tugged at: the plant bent over the hole
+ * heaves with it (see TUG).
+ * @param {Object} inst - Eye-flower inst
+ */
+export function heaveGrab(inst) {
+  const { grab } = inst
+  if (!grab) return
+  grab.tilt.vel += TUG.tilt * grab.side
+  grab.stretch.vel -= TUG.stretch
 }
 
 /**
@@ -630,23 +671,20 @@ export function tickGrab(inst, dt) {
   inst.open = approach(inst.open, 1, GRAB_OPEN_SPEED * step)
   inst.leanHero.x = grab.aim.x
   inst.leanHero.y = grab.aim.y
-  updateStem(inst, t)
-  inst.berries.forEach(berry => updateBerry(inst, berry, t))
-  inst.blades.forEach(blade => updateBlade(inst, blade, t))
-  grab.drag.v > 0 && drawDown(inst)
+  posePlant(inst, t, step)
   grab.vines.forEach(tent => poseVine(inst, tent, t))
   for (let left = step; left > 0; left -= SOFT_DT) grab.vines.forEach(tent => softFollow(tent, Math.min(SOFT_DT, left)))
 }
 
 /**
- * Draws the plant pulled after the hero (from GRAB_PHASE.PULL on), for the cut
- * it goes down: all of it but the coils in front of him, or those alone.
+ * Draws the vines gone down the cut after the hero (from GRAB_PHASE.PULL on),
+ * in it: all of them but the coils in front of him, or those alone.
  * @param {Object} inst - Eye-flower inst
  * @param {boolean} front - The coils in front of him
  */
 export function drawPulled(inst, front) {
   if (!inst.visible || !inst.grab?.isPulled) return
-  front ? drawCoils(inst) : drawPlant(inst)
+  front ? drawCoils(inst) : drawVines(inst)
 }
 
 /**
@@ -782,24 +820,48 @@ function onUpdate(inst) {
   const hero = inst.getHeroPos()
   const heroDist = hero ? Math.hypot(hero.x - inst.baseX, hero.y - inst.baseY) : Infinity
   const targetLean = smoothstep(LEAN_FAR, LEAN_NEAR, heroDist)
-  inst.lean = approach(inst.lean, targetLean, LEAN_SPEED * dt)
+  easeLean(inst, targetLean, dt)
   tickLeanHeroAim(inst, hero, dt)
   const headDist = hero ? Math.hypot(hero.x - inst.head.x, hero.y - inst.head.y) : Infinity
   const targetOpen = smoothstep(OPEN_FAR, OPEN_NEAR, headDist)
   inst.open = approach(inst.open, targetOpen, OPEN_SPEED * dt)
   if (inst.posed && inst.lean === 0 && inst.open === 0 && targetLean === 0 && targetOpen === 0 && !isPlantInView(inst)) return
-  updateStem(inst, t)
-  for (let i = 0; i < inst.berries.length; i++) updateBerry(inst, inst.berries[i], t)
-  for (let i = 0; i < inst.blades.length; i++) updateBlade(inst, inst.blades[i], t)
+  posePlant(inst, t, Math.min(dt, GRAB_MAX_DT))
   inst.posed = true
+}
+//
+// How far it leans to the hero, on its soft spring; at rest it is at rest.
+//
+function easeLean(inst, target, dt) {
+  const step = Math.min(dt, GRAB_MAX_DT)
+  inst.leanV += ((target - inst.lean) * LEAN_SPRING.k - inst.leanV * LEAN_SPRING.c) * step
+  inst.lean = Math.max(0, Math.min(1, inst.lean + inst.leanV * step))
+  if (target > 0 || inst.lean > LEAN_REST) return
+  inst.lean = 0
+  inst.leanV = 0
+}
+//
+// The stalk, then what it carries: the eyes swinging by its jerks, the leaves
+// giving after it.
+//
+function posePlant(inst, t, dt) {
+  updateStem(inst, t, dt)
+  for (let i = 0; i < inst.berries.length; i++) updateBerry(inst, inst.berries[i], t, dt)
+  for (let i = 0; i < inst.blades.length; i++) updateBlade(inst, inst.blades[i], t, dt)
+}
+//
+// A breath of its sway: two waves (see SWAY_2).
+//
+function breath(t, phase) {
+  return (Math.sin(t + phase) + SWAY_2.share * Math.sin(t * SWAY_2.pace + phase * 2)) / (1 + SWAY_2.share)
 }
 
 //
 // Drooping rest arc blended with an upward-bowed arc whose tip stops just
 // short of the hero, so the flower head reaches out to him.
 //
-function updateStem(inst, t) {
-  const sway = Math.sin(t * STEM_SWAY_SPEED) * STEM_SWAY_AMP
+function updateStem(inst, t, dt) {
+  const sway = breath(t * STEM_SWAY_SPEED, 0) * STEM_SWAY_AMP
   const rest = { angle: -Math.PI / 2, bend: STEM_REST_BEND + sway, len: STEM_LEN, pow: STEM_BEND_POW }
   const gap = inst.grab ? GRAB_STEM_GAP : STEM_HERO_GAP
   const pose = blendArc(rest, leanArc(inst, inst.leanHero, inst.baseX, inst.baseY, 1, gap, STEM_LEN * LEAN_MIN_LEN_FRAC), inst.lean)
@@ -807,6 +869,7 @@ function updateStem(inst, t) {
     pose.angle += inst.grab.tilt.v
     pose.len *= inst.grab.stretch.v
   }
+  pose.bend += whipOf(inst, pose.angle, dt)
   fillArc(inst.stemPts, inst.baseX, inst.baseY, pose.angle, pose.bend, pose.pow, pose.len / STEM_SEGMENTS)
   const pts = inst.stemPts
   const tip = pts[STEM_SEGMENTS]
@@ -819,10 +882,20 @@ function updateStem(inst, t) {
 }
 
 //
+// How far the stalk's top trails behind its foot as it turns (see WHIP).
+//
+function whipOf(inst, angle, dt) {
+  const turned = inst.stemAngle === null || dt <= 0 ? 0 : angleDelta(inst.stemAngle, angle) / dt
+  inst.stemAngle = angle
+  const want = Math.max(-WHIP.most, Math.min(WHIP.most, -turned * WHIP.share))
+  stepSpring(inst.whip, want, WHIP.k, WHIP.c, dt)
+  return inst.whip.v
+}
+//
 // Berry stem: leaves the stalk at its `at` point, angled off the stalk's
 // local heading, curling upward toward the berry.
 //
-function updateBerry(inst, berry, t) {
+function updateBerry(inst, berry, t, dt) {
   const pts = inst.stemPts
   const f = Math.min(berry.at * STEM_SEGMENTS, STEM_SEGMENTS - 0.001)
   const i = Math.floor(f)
@@ -830,12 +903,55 @@ function updateBerry(inst, berry, t) {
   const b = pts[i + 1]
   const u = f - i
   const heading = Math.atan2(b.y - a.y, b.x - a.x)
-  const sway = Math.sin(t * BERRY_SWAY_SPEED + berry.phase) * BERRY_SWAY_AMP
+  const sway = breath(t * BERRY_SWAY_SPEED, berry.phase) * BERRY_SWAY_AMP
   const curl = -Math.sign(berry.turn) * BERRY_STEM_CURL
   const x = a.x + (b.x - a.x) * u
   const y = a.y + (b.y - a.y) * u
-  fillArc(berry.pts, x, y, heading + berry.turn + sway, curl, 1, berry.len / BERRY_STEM_SEGMENTS)
+  const swing = swingOf(berry, x, y, heading + berry.turn, dt)
+  fillArc(berry.pts, x, y, heading + berry.turn + sway + swing * HALF, curl + swing, 1, berry.len / BERRY_STEM_SEGMENTS)
   inst.grab && keepAboveGround(berry.pts, inst.grab.clipY - GRAB_BERRY_CLEAR)
+  lookOn(inst, berry, dt)
+}
+//
+// How far an eye has swung on its stem (rad), the stem's foot being at (x, y)
+// now and running `along`: it hangs back as that jerks aside (see BERRY_SWING).
+//
+function swingOf(berry, x, y, along, dt) {
+  const was = berry.at0 ?? (berry.at0 = { x, y, vx: 0, vy: 0 })
+  if (dt > 0) {
+    const vx = (x - was.x) / dt
+    const vy = (y - was.y) / dt
+    const jerk = (vy - was.vy) * Math.cos(along) - (vx - was.vx) * Math.sin(along)
+    berry.swing.vel -= Math.max(-BERRY_SWING.jerkMost, Math.min(BERRY_SWING.jerkMost, jerk)) / berry.len * BERRY_SWING.heavy
+    stepSpring(berry.swing, 0, BERRY_SWING.k, BERRY_SWING.c, dt)
+    berry.swing.v = Math.max(-BERRY_SWING.most, Math.min(BERRY_SWING.most, berry.swing.v))
+    was.vx = vx
+    was.vy = vy
+  }
+  was.x = x
+  was.y = y
+  return berry.swing.v
+}
+//
+// Where an eye looks (`gaze`: its pupil's way off its middle, 1 at the most),
+// in darts (see GAZE_HOLD): drifting down at rest, at the hero as the bush wakes.
+//
+function lookOn(inst, berry, dt) {
+  const { gaze } = berry
+  gaze.hold -= dt
+  if (gaze.hold <= 0) {
+    const eye = berry.pts[BERRY_STEM_SEGMENTS]
+    const hero = inst.grab?.prey ?? inst.getHeroPos()
+    const rest = BERRY_REST_LOOK + Math.sin(berry.phase * 2) * BERRY_REST_LOOK_SPREAD
+    const at = hero ? Math.atan2(hero.y - eye.y, hero.x - eye.x) : rest
+    const look = rest + angleDelta(rest, at) * inst.open + (Math.random() * 2 - 1) * GAZE_OFF
+    gaze.tx = Math.cos(look)
+    gaze.ty = Math.sin(look)
+    gaze.hold = (GAZE_HOLD + Math.random() * GAZE_RANGE) * (inst.grab ? GAZE_QUICK : 1)
+  }
+  const share = 1 - Math.exp(-GAZE_RATE * dt)
+  gaze.x += (gaze.tx - gaze.x) * share
+  gaze.y += (gaze.ty - gaze.y) * share
 }
 
 //
@@ -851,31 +967,31 @@ function stemLeanHeroTarget(inst, hero) {
   return { x: maxX, y: inst.baseY + (hero.y - inst.baseY) * t }
 }
 //
-// Eases the lean aim toward the hero (capped stem target) or back to the root.
+// The lean's aim after the hero (capped stem target) or back to the root, on
+// its spring (see LEAN_AIM_SPRING).
 //
 function tickLeanHeroAim(inst, hero, dt) {
-  const step = LEAN_HERO_LAG_SPEED * dt
-  let tx = inst.baseX
-  let ty = inst.baseY
-  if (hero) {
-    const aim = stemLeanHeroTarget(inst, hero)
-    tx = aim.x
-    ty = aim.y
-  }
+  const step = Math.min(dt, GRAB_MAX_DT)
+  const aim = stemLeanHeroTarget(inst, hero)
   const lag = inst.leanHero
-  lag.x = approach(lag.x, tx, step)
-  lag.y = approach(lag.y, ty, step)
+  stepSpring2D(lag, aim ? aim.x : inst.baseX, aim ? aim.y : inst.baseY, LEAN_AIM_SPRING, step)
+  const pace = Math.hypot(lag.vx, lag.vy)
+  if (pace <= LEAN_AIM_MOST) return
+  lag.vx *= LEAN_AIM_MOST / pace
+  lag.vy *= LEAN_AIM_MOST / pace
 }
 //
 // Grass blade: a slightly curved rest pose blended toward a bowed arc that
 // stretches over its share of the way to the hero.
 //
-function updateBlade(inst, blade, t) {
+function updateBlade(inst, blade, t, dt) {
   const rootX = inst.baseX + blade.dx
-  const sway = Math.sin(t * BLADE_SWAY_SPEED + blade.phase) * BLADE_SWAY_AMP
+  const sway = breath(t * BLADE_SWAY_SPEED, blade.phase) * BLADE_SWAY_AMP
   const rest = { angle: blade.angle + sway, bend: BLADE_REST_BEND * Math.sign(Math.cos(blade.angle)), len: blade.len, pow: 1 }
   const pose = blendArc(rest, leanArc(inst, inst.leanHero, rootX, inst.baseY, blade.reach, 0, blade.len * LEAN_MIN_LEN_FRAC), inst.lean * blade.follow)
-  inst.grab && (pose.angle += inst.grab.tilt.v * GRAB_BLADE_TILT_FOLLOW)
+  stepSpring(blade.swing, inst.grab ? inst.grab.tilt.v * GRAB_BLADE_TILT_FOLLOW : 0, blade.k, BLADE_SWING.c, dt)
+  pose.angle += blade.swing.v
+  pose.bend += blade.swing.vel * -BLADE_TRAIL
   fillArc(blade.pts, rootX, inst.baseY, pose.angle, pose.bend, pose.pow, pose.len / BLADE_SEGMENTS)
 }
 
@@ -902,6 +1018,11 @@ function createVine(inst, spec, side) {
     rootX,
     rootY,
     tip: { x: tip.x, y: tip.y, vx: 0, vy: 0 },
+    home: { x: tip.x, y: tip.y },
+    lane: Math.max(-1, Math.min(1, spec.dx / VINE_LANE_DX)),
+    hold: null,
+    backIn: VINE_BACK.wait + Math.random() * VINE_BACK.waitRange,
+    backV: 0,
     len: { v: spec.restLen, vel: 0 },
     windupX: tip.x - side * GRAB_WINDUP_BACK * spec.windup,
     windupY: tip.y - GRAB_WINDUP_UP * spec.windup,
@@ -912,9 +1033,11 @@ function createVine(inst, spec, side) {
 }
 
 //
-// Lets go: the coil unwinds and the vine hangs from the plant's foot.
+// Lets go: the coil opens where it held him (`hold`) as he drops out of it, and
+// the vine draws itself back up to the plant.
 //
-function releaseVine(tent) {
+function releaseVine(tent, prey) {
+  tent.hold = { ...prey }
   tent.caught = false
   tent.released = true
 }
@@ -930,89 +1053,48 @@ function stepGrab(inst, h) {
   stepSpring(grab.stretch, body.stretch, body.k, body.c, h)
   grab.phase === GRAB_PHASE.HOLD && (grab.tilt.vel += (Math.random() - 0.5) * GRAB_HOLD_TREMBLE * h)
   stepSpring2D(grab.aim, grab.prey.x, Math.min(grab.prey.y, grab.clipY - GRAB_AIM_ABOVE_GROUND), GRAB_AIM_SPRING, h)
-  grab.isPulled && stepDrag(inst, h)
   grab.vines.forEach(tent => stepVine(inst, tent, h))
 }
 //
-// How far down the cut the plant's foot is (see DRAG_TETHER), its vines rooted
-// there.
+// The middle of a vine's lane in the cut at a world Y.
 //
-function stepDrag(inst, h) {
-  const { drag, prey, phase, vines } = inst.grab
-  const depth = phase === GRAB_PHASE.RELEASE ? DRAG_END : prey.y - DRAG_TETHER - inst.baseY
-  stepSpring(drag, Math.max(0, depth), DRAG_SPRING.k, DRAG_SPRING.c, h)
-  drag.v = Math.max(0, drag.v)
-  vines.forEach(tent => {
-    wayPointInto(WAY_PT, inst, drag.v, tent.dx)
-    tent.rootX = WAY_PT.x
-    tent.rootY = WAY_PT.y - GRAB_VINE_LIFT
-  })
+function laneX(inst, tent, y) {
+  const { way } = inst.grab
+  return way.xAt(y) + tent.lane * way.halfAt(y) * HOLE_LANE
 }
 //
-// The point of the plant's way down `depth` px from its own place, `aside` px
-// off the cut's middle but between its walls.
+// How long a vine's way is from the plant's foot over the cut's lip down to its
+// tip (px): its part over the turf, all of it.
 //
-function wayPointInto(out, inst, depth, aside) {
-  const { way } = inst.grab
-  const y = inst.baseY + depth
-  const most = way.halfAt(y) * DRAG_LANE
-  out.x = inst.baseX + (way.xAt(y) - inst.baseX) * Math.min(1, depth / DRAG_IN) + Math.max(-most, Math.min(most, aside))
+function overTurf(inst, tent) {
+  const { clipY } = inst.grab
+  return Math.hypot(laneX(inst, tent, clipY) - tent.rootX, clipY - tent.rootY) + HOLE_HUMP
+}
+function depthOf(inst, tent) {
+  return inst.grab.isPulled ? Math.max(0, tent.tip.y - inst.grab.clipY) : 0
+}
+//
+// The point `at` px along that way, `over` px of it over the turf: a hump from
+// the foot to the lip, then down the lane to the tip's own X.
+//
+function wayPointInto(out, inst, tent, at, over, t) {
+  const { clipY } = inst.grab
+  const lipX = laneX(inst, tent, clipY)
+  if (at <= over) {
+    const u = at / over
+    const v = 1 - u
+    const topY = Math.min(tent.rootY, clipY) - HOLE_HUMP
+    out.x = tent.rootX * (v * v * v + 3 * v * v * u) + lipX * (3 * v * u * u + u * u * u)
+    out.y = tent.rootY * v * v * v + topY * 3 * v * u + clipY * u * u * u
+    return
+  }
+  const y = clipY + at - over
+  const near = smoothstep(HOLE_TIP_EASE, 0, tent.tip.y - y)
+  const wave = HOLE_WAVE.px * Math.sin(y * HOLE_WAVE.turn - t * HOLE_WAVE.hz + tent.delay * TAU)
+  out.x = laneX(inst, tent, y) + wave
+  out.x += (tent.tip.x - out.x) * near
   out.y = y
 }
-//
-// The posed plant laid along its way down: the stalk, the berries off it, the
-// leaves.
-//
-function drawDown(inst) {
-  const { stemPts, berries, blades } = inst
-  const stemLen = lengthOf(stemPts)
-  drawStrandDown(inst, stemPts, 0, stemLen, 0, 0)
-  berries.forEach(berry => drawStrandDown(inst, berry.pts, berry.at * stemLen, lengthOf(berry.pts), 0, Math.sign(berry.turn) * berry.lane))
-  blades.forEach(blade => drawStrandDown(inst, blade.pts, 0, lengthOf(blade.pts), blade.dx, Math.sign(Math.cos(blade.angle))))
-  inst.head.x = stemPts[STEM_SEGMENTS].x
-  inst.head.y = stemPts[STEM_SEGMENTS].y
-}
-//
-// One strand of it, `from` px along the plant from its foot, `dx` px off the
-// foot, to the `side` wall in the cut (-1 … 1). What has come to the hole lies in the
-// cut, as far down it as it is long; the rest keeps its shape, moved so that
-// it goes on from the hole (a strand not yet there goes with the one it grows
-// from: the last shift worked out), and drags over the turf.
-//
-function drawStrandDown(inst, pts, from, len, dx, side) {
-  const depth = inst.grab.drag.v
-  const last = pts.length - 1
-  const gone = (depth - from) / len * last
-  if (gone >= 0 && gone < last) {
-    const i = Math.floor(gone)
-    const u = gone - i
-    wayPointInto(WAY_PT, inst, 0, asideOf(inst, depth, dx, side))
-    DRAG_SHIFT.x = WAY_PT.x - pts[i].x - (pts[i + 1].x - pts[i].x) * u
-    DRAG_SHIFT.y = WAY_PT.y - pts[i].y - (pts[i + 1].y - pts[i].y) * u
-  }
-  for (let i = 0; i <= last; i++) {
-    const p = pts[i]
-    const at = from + len * i / last
-    if (at <= depth) {
-      wayPointInto(p, inst, depth - at, asideOf(inst, at, dx, side))
-      continue
-    }
-    p.x += DRAG_SHIFT.x
-    p.y = Math.min(p.y + DRAG_SHIFT.y, inst.baseY - DRAG_TURF_CLEAR)
-  }
-}
-//
-// How far aside a strand lies in the cut `at` px along the plant from its foot.
-//
-function asideOf(inst, at, dx, side) {
-  return dx + side * Math.min(1, at / DRAG_SPREAD) * inst.grab.way.halfAt(inst.baseY) * DRAG_LANE
-}
-function lengthOf(pts) {
-  let len = 0
-  for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)
-  return len
-}
-
 //
 // Wind-up, curved strike, pinned grip with a tightening coil, or retreat.
 // Once the hero is being hauled every vine holds (a late one snaps on).
@@ -1032,16 +1114,36 @@ function stepVine(inst, tent, h) {
     tip.vy = 0
   } else if (tent.released) {
     tent.wrap = Math.max(0, tent.wrap - h / GRAB_UNWRAP_SEC)
-    stepSpring2D(tip, tent.rootX + tent.dx * VINE_HANG_SPREAD, tent.rootY + tent.restLen, GRAB_TIP_SPRING.release, h)
+    retreat(inst, tent, h)
   } else if (phase === GRAB_PHASE.STRIKE && grab.phaseTime >= tent.delay) {
     strikeVine(inst, tent, h)
   } else {
     stepSpring2D(tip, tent.windupX, tent.windupY, GRAB_TIP_SPRING.windup, h)
   }
   const dist = Math.hypot(tip.x - tent.rootX, tip.y - tent.rootY)
-  const target = tent.released ? tent.restLen : Math.max(tent.restLen * LEAN_MIN_LEN_FRAC, dist * GRAB_LEN_SLACK[phase])
+  const depth = depthOf(inst, tent)
+  const reach = depth > 0 ? Math.max(dist, overTurf(inst, tent) + depth) : dist
+  const target = Math.max(tent.restLen * (tent.released ? 1 : LEAN_MIN_LEN_FRAC), reach * (depth > 0 ? HOLE_SLACK : GRAB_LEN_SLACK[phase]))
   stepSpring(tent.len, target, GRAB_LEN_SPRING.k, GRAB_LEN_SPRING.c, h)
-  tent.len.v = Math.max(tent.len.v, dist)
+  tent.len.v = Math.max(tent.len.v, reach)
+}
+//
+// A vine that has let go: its tip waits, then draws up along its lane by
+// spells, faster and faster, and over the lip springs back to where it lay
+// curled in the bush.
+//
+function retreat(inst, tent, h) {
+  const { tip } = tent
+  if (depthOf(inst, tent) <= 0) return stepSpring2D(tip, tent.home.x, tent.home.y, GRAB_TIP_SPRING.release, h)
+  tent.backIn -= h
+  if (tent.backIn > 0) return
+  tent.backV = Math.min(VINE_BACK.most, tent.backV + VINE_BACK.speedUp * h)
+  const pace = tent.backV * (1 - VINE_BACK.pulseShare * (HALF + HALF * Math.sin(tent.backIn * VINE_BACK.pulse)))
+  const x = tip.x + (laneX(inst, tent, tip.y) - tip.x) * Math.min(1, h * VINE_BACK.pulse)
+  tip.vx = (x - tip.x) / h
+  tip.vy = -pace
+  tip.x = x
+  tip.y -= pace * h
 }
 
 //
@@ -1070,7 +1172,7 @@ function strikeVine(inst, tent, h) {
 //
 function coilPointInto(out, inst, tent, s) {
   const grab = inst.grab
-  const prey = grab.prey
+  const prey = tent.hold ?? grab.prey
   const scale = prey.scale
   const wrapE = smoothstep(0, 1, tent.wrap)
   const hauling = grab.phase === GRAB_PHASE.LIFT || grab.phase === GRAB_PHASE.HOLD
@@ -1114,23 +1216,33 @@ function poseVine(inst, tent, t) {
   IkChain.solve(chain, tent.rootX, tent.rootY, tip.x, tip.y, { rest: tent.rest, stiffness: GRAB_IK_STIFFNESS })
   const out = tent.pts
   const cp = chain.pts
+  const depth = depthOf(inst, tent)
+  const inHole = smoothstep(0, HOLE_IN, depth)
+  const over = depth > 0 ? overTurf(inst, tent) : 0
   for (let i = 0; i <= GRAB_REACH_SEGMENTS; i++) {
     out[i].x = cp[i].x
     out[i].y = cp[i].y
+    if (inHole <= 0) continue
+    wayPointInto(WAY_PT, inst, tent, (over + depth) * i / GRAB_REACH_SEGMENTS, over, t)
+    out[i].x += (WAY_PT.x - out[i].x) * inHole
+    out[i].y += (WAY_PT.y - out[i].y) * inHole
   }
-  const end = cp[GRAB_REACH_SEGMENTS]
-  const prev = cp[GRAB_REACH_SEGMENTS - 1]
-  const before = cp[GRAB_REACH_SEGMENTS - 2]
+  const end = out[GRAB_REACH_SEGMENTS]
+  const prev = out[GRAB_REACH_SEGMENTS - 1]
+  const before = out[GRAB_REACH_SEGMENTS - 2]
   const dir = Math.atan2(end.y - prev.y, end.x - prev.x)
   const turn = angleDelta(Math.atan2(prev.y - before.y, prev.x - before.x), dir)
   const wrapE = smoothstep(0, 1, tent.wrap)
+  const link = tent.released ? Math.min(segLen, TAIL_LINK) : segLen
+  const curl = tent.released ? tent.wrapDir * TAIL_CURL : turn
   let fx = end.x
   let fy = end.y
   for (let j = 1; j <= GRAB_WRAP_SEGMENTS; j++) {
     const s = j / GRAB_WRAP_SEGMENTS
-    const a = dir + turn * j
-    fx += Math.cos(a) * segLen
-    fy += Math.sin(a) * segLen
+    const a = dir + curl * j
+    fx += Math.cos(a) * link
+    fy += Math.sin(a) * link
+    inHole > 0 && (fx = betweenWalls(inst, fx, fy))
     coilPointInto(COIL_PT, inst, tent, s)
     const w = Math.min(1, Math.max(0, 2 * wrapE - s))
     const p = out[GRAB_REACH_SEGMENTS + j]
@@ -1138,6 +1250,16 @@ function poseVine(inst, tent, t) {
     p.y = fy + (COIL_PT.y - fy) * w
     tent.frontMask[GRAB_REACH_SEGMENTS + j - 1] = COIL_PT.front && w > 0.5
   }
+}
+//
+// An X kept between the cut's walls at a world Y (over the lip: as it is).
+//
+function betweenWalls(inst, x, y) {
+  const { way, clipY } = inst.grab
+  if (y <= clipY) return x
+  const mid = way.xAt(y)
+  const most = way.halfAt(y) * HOLE_LANE
+  return Math.max(mid - most, Math.min(mid + most, x))
 }
 //
 // The drawn vine: every reach link springs toward its solved spot (stiff at
@@ -1238,16 +1360,20 @@ function blendArc(rest, lean, amount) {
 }
 
 function onDraw(inst) {
-  if (!inst.visible || inst.grab?.isPulled || !isPlantInView(inst)) return
+  if (!inst.visible || !isPlantInView(inst)) return
   drawPlant(inst)
 }
 function drawPlant(inst) {
   const batch = inst.batch
   for (let i = 0; i < inst.blades.length; i++) addBlade(inst, inst.blades[i])
-  inst.grab?.vines.forEach(tent => addVine(inst, tent, batch, null))
+  inst.grab?.isPulled || inst.grab?.vines.forEach(tent => addVine(inst, tent, batch, null))
   addStalk(inst)
   for (let i = 0; i < inst.berries.length; i++) addBerry(inst, inst.berries[i])
   PolyBatch.flush(batch, inst.k)
+}
+function drawVines(inst) {
+  inst.grab.vines.forEach(tent => addVine(inst, tent, inst.backBatch, null))
+  PolyBatch.flush(inst.backBatch, inst.k)
 }
 //
 // Visible world X span from the caller's callback or the live Kaplay camera.
@@ -1310,20 +1436,16 @@ function addStalk(inst) {
 
 //
 // White eye-berry at the end of its stem: contour, shaded underside, lit
-// face, then one dark pupil. Pupils drift down at rest, each a little
-// differently, and swing onto the hero as the bush wakes.
+// face, then one dark pupil where it looks (lookOn).
 //
 function addBerry(inst, berry) {
   const { batch, colors: c } = inst
   const eye = berry.pts[BERRY_STEM_SEGMENTS]
   const r = berry.r
-  const hero = inst.getHeroPos()
-  const restLook = BERRY_REST_LOOK + Math.sin(berry.phase * 2) * BERRY_REST_LOOK_SPREAD
-  const heroLook = hero ? Math.atan2(hero.y - eye.y, hero.x - eye.x) : restLook
-  const look = restLook + angleDelta(restLook, heroLook) * inst.open
+  const { gaze } = berry
   const pupilR = r * BERRY_PUPIL_FRAC
-  addEyeBerry(batch, eye.x, eye.y, r, eye.x + Math.cos(look) * r * BERRY_LOOK_FRAC,
-    eye.y + Math.sin(look) * r * BERRY_LOOK_FRAC, pupilR, c, BERRY_CONTOUR_W)
+  addEyeBerry(batch, eye.x, eye.y, r, eye.x + gaze.x * r * BERRY_LOOK_FRAC,
+    eye.y + gaze.y * r * BERRY_LOOK_FRAC, pupilR, c, BERRY_CONTOUR_W)
 }
 
 //

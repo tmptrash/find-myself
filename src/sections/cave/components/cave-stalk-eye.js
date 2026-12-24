@@ -1017,6 +1017,23 @@ export function touches(inst, x, y, r) {
 }
 
 /**
+ * Whether a body is on it now — on its stalk or its eye's bulb —, awake,
+ * asleep or blind alike: what is heard of a touch, not what it feels
+ * (touches).
+ * @param {Object} inst - Stalk-eye inst
+ * @param {{x1: number, x2: number, y1: number, y2: number}} body - The body's box (world px)
+ * @returns {boolean}
+ */
+export function meets(inst, body) {
+  if (inst.hidden) return false
+  if (isBoxNear(body, inst.eye, inst.eye.r * BULB_EYE.bulb)) return true
+  for (let i = 0; i <= SEGMENTS; i++) {
+    if (isBoxNear(body, inst.reach[i], (inst.wBase + (inst.tipW - inst.wBase) * i / SEGMENTS) * HALF)) return true
+  }
+  return false
+}
+
+/**
  * Something has thudded on the ground at a point (a woodlouse fell):
  * within WAKE_R px of its foot it opens its eye a little and keeps awake
  * a while (see THUMP_WAKE).
@@ -1877,4 +1894,10 @@ function addLayers(inst) {
 //
 function perchArc(eye, r, angle) {
   return { x: eye.x + Math.cos(angle) * r, y: eye.y + Math.sin(angle) * r, nx: Math.cos(angle), ny: Math.sin(angle) }
+}
+//
+// Whether a box comes within `r` px of a point, across and up.
+//
+function isBoxNear(box, at, r) {
+  return box.x1 <= at.x + r && box.x2 >= at.x - r && box.y1 <= at.y + r && box.y2 >= at.y - r
 }

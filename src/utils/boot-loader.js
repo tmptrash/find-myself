@@ -1,6 +1,6 @@
+import * as Locale from './locale.js'
 import { CFG } from '../cfg.js'
 import { COMPACT_ASSETS } from '../compact-assets.js'
-import { versioned } from './asset-url.js'
 import { drawFiltered } from './canvas-filter.js'
 import { focusGameCanvas } from './canvas-focus.js'
 import * as LoadProgress from './load-progress.js'
@@ -8,6 +8,7 @@ import { figureOf } from './loader-hero.js'
 import * as Ring from './loader-ring.js'
 import * as Stage from './loader-stage.js'
 import { pause } from './page-yield.js'
+import { pictureUrl } from './picture-format.js'
 import { get, normalizeSceneName } from './progress.js'
 //
 // Shared DOM loader. Fatal errors may replace innerHTML —
@@ -539,7 +540,7 @@ export function showFatalLoaderError(message, opts = {}) {
   stopFollowingLoads()
   stopLoaderBarAnimation()
   holder = null
-  loaderEl.innerHTML = `<div style="color:#fff;font-family:${CFG.visual.fonts.regularFull};text-align:center;padding:24px">${message}</div>`
+  loaderEl.innerHTML = `<div dir="auto" style="color:#fff;font-family:${CFG.visual.fonts.regularFull};text-align:center;padding:24px">${message}</div>`
   loaderEl.style.display = 'flex'
   opts.onTap && loaderEl.addEventListener('click', opts.onTap, { once: true })
 }
@@ -552,7 +553,7 @@ export function showFatalLoaderError(message, opts = {}) {
 export function showStartupError(error) {
   console.error(error)
   if (!document.getElementById(LOADER_PANEL_ID)) return
-  showFatalLoaderError('The game could not start. Tap to reload.', { onTap: () => location.reload() })
+  showFatalLoaderError(Locale.text('startFailed'), { onTap: () => location.reload() })
 }
 
 //
@@ -737,8 +738,8 @@ async function loadPicture(asset, take) {
   if (picturesAsked.has(asset)) return
   picturesAsked.add(asset)
   const img = new Image()
-  img.src = pictureUrl(asset)
   try {
+    img.src = await addressOf(asset)
     await img.decode()
     take(img, COMPACT_ASSETS[asset])
     isLoaderVisible() && drawLoaderEye(0)
@@ -753,8 +754,8 @@ function takeHero(img, crop) {
 function takeKit(style, img, crop) {
   Stage.setKit(stage, style, img, crop)
 }
-function pictureUrl(asset) {
-  return new URL(versioned(`./${asset}`), document.baseURI).href
+async function addressOf(asset) {
+  return new URL(await pictureUrl(`./${asset}`), document.baseURI).href
 }
 function newCanvas(width, height) {
   const canvas = document.createElement('canvas')
@@ -773,12 +774,14 @@ function updateStill() {
 // The worker's own copies of them (it loads each only once: see
 // loader-worker.js).
 //
-function askWorkerPictures() {
+async function askWorkerPictures() {
   if (!workerSynced) return
-  worker.postMessage({ hero: pictureJob(HERO_ASSET), kit: { ...pictureJob(KIT_ASSETS[loaderStyle]), style: loaderStyle } })
+  const style = loaderStyle
+  const [hero, kit] = await Promise.all([pictureJob(HERO_ASSET), pictureJob(KIT_ASSETS[style])])
+  worker?.postMessage({ hero, kit: { ...kit, style } })
 }
-function pictureJob(asset) {
-  return { url: pictureUrl(asset), compact: COMPACT_ASSETS[asset] }
+async function pictureJob(asset) {
+  return { url: await addressOf(asset), compact: COMPACT_ASSETS[asset] }
 }
 //
 // The worker draws the eye from here on: its canvas shows, the page's

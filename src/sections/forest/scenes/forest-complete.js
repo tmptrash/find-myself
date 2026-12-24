@@ -1,15 +1,17 @@
 import { CFG } from '../../../cfg.js'
 import { set } from '../../../utils/progress.js'
 import { createLevelTransition } from '../../../utils/transition.js'
-import { forestRgb } from '../utils/forest-palette.js'
+import * as Locale from '../../../utils/locale.js'
+import * as TextLine from '../../../utils/text-line.js'
+import { FOREST_PAL, forestRgb } from '../utils/forest-palette.js'
 //
 // Completion marker — shown briefly before returning to menu.
 // Sets section as completed and routes back to the menu.
 //
 const FOREST_COMPLETE_DELAY = 2.5
-const FOREST_COMPLETE_TEXT = 'The world is now visible.'
 const TEXT_SIZE = 36
-const TEXT_RGB = forestRgb('gold')
+const TEXT_SHADOW = 2
+const TEXT_Z = 11
 const VOID_RGB = forestRgb('void')
 
 /**
@@ -28,27 +30,7 @@ export function sceneForestComplete(k) {
       k.color(VOID_RGB.r, VOID_RGB.g, VOID_RGB.b),
       k.z(0)
     ])
-    //
-    // Drop shadow (single void-tone copy offset right+down) — the same text
-    // shadow style the forest level uses.
-    //
-    const outlineOffsets = [[2, 2]]
-    outlineOffsets.forEach(([dx, dy]) => {
-      k.add([
-        k.text(FOREST_COMPLETE_TEXT, { size: TEXT_SIZE, font: CFG.visual.fonts.regularFull }),
-        k.pos(cx + dx, cy + dy),
-        k.anchor('center'),
-        k.color(VOID_RGB.r, VOID_RGB.g, VOID_RGB.b),
-        k.z(10)
-      ])
-    })
-    k.add([
-      k.text(FOREST_COMPLETE_TEXT, { size: TEXT_SIZE, font: CFG.visual.fonts.regularFull }),
-      k.pos(cx, cy),
-      k.anchor('center'),
-      k.color(TEXT_RGB.r, TEXT_RGB.g, TEXT_RGB.b),
-      k.z(11)
-    ])
+    TextLine.create({ k, text: Locale.text('forestComplete'), x: cx, y: cy, size: TEXT_SIZE, font: CFG.visual.fonts.regularFull, color: FOREST_PAL.gold, shadowColor: FOREST_PAL.void, shadow: TEXT_SHADOW, z: TEXT_Z, most: CFG.visual.screen.width })
     k.wait(FOREST_COMPLETE_DELAY, () => {
       createLevelTransition(k, 'menu')
     })

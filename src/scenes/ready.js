@@ -1,5 +1,5 @@
 import { CFG } from '../cfg.js'
-import { parseHex, getColor, getRGB, bindStartGameKeys } from '../utils/helper.js'
+import { getColor, getRGB, bindStartGameKeys } from '../utils/helper.js'
 import { pageHeight, topInset } from '../utils/page-size.js'
 import * as CanvasBackdrop from '../utils/canvas-backdrop.js'
 import * as Sound from '../utils/sound.js'
@@ -7,7 +7,7 @@ import * as NightSounds from '../utils/night-sounds.js'
 import { goToMenuAfterAssets } from '../utils/lesson-assets.js'
 import * as BootLoader from '../utils/boot-loader.js'
 import * as BakeCache from '../utils/bake-cache.js'
-import { loadMenuArt } from './menu.js'
+import { loadPlayCode } from '../utils/play-code.js'
 import { holdPictureWork, releasePictureWork } from '../sections/forest/utils/forest-picture.js'
 import * as NoMouse from '../utils/no-mouse.js'
 import * as Fullscreen from '../utils/fullscreen.js'
@@ -16,7 +16,8 @@ import { getActiveSceneName } from '../utils/engine-switch.js'
 import { unloadSprite } from '../utils/sprite-unload.js'
 import * as HeroGesture from '../utils/hero-gesture.js'
 import { loadHeroSprites, HERO_SPRITE_PREFIX, HERO_FEET_OFFSET_Y, heroLookSpriteName, heroWinkSpriteName, createRunLegs, drawRunningHero, createStandLegs, drawStandingHero } from '../components/hero.js'
-import { renderHintWithEnter, renderHintLine } from '../utils/touch-tap-button.js'
+import * as Locale from '../utils/locale.js'
+import * as TextLine from '../utils/text-line.js'
 import { isTouchDevice } from '../utils/touch-input.js'
 import * as Scenery from '../utils/ready-scenery.js'
 import { drawForestFilmGrainWorldPatch } from '../sections/forest/utils/forest-parallax-grain.js'
@@ -48,18 +49,19 @@ const VIGNETTE_ALPHA = 0.55
 const VIGNETTE_FROM = 0.45
 const HALF_SHARE = 0.5
 //
-// Phones and tablets have no keys to press: a tap anywhere starts the game.
+// The hint: the keys on desktop; phones and tablets have none to press, a tap
+// anywhere starts the game. No wider than HINT_MOST of the view.
 //
-const TOUCH_HINT = 'tap anywhere to start'
-const TOUCH_HINT_SPRITE = 'ready-touch-hint'
+const HINT_KEYS = 'start'
+const HINT_TAP = 'tapStart'
+const HINT_MOST = 0.94
+const HINT_SHADOW = '#000000'
 //
 // The loader stays up till the built screen has been drawn SHOWN_FRAMES
 // times; its bar then runs out to LOADER_DONE_PCT.
 //
 const SHOWN_FRAMES = 2
 const LOADER_DONE_PCT = 100
-const TOUCH_HINT_SHADOW_OFFSET = 1
-const TOUCH_HINT_PAD = 4
 //
 // Fixed pixel margin from the bottom edge (matches the moon's fixed-margin
 // corner anchoring) so the hint sits the same distance off the bottom at
@@ -354,19 +356,16 @@ let TITLE_SIZE = 1
 // Description block geometry. Three-line narrative block vertically
 // centred between the horizon line and the bottom hint.
 //
-const READY_DESC_LINES = [
-  'Fear lives in each of us,',
-  'but only a few dare to meet',
-  'it face to face...'
-]
+const READY_DESC_LINES = ['fear1', 'fear2', 'fear3']
 //
 // The caption's first line runs CAPTION_FIRST_LINE px under its block's top;
-// the caption is about CAPTION_W px wide, the hint line HINT_W by HINT_H
-// (with room round it): the roots fade under both.
+// the caption is as wide as its longest line (set smaller past CAPTION_MOST of
+// the view), the hint line HINT_H px tall, TEXT_ROOM px of room to them: the
+// roots fade under both.
 //
 const CAPTION_FIRST_LINE = 40
-const CAPTION_W = 600
-const HINT_W = 360
+const CAPTION_MOST = 0.94
+const TEXT_ROOM = 16
 const HINT_H = 50
 const BLOCK_LINE_COUNT = 5
 const TEXT_FONT_SIZE = 36
@@ -610,11 +609,7 @@ export function sceneReady(k) {
     //
     // Hint text — the keys on desktop, a tap anywhere on touch devices.
     //
-    const hintRgb = parseHex(CFG.visual.colors.ready.hint)
-    const hintCfg = { k, centerX, y: HINT_Y, fontSize: HINT_FONT_SIZE, color: hintRgb, z: Z_HINT }
-    const hint = isTouchDevice()
-      ? createTouchHint(hintCfg)
-      : renderHintWithEnter({ ...hintCfg, prefix: 'press Space or ', suffix: ' to start', onTap: () => exitToMenu() })
+    const hint = TextLine.create({ k, text: hintText(), x: centerX, y: HINT_Y, size: HINT_FONT_SIZE, font: CFG.visual.fonts.regularFull, color: CFG.visual.colors.ready.hint, shadowColor: HINT_SHADOW, z: Z_HINT, most: VIEW_W * HINT_MOST, scale: VIEW_SCALE })
     const hero = createReadyHero(k)
     readyEyeState.hero = hero
     //
@@ -661,7 +656,7 @@ export function sceneReady(k) {
         hintFlickerTime = 0
       }
       const hintOp = HINT_MIN_OPACITY + (HINT_MAX_OPACITY - HINT_MIN_OPACITY) * (hintFlickerTime / HINT_FLICKER_DURATION)
-      hint.setOpacity(hintOp)
+      TextLine.setOpacity(hint, hintOp)
       //
       // Title subtle flicker
       //
@@ -780,10 +775,23 @@ function buildReadyStaticSprite(k) {
 //
 function textSpots() {
   const h = READY_DESC_LINES.length * TEXT_LINE_HEIGHT
+  const { lines, size } = captionSet()
+  const captionW = Math.max(...lines.map(line => TextLine.widthOf(line, size, CAPTION_FONT)))
+  const hintW = Math.min(VIEW_W * HINT_MOST, TextLine.widthOf(hintText(), HINT_FONT_SIZE, CFG.visual.fonts.regularFull))
   return [
-    { x: CENTER_X, y: DESCRIPTION_START_Y + CAPTION_FIRST_LINE + (h - TEXT_LINE_HEIGHT) * HALF_SHARE, w: CAPTION_W, h },
-    { x: CENTER_X, y: HINT_Y, w: HINT_W, h: HINT_H }
+    { x: CENTER_X, y: DESCRIPTION_START_Y + CAPTION_FIRST_LINE + (h - TEXT_LINE_HEIGHT) * HALF_SHARE, w: captionW + TEXT_ROOM, h },
+    { x: CENTER_X, y: HINT_Y, w: hintW + TEXT_ROOM, h: HINT_H }
   ]
+}
+//
+// The caption's lines in the player's language and the size they are set in.
+//
+function captionSet() {
+  const lines = READY_DESC_LINES.map(Locale.text)
+  return { lines, size: TextLine.fitSize(lines, TEXT_FONT_SIZE, CAPTION_FONT, VIEW_W * CAPTION_MOST) }
+}
+function hintText() {
+  return Locale.text(isTouchDevice() ? HINT_TAP : HINT_KEYS)
 }
 //
 // One full-screen picture painted, loaded as a sprite and kept.
@@ -798,11 +806,12 @@ function bakeScenery(k, sprite, name, paint) {
 }
 //
 // The kept bakes' names, by the bake's size (the screen's: see
-// newBakeCanvas).
+// newBakeCanvas); the scenery's has the language too: its roots fade under
+// the words.
 //
 function readyBakeNames() {
   const size = `${Math.round(VIEW_W * VIEW_SCALE)}x${Math.round(VIEW_H * VIEW_SCALE)}`
-  return { sky: `${READY_SKY_SPRITE}-${size}`, picture: `${READY_STATIC_SPRITE}-${size}`, stones: `${READY_STONES_SPRITE}-${size}`, ground: `ready-ground-${size}` }
+  return { sky: `${READY_SKY_SPRITE}-${size}`, picture: `${READY_STATIC_SPRITE}-${size}-${Locale.language()}`, stones: `${READY_STONES_SPRITE}-${size}`, ground: `ready-ground-${size}` }
 }
 //
 // The sky, the scenery and its front stones loaded as kept, and the ground
@@ -833,7 +842,9 @@ function paintVignette(ctx) {
 }
 function buildReadyDescriptionSprite(k) {
   const { canvas, ctx } = newBakeCanvas(VIEW_W, VIEW_H)
-  ctx.font = `${TEXT_FONT_SIZE}px ${CAPTION_FONT}`
+  const { lines, size } = captionSet()
+  ctx.font = `${size}px ${CAPTION_FONT}`
+  ctx.direction = Locale.direction()
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   let cursorY = DESCRIPTION_START_Y + CAPTION_FIRST_LINE
@@ -844,7 +855,7 @@ function buildReadyDescriptionSprite(k) {
   ctx.lineJoin = 'round'
   ctx.lineWidth = READY_TEXT_RIM
   ctx.strokeStyle = READY_TEXT_RIM_INK
-  for (const line of READY_DESC_LINES) {
+  for (const line of lines) {
     ctx.strokeText(line, CENTER_X, cursorY)
     ctx.fillStyle = '#000000'
     ctx.fillText(line, CENTER_X + READY_TEXT_SHADOW_OFFSET, cursorY + READY_TEXT_SHADOW_OFFSET)
@@ -855,34 +866,6 @@ function buildReadyDescriptionSprite(k) {
   k.loadSprite(READY_DESC_SPRITE, canvas, bakeSpriteOpts())
   canvas.width = 0
   canvas.height = 0
-}
-//
-// The touch hint line: a live text at 1:1, or on a scaled-down view a smooth
-// bake of it (like the description), with the same setOpacity.
-//
-function createTouchHint(cfg) {
-  if (VIEW_SCALE === 1) return renderHintLine({ ...cfg, text: TOUCH_HINT })
-  const { k, centerX, y, fontSize, color, z } = cfg
-  const font = `${fontSize}px ${CFG.visual.fonts.regularFull}`
-  const probe = document.createElement('canvas').getContext('2d')
-  probe.font = font
-  const w = Math.ceil(probe.measureText(TOUCH_HINT).width) + TOUCH_HINT_PAD * 2
-  const h = fontSize + TOUCH_HINT_PAD * 2
-  const { canvas, ctx } = newBakeCanvas(w, h)
-  ctx.font = font
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillStyle = '#000000'
-  ctx.fillText(TOUCH_HINT, w / 2 + TOUCH_HINT_SHADOW_OFFSET, h / 2 + TOUCH_HINT_SHADOW_OFFSET)
-  ctx.fillStyle = `rgb(${color.join(',')})`
-  ctx.fillText(TOUCH_HINT, w / 2, h / 2)
-  k.loadSprite(TOUCH_HINT_SPRITE, canvas, bakeSpriteOpts())
-  const hint = { k, x: centerX, y, w, h, opacity: 1 }
-  k.add([k.z(z), { draw() { drawTouchHint(hint) } }])
-  return { setOpacity: op => (hint.opacity = op) }
-}
-function drawTouchHint(hint) {
-  hint.k.drawSprite({ sprite: TOUCH_HINT_SPRITE, pos: hint.k.vec2(hint.x, hint.y), anchor: 'center', width: hint.w, height: hint.h, opacity: hint.opacity })
 }
 //
 // A canvas for a bake of w × h view px. On a scaled-down view it holds the
@@ -1470,7 +1453,8 @@ function heroGroundAt(spider, newt, x) {
 }
 //
 // The ready screen has been drawn (SHOWN_FRAMES on): the loader's bar runs
-// out and it goes; the menu's pictures start downloading — only that while
+// out and it goes; the menu's and the levels' code comes in (play-code.js),
+// then the menu's pictures start downloading — only that while
 // this screen shows (holdPictureWork: decoded and cut up at once, on a
 // tablet they made its first seconds stutter); the rest once the menu is
 // asked for, under its loader (leaveAfterSnap). A picture it could not
@@ -1484,6 +1468,6 @@ async function showReadyScreen(k) {
   await BootLoader.hideLoader()
   if (!k.canvas.isConnected || BootLoader.isLoaderVisible()) return
   holdPictureWork()
-  loadMenuArt(k).catch(ignoreLoadError)
+  loadPlayCode().then(play => k.canvas.isConnected && play.loadMenuArt(k)).catch(ignoreLoadError)
 }
 function ignoreLoadError() {}

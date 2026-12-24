@@ -13,7 +13,8 @@ import { FOREST_PAL, forestRgb } from '../utils/forest-palette.js'
 //
 // Scripted end of the forest level: the hero lands on the lake island, the
 // eye-flower notices him, whips its tentacles around him, hoists him up,
-// hesitates, then yanks him into a crack its roots tear open in the island.
+// hesitates, then yanks him into a crack its roots tear open in the island —
+// itself it stays up there, bent over the hole, its tentacles paid out after him.
 // The roots drag him a short way down the fresh tunnel, slanting under the
 // lake, toward the cave that lies under it (CavePeek — the cave level's
 // start, never drawn before the ground tears, there from then on, so the
@@ -90,11 +91,14 @@ const PULL_ANGLE_DAMP = 18
 const PULL_TOWARD_PLANT = 10
 const PULL_SINK_FRAC = 0.5
 //
-// Descent: the roots drag him down the winding tunnel in tugs (he springs
-// back a little between them) while he sways, to just above its end.
+// Descent: the roots drag him down the winding tunnel in DESCEND_JERKS tugs
+// (each takes him its whole share within DESCEND_PULL of its time, then he
+// slips back DESCEND_SLIP of it as they take a new hold; the plant up there
+// heaves with each, crumbs fly off the lip) while he sways, to just above its end.
 //
 const DESCEND_JERKS = 3
-const DESCEND_JERK_PX = 8
+const DESCEND_PULL = 0.68
+const DESCEND_SLIP = 0.16
 const DESCEND_SWAY = 0.1
 const DESCEND_SWAY_SPEED = 6.5
 const HERO_END_ABOVE_BOTTOM = 30
@@ -148,14 +152,14 @@ const CAM_ASIDE_SEC = 0.9
 const CAM_ASIDE_EASE = 3
 const CAM_ASIDE_AT = 0.4
 //
-// Earth bursts: a big one as the feet break the ground and one where the
-// plant itself goes under. The cones lean toward the open lake (the island
+// Earth bursts: a big one as the feet break the ground and a small one off the
+// hole's lip at every tug on him. The cones lean toward the open lake (the island
 // only runs out to the right), so most of the earth rains into the water
 // and the rest lands along the mound at whatever height it comes down on.
 //
 const SOIL_BURST = { halfW: 14, count: 46, speedMin: 220, speedRange: 340, sizeMin: 2, sizeRange: 4, spreadDeg: 48, tiltDeg: 42, drag: 0.85 }
 const STONE_BURST = { halfW: 10, count: 12, speedMin: 260, speedRange: 340, sizeMin: 4, sizeRange: 4, spreadDeg: 45, tiltDeg: 36, drag: 0.9 }
-const PLANT_BURST = { halfW: 18, count: 24, speedMin: 120, speedRange: 200, sizeMin: 2, sizeRange: 3, spreadDeg: 55, tiltDeg: 24, drag: 0.7 }
+const LIP_BURST = { halfW: 22, count: 9, speedMin: 90, speedRange: 150, sizeMin: 2, sizeRange: 3, spreadDeg: 55, tiltDeg: 24, drag: 0.7 }
 const BURST_DUST_MULT = 2.4
 const IMPACT_SHAKE = 8
 const IMPACT_SHAKE_SEC = 0.5
@@ -231,6 +235,7 @@ export function create(cfg) {
     heroLegs: null,
     flipX: false,
     impactDone: false,
+    tug: -1,
     holeOpening: false,
     holeOpen: 0,
     fade: null,
@@ -429,7 +434,7 @@ function setBeat(inst, beat) {
     case BEAT.DESCEND:
       inst.descendFromY = inst.heroY
       RootTunnel.setDragging(inst.tunnel, true)
-      burstSoil(inst, flower.baseX, PLANT_BURST, inst.soilColors)
+      inst.tug = -1
       EyeFlower.setGrabPhase(flower, EyeFlower.GRAB_PHASE.DRAG)
       break
     case BEAT.BREAK:
@@ -504,13 +509,32 @@ function updatePull(inst, step) {
 function updateDescend(inst) {
   const t = inst.beatTime
   const u = Math.min(1, t / DESCEND_SEC)
-  const ease = u * u * (3 - 2 * u)
-  const jerk = DESCEND_JERK_PX * Math.sin(u * Math.PI * DESCEND_JERKS) * (1 - u)
-  inst.heroY = inst.descendFromY + (inst.descendToY - inst.descendFromY) * ease + jerk
+  const tug = Math.min(DESCEND_JERKS - 1, Math.floor(u * DESCEND_JERKS))
+  tug > inst.tug && tugAgain(inst, tug)
+  inst.heroY = inst.descendFromY + (inst.descendToY - inst.descendFromY) * tuggedShare(u)
   inst.heroX = RootTunnel.spineX(inst.tunnel, inst.heroY + HERO_CENTER_DY * inst.prey.scale)
   inst.swing.v = DESCEND_SWAY * Math.sin(t * DESCEND_SWAY_SPEED) * (1 - u * 0.5)
   inst.swing.vel = 0
   u >= 1 && setBeat(inst, BEAT.BREAK)
+}
+//
+// How much of the way down he has come `u` of its time (see DESCEND_JERKS).
+//
+function tuggedShare(u) {
+  if (u >= 1) return 1
+  const at = u * DESCEND_JERKS
+  const tug = Math.floor(at)
+  const pull = Math.min(1, (at - tug) / DESCEND_PULL)
+  const slip = Math.sin(Math.PI * Math.max(0, at - tug - DESCEND_PULL) / (1 - DESCEND_PULL))
+  return (tug + pull * pull * (3 - 2 * pull) - DESCEND_SLIP * slip * slip) / DESCEND_JERKS
+}
+//
+// Another tug on him: the plant heaves over the hole, its lip crumbles.
+//
+function tugAgain(inst, tug) {
+  inst.tug = tug
+  EyeFlower.heaveGrab(inst.flower)
+  burstSoil(inst, inst.holeX, LIP_BURST, inst.soilColors)
 }
 //
 // The tunnel's floor gives way under the cave he already sees below while
@@ -670,7 +694,8 @@ function heroSprites(inst, hero) {
 }
 
 //
-// In the cut: the plant pulled in after him, he himself, its coils round him.
+// In the cut: the plant's vines gone down after him, he himself, their coils
+// round him.
 //
 function drawDragged(inst) {
   EyeFlower.drawPulled(inst.flower, false)

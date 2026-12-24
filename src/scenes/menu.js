@@ -37,6 +37,8 @@ import * as CaveScene from '../sections/cave/utils/cave-scene.js'
 import * as CaveSound from '../sections/cave/utils/cave-sound.js'
 import { paintPlate, FACE_DROP as PLATE_FACE_DROP } from '../sections/cave/utils/cave-plate.js'
 import * as CaveDialogRoot from '../sections/cave/utils/cave-dialog-root.js'
+import * as Locale from '../utils/locale.js'
+import * as TextLine from '../utils/text-line.js'
 import * as ConfirmDialog from '../components/confirm-dialog.js'
 import * as MenuFrame from '../components/menu-frame.js'
 import * as SoftLayer from '../utils/soft-layer.js'
@@ -45,6 +47,7 @@ import { addForestFilmGrainOverlayLayer, applyForestFilmGrainToCanvas } from '..
 import { isTouchDevice } from '../utils/touch-input.js'
 import { hudRightWorldX } from '../utils/fullscreen.js'
 import { settledWithin, FONT_WAIT_MS } from '../utils/settled-within.js'
+import { versioned } from '../utils/asset-url.js'
 //
 // Level list: the menu's frame (menu-frame.js) at the left — four rings
 // one under another, a level's painted cell in each —, the hero standing in
@@ -94,8 +97,8 @@ const LEVELS = [
 // stand in its tightest cell (see MENU_HERO_GAP): the cells are his size —
 // and less than that where MENU_FRAME_HEIGHT of the screen's height, or
 // MENU_FRAME_WIDTH_MOST of its width, is less;
-// one that reaches across the key hint (centred, MENU_HINT_HALF_W design
-// px either way) stands in the middle of what is left over the hint
+// one that reaches across the key hint (centred, MENU_HINT_SIDE design px
+// more than its words either way) stands in the middle of what is left over the hint
 // (MENU_HINT_CLEAR design px over its line), as tall a share of that.
 //
 const MENU_REF_HEIGHT = 1080
@@ -106,7 +109,7 @@ const MENU_FRAME_WIDTH_MOST = 0.94
 const MENU_FRAME_LEFT = 0.03
 const MENU_FRAME_MARGIN = 12
 const MENU_HINT_BOTTOM = 26
-const MENU_HINT_HALF_W = 280
+const MENU_HINT_SIDE = 16
 const MENU_HINT_CLEAR = 22
 //
 // The hero in a cell: in the middle of its painting's height, in the same
@@ -259,20 +262,23 @@ const MENU_TEXT_SHADOW_HEX = CFG.visual.colors.outline
 // Key hint at the bottom: key names in the hint gold, their meaning in the
 // text cream, pairs spaced apart — on a phone or a tablet what a tap does
 // instead (MENU_TOUCH_HINT_ITEMS: the back button is on the screen's edge,
-// a restart is asked about when a level with saved progress is entered).
+// a restart is asked about when a level with saved progress is entered). They
+// are keys of the words (locale.js); no key: MENU_HINT_ARROWS.
 //
 const MENU_HINT_SIZE = 16
 const MENU_HINT_OPACITY = 0.8
 const MENU_HINT_ITEMS = [
-  { key: '↑ ↓', label: 'choose' },
-  { key: 'space', label: 'play' },
-  { key: 'enter', label: 'restart' },
-  { key: 'esc', label: 'back' }
+  { key: null, label: 'choose' },
+  { key: 'keySpace', label: 'play' },
+  { key: 'keyEnter', label: 'restart' },
+  { key: 'keyEsc', label: 'back' }
 ]
 const MENU_TOUCH_HINT_ITEMS = [
-  { key: 'tap a ring', label: 'choose' },
-  { key: 'tap it again', label: 'play' }
+  { key: 'tapRing', label: 'choose' },
+  { key: 'tapAgain', label: 'play' }
 ]
+const MENU_HINT_ARROWS = '↑ ↓'
+const RIGHT_TO_LEFT = 'rtl'
 const MENU_HINT_KIND = { KEYS: 'keys', TOUCH: 'touch' }
 const MENU_HINT_KEY_GAP = ' '
 const MENU_HINT_ITEM_GAP = '     '
@@ -288,13 +294,10 @@ const MENU_HINT_GRAIN_SEED = 4411
 // (MENU_RESTART_NOTE: its own level named); the cave's hangs on two of the
 // cave's roots gone through it (cave-dialog-root.js).
 //
-const MENU_RESTART_QUESTION = 'Restart current level?'
 const MENU_RESTART_NOTE = {
-  [ConfirmDialog.LOOKS.FOREST]: "You'll return to the beginning of the forest.",
-  [ConfirmDialog.LOOKS.CAVE]: "You'll return to the beginning of the cave."
+  [ConfirmDialog.LOOKS.FOREST]: 'restartForest',
+  [ConfirmDialog.LOOKS.CAVE]: 'restartCave'
 }
-const MENU_RESTART_YES = 'Restart'
-const MENU_RESTART_NO = 'Cancel'
 const MENU_DIALOG_Z = CFG.visual.zIndex.ui + 10
 const MENU_KEY_RESTART = 'enter'
 //
@@ -319,6 +322,8 @@ const MENU_KEY_REPEAT_GUARD = 0.25
 // lake), all of it from its side of the middle of the cave as shown.
 //
 const MENU_BIRDS_VOLUME = CFG.audio.backgroundMusic.birds
+const MENU_BIRDS_URL = './sounds/compact/birds.m4a'
+const MENU_BIRDS_SOUND = 'birds'
 const MENU_BIRDS_FADE_SEC = 1.5
 const MENU_CAVE_FADE_SEC = 1.5
 const MENU_CAVE_EAR = { x: 1400, y: 700 }
@@ -637,7 +642,7 @@ function computeMenuLayout(k) {
   const left = k.height() > k.width() ? MENU_FRAME_MARGIN : Math.max(MENU_FRAME_MARGIN, k.width() * MENU_FRAME_LEFT) + (touch ? hudRightWorldX(k) : 0)
   const fit = MenuFrame.heightFor(MENU_HERO_HEIGHT + MENU_HERO_GAP)
   const most = Math.min(fit, k.height() * MENU_FRAME_HEIGHT, (k.width() * MENU_FRAME_WIDTH_MOST - left) / MenuFrame.ASPECT)
-  const room = left + most * MenuFrame.ASPECT > k.width() / 2 - MENU_HINT_HALF_W * s ? hintY - MENU_HINT_CLEAR * s : k.height()
+  const room = left + most * MenuFrame.ASPECT > k.width() / 2 - hintLine(k, s, touch).width / 2 - MENU_HINT_SIDE * s ? hintY - MENU_HINT_CLEAR * s : k.height()
   const frameH = Math.min(most, room * MENU_FRAME_HEIGHT)
   return {
     s,
@@ -709,10 +714,10 @@ function createRestartDialog(inst, wanted) {
   const look = CaveAtlas.isLoaded() ? wanted : ConfirmDialog.LOOKS.FOREST
   return ConfirmDialog.create({
     k: inst.k,
-    question: MENU_RESTART_QUESTION,
-    note: MENU_RESTART_NOTE[wanted],
-    yesLabel: MENU_RESTART_YES,
-    noLabel: MENU_RESTART_NO,
+    question: Locale.text('restartQuestion'),
+    note: Locale.text(MENU_RESTART_NOTE[wanted]),
+    yesLabel: Locale.text('restartYes'),
+    noLabel: Locale.text('restartNo'),
     onYes: () => restartLevel(inst),
     onNo: () => inst.continueOnNo && enterLevel(inst, inst.levels[inst.selected]),
     onSelect: () => Sound.playMenuClickSound(inst.sound),
@@ -1330,13 +1335,29 @@ function syncMenuLastLesson() {
   return lastLevel
 }
 //
-// The menu's sound tracks, all silent until their level is selected.
+// The menu's birds, silent until the forest is selected. No load waits for
+// them: they join in once they have come in.
 //
 function startMenuMusic(k) {
-  return {
-    birds: k.play("birds", { loop: true, volume: 0 })
-  }
+  const music = { birds: null, over: false }
+  startMenuBirds(k, music).catch(ignoreMenuBirdsError)
+  return music
 }
+//
+// Decoded, the recording takes 17 MB: it lives as long as the menu plays
+// it — taken off the engine's list of sounds at once, or it would stay
+// there through every level.
+//
+async function startMenuBirds(k, music) {
+  const response = await fetch(versioned(MENU_BIRDS_URL))
+  if (!response.ok || music.over) return
+  const buffer = await k.audioCtx.decodeAudioData(await response.arrayBuffer())
+  if (music.over) return
+  const birds = k.loadSound(MENU_BIRDS_SOUND, buffer)
+  k._k?.assets?.sounds?.assets?.delete?.(MENU_BIRDS_SOUND)
+  music.birds = k.play(birds, { loop: true, volume: 0 })
+}
+function ignoreMenuBirdsError() {}
 //
 // The cave level's ambience, running silent until the cave's cell is
 // selected.
@@ -1352,18 +1373,19 @@ function startMenuCaveSound(sound) {
 // the tracks are hushed repeatedly for a while.
 //
 function stopMenuMusic(music) {
-  Object.values(music).forEach(play => {
-    if (!play) return
-    const hush = () => {
-      play.volume = 0
-      play.loop = false
-      play.paused = true
-      play.stop?.()
-    }
-    hush()
-    const timer = setInterval(hush, MENU_HUSH_INTERVAL_MS)
-    setTimeout(() => clearInterval(timer), MENU_HUSH_DURATION_MS)
-  })
+  const { birds } = music
+  music.over = true
+  music.birds = null
+  if (!birds) return
+  hushMenuBirds(birds)
+  const timer = setInterval(hushMenuBirds, MENU_HUSH_INTERVAL_MS, birds)
+  setTimeout(clearInterval, MENU_HUSH_DURATION_MS, timer)
+}
+function hushMenuBirds(birds) {
+  birds.volume = 0
+  birds.loop = false
+  birds.paused = true
+  birds.stop?.()
 }
 //
 // Every bake the scene draws: the frame's halo, forest layers, hero cursor frames and the
@@ -1392,22 +1414,13 @@ function loadMenuHintSprite(k, s) {
   const touch = isTouchDevice()
   const name = menuHintSpriteName(s, touch)
   if (k.getSprite(name)) return
-  const items = touch ? MENU_TOUCH_HINT_ITEMS : MENU_HINT_ITEMS
-  const size = Math.round(MENU_HINT_SIZE * s)
-  const probe = document.createElement('canvas').getContext('2d')
-  probe.font = `${size}px ${MENU_TEXT_FONT}`
-  const runs = []
-  items.forEach((item, i) => {
-    runs.push({ text: item.key, color: FOREST_PAL.menuHintKey })
-    runs.push({ text: MENU_HINT_KEY_GAP + item.label, color: MENU_TEXT_HEX })
-    i < items.length - 1 && runs.push({ text: MENU_HINT_ITEM_GAP, color: null })
-  })
-  const width = runs.reduce((sum, run) => sum + probe.measureText(run.text).width, 0)
+  const { runs, size, width } = hintLine(k, s, touch)
   const canvas = document.createElement('canvas')
   canvas.width = Math.ceil(width + MENU_HINT_PAD * 2)
   canvas.height = Math.ceil(size * 1.3 + MENU_HINT_PAD * 2)
   const ctx = canvas.getContext('2d')
-  ctx.font = probe.font
+  ctx.font = `${size}px ${MENU_TEXT_FONT}`
+  ctx.direction = Locale.direction()
   ctx.textBaseline = 'top'
   let x = MENU_HINT_PAD
   runs.forEach(run => {
@@ -1421,6 +1434,26 @@ function loadMenuHintSprite(k, s) {
   })
   applyForestFilmGrainToCanvas(canvas, MENU_HINT_GRAIN_SEED)
   k.loadSprite(name, canvas)
+}
+//
+// The hint's pieces as they stand from left to right (a language written from
+// the right has its first one there), the size they are set in — smaller where
+// the words would not fit across the screen — and how wide they are.
+//
+function hintLine(k, s, touch) {
+  const items = touch ? MENU_TOUCH_HINT_ITEMS : MENU_HINT_ITEMS
+  const runs = []
+  items.forEach((item, i) => {
+    runs.push({ text: item.key ? Locale.text(item.key) : MENU_HINT_ARROWS, color: FOREST_PAL.menuHintKey })
+    runs.push({ text: MENU_HINT_KEY_GAP, color: null })
+    runs.push({ text: Locale.text(item.label), color: MENU_TEXT_HEX })
+    i < items.length - 1 && runs.push({ text: MENU_HINT_ITEM_GAP, color: null })
+  })
+  Locale.direction() === RIGHT_TO_LEFT && runs.reverse()
+  const wanted = Math.round(MENU_HINT_SIZE * s)
+  const wide = runs.reduce((sum, run) => sum + TextLine.widthOf(run.text, wanted, MENU_TEXT_FONT), 0)
+  const fit = Math.min(1, (k.width() - MENU_FRAME_MARGIN * 2) / wide)
+  return { runs, size: wanted * fit, width: wide * fit }
 }
 function menuHintSpriteName(s, touch) {
   return `${MENU_HINT_SPRITE}-v3-${touch ? MENU_HINT_KIND.TOUCH : MENU_HINT_KIND.KEYS}-${Math.round(MENU_HINT_SIZE * s)}`

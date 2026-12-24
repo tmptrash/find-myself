@@ -3,6 +3,9 @@ import * as PruneDistAssets from "./scripts/prune-dist-assets.js";
 import * as BakeKey from "./scripts/bake-key.js";
 import * as BuildKey from "./scripts/build-key.js";
 import * as LoaderStills from "./scripts/loader-stills.js";
+import * as FirstPictures from "./scripts/first-pictures.js";
+
+const buildKey = BuildKey.create();
 
 const kaplayCongrats = () => {
     return {
@@ -85,6 +88,10 @@ export default defineConfig({
         // file the game loads, so a new version is never taken from a
         // browser's cache.
         //
-        BuildKey.create(),
+        buildKey,
+        //
+        // The ready screen's files, asked for by the page before its code.
+        //
+        FirstPictures.create(buildKey),
     ],
 });

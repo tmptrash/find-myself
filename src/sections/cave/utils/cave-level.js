@@ -61,6 +61,7 @@ import * as Seeps from './cave-seeps.js'
 import * as Layout from './cave-layout.js'
 import * as Surface from './cave-surface.js'
 import * as Swallow from './cave-swallow.js'
+import * as Touch from './cave-touch.js'
 import * as Track from './cave-track.js'
 import * as Terrain from './cave-terrain.js'
 import * as Backdrop from './cave-backdrop.js'
@@ -460,7 +461,12 @@ const LOUSE_THUD_FAST = 420
 //
 const RUNNER_STEP_SOFT = 0.25
 const RUNNER_STEP_GAP = 0.07
+//
+// A newt's crunch next to the climber's (see onNewtCrunch): on soft food,
+// and on what is all shell.
+//
 const NEWT_CRUNCH = 0.6
+const NEWT_SHELL_LOUD = 0.85
 //
 // The woodlice in the pit gnawing its stalk-eye's roots: each crunches at
 // them in its own time (as many crunching as gnaw there, none with
@@ -1316,7 +1322,7 @@ function build(k) {
     heroLastX: null,
     heroLastDt: 0
   }
-  inst.eco = Eco.create({ k, runners: inst.runners, hoppers: inst.hoppers, stakes: Stakes.span(), onFight: (x, y) => onNewtFight(inst, x, y), onHiss: (x, y) => onNewtHiss(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength) => onNewtCrunch(inst, x, y, strength), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y), onRootBite: (spot, x, y) => DryFlowers.bite(inst.dryFlowers, spot, x, y), onRootChew: spot => DryFlowers.chew(inst.dryFlowers, spot) })
+  inst.eco = Eco.create({ k, runners: inst.runners, hoppers: inst.hoppers, stakes: Stakes.span(), onFight: (x, y) => onNewtFight(inst, x, y), onHiss: (x, y) => onNewtHiss(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength, shell) => onNewtCrunch(inst, x, y, strength, shell), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y), onRootBite: (spot, x, y) => DryFlowers.bite(inst.dryFlowers, spot, x, y), onRootChew: spot => DryFlowers.chew(inst.dryFlowers, spot) })
   inst.dryFlowers = DryFlowers.create(k)
   Eco.setRoots(inst.eco, DryFlowers.spots(inst.dryFlowers), (on, x1, x2) => shooterStands(inst, on, x1, x2), spot => DryFlowers.eaten(inst.dryFlowers, spot))
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
@@ -1439,6 +1445,7 @@ function build(k) {
   TouchControls.setVisible(true)
   addDrawLayers(inst)
   BootLoader.setLoaderBarPct(BUILD_BAR.done)
+  inst.touch = Touch.create(inst.stalkEyes, inst.dryFlowers, inst.caveSound)
   k.onUpdate(() => onUpdate(inst))
   bindLeave(inst)
   //
@@ -2962,11 +2969,13 @@ function onPitGnawed(inst) {
   inst.poolDrip && Drip.stop(inst.poolDrip)
 }
 //
-// The dry flowers sway to all that go by, and so does the root over the red
-// pool: its drops leave from where its tip is.
+// The dry flowers sway to all that go by, a touch of one (or of a stalk-eye)
+// is heard (cave-touch.js), and the root over the red pool sways too: its
+// drops leave from where its tip is.
 //
 function updateDryFlowers(inst) {
   DryFlowers.onUpdate(inst.dryFlowers, inst.brushers, inst.k.dt())
+  Touch.onUpdate(inst.touch, inst.brushers, heroFocus(inst), inst.k.dt(), { eyes: shows(inst, Layers.LAYER.STALK_EYE), flowers: shows(inst, Layers.LAYER.DRY_FLOWERS) })
   if (!inst.poolRoot) return
   PoolRoot.onUpdate(inst.poolRoot, inst.brushers, inst.k.dt())
   inst.poolDrip && Drip.moveHole(inst.poolDrip, 0, inst.poolRoot.tip.x, inst.poolRoot.tip.y)
@@ -4517,13 +4526,15 @@ function drawBittenByNewt(inst) {
   spot && hero && BittenHero.onDraw(inst.bittenHero, `${hero.spritePrefix}_closed`, Mud.lookOf(inst.mud, spot.y))
 }
 //
-// A newt's jaws on what it eats (a runner, a woodlouse's pieces), heard as
-// far as a splash: a wet munch at every chew, and as it bites the crackle of
-// the climber's crunch on top (no squashed body under it), NEWT_CRUNCH as
-// loud (a small mouth).
+// A newt's jaws on what it eats, heard as far as a splash: a wet munch at
+// every chew, and as it bites the crackle of the climber's crunch on top (no
+// squashed body under it), NEWT_CRUNCH as loud (a small mouth). On what is
+// all `shell` (a woodlouse, a runner) it is heard as the climber eating a
+// runner is: that crackle alone, at every chew too.
 //
-function onNewtCrunch(inst, x, y, strength) {
+function onNewtCrunch(inst, x, y, strength, shell = false) {
   const near = CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR)
+  if (shell) return CaveSound.playCrunch(inst.caveSound, near * NEWT_SHELL_LOUD, strength, HaggyPrey.crunchTime(strength), false, x)
   CaveSound.playMunch(inst.caveSound, near, x)
   strength >= 1 && CaveSound.playCrunch(inst.caveSound, near * NEWT_CRUNCH, strength, HaggyPrey.crunchTime(strength), false, x)
 }

@@ -13,8 +13,8 @@ import { applyForestFilmGrainToCanvas } from '../utils/forest-parallax-grain.js'
 // bottom of the playfield, winding a little, narrowing and darkening.
 // The walls are the edge of the cave level's grounds (forest-soil-edge.js):
 // torn soil with moss on it, thin roots and ledges. Living roots run along the
-// walls, coil around the hero and drag him down; the flower itself is pulled in
-// after him (eye-flower.js drawPulled).
+// walls, coil around the hero and drag him down; the flower stays up there, its
+// vines alone go down after him (eye-flower.js drawPulled).
 //
 // Layer sits above the lake fill (12) and the island (11.8) so the cut also
 // shows through the soil under the waterline.

@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import puppeteer from 'puppeteer'
+import { encodeAvif } from './avif.js'
 //
 // Packs the ready scene's painted pieces (assets/ready/kit/*.png, a file a
 // piece) into what the game loads: one sheet (assets/ready/compact/kit.webp)
@@ -25,6 +26,7 @@ const MODULE = 'src/ready-kit.js'
 const SHEET_W = 2048
 const GAP = 3
 const QUALITY = 0.95
+const LOSSLESS = 1
 const GRAIN = { add: 12, gain: 0.95 }
 const SKY_SCALE = 0.5
 const KB = 1024
@@ -93,12 +95,13 @@ pieces.push(...buriedStones())
 const browser = await puppeteer.launch({ headless: true })
 const page = await browser.newPage()
 await page.evaluate(`window.newCanvas = ${newCanvas}; window.cutPiece = ${cutPiece}; window.darken = ${darken}`)
-const made = await page.evaluate(packSheet, { pieces, sheetW: SHEET_W, gap: GAP, quality: QUALITY, grain: GRAIN })
-const sky = await page.evaluate(packSky, { dataUrl: dataUrlOf('sky'), scale: SKY_SCALE, quality: QUALITY, grain: GRAIN })
+const made = await page.evaluate(packSheet, { pieces, sheetW: SHEET_W, gap: GAP, quality: QUALITY, lossless: LOSSLESS, grain: GRAIN })
+const sky = await page.evaluate(packSky, { dataUrl: dataUrlOf('sky'), scale: SKY_SCALE, quality: QUALITY, lossless: LOSSLESS, grain: GRAIN })
 await browser.close()
 mkdirSync(OUT, { recursive: true })
 save('kit.webp', made.data)
-save('sky.webp', sky)
+save('sky.webp', sky.data)
+encodeAvif([{ name: 'kit.webp', data: made.whole }, { name: 'sky.webp', data: sky.whole }].map(({ name, data }) => ({ url: join(OUT, name), data, fine: false })))
 writeFileSync(MODULE, moduleOf(made.frames))
 process.stdout.write(`${pieces.length} pieces on ${made.w}x${made.h}\n`)
 //
@@ -175,7 +178,7 @@ async function packSheet(job) {
   const sheet = window.newCanvas(job.sheetW, y + row)
   const ctx = sheet.getContext('2d')
   cuts.forEach(cut => ctx.drawImage(cut.canvas, cut.rect[0], cut.rect[1]))
-  return { data: sheet.toDataURL('image/webp', job.quality).split(',')[1], w: sheet.width, h: sheet.height, frames: cuts.map(({ name, rect }) => ({ name, rect })) }
+  return { data: sheet.toDataURL('image/webp', job.quality).split(',')[1], whole: sheet.toDataURL('image/webp', job.lossless).split(',')[1], w: sheet.width, h: sheet.height, frames: cuts.map(({ name, rect }) => ({ name, rect })) }
 }
 async function packSky(job) {
   const img = await createImageBitmap(await (await fetch(job.dataUrl)).blob())
@@ -184,7 +187,7 @@ async function packSky(job) {
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(img, 0, 0, sky.width, sky.height)
   window.darken(ctx, { shade: [1, 1, 1], foot: 1 }, job.grain)
-  return sky.toDataURL('image/webp', job.quality).split(',')[1]
+  return { data: sky.toDataURL('image/webp', job.quality).split(',')[1], whole: sky.toDataURL('image/webp', job.lossless).split(',')[1] }
 }
 //
 // In the page: one piece (its `rect` of the picture, or all of it) without

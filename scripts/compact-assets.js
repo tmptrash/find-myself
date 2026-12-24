@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, basename, extname, join } from 'node:path'
-import { brotliCompressSync, constants as zlib } from 'node:zlib'
 import puppeteer from 'puppeteer'
+import { encodeAvif } from './avif.js'
+import { subsetFont } from './font.js'
 import { LOADER_STILLS, PART } from './loader-stills.js'
 //
 // Makes the compact copies of the game's assets (npm run compact): the
@@ -17,7 +18,8 @@ import { LOADER_STILLS, PART } from './loader-stills.js'
 // where the menu and the ready screen draw the forest larger) and saved
 // at `quality` (NEAR_LOSSLESS for the sheets the game reads by colour —
 // the soil's edges and top, its block — and for the hero's hairline
-// outline; LOSSY for the rest). The game loads the
+// outline; LOSSY for the rest), and beside it an AVIF of the same, about half
+// its weight (avif.js). The game loads the
 // copies (forest-picture.js loadPictureImage): each is drawn back onto a
 // canvas of its original's size at its crop's place (MANIFEST: written
 // here), so every rect the code cuts in the original's pixels still
@@ -47,9 +49,8 @@ import { LOADER_STILLS, PART } from './loader-stills.js'
 // those pictures are made again (ONLY), the rest's entries in MANIFEST
 // kept as they are; no sounds, no fonts then.
 //
-// A font's (FONTS) is a WOFF2 of it (woff2Of): its tables as they are —
-// glyf and loca marked untransformed (WOFF2_PLAIN), the rest need no
-// mark — in one Brotli stream; every glyph and metric is the TTF's own.
+// A font's (FONTS) is a WOFF2 of it with only the letters the game can show
+// (font.js); every glyph and metric left is the TTF's own.
 // Their stylesheet (FONT_CSS) is copied naming the WOFF2s, under a name
 // of its own (the build keeps a file by its name: the original
 // stylesheet, kept, would keep the TTFs it names).
@@ -83,25 +84,6 @@ const FONTS = ['fonts/JetBrainsMono_Regular.ttf', 'fonts/JetBrainsMono_Bold.ttf'
 const FONT_EXT = '.woff2'
 const FONT_CSS = { src: 'fonts/jetbrains_mono.css', out: 'fonts/compact/jetbrains_mono_compact.css' }
 const FONT_CSS_URL = /url\('\.\/(\w+)\.ttf'\) format\('truetype'\)/g
-//
-// The fonts' two containers. An sfnt (TTF): its header SFNT.header bytes
-// (its table count at SFNT.count), then a record of SFNT.record bytes a
-// table (its 4-letter tag first, where it lies at SFNT.offset, how long
-// at SFNT.length). A WOFF2: its header WOFF2.header bytes (its fields at
-// WOFF2.at), then an entry a table — a byte holding the table's place in
-// WOFF2_TAGS (WOFF2.anyTag and the tag itself after it for one not
-// there) and, for glyf and loca, WOFF2_PLAIN; then its length in base 128
-// (BASE128: seven bits a byte, every byte but the last marked) — then
-// the tables' Brotli stream, the file filled up with zeros to a length of
-// whole 4 bytes (ROUND4: its decoders round the stream's end up to that
-// and refuse a file shorter than it).
-//
-const SFNT = { header: 12, record: 16, count: 4, tag: 4, offset: 8, length: 12 }
-const WOFF2 = { signature: 0x774F4632, header: 48, anyTag: 63, at: { flavor: 4, length: 8, tables: 12, sfntSize: 16, packedSize: 20 } }
-const WOFF2_PLAIN = 0xC0
-const WOFF2_TAGS = ['cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name', 'OS/2', 'post', 'cvt ', 'fpgm', 'glyf', 'loca', 'prep', 'CFF ', 'VORG', 'EBDT', 'EBLC', 'gasp', 'hdmx', 'kern', 'LTSH', 'PCLT', 'VDMX', 'vhea', 'vmtx', 'BASE', 'GDEF', 'GPOS', 'GSUB', 'EBSC', 'JSTF', 'MATH', 'CBDT', 'CBLC', 'COLR', 'CPAL', 'SVG ', 'sbix', 'acnt', 'avar', 'bdat', 'bloc', 'bsln', 'cvar', 'fdsc', 'feat', 'fmtx', 'fvar', 'gvar', 'hsty', 'just', 'lcar', 'mort', 'morx', 'opbd', 'prop', 'trak', 'Zapf', 'Silf', 'Glat', 'Gloc', 'Feat', 'Sill']
-const BASE128 = { bits: 7, mask: 0x7F, more: 0x80 }
-const ROUND4 = 3
 //
 // What no code ever cuts out of a sheet (the cave atlas': most of the
 // second plants sheet's upright ones, a bush; the forest stones' row of
@@ -194,6 +176,7 @@ const page = await browser.newPage()
 await page.addScriptTag({ content: [compactPicture, clearChecker, isChecker, clearBox, keepOnly, inkBox, scaleDown, blobBase64].map(String).join('\n') })
 const kept = ONLY.length ? (await import(`../${MANIFEST}`)).COMPACT_ASSETS : {}
 const manifest = {}
+const avifs = []
 let before = 0
 let after = 0
 for (const pic of PICTURES) {
@@ -204,15 +187,18 @@ for (const pic of PICTURES) {
   }
   const made = await page.evaluate(job => window.compactPicture(job), jobOf(pic))
   manifest[url] = { w: made.w, h: made.h, x: made.box.x, y: made.box.y, cw: made.box.w, ch: made.box.h }
+  avifs.push({ url: join(ASSETS, url), data: made.whole, fine: pic.quality === NEAR_LOSSLESS })
   tally(pic.src, save(url, Buffer.from(made.data, 'base64')), `${made.ow}x${made.oh}`)
 }
 const stills = LOADER_STILLS.filter(still => !ONLY.length || ONLY.includes(still.src) || ONLY.includes(still.url))
 stills.length && await makeStills(stills)
 await browser.close()
+const sizes = encodeAvif(avifs)
+process.stdout.write(`avif ${Math.round(sizes.reduce((sum, size) => sum + size, 0) / KB)}K\n`)
 writeFileSync(MANIFEST, manifestModule(manifest))
 if (!ONLY.length) {
   SOUNDS.forEach(sound => tally(sound.src, compactSound(sound), `${sound.bitrate / KB_RATE} kbps`))
-  FONTS.forEach(font => tally(font, save(compactUrl(font, FONT_EXT), woff2Of(readFileSync(join(ASSETS, font)))), 'woff2'))
+  FONTS.forEach(font => tally(font, compactFont(font), 'woff2'))
   save(FONT_CSS.out, Buffer.from(readFileSync(join(ASSETS, FONT_CSS.src), 'utf8').replace(FONT_CSS_URL, `url('./$1${FONT_EXT}') format('woff2')`)))
 }
 process.stdout.write(`all ${Math.round(before / KB)}K -> ${Math.round(after / KB)}K\n`)
@@ -307,6 +293,7 @@ function jobOf(pic) {
     dataUrl: `data:image/png;base64,${bytes.toString('base64')}`,
     scale: pic.scale,
     quality: pic.quality ?? LOSSY,
+    lossless: NEAR_LOSSLESS,
     erase: pic.erase ?? [],
     keep: pic.keep ?? null,
     checker: pic.checker ? CHECKER : null,
@@ -326,45 +313,17 @@ function compactUrl(src, ext, out = basename(src, extname(src))) {
 //
 // A recording's AAC copy (see SOUNDS); its size.
 //
+function compactFont(font) {
+  const out = join(ASSETS, compactUrl(font, FONT_EXT))
+  mkdirSync(dirname(out), { recursive: true })
+  subsetFont(join(ASSETS, font), out)
+  return readFileSync(out).length
+}
 function compactSound(sound) {
   const out = join(ASSETS, compactUrl(sound.src, SOUND_EXT))
   mkdirSync(dirname(out), { recursive: true })
   execFileSync('afconvert', [join(ASSETS, sound.src), '-o', out, ...AAC_MODE, '-b', String(sound.bitrate)])
   return readFileSync(out).length
-}
-//
-// A TrueType font as WOFF2 (see WOFF2): its tables as they are, in the
-// order its records name them, in one Brotli stream.
-//
-function woff2Of(ttf) {
-  const count = ttf.readUInt16BE(SFNT.count)
-  const tables = Array.from({ length: count }, (_, i) => tableOf(ttf, SFNT.header + i * SFNT.record))
-  const directory = Buffer.concat(tables.map(woff2Entry))
-  const packed = brotliCompressSync(Buffer.concat(tables.map(table => table.data)), { params: { [zlib.BROTLI_PARAM_MODE]: zlib.BROTLI_MODE_FONT, [zlib.BROTLI_PARAM_QUALITY]: zlib.BROTLI_MAX_QUALITY } })
-  const header = Buffer.alloc(WOFF2.header)
-  const end = WOFF2.header + directory.length + packed.length
-  const fill = Buffer.alloc(((end + ROUND4) & ~ROUND4) - end)
-  header.writeUInt32BE(WOFF2.signature, 0)
-  header.writeUInt32BE(ttf.readUInt32BE(0), WOFF2.at.flavor)
-  header.writeUInt32BE(end + fill.length, WOFF2.at.length)
-  header.writeUInt16BE(count, WOFF2.at.tables)
-  header.writeUInt32BE(SFNT.header + count * SFNT.record + tables.reduce((sum, table) => sum + ((table.data.length + ROUND4) & ~ROUND4), 0), WOFF2.at.sfntSize)
-  header.writeUInt32BE(packed.length, WOFF2.at.packedSize)
-  return Buffer.concat([header, directory, packed, fill])
-}
-function tableOf(ttf, at) {
-  const offset = ttf.readUInt32BE(at + SFNT.offset)
-  return { tag: ttf.toString('latin1', at, at + SFNT.tag), data: ttf.subarray(offset, offset + ttf.readUInt32BE(at + SFNT.length)) }
-}
-function woff2Entry(table) {
-  const known = WOFF2_TAGS.indexOf(table.tag)
-  const plain = table.tag === 'glyf' || table.tag === 'loca' ? WOFF2_PLAIN : 0
-  return Buffer.concat([Buffer.from([(known < 0 ? WOFF2.anyTag : known) | plain]), Buffer.from(known < 0 ? table.tag : '', 'latin1'), base128(table.data.length)])
-}
-function base128(n) {
-  const out = [n & BASE128.mask]
-  for (let rest = n >>> BASE128.bits; rest; rest >>>= BASE128.bits) out.unshift((rest & BASE128.mask) | BASE128.more)
-  return Buffer.from(out)
 }
 //
 // The data module the game reads its compact pictures' places from.
@@ -387,7 +346,8 @@ function manifestModule(entries) {
 }
 //
 // In the page: one picture made compact (see the header) — its WebP as
-// base64, its original's size, its crop and the copy's size.
+// base64 and one without losses (for its AVIF), its original's size, its
+// crop and the copy's size.
 //
 async function compactPicture(job) {
   const img = new Image()
@@ -408,7 +368,8 @@ async function compactPicture(job) {
   const box = inkBox(image, job.pad)
   const out = scaleDown(canvas, box, job.scale, job.halve)
   const blob = await new Promise(done => out.toBlob(done, 'image/webp', job.quality))
-  return { w, h, box, ow: out.width, oh: out.height, data: await blobBase64(blob) }
+  const whole = await new Promise(done => out.toBlob(done, 'image/webp', job.lossless))
+  return { w, h, box, ow: out.width, oh: out.height, data: await blobBase64(blob), whole: await blobBase64(whole) }
 }
 //
 // A painted checker background cleared: every checker-like pixel (light,

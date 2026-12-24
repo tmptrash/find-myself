@@ -298,6 +298,20 @@ const YAW_SHORT = 0.8
 const YAW_FOLD = 0.5
 const YAW_DIP = 0.15
 const YAW_FADE = 0.2
+//
+// Neither its nose (NOSE_ON px past its head's middle) nor its tail (TAIL_DOWN px
+// under its shell's end) goes into the ground out in the cave, walking or
+// turning round: the ground under each looked for by a ray, that end of it is
+// held up over it (CLEAR_MOST px at the most, raised CLEAR_UP px/s at the
+// fastest, let down again eased at CLEAR_RATE per s) and
+// the rest of its shell with it, less and less to its other end — on a pool's
+// bank, or its hump, its body arched for the turn put its nose in the soil.
+//
+const NOSE_ON = 7
+const TAIL_DOWN = 5
+const CLEAR_MOST = 24
+const CLEAR_UP = 420
+const CLEAR_RATE = 14
 const DEN = { IN: 0, REST: 1, OUT: 2, FALL: 3 }
 const DEN_ROLL = 420
 const DEN_ROLL_MOST = 150
@@ -648,6 +662,8 @@ export function create(cfg) {
     dir: Math.random() < HALF ? -1 : 1,
     tilt: 0,
     slip: { x: 0, y: 0 },
+    clear: { left: 0, right: 0 },
+    clearDt: 0,
     state: STATE.WALK,
     t: 0,
     curl: 0,
@@ -3325,9 +3341,17 @@ function drawOut(inst, k, parts) {
   stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, side) : drawLooseLegs(k, parts, inst.sx, inst.sy, side, yaw ? YAW_FOLD : inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left, tint, inst.legPose, inst.dry)
   drawShell(k, parts, inst.sx, inst.sy, side, inst.curl, yaw ? 1 - yaw.fade : 1, 0, inst.left, null, 0, 0, 0, tint)
   inst.left < 1 && drawTornEnd(inst, k)
-  yaw?.fade > 0 && layYaw(inst, yawOf(inst, 1))
-  yaw?.fade > 0 && drawShell(k, parts, inst.sx, inst.sy, -side, 0, yaw.fade)
+  yaw?.fade > 0 && drawOtherSide(inst, k, parts, -side)
   stepping && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false, side)
+}
+//
+// Its other side's picture fading in as it turns round, held up as this one.
+//
+function drawOtherSide(inst, k, parts, side) {
+  const yaw = yawOf(inst, 1)
+  layYaw(inst, yaw)
+  liftEnds(inst, side)
+  drawShell(k, parts, inst.sx, inst.sy, side, 0, yaw.fade)
 }
 //
 // Its shell laid out where it is out in the cave: turning round on its
@@ -3344,7 +3368,53 @@ function layOut(inst) {
   else if (inst.climb >= 0) layOnWall(inst)
   else layShell(inst.sx, inst.sy, inst.x + inst.slip.x, ground - up - hopOf(inst) + inst.slip.y + inst.lie, inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * inst.dir + shakeOf(inst), inst.curl, inst.dir, inst.left, isUpright(inst) ? inst.bend : 0, true)
   !yaw && inst.nodShare > NOD_LEAST && isUpright(inst) && nod(inst, inst.tilt)
+  clearGround(inst, yaw ? yaw.side : inst.dir, Boolean(yaw) || isUpright(inst))
   return yaw
+}
+//
+// Holds its two ends up over the ground under them (see NOSE_ON), its head
+// lying to `side`: as far as they went into it, eased by the time since it
+// was last laid out (`clearDt`, 0 once used).
+//
+function clearGround(inst, side, walks) {
+  const { sx, sy, clear } = inst
+  const dt = inst.clearDt
+  inst.clearDt = 0
+  if (!walks || inst.climb >= 0 || inst.left < 1) {
+    clear.right = 0
+    clear.left = 0
+    return
+  }
+  const head = headAt(inst.shellH, sx, sy, side, 0, 1, null)
+  const run = Math.hypot(head.tx, head.ty) || 1
+  const nose = sunk(inst, head.x + head.tx / run * NOSE_ON, head.y + head.ty / run * NOSE_ON)
+  const tail = sunk(inst, sx[0], sy[0] + TAIL_DOWN)
+  clear.right = heldUp(clear.right, side > 0 ? nose : tail, dt)
+  clear.left = heldUp(clear.left, side > 0 ? tail : nose, dt)
+  liftEnds(inst, side)
+}
+//
+// What an end is held up by now, `want` px asked for.
+//
+function heldUp(now, want, dt) {
+  return want > now ? Math.min(want, now + CLEAR_UP * dt) : now + (want - now) * Math.min(1, CLEAR_RATE * dt)
+}
+//
+// How far into the ground a point of it is (px, 0: over it).
+//
+function sunk(inst, x, y) {
+  const ground = Rays.down(x, inst.y)
+  return ground === null ? 0 : Math.max(0, Math.min(CLEAR_MOST, y - ground))
+}
+//
+// Its laid shell raised by what its ends are held up by, its head to `side`.
+//
+function liftEnds(inst, side) {
+  const { clear, sy } = inst
+  const tail = side > 0 ? clear.left : clear.right
+  const head = side > 0 ? clear.right : clear.left
+  if (tail + head <= 0) return
+  for (let i = 0; i < SHELL; i++) sy[i] -= tail + (head - tail) * Math.min(1, i / (SHELL - 1) / HEAD_HOLE[0])
 }
 //
 // How high over the ground under it its middle is held out in the cave:
@@ -3381,8 +3451,8 @@ function isYawing(inst) {
 // Its body as it turns round (inst.yaw): the side its picture lies to
 // (the old one up to the turn's middle, then the new — or, `other` 1,
 // the one it is not), the way it lies on the screen (`rot`: the ground's
-// slope, less and less to the turn's middle — on a wall the face's, all
-// along —, and its head dipped toward the eye), how much of its length
+// slope, or the wall's face's, all along, and its head dipped toward the
+// eye), how much of its length
 // shows (`share`) and how far it arches into a dome (`arc`, rad), how
 // far the other side's picture has faded in (`fade`), and its middle
 // (mx, my).
@@ -3396,7 +3466,7 @@ function yawOf(inst, other) {
   yaw.fade = half === inst.dir ? 1 - fade : fade
   yaw.share = 1 - (1 - YAW_SHORT) * Math.sin(theta)
   yaw.arc = YAW_ARC * Math.sin(theta)
-  yaw.rot = inst.tilt * (inst.climb >= 0 ? 1 : Math.abs(Math.cos(theta))) + yaw.side * YAW_DIP * Math.sin(theta)
+  yaw.rot = inst.tilt + yaw.side * YAW_DIP * Math.sin(theta)
   yaw.mx = inst.x - Math.sin(inst.tilt) * (BODY_UP - SPINE_UP)
   yaw.my = inst.y + Math.cos(inst.tilt) * (BODY_UP - SPINE_UP)
   return yaw
@@ -3651,6 +3721,7 @@ function drawLooseLegs(k, parts, xs, ys, dir, curl, kick, phase, opacity, left =
 //
 function move(inst, dt, eco, seen) {
   inst.t += dt
+  inst.clearDt = dt
   inst.shake = Math.max(0, inst.shake - dt)
   inst.turn = Math.min(1, inst.turn + dt / TURN_TIME)
   inst.stood = eco.hero.ride === inst.id

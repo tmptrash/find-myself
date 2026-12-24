@@ -44,8 +44,9 @@ function onVisibilityChange(inst) {
   document.visibilityState === VISIBLE && check(inst)
 }
 //
-// Asks the server for the page (cache: 'reload' goes past the browser's
-// cache and stores the fresh copy in it, so the reload below gets that one)
+// Asks the server for the page (cache: 'no-cache' has the browser's copy
+// checked with the server — a few bytes while it is the same — and a newer
+// one stored in its place, so the reload below gets that one)
 // and reloads if it names another entry. A failed request (offline) keeps
 // the running build.
 //
@@ -64,7 +65,7 @@ async function check(inst) {
   }
 }
 async function liveEntry() {
-  const res = await fetch(location.pathname, { cache: 'reload' })
+  const res = await fetch(location.pathname, { cache: 'no-cache' })
   if (!res.ok) return null
   const page = new DOMParser().parseFromString(await res.text(), HTML_TYPE)
   const src = page.querySelector(ENTRY_SELECTOR)?.getAttribute('src')

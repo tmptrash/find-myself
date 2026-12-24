@@ -350,17 +350,17 @@ function chew(inst, px, py, r) {
   ctx.save()
   ctx.globalCompositeOperation = 'destination-out'
   ctx.fillStyle = BITE_INK
-  for (const ox of bake.copies) {
+  for (const oy of bake.copies) {
     ctx.beginPath()
-    ctx.arc(ox + px, ATLAS_GAP + py, r, 0, TAU)
+    ctx.arc(ATLAS_GAP + px, oy + py, r, 0, TAU)
     ctx.fill()
   }
   for (let i = 0; i < BITE.crumbs; i++) {
     const a = rng() * TAU
     const d = r * (1 + rng() * BITE.spread)
-    for (const ox of bake.copies) {
+    for (const oy of bake.copies) {
       ctx.beginPath()
-      ctx.arc(ox + px + Math.cos(a) * d, ATLAS_GAP + py + Math.sin(a) * d, BITE.crumbR, 0, TAU)
+      ctx.arc(ATLAS_GAP + px + Math.cos(a) * d, oy + py + Math.sin(a) * d, BITE.crumbR, 0, TAU)
       ctx.fill()
     }
   }
@@ -369,11 +369,11 @@ function chew(inst, px, py, r) {
   bake.bitten = true
   const tex = inst.k.getSprite(SPRITE)?.data?.frames?.[0]?.tex
   if (!tex) return
-  for (const ox of bake.copies) {
-    const x1 = Math.max(0, Math.floor(ox + px - reach))
-    const y1 = Math.max(0, Math.floor(ATLAS_GAP + py - reach))
-    const x2 = Math.min(bake.atlas.width, Math.ceil(ox + px + reach))
-    const y2 = Math.min(bake.atlas.height, Math.ceil(ATLAS_GAP + py + reach))
+  for (const oy of bake.copies) {
+    const x1 = Math.max(0, Math.floor(ATLAS_GAP + px - reach))
+    const y1 = Math.max(0, Math.floor(oy + py - reach))
+    const x2 = Math.min(bake.atlas.width, Math.ceil(ATLAS_GAP + px + reach))
+    const y2 = Math.min(bake.atlas.height, Math.ceil(oy + py + reach))
     tex.update(ctx.getImageData(x1, y1, x2 - x1, y2 - y1), x1, y1)
   }
 }
@@ -417,7 +417,8 @@ function dropBake(k) {
 }
 //
 // The root's bake on this k (see the header): its living copy and its dry
-// one painted, each kept to the soil and cut by the burrows, side by side;
+// one painted, each kept to the soil and cut by the burrows, the dry one under
+// the other (side by side they were wider than a phone's GPU may take);
 // film-grained; loaded. Which pixels are the root's (`solid`) is read off
 // the dry copy before the grain. Both are kept between visits
 // (bake-cache.js: BAKE_ATLAS, BAKE_SOLID) as baked, before any bite — baked
@@ -428,11 +429,11 @@ function dropBake(k) {
 function bakeOf(k, root, x, y, w, h) {
   const own = bakedFor.get(k)
   if (own) return own
-  const copies = [ATLAS_GAP, w + ATLAS_GAP * 2]
+  const copies = [ATLAS_GAP, h + ATLAS_GAP * 2]
   const kept = keptBake(w, h)
   const atlas = kept?.atlas ?? document.createElement('canvas')
-  kept || (atlas.width = w * 2 + ATLAS_GAP * 3)
-  kept || (atlas.height = h + ATLAS_GAP * 2)
+  kept || (atlas.width = w + ATLAS_GAP * 2)
+  kept || (atlas.height = h * 2 + ATLAS_GAP * 3)
   const actx = atlas.getContext('2d', { willReadFrequently: true })
   const solid = kept?.solid ?? paintCopy(actx, root, copies[1], x, y, w, h, true)
   if (!kept) {
@@ -451,8 +452,8 @@ function bakeOf(k, root, x, y, w, h) {
     copies,
     bitten: false,
     bites: [],
-    living: { x: copies[0] / atlas.width, y: ATLAS_GAP / atlas.height, w: w / atlas.width, h: h / atlas.height },
-    dried: { x: copies[1] / atlas.width, y: ATLAS_GAP / atlas.height, w: w / atlas.width, h: h / atlas.height }
+    living: { x: ATLAS_GAP / atlas.width, y: copies[0] / atlas.height, w: w / atlas.width, h: h / atlas.height },
+    dried: { x: ATLAS_GAP / atlas.width, y: copies[1] / atlas.height, w: w / atlas.width, h: h / atlas.height }
   }
   bakedFor.set(k, bake)
   return bake
@@ -463,16 +464,16 @@ function bakeOf(k, root, x, y, w, h) {
 function keptBake(w, h) {
   const atlas = BakeCache.image(Layout.BAKE_SCOPE, BAKE_ATLAS, true)
   const solid = BakeCache.bytes(Layout.BAKE_SCOPE, BAKE_SOLID)
-  const fits = atlas && solid && atlas.width === w * 2 + ATLAS_GAP * 3 && atlas.height === h + ATLAS_GAP * 2 && solid.length === w * h
+  const fits = atlas && solid && atlas.width === w + ATLAS_GAP * 2 && atlas.height === h * 2 + ATLAS_GAP * 3 && solid.length === w * h
   return fits ? { atlas, solid } : null
 }
 //
 // One copy of the root (living or dry) painted on a canvas of its own,
 // kept to the soil, hidden behind what stands in front of it (but in the
-// bores) and cut by the burrows, then laid on the atlas at `ox`; which of
+// bores) and cut by the burrows, then laid on the atlas at `oy`; which of
 // its pixels are a root's.
 //
-function paintCopy(actx, root, ox, x, y, w, h, dry) {
+function paintCopy(actx, root, oy, x, y, w, h, dry) {
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
@@ -493,7 +494,7 @@ function paintCopy(actx, root, ox, x, y, w, h, dry) {
   const solid = solidOf(ctx, w, h)
   Burrow.cutBores(ctx, rect, BORE_SHOW)
   ctx.restore()
-  actx.drawImage(canvas, ox, ATLAS_GAP)
+  actx.drawImage(canvas, ATLAS_GAP, oy)
   canvas.width = 0
   canvas.height = 0
   whole.width = 0

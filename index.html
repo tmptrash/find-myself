@@ -102,6 +102,11 @@
   /* loader-stills */
 </style>
 <script>
+  // The ready screen's files are asked for here, beside the game's code
+  // rather than after it (scripts/first-pictures.js writes their list)
+  if ((new URLSearchParams(location.search).get('scene') || 'ready') === 'ready') {
+    for (const file of [/* first-files */]) document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', ...file }, file.as === 'font' && { crossOrigin: '' }))
+  }
   // The saved level (or the one the page's link names) picks the start
   // loader's eye, as boot-loader.js setLoaderScene does (and whether it is
   // the ready screen's: --loader-lift): here, ahead of the loader's markup,

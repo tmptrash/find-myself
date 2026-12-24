@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, rmdirSync, statSync, unlinkSync } from 'node:fs'
-import { basename, extname, join, relative, sep } from 'node:path'
+import { basename, extname, join, relative, resolve, sep } from 'node:path'
 
 //
 // The build copies the whole of assets/ into dist/ (Vite's publicDir), and
@@ -13,25 +13,32 @@ import { basename, extname, join, relative, sep } from 'node:path'
 // and what a copied file that stays names stays with it (a stylesheet's
 // fonts), but not what one that goes named: the original stylesheet,
 // read with the rest, kept the TTFs it names beside their compact copies.
+// A picture's AVIF stays with the WebP it lies beside: the code names only
+// that one (src/utils/picture-format.js).
 // Nothing is touched in assets/ itself, and the dev server serves it whole.
 //
 const TEXT = ['.js', '.css', '.html', '.webmanifest']
 const KEEP = ['manifest.webmanifest']
 const MB = 1024 * 1024
+const AVIF = /\.avif$/
+const WEBP = '.webp'
 
 /**
  * Creates the Vite plugin that prunes dist/ of unused copies of assets/
  * after a build.
  * @param {Object} [cfg]
  * @param {string} [cfg.assets='assets'] - The public folder the build copies
- * @param {string} [cfg.dist='dist'] - The build's output folder
+ * @param {string} [cfg.dist] - The build's output folder (Vite's own by default)
  * @returns {Object} Vite plugin
  */
 export function create(cfg = {}) {
-  const inst = { assets: cfg.assets ?? 'assets', dist: cfg.dist ?? 'dist' }
+  const inst = { assets: cfg.assets ?? 'assets', dist: cfg.dist ?? '' }
   return {
     name: 'prune-dist-assets',
     apply: 'build',
+    configResolved(config) {
+      inst.dist ||= resolve(config.root, config.build.outDir)
+    },
     closeBundle() {
       prune(inst)
     }
@@ -49,7 +56,7 @@ function prune(inst) {
   let text = textOf([...kept])
   let named = []
   do {
-    named = copies.filter(file => !kept.has(file) && isNamedIn(text, basename(file)))
+    named = copies.filter(file => !kept.has(file) && isNamedIn(text, basename(file).replace(AVIF, WEBP)))
     named.forEach(file => kept.add(file))
     text = textOf(named)
   } while (named.length)

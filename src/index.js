@@ -3,7 +3,7 @@ import { prepareSceneAssetsThenEnterScene } from "./utils/lesson-assets.js"
 import { bootEngine, RESOLUTION_MODE } from "./utils/game-engine.js"
 import { disposeActiveEngineForHotReload, setActiveEngine, setActiveSceneName } from "./utils/engine-switch.js"
 import { installWindowResizeReboot, noteLaidOutSize } from "./utils/window-resize.js"
-import { prewarmMenuAssets } from "./scenes/menu.js"
+import { ensurePlayScenes, loadPlayCode } from "./utils/play-code.js"
 import * as NoMouse from "./utils/no-mouse.js"
 import * as SoftwareCanvas from "./utils/software-canvas.js"
 import * as PerfReadout from "./utils/perf-readout.js"
@@ -11,6 +11,7 @@ import * as FpsReadout from "./utils/fps-readout.js"
 import * as ContextRecovery from "./utils/context-recovery.js"
 import * as FreshBuild from "./utils/fresh-build.js"
 import * as LoaderSound from "./utils/loader-sound.js"
+import * as Locale from "./utils/locale.js"
 import * as LoaderWatchdog from "./utils/loader-watchdog.js"
 import { fitPageSize } from "./utils/page-size.js"
 import * as ResumeScene from "./utils/resume-scene.js"
@@ -22,7 +23,7 @@ const LEVEL_SCENE_PREFIX = 'lesson-'
 // The first screen. Booting into it, the loader's bar follows the pictures
 // coming in (BootLoader.followLoads, from BOOT_BAR_FROM % to BOOT_BAR_TO %)
 // and stays up till the screen has been built and drawn (ready.js hides
-// it); the menu's pictures load while it shows.
+// it); the menu's and the levels' code and pictures load while it shows.
 //
 const READY_SCENE = 'ready'
 const BOOT_BAR_FROM = BootLoader.ENGINE_BAR_PCT
@@ -60,6 +61,7 @@ if (!import.meta.hot?.data.gameBooted) {
  * first); "menu" with its heavy assets baked first.
  */
 async function boot() {
+  const words = Locale.create()
   SoftwareCanvas.create()
   NoMouse.create()
   PerfReadout.create()
@@ -78,7 +80,8 @@ async function boot() {
   // turned once the resize watch is on.
   //
   noteLaidOutSize()
-  const k = await bootEngine(RESOLUTION_MODE.NATIVE)
+  startScene === READY_SCENE || loadPlayCode()
+  const [k] = await Promise.all([bootEngine(RESOLUTION_MODE.NATIVE), words])
   setActiveEngine(k, RESOLUTION_MODE.NATIVE)
   setActiveSceneName(startScene)
   installWindowResizeReboot()
@@ -97,7 +100,8 @@ async function boot() {
   // ready to be seen (a level's pictures in and its level built), then
   // goes.
   //
-  startScene.startsWith(LEVEL_SCENE_PREFIX) || await prewarmMenuAssets(k)
+  const play = await ensurePlayScenes(k)
+  startScene.startsWith(LEVEL_SCENE_PREFIX) || await play.prewarmMenuAssets(k)
   if (!k.canvas.isConnected) return
   await prepareSceneAssetsThenEnterScene(k, startScene, BootLoader.hideLoader, { retainLoader: true })
 }

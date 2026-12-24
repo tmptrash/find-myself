@@ -535,7 +535,7 @@ const HALF = 0.5
  * @param {(x: number, y: number) => void} [cfg.onFight] - A newt has bitten another one there
  * @param {(x: number, y: number) => void} [cfg.onHiss] - A newt facing another off has hissed there
  * @param {(x: number, y: number, fromX: number) => void} [cfg.onBiteHero] - A newt has bitten the hero there (he dies), coming at him from fromX (its neck's world X)
- * @param {(x: number, y: number, strength: number) => void} [cfg.onCrunch] - A newt's jaws crunch a runner, or a piece of a woodlouse, there (1: the bite, the piece torn off; less: a chew)
+ * @param {(x: number, y: number, strength: number, shell?: boolean) => void} [cfg.onCrunch] - A newt's jaws crunch what they caught there (1: the bite, the piece torn off; less: a chew; `shell`: it is a woodlouse or a runner)
  * @param {(x: number, y: number, speed: number) => void} [cfg.onThud] - A woodlouse in sight (and shown) falling has hit the ground there at `speed` px/s
  * @param {(x: number, y: number, speed: number) => void} [cfg.onStep] - A foot of a newt in sight (and shown) has come down there, the newt going at `speed` px/s (as often as it is heard: Newt.heardStep)
  * @param {Object|null} [cfg.kept] - Its animals' places as keep gave them: they start there (else as the world first fills)
@@ -2537,7 +2537,7 @@ function runNewt(inst, newt, dt) {
   hunts && newt.heroPrey && Newt.isHunting(newt) && noseOnHero(inst, newt) && Newt.startBite(newt)
   Newt.snapped(newt) && !inst.biter && newt.heroPrey && huntsHero(inst) && (noseOnHero(inst, newt) || touchesHero(inst, newt)) && biteHero(inst, newt)
   newt.chase && chaseRunner(inst, newt)
-  Newt.chewed(newt) && Newt.holding(newt) && inst.onCrunch?.(newt.x, newt.y, CHEW_CRUNCH)
+  Newt.chewed(newt) && Newt.holding(newt) && inst.onCrunch?.(newt.x, newt.y, CHEW_CRUNCH, newt.mouthful.bit === MOUTHFUL[PREY.LOUSE].bit)
   seen && inst.shown.blindNewt && Newt.heardStep(newt, inst.time) && inst.onStep?.(newt.x, newt.y, newt.speed)
   Newt.hisses(newt) && seen && inst.shown.blindNewt && inst.onHiss?.(newt.x, newt.y)
 }
@@ -3094,7 +3094,7 @@ function biteLouse(inst, newt, louse, worth) {
   Newt.takeMouthful(newt, mouthful.body, mouthful.bit, mouthful.scale, mouthful.bitScale, Woodlouse.bitten(louse))
   Blood.spill(inst.blood, mouth.x, mouth.y, LOUSE_BLOOD, false, Blood.KIND.SAP)
   Newt.feed(newt, worth * Woodlouse.PIECE)
-  inst.onCrunch?.(newt.x, newt.y, 1)
+  inst.onCrunch?.(newt.x, newt.y, 1, true)
   if (louse.left > 0) return
   Woodlouse.remove(louse)
 }
@@ -3241,7 +3241,7 @@ function biteRunner(inst, newt, runner) {
   Newt.takeMouthful(newt, mouthful.body, mouthful.bit, mouthful.scale, mouthful.bitScale, runner)
   Blood.spill(inst.blood, newt.x, newt.y, RUNNER_BLOOD, false, Blood.KIND.SAP)
   Newt.feed(newt, E.diet.newt.runner)
-  inst.onCrunch?.(newt.x, newt.y, 1)
+  inst.onCrunch?.(newt.x, newt.y, 1, true)
 }
 //
 // Whether a runner is one a newt may catch: about on a top of its floor.

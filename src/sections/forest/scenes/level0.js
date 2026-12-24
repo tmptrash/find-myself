@@ -10,6 +10,7 @@ import { registerForestNativeTeardown, getActiveEngine } from '../../../utils/en
 import { yieldForGpu, setLoaderBarPct, setLoaderBarCreepBoost } from '../../../utils/boot-loader.js'
 import * as CanvasBackdrop from '../../../utils/canvas-backdrop.js'
 import * as TrampMushroom from '../utils/forest-tramp-mushroom.js'
+import { downloadPicture } from '../utils/forest-picture.js'
 import * as Predator from '../components/predator.js'
 import { toCanvas, createCanvasAtlasBuilder, shuffledCopy, bindBackToMenuKeys, bindStartGameKeys, releaseGamePhysicalKeys } from '../../../utils/helper.js'
 import {
@@ -467,6 +468,7 @@ const PAR_TILE_PAD = 1
 // farther layer, so those rows are trimmed from sky/far/mid draws.
 //
 const PAR_ALPHA_OPAQUE = 255
+const PAR_ALPHA_INK = 8
 //
 // Render scale of the offscreen backdrop (sky/far + mid rows) in
 // the settled colour world. Those layers are depth-blurred at bake time, so
@@ -714,6 +716,13 @@ const KEY_RESPAWN_GRACE = 'forest.respawnGrace'
 //
 const KEY_PREDATOR_HUNTS = 'forest.predatorHunts'
 const DROWN_RESPAWN_LAKE_CLEARANCE = 56
+//
+// The pictures the level works on one after another, long after its first
+// ones: all of them are downloaded from its start on (a slow line stood
+// idle between them for seconds), once a page.
+//
+const FOREST_LATER_PICTURES = ['left_tree', 'stones', 'trees_far', 'trees_mid', 'bushes', 'bushes_mid', 'clouds', 'right_tree', 'bombs', 'hill'].map(name => `forest/compact/${name}.webp`)
+let laterPicturesAsked = false
 //
 // Ambient birds loop for the whole level.
 //
@@ -1319,6 +1328,14 @@ export function cancelForestLevel0Prewarm() {
   forestPrewarmSerial++
   forestLevel0BootstrapPromise || clearForestLevel0BootstrapReporter()
 }
+//
+// The level's later pictures (FOREST_LATER_PICTURES) on their way.
+//
+function downloadLaterPictures() {
+  if (laterPicturesAsked) return
+  laterPicturesAsked = true
+  FOREST_LATER_PICTURES.forEach(downloadPicture)
+}
 /**
  * Bakes tree + parallax sprites during the menu→Forest transition (single
  * DOM loader). Stops early once cancelled (cancelForestLevel0Prewarm), once
@@ -1330,6 +1347,7 @@ export function cancelForestLevel0Prewarm() {
 export async function prewarmForestLevel0HeavyAssets(k, onProgress) {
   const serial = ++forestPrewarmSerial
   recomputeForestScreenLayout(k)
+  downloadLaterPictures()
   onProgress?.(5)
   await yieldForGpu(1)
   if (forestPrewarmStale(k, serial)) return false
@@ -1402,6 +1420,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     // bubbles, the mushrooms put away by the layers panel.
     //
     const zones = { trampsHidden: false }
+    downloadLaterPictures()
     if (await forestBootstrapPause(bootstrap, 6, session)) return
     //
     // Draw callbacks on decor/tramps read zones._sceneRef before inst exists
@@ -2364,7 +2383,9 @@ function persistForestDeathSpawn(inst, deathX, deathY) {
 }
 //
 // HTML5 loop for birds.mp3 — Kaplay k.play().stop() does not reliably restart
-// the same asset after lesson-forest.0 reloads.
+// the same asset after lesson-forest.0 reloads. Its recording comes in only
+// as it is asked to play, the level built: before that it took the line from
+// the level's pictures.
 //
 function ensureForestBirdsPlaybackRate(audio) {
   if (!audio) return
@@ -2381,7 +2402,7 @@ function createForestBirdsLoopAudio() {
   audio._forestBirdsStopped = false
   audio.muted = false
   audio.loop = true
-  audio.preload = 'auto'
+  audio.preload = 'none'
   audio.volume = 0
   audio.currentTime = 0
   ensureForestBirdsPlaybackRate(audio)
@@ -3065,14 +3086,15 @@ function measureParallaxColumnBounds(canvas, withSolid) {
   return { top, bottom, solidTop, count, height: h }
 }
 //
-// First row (scanning from startY by step) with any non-transparent pixel
+// First row (scanning from startY by step) with any pixel that can be seen
+// (PAR_ALPHA_INK: an AVIF leaves a trace of alpha where there was none)
 // in [x0, x1); h when scanning down finds nothing, -1 when scanning up.
 //
 function firstInkRow(data, w, h, x0, x1, startY, step) {
   for (let y = startY; y >= 0 && y < h; y += step) {
     const row = y * w
     for (let x = x0; x < x1; x++) {
-      if (data[(row + x) * 4 + 3] > 0) return y
+      if (data[(row + x) * 4 + 3] >= PAR_ALPHA_INK) return y
     }
   }
   return step > 0 ? h : -1

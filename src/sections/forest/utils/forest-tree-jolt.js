@@ -1,18 +1,19 @@
 //
 // A tree's landing jolt: it swings round its foot for DURATION s at FREQ
-// rad/s, dying out. Shared by the bomb trees and the water flower, so the
-// plants a landing shakes all shake the same way; each picks its own swing
-// size.
+// rad/s, dying out. Shared by the bomb trees and the water flower; each has its
+// own swing size and its own `quick`: a stiff thick trunk swings faster and is
+// still sooner than a thin one.
 //
 const DURATION = 0.6
 const FREQ = 30
 
 /**
  * Creates a tree's jolt, at rest.
+ * @param {number} [quick=1] - How many times as fast it swings and dies out
  * @returns {Object} Jolt inst
  */
-export function create() {
-  return { left: 0 }
+export function create(quick = 1) {
+  return { left: 0, freq: FREQ * quick, duration: DURATION / quick }
 }
 
 /**
@@ -20,7 +21,7 @@ export function create() {
  * @param {Object} inst - Jolt inst
  */
 export function start(inst) {
-  inst.left = DURATION
+  inst.left = inst.duration
 }
 
 /**
@@ -40,5 +41,5 @@ export function onUpdate(inst, dt) {
  */
 export function angle(inst, maxRad) {
   if (!(inst.left > 0)) return 0
-  return Math.sin((DURATION - inst.left) * FREQ) * maxRad * inst.left / DURATION
+  return Math.sin((inst.duration - inst.left) * inst.freq) * maxRad * inst.left / inst.duration
 }

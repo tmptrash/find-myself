@@ -4,17 +4,15 @@ import * as PolyBatch from '../../../utils/poly-batch.js'
 import { FOREST_PAL } from '../utils/forest-palette.js'
 import * as Soil from '../utils/forest-soil.js'
 import * as SoilEdge from '../utils/forest-soil-edge.js'
-import { addTaperedPass } from '../utils/forest-eye-berry.js'
 import { applyForestFilmGrainToCanvas } from '../utils/forest-parallax-grain.js'
 //
-// Tunnel the eye-flower's roots tear through the island while they drag the
+// Tunnel the eye-flower's vines tear through the island while they drag the
 // hero under. Nothing of it exists before the pull: a narrow ragged crack
 // splits the turf, then the cut runs down through the soil and past the
 // bottom of the playfield, winding a little, narrowing and darkening.
 // The walls are the edge of the cave level's grounds (forest-soil-edge.js):
-// torn soil with moss on it, thin roots and ledges. Living roots run along the
-// walls, coil around the hero and drag him down; the flower stays up there, its
-// vines alone go down after him (eye-flower.js drawPulled).
+// torn soil with moss on it and ledges. No roots in it: the flower's vines alone hold
+// the hero and go down with him (eye-flower.js drawPulled).
 //
 // Layer sits above the lake fill (12) and the island (11.8) so the cut also
 // shows through the soil under the waterline.
@@ -52,6 +50,10 @@ const EDGE_JAG_PX = 2.4
 const WALL_THIN = 0.55
 const WALL_FULL = 60
 const WALL_END = 80
+//
+// The cut opens into the cave with no edge of its own: gone clear over its last END_FADE px.
+//
+const END_FADE = 48
 const LEDGE_COUNT = 7
 const LEDGE_DEPTH_MIN = 4
 const LEDGE_DEPTH_RANGE = 6
@@ -67,7 +69,7 @@ const CLOD_HEADROOM = 20
 const SURFACE_SAMPLE_STEP = 4
 const SURFACE_CUT_PX = 1
 //
-// Stones of the lip and of the deep earth, thin roots in the walls.
+// Stones of the lip and of the deep earth.
 //
 const FLECK_SIZE_MIN = 1
 const FLECK_SIZE_RANGE = 1.5
@@ -82,25 +84,8 @@ const STONE_LIGHT_SCALE = 0.5
 const STONE_LIGHT_DX = -0.28
 const STONE_LIGHT_DY = -0.32
 const STONE_CONTOUR_W = 1.2
-const WALL_ROOT_GAP = 34
-const ROOT_SEGMENTS_MIN = 3
-const ROOT_SEGMENTS_RANGE = 4
-const ROOT_SEG_MIN = 5
-const ROOT_SEG_RANGE = 4
-const ROOT_W = 1.6
-const ROOT_TIP_FRAC = 0.4
-const ROOT_BEND = 0.5
-const ROOT_ANGLE_RANGE = 0.9
-const ROOT_ALPHA = 0.7
-const ROOT_BRANCH_CHANCE = 0.4
-const HANG_ROOT_GAP = 40
-const HANG_ROOT_LEN_MIN = 8
-const HANG_ROOT_LEN_RANGE = 12
-const HANG_ROOT_W = 2.2
-const HANG_ROOT_DROOP = 0.9
 //
-// Cavity: warm daylight spill under the crack, darkness growing with depth,
-// scrape marks of the roots on the back wall.
+// Cavity: warm daylight spill under the crack, darkness growing with depth.
 //
 const CAVITY_BAND_H = 16
 const CAVITY_DARK_MIN = 0.12
@@ -109,12 +94,6 @@ const CAVITY_DARK_PX = 360
 const CAVITY_GLOW_BANDS = 4
 const CAVITY_GLOW_BAND_H = 9
 const CAVITY_GLOW_ALPHA = 0.55
-const GOUGE_GAP = 14
-const GOUGE_LEN_MIN = 14
-const GOUGE_LEN_RANGE = 26
-const GOUGE_W = 1.4
-const GOUGE_ALPHA = 0.45
-const GOUGE_SHADOW_DX = 1.4
 //
 // The cavity goes on CAVITY_UNDER px under the torn walls; along them it is
 // darker, by EDGE_SHADES (px wide, opacity each).
@@ -123,10 +102,10 @@ const CAVITY_UNDER = 7
 const EDGE_SHADES = [[34, 0.14], [22, 0.16], [12, 0.2]]
 //
 // Torn lip: chipped clods, pebbles and crumbs, up to LIP_REACH px off the
-// crack; the roots hang from TURF_H px under the turf on.
+// crack.
 //
-const TURF_H = 5
 const LIP_REACH = 22
+const TURF_H = 5
 const CLODS_PER_SIDE = 3
 const CLOD_W_MIN = 6
 const CLOD_W_RANGE = 6
@@ -151,10 +130,9 @@ const LIP_CRUMB_SPREAD = 8
 //
 const DEEP_MARGIN = 40
 const DEEP_STONE_SPACING = 70
-const DEEP_ROOT_SPACING = 110
 const DEEP_GRAIN_SEED = 7121
 //
-// Reveal: the crack splits open sideways, then the roots tear the cut down
+// Reveal: the crack splits open sideways, then the vines tear the cut down
 // ahead of the hero with a ragged front.
 //
 const OPEN_SCALE_MIN = 0.3
@@ -162,37 +140,6 @@ const MOUTH_REVEAL = MOUTH_DEPTH + 8
 const TEAR_SPEED = 620
 const REVEAL_COLUMNS = 16
 const REVEAL_JAG_PX = 12
-//
-// Live strands: three roots from the hero down to the tearing front, hugging
-// the walls.
-//
-const STRAND_POINTS = 14
-const STRAND_CONTOUR_W = 1.4
-const STRAND_LIGHT_FRAC = 0.35
-const STRAND_TIP_W = 1.2
-const SWAY_SPEED = 7
-const SWAY_WAVE = 5.4
-const HUG_RAMP_GAIN = 2.2
-const PULL_STRANDS = [
-  { side: -1, dx: -10, dy: 16, hug: 0.78, w: 5, sway: 3, phase: 1.1, reach: 150 },
-  { side: 1, dx: 9, dy: 22, hug: 0.72, w: 4, sway: 4, phase: 3.3, reach: 190 },
-  { side: -1, dx: -4, dy: 30, hug: 0.35, w: 3, sway: 5, phase: 5.2, reach: 240 }
-]
-const PULL_TIP_BACK = 4
-const PULL_SWAY_BASE = 0.35
-const ROOTLET_EVERY = 3
-const ROOTLET_LEN = 6
-const ROOTLET_DROP = 4
-const ROOTLET_W = 1.4
-//
-// Coils around the hero (sprite-centre offsets, scaled with the hero).
-//
-const COIL_DYS = [18]
-const COIL_RX = 17
-const COIL_RY = 5
-const COIL_TILT = 3
-const COIL_SEGMENTS = 14
-const COIL_W = 4
 //
 // Crumbs shaken loose from the walls while he is dragged past.
 //
@@ -204,6 +151,10 @@ const CRUMB_R_RANGE = 1.6
 const CRUMB_VX = 50
 const CRUMB_SPREAD_Y = 34
 const CRUMB_MAX = 60
+//
+// The crack is a hole things fall into from this much of its opening on.
+//
+const OPEN_ENOUGH = 0.4
 
 /**
  * Bakes the tunnel for one grab and adds its draw layers (hidden until
@@ -221,7 +172,7 @@ const CRUMB_MAX = 60
  * @param {number} [cfg.deepBottomY] - Earth under the playfield floor is baked down to here (default bottomY)
  * @param {function(): void} [cfg.drawUnder] - Draws what the cut breaks into (under the cut, over the deep earth)
  * @param {number} cfg.seed - Bake seed
- * @param {function(): void} cfg.drawPrey - Draws the hero between the back and front strands
+ * @param {function(): void} cfg.drawPrey - Draws the hero in the cut, his vines with him
  * @returns {Object} Root-tunnel inst
  */
 export function create(cfg) {
@@ -240,7 +191,6 @@ export function create(cfg) {
     leanPx: cfg.leanPx ?? LEAN_PX,
     deepBottomY: cfg.deepBottomY ?? cfg.bottomY,
     drawUnder: cfg.drawUnder ?? null,
-    released: false,
     seed: cfg.seed,
     surfaceAt: cfg.surfaceAt,
     surfaceTarget: cfg.surfaceTarget,
@@ -254,20 +204,12 @@ export function create(cfg) {
     revealY: surfaceY,
     tearing: false,
     revealJag: [],
-    time: 0,
-    prey: { x: cfg.x, y: surfaceY, scale: 1, squash: 0 },
+    preyY: surfaceY,
     dragging: false,
     crumbIn: 0,
     crumbs: [],
-    pullers: PULL_STRANDS.map(newStrandPath),
-    back: PolyBatch.create(),
-    front: PolyBatch.create(),
-    colors: {
-      contour: getRGB(k, pal.contour),
-      puller: getRGB(k, pal.puller),
-      pullerLight: getRGB(k, pal.pullerLight),
-      crumbs: [pal.crumb, pal.cavity, pal.stone, pal.clod].map(hex => getRGB(k, hex))
-    }
+    batch: PolyBatch.create(),
+    crumbColors: [pal.crumb, pal.cavity, pal.stone, pal.clod].map(hex => getRGB(k, hex))
   }
   const rng = createSeededRandom(cfg.seed)
   buildSpine(inst, rng)
@@ -285,7 +227,7 @@ export function create(cfg) {
 }
 
 /**
- * Splits the crack open (0 closed … 1 open). Fully open, the roots start
+ * Splits the crack open (0 closed … 1 open). Fully open, the vines start
  * tearing the cut downward. The deep earth under the playfield is baked on
  * the first call, once the camera has settled on the island.
  * @param {Object} inst - Root-tunnel inst
@@ -299,19 +241,12 @@ export function setOpen(inst, u) {
 }
 
 /**
- * Where the coils grip the hero this frame.
+ * How deep the hero is this frame.
  * @param {Object} inst - Root-tunnel inst
- * @param {number} x - Sprite centre X
  * @param {number} y - Sprite centre Y
- * @param {number} scale - Hero scale
- * @param {number} squash - Horizontal squash (0..1)
  */
-export function setPrey(inst, x, y, scale, squash) {
-  const prey = inst.prey
-  prey.x = x
-  prey.y = y
-  prey.scale = scale
-  prey.squash = squash
+export function setPrey(inst, y) {
+  inst.preyY = y
 }
 
 /**
@@ -321,16 +256,6 @@ export function setPrey(inst, x, y, scale, squash) {
  */
 export function setDragging(inst, on) {
   inst.dragging = on
-}
-
-/**
- * The roots let the hero go at the cut's end: the coils vanish, the
- * pulling roots are gone with them.
- * @param {Object} inst - Root-tunnel inst
- */
-export function release(inst) {
-  inst.released = true
-  inst.dragging = false
 }
 
 /**
@@ -355,25 +280,30 @@ export function halfWidth(inst, y) {
 }
 
 /**
- * Advances the tearing front, strand sway and loose crumbs.
+ * The hole's walls at a world Y, for what falls into it.
+ * @param {Object} inst - Root-tunnel inst
+ * @param {number} y - World Y
+ * @param {{l: number, r: number, end: number}} out - Written: its walls' X, and the world Y it is torn down to so far
+ * @returns {boolean} False while it is not open yet
+ */
+export function wallsAt(inst, y, out) {
+  const { l, r } = probe(inst, y)
+  out.l = l
+  out.r = r
+  out.end = inst.revealY
+  return inst.open >= OPEN_ENOUGH
+}
+
+/**
+ * Advances the tearing front and loose crumbs.
  * @param {Object} inst - Root-tunnel inst
  * @param {number} dt - Frame time in seconds
  */
 export function onUpdate(inst, dt) {
-  inst.time += dt
   inst.tearing && (inst.revealY = Math.min(inst.bottomY, inst.revealY + TEAR_SPEED * dt))
   updateCrumbs(inst, dt)
 }
 
-//
-// Strand point arrays are allocated once and refilled every frame.
-//
-function newStrandPath(spec) {
-  return {
-    spec,
-    pts: Array.from({ length: STRAND_POINTS }, () => ({ x: 0, y: 0 }))
-  }
-}
 //
 // One sample per SPINE_STEP: centre and cavity edges (l, r), each wall
 // drifting on its own noise.
@@ -454,7 +384,7 @@ function clamp01(v) {
 }
 
 //
-// Bake: soil walls, cavity, torn root ends, then the lip debris on top,
+// Bake: soil walls, cavity, then the lip debris on top,
 // all cut along the turf line; film grain once.
 //
 function bakeTunnel(inst, rng) {
@@ -483,12 +413,24 @@ function paintTunnel(inst, ctx, rng, box) {
   ctx.save()
   traceBelowSurface(inst, ctx, box)
   ctx.clip()
-  paintCavity(inst, ctx, rng, box)
+  paintCavity(inst, ctx, box)
   paintWalls(inst, ctx, box)
-  paintWallRoots(inst, ctx, rng)
-  paintHangingRoots(inst, ctx, rng)
   ctx.restore()
+  fadeEnd(inst, ctx, box)
   paintLip(inst, ctx, rng)
+}
+//
+// The cut's bottom thinning out to nothing (see END_FADE).
+//
+function fadeEnd(inst, ctx, box) {
+  const fade = ctx.createLinearGradient(0, inst.bottomY - END_FADE, 0, inst.bottomY)
+  fade.addColorStop(0, 'rgba(0, 0, 0, 0)')
+  fade.addColorStop(1, 'rgba(0, 0, 0, 1)')
+  ctx.save()
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.fillStyle = fade
+  ctx.fillRect(box.x1, inst.bottomY - END_FADE, box.w, box.y2 - inst.bottomY + END_FADE)
+  ctx.restore()
 }
 //
 // Clip region: everything below the turf line, so the cut follows the
@@ -572,56 +514,16 @@ function strokePoly(ctx, pts, color, width) {
   ctx.stroke()
 }
 //
-// Thin roots grow out of the cavity edge into the soil, some forking.
-//
-function paintWallRoots(inst, ctx, rng) {
-  const count = Math.floor((inst.bottomY - inst.groundY) / WALL_ROOT_GAP)
-  ctx.globalAlpha = ROOT_ALPHA
-  for (let i = 0; i < count; i++) {
-    const y = inst.groundY + rng() * (inst.bottomY - inst.groundY)
-    const s = sampleAt(inst, y)
-    const side = rng() < 0.5 ? -1 : 1
-    const angle = (side < 0 ? Math.PI : 0) + (rng() * 2 - 1) * ROOT_ANGLE_RANGE
-    paintRootLine(ctx, rng, side < 0 ? s.l : s.r, y, angle, ROOT_W, inst.pal.root, true)
-  }
-  ctx.globalAlpha = 1
-}
-function paintRootLine(ctx, rng, x, y, angle, width, color, canBranch) {
-  const segments = ROOT_SEGMENTS_MIN + Math.floor(rng() * ROOT_SEGMENTS_RANGE)
-  ctx.strokeStyle = color
-  ctx.lineCap = 'round'
-  let a = angle
-  for (let i = 0; i < segments; i++) {
-    const len = ROOT_SEG_MIN + rng() * ROOT_SEG_RANGE
-    const nx = x + Math.cos(a) * len
-    const ny = y + Math.sin(a) * len
-    ctx.lineWidth = width * (1 - (1 - ROOT_TIP_FRAC) * (i / segments))
-    ctx.beginPath()
-    ctx.moveTo(x, y)
-    ctx.lineTo(nx, ny)
-    ctx.stroke()
-    canBranch && i === 1 && rng() < ROOT_BRANCH_CHANCE &&
-      paintRootLine(ctx, rng, nx, ny, a + (rng() < 0.5 ? -1 : 1) * ROOT_ANGLE_RANGE, width * ROOT_TIP_FRAC, color, false)
-    x = nx
-    y = ny
-    a += (rng() * 2 - 1) * ROOT_BEND
-  }
-}
-//
-// Torn turf: a moss strip with a lit top edge along the mound line.
-//
-//
 // Cavity: dark earth interior, warm spill under the crack, stepped
-// darkness with depth, root scrapes, a soft shade along the walls.
+// darkness with depth, a soft shade along the walls.
 //
-function paintCavity(inst, ctx, rng, box) {
+function paintCavity(inst, ctx, box) {
   const pal = inst.pal
   ctx.save()
   traceCavity(ctx, inst.spine)
   ctx.clip()
   ctx.fillStyle = pal.cavity
   ctx.fillRect(box.x1, box.y1, box.w, box.h)
-  paintGouges(inst, ctx, rng)
   ctx.fillStyle = pal.cavityGlow
   for (let i = 0; i < CAVITY_GLOW_BANDS; i++) {
     ctx.globalAlpha = CAVITY_GLOW_ALPHA * (1 - i / CAVITY_GLOW_BANDS)
@@ -635,31 +537,6 @@ function paintCavity(inst, ctx, rng, box) {
   }
   shadeWalls(inst, ctx)
   ctx.restore()
-}
-function paintGouges(inst, ctx, rng) {
-  const pal = inst.pal
-  const count = Math.floor((inst.bottomY - inst.groundY) / GOUGE_GAP)
-  ctx.lineCap = 'round'
-  ctx.lineWidth = GOUGE_W
-  for (let i = 0; i < count; i++) {
-    const y = inst.groundY + rng() * (inst.bottomY - inst.groundY)
-    const s = sampleAt(inst, y)
-    const x = s.l + rng() * (s.r - s.l)
-    const len = GOUGE_LEN_MIN + rng() * GOUGE_LEN_RANGE
-    const endX = x + spineX(inst, y + len) - s.x
-    ctx.globalAlpha = GOUGE_ALPHA
-    ctx.strokeStyle = pal.cavityDeep
-    strokeLine(ctx, x + GOUGE_SHADOW_DX, y, endX + GOUGE_SHADOW_DX, y + len)
-    ctx.strokeStyle = pal.gouge
-    strokeLine(ctx, x, y, endX, y + len)
-  }
-  ctx.globalAlpha = 1
-}
-function strokeLine(ctx, x1, y1, x2, y2) {
-  ctx.beginPath()
-  ctx.moveTo(x1, y1)
-  ctx.lineTo(x2, y2)
-  ctx.stroke()
 }
 //
 // The cavity darker along both walls (see EDGE_SHADES).
@@ -678,36 +555,6 @@ function shadeWalls(inst, ctx) {
 function strokeEdge(ctx, spine, key) {
   ctx.beginPath()
   spine.forEach((s, i) => i ? ctx.lineTo(s[key], s.y) : ctx.moveTo(s[key], s.y))
-  ctx.stroke()
-}
-//
-// Snapped root ends drooping from both walls into the cavity.
-//
-function paintHangingRoots(inst, ctx, rng) {
-  const pal = inst.pal
-  const count = Math.floor((inst.bottomY - inst.groundY) / HANG_ROOT_GAP)
-  ctx.lineCap = 'round'
-  for (let i = 0; i < count; i++) {
-    const y = inst.surfaceY + TURF_H + rng() * (inst.bottomY - inst.surfaceY)
-    const s = sampleAt(inst, y)
-    const side = rng() < 0.5 ? -1 : 1
-    const x = side < 0 ? s.l : s.r
-    const len = HANG_ROOT_LEN_MIN + rng() * HANG_ROOT_LEN_RANGE
-    const midX = x - side * len * 0.5
-    const endX = x - side * len * 0.6
-    const endY = y + len * HANG_ROOT_DROOP
-    ctx.strokeStyle = pal.contour
-    ctx.lineWidth = HANG_ROOT_W + STONE_CONTOUR_W
-    strokeCurve(ctx, x, y, midX, y, endX, endY)
-    ctx.strokeStyle = pal.rootDark
-    ctx.lineWidth = HANG_ROOT_W
-    strokeCurve(ctx, x, y, midX, y, endX, endY)
-  }
-}
-function strokeCurve(ctx, x1, y1, cx, cy, x2, y2) {
-  ctx.beginPath()
-  ctx.moveTo(x1, y1)
-  ctx.quadraticCurveTo(cx, cy, x2, y2)
   ctx.stroke()
 }
 //
@@ -775,15 +622,17 @@ function paintClod(inst, ctx, rng, x, y, tilt) {
 //
 // Raw spine sample nearest to a world Y (bake time only).
 //
+//
+// Raw spine sample nearest to a world Y (bake time only).
+//
 function sampleAt(inst, y) {
   const i = Math.max(0, Math.min(inst.spine.length - 1, Math.round((y - inst.topY) / SPINE_STEP)))
   return inst.spine[i]
 }
-
 //
 // Earth below the playfield floor across the current view: the level's
 // own soil carried on down (no other layer begins under the playfield), a
-// few stones and roots in it, film grain once.
+// few stones in it, film grain once.
 //
 function bakeDeepEarth(inst, rng) {
   const k = inst.k
@@ -808,27 +657,18 @@ function paintDeepEarth(inst, ctx, rng, box) {
     const r = WALL_STONE_R_MIN + rng() * WALL_STONE_R_RANGE
     paintStone(ctx, rng, box.x1 + rng() * box.w, box.y1 + rng() * box.h, r, pal.stoneDark, pal.stone, pal.contour)
   }
-  const roots = Math.floor(box.w / DEEP_ROOT_SPACING)
-  ctx.globalAlpha = ROOT_ALPHA
-  for (let i = 0; i < roots; i++) {
-    paintRootLine(ctx, rng, box.x1 + rng() * box.w, box.y1 + rng() * box.h, rng() * TAU, ROOT_W, pal.rootDark, true)
-  }
-  ctx.globalAlpha = 1
 }
 //
-// Draw order: deep earth, the cut, back strands and coil halves, the hero,
-// front coil halves with trailing strands and berries.
+// Draw order: deep earth, the cut, its crumbs, the hero.
 //
 function onDraw(inst) {
   if (inst.open <= 0) return
   drawDeepEarth(inst)
   inst.drawUnder?.()
   drawCut(inst)
-  queueBack(inst)
-  PolyBatch.flush(inst.back, inst.k)
+  inst.crumbs.forEach(({ x, y, r, color }) => PolyBatch.addDisc(inst.batch, x, y, r, color))
+  PolyBatch.flush(inst.batch, inst.k)
   inst.drawPrey?.()
-  queueFront(inst)
-  PolyBatch.flush(inst.front, inst.k)
 }
 //
 // The deep earth was baked across the view as the tunnel opened; the
@@ -870,92 +710,6 @@ function drawCut(inst) {
     })
   }
 }
-function queueBack(inst) {
-  const batch = inst.back
-  inst.released || inst.pullers.forEach(strand => queuePuller(inst, strand))
-  inst.crumbs.forEach(crumb => PolyBatch.addDisc(batch, crumb.x, crumb.y, crumb.r, crumb.color))
-  inst.released || COIL_DYS.forEach(dy => queueCoilHalf(inst, batch, dy, false))
-}
-function queueFront(inst) {
-  inst.released || COIL_DYS.forEach(dy => queueCoilHalf(inst, inst.front, dy, true))
-}
-//
-// Path from (x0, y0) to (x1, y1) that bends with the cut, swings with time
-// and hugs one wall, more and more toward the end.
-//
-function fillStrandPath(inst, strand, x0, y0, x1, y1, side, hug) {
-  const spec = strand.spec
-  const c0 = spineX(inst, y0)
-  const c1 = spineX(inst, y1)
-  const last = strand.pts.length - 1
-  strand.pts.forEach((p, i) => {
-    const u = i / last
-    const y = y0 + (y1 - y0) * u
-    const bend = spineX(inst, y) - (c0 + (c1 - c0) * u)
-    const weight = Math.min(1, u * HUG_RAMP_GAIN)
-    const swayIn = PULL_SWAY_BASE + (1 - PULL_SWAY_BASE) * u
-    const sway = spec.sway * Math.sin(inst.time * SWAY_SPEED + spec.phase + u * SWAY_WAVE) * swayIn
-    p.x = x0 + (x1 - x0) * u + bend + side * hug * halfWidth(inst, y) * weight + sway
-    p.y = y
-  })
-}
-//
-// Living root: from the coils down along a wall to the tearing front.
-//
-function queuePuller(inst, strand) {
-  const spec = strand.spec
-  const prey = inst.prey
-  const x0 = prey.x + spec.dx * prey.scale
-  const y0 = prey.y + spec.dy * prey.scale
-  const y1 = Math.min(inst.revealY - PULL_TIP_BACK, y0 + spec.reach)
-  if (y1 <= y0) return
-  fillStrandPath(inst, strand, x0, y0, spineX(inst, y1), y1, spec.side, spec.hug)
-  queueRootlets(inst.back, strand.pts, spec.side, inst.colors)
-  queueStrandBody(inst.back, strand.pts, spec.w, inst.colors.puller, inst.colors.pullerLight, inst.colors.contour)
-}
-//
-// Short side rootlets clawing into the wall the root runs along.
-//
-function queueRootlets(batch, pts, side, c) {
-  for (let i = ROOTLET_EVERY; i < pts.length - 1; i += ROOTLET_EVERY) {
-    const p = pts[i]
-    const flip = (i / ROOTLET_EVERY) % 2 ? side : -side
-    const ex = p.x + flip * ROOTLET_LEN
-    const ey = p.y + ROOTLET_DROP
-    PolyBatch.addLine(batch, p.x, p.y, ex, ey, ROOTLET_W + STRAND_CONTOUR_W * 2, c.contour)
-    PolyBatch.addLine(batch, p.x, p.y, ex, ey, ROOTLET_W, c.puller)
-  }
-}
-function queueStrandBody(batch, pts, w, fill, light, contour) {
-  addTaperedPass(batch, pts, w + STRAND_CONTOUR_W * 2, STRAND_TIP_W + STRAND_CONTOUR_W * 2, contour)
-  addTaperedPass(batch, pts, w, STRAND_TIP_W, fill)
-  addTaperedPass(batch, pts, w * STRAND_LIGHT_FRAC, STRAND_TIP_W * STRAND_LIGHT_FRAC, light)
-}
-//
-// Coil band around the hero: the half behind him goes into the back batch,
-// the half in front into the front batch; contour pass first.
-//
-function queueCoilHalf(inst, batch, dy, front) {
-  const { prey, colors: c } = inst
-  const cx = prey.x
-  const cy = prey.y + dy * prey.scale
-  const rx = COIL_RX * prey.scale * (1 - prey.squash)
-  const ry = COIL_RY * prey.scale
-  const passes = [[COIL_W + STRAND_CONTOUR_W * 2, c.contour], [COIL_W, c.puller], [COIL_W * STRAND_LIGHT_FRAC, c.pullerLight]]
-  passes.forEach(([w, color]) => {
-    for (let i = 0; i < COIL_SEGMENTS; i++) {
-      const a0 = (i / COIL_SEGMENTS) * TAU
-      const a1 = ((i + 1) / COIL_SEGMENTS) * TAU
-      if ((Math.sin((a0 + a1) * 0.5) > 0) !== front) continue
-      const x0 = cx + Math.cos(a0) * rx
-      const y0 = cy + Math.sin(a0) * ry + Math.cos(a0) * COIL_TILT
-      const x1 = cx + Math.cos(a1) * rx
-      const y1 = cy + Math.sin(a1) * ry + Math.cos(a1) * COIL_TILT
-      PolyBatch.addLine(batch, x0, y0, x1, y1, w, color)
-      PolyBatch.addDisc(batch, x1, y1, w * 0.5, color)
-    }
-  })
-}
 //
 // Loose crumbs: spawned at the walls beside the hero while dragged, fall
 // under gravity and expire.
@@ -974,10 +728,10 @@ function updateCrumbs(inst, dt) {
   inst.crumbIn -= dt
   if (inst.crumbIn > 0 || crumbs.length >= CRUMB_MAX) return
   inst.crumbIn = CRUMB_GAP
-  const y = inst.prey.y + (Math.random() * 2 - 1) * CRUMB_SPREAD_Y
+  const y = inst.preyY + (Math.random() * 2 - 1) * CRUMB_SPREAD_Y
   const p = probe(inst, y)
   const side = Math.random() < 0.5 ? -1 : 1
-  const colors = inst.colors.crumbs
+  const colors = inst.crumbColors
   crumbs.push({
     x: side < 0 ? p.l : p.r,
     y,

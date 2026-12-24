@@ -8,7 +8,9 @@ import { measured, mix, pointAt } from '../../../utils/measured-way.js'
 // along bending lines. The root itself is the tail going on: it begins under the
 // tail's last points (the entry's lap), as thick as it, with its picture. It goes
 // deep, wandering, side roots leaving it and hairs leaving those, and grows by its
-// length, every side root from the moment the tip has passed the place it leaves.
+// length, every side root from the moment the tip has passed the place it leaves. It
+// starts as the tail run in like a spear, as long and straight down; it bends into its
+// wandering way over the first BENT_BY of its growth, its side roots going with it.
 //
 // The root is DEEP px down (where nothing else is asked for), W px thick for
 // what leaves it, thinning as the power PLANT.thin of what is left; it wanders
@@ -45,6 +47,7 @@ const HAIR_LONG_RANGE = 9
 const HAIR_W = 1.1
 const HAIR_STATIONS = 9
 const BEND = 0.2
+const BENT_BY = 0.7
 const UNEVEN = 0.3
 
 /**
@@ -61,6 +64,7 @@ export function create(k, { skin, tail, room }) {
     strips: StripBundle.create(k, [...hairs, ...sides, { tiles: [tail], count }]),
     line: Array.from({ length: count }, () => ({ x: 0, y: 0, w: 0 })),
     room,
+    bent: 1,
     roots: [],
     long: 1
   }
@@ -81,12 +85,14 @@ export function settle(inst, { lean = 0, deep = DEEP } = {}) {
  * @param {Object} inst - Root inst
  * @param {{x: number, y: number, over: number, lap: Array<{x: number, y: number, w: number}>}} top - World point it goes down from, the tail's points before it and which way over the tail lies (the body's entry)
  * @param {number} grown - 0 (none) … 1
+ * @param {number} spear - How long it is as it begins (px)
  */
-export function onDraw(inst, top, grown) {
+export function onDraw(inst, top, grown, spear) {
   if (grown <= 0) return
+  inst.bent = Math.min(1, grown / BENT_BY)
   inst.roots.forEach((root, i) => {
-    if (!root.parent) return layMain(inst, root, i, grown, top)
-    layGrown(inst.line, 0, root, grown * inst.long - root.from, top)
+    if (!root.parent) return layMain(inst, root, i, mix(spear, inst.long, grown), top)
+    layGrown(inst.line, 0, root, grown * inst.long - root.from, top, inst.bent)
     StripBundle.lay(inst.strips, i, inst.line, root.lit)
   })
   StripBundle.onDraw(inst.strips)
@@ -116,14 +122,14 @@ export function placeOn(top, { way, w }, s, out) {
 //
 // The root itself: the tail's last points, then its own way on from them.
 //
-function layMain({ line, strips, long, room }, root, i, grown, { x, y, lap, over }) {
+function layMain({ line, strips, room, bent }, root, i, reach, { x, y, lap, over }) {
   lap.forEach((p, n) => {
     line[n].x = p.x
     line[n].y = p.y
     line[n].w = p.w * room
   })
   root.w = lap.at(-1).w
-  layGrown(line, lap.length, root, grown * long, { x, y })
+  layGrown(line, lap.length, root, reach, { x, y }, bent)
   for (let n = lap.length; n < line.length; n++) line[n].w *= room
   StripBundle.lay(strips, i, line, -over)
 }
@@ -131,11 +137,12 @@ function layMain({ line, strips, long, room }, root, i, grown, { x, y, lap, over
 // The root and all that leaves it, in the order they are drawn (hairs, side
 // roots, the root itself): each its way from the top, its width, and how far
 // the tip has come when it starts (`from`), the one it leaves (`parent`, none for
-// the root itself) and how far along that (`at`).
+// the root itself), how far along that (`at`) and how far aside of the top it leaves
+// the root itself (`hangs`).
 //
 function groundRoots(lean, deep) {
   const phase = Math.random() * TAU
-  const main = { from: 0, w: W, parent: null, at: 0, way: measured(Array.from({ length: PLANT.stations }, (_, i) => mainAt(i / (PLANT.stations - 1), phase, lean, deep))) }
+  const main = { from: 0, w: W, parent: null, at: 0, hangs: 0, way: measured(Array.from({ length: PLANT.stations }, (_, i) => mainAt(i / (PLANT.stations - 1), phase, lean, deep))) }
   const sides = Array.from({ length: SIDES }, (_, i) => sideRoot(main, i))
   const hairs = sides.flatMap(side => Array.from({ length: HAIRS }, (_, i) => hairRoot(side, i)))
   return [...hairs, ...sides, main]
@@ -177,15 +184,16 @@ function branchOff(from, share, dir, long, w, stations, down) {
     const last = way.at(-1)
     way.push({ x: last.x + Math.sin(turn) * step, y: last.y + Math.cos(turn) * step })
   }
-  return { from: from.from + start.s, w, parent: from, at: start.s, lit: dir > 0 ? 1 : -1, way: measured(way) }
+  return { from: from.from + start.s, w, parent: from, at: start.s, hangs: from.parent ? from.hangs : start.x, lit: dir > 0 ? 1 : -1, way: measured(way) }
 }
 //
 // A root's stations with `reach` px of it grown, from the line's station `first`
 // on: those past its tip lie on the tip, and it is thin there wherever that is.
 // What leaves another is thinner while it is short; the root itself is ever as
-// thick at its top as the tail there.
+// thick at its top as the tail there. `bent`: how far it has gone from straight down to
+// its own way.
 //
-function layGrown(line, first, { way, w, parent }, reach, top) {
+function layGrown(line, first, { way, w, parent, hangs }, reach, top, bent) {
   const long = way.at(-1).s
   const shown = Math.max(0, Math.min(long, reach))
   const thick = parent ? w * Math.min(1, HALF + HALF * shown / long) : w
@@ -194,7 +202,7 @@ function layGrown(line, first, { way, w, parent }, reach, top) {
     const q = p.s > shown ? pointAt(way, shown) : p
     const left = shown > 0 ? Math.max(0, 1 - p.s / shown) : 0
     const out = line[first + i]
-    out.x = top.x + q.x
+    out.x = top.x + (parent ? q.x - hangs * (1 - bent) : q.x * bent)
     out.y = top.y + q.y
     out.w = p.s > shown || shown <= 0 ? 0 : mix(TIP_W, thick, left ** PLANT.thin)
   }

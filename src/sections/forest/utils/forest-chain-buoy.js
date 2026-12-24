@@ -14,7 +14,8 @@ import {
   staticBakeHolder,
   isWorldSpanInView
 } from './forest-static-bake.js'
-import { drawForestPlant, forestPlantBounds } from './forest-plants.js'
+import { drawForestPlant, forestPlantBounds, measureForestPlant } from './forest-plants.js'
+import * as PlantSway from './forest-plant-sway.js'
 import * as EarthMerge from './forest-earth-merge.js'
 import * as Earth from '../../cave/utils/cave-earth.js'
 import { CAVE_CFG } from '../../cave/cfg.js'
@@ -100,7 +101,14 @@ const BUOY_BLINK_MAX_INTERVAL = 20
 // is found a frame after it happens, and the stalk gave with his contour
 // already on it. A hero landing on the eye kicks its top joint
 // (JOLT_TOP_IMPULSE px/s, a random way), and the wave runs down the stalk.
+// These are the numbers of a stalk JOLT_TALL px tall: a taller one is slower
+// and stops later (within JOLT_SOFT), and each is denser or looser than the
+// next and dies down in its own time (JOLT_DENSE, JOLT_DAMP: shares).
 //
+const JOLT_TALL = 180
+const JOLT_SOFT = { least: 0.75, most: 1.3 }
+const JOLT_DENSE = { min: 0.8, range: 0.5 }
+const JOLT_DAMP = { min: 0.75, range: 0.6 }
 const JOLT_IMPULSE = 230
 const JOLT_TOP_IMPULSE = 170
 const JOLT_GAIN_FOOT = 0.25
@@ -118,6 +126,7 @@ const JOLT_CRAWLER_BAND = 90
 const JOLT_MAX_STEP = 80
 const JOLT_COOLDOWN = 0.6
 const JOLT_MAX_DT = 0.05
+const GIVE_SEED_MULT = 1000
 //
 // A segment is a bone of one length: swayed or knocked aside it leans, its
 // far joint coming down as far as it goes across (it used to stay a full
@@ -198,8 +207,11 @@ const CLEAR_KEY = '|clear-cave'
 const RGBA = 4
 const ALPHA_AT = 3
 //
-// Ferns and long leaves at the seabed anchor — baked once like the root fan.
+// Ferns and long leaves at the stalk's foot — baked once like the root fan,
+// each of them swaying by itself as someone brushes past (forest-plant-sway.js);
+// a leaf counts as LEAF_HALF_MIN px wide to either side at the least.
 //
+const LEAF_HALF_MIN = 8
 const BUOY_GREENERY_BACK_BAKE_SLOT = 'buoyGreeneryBack'
 const BUOY_GREENERY_FRONT_BAKE_SLOT = 'buoyGreeneryFront'
 const BUOY_GREENERY_GRAIN_SEED = 0.67
@@ -240,6 +252,7 @@ const BUOY_CULL_PAD = 60
  * @param {Object} cfg - Configuration
  * @param {Object} cfg.k - Kaplay inst
  * @param {Array<{x: number, groundY: number}>} cfg.spots - World anchor points
+ * @param {Object} cfg.sway - The scene's swaying plants (forest-plant-sway.js)
  * @param {number} cfg.earthBottomY - Deepest Y of the underground earth band
  * @param {Array<{x1: number, x2: number}>} [cfg.woodPlatformBands] - Wood platforms the buoys under which stay hidden
  * @param {number} [cfg.platformXMargin] - Px past a platform's ends still under it
@@ -293,14 +306,16 @@ export function create(cfg) {
       armDx,
       chainPts: Array.from({ length: segmentCount + 1 }, () => ({ x: spot.x, y: spot.groundY })),
       litPts: Array.from({ length: segmentCount + 1 }, () => ({ x: spot.x, y: spot.groundY })),
+      give: giveOf(seed, segmentCount * (spot.segmentLen ?? BUOY_SEGMENT_LEN_DEFAULT)),
       _bakeK: null,
-      _bakedBack: null,
-      _bakedFront: null,
+      backRow: null,
+      frontRow: null,
       baseGreenery: buildBuoyBaseGreenery(spot.x, spot.groundY, spot.seed ?? (spot.x * 0.041 + i * 1.7))
     }
   })
   const inst = {
     k,
+    sway: cfg.sway,
     earthBottomY,
     buoys,
     roots: null,
@@ -386,7 +401,7 @@ export function collectSights(inst, predator, valera) {
  */
 export function triggerBuoyLandBlink(buoy) {
   if (!buoy) return
-  buoy.joltV[buoy.joltV.length - 1] += (Math.random() < 0.5 ? -1 : 1) * JOLT_TOP_IMPULSE
+  buoy.joltV[buoy.joltV.length - 1] += (Math.random() < 0.5 ? -1 : 1) * JOLT_TOP_IMPULSE / buoy.give.dense
   if (buoy.landHoldLeft > 0) return
   const closing = buoy.blinkLeft > BUOY_BLINK_SEC * 0.5
   closing || (buoy.blinkLeft = BUOY_BLINK_SEC * (1 - Math.asin(Math.min(1, buoy.lidClose ?? 0)) / Math.PI))
@@ -401,7 +416,7 @@ export function triggerBuoyLandBlink(buoy) {
  */
 export function prewarm(inst) {
   for (let i = 0; i < inst.buoys.length; i++) {
-    ensureBuoyBakes(inst.k, inst.buoys[i])
+    ensureBuoyBakes(inst, inst.buoys[i])
   }
 }
 
@@ -432,7 +447,7 @@ export function onDraw(inst, colors, view = null) {
   for (let i = 0; i < all.length; i++) {
     const buoy = all[i]
     if (isWorldSpanInView(buoy.x - BUOY_CULL_PAD, buoy.x + BUOY_CULL_PAD, view) && isBuoyShown(inst, buoy)) {
-      ensureBuoyBakes(k, buoy)
+      ensureBuoyBakes(inst, buoy)
       buildBuoyChainPoints(buoy, inst.time)
       visible.push(buoy)
     }
@@ -440,7 +455,7 @@ export function onDraw(inst, colors, view = null) {
   drawRoots(inst, view)
   const n = visible.length
   if (!n) return
-  for (let i = 0; i < n; i++) drawStaticDecorSprite(k, visible[i]._bakedBack)
+  for (let i = 0; i < n; i++) visible[i].backRow && PlantSway.drawRow(visible[i].backRow)
   const batch = inst.bodyBatch
   PolyBatch.reset(batch)
   for (let i = 0; i < n; i++) addBuoyBody(batch, visible[i], visible[i].chainPts, colors.stalkContour, BUOY_CONTOUR_PAD)
@@ -448,14 +463,40 @@ export function onDraw(inst, colors, view = null) {
   for (let i = 0; i < n; i++) addBuoyStalk(batch, visible[i], litLineOf(visible[i]), colors.stalkLight, 0, BUOY_STALK_LIGHT_FRAC)
   for (let i = 0; i < n; i++) addBuoyEye(inst, batch, visible[i], visible[i].chainPts, colors, visible[i].lookX, visible[i].lookY)
   PolyBatch.flush(batch, k)
-  for (let i = 0; i < n; i++) drawStaticDecorSprite(k, visible[i]._bakedFront)
+  for (let i = 0; i < n; i++) visible[i].frontRow && PlantSway.drawRow(visible[i].frontRow)
 }
-function ensureBuoyBakes(k, buoy) {
+function ensureBuoyBakes(inst, buoy) {
+  const { k } = inst
   if (buoy._bakeK === k) return
   const greeneryColors = buoyGreeneryPainterColors()
+  const { ferns, leavesBack, leavesFront } = buoy.baseGreenery
+  const fernPlants = ferns.map(({ size, paintSeed }) => measureForestPlant({ x: buoy.x, size, rng: createSeededRandom(paintSeed) })).filter(Boolean)
   buoy._bakeK = k
-  buoy._bakedBack = bakeBuoyBaseGreeneryBack(k, buoy, greeneryColors)
-  buoy._bakedFront = bakeBuoyBaseGreeneryFront(k, buoy, greeneryColors)
+  buoy.backRow = addGreenery(inst, buoy, bakeBuoyBaseGreeneryBack(k, buoy, greeneryColors), [...fernPlants, ...leavesBack.map(leafPlant)])
+  buoy.frontRow = addGreenery(inst, buoy, bakeBuoyBaseGreeneryFront(k, buoy, greeneryColors), leavesFront.map(leafPlant))
+}
+//
+// The greens at a stalk's foot as a row that sways (null: none baked).
+//
+function addGreenery(inst, { groundY }, baked, plants) {
+  return baked && PlantSway.addRow(inst.sway, { sprite: baked.sprite, x: baked.x, y: baked.y, baseAt: () => groundY, plants, staysShown: true })
+}
+//
+// A leaf as a plant of the row: it stands where its middle is.
+//
+function leafPlant({ pts }) {
+  const foot = pts[0]
+  const tip = pts[pts.length - 1]
+  return { x: (foot.x + tip.x) / 2, size: foot.y - Math.min(...pts.map(p => p.y)), half: Math.max(LEAF_HALF_MIN, Math.abs(tip.x - foot.x) / 2) }
+}
+//
+// How a stalk gives to a knock: its own shares of the common spring (see JOLT_TALL).
+//
+function giveOf(seed, tall) {
+  const rng = createSeededRandom(Math.round(seed * GIVE_SEED_MULT))
+  const soft = Math.max(JOLT_SOFT.least, Math.min(JOLT_SOFT.most, Math.sqrt(JOLT_TALL / tall)))
+  const dense = JOLT_DENSE.min + rng() * JOLT_DENSE.range
+  return { dense, stiff: soft * soft / dense, damp: soft * (JOLT_DAMP.min + rng() * JOLT_DAMP.range) }
 }
 //
 // The roots' tiles in view that the merged earth sprite does not hold.
@@ -923,7 +964,7 @@ function knockBuoy(buoy, prevX, x, face, onGround) {
   if (!onGround || buoy.joltCool > 0 || prevX === x || Math.abs(x - prevX) > JOLT_MAX_STEP) return
   const lead = Math.sign(x - prevX) * face
   if ((prevX + lead - buoy.x) * (x + lead - buoy.x) > 0) return
-  buoy.joltV[0] += Math.sign(x - prevX) * JOLT_IMPULSE
+  buoy.joltV[0] += Math.sign(x - prevX) * JOLT_IMPULSE / buoy.give.dense
   buoy.joltCool = JOLT_COOLDOWN
 }
 //
@@ -947,12 +988,13 @@ function updateBuoyJolt(buoy, dt) {
 function stepBuoyJolt(buoy, dt) {
   const d = buoy.joltD
   const v = buoy.joltV
+  const { stiff, damp } = buoy.give
   const last = d.length - 1
   for (let i = 0; i <= last; i++) {
     const below = i === 0 ? 0 : d[i - 1]
     const link = (below - d[i]) + (i === last ? 0 : d[i + 1] - d[i])
     const lighter = 1 + i * JOLT_LIGHTER
-    v[i] += (-JOLT_ANCHOR * d[i] + JOLT_LINK * lighter * link - JOLT_DAMPING * v[i]) * dt
+    v[i] += (stiff * (-JOLT_ANCHOR * d[i] + JOLT_LINK * lighter * link) - damp * JOLT_DAMPING * v[i]) * dt
   }
   for (let i = 0; i <= last; i++) d[i] += v[i] * dt
 }

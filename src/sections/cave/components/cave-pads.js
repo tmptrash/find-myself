@@ -61,6 +61,10 @@ const HOLD_SLACK = 12
 // them (else none); the stems give with them, less the deeper.
 //
 const LINE_DROP = 5
+//
+// How deep it goes as it stirs, winking at the hero (halo.js), px of a whole size.
+//
+const STIR_DEPTH = 30
 const SAG_KICK = 70
 const SAG_K = 140
 const SAG_DAMP = 11
@@ -124,6 +128,7 @@ export function create(cfg) {
     colW: width / CROWN_COLS,
     color: getRGB(k, C.tint),
     sag: 0,
+    stir: null,
     sagV: 0,
     bobs: new Float32Array(CROWN_COLS + 1),
     crownMesh: newMesh(k, 1, 0, CROWN_H),
@@ -243,6 +248,15 @@ export function onDrawCrown(inst, view) {
 }
 
 /**
+ * The crown stirs as it winks (halo.js): it goes down and springs up.
+ * @param {Object} inst - Pads instance
+ * @param {{turn: number, wide: number, tall: number}} move - How, from now on: shares of its size
+ */
+export function stir(inst, move) {
+  inst.stir = move
+}
+
+/**
  * Draws the crown once more as it winks (halo.js), as
  * onDrawCrown laid it.
  * @param {Object} inst - Pads instance
@@ -298,7 +312,7 @@ function layRow(inst, mesh, r, x, y, follow) {
   for (let c = 0; c <= CROWN_COLS; c++) {
     const p = mesh.pts[at + c]
     p.x = x + c * inst.colW
-    p.y = y + (inst.sag + inst.bobs[c]) * follow
+    p.y = y + (inst.sag + inst.bobs[c] + (1 - (inst.stir?.tall ?? 1)) * STIR_DEPTH) * follow
   }
 }
 function drawMesh(inst, mesh, paint = null) {

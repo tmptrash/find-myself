@@ -105,16 +105,22 @@ export function undergroundLayers(k, x, floorY) {
  * @param {CanvasRenderingContext2D} ctx - Canvas context
  * @param {{x: number, y: number}} foot - Trunk's foot on the ground line
  * @param {number} scale - Size over the level's
+ * @param {CanvasRenderingContext2D} low - The layer of the small plants that sway, at the level's size, 0 on the ground line
+ * @returns {Array<Object>} Its greens on that layer (forest-plant-sway.js's plants, X in the level's px from the layer's left)
  */
-export function paintOnCanvas(ctx, foot, scale) {
+export function paintOnCanvas(ctx, foot, scale, low) {
   const body = paintBody()
-  if (!body) return
+  if (!body) return []
   const plants = paintForestFootPlants(PLANTS)
   TreeRoots.paint(ctx, TreeRoots.TREE.STUMP, ShoreTree.trunkBark(), foot, scale)
   ctx.drawImage(body.canvas, foot.x + body.dx * scale, foot.y + body.dy * scale, body.canvas.width * scale, body.canvas.height * scale)
   ctx.drawImage(plants.canvas, foot.x + plants.dx * scale, foot.y + plants.dy * scale, plants.canvas.width * scale, plants.canvas.height * scale)
+  const x = foot.x / scale
+  low.drawImage(plants.front, x + plants.dx, plants.dy)
   freeCanvas(body.canvas)
   freeCanvas(plants.canvas)
+  freeCanvas(plants.front)
+  return plants.low.map(plant => ({ ...plant, x: x + plant.x }))
 }
 
 /**

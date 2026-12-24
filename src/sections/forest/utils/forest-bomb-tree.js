@@ -58,9 +58,13 @@ const BOMB_SCALE = 0.22
 const GROUND_TUCK = 2
 //
 // Landing jolt (utils/forest-tree-jolt.js): the tree swings round its foot
-// by up to SHAKE_MAX_RAD.
+// by up to SHAKE_MAX_RAD with a trunk SHAKE_TRUNK_HALF_W picture px thick to
+// either side; a thicker one less and faster, each by a share of its own
+// (SHAKE_OWN).
 //
 const SHAKE_MAX_RAD = 0.07
+const SHAKE_TRUNK_HALF_W = 55
+const SHAKE_OWN = { min: 0.85, range: 0.3 }
 const RAD_TO_DEG = 180 / Math.PI
 const VIEW_PAD = 20
 //
@@ -118,7 +122,7 @@ export function releaseForestBombTrees() {
  */
 export function create(cfg) {
   const { k, spots, sway, shut = [] } = cfg
-  const trees = spots.map((spot, i) => ({ x: spot.x, groundY: spot.groundY, look: TREES[i % TREES.length], lookIndex: i % TREES.length, sprites: null, roots: null, jolt: TreeJolt.create() }))
+  const trees = spots.map((spot, i) => ({ x: spot.x, groundY: spot.groundY, look: TREES[i % TREES.length], lookIndex: i % TREES.length, sprites: null, roots: null, ...swingOf(spot, TREES[i % TREES.length]) }))
   const inst = { k, trees, sway, shut }
   ensureSprites(inst)
   return inst
@@ -315,7 +319,14 @@ function bakePart(k, rect, scale, id) {
 // Current jolt swing of a tree (radians).
 //
 function shakeAngle(tree) {
-  return TreeJolt.angle(tree.jolt, SHAKE_MAX_RAD)
+  return TreeJolt.angle(tree.jolt, tree.shakeMax)
+}
+//
+// How a tree swings: by its trunk's thickness and a share of its own.
+//
+function swingOf({ x }, { footHalfW }) {
+  const quick = footHalfW / SHAKE_TRUNK_HALF_W * (SHAKE_OWN.min + createSeededRandom(Math.round(x))() * SHAKE_OWN.range)
+  return { jolt: TreeJolt.create(quick), shakeMax: SHAKE_MAX_RAD / quick }
 }
 //
 // True when a world X span is (near) the visible range.

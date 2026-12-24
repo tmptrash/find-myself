@@ -3,6 +3,7 @@ import * as Hearing from './hearing.js'
 import * as Side from './sound-side.js'
 import * as BerrySound from './berry-sound.js'
 import * as RopeSound from './rope-sound.js'
+import * as StabSound from './stab-sound.js'
 import * as WinkSound from './wink-sound.js'
 import * as Takes from './sound-takes.js'
 import { freeOnEnd } from './audio-free.js'
@@ -341,6 +342,7 @@ export function create() {
 
   const spawnGain = ctx.createGain()
   spawnGain.connect(forestSfxGain)
+  WinkSound.load(ctx)
   return {
     // Audio context
     audioContext: ctx,
@@ -792,14 +794,15 @@ export function playForestAppleSoftFall(instance, near = 1, x) {
 }
 
 /**
- * A thing winking at the hero (halo.js): one soft hum as it begins to wink.
+ * A thing winking at the hero (halo.js): one soft sound as it begins to wink.
  * @param {Object} instance - Sound instance from create()
  * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)
  * @param {number} x - World X it sounds from
+ * @param {string} way - Whether it hangs or stands (Halo.WAY)
  */
-export function playWink(instance, near, x) {
+export function playWink(instance, near, x, way) {
   if (!instance?.audioContext || near <= 0 || globalMuteProceduralSounds) return
-  WinkSound.play(instance.audioContext, Side.at(instance.sides, x).out, near)
+  WinkSound.play(instance.audioContext, Side.at(instance.sides, x).out, near, way)
 }
 
 /**
@@ -1428,6 +1431,18 @@ export function playBugTongue(instance, near, x) {
   if (!ctx || near <= 0) return
   const { volume, vary } = CFG.audio.sfx.bugTongue
   Takes.play(RopeSound.create(ctx), ctx, Side.at(instance.sides, x).out, volume * near, vary)
+}
+/**
+ * Valera's tail run into the ground like a spear (stab-sound.js).
+ * @param {Object} instance - Sound instance from create()
+ * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)
+ * @param {number} x - World X it sounds from
+ */
+export function playTailStab(instance, near, x) {
+  const ctx = runningProceduralContext(instance)
+  if (!ctx || near <= 0) return
+  const { volume, vary } = CFG.audio.sfx.tailStab
+  Takes.play(StabSound.create(ctx), ctx, Side.at(instance.sides, x).out, volume * near, vary)
 }
 /**
  * The apple bug eating: like ripe berries squashed (berry-sound.js).

@@ -147,6 +147,11 @@ const STAND_SINK_MAX = 14
 const STAND_SPLAY = 3
 const STAND_KNEE_SHARE = 0.04
 //
+// In the air his knees show AIR_KNEE_SHARE of their bend: tucked up his legs are short and
+// round, as they are painted.
+//
+const AIR_KNEE_SHARE = 0.12
+//
 // Turning side on he steps from foot to foot: a foot goes up by STEP_LIFT px,
 // his body down by STEP_DIP over the other one — the less the nearer he is to
 // facing the player: turned back to him, he must not rise at the very end.
@@ -224,14 +229,17 @@ const QUAD_INDICES = 6
  * @param {{join: Object, body: Object, columns: Array<Object>}|null} tones - Body colours from sampleBodyTones()
  * @param {Object} [opts]
  * @param {boolean} [opts.standing=false] - Legs of the idle body (both near ones)
+ * @param {boolean} [opts.air=false] - Legs of the body in the air (both near ones too)
  * @returns {Object} Legs inst
  */
 export function create(k, tones, opts = {}) {
-  const standing = Boolean(opts.standing)
-  const hips = standing ? HeroPicture.IDLE_HIP_POINTS : HeroPicture.RUN_HIP_POINTS
+  const air = Boolean(opts.air)
+  const standing = Boolean(opts.standing) || air
+  const hips = air ? HeroPicture.AIR_HIP_POINTS : standing ? HeroPicture.IDLE_HIP_POINTS : HeroPicture.RUN_HIP_POINTS
   return {
     k,
     standing,
+    cells: standing && !air ? 'standing' : 'running',
     hips,
     colors: legColors(tones, standing),
     tones: tones?.columns ?? null,
@@ -336,6 +344,49 @@ export function pose(inst, cfg) {
     solveKnee(leg, leg.fx, footY, facing)
     layJoin(leg)
   })
+}
+
+/**
+ * Poses the legs of a hero in the air (hero-air.js), each foot where it is told.
+ * @param {Object} inst - Legs inst (create's `air`)
+ * @param {Object} cfg
+ * @param {number} cfg.x - Hero centre X (world)
+ * @param {number} cfg.y - Hero centre Y (world, hitbox position)
+ * @param {number} cfg.facing - 1 right, -1 left
+ * @param {number} cfg.bodyDy - How far down the body is moved
+ * @param {number} cfg.lean - Deg it leans the way he faces
+ * @param {Array<{up: number, ahead: number}>} cfg.feet - Each foot: how far over the ground line of a hero standing there, how far ahead of its hip
+ */
+export function poseAir(inst, { x, y, facing, bodyDy, lean, feet }) {
+  const turn = lean * facing * Math.PI / 180
+  const pivotY = y + bodyDy + HeroSkin.LEAN_PIVOT_Y
+  inst.bodyDy = bodyDy
+  inst.bodyX = x
+  inst.bodyTop = y + bodyDy - HALF
+  inst.facing = facing
+  inst.lean = lean * facing
+  inst.hips.forEach((hip, i) => {
+    const leg = inst.legs[i]
+    const dx = (hip.x - HALF) * facing
+    const dy = hip.y - HALF - HIP_TUCK - HeroSkin.LEAN_PIVOT_Y
+    leg.hx = x + Math.cos(turn) * dx - Math.sin(turn) * dy
+    leg.hy = pivotY + Math.sin(turn) * dx + Math.cos(turn) * dy
+    const footY = y + HeroPicture.FEET_Y - HALF - feet[i].up - FOOT_R
+    solveKnee(leg, leg.hx + feet[i].ahead * facing, Math.max(leg.hy + HIP_TUCK, footY), facing, AIR_KNEE_SHARE)
+    layJoin(leg)
+  })
+}
+
+/**
+ * Where the feet of a running or a standing pair are now, the hind one first.
+ * @param {Object} inst - Legs inst
+ * @param {number} x - Hero centre X (world)
+ * @param {number} y - Hero centre Y (world)
+ * @param {number} facing - 1 right, -1 left
+ * @returns {Array<{up: number, x: number}>} How far over the ground line of a hero standing there, how far ahead of his middle
+ */
+export function feetNow(inst, x, y, facing) {
+  return inst.legs.map((leg, i) => ({ up: y + HeroPicture.FEET_Y - HALF - leg.fy - legR(inst, i), x: (leg.fx - x) * facing })).sort((a, b) => a.x - b.x)
 }
 
 /**
@@ -769,13 +820,13 @@ function spanMesh(mesh, legs) {
 //
 // The mesh over the body's bottom and the legs as one (hero-skin.js), its cells
 // SKIN_CELL px: the contour is all its own there, and stays even on a screen
-// that shows it bigger (a running pair's, shaded anew every frame, coarser).
+// that shows it bigger (a pair's shaded anew every frame, running or in the air, coarser).
 //
 function spanSkin(inst) {
   const { skin, legs } = inst
   HeroSkin.lay(skin, { body: inst.body, legs, bodyX: inst.bodyX, bodyTop: inst.bodyTop, facing: inst.facing, lean: inst.lean, near: inst.near, grey: inst.grey, legR: FOOT_R, farR: legR(inst, 1 - inst.near) })
-  inst.skinCfg ??= { legs, legR: FOOT_R, seam: inst.standing ? SKIN_SEAM.standing : SKIN_SEAM.running, toneAt: columnTone.bind(null, inst), line: inst.colors[NEAR_LEG].outline, farCore: hexRgb(CFG.visual.colors.hero.legFar.core) }
-  sizeMesh(inst.mesh, skin.x1, skin.y1, skin.x2, skin.y2, inst.standing ? SKIN_CELL.standing : SKIN_CELL.running)
+  inst.skinCfg ??= { legs, legR: FOOT_R, seam: SKIN_SEAM[inst.cells], toneAt: columnTone.bind(null, inst), line: inst.colors[NEAR_LEG].outline, farCore: hexRgb(CFG.visual.colors.hero.legFar.core) }
+  sizeMesh(inst.mesh, skin.x1, skin.y1, skin.x2, skin.y2, SKIN_CELL[inst.cells])
 }
 //
 // The mesh laid over a room, its first point on a pixel's centre; its layers

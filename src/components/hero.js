@@ -3,6 +3,7 @@ import { getRGB, isAnyKeyDown } from '../utils/helper.js'
 import * as TouchControls from '../utils/touch-controls.js'
 import * as HeroPicture from '../utils/hero-picture.js'
 import * as HeroLegs from '../utils/hero-legs.js'
+import * as HeroAir from '../utils/hero-air.js'
 import * as HeroSkin from '../utils/hero-skin.js'
 import * as HeroGesture from '../utils/hero-gesture.js'
 import * as FadeLayer from '../utils/fade-layer.js'
@@ -48,6 +49,7 @@ const HERO_SCALE = 1
 //
 const RUN_BODY_SPRITE = `${HERO_SPRITE_PREFIX}-run-body`
 const RUN_BLANK_SPRITE = `${HERO_SPRITE_PREFIX}-run-blank`
+const AIR_BODY_SPRITE = `${HERO_SPRITE_PREFIX}-air-body`
 const RUN_STEPS_PER_CYCLE = 2
 //
 // Blinking (startBlink): the hero's opacity pulses smoothly BLINK_HZ times a
@@ -71,10 +73,9 @@ export const HERO_FEET_OFFSET_Y = HeroPicture.FEET_Y - SPRITE_SIZE / 2
 //
 const MIN_AIR_TIME_FOR_JUMP = 0.06
 //
-// Jump — 7 frames like the sheet: crouch, stretch take-off, rising, peak
-// with the legs tucked up, early descent, full-leg descent and the landing
-// crouch. The landing crouch is not shown: touching the ground the hero
-// goes straight into idle or the run, his body set on the ground at once —
+// Jump: in the air he is a body of his own on live legs, moved on every frame
+// (hero-air.js). Touching the ground the hero goes straight into idle or the run,
+// his body set on the ground at once —
 // over LAND_SNAP_FRAMES frames, while his hitbox (grown back to full
 // height) settles onto the ground.
 //
@@ -82,14 +83,10 @@ const MIN_AIR_TIME_FOR_JUMP = 0.06
 // onto a higher platform) he would stand up from the tucked ball to full
 // height in one frame. Instead he unfolds over LAND_UNFOLD_SEC — however
 // little he was tucked: a short unfold over a slight tuck still read as a
-// jerk up — his tuck running back to none through the descent frames
-// (UNFOLD_FRAMES, the frame for each tuck share), each drawn with its own
-// feet right on the ground (HeroPicture.jumpFeetLift): the feet never leave
+// jerk up — his feet right on the ground (HeroAir.standUp): they never leave
 // the platform, only the body straightens. A tuck that lifts the feet less
 // than LAND_UNFOLD_MIN_RISE px just snaps.
 //
-const JUMP_FRAME_COUNT = HeroPicture.JUMP_FRAME_COUNT
-
 const LAND_SNAP_FRAMES = 2
 const NO_SHIFT = { x: 0, y: 0 }
 //
@@ -100,11 +97,6 @@ const NO_SHIFT = { x: 0, y: 0 }
 const LET_GO = 1
 const LAND_UNFOLD_SEC = 0.22
 const LAND_UNFOLD_MIN_RISE = 6
-const UNFOLD_FRAMES = [
-  { minTuck: 0.8, frame: 3 },
-  { minTuck: 0.4, frame: 4 },
-  { minTuck: 0, frame: 5 }
-]
 const JUMP_SQUASH_TIME = 0.03
 const JUMP_CEILING_CLEARANCE = 44
 //
@@ -289,6 +281,7 @@ const glancesFor = new WeakSet()
 // those right over it).
 //
 const idleBodyTonesFor = new WeakMap()
+const airBodyTonesFor = new WeakMap()
 //
 // The same of every picture of him turned (by its sprite's name): his body
 // narrows and rounds off over his legs as he turns.
@@ -383,6 +376,10 @@ export function create(config) {
     canJump: true,
     runPhase: 0,      // Gait phase 0..1 while running
     runPoseOn: false, // The run pass draws the body and live legs this frame
+    airPoseOn: false, // In the air: his body and live legs as `air` has them (hero-air.js)
+    air: HeroAir.create(),
+    airLegs: HeroLegs.create(k, airBodyTonesFor.get(k) ?? null, { air: true }),
+    airY: 0,          // World Y his hitbox had as he was last posed in the air
     standDy: 0,       // Standing frames' shift onto the ground line (px)
     bodyY: null,      // World Y the body was drawn at last frame
     poseGrounded: false, // On the ground when the body was last posed
@@ -398,7 +395,6 @@ export function create(config) {
     surfaceRay: null, // Optional (x, fromY, depth) => surface Y | null — a level's ground line for the feet
     isRunning: false,
     wasJumping: false,
-    jumpFrame: 0,     // Current jump animation frame
     jumpPhase: 'none', // 'squashing', 'jumping', 'none'
     squashTimer: 0,   // Timer for pre-jump squash animation
     isSquashing: false, // Flag for pre-jump squash
@@ -518,7 +514,7 @@ export function loadHeroPicture() {
 }
 
 /**
- * Bakes the hero's frames (idle looks, closed eyes, winks, run, jump) into
+ * Bakes the hero's frames (idle looks, closed eyes, winks, run) into
  * a live Kaplay instance once; every hero shares them.
  * Does nothing until loadHeroPicture() has resolved.
  * @param {Object} k - Kaplay instance
@@ -714,7 +710,6 @@ export function enterCalmPose(inst) {
   inst.isSquashing = false
   inst.squashTimer = 0
   inst.jumpPhase = 'none'
-  inst.jumpFrame = 0
   inst.isRunning = false
   inst.wasJumping = false
   inst.runPhase = 0
@@ -733,6 +728,7 @@ export function drawHero(inst) {
   const lights = HeroGesture.isDizzy(inst.gesture) ? HeroGesture.crouchShare(inst.gesture) : 0
   lights > 0 && drawDizzyLights(inst, lights, false)
   if (inst.runPoseOn) drawRunPose(inst)
+  else if (inst.airPoseOn) drawAirPose(inst)
   else if (inst.standLegsOn) drawIdlePose(inst)
   else drawStanding(inst)
   lights > 0 && drawDizzyLights(inst, lights, true)
@@ -1005,9 +1001,6 @@ export function spawn(inst) {
   inst.spawnLandGrace = 0.35
 }
 
-function heroJumpSpriteName(frame) {
-  return `${HERO_SPRITE_PREFIX}-jump-${frame}`
-}
 /**
  * Update character animation and state
  * @param {Object} inst - Hero instance
@@ -1181,15 +1174,10 @@ function onUpdate(inst) {
     }
     inst.squashTimer += inst.k.dt()
     //
-    // On the ground he only squashes (frame 0): the squash was tuned down
-    // to JUMP_SQUASH_TIME for a jump that answers at once, too short for a
-    // stretch frame of its own — the stretch (frame 1) shows as he rises
-    // (the air frames below pick it by his speed)
+    // On the ground he only lets himself down a little: JUMP_SQUASH_TIME is short, for a
+    // jump that answers at once
     //
-    if (inst.jumpFrame !== 0) {
-      inst.jumpFrame = 0
-      useHeroSprite(inst, heroJumpSpriteName(0))
-    }
+    showInAir(inst)
     //
     // The squash frame shrinks the hitbox with the body
     //
@@ -1297,28 +1285,7 @@ function onUpdate(inst) {
       // Head into a branch/platform: full standing height and fall (no tucked pose)
       //
       resolveJumpCeilingBonk(inst)
-      const velocity = inst.character.vel.y
-      let targetFrame = inst.jumpFrame
-      if (inst.jumpCeilingBonk) {
-        //
-        // After a ceiling hit stay at full-body descent frames
-        //
-        targetFrame = velocity < 200 ? 4 : 5
-      } else if (velocity < -400) {
-        targetFrame = 1
-      } else if (velocity < -150) {
-        targetFrame = 2
-      } else if (velocity < 100) {
-        targetFrame = 3
-      } else if (velocity < 400) {
-      targetFrame = 4
-    } else {
-        targetFrame = 5
-    }
-    if (targetFrame !== inst.jumpFrame) {
-      inst.jumpFrame = targetFrame
-        useHeroSprite(inst, heroJumpSpriteName(targetFrame))
-    }
+      showInAir(inst)
       syncJumpCollision(inst)
     if (!inst.wasJumping) {
       inst.runPhase = 0
@@ -1346,7 +1313,6 @@ function onUpdate(inst) {
         inst.spawnLandGrace <= 0 &&
         inst.postLandAirLock <= 0
       inst.jumpPhase = 'none'
-      inst.jumpFrame = 0
       inst.isSquashing = false
       inst.squashTimer = 0
       inst.jumpCeilingBonk = false
@@ -1364,7 +1330,7 @@ function onUpdate(inst) {
     //
     syncJumpCollision(inst)
     //
-    // Caught tucked: the unfold's descent frames show before idle or the run
+    // Caught tucked: he stands up from it before idle or the run
     //
     if (inst.landUnfold > 0 && unfoldLanding(inst)) {
       inst.character.flipX = inst.direction === -1
@@ -1433,7 +1399,6 @@ function runStep(inst, dir) {
 function resetAirborneState(inst) {
   inst.wasJumping = false
   inst.landUnfold = 0
-  inst.jumpFrame = 0
   inst.jumpPhase = 'none'
   inst.isSquashing = false
   inst.squashTimer = 0
@@ -1879,7 +1844,7 @@ function poseHero(inst, pass) {
   const grounded = isHeroGrounded(inst)
   posePicture(inst, grounded && !inst.poseGrounded)
   inst.poseGrounded = grounded
-  inst.bodyY = ch.pos.y + (inst.runPoseOn ? inst.legs.bodyDy : inst.standLegsOn ? inst.standLegs.bodyDy : inst.standDy)
+  inst.bodyY = ch.pos.y + (inst.runPoseOn ? inst.legs.bodyDy : inst.airPoseOn ? inst.airY - ch.pos.y + inst.air.bodyDy - inst.air.stretch : inst.standLegsOn ? inst.standLegs.bodyDy : inst.standDy)
   turnGaze(inst)
 }
 //
@@ -1927,8 +1892,13 @@ function ownLook(inst) {
 // over it lies (as drawRunPose, drawIdlePose and drawStanding draw it).
 //
 function pictureOfHero(inst) {
-  const { k, runPoseOn, standLegsOn, standLegs, character: { pos, flipX } } = inst
+  const { k, runPoseOn, airPoseOn, standLegsOn, standLegs, character: { pos, flipX } } = inst
   const facing = flipX ? -1 : 1
+  if (airPoseOn) {
+    const { bodyDy, stretch, lean } = inst.air
+    const middle = leaned(k, pos.x, inst.airY + bodyDy, lean * inst.direction, stretch)
+    return { spots: HeroPicture.AIR_EYE_SPOTS, x: middle.x, y: middle.y, lean: lean * inst.direction, facing: inst.direction }
+  }
   if (runPoseOn) return { spots: HeroPicture.RUN_EYE_SPOTS, x: pos.x, y: inst.bodyY, lean: 0, facing: inst.direction }
   const spots = eyeSpots.get(inst.currentEyeSprite) ?? NO_EYES
   if (!standLegsOn) return { spots, x: pos.x, y: inst.bodyY, lean: 0, facing }
@@ -1969,7 +1939,7 @@ function drawEyePart({ k, character }, sprite, x, y, half, narrow, flipX = false
 //
 // This frame's picture: a tucked landing's unfold, a hero caught by the
 // ground after his own update ran (`touchdown`: on the ground this frame,
-// in the air the last one; still in his fall frame: held where his body was
+// in the air the last one; still as he fell: held where his body was
 // drawn a frame ago — at the caught, sunk-in hitbox it dipped and sprang
 // back up as he landed; only for that one frame: a hero whose jump state
 // outlives his landing — his update skipped while he is not his player's,
@@ -1978,14 +1948,12 @@ function drawEyePart({ k, character }, sprite, x, y, half, narrow, flipX = false
 //
 function posePicture(inst, touchdown) {
   const ch = inst.character
-  if (touchdown && inst.jumpPhase === 'jumping' && inst.bodyY !== null && inst.landUnfold <= 0) {
-    holdBody(inst)
+  const isHeld = touchdown && inst.jumpPhase === 'jumping' && inst.airPoseOn && inst.landUnfold <= 0
+  if (isHeld || inst.landUnfold > 0 || inst.currentEyeSprite === AIR_BODY_SPRITE) {
+    poseInAir(inst, isHeld)
     return
   }
-  if (inst.landUnfold > 0) {
-    poseUnfold(inst)
-    return
-  }
+  inst.airPoseOn = false
   const landed = inst.landSnapFrames > 0
   landed && inst.landSnapFrames--
   const on = inst.currentEyeSprite === RUN_BLANK_SPRITE
@@ -2023,25 +1991,27 @@ function turnOf(k, gesture, facing, sprite) {
   return share > 0 ? { share, facing, feet: gesture.feet, steps: gesture.steps, body: turnBodyTonesFor.get(k)?.get(sprite) ?? null } : null
 }
 //
-// A standing frame drawn where the body was last frame.
+// In the air: from the shape he stood or ran in on, by his speed; caught tucked up, he
+// stands up on the ground. `held`: his body stays where it was a frame ago.
 //
-function holdBody(inst) {
+function poseInAir(inst, held) {
+  const { air, character: { pos, vel } } = inst
+  if (!inst.airPoseOn) {
+    const legs = inst.runPoseOn ? inst.legs : inst.standLegsOn ? inst.standLegs : null
+    HeroAir.start(air, legs?.bodyDy ?? inst.standDy, legs && HeroLegs.feetNow(legs, pos.x, pos.y, inst.direction), inst.runPoseOn)
+  }
+  inst.airPoseOn = true
   inst.standLegsOn = false
   inst.runPoseOn = false
-  inst.standDy = inst.bodyY - inst.character.pos.y
+  if (inst.landUnfold > 0) HeroAir.standUp(air, inst.landUnfold)
+  else held || HeroAir.onUpdate(air, { speed: vel?.y ?? 0, pace: (vel?.x ?? 0) * inst.direction, isCrouching: inst.isSquashing, isJump: inst.airRose && !inst.jumpCeilingBonk, dt: inst.k.dt() })
+  held || (inst.airY = pos.y)
+  HeroLegs.poseAir(inst.airLegs, { x: pos.x, y: inst.airY, facing: inst.direction, bodyDy: air.bodyDy, lean: air.lean, feet: air.feet })
+  inst.standDy = 0
 }
 //
-// An unfolding frame is drawn as far down as its feet are lifted in it,
-// so they stand on the ground under the full-height hitbox.
-//
-function poseUnfold(inst) {
-  inst.standLegsOn = false
-  inst.runPoseOn = false
-  inst.standDy = HeroPicture.jumpFeetLift(inst.jumpFrame)
-}
-//
-// Runs a tucked landing's unfold on; true while it still shows (its
-// descent frame for the tuck left), false once it is done and idle or the
+// Runs a tucked landing's unfold on; true while it still shows (as
+// much of the tuck as is left), false once it is done and idle or the
 // run takes over, the body set on the ground at once.
 //
 function unfoldLanding(inst) {
@@ -2050,9 +2020,7 @@ function unfoldLanding(inst) {
     inst.landSnapFrames = LAND_SNAP_FRAMES
     return false
   }
-  const frame = UNFOLD_FRAMES.find(f => inst.landUnfold >= f.minTuck).frame
-  inst.jumpFrame = frame
-  useHeroSprite(inst, heroJumpSpriteName(frame))
+  showInAir(inst)
   return true
 }
 function isIdleSprite(name) {
@@ -2252,6 +2220,41 @@ function drawRunBodyOverLegs(k, legs, x, y, facing, opacity, look = null, body =
   HeroLegs.drawFront(legs, opacity, legsLook(look, legs))
 }
 //
+// The hero in the air: his head as painted, the body under it drawn longer or
+// shorter (HeroAir's `stretch`), then its bottom and the legs as one.
+//
+function drawAirPose(inst) {
+  const { airLegs, air: { stretch }, look } = inst
+  const opacity = inst.character.opacity ?? 1
+  const cut = HeroLegs.setSkinned(airLegs, true) ? HeroSkin.CUT_ROW : SPRITE_SIZE
+  const head = HeroPicture.AIR_HEAD_ROW
+  HeroLegs.drawBehind(airLegs, opacity, legsLook(look, airLegs))
+  drawAirBody(inst, 0, head, stretch, head, opacity)
+  drawAirBody(inst, head, cut, stretch, cut - head + stretch, opacity)
+  HeroLegs.drawFront(airLegs, opacity, legsLook(look, airLegs))
+  drawGaze(inst)
+}
+//
+// The air body's rows `from` … `to`, drawn `height` px high from `raised` px over
+// their place down, leaning with him.
+//
+function drawAirBody(inst, from, to, raised, height, opacity) {
+  const { k, look, direction, airLegs: { bodyDy, lean } } = inst
+  k.drawSprite({
+    sprite: AIR_BODY_SPRITE,
+    pos: leaned(k, inst.character.pos.x, inst.airY + bodyDy, lean, SPRITE_SIZE / 2 - from + raised - height / 2),
+    angle: lean,
+    anchor: 'center',
+    width: SPRITE_SIZE,
+    height,
+    quad: { x: 0, y: from / SPRITE_SIZE, w: 1, h: (to - from) / SPRITE_SIZE },
+    flipX: direction === -1,
+    opacity,
+    shader: look?.shader,
+    uniform: framedUniform(k, look, AIR_BODY_SPRITE)
+  })
+}
+//
 // Where a body leaning `angle` deg round its join with the legs has its middle
 // (`up`: a point that many px over it).
 //
@@ -2317,7 +2320,7 @@ function noGroundAt() {
 // Bakes the hero's frames from the picture sheet into the live k: the idle
 // stance looking straight ahead and in every look direction, with both eyes
 // shut and winking (right eye open), the leg-less run body with the blank
-// hitbox sprite it runs under, then the jump frames.
+// hitbox sprite it runs under, and the body in the air.
 //
 function bakeHeroFrames(k) {
   const P = HERO_SPRITE_PREFIX
@@ -2336,9 +2339,9 @@ function bakeHeroFrames(k) {
     commitHeroFrame(k, name, canvas, turnBodyGraded.bind(null, name))
   })
   commitHeroFrame(k, RUN_BLANK_SPRITE, blankFrame())
+  commitHeroFrame(k, AIR_BODY_SPRITE, HeroPicture.bakeAirBody(), airBodyGraded)
   commitHeroFrame(k, EYE_SPRITES.white, HeroPicture.bakeEyeWhite())
   commitHeroFrame(k, EYE_SPRITES.pupil, HeroPicture.bakeEyePupil())
-  for (let f = 0; f < JUMP_FRAME_COUNT; f++) commitHeroFrame(k, `${P}-jump-${f}`, HeroPicture.bakeJumpFrame(f))
 }
 //
 // The panic's run bodies (see RUN_PANIC_EVERY), baked into a live k the
@@ -2394,7 +2397,7 @@ function noteEyeSpots() {
   eyeSpots.set(RUN_BODY_SPRITE, HeroPicture.RUN_EYE_SPOTS)
   turnFrames().forEach(({ name, turn }) => eyeSpots.set(name, HeroPicture.turnEyeSpots(turn)))
   eyeSpots.set(RUN_BLANK_SPRITE, NO_EYES)
-  HeroPicture.JUMP_EYE_SPOTS.forEach((spots, f) => eyeSpots.set(`${HERO_SPRITE_PREFIX}-jump-${f}`, spots))
+  eyeSpots.set(AIR_BODY_SPRITE, HeroPicture.AIR_EYE_SPOTS)
 }
 //
 // An empty sprite-sized canvas (the hitbox sprite while the run pass draws).
@@ -2416,6 +2419,12 @@ function runBodyGraded(k, canvas) {
 //
 function idleBodyGraded(k, canvas) {
   idleBodyTonesFor.set(k, HeroLegs.sampleBodyTones(canvas, HeroPicture.IDLE_HIP_POINTS[1]))
+}
+//
+// The finished body in the air: likewise.
+//
+function airBodyGraded(k, canvas) {
+  airBodyTonesFor.set(k, HeroLegs.sampleBodyTones(canvas, HeroPicture.AIR_HIP_POINTS[1]))
 }
 //
 // A finished picture of him turned: likewise.
@@ -2450,8 +2459,8 @@ function heroFrameSpriteNames() {
     RUN_BODY_SPRITE,
     ...turnFrames().map(({ name }) => name),
     RUN_BLANK_SPRITE,
-    ...Object.values(EYE_SPRITES),
-    ...Array.from({ length: JUMP_FRAME_COUNT }, (_, f) => `${P}-jump-${f}`)
+    AIR_BODY_SPRITE,
+    ...Object.values(EYE_SPRITES)
   ]
 }
 //
@@ -2481,7 +2490,6 @@ function isHeroGrounded(inst) {
 function cancelJumpSquash(inst) {
   inst.isSquashing = false
   inst.squashTimer = 0
-  inst.jumpFrame = 0
   inst.jumpPhase = 'none'
   inst.jumpCeilingBonk = false
 }
@@ -2519,8 +2527,7 @@ function resolveJumpCeilingBonk(inst) {
   inst.jumpCollisionTuck = -1
   inst.jumpCollisionLift = -1
   syncJumpCollision(inst)
-  inst.jumpFrame = 5
-  useHeroSprite(inst, heroJumpSpriteName(5))
+  showInAir(inst)
 }
 //
 // True when a platform underside sits against / just above the hero's head.
@@ -2604,8 +2611,7 @@ function attemptHeroJump(inst) {
   if (inst.canJump && !inst.isSquashing) {
     inst.isSquashing = true
     inst.squashTimer = 0
-    inst.jumpFrame = 0
-    useHeroSprite(inst, heroJumpSpriteName(0))
+    showInAir(inst)
   }
 }
 //
@@ -2662,6 +2668,12 @@ function useHeroSprite(inst, spriteName) {
   const name = heroSpriteExistsOnK(inst.k, spriteName) ? spriteName : `${HERO_SPRITE_PREFIX}_0_0`
   if (!heroSpriteExistsOnK(inst.k, name)) return
   inst.currentEyeSprite = name
+}
+//
+// He is shown in the air (poseInAir) from now on.
+//
+function showInAir(inst) {
+  inst.currentEyeSprite !== AIR_BODY_SPRITE && useHeroSprite(inst, AIR_BODY_SPRITE)
 }
 //
 // How far he has come down since he last stood or was thrown up: over

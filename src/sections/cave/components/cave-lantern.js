@@ -229,6 +229,7 @@ export function create(cfg) {
     groundAt: cfg.groundAt ?? (() => y),
     prevBottom: null,
     squash: { v: 0, vel: 0 },
+    stir: null,
     rng: createSeededRandom(DEBRIS_SEED),
     chips: [],
     light: 1,
@@ -269,10 +270,10 @@ export function capSpots(inst) {
 /**
  * Its middle.
  * @param {Object} inst - Lantern instance
- * @returns {{x: number, y: number, onGround: boolean}}
+ * @returns {{x: number, y: number, r: number}}
  */
 export function middle(inst) {
-  return { x: inst.x, y: inst.y - LANTERN_H / 2, onGround: true }
+  return { x: inst.x, y: inst.y - LANTERN_H / 2, r: inst.capHalfW }
 }
 
 /**
@@ -361,6 +362,15 @@ export function onDraw(inst, view = null) {
 }
 
 /**
+ * The mushroom stirs as it winks (halo.js).
+ * @param {Object} inst - Lantern instance
+ * @param {{turn: number, wide: number, tall: number}} move - How, from now on: shares of its size
+ */
+export function stir(inst, move) {
+  inst.stir = move
+}
+
+/**
  * Draws the mushroom once more as it winks (halo.js).
  * @param {Object} inst - Lantern instance
  * @param {Object} paint - What it is drawn with: opacity, colour, shader, blend
@@ -374,8 +384,8 @@ function drawPicture(inst, paint) {
     sprite: SPRITE,
     pos: k.vec2(inst.x, inst.y),
     anchor: 'bot',
-    width: inst.w * (1 + inst.squash.v * SQUASH_X),
-    height: LANTERN_H * (1 - inst.squash.v * SQUASH_Y),
+    width: inst.w * (1 + inst.squash.v * SQUASH_X) * (inst.stir?.wide ?? 1),
+    height: LANTERN_H * (1 - inst.squash.v * SQUASH_Y) * (inst.stir?.tall ?? 1),
     color: inst.tintRgb,
     ...paint
   })

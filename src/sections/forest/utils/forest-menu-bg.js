@@ -382,7 +382,7 @@ export function forestMenuFoot({ scale, ground, isFree }, stones, x) {
  * @param {Object} cfg - Configuration
  * @param {number} cfg.width - Screen width
  * @param {number} cfg.height - Screen height
- * @returns {Array<Object>} Pieces `{ canvas, x, y, part }` (one of PART); the ground's with `stones`, the spans {x1, x2} its stones lie on
+ * @returns {Array<Object>} Pieces `{ canvas, x, y, part }` (one of PART); the ground's with `stones`, the spans {x1, x2} its stones lie on; the plants' with `plants`, for their sway (forest-plant-sway.js)
  */
 export function generateForestMenuBackdrop(cfg) {
   const { width, height } = cfg
@@ -434,7 +434,7 @@ function paintFrontScene(ctx, rows, width, height, layout, scale) {
   ctx.restore()
   drawLeftTreeToCanvas(ctx, { x: toX(LEVEL_LEFT_TREE_X), y: groundY }, scale, { shut: [{ x1: lake.x1, y1: groundY, x2: lake.x2, y2: groundY + LAKE_ROOTS_UNDER * scale }] })
   drawShoreTreeToCanvas(ctx, { x: toX(LEVEL_RIGHT_TREE_X), y: groundY }, LEVEL_RIGHT_TREE_SCALE * scale, scale)
-  Stump.paintOnCanvas(ctx, { x: toX(LEVEL_STUMP_X), y: groundY }, scale)
+  rows.low.plants.push(...Stump.paintOnCanvas(ctx, { x: toX(LEVEL_STUMP_X), y: groundY }, scale, rows.low.ctx))
   paintGroundPlants(ctx, rows, rng, width, layout, stones, toX, scale)
   return stones
 }
@@ -455,20 +455,21 @@ function groundFlats(toX, scale, flowerX) {
 }
 //
 // A blank layer for a row of plants, its context at the level's size with 0
-// on the ground line.
+// on the ground line, and what is painted on it so far (`plants`).
 //
 function plantsLayer(width, scale) {
   const canvas = newCanvas(width, Math.ceil((PLANTS_UP + PLANTS_DOWN) * scale))
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.scale(scale, scale)
   ctx.translate(0, PLANTS_UP)
-  return { canvas, ctx }
+  return { canvas, ctx, plants: [] }
 }
-function plantsPiece({ canvas }, part, groundY, scale) {
+function plantsPiece({ canvas, plants }, part, groundY, scale) {
   applyForestFilmGrainToCanvas(canvas, PLANTS_GRAIN_SEED + (part === PART.LOW ? 1 : 0))
   const piece = cropToContent(canvas)
   releaseCanvas(canvas)
-  return { ...piece, y: piece.y + groundY - Math.round(PLANTS_UP * scale), part }
+  const onScreen = plants.map(plant => ({ ...plant, x: plant.x * scale, size: plant.size * scale, half: plant.half * scale }))
+  return { ...piece, y: piece.y + groundY - Math.round(PLANTS_UP * scale), part, plants: onScreen }
 }
 //
 // The level's open cave where the level has it, at the menu's scale, running
@@ -613,19 +614,26 @@ function paintGroundPlants(ctx, rows, rng, width, layout, stones, toX, scale) {
   FERN_SPOTS.map(toX).filter(isOpen).forEach(x => {
     const size = FERN_SIZE_MIN + rng() * FERN_SIZE_RANGE
     paintForestContactShadow(ctx, x, groundAt(x), size * 0.42 * scale, CONTACT_SHADOW_RY * scale, shadow)
-    drawForestPlant(size > SMALL_PLANT_MAX_H ? rows.tall.ctx : rows.low.ctx, { ...spotOf(x), size })
+    growOn(size > SMALL_PLANT_MAX_H ? rows.tall : rows.low, drawForestPlant, { ...spotOf(x), size })
     rooted.push({ x, size: size * scale })
   })
   menuTrampSpots(toX, groundY, scale).forEach(t => paintForestContactShadow(ctx, t.x, t.footY, t.width * 0.45, CONTACT_SHADOW_RY, shadow))
-  MUSHROOM_SPOTS.map(x => footOf(toX(x))).filter(x => x !== null).forEach(x => drawForestMushroom(rows.low.ctx, spotOf(x)))
+  MUSHROOM_SPOTS.map(x => footOf(toX(x))).filter(x => x !== null).forEach(x => growOn(rows.low, drawForestMushroom, spotOf(x)))
   for (let i = 0; i < TUFT_COUNT; i++) {
     const t = Math.pow(rng(), TUFT_EDGE_BIAS) * 0.5
     const x = footOf((i % 2 === 0 ? t : 1 - t) * width)
     if (x === null) continue
-    drawForestPlant(rows.low.ctx, spotOf(x))
+    growOn(rows.low, drawForestPlant, spotOf(x))
     rooted.push({ x, size: TUFT_ROOTS_SIZE * scale })
   }
   PlantRoots.paint(ctx, rooted, groundAt, scale)
+}
+//
+// Paints a plant on a layer, which keeps what it is (null: its sheet is not there).
+//
+function growOn({ ctx, plants }, draw, opts) {
+  const plant = draw(ctx, opts)
+  plant && plants.push(plant)
 }
 //
 // A trampoline mushroom picture over its contact shadow, its cap as high as

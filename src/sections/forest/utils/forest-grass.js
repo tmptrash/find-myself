@@ -10,7 +10,7 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 // is still until something runs through it: the hero, the apple bug and the
 // centipede (the level reports them as movers) bend the blades they pass
 // along their way, and each blade then swings back on its own spring — its
-// own stiffness, damping and push, a long blade slower than a short one. One
+// own stiffness, damping and push, a long blade slower and heavier than a short one. One
 // standing in the grass keeps the blades round it parted.
 //
 const BLADE_VARIANTS = 14
@@ -85,12 +85,19 @@ const VIEW_PAD = 40
 //
 // How the forest's animals bend what they pass: the bug by BUG_POINTS along
 // its body, the centipede by every segment, one after another past the same
-// plant, so each of them only PREDATOR.force as hard as the hero: together they
-// stir it, no more. Both walk slowly: each has a full speed of its own.
+// plant, so each of them only PREDATOR.force as hard as the hero. Both are
+// heavy and walk slowly: each has a full speed of its own, the centipede's no
+// more than its steady walk with the stick on its back, so that it stirs the
+// plants then too. Its body rocks as it walks, harder and softer by GAIT once
+// every STRIDE px: a plant it goes by is shaken, not only held aside. They reach
+// ANIMAL_TALL px up.
 //
 const BUG_POINTS = [-28, 0, 28]
 const BUG = { reach: 18, fullSpeed: 90 }
-const PREDATOR = { reach: 20, fullSpeed: 170, force: 0.1 }
+const PREDATOR = { reach: 20, fullSpeed: 55, force: 0.2 }
+const GAIT = 0.9
+const STRIDE = 46
+const ANIMAL_TALL = 32
 const bakedByK = new WeakMap()
 
 /**
@@ -145,14 +152,16 @@ export function beginMovers(inst) {
  * @param {number} reach - How far to each side it reaches (px); 0 for one that is not on the ground now
  * @param {number} [fullSpeed=MOVER_FULL_SPEED] - The speed it pushes with all its strength at (px/s)
  * @param {number} [force=1] - How hard it pushes then: less for each of many points of one long body, which push the same blades one after another
+ * @param {number} [tall=ANIMAL_TALL] - How high over the ground it reaches (px)
  */
-export function addMover(inst, x, reach, fullSpeed = MOVER_FULL_SPEED, force = 1) {
+export function addMover(inst, x, reach, fullSpeed = MOVER_FULL_SPEED, force = 1, tall = ANIMAL_TALL) {
   const i = inst.moverCount++
-  const mover = inst.movers[i] ?? (inst.movers[i] = { x: 0, reach: 0, vx: 0, share: 0, fullSpeed, force })
+  const mover = inst.movers[i] ?? (inst.movers[i] = { x: 0, reach: 0, vx: 0, share: 0, fullSpeed, force, tall })
   mover.x = x
   mover.reach = reach
   mover.fullSpeed = fullSpeed
   mover.force = force
+  mover.tall = tall
 }
 
 /**
@@ -165,7 +174,9 @@ export function addMover(inst, x, reach, fullSpeed = MOVER_FULL_SPEED, force = 1
  */
 export function addAnimals(inst, bug, isBugOut, predator) {
   BUG_POINTS.forEach(dx => addMover(inst, (bug?.x ?? 0) + dx, isBugOut ? BUG.reach : 0, BUG.fullSpeed))
-  predator?.obj?.hidden || predator?.segments.forEach(seg => addMover(inst, seg.x, PREDATOR.reach, PREDATOR.fullSpeed, PREDATOR.force))
+  if (!predator || predator.obj?.hidden) return
+  const force = PREDATOR.force * (1 + GAIT * Math.sin(predator.x / STRIDE * Math.PI * 2))
+  predator.segments.forEach(seg => addMover(inst, seg.x, PREDATOR.reach, PREDATOR.fullSpeed, force))
 }
 
 /**
@@ -241,6 +252,7 @@ function plantClump(inst, rng, x, footAt, baseY, scale) {
       }
       blade.stiff /= blade.scale
       blade.damp /= Math.sqrt(blade.scale)
+      blade.push /= blade.scale
       inst.blades.push(blade)
     }
   }

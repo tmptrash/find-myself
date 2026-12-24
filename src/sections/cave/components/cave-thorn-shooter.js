@@ -469,7 +469,7 @@ export function create(cfg) {
     tip: { x, y, a: UP },
     batch: PolyBatch.create(),
     colors: creatureColors(k),
-    brush: Brush.create(),
+    brush: Brush.create((cfg.seed ?? SEED) + Math.round(x), SEG_LEN * scale * SEGMENTS),
     hidden: false
   }
   inst.group = newGroup([inst])

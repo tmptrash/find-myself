@@ -4,7 +4,8 @@ import * as Valera from '../components/valera.js'
 // Valera's flight as a short film: it cries out by the hero and, as it
 // takes off, the camera goes after it — so where it leads him is seen all the
 // way —, stays HOLD_SEC with it once it has practically landed
-// (Valera.isNearlyLanded) and comes back. From the camera leaving him
+// (Valera.isNearlyLanded) — it sees it run its tail into the ground and the root
+// begin to grow — and comes back. From the camera leaving him
 // until it is back the level's creatures do not see him and nothing can hurt
 // him (see isHeroUnseen): he is not on the screen.
 //
@@ -18,7 +19,7 @@ import * as Valera from '../components/valera.js'
 // SWAY_X_HZ / SWAY_Y_HZ (their weights in SWAY_MIX), so his aim never rests dead
 // centre.
 //
-const HOLD_SEC = 0.6
+const HOLD_SEC = 1.7
 const TRAVEL_SEC = 1.3
 const RETURN_SEC = 1.5
 const AIM_RATE = 7

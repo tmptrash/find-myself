@@ -254,9 +254,15 @@ export const CFG = {
     colors: {
       outline: "#000000",
       //
-      // The glow round what the hero needs now, as it winks (halo.js): warm gold light
+      // What the hero needs now, as it winks (halo.js): warm gold light
       //
-      halo: "#FFDD7C",
+      halo: {
+        glow: "#FFCF4C",               // The round glow behind it
+        edge: "#FFF4A7",               // The thin line round its outline
+        tint: "#FFA230",               // Its own warmth
+        gleam: "#FFF7B8",              // The gleam running over it
+        shade: "#0C201F"               // What lies round it, a touch darker
+      },
       //
       // The ?perf=1 readout's key numbers (perf-readout.js), each in its
       // own colour on the dark box; the labels stay white.
@@ -508,9 +514,7 @@ export const CFG = {
           wetSoil: PALETTE.rose0,      // Darkened wet earth
           barkRim: '#6B3520',          // The flower's own bark on its rootlets: their rim
           bark: '#A9542F',             // Their body
-          barkLight: '#C67549',        // Their lit top
-          vein: '#7FB3A4',             // The vein's still water
-          water: '#CDEFE8'             // The lightest of the water going up it
+          barkLight: '#C67549'         // Their lit top
         },
         //
         // Apple bug by the left big tree: its snake-like tongue (a darker
@@ -607,6 +611,35 @@ export const CFG = {
           fade: PALETTE.gray0          // Level fade-out after the grab
         },
         //
+        // How that flower is painted (forest-eye-flower-picture.js), each
+        // material dark to light: the bark of its stalk and vines, its leaves, its
+        // eyes.
+        //
+        forestEyeFlowerPaint: {
+          barkRim: '#3f1a1a',
+          barkDark: '#6d2427',
+          bark: '#a63b36',
+          barkLight: '#cc5f4c',
+          barkPale: '#e39272',
+          leafRim: '#24381f',
+          leafDark: '#2f5530',
+          leaf: '#4d7a35',
+          leafLight: '#86a13d',
+          leafPale: '#c2c562',
+          leafTip: '#b98a3e',          // Its tip, dried
+          eyeRim: '#4a2a22',
+          whiteDeep: '#a57f6c',
+          whiteShade: '#d2b595',
+          white: '#f0e2c6',
+          whiteLit: '#fdf6e3',
+          blush: '#c8574b',            // The stem's red gone up over the eye
+          thread: '#a83a38',           // The red threads on it
+          irisDark: '#4b2113',
+          iris: '#97502a',
+          irisLight: '#cf8a44',
+          pupil: '#1d1614'
+        },
+        //
         // The loader's stalk-eye of the forest (forest-loader-eye.js), till
         // its painting is in: the tones of that painting. The pupil and the
         // lid are drawn so on the painted eye too.
@@ -626,25 +659,20 @@ export const CFG = {
           lid: '#a05640'               // Its lid
         },
         //
-        // Tunnel the flower's roots tear through the island when they drag
+        // Tunnel the flower's vines tear through the island when they drag
         // the hero under: an open soil cut, warm light at the lip, darkness below.
         //
         forestRootTunnel: {
-          contour: PALETTE.gray0,      // Clod, stone and root contours
+          contour: PALETTE.gray0,      // Clod and stone contours
           wall: PALETTE.brown1,        // Crumbs and clods of the torn soil
           cavity: PALETTE.rose0,       // Tunnel interior
           cavityGlow: PALETTE.rose1,   // Daylight spilling into the crack
           cavityDeep: PALETTE.gray0,   // Interior darkens with depth
-          gouge: PALETTE.brown0,       // Fresh scrapes the roots left on the back wall
           stone: PALETTE.gray2,        // Pebbles of the lip
           stoneLight: PALETTE.sand2,   // Lit stone faces
           stoneDark: PALETTE.gray1,    // Deep stones
-          root: PALETTE.brown3,        // Thin roots in the soil cut
-          rootDark: PALETTE.rose1,     // Torn root ends hanging into the cavity
           turf: PALETTE.green1,        // Torn turf on the lip
           clod: PALETTE.brown1,        // Chipped clods on the lip
-          puller: PALETTE.brown3,      // Living roots that drag the hero down
-          pullerLight: PALETTE.brown4, // Lit ridge of the living roots
           crumb: PALETTE.brown1        // Soil crumbs shaken loose
         },
         //
@@ -819,7 +847,7 @@ export const CFG = {
       landFreqEnd: 60,
       loaderBark: MASTER_VOLUME * 0.15, // Dry bark rubbed and crunching under the forest's loader (loader-sound.js)
       loaderScrape: MASTER_VOLUME * 0.095, // A stone dragged over the soil under the cave's
-      wink: MASTER_VOLUME * 0.07,      // The soft hum of what winks at the hero (wink-sound.js)
+      wink: MASTER_VOLUME,             // What is heard as a thing winks at the hero (wink-sound.js), as recorded
       step: MASTER_VOLUME * 0.75,
       stepFade: MASTER_VOLUME * 0.075,
       stepDuration: 0.05,
@@ -837,6 +865,14 @@ export const CFG = {
       //
       bugTongue: {
         volume: MASTER_VOLUME * 0.18,
+        vary: 0.08
+      },
+      //
+      // Valera's tail run into the ground like a spear: how loud, and how far off
+      // its own pitch it may be, either way.
+      //
+      tailStab: {
+        volume: MASTER_VOLUME * 0.5,
         vary: 0.08
       },
       //

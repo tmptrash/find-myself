@@ -1,3 +1,4 @@
+import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { toSegment } from './cave-creature-paint.js'
 //
 // The hero (or an animal) brushing past a stalked plant of the cave (a stalk-eye, a thorn
@@ -14,6 +15,15 @@ import { toSegment } from './cave-creature-paint.js'
 // knocks it the less the lighter it is (`weight`); of several against it the
 // one that would knock it hardest does.
 //
+// These are the numbers of a stalk TALL px long: a longer one is softer
+// (slower, and still later), a shorter one harder (within HARD), and each is
+// denser or looser than the next and dies down in its own time (DENSE,
+// OWN_DAMP: shares): a dense one gives way less.
+//
+const TALL = 160
+const HARD = { least: 0.7, most: 1.4 }
+const DENSE = { min: 0.75, range: 0.6 }
+const OWN_DAMP = { min: 0.7, range: 0.7 }
 const STIFF = 110
 const DAMP = 3
 const KICK = 2.5
@@ -32,10 +42,15 @@ const DT_MOST = 1 / 30
 
 /**
  * A plant's brush spring, at rest.
- * @returns {{angle: number, turn: number, way: number}}
+ * @param {number} seed - Its own
+ * @param {number} tall - Its stalk's length (px)
+ * @returns {{angle: number, turn: number, way: number, stiff: number, damp: number, give: number}}
  */
-export function create() {
-  return { angle: 0, turn: 0, way: 0 }
+export function create(seed, tall) {
+  const rng = createSeededRandom(seed)
+  const hard = Math.max(HARD.least, Math.min(HARD.most, Math.sqrt(TALL / tall)))
+  const dense = DENSE.min + rng() * DENSE.range
+  return { angle: 0, turn: 0, way: 0, stiff: STIFF * hard * hard / dense, damp: DAMP * hard * (OWN_DAMP.min + rng() * OWN_DAMP.range), give: 1 / dense }
 }
 
 /**
@@ -61,7 +76,7 @@ export function onUpdate(inst, line, half, bodies, dt) {
   }
   by ? knock(inst, by, near, step) : (inst.way = 0)
   if (inst.angle === 0 && inst.turn === 0) return false
-  inst.turn += (-STIFF * inst.angle - DAMP * inst.turn) * step
+  inst.turn += (-inst.stiff * inst.angle - inst.damp * inst.turn) * step
   inst.angle = Math.max(-MOST, Math.min(MOST, inst.angle + inst.turn * step))
   Math.abs(inst.angle) < REST_ANGLE && Math.abs(inst.turn) < REST_TURN && (inst.angle = inst.turn = 0)
   return inst.angle !== was
@@ -92,7 +107,7 @@ function knock(inst, body, stalkX, dt) {
   const pace = across ? Math.abs(body.vx) : Math.abs(body.vy)
   if (pace < PACE_LEAST) return
   const way = Math.sign(across ? body.vx : stalkX - body.x) || 1
-  const share = Math.max(SHARE_LEAST, Math.min(1, pace / PACE_FULL)) * body.weight
+  const share = Math.max(SHARE_LEAST, Math.min(1, pace / PACE_FULL)) * body.weight * inst.give
   way !== inst.way ? (inst.turn += way * KICK * share) : (inst.turn += way * DRAG * share * dt)
   inst.way = way
 }

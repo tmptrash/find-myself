@@ -273,7 +273,7 @@ const VIGNETTE_INNER = 0.25
 const VIGNETTE_CENTER_ALPHA = 0.95
 const VIGNETTE_EDGE_ALPHA = 0.99
 const BAKE_PAD = 26
-const SPRITE_PREFIX = 'confirm-dialog-v7'
+const SPRITE_PREFIX = 'confirm-dialog-v8'
 const GRAIN_SEED = 8221
 const DEG = Math.PI / 180
 const HALF = 0.5
@@ -384,6 +384,14 @@ export function close(inst) {
  */
 export function isOpen(inst) {
   return inst.phase !== PHASE_CLOSED || Boolean(inst.onGone)
+}
+
+/**
+ * @param {Object} inst - Dialog inst
+ * @returns {boolean} True while the board hangs open, waiting for its answer
+ */
+export function isHanging(inst) {
+  return inst.phase === PHASE_OPEN
 }
 
 /**

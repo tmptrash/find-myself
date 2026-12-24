@@ -46,6 +46,7 @@ import {
   freshForestTreeApple,
   mountForestTreeFruitLayer,
   onDrawFreshAppleLight,
+  stirFreshApple,
   hasForestAnchorFruitDropInWorld,
   releaseForestAnchorFruit,
   swingForestAnchorFruit,
@@ -866,18 +867,19 @@ const FOREST_FRUIT_Z = FOREST_SPIKY_TOMATO_Z + 0.5
 //
 const DREAM_BUBBLE_Z = FOREST_FRUIT_Z + 1
 //
-// Valera: in front of the trees like the bombs, its root with the
-// bomb trees' under the ground. Its stops, in order: the left big tree's
+// Valera: in front of the trees like the bombs, its root under the ground
+// right before the bomb trees'. Its stops, in order: the left big tree's
 // branch (VALERA_START_SHARE of the way in from its leafy tip), the
 // right big tree's branch (VALERA_BRANCH_SHARE of the way out from
 // the trunk), the ground VALERA_BOMB_TREE_GAP px left of the right
 // bomb tree, and the lake's island (VALERA_ISLAND_SHARE of the way
 // from the eye flower to the island's walkable end), where it stays, hovering
 // over it while the hero is within VALERA_ISLAND_REACH px of its shore on the stick. It
-// leaves each of the others once the hero has come to it there.
+// leaves a branch once the hero has come to it there, and the bomb tree as soon as
+// he stands on the stick on the centipede's back, showing him where to ride.
 //
 const VALERA_Z = FOREST_SPIKY_TOMATO_Z
-const VALERA_ROOTS_Z = FOREST_EAR_TREE_ROOTS_Z
+const VALERA_ROOTS_Z = FOREST_EAR_TREE_ROOTS_Z + 0.01
 const VALERA_START_SHARE = 0.3
 const VALERA_BRANCH_SHARE = 0.4
 const VALERA_BOMB_TREE_GAP = 70
@@ -1120,12 +1122,14 @@ const BUG_Z = GROUND_FRONT_Z + 1.5
 const GRASS_Z = FOREST_EAR_TREE_TRUNK_OVERLAY_Z + 0.1
 //
 // What the hero needs now winks at him (halo.js), its light this far under and
-// over the thing's own layer; the hanging stick's takes in its leaves as well:
-// its middle this share of the stick from the cut, its half width and height.
+// over the thing's own layer; the hanging stick's middle lies this share of the stick
+// from the cut. The radii the flower's and the stick's glows are measured by, px.
 //
 const HALO_GAP = 0.01
 const STICK_MIDDLE = 0.85
 const APPLE_WINK_NEAR = 620
+const FLOWER_WINK_R = 24
+const STICK_WINK_R = 26
 const DROP_STAGE = { GROWING: 0, RIPE: 1 }
 const THING = { BRANCH_TRAMP: 'branchTramp', RIGHT_TRAMP: 'rightTramp', DROP: 'drop', STICK: 'stick', BOMB: 'bomb', APPLE: 'apple' }
 //
@@ -1889,6 +1893,8 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       heroInst,
       earthBottomY: PLAYFIELD_EARTH_BOTTOM_Y,
       footParticles: inst.footParticles,
+      getLake: () => inst.zones._lake,
+      groundAt: x => (x > inst.lakeX2 ? FLOOR_Y - GroundRelief.riseAt(inst.relief, x) : Infinity),
       camera,
       sound,
       onFinished: finishForestFlowerGrab
@@ -1907,6 +1913,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     inst.chainBuoys = ChainBuoy.create({
       k,
       spots: chainBuoySpots,
+      sway: plantSway,
       woodPlatformBands: chainBuoyWoodBands,
       platformXMargin: FOREST_CHAIN_BUOY_PLATFORM_X_MARGIN,
       earthBottomY: PLAYFIELD_EARTH_BOTTOM_Y,
@@ -1967,7 +1974,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     })
     inst.heroGaze = createForestHeroGaze(inst)
     inst.lookSpots = ForestLookSpots.create({ branches: forestBranchGoals(inst), lakeX2, worldW: WORLD_W, floorY: FLOOR_Y })
-    inst.halo = Halo.create({ k, onWink: (x, y) => playForestWink(inst, x, y), things: forestHaloThings(inst) })
+    inst.halo = Halo.create({ k, onWink: (x, y, way) => playForestWink(inst, x, y, way), things: forestHaloThings(inst) })
     inst.valera = createForestValera(inst)
     inst.valeraCine = inst.valera ? ValeraCine.create({ valera: inst.valera }) : null
     createForestChainBuoyLayer(k, zones)
@@ -2676,7 +2683,8 @@ function tickForestGrass(inst, dt) {
   const view = forestCameraViewXRange(grass.k, inst, FOREST_DECOR_CULL_MARGIN)
   ForestGrass.onUpdate(grass, dt, view)
   PlantSway.onUpdate(inst.plantSway, grass.movers, grass.moverCount, dt, view)
-  for (let i = 0; i < grass.moverCount; i++) WaterFlower.onBrushed(inst.waterFlower, grass.movers[i], dt)
+  WaterFlower.onHeroPassing(inst.waterFlower, char?.pos ? { x: char.pos.x, footY } : null, dt)
+  for (let i = 1; i < grass.moverCount; i++) WaterFlower.onBrushed(inst.waterFlower, grass.movers[i], dt)
 }
 //
 // The lake's algae bend where the hero wades or sinks through them and where
@@ -3590,8 +3598,8 @@ function syncForestEar(inst) {
 //
 // What winks at the hero (halo.js) is heard, from where it is.
 //
-function playForestWink({ sound }, x, y) {
-  Sound.playWink(sound, Sound.heard(sound, x, y, WINK_HEAR), x)
+function playForestWink({ sound }, x, y, way) {
+  Sound.playWink(sound, Sound.heard(sound, x, y, WINK_HEAR), x, way)
 }
 //
 // Plays ground/wood land SFX a few pixels before isGrounded flips — Kaplay
@@ -4173,8 +4181,8 @@ function drawTrampoline(k, zones, state, sprite, paint = null) {
   const scaleVec = state._scaleScratch ?? (state._scaleScratch = k.vec2(1, 1))
   pos.x = state.x
   pos.y = state.floorY + TRAMP_SINK_Y
-  scaleVec.x = 1
-  scaleVec.y = state.squash > 0.01 ? 1 - state.squash * TRAMP_SQUASH_DRAW : 1
+  scaleVec.x = state.stir?.wide ?? 1
+  scaleVec.y = (state.squash > 0.01 ? 1 - state.squash * TRAMP_SQUASH_DRAW : 1) * (state.stir?.tall ?? 1)
   k.drawSprite({
     sprite: look.sprite,
     frame: look.frame,
@@ -5413,7 +5421,7 @@ function registerForestTrampolineLateBounce(inst) {
   if (!char) return
   //
   // Scene onUpdate runs before the hero body — bounce must fire after land-squash
-  // or jump-6 freezes the hero above the mushroom cap.
+  // or the hero freezes in the air above the mushroom cap.
   //
   inst.trampLateBounce = char.onUpdate(() => runForestTrampolineLatePass(inst))
 }
@@ -6110,6 +6118,7 @@ function onUpdate(inst) {
   inst.spikyTomatoes && SpikyTomato.onUpdate(inst.spikyTomatoes, k.dt())
   inst.shoreFallTwigs && HorizFallTwig.tickTwigPredatorRide(inst.shoreFallTwigs, k.dt())
   inst.predator && (inst.predator.homeX = predatorHomeX(inst.trampState?.x ?? inst.predator.homeX, inst.bombTreeXs))
+  inst.flowerGrab && FlowerGrab.onUpdate(inst.flowerGrab, k.dt())
   inst.valeraCine && ValeraCine.onUpdate(inst.valeraCine, k.dt(), !inst.deathHandled && !inst.drowning)
   inst.predator && !inst.predator.obj?.hidden && Predator.update(inst.predator, k.dt())
   syncPredatorStickDrawOrder(inst)
@@ -6492,23 +6501,23 @@ function tickForestWaterFlowerLanding(inst, char, grounded, justLanded) {
 // centipede's back; then the bombs in their trees, both at once, but while it
 // runs from one with him. All of it is told by how the level is now, so a game
 // taken up again winks at him with what he needs in it. An apple winks out of that order, as soon
-// as it is ripe (he sees it from the ground: APPLE_WINK_NEAR px).
+// as it has grown on the tree, every new one (he sees it from the ground: APPLE_WINK_NEAR px).
 //
 function forestHaloThings(inst) {
   const { branchTrampBundle, trampBundle, spikyTomatoes } = inst
   const isRight = () => HorizFallTwig.isTwigOnPredator(inst.shoreFallTwigs) || isForestBranchReached(inst, KEY_RIGHT_BRANCH_REACHED)
   const isLeft = () => isRight() || isForestBranchReached(inst, KEY_LEFT_BRANCH_REACHED)
   return [
-    { ...haloThing(THING.APPLE, FOREST_FRUIT_Z, () => false, () => (shows(inst, Layers.LAYER.APPLES) ? freshForestTreeApple(inst) : null), paint => onDrawFreshAppleLight(inst, paint)), near: APPLE_WINK_NEAR, isAside: true },
-    haloThing(THING.DROP, WATER_FLOWER_Z, () => isLeft() || getForestTreeAppleCount(inst) > 0, () => dropHaloAt(inst), paint => WaterFlower.onDrawLight(inst.waterFlower, paint)),
-    haloThing(THING.BRANCH_TRAMP, BRANCH_TRAMP_Z, isLeft, () => trampHaloAt(inst, branchTrampBundle.state), paint => drawTrampLight(inst, branchTrampBundle, paint)),
-    haloThing(THING.RIGHT_TRAMP, RIGHT_TRAMP_Z, isRight, () => trampHaloAt(inst, trampBundle.state), paint => drawTrampLight(inst, trampBundle, paint)),
-    haloThing(THING.STICK, FOREST_FALL_TWIG_FRONT_Z, () => HorizFallTwig.isTwigOnPredator(inst.shoreFallTwigs), () => stickHaloAt(inst), paint => HorizFallTwig.onDrawLight(inst.shoreFallTwigs, paint)),
-    ...(spikyTomatoes?.tomatoes ?? []).map(({ index }) => haloThing(THING.BOMB, FOREST_SPIKY_TOMATO_Z, () => Predator.isFleeing(inst.predator), () => bombHaloAt(inst, index), paint => SpikyTomato.onDrawLight(spikyTomatoes, index, paint)))
+    { ...haloThing(THING.APPLE, FOREST_FRUIT_Z, () => false, () => (shows(inst, Layers.LAYER.APPLES) ? freshForestTreeApple(inst) : null), Halo.WAY.HANGS, move => stirFreshApple(inst, move), paint => onDrawFreshAppleLight(inst, paint)), near: APPLE_WINK_NEAR, isAside: true },
+    haloThing(THING.DROP, WATER_FLOWER_Z, () => isLeft() || getForestTreeAppleCount(inst) > 0, () => dropHaloAt(inst), Halo.WAY.HANGS, move => WaterFlower.stir(inst.waterFlower, move), paint => WaterFlower.onDrawLight(inst.waterFlower, paint)),
+    haloThing(THING.BRANCH_TRAMP, BRANCH_TRAMP_Z, isLeft, () => trampHaloAt(inst, branchTrampBundle), Halo.WAY.STANDS, move => (branchTrampBundle.state.stir = move), paint => drawTrampLight(inst, branchTrampBundle, paint)),
+    haloThing(THING.RIGHT_TRAMP, RIGHT_TRAMP_Z, isRight, () => trampHaloAt(inst, trampBundle), Halo.WAY.STANDS, move => (trampBundle.state.stir = move), paint => drawTrampLight(inst, trampBundle, paint)),
+    haloThing(THING.STICK, FOREST_FALL_TWIG_FRONT_Z, () => HorizFallTwig.isTwigOnPredator(inst.shoreFallTwigs), () => stickHaloAt(inst), Halo.WAY.HANGS, move => HorizFallTwig.stir(inst.shoreFallTwigs, move), paint => HorizFallTwig.onDrawLight(inst.shoreFallTwigs, paint)),
+    ...(spikyTomatoes?.tomatoes ?? []).map(({ index }) => haloThing(THING.BOMB, FOREST_SPIKY_TOMATO_Z, () => Predator.isFleeing(inst.predator), () => bombHaloAt(inst, index), Halo.WAY.HANGS, move => SpikyTomato.stir(spikyTomatoes, index, move), paint => SpikyTomato.onDrawLight(spikyTomatoes, index, paint)))
   ]
 }
-function haloThing(name, z, isDone, at, draw) {
-  return { name, under: z - HALO_GAP, over: z + HALO_GAP, isDone, at, draw }
+function haloThing(name, z, isDone, at, way, stir, draw) {
+  return { name, under: z - HALO_GAP, over: z + HALO_GAP, isDone, at, way, stir, draw }
 }
 function isForestBranchReached(inst, key) {
   return inst.branchGoals.some(goal => goal.key === key && goal.reached)
@@ -6516,8 +6525,8 @@ function isForestBranchReached(inst, key) {
 function drawTrampLight(inst, bundle, paint) {
   drawTrampoline(inst.k, inst.zones, bundle.state, bundle.sprite, paint)
 }
-function trampHaloAt(inst, { x }) {
-  return inst.zones.trampsHidden ? null : { x, y: FLOOR_Y - TRAMP_TOTAL_H / 2, onGround: true }
+function trampHaloAt(inst, { state }) {
+  return inst.zones.trampsHidden ? null : { x: state.x, y: FLOOR_Y - TRAMP_TOTAL_H / 2, r: TRAMP_CAP_W / 2 }
 }
 //
 // The drop — or, while it is still growing, the flower it grows in: that winks
@@ -6526,15 +6535,15 @@ function trampHaloAt(inst, { x }) {
 function dropHaloAt(inst) {
   const flower = inst.waterFlower
   if (!shows(inst, Layers.LAYER.WATER_FLOWER)) return null
-  if (!WaterFlower.isRipe(flower)) return { x: flower.heartX, y: flower.heartY, onGround: true, stage: DROP_STAGE.GROWING }
-  const { x, y } = WaterFlower.ripeSpot(flower)
-  return { x, y, stage: DROP_STAGE.RIPE }
+  if (!WaterFlower.isRipe(flower)) return { x: flower.heartX, y: flower.heartY - FLOWER_WINK_R / 2, r: FLOWER_WINK_R, stage: DROP_STAGE.GROWING }
+  const { x, y, r } = WaterFlower.ripeSpot(flower)
+  return { x, y, r, stage: DROP_STAGE.RIPE }
 }
 function stickHaloAt(inst) {
   const stick = isHeroUpShoreTree(inst) ? HorizFallTwig.hangingAt(inst.shoreFallTwigs) : null
   if (!stick) return null
   const along = HorizFallTwig.HORIZ_FALL_TWIG_STICK_LEN * STICK_MIDDLE
-  return { x: stick.x + Math.cos(stick.rot) * along, y: stick.y + Math.sin(stick.rot) * along }
+  return { x: stick.x + Math.cos(stick.rot) * along, y: stick.y + Math.sin(stick.rot) * along, r: STICK_WINK_R }
 }
 //
 // Whether he is up on the right tree's branch — jumping on it too: till he has
@@ -6548,7 +6557,7 @@ function isHeroUpShoreTree(inst) {
 function bombHaloAt(inst, index) {
   if (!shows(inst, Layers.LAYER.BOMBS)) return null
   const bomb = SpikyTomato.hangingAt(inst.spikyTomatoes, index)
-  return bomb && { x: bomb.x, y: bomb.y }
+  return bomb
 }
 //
 // The drop's water in the soil under the left tree: an apple starts to grow.
@@ -6590,6 +6599,7 @@ function createForestValera(inst) {
     getHeroPos: () => isForestHeroUnseen(inst) ? null : inst.heroInst?.character?.pos ?? null,
     getEarPos: () => inst.heroInst?.character?.pos ?? null,
     isVisible: () => shows(inst, Layers.LAYER.VALERA),
+    onStab: x => inst.flowerGrab && FlowerGrab.throwEarth(inst.flowerGrab, x),
     sound: inst.sound,
     z: VALERA_Z,
     rootsZ: VALERA_ROOTS_Z
@@ -6624,7 +6634,13 @@ function buildForestValeraStops(inst) {
   })
   const trees = inst.earTrees?.trees ?? []
   const bombTree = trees.length ? trees.reduce((best, tree) => (tree.x > best.x ? tree : best)) : null
-  bombTree && stops.push({ x: bombTree.x - VALERA_BOMB_TREE_GAP, y: FLOOR_Y, perch: perch.GROUND, soil: VALERA_BOMB_TREE_SOIL })
+  bombTree && stops.push({
+    x: bombTree.x - VALERA_BOMB_TREE_GAP,
+    y: FLOOR_Y,
+    perch: perch.GROUND,
+    soil: VALERA_BOMB_TREE_SOIL,
+    heroOn: () => HorizFallTwig.isHeroRidingPredator(inst.shoreFallTwigs, inst.heroInst?.character)
+  })
   const flower = inst.eyeFlower
   if (!flower) return stops
   const islandX = flower.baseX + (flower.walkX2 - flower.baseX) * VALERA_ISLAND_SHARE

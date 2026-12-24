@@ -1,5 +1,6 @@
 import { CFG } from '../../../cfg.js'
 import * as Hero from '../../../components/hero.js'
+import * as Lake from '../../../components/lake.js'
 import * as Sound from '../../../utils/sound.js'
 import { getRGB } from '../../../utils/helper.js'
 import { hiddenBottom, pageHeight } from '../../../utils/page-size.js'
@@ -8,18 +9,19 @@ import * as EyeFlower from './eye-flower.js'
 import * as RootTunnel from './root-tunnel.js'
 import * as ForestCamera from '../utils/forest-camera.js'
 import * as ForestFootParticles from '../utils/forest-foot-particles.js'
+import * as SoilCrumbs from '../utils/forest-soil-crumbs.js'
 import * as CavePeek from '../../cave/components/cave-peek.js'
 import { FOREST_PAL, forestRgb } from '../utils/forest-palette.js'
 //
 // Scripted end of the forest level: the hero lands on the lake island, the
 // eye-flower notices him, whips its tentacles around him, hoists him up,
-// hesitates, then yanks him into a crack its roots tear open in the island —
+// hesitates, then yanks him into a crack its vines tear open in the island —
 // itself it stays up there, bent over the hole, its tentacles paid out after him.
-// The roots drag him a short way down the fresh tunnel, slanting under the
+// The vines drag him a short way down the fresh tunnel, slanting under the
 // lake, toward the cave that lies under it (CavePeek — the cave level's
 // start, never drawn before the ground tears, there from then on, so the
 // camera following him down shows it under the tunnel); its floor gives
-// way, the roots let go, he drops onto the cave ledge beside the dim
+// way, the vines let go, he drops onto the cave ledge beside the dim
 // lantern mushroom — the very spot the cave level starts him at — and the
 // level fades out; the caller moves on to the cave.
 //
@@ -91,7 +93,7 @@ const PULL_ANGLE_DAMP = 18
 const PULL_TOWARD_PLANT = 10
 const PULL_SINK_FRAC = 0.5
 //
-// Descent: the roots drag him down the winding tunnel in DESCEND_JERKS tugs
+// Descent: the vines drag him down the winding tunnel in DESCEND_JERKS tugs
 // (each takes him its whole share within DESCEND_PULL of its time, then he
 // slips back DESCEND_SLIP of it as they take a new hold; the plant up there
 // heaves with each, crumbs fly off the lip) while he sways, to just above its end.
@@ -152,15 +154,23 @@ const CAM_ASIDE_SEC = 0.9
 const CAM_ASIDE_EASE = 3
 const CAM_ASIDE_AT = 0.4
 //
-// Earth bursts: a big one as the feet break the ground and a small one off the
-// hole's lip at every tug on him. The cones lean toward the open lake (the island
-// only runs out to the right), so most of the earth rains into the water
-// and the rest lands along the mound at whatever height it comes down on.
+// Earth bursts (forest-soil-crumbs.js): a big one as the feet break the ground
+// and a small one off the hole's lip at every tug on him. The cones lean a little
+// toward the open lake (the island runs out to the right): some of the earth
+// comes down on the island's stones, some back into the hole, the rest in the
+// water.
 //
-const SOIL_BURST = { halfW: 14, count: 46, speedMin: 220, speedRange: 340, sizeMin: 2, sizeRange: 4, spreadDeg: 48, tiltDeg: 42, drag: 0.85 }
-const STONE_BURST = { halfW: 10, count: 12, speedMin: 260, speedRange: 340, sizeMin: 4, sizeRange: 4, spreadDeg: 45, tiltDeg: 36, drag: 0.9 }
-const LIP_BURST = { halfW: 22, count: 9, speedMin: 90, speedRange: 150, sizeMin: 2, sizeRange: 3, spreadDeg: 55, tiltDeg: 24, drag: 0.7 }
-const BURST_DUST_MULT = 2.4
+const SOIL_BURST = { halfW: 14, count: 58, speedMin: 170, speedRange: 380, sizeMin: 2.5, sizeRange: 5, spreadDeg: 58, tiltDeg: 16, drag: 0.8 }
+const STONE_BURST = { halfW: 10, count: 14, speedMin: 200, speedRange: 360, sizeMin: 5, sizeRange: 4.5, spreadDeg: 50, tiltDeg: 14, drag: 0.9 }
+const LIP_BURST = { halfW: 24, count: 11, speedMin: 80, speedRange: 170, sizeMin: 2.5, sizeRange: 3.5, spreadDeg: 62, tiltDeg: 10, drag: 0.7 }
+const STAB_BURST = { halfW: 5, count: 15, speedMin: 60, speedRange: 150, sizeMin: 2, sizeRange: 2.6, spreadDeg: 55, tiltDeg: 0, drag: 0.7 }
+//
+// A lump going into the lake lifts the water RING_REACH px to either side by
+// RING_SHARE of what it pushes down: dozens of them only pushing it down sank
+// the whole surface.
+//
+const RING_REACH = 18
+const RING_SHARE = 0.5
 const IMPACT_SHAKE = 8
 const IMPACT_SHAKE_SEC = 0.5
 const SQUEEZE_SHAKE = 2.5
@@ -170,7 +180,7 @@ const SQUEEZE_SHAKE_SEC = 0.2
 // front and baked greenery cover his feet, as they do while he jumps onto
 // it — drawn over it he popped in front on landing), under the flower's
 // front coils (eye-flower GRAB_FRONT_Z). From the pull on the tunnel layer
-// draws him between its back and front strands. The fade covers everything
+// draws him, the vines' coils over him. The fade covers everything
 // in the level.
 //
 const HERO_Z = 11.78
@@ -183,7 +193,9 @@ const FADE_Z = CFG.visual.zIndex.ui * 20
  * @param {Object} cfg.flower - Eye-flower inst
  * @param {Object} cfg.heroInst - Hero inst
  * @param {number} cfg.earthBottomY - World Y where the playfield earth band ends
- * @param {Object} [cfg.footParticles] - Forest foot-particle pool (earth bursts)
+ * @param {Object} [cfg.footParticles] - Forest foot-particle pool (dust)
+ * @param {function(): (Object|null)} cfg.getLake - The lake inst, once there is one
+ * @param {function(number): number} cfg.groundAt - The ground's Y at a world X past the lake (Infinity: none there)
  * @param {Object} [cfg.camera] - Forest camera inst (impact shake, view height)
  * @param {Object} [cfg.sound] - Sound inst
  * @param {function(Object): void} cfg.onFinished - Called once with k after the fade-out
@@ -198,6 +210,8 @@ export function create(cfg) {
     heroInst: cfg.heroInst,
     earthBottomY: cfg.earthBottomY,
     footParticles: cfg.footParticles,
+    getLake: cfg.getLake,
+    crumbs: null,
     camera: cfg.camera,
     sound: cfg.sound,
     onFinished: cfg.onFinished,
@@ -242,9 +256,18 @@ export function create(cfg) {
     soilColors: [pal.soil, pal.soilDark, pal.soilLight].map(forestRgb),
     stoneColors: [pal.stone, pal.stoneLight, pal.stoneDark].map(forestRgb),
     dustColor: forestRgb(pal.soilLight),
-    splashColor: forestRgb(pal.splash),
     fadeColor: pal.fade
   }
+  inst.crumbs = SoilCrumbs.create({
+    k,
+    topAt: x => Math.min(EyeFlower.paintedTopY(inst.flower, x), cfg.groundAt(x)),
+    waterAt: x => waterAt(inst, x),
+    bedAt: x => bedAt(inst, x),
+    stir: (x, strength) => stirLake(inst, x, strength),
+    wallsAt: (y, out) => Boolean(inst.tunnel) && RootTunnel.wallsAt(inst.tunnel, y, out),
+    waterColor: forestRgb(FOREST_PAL.waterPaint.depthDark),
+    dropColor: forestRgb(pal.splash)
+  })
   CavePeek.prewarm(k)
   k.add([
     k.z(HERO_Z),
@@ -255,6 +278,15 @@ export function create(cfg) {
     }
   ])
   return inst
+}
+
+/**
+ * A little earth thrown up where something is run into the ground.
+ * @param {Object} inst - Flower-grab inst
+ * @param {number} x - World X
+ */
+export function throwEarth(inst, x) {
+  burstSoil(inst, x, STAB_BURST, inst.soilColors)
 }
 
 /**
@@ -320,13 +352,15 @@ export function isActive(inst) {
 
 /**
  * Advances the sequence: hero pose first, then the flower and the tunnel,
- * so the coils and the body move in the same frame.
+ * so the coils and the body move in the same frame. The thrown earth moves on
+ * whether the hero is grabbed or not.
  * @param {Object} inst - Flower-grab inst
  * @param {number} dt - Frame time in seconds
  */
 export function onUpdate(inst, dt) {
-  if (!isActive(inst) || inst.beat === BEAT.DONE) return
   const step = Math.min(dt, MAX_DT)
+  SoilCrumbs.onUpdate(inst.crumbs, step)
+  if (!isActive(inst) || inst.beat === BEAT.DONE) return
   inst.beatTime += step
   updateBeat(inst, step)
   stepSpring(inst.squash, squashTarget(inst), SQUASH_SPRING, step)
@@ -438,7 +472,7 @@ function setBeat(inst, beat) {
       EyeFlower.setGrabPhase(flower, EyeFlower.GRAB_PHASE.DRAG)
       break
     case BEAT.BREAK:
-      RootTunnel.release(inst.tunnel)
+      RootTunnel.setDragging(inst.tunnel, false)
       inst.camera && ForestCamera.triggerShake(inst.camera, BREAK_SHAKE, BREAK_SHAKE_SEC)
       inst.sound && Sound.playFlowerEarthGulp(inst.sound)
       break
@@ -612,40 +646,44 @@ function updateTunnel(inst, step) {
   const tunnel = inst.tunnel
   if (!tunnel) return
   inst.holeOpening && RootTunnel.setOpen(tunnel, inst.holeOpen)
-  RootTunnel.setPrey(tunnel, inst.heroX, inst.heroY, inst.prey.scale, inst.squash.v)
+  RootTunnel.setPrey(tunnel, inst.heroY)
   RootTunnel.onUpdate(tunnel, step)
 }
 
 //
-// The ground erupts: soil and pebbles thrown up, a dust puff, camera shake
-// and the earth gulp.
+// The ground erupts: soil and pebbles thrown up, camera shake and the earth
+// gulp.
 //
 function burstEarth(inst) {
   inst.impactDone = true
-  const particles = inst.footParticles
   burstSoil(inst, inst.holeX, SOIL_BURST, inst.soilColors)
   burstSoil(inst, inst.holeX, STONE_BURST, inst.stoneColors)
-  particles && ForestFootParticles.spawnLanding(particles, inst.holeX, inst.groundY, inst.dustColor, BURST_DUST_MULT)
   inst.camera && ForestCamera.triggerShake(inst.camera, IMPACT_SHAKE, IMPACT_SHAKE_SEC)
   inst.sound && Sound.playFlowerEarthGulp(inst.sound)
 }
-
-//
-// Crumbs land on the island ground or splash into the lake, wherever each
-// one comes down.
-//
 function burstSoil(inst, x, burst, colors) {
-  inst.footParticles && ForestFootParticles.spawnSoilBurst(inst.footParticles, {
-    x,
-    groundY: inst.groundY,
-    ...burst,
-    colors,
-    surfaceAt: EyeFlower.landingSurface,
-    surfaceTarget: inst.flower,
-    splashColor: inst.splashColor
-  })
+  SoilCrumbs.burst(inst.crumbs, { ...burst, x, colors })
 }
-
+//
+// The lake for the thrown earth: its surface with its waves, its bed, and the
+// waves that run off from where a lump goes in: pushed down there, the water
+// rises as much round it (see RING_REACH).
+//
+function waterAt(inst, x) {
+  const lake = inst.getLake()
+  return lake ? Lake.surfaceAt(lake, x) : inst.flower.waterY
+}
+function bedAt(inst, x) {
+  const lake = inst.getLake()
+  return lake ? inst.flower.waterY - lake.topMargin + Lake.lakeBottomLocalY(lake, x - lake.x1) : inst.flower.waterY
+}
+function stirLake(inst, x, strength) {
+  const lake = inst.getLake()
+  if (!lake) return
+  Lake.disturb(lake, x, strength)
+  Lake.disturb(lake, x - RING_REACH, -strength * RING_SHARE)
+  Lake.disturb(lake, x + RING_REACH, -strength * RING_SHARE)
+}
 //
 // Hero leaves physics and input for good; hero.js keeps him hidden at the
 // scripted spot while the grab layer draws him.

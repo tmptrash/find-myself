@@ -10,13 +10,14 @@ const DEBOUNCE_SEC = 0.16
  * Binds left-click (global + overlay) to fn. Call cancel() to remove it.
  * @param {Object} k - Kaplay instance
  * @param {Function} fn - Activate callback
+ * @param {number} [debounce=DEBOUNCE_SEC] - Presses this soon (s) after one that counted are the same press
  * @returns {{ cancel: Function }}
  */
-export function bindPointerActivate(k, fn) {
+export function bindPointerActivate(k, fn, debounce = DEBOUNCE_SEC) {
   let lastAt = -1
   const fire = () => {
     const now = k.time()
-    if (now - lastAt < DEBOUNCE_SEC) return
+    if (now - lastAt < debounce) return
     //
     // Only debounce successful activations — a no-op click (e.g. subtitle
     // skip gated off during fade-in) must not consume the debounce slot.

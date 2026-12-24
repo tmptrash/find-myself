@@ -50,27 +50,27 @@ const MUSHROOM_MAX_SIZE = 26
  * @param {Array<{x: number, canvas: HTMLCanvasElement, w: number, h: number}>} [cfg.stones=[]] - Pictured stones (x from the foot, world size)
  * @param {{x1: number, x2: number}|Array<{x1: number, x2: number}>} [cfg.clear] - Ground span or spans (x from
  *   the foot) left bare: nothing reaching into them is drawn
- * @returns {{sprite: string, small: string, dx: number, dy: number, stones: Array<{x1: number, x2: number, up: number}>, rooted: Array<{x: number, size: number}>}}
- *   Sprites (the small plants' own: `small`), their top-left from the foot, the stones' spans from the foot with how high they stand, and the grass and ferns (x from the foot, height)
+ * @returns {{sprite: string, small: string, dx: number, dy: number, stones: Array<{x1: number, x2: number, up: number}>, rooted: Array<{x: number, size: number}>, tall: Array<Object>, low: Array<Object>}}
+ *   Sprites (the small plants' own: `small`), their top-left from the foot, the stones' spans from the foot with how high they stand, the grass and ferns (x from the foot, height), and what stands on each sprite (forest-plant-sway.js's plants, x from the foot)
  */
 export function bakeForestFootPlants(k, cfg) {
-  const { canvas, front, dx, dy, rooted } = paintPlants(cfg, true)
+  const { canvas, front, dx, dy, rooted, tall, low } = paintPlants(cfg, true)
   const small = `${cfg.name}-small`
   bakePlants(k, cfg.name, canvas, cfg.seed)
   bakePlants(k, small, front, cfg.seed + 1)
   const stones = (cfg.stones ?? []).map(s => ({ x1: s.x - s.w / 2, x2: s.x + s.w / 2, up: s.h * (1 - STONE_SINK_SHARE) }))
-  return { sprite: cfg.name, small, dx, dy, stones, rooted }
+  return { sprite: cfg.name, small, dx, dy, stones, rooted, tall, low }
 }
 
 /**
  * Paints the greens round one trunk's foot on a canvas of their own, not
  * graded (bakeForestFootPlants grades its bake; the menu's backdrop grains
- * its whole picture at once).
+ * its whole picture at once), the small ones on a second canvas (`front`).
  * @param {Object} cfg - As bakeForestFootPlants' cfg (no name)
- * @returns {{canvas: HTMLCanvasElement, dx: number, dy: number, rooted: Array<{x: number, size: number}>}} The canvas, its top-left from the foot, the grass and ferns (x from the foot, height)
+ * @returns {{canvas: HTMLCanvasElement, front: HTMLCanvasElement, dx: number, dy: number, tall: Array<Object>, low: Array<Object>}} The canvases, their top-left from the foot, and what stands on each (forest-plant-sway.js's plants, x from the foot)
  */
 export function paintForestFootPlants(cfg) {
-  return paintPlants(cfg, false)
+  return paintPlants(cfg)
 }
 function bakePlants(k, name, canvas, seed) {
   applyForestLayerGradeToCanvas(canvas, {
@@ -80,19 +80,21 @@ function bakePlants(k, name, canvas, seed) {
   k.loadSprite(name, canvas)
 }
 //
-// The greens on their canvas; `apart`: the small ones on a second one over it
-// (`front`), all the shadows staying on the first.
+// The greens on their canvas, the small ones on a second one over it (`front`),
+// all the shadows staying on the first.
 //
-function paintPlants(cfg, apart) {
+function paintPlants(cfg) {
   const { below, seed, ferns, tufts, mushrooms = [], spotted = [], stones = [], clear = null } = cfg
   const reach = plantsReach(ferns, tufts)
   const halfW = Math.ceil(Math.max(cfg.halfW, reach.halfW))
   const above = Math.ceil(Math.max(cfg.above, reach.above))
   const canvas = plantsCanvas(halfW * 2, above + below)
-  const front = apart ? plantsCanvas(halfW * 2, above + below) : canvas
+  const front = plantsCanvas(halfW * 2, above + below)
   const ctx = canvas.getContext('2d')
   const smallCtx = front.getContext('2d')
   const rooted = []
+  const tall = []
+  const low = []
   const shadow = forestContactShadowRgb()
   const rng = createSeededRandom(seed)
   const cx = halfW
@@ -100,7 +102,8 @@ function paintPlants(cfg, apart) {
   ferns.forEach(f => {
     if (inClear(f.x, f.size * FOOTPRINT_SHARE, clear)) return
     paintShadow(ctx, cx + f.x, baseY, f.size * FERN_SHADOW_RX, FERN_SHADOW_RY, shadow)
-    drawForestPlant(f.size > SMALL_PLANT_MAX_H ? ctx : smallCtx, { x: cx + f.x, baseY, size: f.size, rng })
+    const isTall = f.size > SMALL_PLANT_MAX_H
+    keepPlant(isTall ? tall : low, drawForestPlant(isTall ? ctx : smallCtx, { x: cx + f.x, baseY, size: f.size, rng }), cx)
     rooted.push(f)
   })
   stones.forEach(s => {
@@ -111,18 +114,24 @@ function paintPlants(cfg, apart) {
   mushrooms.forEach(x => {
     if (inClear(x, MUSHROOM_MAX_SIZE * FOOTPRINT_SHARE, clear)) return
     paintShadow(ctx, cx + x, baseY, MUSH_SHADOW_RX, MUSH_SHADOW_RY, shadow)
-    drawForestMushroom(smallCtx, { x: cx + x, baseY, rng })
+    keepPlant(low, drawForestMushroom(smallCtx, { x: cx + x, baseY, rng }), cx)
   })
   spotted.forEach(x => {
-    inClear(x, MUSHROOM_MAX_SIZE * FOOTPRINT_SHARE, clear) || drawForestMushroom(smallCtx, { x: cx + x, baseY, rng })
+    inClear(x, MUSHROOM_MAX_SIZE * FOOTPRINT_SHARE, clear) || keepPlant(low, drawForestMushroom(smallCtx, { x: cx + x, baseY, rng }), cx)
   })
   for (let x = tufts.from; x <= tufts.to; x += tufts.step) {
     if (inClear(x, TUFT_MAX_SIZE * FOOTPRINT_SHARE, clear)) continue
     paintShadow(ctx, cx + x, baseY, TUFT_SHADOW_RX, TUFT_SHADOW_RY, shadow)
-    drawForestPlant(smallCtx, { x: cx + x, baseY, rng })
+    keepPlant(low, drawForestPlant(smallCtx, { x: cx + x, baseY, rng }), cx)
     rooted.push({ x, size: TUFT_MAX_SIZE })
   }
-  return { canvas, front, dx: -halfW, dy: -above, rooted }
+  return { canvas, front, dx: -halfW, dy: -above, rooted, tall, low }
+}
+//
+// Keeps a painted plant (null: its sheet is not there), its foot from the trunk's.
+//
+function keepPlant(plants, plant, cx) {
+  plant && plants.push({ ...plant, x: plant.x - cx })
 }
 //
 // A contact shadow with nothing of it over the ground line.

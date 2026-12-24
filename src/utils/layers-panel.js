@@ -419,7 +419,7 @@ function drawBones(inst, pts) {
 function drawHero(inst, hero) {
   const ch = hero.character
   if (!ch?.exists?.()) return
-  const legs = hero.runPoseOn ? hero.legs : hero.standLegsOn ? hero.standLegs : null
+  const legs = hero.airPoseOn ? hero.airLegs : hero.runPoseOn ? hero.legs : hero.standLegsOn ? hero.standLegs : null
   const dy = legs?.bodyDy ?? 0
   const set = legs?.legs ?? []
   const hipY = set.length ? set.reduce((sum, leg) => sum + leg.hy, 0) / set.length : ch.pos.y + dy

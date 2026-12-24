@@ -17,30 +17,28 @@ import { FOREST_PAL } from './forest-palette.js'
 // (lazyPicture).
 //
 const URL = 'forest/compact/water_flower.webp'
-const SPRITE = 'forest0-water-flower-v8'
+const SPRITE = 'forest0-water-flower-v9'
 const GRAIN_SEED = 6301
 //
 // On the picture (px): where the stem's cut end stands (GROUND_SINK world px
 // under the ground line), the picture's top, the bell with its neck, the stem,
 // and the pipette's mouth, where the drop hangs from.
 //
-const FOOT = { x: 643, y: 832 }
+const FOOT = { x: 640, y: 832 }
 const TOP_Y = 36
 const GROUND_SINK = 2
 const BELL = { x: 38, y: 34, w: 370, h: 372 }
 const STEM = { x: 388, y: 76, w: 352, h: 764 }
 const MOUTH = { x: 183, y: 393 }
 //
-// The vein in the middle of the stem, from its foot to the bell's neck: the
-// line the stem bends along, a round one through these points, VEIN_FINE to a
-// gap. STEM_HALF: half the stem's breadth. The vein is not in its middle:
-// SIDES, at each of these points, are how far it is from it to the stem's one
-// edge and to the other.
+// The middle of the stem, from its foot to the bell's neck: the line it bends
+// along, a round one through these points, MIDDLE_FINE to a gap, and half its breadth
+// at each of them (HALVES). STEM_HALF: half its breadth at the most.
 //
-const VEIN = [[643, 834], [643, 790], [645, 746], [651, 702], [662, 660], [675, 618], [688, 575], [697, 532], [702, 489], [703, 445], [700, 401], [693, 357], [682, 315], [666, 274], [646, 234], [620, 198], [590, 167], [554, 140], [515, 121], [472, 110], [428, 109], [402, 112]]
-const VEIN_FINE = 6
+const MIDDLE = [[640, 834], [640, 790], [641, 746], [648, 701], [657, 659], [670, 616], [682, 574], [691, 531], [696, 489], [697, 445], [694, 402], [686, 359], [675, 317], [660, 277], [640, 238], [614, 203], [585, 173], [550, 146], [513, 128], [471, 116], [428, 114], [403, 119]]
+const MIDDLE_FINE = 6
 const STEM_HALF = 38
-const SIDES = [[41, 34], [41, 34], [41, 33], [40, 32], [41, 30], [41, 29], [42, 29], [42, 28], [42, 28], [41, 27], [41, 26], [41, 26], [41, 26], [41, 26], [41, 25], [40, 25], [39, 24], [38, 22], [36, 21], [34, 20], [31, 19], [30, 19]]
+const HALVES = [38, 38, 37, 36, 36, 35, 35, 35, 34.5, 34.5, 33.5, 34, 33.5, 33.5, 33, 32, 31, 29.5, 29, 27, 25.5, 24]
 //
 // The four leaves at the stem's foot, two to either side: each one's box and
 // the end of its stalk on the picture, how far that stands from the stem's
@@ -65,7 +63,7 @@ const SPOT = { w: 40, rise: 6, hang: 2, seed: 6305 }
 const SPOT_PAD = 3
 //
 // Its root: the stem itself going on down out of its foot — as thick, in the
-// same bark, the same vein in its middle — through the soil to
+// same bark — through the soil to
 // the left and just out of the lake's bank, only its tip in the water, where it
 // drinks what the flower drips — ROOT.main, its knots from the foot (world
 // px; drawn in or out along the ground for its tip to end ROOT_PAST_SHORE px
@@ -74,7 +72,7 @@ const SPOT_PAD = 3
 // rootlets on both (ROOT_LETS), hanging free in the water at its end, in the
 // tones of that bark.
 //
-const ROOT_SPRITE = 'forest0-water-flower-root-v6'
+const ROOT_SPRITE = 'forest0-water-flower-root-v7'
 const ROOT_GRAIN_SEED = 6307
 const ROOT_SEED = 6311
 const ROOT = {
@@ -92,20 +90,15 @@ const ROOT_INKS = { rootContour: COLORS.barkRim, root: COLORS.bark, rootLight: C
 //
 // The bark is laid along a root in cuts across it, one a px of its way, each
 // lapping BARK_LAP px over its neighbours: read off the stem to and fro between
-// BARK_FROM and BARK_TO px of its vein. SMOOTH: a root's line is taken every
-// so many of its points, a round line through them. Each cut is laid by
-// halves, from the stem's vein to its edge on the root's middle to its edge:
-// so the painted vein itself runs down the middle of the root, thinner as it is.
-// The side branch has none: its halves are both the bark past BARE_FROM px of
-// the vein on its wider side. EDGE_SOFT px past a root's edge the painted edge
-// fades out.
+// BARK_FROM and BARK_TO px of its middle line. SMOOTH: a root's line is taken every
+// so many of its points, a round line through them. EDGE_SOFT px past a root's
+// edge the painted edge fades out.
 //
 const BARK_LAP = 0.7
 const BARK_FROM = 40
 const BARK_TO = 900
 const BARK_CUT = 14
 const SMOOTH = 3
-const BARE_FROM = 14
 const EDGE_SOFT = 0.5
 const HALF = 0.5
 const image = lazyPicture(URL)
@@ -119,7 +112,7 @@ const rootsByK = new WeakMap()
  * @param {number} height - World px from the stem's foot to the picture's top
  * @returns {Promise<Object|null>} layout(height) plus the parts (`stem`, `bell`,
  *   `leaves`: { sprite, x, y, w, h } from the stem's foot, world px; a leaf's
- *   `base`, `tilt`, `isFront` too), the `vein` ({ x, y } from the foot up), the stem's half
+ *   `base`, `tilt`, `isFront` too), its `middle` ({ x, y } from the foot up), the stem's half
  *   width (`half`) and the moss spot's sprite with its centre below the foot
  *   ({ sprite, dy }) (null if the picture failed to load)
  */
@@ -136,7 +129,7 @@ export async function load(k, height) {
     stem: bakePart(k, clean, STEM, scale, 'stem', GRAIN_SEED),
     bell: bakePart(k, clean, BELL, scale, 'bell', GRAIN_SEED + 1),
     leaves: LEAVES.map((leaf, i) => bakeLeaf(k, clean, leaf, scale, i)),
-    vein: veinLine().map(({ x, y }) => fromFoot(x, y, scale)),
+    middle: middleLine().map(({ x, y }) => fromFoot(x, y, scale)),
     half: (STEM_HALF + 1) * scale,
     spot: { sprite: SPOT_SPRITE, dy: 0 },
     bark: { picture: barkOf(clean), scale }
@@ -152,7 +145,7 @@ export async function load(k, height) {
  * distance (its picture loaded first).
  * @param {Object} k - Kaplay instance
  * @param {number} toShore - World px from the stem's foot left to the lake's shore line
- * @returns {{sprite: string, dx: number, dy: number, way: Array<{x: number, y: number, w: number}>}} Its sprite, its top left from the foot, and its middle line from the foot to its tip
+ * @returns {{sprite: string, dx: number, dy: number}} Its sprite and its top left from the foot
  */
 export function rootTo(k, toShore) {
   const roots = rootsByK.get(k) ?? new Map()
@@ -260,10 +253,9 @@ function bakeRoot(k, reach, bark) {
   RootNet.paint(ctx, { lines: [], roots: [], rootlets }, ROOT_INKS, box.x1, box.y1, RootNet.THICK.look)
   const ways = lines.map(smoothed)
   ctx.translate(-box.x1, -box.y1)
-  layBark(ctx, bark.picture, ways[0], false)
-  layBark(ctx, bark.picture, ways[1], true)
+  ways.forEach(way => layBark(ctx, bark.picture, way))
   bakeGraded(k, canvas, sprite, ROOT_GRAIN_SEED)
-  return { sprite, dx: box.x1, dy: box.y1, way: ways[1] }
+  return { sprite, dx: box.x1, dy: box.y1 }
 }
 function growRoot(rng, { knots, w }) {
   const line = RootNet.growLine(rng, knots, isUnderGround)
@@ -286,57 +278,48 @@ function smoothed(line) {
   }))
 }
 //
-// The vein as a smooth line on the picture, each point with the stem's SIDES
-// there.
+// The stem's middle as a smooth line on the picture, each point with half the
+// stem's breadth there.
 //
-function veinLine() {
-  const knots = VEIN.map(([x, y]) => ({ x, y }))
-  const sides = SIDES.map(([x, y]) => ({ x, y }))
-  const count = (VEIN.length - 1) * VEIN_FINE
+function middleLine() {
+  const knots = MIDDLE.map(([x, y]) => ({ x, y }))
+  const halves = HALVES.map(half => ({ x: half, y: 0 }))
+  const count = (MIDDLE.length - 1) * MIDDLE_FINE
   return Array.from({ length: count + 1 }, (_, i) => {
-    const at = i / VEIN_FINE
-    const { x: left, y: right } = MeasuredWay.through(sides, at)
-    return { ...MeasuredWay.flowing(knots, at), left, right }
+    const at = i / MIDDLE_FINE
+    return { ...MeasuredWay.flowing(knots, at), half: MeasuredWay.through(halves, at).x }
   })
 }
 //
-// The stem's bark along a line (see BARK_LAP), as wide as the line is, with the
-// vein in it or without.
+// The stem's bark along a line (see BARK_LAP), as wide as the line is.
 //
-function layBark(ctx, picture, way, hasVein) {
-  const vein = MeasuredWay.measured(veinLine().map(p => ({ ...p, x: p.x - STEM.x, y: p.y - STEM.y })))
+function layBark(ctx, picture, way) {
+  const middle = MeasuredWay.measured(middleLine().map(p => ({ ...p, x: p.x - STEM.x, y: p.y - STEM.y })))
   let gone = 0
   for (let i = way.length - 1; i > 0; i--) {
     const [a, b] = [way[i], way[i - 1]]
     const long = Math.abs(b.s - a.s)
     const size = a.w / (STEM_HALF * 2)
     gone += long / size
-    const cut = { a, b, long, size, at: toAndFro(gone) }
-    const { left, right } = sidesAt(vein, cut.at)
-    layHalf(ctx, picture, vein, cut, -1, { from: hasVein ? 0 : -BARE_FROM, to: -left })
-    layHalf(ctx, picture, vein, cut, 1, hasVein ? { from: 0, to: right } : { from: -BARE_FROM, to: -left })
+    layCut(ctx, picture, middle, { a, b, long, size, at: toAndFro(gone) })
   }
 }
-function sidesAt(vein, s) {
-  return vein.find(p => p.s >= s) ?? vein.at(-1)
-}
 //
-// Half of a cut, on the root's one side (`side`: -1, 1): the picture turned so
-// that its vein there runs along the line, its bark from `from` to `to` px off the
-// vein stretched from the root's middle to its edge.
+// One cut: the picture turned so that the stem's middle there runs along the
+// line, its breadth there stretched to the line's.
 //
-function layHalf(ctx, picture, vein, { a, b, long, size, at }, side, { from, to }) {
-  const here = MeasuredWay.pointAt(vein, at)
-  const next = MeasuredWay.pointAt(vein, at + BARK_CUT)
-  const half = a.w * HALF * side
+function layCut(ctx, picture, middle, { a, b, long, size, at }) {
+  const here = MeasuredWay.pointAt(middle, at)
+  const next = MeasuredWay.pointAt(middle, at + BARK_CUT)
+  const { half } = middle.find(p => p.s >= at) ?? middle.at(-1)
+  const wide = a.w * HALF
   ctx.save()
   ctx.translate(a.x, a.y)
   ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x))
   ctx.beginPath()
-  ctx.rect(-BARK_LAP, 0, long + BARK_LAP * 2, half + side * EDGE_SOFT)
+  ctx.rect(-BARK_LAP, -wide - EDGE_SOFT, long + BARK_LAP * 2, (wide + EDGE_SOFT) * 2)
   ctx.clip()
-  ctx.scale(size, half / (to - from))
-  ctx.translate(0, -from)
+  ctx.scale(size, wide / half)
   ctx.rotate(-Math.atan2(next.y - here.y, next.x - here.x))
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(picture, -here.x, -here.y)

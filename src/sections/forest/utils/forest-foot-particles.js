@@ -6,44 +6,8 @@ import { forestRgb } from './forest-palette.js'
 const LANDING_COUNT = 10
 const PARTICLE_Z = 19
 const GRAVITY = 540
-const CRUMBLE_GRAVITY = 920
-const CRUMBLE_HORIZONTAL_DRAG_PER_SEC = 0.22
-const CRUMBLE_GROUND_BOUNCE_UP_MIN = 28
-const CRUMBLE_GROUND_BOUNCE_UP_EXTRA = 48
-const CRUMBLE_GROUND_SCATTER_SPEED_MIN = 55
-const CRUMBLE_GROUND_SCATTER_SPEED_EXTRA = 95
-const CRUMBLE_GROUND_SCATTER_DRAG = 0.38
-const CRUMBLE_GROUND_SCATTER_SETTLE_SPEED = 14
-const CRUMBLE_GROUND_SCATTER_MIN_SEC = 0.2
-const CRUMBLE_GROUND_LINGER = 0.38
-const CRUMBLE_GROUND_FADE = 0.5
 const LANDING_SPEED_MIN = 90
 const LANDING_SPEED_RANGE = 140
-//
-// Soil burst out of a hole (eye-flower grab): crumbs fan upward inside a cone
-// around straight up, then fall back and rest on the ground line.
-//
-const SOIL_BURST_SPREAD_DEG = 70
-const SOIL_BURST_LIFT_PX = 2
-//
-// With a landing surface each crumb rests wherever it comes down (a few px
-// deeper or higher, so they never line up on one row); crumbs that hit the
-// lake throw up a couple of droplets and sink out of sight.
-//
-const LAND_REST_JITTER_PX = 5
-const WATER_SINK_SPEED = 26
-const WATER_SINK_SEC = 0.32
-const WATER_SINK_DRAG = 0.05
-const SPLASH_DROPS_MIN = 1
-const SPLASH_DROPS_RANGE = 2
-const SPLASH_SPEED_MIN = 40
-const SPLASH_SPEED_RANGE = 80
-const SPLASH_SPREAD_DEG = 35
-const SPLASH_SIZE_MIN = 1
-const SPLASH_SIZE_RANGE = 2
-const SPLASH_LIFE_MIN = 0.22
-const SPLASH_LIFE_RANGE = 0.2
-const SURFACE = { y: 0, water: false }
 //
 // Wide radial burst (death, big impacts) — angles cover a full arc from
 // low-left to low-right through straight up, so plenty of particles always
@@ -142,8 +106,6 @@ export function onUpdate(inst, dt) {
     p.age += dt
     if (p.shape === 'leaf') {
       updateLeafParticle(p, dt)
-    } else if (p.crumbleGround) {
-      updateCrumbleParticle(inst, p, dt)
     } else {
       updateDustParticle(p, dt)
     }
@@ -196,49 +158,6 @@ export function spawnLeafBurst(inst, x, y, colors, count, groundY = null) {
   const palette = Array.isArray(colors) ? colors : [colors || forestRgb('void')]
   for (let i = 0; i < count; i++) {
     pushLeafBurstParticle(inst, x, y, palette[Math.floor(Math.random() * palette.length)], groundY)
-  }
-}
-
-//
-// Earth bursting out of the ground at (x, groundY): crumbs or pebbles thrown
-// up inside a cone (tiltDeg leans it, + = right), falling back to groundY —
-// or, with surfaceAt(surfaceTarget, x, out), to whatever surface is under
-// each crumb (water when out.water) — where they scatter, rest and fade.
-// drag is the share of sideways speed left after one second.
-//
-export function spawnSoilBurst(inst, cfg) {
-  if (!inst) return
-  const { x, groundY, halfW, colors, count, speedMin, speedRange, sizeMin, sizeRange } = cfg
-  const spread = (cfg.spreadDeg ?? SOIL_BURST_SPREAD_DEG) * Math.PI / 180
-  const tilt = (cfg.tiltDeg ?? 0) * Math.PI / 180
-  for (let i = 0; i < count; i++) {
-    const c = colors[Math.floor(Math.random() * colors.length)]
-    const angle = -Math.PI / 2 + tilt + (Math.random() * 2 - 1) * spread
-    const speed = speedMin + Math.random() * speedRange
-    const size = sizeMin + Math.random() * sizeRange
-    inst.particles.push({
-      x: x + (Math.random() * 2 - 1) * halfW,
-      y: groundY - size - SOIL_BURST_LIFT_PX,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      life: Infinity,
-      age: 0,
-      fadeFrom: null,
-      size,
-      r: c.r,
-      g: c.g,
-      b: c.b,
-      crumbleGround: true,
-      groundY,
-      drag: cfg.drag ?? CRUMBLE_HORIZONTAL_DRAG_PER_SEC,
-      surfaceAt: cfg.surfaceAt,
-      surfaceTarget: cfg.surfaceTarget,
-      restJitter: Math.random() * LAND_REST_JITTER_PX,
-      splashColor: cfg.splashColor,
-      landed: false,
-      scatterDone: false,
-      scatterTime: 0
-    })
   }
 }
 //
@@ -299,112 +218,6 @@ function updateDustParticle(p, dt) {
   p.vy += GRAVITY * dt
   p.x += p.vx * dt
   p.y += p.vy * dt
-}
-//
-// Caption earth crumbs — fall to groundY, rest, then fade (no mid-air dissolve).
-//
-function updateCrumbleParticle(inst, p, dt) {
-  if (p.sinking) {
-    p.vx *= Math.pow(WATER_SINK_DRAG, dt)
-    p.x += p.vx * dt
-    p.y += p.vy * dt
-    return
-  }
-  if (p.surfaceAt && followSurface(inst, p)) return
-  if (p.landed) {
-    if (!p.scatterDone) {
-      p.scatterTime += dt
-      p.vy += CRUMBLE_GRAVITY * dt
-      p.vx *= Math.pow(CRUMBLE_GROUND_SCATTER_DRAG, dt)
-      p.x += p.vx * dt
-      p.y += p.vy * dt
-      if (p.groundY != null && p.y >= p.groundY - p.size) {
-        p.y = p.groundY - p.size
-        p.vy > 30 && (p.vy = -p.vy * 0.18)
-        p.vy <= 30 && (p.vy = 0)
-      }
-      const speed = Math.hypot(p.vx, p.vy)
-      if (p.scatterTime >= CRUMBLE_GROUND_SCATTER_MIN_SEC && speed < CRUMBLE_GROUND_SCATTER_SETTLE_SPEED) {
-        p.scatterDone = true
-        p.vx = 0
-        p.vy = 0
-        p.groundLinger = 0
-      }
-      return
-    }
-    p.groundLinger = (p.groundLinger ?? 0) + dt
-    p.groundLinger >= CRUMBLE_GROUND_LINGER && startCrumbleFade(p)
-    return
-  }
-  p.vy += CRUMBLE_GRAVITY * dt
-  p.vx *= Math.pow(p.drag ?? CRUMBLE_HORIZONTAL_DRAG_PER_SEC, dt)
-  p.x += p.vx * dt
-  p.y += p.vy * dt
-  const floorLine = p.groundY != null ? p.groundY - p.size : null
-  if (floorLine != null && p.y >= floorLine) {
-    p.y = p.groundY - p.size
-    p.landed = true
-    p.scatterDone = false
-    p.scatterTime = 0
-    const side = Math.random() < 0.5 ? -1 : 1
-    p.vx = side * (CRUMBLE_GROUND_SCATTER_SPEED_MIN + Math.random() * CRUMBLE_GROUND_SCATTER_SPEED_EXTRA)
-    p.vy = -(CRUMBLE_GROUND_BOUNCE_UP_MIN + Math.random() * CRUMBLE_GROUND_BOUNCE_UP_EXTRA)
-  }
-}
-//
-// Rest line under the crumb from its landing surface; true once it dropped
-// into the water (it sinks from then on).
-//
-function followSurface(inst, p) {
-  p.surfaceAt(p.surfaceTarget, p.x, SURFACE)
-  if (!SURFACE.water) {
-    p.groundY = SURFACE.y + p.restJitter
-    return false
-  }
-  if (p.y + p.size < SURFACE.y) return false
-  sinkIntoWater(inst, p, SURFACE.y)
-  return true
-}
-
-function sinkIntoWater(inst, p, waterY) {
-  p.sinking = true
-  p.y = waterY - p.size * 0.5
-  p.vy = WATER_SINK_SPEED
-  p.fadeFrom = p.age
-  p.fadeSec = WATER_SINK_SEC
-  p.life = p.age + WATER_SINK_SEC
-  p.splashColor && spawnSplash(inst, p.x + p.size * 0.5, waterY, p.splashColor)
-}
-
-function spawnSplash(inst, x, y, color) {
-  const count = SPLASH_DROPS_MIN + Math.floor(Math.random() * (SPLASH_DROPS_RANGE + 1))
-  const spread = SPLASH_SPREAD_DEG * Math.PI / 180
-  for (let i = 0; i < count; i++) {
-    const angle = -Math.PI / 2 + (Math.random() * 2 - 1) * spread
-    const speed = SPLASH_SPEED_MIN + Math.random() * SPLASH_SPEED_RANGE
-    inst.particles.push({
-      x,
-      y,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      life: SPLASH_LIFE_MIN + Math.random() * SPLASH_LIFE_RANGE,
-      age: 0,
-      size: SPLASH_SIZE_MIN + Math.random() * SPLASH_SIZE_RANGE,
-      r: color.r,
-      g: color.g,
-      b: color.b
-    })
-  }
-}
-
-function startCrumbleFade(p) {
-  if (p.fadeFrom != null) return
-  p.fadeFrom = p.age
-  p.life = p.age + CRUMBLE_GROUND_FADE
-}
-function crumbleOpacity(p) {
-  if (p.fadeFrom == null) return 1
-  return Math.max(0, 1 - (p.age - p.fadeFrom) / (p.fadeSec ?? CRUMBLE_GROUND_FADE))
 }
 //
 // Leaf particle — bursts outward same as dust, but once the outward
@@ -493,7 +306,7 @@ function drawParticles(inst) {
       continue
     }
     if (p.x < minX || p.x > maxX) continue
-    const opacity = p.crumbleGround ? crumbleOpacity(p) : Math.max(0, 1 - p.age / p.life)
+    const opacity = Math.max(0, 1 - p.age / p.life)
     if (opacity <= 0.005) continue
     pos.x = p.x
     pos.y = p.y

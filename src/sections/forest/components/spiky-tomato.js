@@ -163,6 +163,16 @@ export function restoreHits(inst, hits) {
 }
 
 /**
+ * A tree's bomb stirs as it winks (halo.js).
+ * @param {Object} inst - Bomb inst
+ * @param {number} index - Its tree's index
+ * @param {{turn: number, wide: number, tall: number}} move - How, from now on: turned (radians) and its size's shares
+ */
+export function stir(inst, index, move) {
+  inst.tomatoes[index].stir = move
+}
+
+/**
  * Draws a tree's bomb once more as it winks (halo.js).
  * @param {Object} inst - Bomb inst
  * @param {number} index - Its tree's index
@@ -260,7 +270,7 @@ function drawTomato(inst, tomato, paint) {
   const zoom = (typeof camScale === 'object' ? camScale.x : camScale) || 1
   const half = k.width() / (2 * zoom) + look.w
   if (tomato.x < camX - half || tomato.x > camX + half) return
-  const scale = tomatoGrowScale(tomato)
+  const scale = tomatoGrowScale(tomato) * (tomato.stir?.tall ?? 1)
   const pos = inst._posScratch ?? (inst._posScratch = k.vec2(0, 0))
   pos.x = tomato.x
   pos.y = tomato.y
@@ -268,7 +278,7 @@ function drawTomato(inst, tomato, paint) {
     sprite: look.sprite,
     pos,
     anchor: 'center',
-    angle: tomato.spin * RAD_TO_DEG,
+    angle: (tomato.spin + (tomato.stir?.turn ?? 0)) * RAD_TO_DEG,
     width: look.w * scale,
     height: look.h * scale,
     ...paint

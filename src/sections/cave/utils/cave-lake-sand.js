@@ -12,7 +12,9 @@ import { CAVE_CFG } from '../cfg.js'
 // a column, the rise evened out over EVEN px either side), its rim wavering by
 // WOBBLE px every WOBBLE_LEN px. Its plants stand all over it (Lake's algae
 // field). Baked once per live k, HEAD px of room over the highest rim for the
-// shade behind it.
+// shade behind it. Its near edge thins out to nothing over FADE px, UNDER px short of
+// the water's: ending right with it, the sand showed bare there in a bright line that flashed as
+// the camera moved.
 //
 const RISE = 36
 const FULL_DEPTH = 90
@@ -24,7 +26,9 @@ const WOBBLE = 4
 const WOBBLE_LEN = 53
 const WOBBLE_SEED = 7761
 const HEAD = 24
-const SPRITE = 'cave0-lake-sand-v1'
+const UNDER = 1.5
+const FADE = 5
+const SPRITE = 'cave0-lake-sand-v2'
 const SAND_SEED = 7762
 const GRAIN_SEED = 7763
 const SAND = { bed: CAVE_CFG.colors.sand.sand, sandLight: CAVE_CFG.colors.sand.light, sandDark: CAVE_CFG.colors.sand.dark }
@@ -96,12 +100,28 @@ function bake(k, x1, beds, rims) {
   canvas.height = Math.ceil(beds.reduce((low, y) => Math.max(low, y), -Infinity)) - y1
   const ctx = canvas.getContext('2d')
   const topAt = i => rims[i] - y1
-  const bottomAt = i => beds[i] - y1
+  const bottomAt = i => beds[i] - y1 - UNDER
   LakeSand.paint(ctx, { width: canvas.width, height: canvas.height, topAt, bottomAt, colors: SAND, seed: SAND_SEED })
   Lake.paintFloorVolume(ctx, { width: canvas.width, topAt, bottomAt, colors: SHADE })
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
+  fadeEdge(ctx, canvas.width, bottomAt)
   k.loadSprite(SPRITE, canvas, { singular: true, filter: 'linear' })
   canvas.width = 0
   canvas.height = 0
   return { x1, y1 }
+}
+//
+// The near edge thinning out (see FADE).
+//
+function fadeEdge(ctx, width, bottomAt) {
+  ctx.save()
+  ctx.globalCompositeOperation = 'destination-out'
+  for (let x = 0; x < width; x++) {
+    const bottom = Math.ceil(bottomAt(x))
+    for (let up = 0; up < FADE; up++) {
+      ctx.globalAlpha = 1 - (up + 1) / (FADE + 1)
+      ctx.fillRect(x, bottom - 1 - up, 1, 1)
+    }
+  }
+  ctx.restore()
 }

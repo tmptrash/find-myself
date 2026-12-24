@@ -41,8 +41,9 @@ export function create(ctx, urls) {
  * @param {Object} [touch] - How it is played
  * @param {number} [touch.pitch=1] - Its pitch (and speed), of its own
  * @param {number} [touch.rise=0] - How long it swells in (s): a knock with no edge
+ * @param {number} [touch.wait=0] - How long till it is heard (s)
  */
-export function play(inst, ctx, out, gain, jitter, { pitch = 1, rise = 0 } = {}) {
+export function play(inst, ctx, out, gain, jitter, { pitch = 1, rise = 0, wait = 0 } = {}) {
   const count = inst.buffers.length
   if (!count) return
   const others = inst.last < 0 ? count : count - 1
@@ -60,7 +61,7 @@ export function play(inst, ctx, out, gain, jitter, { pitch = 1, rise = 0 } = {})
   source.connect(level)
   level.connect(out)
   freeOnEnd(source, level)
-  source.start()
+  source.start(ctx.currentTime + wait)
 }
 //
 // One clip fetched and decoded into the takes (left out if it fails).

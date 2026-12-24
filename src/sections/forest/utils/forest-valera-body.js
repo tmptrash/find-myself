@@ -89,12 +89,15 @@ const CROUCH = [-26, -4, 14, 6]
 const CROUCH_LOW = 6
 const PADDLE = 2
 //
-// On the ground the tail goes into the soil, by its end first (over the first
-// DIVE of the hold's growth), in one round bend from the hips down: ENTRY is its
+// On the ground the tail is thrown up over the back, its sharp end pointing
+// straight down at the ground behind (RAISED: its slope, as TAIL's), and is run into the
+// soil as a spear, over the first DIVE of the hold's growth. In the soil it goes
+// in one round bend from the hips down: ENTRY is its
 // slope (degrees down from backward) from the hips, where it goes on from the
 // torso's, to where it is in, `long` px on, straight down there; always the same place of its picture (PLANT.cut)
-// comes to lie there, and its root goes on from it (from ROOT_FROM of the growth
-// on), while what is left of the tail under the ground draws in, thinning.
+// comes to lie there, and what is past it stands straight down in the ground. From
+// then on its root grows on from it: as long and as straight as that spear at first
+// (forest-valera-root.js), in its place.
 //
 // Where something stands before the soil (soil.z: the island's stones), the tail
 // is seen only SUNK px down: its root, behind them, goes on from there. Out of
@@ -103,8 +106,8 @@ const PADDLE = 2
 const ENTRY = { long: 56, slopes: [56, 38, 27, 25, 33, 46, 60, 75, 90] }
 const ENTRY_WAY = entryWay()
 const SUNK = 9
-const DIVE = 0.45
-const ROOT_FROM = 0.2
+export const DIVE = 0.45
+const RAISED = [-78, -79, -64, -8, 61, 97, 90, 90]
 //
 // The legs, in the picture's order (near hind, near fore, far hind, far fore).
 // A hind one hangs by the hips and reaches for a foot (px from the spot as it
@@ -214,7 +217,7 @@ export function setFloor(inst, y) {
 /**
  * Lays the whole body out for this frame.
  * @param {Object} inst - Body inst
- * @param {Object} pose - x, y (world, the spot it stands on or would), turn and tailTurn (-1 facing left … 1 right: the body, the tail), stand, sleep, cry, beat, flick, hold (each 0 … 1: standing up, asleep, crying out, wings beating, wings thrown up, the tail's hold on the place), crouch (0 standing … 1 folded; a little under 0: stretched), pitch (rad, the head's nose up), rise (rad, how steeply the neck points up in the air), look (rad, the head's turn on a perch), lean (-1 bent forward … 1 back), breath (-1 … 1), wave (rad, where the wave down its body is), time (s)
+ * @param {Object} pose - x, y (world, the spot it stands on or would), turn and tailTurn (-1 facing left … 1 right: the body, the tail), stand, sleep, cry, beat, flick, hold (each 0 … 1: standing up, asleep, crying out, wings beating, wings thrown up, the tail's hold on the place), aim (0 … 1, how far the tail is raised to stab), quiver (px, how far it trembles aside in the ground now), crouch (0 standing … 1 folded; a little under 0: stretched), pitch (rad, the head's nose up), rise (rad, how steeply the neck points up in the air), look (rad, the head's turn on a perch), lean (-1 bent forward … 1 back), breath (-1 … 1), wave (rad, where the wave down its body is), time (s)
  * @param {number} [dt=0] - Frame delta (s)
  */
 export function onUpdate(inst, pose, dt = 0) {
@@ -237,7 +240,16 @@ export function onUpdate(inst, pose, dt = 0) {
  * @returns {number} 0 … 1
  */
 export function rootGrown(hold) {
-  return smooth((hold - ROOT_FROM) / (1 - ROOT_FROM))
+  return smooth((hold - DIVE) / (1 - DIVE))
+}
+
+/**
+ * How much of the tail stands in the ground as it has just been run in.
+ * @param {Object} inst - Body inst
+ * @returns {number} World px
+ */
+export function spearLong({ look: { body } }) {
+  return body.tail * (1 - PLANT.cut / (TAIL_STATIONS - 1)) * SIZE
 }
 
 /**
@@ -439,7 +451,8 @@ function layLoose(inst) {
     p.x = x
     p.y = wood ? y : Math.min(y, -TAIL_LIFT)
     const share = (before + u * tail) / (before + tail)
-    const slope = along(row, u) * DEG + waveAt(look, pose, share) * u
+    const lying = along(row, u) * DEG + waveAt(look, pose, share) * u
+    const slope = wood ? lying : mix(lying, along(RAISED, u) * DEG, pose.aim)
     p.slope = slope
     p.yaw = earlier(past, past.tailYaw, u * TURN_LATE)
     x -= Math.cos(slope) * Math.cos(p.yaw) * step
@@ -447,7 +460,8 @@ function layLoose(inst) {
   })
 }
 //
-// Going into the soil: what is past the way in draws up to it.
+// Going into the soil: what is past the way in stands straight down in it, till
+// the root is there in its place.
 //
 function layPlanted(inst) {
   const { pose, loose, line, look, torso } = inst
@@ -459,19 +473,26 @@ function layPlanted(inst) {
   const inAt = ENTRY_WAY.length - 1
   const way = measured(Array.from({ length: TAIL_STATIONS }, (_, i) => through(points, i / (TAIL_STATIONS - 1) * inAt)))
   const step = tail / (TAIL_STATIONS - 1)
-  const { cut, thin } = PLANT
-  const shown = mix(TAIL_STATIONS - 1, cut, dive)
+  const { cut } = PLANT
+  const isRooted = rootGrown(pose.hold) > 0
   const sunk = pose.hold > 0 ? inst.sunk : Infinity
   loose.forEach((p, i) => {
     const q = pointAt(way, i / cut * way.at(-1).s)
-    const past = Math.max(0, Math.min(i, shown) - cut) * step
-    const left = i <= cut ? 1 : Math.max(0, shown - i) / Math.max(1, TAIL_STATIONS - 1 - i)
-    const y = mix(p.y, q.y + past, dive)
-    put(line[i], inst, mix(p.x, q.x, dive), y, p, y > sunk ? 0 : thick * left ** thin)
+    const past = Math.max(0, i - cut) * step
+    const y = mix(p.y, q.y + past, dive) + pose.quiver * Math.sin(Math.PI * Math.min(1, i / cut))
+    put(line[i], inst, mix(p.x, q.x, dive), y, p, y > sunk || (isRooted && i > cut) ? 0 : thick)
   })
   lap(line, step)
-  StripBundle.lay(inst.strips, 0, line, -1)
   layEntry(inst)
+  line.forEach((p, i) => i > 0 && p.w === 0 && endAt(p, line[i - 1]))
+  StripBundle.lay(inst.strips, 0, line, -1)
+}
+//
+// What does not show ends right where the last of what does.
+//
+function endAt(p, last) {
+  p.x = last.x
+  p.y = last.y
 }
 //
 // The points of ENTRY after the hips, and one more past where it is in, for the

@@ -15,7 +15,9 @@ import { FOREST_PAL } from '../utils/forest-palette.js'
 // of stops (a branch or the ground), standing there on its hind legs, its tail
 // wound round the wood or gone into the soil, where it puts down a root,
 // asleep and breathing while the hero is far; near, it wakes and its light
-// pupils dart about the black eyes, coming back to him now and then. Once he
+// pupils dart about the black eyes, coming back to him now and then. Down on the
+// ground, it stabs its sharp tail into it like a spear (see STAB), and that grows
+// into a root. Once he
 // gets to its stop (a branch stop: he stands on it; a ground stop: he comes
 // close, or its own check says so), or that stop is shut to it (its isShut), it
 // cries out (chased on by him: see CRY), lets go with its tail and flies on to
@@ -159,6 +161,15 @@ const STAND_SEC = 0.45
 const REACH_AT = 0.35
 const BEAT_SEC = 0.22
 //
+// Taking hold of the ground: it throws its tail up over its back and takes aim
+// for `aim` s, stretching up as it does (`rise` of a crouch), runs it in within `thrust` s — its
+// body coming down after it (`drop`, rad/s of the crouch) and the earth thrown
+// up —, stays so for `stuck` s, the tail trembling in the ground (QUIVER: px at first,
+// how fast, gone in `fade` s or so), then the root grows.
+//
+const STAB = { aim: 0.5, thrust: 0.09, stuck: 0.28, rise: -0.32, drop: 9 }
+const QUIVER = { px: 3.2, hz: 17, fade: 0.09 }
+//
 // Hovering over its stop while the hero is by it (stop.isApproached): HOVER.up px
 // over it, drifting round a lying eight, HOVER.x and HOVER.y px either way, hz
 // times a second, its body hanging and swinging under it. Him gone for HOVER.stay
@@ -184,6 +195,7 @@ const pictureByK = new WeakMap()
  * @param {Function} [cfg.getEarPos] - () => {x, y} its wings are heard from (defaults to getHeroPos): a hero it must not notice is still the one who hears it
  * @param {Function} [cfg.isVisible] - () => boolean; hidden and still while false
  * @param {Object} [cfg.sound] - Sound instance for its wings
+ * @param {(x: number) => void} [cfg.onStab] - It has run its tail into the ground at world X
  * @param {number} [cfg.humFloor=0] - Least loudness (0..1) of the wings however far the hero is (a backdrop where no hero walks by)
  * @param {number} cfg.z - Its draw layer
  * @param {number} cfg.rootsZ - Draw layer of its root under the ground
@@ -206,6 +218,8 @@ export function create(cfg) {
     getEarPos: cfg.getEarPos ?? getHeroPos,
     isVisible,
     sound: cfg.sound,
+    onStab: cfg.onStab ?? null,
+    stabT: 0,
     humFloor: cfg.humFloor ?? 0,
     routeMinX: Math.min(...spanXs) - ROUTE_MARGIN,
     routeMaxX: Math.max(...spanXs) + ROUTE_MARGIN,
@@ -238,7 +252,7 @@ export function create(cfg) {
     restLeft: 0,
     eye: { open: 0, x: 0, y: 0, tx: 0, ty: 0, dartLeft: 0, onHero: false, blinkLeft: BLINK.max },
     lids: { open: 0, x: 0, y: 0 },
-    pose: { x: home.x, y: home.y, turn: 1, tailTurn: home.wood ? -home.wood.side : 1, stand: 1, sleep: 1, cry: 0, beat: 0, flick: 0, hold: 1, crouch: 0, pitch: 0, rise: RISE.hang, look: 0, lean: 0, breath: 0, wave: Math.random() * TAU, time: Math.random() * BREATH_SEC }
+    pose: { x: home.x, y: home.y, turn: 1, tailTurn: home.wood ? -home.wood.side : 1, stand: 1, sleep: 1, cry: 0, beat: 0, flick: 0, hold: 1, aim: 0, quiver: 0, crouch: 0, pitch: 0, rise: RISE.hang, look: 0, lean: 0, breath: 0, wave: Math.random() * TAU, time: Math.random() * BREATH_SEC }
   }
   inst.drawSapInside = () => Sap.onDraw(inst.sap, true)
   inst.restLeft = pickRest(inst)
@@ -528,6 +542,7 @@ function tickLand(inst, dt) {
   if (u < 1 || inst.pose.stand < 1) return
   goal.wood && (inst.tailFacing = -goal.wood.side)
   inst.crouchV += (goal.y - landFrom.y) / PARAMS.landDuration * CROUCH.land * CROUCH.damp
+  inst.stabT = 0
   inst.state = STATES.TAKE_HOLD
 }
 //
@@ -544,12 +559,39 @@ function settle(inst, stop) {
 }
 function tickTakeHold(inst, dt) {
   const { pose } = inst
-  pose.hold = Math.min(1, pose.hold + dt / PARAMS.takeHold)
+  inst.perch === PERCH.GROUND && !inst.goal.wood ? tickStab(inst, dt) : (pose.hold = Math.min(1, pose.hold + dt / PARAMS.takeHold))
   if (pose.hold < 1) return
+  pose.aim = 0
+  pose.quiver = 0
   inst.state = STATES.SIT
   inst.isHovering = false
   inst.hoverLeft = 0
   inst.restLeft = pickRest(inst)
+}
+//
+// The tail raised, run in, trembling there, then grown into a root (see STAB).
+//
+function tickStab(inst, dt) {
+  const { pose } = inst
+  const wasIn = inst.stabT >= STAB.aim + STAB.thrust
+  inst.stabT += dt
+  const since = inst.stabT - STAB.aim
+  pose.aim = smoothstep(Math.min(1, inst.stabT / STAB.aim))
+  if (since <= 0) return
+  const inFor = since - STAB.thrust
+  if (inFor < STAB.stuck) pose.hold = Body.DIVE * Math.min(1, since / STAB.thrust)
+  else pose.hold = Math.min(1, pose.hold + dt * (1 - Body.DIVE) / PARAMS.takeHold)
+  if (inFor < 0) return
+  pose.quiver = QUIVER.px * Math.exp(-inFor / QUIVER.fade) * Math.sin(inFor * QUIVER.hz * TAU)
+  wasIn || hitGround(inst)
+}
+function hitGround(inst) {
+  const x = inst.body.entry.x * inst.scale
+  const y = inst.goal.y * inst.scale
+  const ear = inst.getEarPos()
+  inst.crouchV += STAB.drop
+  inst.sound && ear && Sound.playTailStab(inst.sound, Hearing.nearOf(ear, x, y, HUM_HEAR), x)
+  inst.onStab?.(x)
 }
 //
 // Faces the way it flies (while slow it keeps the last side); hovering or on a
@@ -585,7 +627,8 @@ function updateBend(inst, dt) {
 //
 function updateCrouch(inst, dt) {
   const { pose } = inst
-  const target = inst.state === STATES.LET_GO ? CROUCH.low : 0
+  const isAiming = inst.state === STATES.TAKE_HOLD && pose.aim > 0 && pose.hold <= 0
+  const target = inst.state === STATES.LET_GO ? CROUCH.low : isAiming ? STAB.rise : 0
   inst.crouchV += (CROUCH.stiff * (target - pose.crouch) - CROUCH.damp * inst.crouchV) * dt
   pose.crouch = clampRange(pose.crouch + inst.crouchV * dt, CROUCH.least, CROUCH.most)
 }
@@ -697,7 +740,7 @@ function updateSap(inst, dt) {
 //
 function onDrawRoot(inst) {
   if (inst.perch !== PERCH.GROUND || inst.pose.hold <= 0 || !inst.isVisible() || !isInView(inst)) return
-  Root.onDraw(inst.root, inst.body.entry, Body.rootGrown(inst.pose.hold))
+  Root.onDraw(inst.root, inst.body.entry, Body.rootGrown(inst.pose.hold), Body.spearLong(inst.body))
   Sap.onDraw(inst.sap, false)
 }
 function onDraw(inst) {

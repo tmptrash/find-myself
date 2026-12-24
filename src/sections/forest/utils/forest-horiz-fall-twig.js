@@ -30,6 +30,10 @@ const TWIG_ROT_SPEED = 2.4
 // for a moment and settles back to its hang.
 //
 const TWIG_SHAKE_KICK = 3
+//
+// Winking at the hero (halo.js) it stirs less than small things do: this share.
+//
+const STIR_SHARE = 0.3
 const TWIG_SHAKE_STIFFNESS = 400
 const TWIG_SHAKE_DAMPING = 6
 const TWIG_SHAKE_REST = 0.002
@@ -202,6 +206,7 @@ export function create(cfg) {
     onCycleReset: null,
     perches: [],
     shake: { angle: 0, velocity: 0 },
+    stir: null,
     steppedOff: false,
     airMidX: null,
     ridePlat: makeRidePlatform(k)
@@ -405,7 +410,7 @@ export function onDraw(inst, view, mounted = false) {
       return
     }
     const sx = mountedStick ? twig.face : 1
-    const shake = twig.phase === 'idle' ? inst.shake.angle : 0
+    const shake = twig.phase === 'idle' ? hangingTurn(inst) : 0
     k.drawSprite({
       sprite: look.sprite,
       pos: k.vec2(twig.x, twig.y),
@@ -415,6 +420,15 @@ export function onDraw(inst, view, mounted = false) {
       opacity: op
     })
   })
+}
+
+/**
+ * The hanging branch stirs as it winks (halo.js).
+ * @param {Object} inst - Twig inst
+ * @param {{turn: number, wide: number, tall: number}} move - How, from now on: its turn, radians
+ */
+export function stir(inst, move) {
+  inst.stir = move
 }
 
 /**
@@ -430,7 +444,7 @@ export function onDrawLight(inst, paint) {
     sprite: look.sprite,
     pos: k.vec2(twig.x, twig.y),
     anchor: k.vec2(look.anchorX, look.anchorY),
-    angle: (twig.rot + inst.shake.angle) * RAD_TO_DEG,
+    angle: (twig.rot + hangingTurn(inst)) * RAD_TO_DEG,
     ...paint
   })
 }
@@ -1175,6 +1189,12 @@ function tryMountTwig(twig, predator) {
   twig.farLeft = twig.x + TWIG_FALL_FACE * TWIG_MAIN_LEN - under.farX
   placeTwigOnBack(twig, predator, 0)
   return true
+}
+//
+// How far the hanging branch has swung: shaken, and stirring as it winks.
+//
+function hangingTurn({ shake, stir: move }) {
+  return shake.angle + (move?.turn ?? 0) * STIR_SHARE
 }
 //
 // A stick turning on the back, part by part from its far end to the stump

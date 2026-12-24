@@ -530,7 +530,7 @@ export function create(cfg) {
     dry: 0,
     cracks: null,
     still: false,
-    brush: Brush.create(),
+    brush: Brush.create((cfg.seed ?? SEED) + Math.round(x), SEG_LEN * scale * SEGMENTS),
     dryTo: getRGB(k, CAVE_CFG.creature.dry),
     blind: false,
     thrash: 0,

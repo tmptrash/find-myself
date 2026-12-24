@@ -28,25 +28,18 @@ const WATER_FLOWER = {
   wobbleDamping: 7,
   landingSwayKick: 1.2,             // Sway speed a landing adds (rad/s)
   //
-  // Something running past the stem leans the plant along its way: a push
-  // (rad/s2) that a slow spring takes back.
-  //
-  brushPush: 6,
-  brushStiffness: 45,
-  brushDamping: 2.6,
-  //
-  // The same for each leaf it goes through, much lighter than the stem.
+  // Something running past pushes each leaf it goes through (rad/s2); a spring
+  // takes it back. How the stem bends: utils/forest-water-flower-stem.js.
   //
   leafPush: 34,
   leafStiffness: 62,
   leafDamping: 3.4,
   landingWobbleKick: 2.2,           // Squash speed a landing adds (share/s)
   //
-  // Landing trigger: the whole plant shakes round its stem's foot like the
-  // bomb trees, and a full-size drop falls once the shake has died down.
+  // Landing trigger: the whole plant shakes from its foot up, and a full-size
+  // drop falls once the shake has died down.
   //
   landingRadius: 56,                // Max distance from the stem's foot to the hero's landing X
-  shakeMaxAngle: 0.05,              // Plant's swing at the start of the shake (radians)
   shakeDropDelay: 0.5,              // From the landing to the drop tearing off
   //
   // Fall and burst.

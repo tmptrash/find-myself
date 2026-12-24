@@ -1,10 +1,9 @@
 import * as FlowerPicture from '../utils/forest-water-flower-picture.js'
 import * as Shape from '../utils/forest-water-flower-shape.js'
-import * as Sap from '../utils/forest-water-flower-sap.js'
+import * as Stem from '../utils/forest-water-flower-stem.js'
 import * as WaterDrop from '../utils/forest-water-drop.js'
 import * as GroundWater from '../utils/forest-ground-water.js'
 import * as OrganicMotion from '../utils/forest-organic-motion.js'
-import * as TreeJolt from '../utils/forest-tree-jolt.js'
 import * as Sound from '../../../utils/sound.js'
 import { CFG } from '../../../cfg.js'
 import { FOREST_CFG } from '../cfg.js'
@@ -13,17 +12,17 @@ import { FOREST_PAL } from '../utils/forest-palette.js'
 //
 // The water flower by the left big tree, its root reaching into the lake: a
 // leafy bell hanging from an arched stem grows a drop of water out of its
-// pipette. The water is seen going up to it from the lake, slowly, through the root and
-// the stem (forest-water-flower-sap.js). The drop starts tiny,
-// swells and draws out longer as it fills, until it is full size. A hero
-// landing by the stem shakes the whole plant round its foot, like the bomb
-// trees to the right; a full-size drop tears off once the shake has died
+// pipette. The drop starts tiny,
+// swells and draws out longer as it fills, until it is full size. Whoever goes
+// against the stem or the bell bends it right there, and that runs along it as a wave
+// (forest-water-flower-stem.js). A hero landing by the stem shakes the whole
+// plant from its foot up; a full-size drop tears off once the shake has died
 // down, falls faster and faster, splashes on the ground and spreads into a
 // puddle that soaks into the soil. After a while a new drop starts growing.
 //
 // While it hangs the drop is drawn behind the picture, so the bell covers
 // its tip; the falling drop is drawn in front of the plant. Its leaves stir
-// each by itself as something touches them, and with the stem.
+// each by itself as something touches them, and with the stem's lower part.
 //
 const STATES = {
   GROWING: 'growing',
@@ -35,9 +34,13 @@ const PARAMS = FOREST_CFG.waterFlower
 const COLORS = FOREST_PAL.waterFlower
 const PHYSICS_STEP = 1 / 240
 //
+// How hard its bell is pushed as it stirs, winking at the hero (halo.js).
+//
+const STIR_PUSH = 1.6
+//
 // The leaves, in the picture's order: each one's own share of the push, the
-// spring and its damping, so no two swing alike. A leaf goes along with the stem by
-// LEAF_ALONG of its turn, stirs LEAF_STIR rad by itself at LEAF_STIR_SPEED,
+// spring and its damping, so no two swing alike. A leaf goes along with the stem, LEAF_JOINT
+// of the way up it, by LEAF_ALONG of its turn, stirs LEAF_STIR rad by itself at LEAF_STIR_SPEED,
 // and gives way from its `least` to its `most` rad: down only as far as the
 // ground is off its tip.
 //
@@ -48,16 +51,29 @@ const LEAF_OWN = [
   { push: 1.3, stiff: 1.25, damp: 0.8, least: -0.55, most: 0.1 }
 ]
 const LEAF_ALONG = 1.6
+const LEAF_JOINT = 0.3
 const LEAF_STIR = 0.02
 const LEAF_STIR_SPEED = 0.9
 const LEAF_SEED = 41.7
 //
-// Brushed by a runner this much farther than his own reach, as hard as can be
-// at this speed (px/s).
+// Whoever goes past is BRUSH_REACH_MORE px wider than his own reach to the stem,
+// BELL_HALF_W px to the bell, BELL_LONG px high over its mouth; the leaves are
+// LEAVES_HIGH px high. The hero pushes as hard as can be at HERO_FULL_SPEED px/s, spread
+// over STEM_SHARE places of the stem. The hero reaches HERO_REACH px either way
+// and HERO_TALL px up from his feet; a longer step than HERO_JUMP_STEP px is no
+// run but another place. A bite off the bell is a push PIERCE_SEC s long.
 //
-const BRUSH_REACH_MORE = 14
-const BRUSH_FULL_SPEED = 320
+const BRUSH_REACH_MORE = 6
+const HERO_FULL_SPEED = 320
 const BRUSH_MAX_DT = 0.033
+const BELL_HALF_W = 24
+const HERO_REACH = 24
+const HERO_TALL = 78
+const HERO_JUMP_STEP = 60
+const BELL_LONG = 48
+const LEAVES_HIGH = 40
+const STEM_SHARE = 5
+const PIERCE_SEC = 0.04
 const MAX_FRAME_DT = 0.1
 const SWAY_SEED = 13.7
 const BREATH_SEED = 29.3
@@ -109,7 +125,7 @@ const VIEW_PAD = 280
 const PUDDLE_REACH = 1.4
 //
 // Now and then (every SIGH_GAP_MIN..+SIGH_GAP_RANGE seconds) the plant
-// sighs: over SIGH_SEC it straightens a little round its foot (SIGH_ANGLE
+// sighs: over SIGH_SEC its stem straightens a little (its end by SIGH_ANGLE
 // rad, the way that lifts its bell), quick to rise and slow to sink back;
 // the bell's heart, and the drop hanging from it, go along.
 //
@@ -146,7 +162,7 @@ export function create(cfg) {
   const shape = Shape.create(k, picture)
   const inst = {
     shape,
-    sap: Sap.create(k, shape, root.way, COLORS),
+    stem: Stem.create(),
     leaves: LEAF_OWN.map(() => OrganicMotion.create()),
     leafAngles: LEAF_OWN.map(() => 0),
     rootSprite: root.sprite,
@@ -161,9 +177,7 @@ export function create(cfg) {
     rootPos: k.vec2(x + root.dx, y + root.dy),
     heartX: x + picture.heart.x,
     heartY: y + picture.heart.y,
-    jolt: TreeJolt.create(),
-    brush: OrganicMotion.create(),
-    shakeAngle: 0,
+    hero: { x: null, reach: HERO_REACH, vx: 0, share: 0, force: 1, low: 0, tall: 0 },
     sighWait: SIGH_GAP_MIN + Math.random() * SIGH_GAP_RANGE,
     sighT: null,
     dropLeft: 0,
@@ -301,6 +315,16 @@ export function ripeSpot(inst) {
 }
 
 /**
+ * It stirs as it winks (halo.js): its full-size drop swings, or, while that is
+ * still growing, the bell does.
+ * @param {Object} inst - Flower inst
+ * @param {{turn: number, wide: number, tall: number}} move - How, from now on: its turn, radians
+ */
+export function stir(inst, move) {
+  inst.stir = move
+}
+
+/**
  * Draws what winks of it once more (halo.js): its full-size drop, or, while
  * that is still growing, the flower itself.
  * @param {Object} inst - Flower inst
@@ -316,34 +340,55 @@ export function onDrawLight(inst, paint) {
   const r = hangingRadius(inst)
   const stretch = 1 + inst.wobble.value
   const c = hangingCentre(inst, r, stretch, inst.centre)
-  WaterDrop.drawLight(inst.drop, c.x, c.y, r, stretch, hangingTip(inst, r), -inst.sway.value, paint)
+  WaterDrop.drawLight(inst.drop, c.x, c.y, r, stretch, hangingTip(inst, r), -dropTurn(inst), paint)
 }
 
 /**
- * Something ran past the stem: the plant leans along its way and swings back,
- * and every leaf it goes through does by itself.
+ * Something ran past: it bends the stem and the bell where it goes against them,
+ * and every leaf it goes through by itself.
  * @param {Object|null} inst - Flower inst
- * @param {{x: number, reach: number, vx: number, force: number}} mover - What runs (the grass's mover, forest-grass.js)
+ * @param {{x: number, reach: number, vx: number, share: number, force: number, tall: number, low?: number}} mover - What runs (the grass's mover, forest-grass.js), from `low` to `tall` px over the ground
  * @param {number} dt - Frame delta (s)
  */
 export function onBrushed(inst, mover, dt) {
-  if (!inst || mover.reach <= 0) return
-  const push = Math.max(-1, Math.min(1, mover.vx / BRUSH_FULL_SPEED)) * mover.force * dt
-  brushLeaves(inst, mover, push * PARAMS.leafPush)
-  const near = 1 - Math.abs(mover.x - inst.x) / (mover.reach + BRUSH_REACH_MORE)
-  if (near <= 0) return
-  inst.brush.velocity += near * push * PARAMS.brushPush
+  if (!inst || mover.reach <= 0 || !mover.vx) return
+  const push = Math.sign(mover.vx) * mover.share * mover.force
+  const { low = 0, tall } = mover
+  low < LEAVES_HIGH && brushLeaves(inst, mover, push * PARAMS.leafPush * dt)
+  brushStem(inst, mover, push, low, tall, dt)
+  const { heart } = inst.shape
+  const near = 1 - Math.abs(mover.x - inst.x - heart.x) / (mover.reach + BELL_HALF_W)
+  near > 0 && tall > -heart.y && low < BELL_LONG - heart.y && Stem.touchBell(inst.stem, push * near, dt)
 }
 
 /**
- * Something bit the full-size drop: the plant jolts and the drop tears
+ * The hero goes past, on the ground or in the air (see onBrushed).
+ * @param {Object|null} inst - Flower inst
+ * @param {{x: number, footY: number}|null} hero - Where he is (null: not to be felt now)
+ * @param {number} dt - Frame delta (s)
+ */
+export function onHeroPassing(inst, hero, dt) {
+  if (!inst || dt <= 0) return
+  const mover = inst.hero
+  const moved = hero && mover.x !== null ? hero.x - mover.x : 0
+  mover.x = hero ? hero.x : null
+  mover.vx = Math.abs(moved) > HERO_JUMP_STEP ? 0 : moved / dt
+  mover.share = Math.min(1, Math.abs(mover.vx) / HERO_FULL_SPEED)
+  if (!hero) return
+  mover.low = inst.groundY - hero.footY
+  mover.tall = mover.low + HERO_TALL
+  onBrushed(inst, mover, dt)
+}
+
+/**
+ * Something bit the full-size drop: the bell is jerked and the drop tears
  * off at once.
  * @param {Object|null} inst - Flower inst
  * @returns {boolean} Whether a drop tore off
  */
 export function pierce(inst) {
   if (!isRipe(inst)) return false
-  TreeJolt.start(inst.jolt)
+  Stem.touchBell(inst.stem, 1, PIERCE_SEC)
   detach(inst)
   return true
 }
@@ -358,7 +403,7 @@ export function pierce(inst) {
  */
 export function onHeroLanded(inst, heroX) {
   if (!inst || Math.abs(heroX - inst.x) > PARAMS.landingRadius) return false
-  TreeJolt.start(inst.jolt)
+  Stem.kick(inst.stem, Math.sign(inst.x - heroX) || 1)
   if (inst.state !== STATES.GROWING && inst.state !== STATES.RIPE) return false
   inst.sway.velocity += PARAMS.landingSwayKick * Math.sign(inst.heartX - heroX || 1)
   inst.wobble.velocity += PARAMS.landingWobbleKick
@@ -368,16 +413,18 @@ export function onHeroLanded(inst, heroX) {
 }
 
 //
-// The shake moves the flower's heart first, then fixed-step springs, growth,
+// The stem moves the flower's heart first, then fixed-step springs, growth,
 // the delayed tear-off, fall and the spilt water.
 //
 function onUpdate(inst) {
   const dt = inst.k.dt()
-  updateShake(inst, dt)
-  updateLeaves(inst, dt)
-  Shape.pose(inst.shape, inst.x, inst.groundY, inst.shakeAngle, inst.leafAngles)
-  Sap.onUpdate(inst.sap, dt)
   const steps = OrganicMotion.consumeSteps(inst.clock, dt)
+  for (let i = 0; i < steps; i++) Stem.step(inst.stem, PHYSICS_STEP)
+  Stem.pose(inst.stem, inst.time, sighAngle(inst, dt))
+  updateLeaves(inst, dt)
+  Shape.pose(inst.shape, inst.x, inst.groundY, inst.stem, inst.leafAngles)
+  inst.heartX = inst.x + inst.shape.heart.x
+  inst.heartY = inst.groundY + inst.shape.heart.y
   for (let i = 0; i < steps; i++) {
     inst.time += PHYSICS_STEP
     stepSprings(inst, PHYSICS_STEP)
@@ -407,7 +454,6 @@ function onDraw(inst) {
   hanging && drawHanging(inst)
   Shape.drawLeaves(inst.shape, false, null)
   Shape.drawStem(inst.shape, null)
-  Sap.onDraw(inst.sap, false, inst.x, inst.groundY, inst.shakeAngle)
   Shape.drawLeaves(inst.shape, true, null)
   inst.k.drawSprite({ sprite: inst.picture.spot.sprite, pos: inst.spotPos, anchor: 'center' })
   state === STATES.FALLING && drawFalling(inst)
@@ -424,13 +470,13 @@ function onDrawSpiltWater(inst) {
 function onDrawRoot(inst) {
   if (!isFlowerInView(inst)) return
   inst.k.drawSprite({ sprite: inst.rootSprite, pos: inst.rootPos, anchor: 'topleft' })
-  Sap.onDraw(inst.sap, true, inst.x, inst.groundY, 0)
 }
 //
 // The sway swings the hanging drop round the flower's heart on a slow
 // drift; the wobble is the drop's squash, breathing a little at rest.
 //
 function stepSprings(inst, h) {
+  isRipe(inst) || Stem.touchBell(inst.stem, (inst.stir?.turn ?? 0) * STIR_PUSH, h)
   const t = inst.time
   const hanging = inst.state === STATES.GROWING || inst.state === STATES.RIPE
   const swayTarget = hanging ? PARAMS.swayAmplitude * OrganicMotion.drift(t, SWAY_SEED, PARAMS.swaySpeed) : 0
@@ -439,28 +485,32 @@ function stepSprings(inst, h) {
   OrganicMotion.step(inst.wobble, breath, PARAMS.wobbleStiffness, PARAMS.wobbleDamping, h)
 }
 //
-// The plant swings round its stem's foot, carrying the flower's heart (and
-// the drop hanging from it) along.
+// What goes past pushes every place of the stem it reaches.
 //
-function updateShake(inst, dt) {
-  TreeJolt.onUpdate(inst.jolt, dt)
-  OrganicMotion.step(inst.brush, 0, PARAMS.brushStiffness, PARAMS.brushDamping, Math.min(dt, BRUSH_MAX_DT))
-  const a = TreeJolt.angle(inst.jolt, PARAMS.shakeMaxAngle) + sighAngle(inst, dt) + inst.brush.value
-  const { x, y } = inst.picture.heart
-  inst.shakeAngle = a
-  inst.heartX = inst.x + x * Math.cos(a) - y * Math.sin(a)
-  inst.heartY = inst.groundY + x * Math.sin(a) + y * Math.cos(a)
+function brushStem(inst, mover, push, low, tall, dt) {
+  const { line } = inst.shape
+  const last = line.length - 1
+  for (let i = 1; i <= last; i++) {
+    const { x, y } = line[i]
+    if (-y < low || -y > tall) continue
+    const near = 1 - Math.abs(mover.x - inst.x - x) / (mover.reach + BRUSH_REACH_MORE)
+    if (near <= 0) continue
+    const before = line[i - 1]
+    const upright = (before.y - y) / (Math.hypot(x - before.x, y - before.y) || 1)
+    Stem.touch(inst.stem, i / last, push * near / STEM_SHARE, upright, dt)
+  }
 }
 //
 // Every leaf on its own spring, and along with the stem (see LEAF_OWN).
 //
 function updateLeaves(inst, dt) {
   const h = Math.min(dt, BRUSH_MAX_DT)
+  const stemTurn = Stem.turnAt(inst.stem, LEAF_JOINT)
   inst.leaves.forEach((leaf, i) => {
     const own = LEAF_OWN[i]
     const rest = LEAF_STIR * OrganicMotion.drift(inst.time, LEAF_SEED * (i + 1), LEAF_STIR_SPEED)
     OrganicMotion.step(leaf, rest, PARAMS.leafStiffness * own.stiff, PARAMS.leafDamping * own.damp, h)
-    const turn = leaf.value + inst.shakeAngle * LEAF_ALONG
+    const turn = leaf.value + stemTurn * LEAF_ALONG
     const end = turn < 0 ? own.least : own.most
     inst.leafAngles[i] = Math.tanh(turn / end) * end
   })
@@ -545,17 +595,23 @@ function hangingTip(inst, r) {
 // as it grows and draws out, and the sway turns it round the heart.
 //
 function hangingCentre(inst, r, stretch, out) {
-  const a = inst.sway.value
+  const a = dropTurn(inst)
   const reach = hangingTip(inst, r) + r * stretch - TIP_OVERLAP
   out.x = inst.heartX + Math.sin(a) * reach
   out.y = inst.heartY + Math.cos(a) * reach
   return out
 }
+//
+// How far the hanging drop has swung: swaying, and stirring as it winks.
+//
+function dropTurn(inst) {
+  return inst.sway.value + (isRipe(inst) ? inst.stir?.turn ?? 0 : 0)
+}
 function drawHanging(inst) {
   const r = hangingRadius(inst)
   const stretch = 1 + inst.wobble.value
   const c = hangingCentre(inst, r, stretch, inst.centre)
-  WaterDrop.draw(inst.drop, c.x, c.y, r, stretch, hangingTip(inst, r), -inst.sway.value)
+  WaterDrop.draw(inst.drop, c.x, c.y, r, stretch, hangingTip(inst, r), -dropTurn(inst))
 }
 function drawFalling(inst) {
   const { fall } = inst

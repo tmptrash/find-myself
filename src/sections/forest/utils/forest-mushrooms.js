@@ -279,12 +279,12 @@ export async function loadForestMushrooms() {
  * @param {number} opts.baseY - Base Y (ground contact)
  * @param {number} [opts.size] - Mushroom height (px; default a random small one)
  * @param {() => number} opts.rng - Seeded random in [0, 1)
+ * @returns {{x: number, size: number, half: number, isFirm: boolean}|null} The mushroom as it stands (forest-plant-sway.js): foot, height, half width
  */
 export function drawForestMushroom(ctx, opts) {
-  if (!cuts) return
+  if (!cuts) return null
   const { x, baseY, rng } = opts
-  const size = opts.size ?? DEFAULT_SIZE_MIN + rng() * DEFAULT_SIZE_RANGE
-  const mushroom = cuts[Math.floor(rng() * cuts.length)]
+  const { mushroom, size, half } = pickMushroom(opts)
   const scale = size / mushroom.height
   const mirror = rng() < MIRROR_SHARE ? -1 : 1
   ctx.save()
@@ -293,6 +293,18 @@ export function drawForestMushroom(ctx, opts) {
   ctx.scale(scale * mirror, scale)
   ctx.drawImage(mushroom, -mushroom.width / 2, -mushroom.height)
   ctx.restore()
+  return { x, size, half, isFirm: true }
+}
+
+/**
+ * The mushroom drawForestMushroom paints for the same options, not painted.
+ * @param {{x: number, size?: number, rng: () => number}} opts - As drawForestMushroom's
+ * @returns {{x: number, size: number, half: number, isFirm: boolean}|null}
+ */
+export function measureForestMushroom(opts) {
+  if (!cuts) return null
+  const { size, half } = pickMushroom(opts)
+  return { x: opts.x, size, half, isFirm: true }
 }
 
 /**
@@ -305,4 +317,12 @@ export function drawForestMushroom(ctx, opts) {
 export function forestMushroomBounds(x, baseY, size = DEFAULT_SIZE_MIN + DEFAULT_SIZE_RANGE) {
   const half = size * MAX_ASPECT / 2 + BOUNDS_PAD
   return { x1: x - half, y1: baseY - size - BOUNDS_PAD, x2: x + half, y2: baseY + BOUNDS_PAD }
+}
+//
+// Which of the sheet's mushrooms it is and how big.
+//
+function pickMushroom({ size: asked, rng }) {
+  const size = asked ?? DEFAULT_SIZE_MIN + rng() * DEFAULT_SIZE_RANGE
+  const mushroom = cuts[Math.floor(rng() * cuts.length)]
+  return { mushroom, size, half: size * mushroom.width / mushroom.height / 2 }
 }

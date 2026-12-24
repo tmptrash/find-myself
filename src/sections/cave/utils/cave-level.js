@@ -552,11 +552,12 @@ const Z_LIGHTS = 9
 // What the hero needs now winks at him (halo.js): the dry mushroom till he has
 // bounced off it or is nearer the pad plant than it, the pad plant till he has been over the lake (out
 // in the water, it winks at him on the bank already: PADS_WINK_NEAR px). Its
-// light lies this far under its layer and over it; the pad plant's is this
-// high.
+// light lies this far under its layer and over it; the pad plant's glow is measured
+// by this radius, px.
 //
 const HALO_GAP = 0.004
 const PADS_WINK_NEAR = 460
+const PADS_WINK_R = 34
 const THING = { MUSHROOM: 'mushroom', PADS: 'pads' }
 const Z_FRONT = CFG.visual.zIndex.player + 1
 const Z_FRONT_PLANTS = CFG.visual.zIndex.player + 0.25
@@ -1444,10 +1445,10 @@ function build(k) {
   inst.lookSpots = CaveLookSpots.create()
   inst.halo = Halo.create({
     k,
-    onWink: (x, y) => CaveSound.playWink(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR), x),
+    onWink: (x, y, way) => CaveSound.playWink(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR), x, way),
     things: [
-      { name: THING.MUSHROOM, under: Z_TERRAIN - HALO_GAP, over: Z_TERRAIN + HALO_GAP, isDone: () => isPastMushroom(inst), at: () => (shows(inst, Layers.LAYER.MUSHROOM) ? Lantern.middle(inst.lantern) : null), draw: paint => Lantern.onDrawLight(inst.lantern, paint) },
-      { name: THING.PADS, under: Z_LURKER - HALO_GAP, over: Z_LAKE_SURFACE + HALO_GAP, isDone: () => inst.crossedLake, at: () => padsHaloAt(inst), draw: paint => Pads.onDrawCrownLight(inst.pads, paint), near: PADS_WINK_NEAR }
+      { name: THING.MUSHROOM, under: Z_TERRAIN - HALO_GAP, over: Z_TERRAIN + HALO_GAP, isDone: () => isPastMushroom(inst), at: () => (shows(inst, Layers.LAYER.MUSHROOM) ? Lantern.middle(inst.lantern) : null), way: Halo.WAY.STANDS, stir: move => Lantern.stir(inst.lantern, move), draw: paint => Lantern.onDrawLight(inst.lantern, paint) },
+      { name: THING.PADS, under: Z_LURKER - HALO_GAP, over: Z_LAKE_SURFACE + HALO_GAP, isDone: () => inst.crossedLake, at: () => padsHaloAt(inst), way: Halo.WAY.STANDS, stir: move => Pads.stir(inst.pads, move), draw: paint => Pads.onDrawCrownLight(inst.pads, paint), near: PADS_WINK_NEAR }
     ]
   })
   const keptAt = keptPose(inst)
@@ -4437,7 +4438,7 @@ function padsHaloAt(inst) {
   const { x1, x2 } = Pads.crownSpan(inst.pads)
   const x = (x1 + x2) / 2
   const y = Pads.crownLine(inst.pads).at(x)
-  return shows(inst, Layers.LAYER.PADS) && y !== null ? { x, y } : null
+  return shows(inst, Layers.LAYER.PADS) && y !== null ? { x, y, r: PADS_WINK_R } : null
 }
 //
 // The runners: afraid of the hero, of the climber or the newt out in the

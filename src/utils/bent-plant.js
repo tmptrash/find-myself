@@ -18,7 +18,8 @@ import { CFG } from '../cfg.js'
 //
 // A long stem swings slower than a short one, as many times till it is still:
 // `stiff` is that of one `tall` px long, and goes down as the length goes up
-// (LONG: within these times). No two plants sway alike: each its own share of
+// (LONG: within these times); a short light one also gives way more, a long
+// heavy one less. No two plants sway alike: each its own share of
 // every one of them (VARY).
 //
 export const SWAY_IN = { AIR: { push: 0.16, kick: 1, stiff: 120, damp: 5, tall: 30 }, WATER: { push: 0.42, kick: 0.9, stiff: 22, damp: 3.4, tall: 60 } }
@@ -49,7 +50,7 @@ const INDICES = Array.from({ length: LINES - 1 }, (_, i) => [i * 2, i * 2 + 1, i
 export function varied(rng, sway, tall) {
   const own = Object.fromEntries(Object.entries(VARY).map(([key, [least, most]]) => [key, sway[key] * (least + rng() * (most - least))]))
   const quick = Math.sqrt(Math.max(LONG[0], Math.min(LONG[1], sway.tall / tall)))
-  return { push: own.push, kick: own.kick * quick, stiff: own.stiff * quick * quick, damp: own.damp * quick }
+  return { push: own.push * Math.sqrt(quick), kick: own.kick * quick, stiff: own.stiff * quick * quick, damp: own.damp * quick }
 }
 
 /**

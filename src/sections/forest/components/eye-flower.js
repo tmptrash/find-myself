@@ -1,15 +1,14 @@
 import { CFG } from '../../../cfg.js'
 import * as VineShape from '../utils/forest-vine-shape.js'
-import * as PolyBatch from '../../../utils/poly-batch.js'
+import * as StripBundle from '../../../utils/strip-bundle.js'
+import * as Picture from '../utils/forest-eye-flower-picture.js'
 import * as HeroLegs from '../../../utils/hero-legs.js'
 import { createSeededRandom, nextSeed } from '../../../utils/seeded-random.js'
 import { hillBounds, hillTopY } from '../../../utils/hill-shape.js'
-import { addEyeBerry, addTaperedPass } from '../utils/forest-eye-berry.js'
-import { FOREST_PAL, forestRgb } from '../utils/forest-palette.js'
 import * as PlantSway from '../utils/forest-plant-sway.js'
 import { ensureStaticDecorSprite, isWorldSpanInView, staticBakeHolder } from '../utils/forest-static-bake.js'
 import * as SoilSeam from '../utils/forest-soil-seam.js'
-import { drawForestPlant } from '../utils/forest-plants.js'
+import { drawForestPlant, measureForestPlant } from '../utils/forest-plants.js'
 import * as IslandStones from '../utils/forest-island-stones.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
 
@@ -167,8 +166,11 @@ const STEM_HERO_GAP = 104
 const STEM_LAKE_REACH_FRAC = 0.5
 const STEM_W_BASE = 6
 const STEM_W_TIP = 3
-const STEM_LIGHT_FRAC = 0.35
-const CONTOUR_PAD = 2
+//
+// What the dark rim adds to a stem's or a leaf's width (px).
+//
+const RIM_W = 2
+const RAD_TO_DEG = 180 / Math.PI
 //
 // Eye-berries on short red stems branching off the upper stalk, like the
 // doll's-eyes reference: big berries on long stems at the top, smaller ones
@@ -194,17 +196,21 @@ const BERRY_STEM_SEGMENTS = 4
 const BERRY_STEM_W_BASE = 3
 const BERRY_STEM_W_TIP = 2
 //
+// The share of the stalk's picture laid along a berry's stem.
+//
+const BERRY_STEM_TILE = 0.22
+//
 // Berry stems curl upward toward their tips and sway on their own.
 //
 const BERRY_STEM_CURL = 0.45
 const BERRY_SWAY_AMP = 0.12
 const BERRY_SWAY_SPEED = 1.4
 //
-// Berry look: shaded underside, then one dark pupil off centre. Pupils drift
+// Berry look: a painted ball and one pupil off centre. Pupils drift
 // at rest and lock onto the hero as the bush wakes (openness).
 //
 const BERRY_CONTOUR_W = 1.5
-const BERRY_PUPIL_FRAC = 0.4
+const BERRY_PUPIL_FRAC = 0.48
 const BERRY_LOOK_FRAC = 0.4
 const BERRY_REST_LOOK = Math.PI / 2
 const BERRY_REST_LOOK_SPREAD = 1.2
@@ -233,18 +239,6 @@ const BLADE_SEGMENTS = 14
 const BLADE_REST_BEND = 0.35
 const BLADE_SWAY_AMP = 0.05
 const BLADE_SWAY_SPEED = 1.3
-//
-// Blade width profile: narrow at the root, widest near 40 %, pointed tip.
-//
-const BLADE_ROOT_PHASE = 0.15
-const BLADE_TIP_PHASE = 0.98
-const BLADE_MIDRIB_FRAC = 0.35
-const BLADE_MITER_MIN = 0.55
-const BLADE_EPS = 1e-6
-const BLADE_HALF_PROFILE = Array.from({ length: BLADE_SEGMENTS + 1 }, (_, i) => {
-  const u = i / BLADE_SEGMENTS
-  return 0.5 * Math.sin(Math.PI * (BLADE_ROOT_PHASE + (BLADE_TIP_PHASE - BLADE_ROOT_PHASE) * u))
-})
 //
 // Grab sequence (timeline in flower-grab.js). Red vines uncurl from the
 // foot of the bush: they coil back, whip out on curved paths one after
@@ -289,7 +283,6 @@ const GRAB_WRAP_SEGMENTS = 22
 const GRAB_VINE_SEGMENTS = GRAB_REACH_SEGMENTS + GRAB_WRAP_SEGMENTS
 const GRAB_VINE_LIFT = 4
 const GRAB_VINE_TIP_W = 1.6
-const GRAB_VINE_LIGHT_FRAC = 0.35
 //
 // Soft follow: every link chases its spot on a spring that is stiff at the
 // root and at the grip and loose in the middle and at the loose end, so the
@@ -539,10 +532,7 @@ export function create(cfg) {
     head: { x: baseX, y: baseY - STEM_LEN },
     berries: BERRIES.map(berry => ({ ...berry, pts: makePoints(BERRY_STEM_SEGMENTS + 1), swing: { v: 0, vel: 0 }, at0: null, gaze: { x: 0, y: 0, tx: 0, ty: 0, hold: 0 } })),
     blades: BLADES.map(blade => ({ ...blade, pts: makePoints(BLADE_SEGMENTS + 1), swing: { v: 0, vel: 0 }, k: BLADE_SWING.k + BLADE_SWING.kRange * Math.abs(Math.sin(blade.phase)) })),
-    colors: buildColors(k),
-    batch: PolyBatch.create(),
-    frontBatch: PolyBatch.create(),
-    backBatch: PolyBatch.create(),
+    ...createStrips(k, Picture.load(k), BLADES),
     grab: null
   }
   k.add([
@@ -577,8 +567,9 @@ export function create(cfg) {
     sprite: island.sprite,
     x: island.x,
     y: island.y,
-    holdsGround: true,
-    baseAt: x => Math.min(inst.waterY, IslandStones.topAt(islandHeap(inst), x))
+    staysShown: true,
+    baseAt: x => Math.min(inst.waterY, IslandStones.topAt(islandHeap(inst), x)),
+    plants: islandPlants(inst).map(measureForestPlant).filter(Boolean)
   }))
   return inst
 }
@@ -781,17 +772,14 @@ export function sideWallX(inst, footY) {
 }
 
 /**
- * Where something falling at world X comes to rest: the island ground (it
- * sinks lower along the mound's slope) or the lake surface past the shore.
- * Writes into `out` to stay allocation-free for per-frame particle checks.
+ * The top of the island as it is painted, its stones and all, for what lies
+ * on it.
  * @param {Object} inst - Eye-flower inst
  * @param {number} x - World X
- * @param {{y: number, water: boolean}} out - Receives the surface Y and whether it is water
+ * @returns {number} World Y (Infinity: past the island)
  */
-export function landingSurface(inst, x, out) {
-  const groundY = soilLineY(inst, x)
-  out.water = x > inst.x2 || groundY >= inst.waterY
-  out.y = out.water ? inst.waterY : groundY
+export function paintedTopY(inst, x) {
+  return IslandStones.topAt(islandHeap(inst), x)
 }
 
 /**
@@ -1397,16 +1385,15 @@ function onDraw(inst) {
   drawPlant(inst)
 }
 function drawPlant(inst) {
-  const batch = inst.batch
-  for (let i = 0; i < inst.blades.length; i++) addBlade(inst, inst.blades[i])
-  inst.grab?.isPulled || inst.grab?.vines.forEach(tent => addVine(inst, tent, batch, null))
-  addStalk(inst)
-  for (let i = 0; i < inst.berries.length; i++) addBerry(inst, inst.berries[i])
-  PolyBatch.flush(batch, inst.k)
+  inst.blades.forEach((blade, i) => layBlade(inst, blade, i))
+  StripBundle.onDraw(inst.leaves)
+  inst.grab && !inst.grab.isPulled && drawVines(inst)
+  layStalk(inst)
+  StripBundle.onDraw(inst.stalk)
+  inst.berries.forEach((berry, i) => drawBerry(inst, berry, i))
 }
 function drawVines(inst) {
-  inst.grab.vines.forEach(tent => addVine(inst, tent, inst.backBatch, null))
-  PolyBatch.flush(inst.backBatch, inst.k)
+  drawVineStrips(inst, inst.vines, false)
 }
 //
 // Visible world X span from the caller's callback or the live Kaplay camera.
@@ -1454,124 +1441,73 @@ function isPlantInView(inst) {
   return false
 }
 //
-// Red stalk and berry stems: every contour first, then every fill, so no
-// contour cuts across the stalk where a stem branches off. A thin lit line
-// runs up the stalk.
+// The stalk with its berries' stems behind it, so that each comes out of it.
 //
-function addStalk(inst) {
-  const { batch, colors: c, stemPts, berries } = inst
-  addTaperedPass(batch, stemPts, STEM_W_BASE + CONTOUR_PAD, STEM_W_TIP + CONTOUR_PAD, c.contour)
-  berries.forEach(berry => addTaperedPass(batch, berry.pts, BERRY_STEM_W_BASE + CONTOUR_PAD, BERRY_STEM_W_TIP + CONTOUR_PAD, c.contour))
-  addTaperedPass(batch, stemPts, STEM_W_BASE, STEM_W_TIP, c.stem)
-  berries.forEach(berry => addTaperedPass(batch, berry.pts, BERRY_STEM_W_BASE, BERRY_STEM_W_TIP, c.stem))
-  addTaperedPass(batch, stemPts, STEM_W_BASE * STEM_LIGHT_FRAC, STEM_W_TIP * STEM_LIGHT_FRAC, c.stemLight)
+function layStalk(inst) {
+  const { stalk, stemPts, berries } = inst
+  berries.forEach((berry, i) => StripBundle.lay(stalk, i, tapered(berry.pts, BERRY_STEM_W_BASE, BERRY_STEM_W_TIP), 1))
+  StripBundle.lay(stalk, berries.length, tapered(stemPts, STEM_W_BASE, STEM_W_TIP), 1)
 }
-
 //
-// White eye-berry at the end of its stem: contour, shaded underside, lit
-// face, then one dark pupil where it looks (lookOn).
+// A line's points with the widths a strip is laid along them with.
 //
-function addBerry(inst, berry) {
-  const { batch, colors: c } = inst
-  const eye = berry.pts[BERRY_STEM_SEGMENTS]
-  const r = berry.r
-  const { gaze } = berry
-  const pupilR = r * BERRY_PUPIL_FRAC
-  addEyeBerry(batch, eye.x, eye.y, r, eye.x + gaze.x * r * BERRY_LOOK_FRAC,
-    eye.y + gaze.y * r * BERRY_LOOK_FRAC, pupilR, c, BERRY_CONTOUR_W)
-}
-
-//
-// Red vine (the stalk's colours), thinning to its tip: contour, body, then
-// a lit line. `mask` keeps only the coil links in front of the hero.
-//
-function addVine(inst, tent, batch, mask) {
-  const c = inst.colors
-  addVinePass(batch, tent.shown, tent.w + CONTOUR_PAD, GRAB_VINE_TIP_W + CONTOUR_PAD, c.contour, mask)
-  addVinePass(batch, tent.shown, tent.w, GRAB_VINE_TIP_W, c.stem, mask)
-  addVinePass(batch, tent.shown, tent.w * GRAB_VINE_LIGHT_FRAC, GRAB_VINE_TIP_W * GRAB_VINE_LIGHT_FRAC, c.stemLight, mask)
-}
-function addVinePass(batch, pts, wBase, wTip, color, mask) {
+function tapered(pts, wBase, wTip) {
   const last = pts.length - 1
-  for (let i = 0; i < last; i++) {
-    if (mask && !mask[i]) continue
-    const a = pts[i]
-    const b = pts[i + 1]
-    const w = wBase + (wTip - wBase) * (i + 0.5) / last
-    PolyBatch.addLine(batch, a.x, a.y, b.x, b.y, w, color)
-    PolyBatch.addDisc(batch, b.x, b.y, w * 0.5, color)
+  pts.forEach((p, i) => (p.w = Picture.stripWide(wBase + (wTip - wBase) * i / last + RIM_W)))
+  return pts
+}
+//
+// An eye at the end of its stem: the ball, always lit from the same side, the cup the
+// stem holds it by, turned as the stem comes to it, and the pupil where it looks
+// (lookOn).
+//
+function drawBerry(inst, berry, i) {
+  const { look, k } = inst
+  const eye = berry.pts[BERRY_STEM_SEGMENTS]
+  const from = berry.pts[BERRY_STEM_SEGMENTS - 1]
+  const { gaze, r } = berry
+  const size = (r + BERRY_CONTOUR_W) * 2
+  const angle = Math.atan2(eye.y - from.y, eye.x - from.x) * RAD_TO_DEG
+  drawTile(k, look.balls[i % look.balls.length], eye.x, eye.y, size, 0)
+  drawTile(k, look.cup, eye.x, eye.y, size, angle)
+  drawTile(k, look.pupil, eye.x + gaze.x * r * BERRY_LOOK_FRAC, eye.y + gaze.y * r * BERRY_LOOK_FRAC, r * BERRY_PUPIL_FRAC * 2, 0)
+}
+function drawTile(k, { name, quad }, x, y, size, angle) {
+  k.drawSprite({ sprite: name, quad, pos: k.vec2(x, y), anchor: 'center', width: size, height: size, angle })
+}
+//
+// The vines, thinning to their tips. `isFront`: only the coil links in front of
+// the hero.
+//
+function drawVineStrips(inst, bundle, isFront) {
+  const { vines, side } = inst.grab
+  vines.forEach((tent, i) => {
+    StripBundle.lay(bundle, i, tapered(tent.shown, tent.w, GRAB_VINE_TIP_W), side)
+    isFront && tent.frontMask.forEach((shows, link) => (shows && tent.wrap > 0) || StripBundle.hide(bundle, i, link))
+  })
+  StripBundle.onDraw(bundle)
+}
+function layBlade(inst, blade, i) {
+  StripBundle.lay(inst.leaves, i, tapered(blade.pts, blade.w, blade.w), blade.pts.at(-1).x < blade.pts[0].x ? -1 : 1)
+}
+//
+// The strips the flower is drawn with, all of its one atlas: its leaves; the
+// stems of its berries and its stalk; its vines, and those once more in front of the hero.
+//
+function createStrips(k, look, blades) {
+  const vines = () => StripBundle.create(k, GRAB_VINES.map(() => ({ tiles: [look.vine], count: GRAB_VINE_SEGMENTS + 1 })))
+  const stems = BERRIES.map((_, i) => {
+    const from = i / BERRIES.length * (1 - BERRY_STEM_TILE)
+    return { tiles: [look.stalk], count: BERRY_STEM_SEGMENTS + 1, from, to: from + BERRY_STEM_TILE }
+  })
+  return {
+    look,
+    leaves: StripBundle.create(k, blades.map((_, i) => ({ tiles: [look.leaves[i % look.leaves.length]], count: BLADE_SEGMENTS + 1 }))),
+    stalk: StripBundle.create(k, [...stems, { tiles: [look.stalk], count: STEM_SEGMENTS + 1 }]),
+    vines: vines(),
+    frontVines: vines()
   }
 }
-
-//
-// Blade with a leaf-shaped width profile: contour, body, then a lit midrib.
-//
-function addBlade(inst, blade) {
-  const c = inst.colors
-  const batch = inst.batch
-  addSmoothBladeRibbon(batch, blade.pts, blade.w + CONTOUR_PAD, c.contour)
-  addSmoothBladeRibbon(batch, blade.pts, blade.w, c.leaf)
-  addSmoothBladeRibbon(batch, blade.pts, blade.w * BLADE_MIDRIB_FRAC, c.leafLight)
-}
-//
-// One width pass along a blade: a continuous mitered ribbon — 2 vertices per spine node
-// instead of a quad + multi-segment disc per segment.
-//
-function addSmoothBladeRibbon(batch, pts, wMax, color) {
-  const n = pts.length
-  if (n < 2) return
-  const last = n - 1
-  const base = batch.count
-  const bPts = batch.pts
-  const bColors = batch.colors
-  let prevNx = 0
-  let prevNy = 0
-  for (let i = 0; i < n; i++) {
-    const cur = pts[i]
-    let nx1 = prevNx
-    let ny1 = prevNy
-    if (i < last) {
-      const next = pts[i + 1]
-      const dx = next.x - cur.x
-      const dy = next.y - cur.y
-      const len = Math.hypot(dx, dy)
-      if (len > BLADE_EPS) {
-        nx1 = -dy / len
-        ny1 = dx / len
-      }
-    }
-    let nx = nx1
-    let ny = ny1
-    if (i > 0 && i < last) {
-      const sx = prevNx + nx1
-      const sy = prevNy + ny1
-      const sl = Math.hypot(sx, sy)
-      if (sl > BLADE_EPS) {
-        const mx = sx / sl
-        const my = sy / sl
-        const scale = 1 / Math.max(BLADE_MITER_MIN, mx * nx1 + my * ny1)
-        nx = mx * scale
-        ny = my * scale
-      }
-    }
-    prevNx = nx1
-    prevNy = ny1
-    const half = wMax * (BLADE_HALF_PROFILE[i] ?? 0.25)
-    const v0 = base + i * 2
-    const v1 = v0 + 1
-    const p0 = bPts[v0] ?? (bPts[v0] = { x: 0, y: 0 })
-    const p1 = bPts[v1] ?? (bPts[v1] = { x: 0, y: 0 })
-    p0.x = cur.x + nx * half
-    p0.y = cur.y + ny * half
-    p1.x = cur.x - nx * half
-    p1.y = cur.y - ny * half
-    bColors[v0] = color
-    bColors[v1] = color
-  }
-  for (let i = 0; i < last; i++) PolyBatch.addQuadIndices(batch, base + i * 2, base + i * 2 + 2, base + i * 2 + 3, base + i * 2 + 1)
-  batch.count = base + n * 2
-}
-
 //
 // Coil segments that pass in front of the hero, drawn over him.
 //
@@ -1581,8 +1517,7 @@ function drawGrabFront(inst) {
   drawCoils(inst)
 }
 function drawCoils(inst) {
-  inst.grab.vines.forEach(tent => tent.wrap > 0 && addVine(inst, tent, inst.frontBatch, tent.frontMask))
-  PolyBatch.flush(inst.frontBatch, inst.k)
+  drawVineStrips(inst, inst.frontVines, true)
 }
 
 function drawIsland(inst) {
@@ -1649,25 +1584,30 @@ function cutIslandSeam(ctx, inst) {
 // their feet: they grow round the stones, none on them.
 //
 function paintIsland(ctx, inst) {
-  const rng = createSeededRandom(ISLAND_BAKE_SEED)
   const heap = islandHeap(inst)
-  const lakeX1 = inst.x1 + ISLAND_OFFSCREEN_W + ISLAND_GROW_W
-  ISLAND_PLANTS.filter(p => p.kind === KIND.PLUME).forEach(p => paintPlant(ctx, inst, lakeX1 + p.dx, rng, p.size))
-  for (let x = inst.hill.x1 + ISLAND_TUFT_STEP; x < inst.walkX2; x += ISLAND_TUFT_STEP) {
-    rng() < ISLAND_TUFT_CHANCE && paintPlant(ctx, inst, x, rng)
-  }
-  ISLAND_PLANTS.filter(p => p.kind === KIND.FERN).forEach(p => paintPlant(ctx, inst, lakeX1 + p.dx, rng, p.size))
+  islandPlants(inst).forEach(plant => drawForestPlant(ctx, plant))
   ctx.drawImage(heap.canvas, heap.x, heap.y)
   BakeCache.freeCanvas(heap.canvas)
   cutIslandSeam(ctx, inst)
 }
 //
-// A plant behind the stones, PLANT_BEHIND px down behind their top.
+// The island's plants, back to front, as drawForestPlant takes them: behind the
+// stones, PLANT_BEHIND px down behind their top, none by the water.
 //
-function paintPlant(ctx, inst, x, rng, size) {
-  const top = IslandStones.topAt(islandHeap(inst), x)
-  const baseY = Math.min(top, hillTopY(inst.hill, x)) + PLANT_BEHIND
-  baseY < inst.waterY - ISLAND_GREENERY_ABOVE_WATER && drawForestPlant(ctx, { x, baseY, size, rng: createSeededRandom(nextSeed(rng)) })
+function islandPlants(inst) {
+  const rng = createSeededRandom(ISLAND_BAKE_SEED)
+  const lakeX1 = inst.x1 + ISLAND_OFFSCREEN_W + ISLAND_GROW_W
+  const plants = []
+  ISLAND_PLANTS.filter(p => p.kind === KIND.PLUME).forEach(p => addIslandPlant(inst, plants, rng, lakeX1 + p.dx, p.size))
+  for (let x = inst.hill.x1 + ISLAND_TUFT_STEP; x < inst.walkX2; x += ISLAND_TUFT_STEP) {
+    rng() < ISLAND_TUFT_CHANCE && addIslandPlant(inst, plants, rng, x)
+  }
+  ISLAND_PLANTS.filter(p => p.kind === KIND.FERN).forEach(p => addIslandPlant(inst, plants, rng, lakeX1 + p.dx, p.size))
+  return plants
+}
+function addIslandPlant(inst, plants, rng, x, size) {
+  const baseY = Math.min(IslandStones.topAt(islandHeap(inst), x), hillTopY(inst.hill, x)) + PLANT_BEHIND
+  baseY < inst.waterY - ISLAND_GREENERY_ABOVE_WATER && plants.push({ x, baseY, size, rng: createSeededRandom(nextSeed(rng)) })
 }
 //
 // The heap of stones, laid once per live k and place like the island's bake.
@@ -1721,17 +1661,6 @@ function fillArc(out, x, y, angle, bend, pow, segLen) {
     out[i].x = out[i - 1].x + Math.cos(a) * segLen
     out[i].y = out[i - 1].y + Math.sin(a) * segLen
   }
-}
-
-function buildColors(k) {
-  const pal = FOREST_PAL.forestEyeFlower
-  const keys = ['contour', 'berry', 'berryShade', 'pupil', 'stem', 'stemLight', 'leaf', 'leafLight']
-  return Object.fromEntries(keys.map(key => [key, kaplayRgb(k, pal[key])]))
-}
-
-function kaplayRgb(k, hex) {
-  const c = forestRgb(hex)
-  return k.rgb(c.r, c.g, c.b)
 }
 
 function makePoints(count) {

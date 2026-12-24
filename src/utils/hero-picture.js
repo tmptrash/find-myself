@@ -4,11 +4,12 @@ import { parseHex } from './helper.js'
 import { bakePupil, EYE_INNER_R, IDLE_EYES, paintEye, PUPIL_SIDE, PUPIL_TRAVEL } from './hero-eye.js'
 //
 // The hero's frames cut from assets/hero.png: the leg-less run body (top
-// row, first figure — the leg pieces beside it are ignored), the jump
-// (bottom row, first 7 frames) and the idle body (the last frame of the
-// bottom row cut off under its crotch, IDLE.bottomY — its painted legs are
-// dropped; its eye rings are empty, the pupils are painted into them here).
-// The legs of the run and the idle stance are drawn live by hero-legs.js.
+// row, first figure — the leg pieces beside it are ignored) and the idle body
+// (the last frame of the bottom row cut off under its crotch, IDLE.bottomY —
+// its painted legs are dropped; its eye rings are empty, the pupils are
+// painted into them here) and the body in the air (the jump's second frame, drawn
+// out, cut off under its crotch too: AIR). The legs are drawn live by hero-legs.js, and
+// in the air the body is drawn longer or shorter (hero-air.js).
 // The sheet loads once first asked for (lazyPicture).
 //
 // A sheet exported on an opaque paper background (or with the paper's white
@@ -17,14 +18,12 @@ import { bakePupil, EYE_INNER_R, IDLE_EYES, paintEye, PUPIL_SIDE, PUPIL_TRAVEL }
 //
 // Every frame lands in the hero's FRAME_SIZE sprite canvas at PICTURE_SCALE,
 // and is registered so the hero never jitters between frames:
-//   - the run body and the jump frames hold their eye still at RUN_EYE_X /
-//     JUMP_EYE_X;
+//   - the run body and the air body hold their eye still at RUN_EYE_X /
+//     AIR_EYE_X;
 //   - the run body is drawn RUN_BODY_SHARE of the sheet scale (it is a
 //     taller figure than the idle stance) with its bottom on
 //     BODY_BOTTOM_Y, so the running hero stands about as tall as the
 //     idle one while the live legs still reach FEET_Y slightly bent;
-//   - jump frames share their row's ground line, so the airborne poses keep
-//     the lift the sheet gives them;
 //   - the idle body is centred on IDLE_CENTER_X with its bottom on
 //     BODY_BOTTOM_Y too, scaled (IDLE_SCALE) to stand as tall as the run
 //     body, so both stand on the same live legs at the same height.
@@ -34,10 +33,10 @@ export const FRAME_SIZE = 96
 const PICTURE_SCALE = 70 / 171
 export const FEET_Y = 86
 const RUN_EYE_X = 61.6
+const AIR_EYE_X = 56.5
 export const BODY_BOTTOM_Y = 72
 const RUN_BODY_SHARE = 0.94
 const RUN_SCALE = PICTURE_SCALE * RUN_BODY_SHARE
-const JUMP_EYE_X = 56.5
 const IDLE_CENTER_X = 48
 //
 // Sheet boxes (with a little clear margin round each figure) and anchors in
@@ -47,27 +46,14 @@ const IDLE_CENTER_X = 48
 // are where the legs join a body (on its bottom contour): the run's on its
 // flat stretch — far enough from its rounded corners that each leg's flared
 // top stays inside the body's silhouette; the idle's in the middle of its
-// painted legs, so the live ones carry its sides on down. JUMP_GROUND_Y is
-// the jump row's ground line (its crouches).
+// painted legs, so the live ones carry its sides on down.
 //
 const RUN_BODY = { x: 78, y: 121, w: 101, h: 143, eyeX: 151.4, eyeY: 153, topY: 124, bottomY: 261 }
-//
-// The clear margin under each jump figure inside its box (sheet px).
-//
-const JUMP_BOX_MARGIN = 3
 const RUN_HIPS = [{ x: 110, y: 260 }, { x: 128, y: 260 }]
-const JUMP_GROUND_Y = 631
-const JUMP = [
-  { x: 81, y: 508, w: 101, h: 126, eyeX: 153.8, eyeY: 538.5 },
-  { x: 354, y: 438, w: 96, h: 177, eyeX: 422.8, eyeY: 468 },
-  { x: 624, y: 453, w: 99, h: 131, eyeX: 695.4, eyeY: 481 },
-  { x: 898, y: 459, w: 98, h: 98, eyeX: 968.2, eyeY: 488 },
-  { x: 1172, y: 454, w: 98, h: 131, eyeX: 1243.1, eyeY: 482 },
-  { x: 1445, y: 435, w: 97, h: 180, eyeX: 1513.2, eyeY: 465 },
-  { x: 1713, y: 510, w: 101, h: 124, eyeX: 1785.7, eyeY: 540.5 }
-]
 const IDLE = { x: 1986, y: 473, w: 92, h: 129, centerX: 2031.5, topY: 476, bottomY: 602 }
 const IDLE_HIPS = [{ x: 2002.8, y: 601 }, { x: 2059, y: 601 }]
+const AIR = { x: 354, y: 438, w: 96, h: 142, eyeX: 422.8, eyeY: 468, topY: 441, bottomY: 580 }
+const AIR_HIPS = [{ x: 373.5, y: 579 }, { x: 428.5, y: 579 }]
 //
 // An eye all in all, out to its ring's outer edge: EYE_OUTER_R round its
 // centre (sheet px) — the body round it no part of it.
@@ -137,11 +123,16 @@ const KEY_NEUTRAL_SPREAD = 12
 const KEY_EDGE_PX = 3
 const KEY_EDGE_CORE_LUM = 110
 const RGB = 3
-export const JUMP_FRAME_COUNT = JUMP.length
 const IDLE_SCALE = RUN_SCALE * (RUN_BODY.bottomY - RUN_BODY.topY) / (IDLE.bottomY - IDLE.topY)
 //
+// The air body's top row in its canvas, and the row under its eye's ring: over it the
+// body keeps its shape however long it is drawn.
+//
+export const AIR_TOP_ROW = BODY_BOTTOM_Y - (AIR.bottomY - AIR.topY) * PICTURE_SCALE
+export const AIR_HEAD_ROW = Math.ceil(BODY_BOTTOM_Y - (AIR.bottomY - AIR.eyeY - EYE_OUTER_R) * PICTURE_SCALE) + 2
+//
 // Where the legs meet the bodies' bottom contour, in FRAME_SIZE canvas px
-// (run: back hip first; idle: left hip first).
+// (run and air: back hip first; idle: left hip first).
 //
 export const RUN_HIP_POINTS = RUN_HIPS.map(hip => ({
   x: RUN_EYE_X + (hip.x - RUN_BODY.eyeX) * RUN_SCALE,
@@ -151,10 +142,14 @@ export const IDLE_HIP_POINTS = IDLE_HIPS.map(hip => ({
   x: IDLE_CENTER_X + (hip.x - IDLE.centerX) * IDLE_SCALE,
   y: BODY_BOTTOM_Y - (IDLE.bottomY - hip.y) * IDLE_SCALE
 }))
+export const AIR_HIP_POINTS = AIR_HIPS.map(hip => ({
+  x: AIR_EYE_X + (hip.x - AIR.eyeX) * PICTURE_SCALE,
+  y: BODY_BOTTOM_Y - (AIR.bottomY - hip.y) * PICTURE_SCALE
+}))
 //
 // The eyes in the baked frames, FRAME_SIZE canvas px (each its centre and
 // its radius, EYE_OUTER_R): the idle frames' two (open or shut), the run
-// body's one, each jump frame's one — what a look laid over him leaves
+// body's one, the air body's one — what a look laid over him leaves
 // as it is (the cave's mud).
 //
 export const IDLE_EYE_SPOTS = IDLE_EYES.map(eye => ({
@@ -167,11 +162,11 @@ export const RUN_EYE_SPOTS = [{
   y: BODY_BOTTOM_Y - (RUN_BODY.bottomY - RUN_BODY.eyeY) * RUN_SCALE,
   r: EYE_OUTER_R * RUN_SCALE
 }]
-export const JUMP_EYE_SPOTS = JUMP.map(box => [{
-  x: JUMP_EYE_X,
-  y: FEET_Y - (JUMP_GROUND_Y - box.eyeY) * PICTURE_SCALE,
+export const AIR_EYE_SPOTS = [{
+  x: AIR_EYE_X,
+  y: BODY_BOTTOM_Y - (AIR.bottomY - AIR.eyeY) * PICTURE_SCALE,
   r: EYE_OUTER_R * PICTURE_SCALE
-}])
+}]
 //
 // The sheet is kept only as keyed (keyOutBackground): the picture drawn
 // back to its original's size is given back once its paper is keyed out.
@@ -190,6 +185,18 @@ export async function load() {
   const keyed = await pictureOf(sheet)
   if (!keyed) throw new Error('Could not load the hero sheet')
   picture ??= keyed
+}
+
+/**
+ * The leg-less body of the hero in the air in a FRAME_SIZE canvas (null until load()
+ * has resolved).
+ * @returns {HTMLCanvasElement|null}
+ */
+export function bakeAirBody() {
+  if (!picture) return null
+  const canvas = bakeBox(picture, AIR, AIR_EYE_X - (AIR.eyeX - AIR.x) * PICTURE_SCALE, BODY_BOTTOM_Y - (AIR.bottomY - AIR.y) * PICTURE_SCALE)
+  liftBellyShading(canvas)
+  return canvas
 }
 
 /**
@@ -302,27 +309,6 @@ export function bakeEyePupil() {
   canvas.height = canvas.width
   bakePupil(canvas.getContext('2d'), canvas.width / PUPIL_SIDE)
   return canvas
-}
-
-/**
- * How far a jump frame's feet stand over the jump row's ground line once
- * baked (canvas px: the frame drawn that much lower stands on the ground).
- * @param {number} frame - Jump frame index
- * @returns {number}
- */
-export function jumpFeetLift(frame) {
-  const box = JUMP[frame]
-  return (JUMP_GROUND_Y - (box.y + box.h - JUMP_BOX_MARGIN)) * PICTURE_SCALE
-}
-
-/**
- * One jump frame in a FRAME_SIZE canvas (null until load() has resolved).
- * @param {number} frame - 0..JUMP_FRAME_COUNT-1
- * @returns {HTMLCanvasElement|null}
- */
-export function bakeJumpFrame(frame) {
-  const box = JUMP[frame]
-  return picture && bakeBox(picture, box, JUMP_EYE_X - (box.eyeX - box.x) * PICTURE_SCALE, FEET_Y - (JUMP_GROUND_Y - box.y) * PICTURE_SCALE)
 }
 
 /**

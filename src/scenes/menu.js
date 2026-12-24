@@ -346,6 +346,17 @@ const MENU_COMPLETE_NEXT_LESSON = {
   'forest-complete': CAVE_FIRST_LESSON
 }
 const MENU_SCENE_GUARD_DELAY = 0.2
+//
+// How long a tap on the level the menu opened with waits for a second one (s):
+// alone it enters the level, a double tap asks about a restart. Entered at
+// once, that level could not be started over on a phone at all.
+//
+const MENU_DOUBLE_TAP_WAIT = 0.4
+//
+// Two presses closer than this (s) are one finger's: a quick double tap's second
+// one comes no sooner.
+//
+const MENU_TAP_DEBOUNCE = 0.06
 const MENU_BAKE_INPUTS_HOLD = 2
 const MENU_PREWARM_YIELD_FRAMES = 2
 const menuPrewarmedSize = new WeakMap()
@@ -360,6 +371,11 @@ const menuArtLoads = new WeakMap()
 // level, till the level shows (leaveForLevel).
 //
 let heardMenu = null
+//
+// What was chosen in a menu whose engine was torn down under it (keepChoice),
+// till the menu of the next engine takes it up.
+//
+let keptChoice = null
 const MENU_LEAVE_BG_HEX = '#1A1A1A'
 //
 // The menu shows all at once: a solid cover (the leave cover's colour)
@@ -402,7 +418,9 @@ export function sceneMenu(k) {
     const layout = computeMenuLayout(k)
     const frame = MenuFrame.create({ k, x: layout.frameX, y: layout.frameY, h: layout.frameH })
     const levels = LEVELS.map((level, i) => buildMenuLevel(level, i, frame, layout, progress))
-    const selected = Math.max(0, levels.findIndex(level => level.section && lastLevel?.startsWith(level.lessonPrefix)))
+    const kept = keptChoice
+    keptChoice = null
+    const selected = kept?.selected ?? Math.max(0, levels.findIndex(level => level.section && lastLevel?.startsWith(level.lessonPrefix)))
     const heroX = Math.round(frame.heroX)
     const heroInst = Hero.create({
       k,
@@ -433,7 +451,8 @@ export function sceneMenu(k) {
       heroX,
       heroAtY: levels[selected].heroY,
       cellDraws: null,
-      pressed: -1,
+      pressed: kept?.pressed ?? -1,
+      entryIn: kept?.entryIn ?? 0,
       lastKey: null,
       lastKeyAt: 0,
       continueOnNo: false,
@@ -457,7 +476,7 @@ export function sceneMenu(k) {
       }),
       forestLayout,
       forestPieces,
-      forestEyes: ChainBuoy.create({ k, spots: forestLayout.eyeSpots, earthBottomY: k.height() }),
+      forestEyes: ChainBuoy.create({ k, spots: forestLayout.eyeSpots, sway: plantSway, earthBottomY: k.height() }),
       lake: createMenuLake(k, forestLayout),
       plantSway,
       plantRows: createMenuPlantRows(plantSway, forestPieces, forestLayout),
@@ -503,7 +522,7 @@ export function sceneMenu(k) {
     addForestFilmGrainOverlayLayer(k, MENU_FILM_GRAIN_Z, () => inst.bgOpacity[BACKDROP_CLOSED])
     k.onUpdate(() => onUpdate(inst))
     bindMenuInput(inst)
-    k.wait(MENU_SCENE_GUARD_DELAY, () => { inst.sceneReady = true })
+    k.wait(MENU_SCENE_GUARD_DELAY, () => onSceneReady(inst, kept))
     //
     // The cave picture is baked and its first frames are through: what it
     // was baked from goes (the cave level builds what it needs again).
@@ -688,7 +707,7 @@ function bindMenuInput(inst) {
     ...MENU_KEY_CODES.right.map(code => onPhysicalKeyPress(code, () => ConfirmDialog.moveSelection(inst.dialog, 1)))
   ]
   inst.startCancel = bindStartGameKeys(k, key => onStartKey(inst, key))
-  inst.pointerCancel = bindPointerActivate(k, () => onPointerActivate(inst))
+  inst.pointerCancel = bindPointerActivate(k, () => onPointerActivate(inst), MENU_TAP_DEBOUNCE)
   inst.mouseCancel = NoMouse.onMousePress(point => onMousePress(inst, point))
   inst.backCancel = bindBackToMenuKeys(k, () => onBackKey(inst))
 }
@@ -712,12 +731,21 @@ function onStartKey(inst, key) {
   openRestartDialog(inst, level, false)
 }
 //
+// The menu takes presses from now on. A board that hung open as the engine was
+// torn down hangs again.
+//
+function onSceneReady(inst, kept) {
+  inst.sceneReady = true
+  kept?.isAsking && openRestartDialog(inst, inst.levels[inst.selected], kept.continueOnNo)
+}
+//
 // Drops the level's restart board ("Restart" highlighted), its vines
 // creaking as they stretch. A board raised by a click (continueOnNo) also
 // answers "Cancel" by continuing the level, because the click meant "play".
 //
 function openRestartDialog(inst, level, continueOnNo) {
   inst.continueOnNo = continueOnNo
+  inst.entryIn = 0
   inst.dialog = inst.dialogs[level.dialog ?? ConfirmDialog.LOOKS.FOREST]
   const shown = ConfirmDialog.isOpen(inst.dialog)
   ConfirmDialog.open(inst.dialog)
@@ -762,13 +790,15 @@ function selectLevel(inst, index) {
   if (index === inst.selected) return
   inst.selected = index
   inst.pressed = -1
+  inst.entryIn = 0
   Sound.playMenuClickSound(inst.sound)
 }
 //
 // A press on a cell (a mouse click or a touch). On a level not chosen it
 // chooses it (the hero comes up in its cell). On the chosen one it enters
-// it at once when the choice was not made by a press — the level the menu
-// opened with, or one chosen by the arrows —, and asks whether to start it
+// it when the choice was not made by a press — the level the menu
+// opened with, or one chosen by the arrows: a click at once, a touch unless
+// another follows it (MENU_DOUBLE_TAP_WAIT) —, and asks whether to start it
 // over (Restart) or continue it (Cancel) when it was: a second press on a
 // level. A press off the frame enters the chosen level.
 //
@@ -783,14 +813,14 @@ function onPointerActivate(inst) {
     enterLevel(inst, inst.levels[inst.selected])
     return true
   }
-  onCellPress(inst, level.index)
+  onCellPress(inst, level.index, true)
   return true
 }
 //
 // Not before the scene is ready: a tap left over from the screen before
 // would start a level (see MENU_SCENE_GUARD_DELAY).
 //
-function onCellPress(inst, index) {
+function onCellPress(inst, index, isTouch) {
   if (!inst.sceneReady) return
   if (index !== inst.selected) {
     selectLevel(inst, index)
@@ -799,11 +829,21 @@ function onCellPress(inst, index) {
   }
   const level = inst.levels[index]
   if (inst.pressed !== index) {
-    enterLevel(inst, level)
+    if (!isTouch) return enterLevel(inst, level)
+    inst.pressed = index
+    inst.entryIn = MENU_DOUBLE_TAP_WAIT
     return
   }
   if (!level.playable || inst.isLeavingScene || isMenuTransitionBlocking(inst.k)) return
   openRestartDialog(inst, level, true)
+}
+//
+// A tap no other has followed in time enters its level.
+//
+function updateTapEntry(inst, dt) {
+  if (inst.entryIn <= 0 || !inst.sceneReady) return
+  inst.entryIn -= dt
+  inst.entryIn <= 0 && enterLevel(inst, inst.levels[inst.selected])
 }
 //
 // The mouse never reaches Kaplay (see no-mouse.js), so its click comes with
@@ -818,7 +858,7 @@ function onMousePress(inst, point) {
   const index = MenuFrame.cellAt(inst.frame, x, y)
   if (index < 0) return onStartKey(inst, MENU_KEY_START)
   if (inst.isLeavingScene || ConfirmDialog.isOpen(inst.dialog) || isMenuTransitionBlocking(inst.k)) return
-  onCellPress(inst, index)
+  onCellPress(inst, index, false)
 }
 function onBackKey(inst) {
   if (!inst.sceneReady || inst.isLeavingScene || isMenuTransitionBlocking(inst.k)) return
@@ -827,6 +867,7 @@ function onBackKey(inst) {
     ConfirmDialog.close(inst.dialog)
     return
   }
+  inst.entryIn = 0
   stopMenuLoops(inst.music, inst.sound, inst.caveSound)
   goAfterPreparingAssets(inst.k, "ready")
 }
@@ -964,6 +1005,8 @@ function onUpdate(inst) {
   const { k } = inst
   const dt = k.dt()
   updatePointerHover(inst)
+  updateTapEntry(inst, dt)
+  if (inst.isLeavingScene) return
   const level = inst.levels[inst.selected]
   //
   // The hero stands in the selected level's cell, sliding there from the
@@ -1332,6 +1375,17 @@ function onMenuEngineGone(inst) {
   inst.mouseCancel?.()
   if (heardMenu === inst) return endHeardMenu()
   stopMenuLoops(inst.music, inst.sound, inst.caveSound)
+  keepChoice(inst)
+}
+//
+// The same menu comes back on the next engine: it goes on with the level
+// chosen, a tap waiting for its second and a board hanging open. On a phone the
+// first tap brings the fullscreen back, and the new engine with it.
+//
+function keepChoice(inst) {
+  if (inst.isLeavingScene) return
+  const { selected, pressed, entryIn, continueOnNo } = inst
+  keptChoice = { selected, pressed, entryIn, continueOnNo, isAsking: ConfirmDialog.isHanging(inst.dialog) }
 }
 //
 // Stops the menu's looping sounds: its music, the cave ambience and
@@ -1585,7 +1639,7 @@ function loadMenuForestLayerSprites(k) {
 function createMenuPlantRows(sway, pieces, { groundAt }) {
   const rowsOf = part => pieces
     .filter(piece => piece.part === part)
-    .map(({ sprite, x, y }) => PlantSway.addRow(sway, { sprite, x, y, baseAt: groundAt, isLow: part === PART.LOW }))
+    .map(({ sprite, x, y, plants }) => PlantSway.addRow(sway, { sprite, x, y, baseAt: groundAt, plants }))
   return { [PART.TALL]: rowsOf(PART.TALL), [PART.LOW]: rowsOf(PART.LOW) }
 }
 function createMenuGrass(k, pieces, layout) {

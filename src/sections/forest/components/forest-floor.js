@@ -5,8 +5,8 @@ import { FOREST_PAL } from '../utils/forest-palette.js'
 import * as PlantSway from '../utils/forest-plant-sway.js'
 import { drawStaticDecorSprite, ensureStaticDecorSprite, isWorldSpanInView, staticBakeHolder } from '../utils/forest-static-bake.js'
 import { forgetPicture, lazyPicture, pictureOf } from '../utils/forest-picture.js'
-import { SMALL_PLANT_MAX_H, drawForestPlant, forestPlantBounds } from '../utils/forest-plants.js'
-import { drawForestMushroom, forestMushroomBounds } from '../utils/forest-mushrooms.js'
+import { SMALL_PLANT_MAX_H, drawForestPlant, forestPlantBounds, measureForestPlant } from '../utils/forest-plants.js'
+import { drawForestMushroom, forestMushroomBounds, measureForestMushroom } from '../utils/forest-mushrooms.js'
 import * as ForestGroundLine from '../utils/forest-ground-line.js'
 import * as Relief from '../utils/forest-ground-relief.js'
 //
@@ -167,7 +167,7 @@ export function create(cfg) {
   inst.back = rowsOf(inst, bakeChunks(inst, backItems.filter(item => !isGround(item)), 'back', SEED_BACK))
   inst.front = [
     ...rowsOf(inst, bakeChunks(inst, frontItems, 'front', SEED_FRONT)),
-    ...rowsOf(inst, bakeChunks(inst, lowItems, 'low', SEED_LOW), true)
+    ...rowsOf(inst, bakeChunks(inst, lowItems, 'low', SEED_LOW))
   ]
   k.add([k.z(backZ), { draw() { onDraw(inst, 'back') } }])
   k.add([k.z(groundZ), { draw() { drawGround(inst) } }])
@@ -335,7 +335,7 @@ function bakeChunks(inst, items, slot, seedBase) {
       ctx => group.forEach(item => paintItem(ctx, inst, item)),
       seedBase + key
     )
-    baked && chunks.push({ baked })
+    baked && chunks.push({ baked, group })
   })
   return chunks
 }
@@ -349,11 +349,18 @@ function isGround(item) {
 //
 // Chunks of plants as rows that sway over the ground line.
 //
-function rowsOf(inst, chunks, isLow = false) {
-  return chunks.map(({ baked }) => ({
+function rowsOf(inst, chunks) {
+  return chunks.map(({ baked, group }) => ({
     baked,
-    row: PlantSway.addRow(inst.sway, { sprite: baked.sprite, x: baked.x, y: baked.y, baseAt: x => groundYAt(inst, x), isLow })
+    row: PlantSway.addRow(inst.sway, { sprite: baked.sprite, x: baked.x, y: baked.y, baseAt: x => groundYAt(inst, x), plants: group.map(plantOf).filter(Boolean) })
   }))
+}
+//
+// A piece as paintItem paints it, for its sway.
+//
+function plantOf({ kind, x, size, seed }) {
+  const rng = createSeededRandom(seed)
+  return kind === KIND.MUSHROOMS ? measureForestMushroom({ x, rng }) : measureForestPlant({ x, size, rng })
 }
 function isChunkInView({ baked }, view) {
   return isWorldSpanInView(baked.x, baked.x + baked.w, view)

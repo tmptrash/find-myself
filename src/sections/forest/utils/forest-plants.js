@@ -123,12 +123,12 @@ export async function loadForestPlants() {
  * @param {number} [opts.size] - Plant height (px; default a random small one)
  * @param {number} [opts.turn=0] - How far it is turned, foot and all, to stand on a slope (rad, clockwise)
  * @param {() => number} opts.rng - Seeded random in [0, 1)
+ * @returns {{x: number, size: number, half: number}|null} The plant as it stands (forest-plant-sway.js): foot, height, half width
  */
 export function drawForestPlant(ctx, opts) {
-  if (!cuts) return
+  if (!cuts) return null
   const { x, baseY, turn = 0, rng } = opts
-  const size = opts.size ?? DEFAULT_SIZE_MIN + rng() * DEFAULT_SIZE_RANGE
-  const plant = cuts[Math.floor(rng() * cuts.length)]
+  const { plant, size, half } = pickPlant(opts)
   const scale = size / plant.height
   const mirror = rng() < MIRROR_SHARE ? -1 : 1
   ctx.save()
@@ -139,6 +139,18 @@ export function drawForestPlant(ctx, opts) {
   ctx.scale(scale * mirror, scale)
   ctx.drawImage(plant, -plant.width / 2, -plant.height)
   ctx.restore()
+  return { x, size, half }
+}
+
+/**
+ * The plant drawForestPlant paints for the same options, not painted.
+ * @param {{x: number, size?: number, rng: () => number}} opts - As drawForestPlant's
+ * @returns {{x: number, size: number, half: number}|null}
+ */
+export function measureForestPlant(opts) {
+  if (!cuts) return null
+  const { size, half } = pickPlant(opts)
+  return { x: opts.x, size, half }
 }
 
 /**
@@ -151,4 +163,12 @@ export function drawForestPlant(ctx, opts) {
 export function forestPlantBounds(x, baseY, size = DEFAULT_SIZE_MIN + DEFAULT_SIZE_RANGE) {
   const half = size * MAX_ASPECT / 2 + BOUNDS_PAD
   return { x1: x - half, y1: baseY - size - BOUNDS_PAD, x2: x + half, y2: baseY + BOUNDS_PAD }
+}
+//
+// Which of the sheet's plants it is and how big.
+//
+function pickPlant({ size: asked, rng }) {
+  const size = asked ?? DEFAULT_SIZE_MIN + rng() * DEFAULT_SIZE_RANGE
+  const plant = cuts[Math.floor(rng() * cuts.length)]
+  return { plant, size, half: size * plant.width / plant.height / 2 }
 }

@@ -4,7 +4,7 @@ import { perlin2 } from '../../../utils/gradient-noise.js'
 import * as MossCushion from '../../../utils/moss-cushion.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { FOREST_PAL, forestRgb } from './forest-palette.js'
-import { drawForestPlant } from './forest-plants.js'
+import { drawForestPlant, measureForestPlant } from './forest-plants.js'
 import * as SoilEdge from './forest-soil-edge.js'
 import { forestBareStones } from './forest-stones.js'
 //
@@ -150,6 +150,15 @@ export function paint(ctx, right, origin) {
  */
 export function paintPlants(ctx) {
   PLANTS.forEach(plant => paintPlant(ctx, plant))
+}
+
+/**
+ * What grows in front of the hero, for its sway (forest-plant-sway.js).
+ * @param {boolean} isLow - The small plants (else the ferns)
+ * @returns {Array<{x: number, size: number, half: number}>} Feet (X from the level's right edge), heights, half widths
+ */
+export function plantsOf(isLow) {
+  return (isLow ? LOW_PLANTS : PLANTS).map(({ x, size, seed }) => measureForestPlant({ x, size, rng: createSeededRandom(seed) })).filter(Boolean)
 }
 
 /**

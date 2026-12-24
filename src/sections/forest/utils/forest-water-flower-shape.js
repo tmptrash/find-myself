@@ -1,22 +1,22 @@
+import * as Stem from './forest-water-flower-stem.js'
 import * as MeasuredWay from '../../../utils/measured-way.js'
 
 //
 // The water flower put together of its parts (forest-water-flower-picture.js)
-// and bent. The stem is a strip along its vein: it stands fast at its foot and
-// gives way more and more up to its end (STIFF: how much of its lower part
-// hardly moves), so it goes on into its root with no kink; the bell goes with that end as one
-// piece. Each of the leaves bends by itself round its own foot, its tip the
-// most (LEAF_STIFF). All of it turns about the foot by an angle times a share:
-// the end of the stem and the bell by all of it. The stem's strip is STRIP_MORE of
-// its breadth, its soft edge in it.
+// and bent. The stem is a strip along its middle line, turned at every step of it as far as the
+// stem is there now (forest-water-flower-stem.js), so it bends anywhere, roundly,
+// and stands fast at its foot, going on into its root with no kink; the bell
+// goes with its end and turns round it. Each of the leaves bends by itself round its own foot,
+// its tip the most (LEAF_STIFF). The stem's strip is STRIP_MORE of its breadth,
+// its soft edge in it.
 //
-// A part is a mesh: its points as they stand at rest, from the stem's foot
-// (`home`), each with its share.
+// A part is a mesh: its points as they stand at rest (`home`), a leaf's each with
+// its share of the leaf's turn.
 //
-const STEM_STEPS = 26
-const STIFF = 1.3
+const STEM_STEPS = 42
 const LEAF_GRID = { across: 6, down: 4 }
 const LEAF_STIFF = 0.7
+const HALF = 0.5
 const TANGENT = 3
 const STRIP_MORE = 1.25
 const WHOLE = [{ x: 0, y: 0, share: 1 }, { x: 1, y: 0, share: 1 }, { x: 0, y: 1, share: 1 }, { x: 1, y: 1, share: 1 }]
@@ -25,15 +25,20 @@ const WHOLE = [{ x: 0, y: 0, share: 1 }, { x: 1, y: 0, share: 1 }, { x: 0, y: 1,
  * Creates the flower's meshes, standing at rest.
  * @param {Object} k - Kaplay instance
  * @param {Object} picture - The baked parts (forest-water-flower-picture.js load)
- * @returns {Object} Shape inst (`leaves` in the picture's order, each with the span it takes from the foot, `x1`..`x2`; `vein`: the stem's middle line, measured)
+ * @returns {Object} Shape inst: `leaves` in the picture's order, each with the span it takes from the foot, `x1`..`x2`; `line` the stem's middle now, from its foot ({ x, y, turn }); `heart` the bell's mouth now
  */
 export function create(k, picture) {
-  const vein = MeasuredWay.measured(picture.vein)
+  const middle = MeasuredWay.measured(picture.middle)
+  const rest = Array.from({ length: STEM_STEPS + 1 }, (_, i) => MeasuredWay.pointAt(middle, middle.at(-1).s * i / STEM_STEPS))
+  const neck = rest.at(-1)
   return {
     k,
-    vein,
-    stem: createStem(k, picture, vein),
-    bell: createMesh(k, picture.bell, WHOLE.map(({ x, y, share }) => ({ u: x, v: y, share })), 1, { x: 0, y: 0 }),
+    rest,
+    line: rest.map(({ x, y }) => ({ x, y, turn: 0 })),
+    stem: createStem(k, picture, middle, rest),
+    bell: createMesh(k, picture.bell, WHOLE.map(({ x, y, share }) => ({ u: x, v: y, share })), 1, { x: neck.x, y: neck.y }),
+    mouth: { x: picture.heart.x - neck.x, y: picture.heart.y - neck.y },
+    heart: { ...picture.heart },
     leaves: picture.leaves.map(leaf => createLeaf(k, leaf))
   }
 }
@@ -43,25 +48,17 @@ export function create(k, picture) {
  * @param {Object} inst - Shape inst
  * @param {number} x - World X of the stem's foot
  * @param {number} y - World Y of the ground line
- * @param {number} angle - How far the stem's end has turned round its foot (rad)
- * @param {number[]} leafAngles - The same of every leaf's tip
+ * @param {Object} stem - How the stem and the bell are turned (forest-water-flower-stem.js)
+ * @param {number[]} leafAngles - How far every leaf's tip has turned round its foot (rad)
  */
-export function pose(inst, x, y, angle, leafAngles) {
-  poseMesh(inst.stem, x, y, angle)
-  poseMesh(inst.bell, x, y, angle)
-  inst.leaves.forEach((leaf, i) => poseMesh(leaf, x, y, leafAngles[i]))
-}
-
-/**
- * Where a point of the stem's vein is now.
- * @param {Object} inst - Shape inst
- * @param {number} s - Px along the vein from the stem's foot
- * @param {number} angle - How far the stem's end has turned (rad)
- * @param {{x: number, y: number}} out - Written: from the stem's foot (px)
- */
-export function veinPoint(inst, s, angle, out) {
-  const { x, y } = MeasuredWay.pointAt(inst.vein, s)
-  turn(x, y, angle * stemShare(inst.vein, s), out)
+export function pose(inst, x, y, stem, leafAngles) {
+  poseStem(inst, x, y, stem)
+  const neck = inst.line.at(-1)
+  poseMesh(inst.bell, x + neck.x, y + neck.y, stem.bell)
+  turn(inst.mouth.x, inst.mouth.y, stem.bell, inst.heart)
+  inst.heart.x += neck.x
+  inst.heart.y += neck.y
+  inst.leaves.forEach((leaf, i) => poseMesh(leaf, x + leaf.hub.x, y + leaf.hub.y, leafAngles[i]))
 }
 
 /**
@@ -84,28 +81,42 @@ export function drawLeaves(inst, isFront, paint) {
   inst.leaves.forEach(leaf => leaf.isFront === isFront && drawMesh(leaf, paint))
 }
 
-function stemShare(vein, s) {
-  return Math.pow(Math.max(0, Math.min(1, s / vein.at(-1).s)), STIFF)
-}
 //
-// The stem as a strip along its vein, a pair of points either side of it at
-// every station.
+// The stem as a strip along its middle, a pair of points either side of it at
+// every step.
 //
-function createStem(k, picture, vein) {
+function createStem(k, picture, middle, rest) {
   const { stem, half } = picture
-  const long = vein.at(-1).s
-  const grid = []
-  for (let i = 0; i <= STEM_STEPS; i++) {
+  const long = middle.at(-1).s
+  const grid = rest.flatMap((at, i) => {
     const s = long * i / STEM_STEPS
-    const at = MeasuredWay.pointAt(vein, s)
-    const [a, b] = [MeasuredWay.pointAt(vein, Math.max(0, s - TANGENT)), MeasuredWay.pointAt(vein, s + TANGENT)]
+    const [a, b] = [MeasuredWay.pointAt(middle, Math.max(0, s - TANGENT)), MeasuredWay.pointAt(middle, s + TANGENT)]
     const d = Math.hypot(b.x - a.x, b.y - a.y) || 1
     const nx = (a.y - b.y) / d * half * STRIP_MORE
     const ny = (b.x - a.x) / d * half * STRIP_MORE
-    const share = stemShare(vein, s)
-    grid.push(onPart(stem, at.x + nx, at.y + ny, share), onPart(stem, at.x - nx, at.y - ny, share))
-  }
+    return [onPart(stem, at.x + nx, at.y + ny, 1), onPart(stem, at.x - nx, at.y - ny, 1)]
+  })
   return createMesh(k, stem, grid, 1, { x: 0, y: 0 })
+}
+//
+// The stem's line from its foot up, every step of it turned as the stem is there,
+// and its strip's points either side of it with it.
+//
+function poseStem({ rest, line, stem: { home, pts } }, x, y, stem) {
+  line.forEach((p, i) => {
+    p.turn = Stem.turnAt(stem, i / STEM_STEPS)
+    if (i > 0) {
+      const last = line[i - 1]
+      turn(rest[i].x - rest[i - 1].x, rest[i].y - rest[i - 1].y, (p.turn + last.turn) * HALF, p)
+      p.x += last.x
+      p.y += last.y
+    }
+    for (let n = i * 2; n < i * 2 + 2; n++) {
+      turn(home[n].x - rest[i].x, home[n].y - rest[i].y, p.turn, pts[n])
+      pts[n].x += x + p.x
+      pts[n].y += y + p.y
+    }
+  })
 }
 function onPart(part, x, y, share) {
   return { u: (x - part.x) / part.w, v: (y - part.y) / part.h, share }
@@ -148,11 +159,11 @@ function createMesh(k, part, grid, across, hub) {
   }
 }
 function poseMesh(mesh, x, y, angle) {
-  const { home, pts, hub } = mesh
+  const { home, pts } = mesh
   for (let i = 0; i < home.length; i++) {
     turn(home[i].x, home[i].y, angle * home[i].share, pts[i])
-    pts[i].x += x + hub.x
-    pts[i].y += y + hub.y
+    pts[i].x += x
+    pts[i].y += y
   }
 }
 function turn(x, y, angle, out) {

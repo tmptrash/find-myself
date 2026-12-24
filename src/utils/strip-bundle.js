@@ -53,6 +53,20 @@ export function lay(inst, s, line, side) {
 }
 
 /**
+ * Leaves one stretch of a strip out, till it is laid again.
+ * @param {Object} inst - Bundle inst
+ * @param {number} s - Which strip
+ * @param {number} stretch - Which of its stretches
+ */
+export function hide(inst, s, stretch) {
+  const at = inst.strips[s].first + stretch * CORNERS
+  for (let c = 1; c < CORNERS; c++) {
+    inst.pts[at + c].x = inst.pts[at].x
+    inst.pts[at + c].y = inst.pts[at].y
+  }
+}
+
+/**
  * Draws the bundle.
  * @param {Object} inst - Bundle inst
  */

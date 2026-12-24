@@ -2,31 +2,38 @@ import { isWorldSpanInView } from './forest-static-bake.js'
 //
 // The baked plants of the forest floor swaying when something brushes past
 // them: a row of plants (one baked sprite: a patch of ferns, the greens round
-// a trunk's foot, the lake island) is drawn as a mesh whose top bends while
-// everything at the ground stays put. Every NODE_W px along the row stands a
-// spring with a stiffness, damping and push of its own, tied loosely to its
-// neighbours (so the picture bends, never tears); a mover (the grass's own,
-// forest-grass.js) pushes those within its reach along its way. A point h px
-// over the ground goes aside by the bend times h * h / BEND_H (past BEND_H px
-// straight on), so low things hardly move and tips move most; a row of small
-// plants alone (`isLow`) bends over LOW_BEND_H px instead: their tips go aside
-// as far as they are tall. A row at rest is drawn as its plain sprite.
+// a trunk's foot, the lake island) is drawn as a mesh, everything at the ground
+// staying put. Every plant of it (a stem) stands on a spring of its own: the
+// mesh goes, at each of its points, with the plants that are there, the most
+// with the one it is on (NEAR_POW, OVER_POW: how fast that goes over from one
+// to the next). A point up its height goes aside by its bend times its size,
+// the more the higher (LEAN_POW). A row at rest is drawn as its plain sprite.
 //
-const NODE_W = 12
-const BANDS = 5
-const BEND_H = 60
-const LOW_BEND_H = 9
-const STIFF_MIN = 38
-const STIFF_RANGE = 34
-const DAMP_MIN = 2.4
-const DAMP_RANGE = 1.8
-const TIE = 45
-const PUSH = 9
-const PUSH_MIN = 0.45
-const PUSH_RANGE = 0.9
+const COLUMN_W = 8
+const BANDS = 6
+const NEAR_POW = 4
+const OVER_POW = 8
+const LEAN_POW = 1.5
+const LEAN_MOST = 1.2
+const SHARE_LEAST = 0.02
+//
+// A plant's spring, for one SIZE px tall: the lower, the quicker and lighter,
+// the taller, the slower and heavier (within LIGHT), and no two alike: each is
+// denser or looser than the next (DENSE: a dense one swings slower, gives way
+// less and stops later), as well as stiffer, sooner still and more easily pushed
+// or less (STIFF, DAMP, PUSH: the least, and how much more). A mushroom is
+// FIRM times as stiff, and moves so much less.
+//
+const SIZE = 40
+const LIGHT = { least: 0.7, most: 1.7 }
+const DENSE = { min: 0.75, range: 0.65 }
+const STIFF = { min: 34, range: 34 }
+const DAMP = { min: 1.9, range: 2.3 }
+const PUSH = { min: 5.5, range: 9 }
+const FIRM = 3
+const MAX_BEND = 0.42
 const REACH_MORE = 14
 const MIN_SHARE = 0.08
-const MAX_BEND = 0.42
 const REST_EPS = 0.002
 const MAX_DT = 0.033
 const SCATTER_X = 12.9898
@@ -50,12 +57,12 @@ export function create(k) {
  * @param {number} cfg.x - Its left edge (world)
  * @param {number} cfg.y - Its top edge (world)
  * @param {function(number): number} cfg.baseAt - World Y at a world X that everything at or under stays still
- * @param {boolean} [cfg.holdsGround=false] - The sprite holds ground too: drawn even while the plants are hidden
- * @param {boolean} [cfg.isLow=false] - All its plants are small (see LOW_BEND_H)
+ * @param {boolean} [cfg.staysShown=false] - Drawn even while the plants are hidden (ground is on the sprite too, or its owner hides it)
+ * @param {Array<{x: number, size: number, half: number, isFirm?: boolean}>} cfg.plants - Its plants: foot (world X), height, half width, whether it is a mushroom
  * @returns {Object} Row for drawRow
  */
-export function addRow(inst, { sprite, x, y, baseAt, holdsGround = false, isLow = false }) {
-  const row = { k: inst.k, sway: inst, holdsGround, bendH: isLow ? LOW_BEND_H : BEND_H, sprite, x, y, baseAt, w: 0, h: 0, frame: null, nodes: null, mesh: null, moving: false, pos: inst.k.vec2(x, y) }
+export function addRow(inst, { sprite, x, y, baseAt, plants, staysShown = false }) {
+  const row = { k: inst.k, sway: inst, staysShown, sprite, x, y, baseAt, w: 0, h: 0, frame: null, stems: plants.map(createStem), mesh: null, moving: false, pos: inst.k.vec2(x, y) }
   inst.rows.push(row)
   return row
 }
@@ -70,13 +77,14 @@ export function addRow(inst, { sprite, x, y, baseAt, holdsGround = false, isLow 
  * @returns {Object} Row of the tall ones, for drawRow
  */
 export function addFootPlants(inst, plants, x, groundY) {
-  const stones = plants.stones.map(s => ({ x1: x + s.x1 - NODE_W, x2: x + s.x2 + NODE_W, y: groundY - s.up }))
+  const stones = plants.stones.map(s => ({ x1: x + s.x1 - COLUMN_W, x2: x + s.x2 + COLUMN_W, y: groundY - s.up }))
   const at = { x: Math.round(x + plants.dx), y: groundY + plants.dy }
-  inst.front.push(addRow(inst, { ...at, sprite: plants.small, baseAt: () => groundY, isLow: true }))
+  inst.front.push(addRow(inst, { ...at, sprite: plants.small, baseAt: () => groundY, plants: plantsAt(plants.low, x) }))
   inst.rooted.push(...plants.rooted.map(plant => ({ x: x + plant.x, size: plant.size })))
   return addRow(inst, {
     ...at,
     sprite: plants.sprite,
+    plants: plantsAt(plants.tall, x),
     baseAt: px => stones.find(s => px > s.x1 && px < s.x2)?.y ?? groundY
   })
 }
@@ -105,14 +113,17 @@ export function onUpdate(inst, movers, count, dt, view) {
  * @param {number} [opacity=1]
  */
 export function drawRow(row, opacity = 1) {
-  if (row.sway.hidden && !row.holdsGround) return
+  if (row.sway.hidden && !row.staysShown) return
   if (!row.moving || !isReady(row)) {
     row.k.drawSprite({ sprite: row.sprite, pos: row.pos, opacity })
     return
   }
-  const { nodes, mesh, frame } = row
-  for (let i = 0; i < nodes.length; i++) {
-    for (let b = 0; b <= BANDS; b++) mesh.pts[i * (BANDS + 1) + b].x = nodes[i].x + nodes[i].bend * mesh.lean[i * (BANDS + 1) + b]
+  const { mesh, frame, stems } = row
+  for (let i = 0; i < mesh.pts.length; i++) {
+    const { x, pulls } = mesh.points[i]
+    let aside = 0
+    for (let n = 0; n < pulls.length; n++) aside += stems[pulls[n].stem].bend * pulls[n].by
+    mesh.pts[i].x = x + aside
   }
   row.k.drawPolygon({ pts: mesh.pts, uv: mesh.uv, indices: mesh.indices, tex: frame.tex, opacity })
 }
@@ -126,97 +137,108 @@ export function drawFront(inst, view) {
   inst.front.forEach(row => isReady(row) && isWorldSpanInView(row.x, row.x + row.w, view) && drawRow(row))
 }
 //
-// Whether the row's sprite is there (its nodes and mesh are laid out then).
+// Plants given from a trunk's foot, in the world.
+//
+function plantsAt(plants, x) {
+  return plants.map(plant => ({ ...plant, x: x + plant.x }))
+}
+function createStem({ x, size, half, isFirm = false }) {
+  const light = Math.max(LIGHT.least, Math.min(LIGHT.most, Math.sqrt(SIZE / size)))
+  const dense = pick(DENSE, x, 1)
+  const firm = isFirm ? FIRM : 1
+  return {
+    x,
+    size,
+    half,
+    bend: 0,
+    vel: 0,
+    stiff: pick(STIFF, x, 2) * light * light * firm / dense,
+    damp: pick(DAMP, x, 3) * light * Math.sqrt(firm) / dense,
+    push: pick(PUSH, x, 4) * light * light / dense,
+    most: MAX_BEND * light
+  }
+}
+//
+// Whether the row's sprite is there (its mesh is laid out then).
 //
 function isReady(row) {
-  if (row.nodes) return true
+  if (row.mesh) return true
   const data = row.k.getSprite(row.sprite)?.data
   if (!data) return false
   row.w = data.width
   row.h = data.height
   row.frame = data.frames[0]
-  row.nodes = layNodes(row)
   row.mesh = layMesh(row)
   return true
 }
-function layNodes(row) {
-  const count = Math.max(2, Math.ceil(row.w / NODE_W) + 1)
-  return Array.from({ length: count }, (_, i) => {
-    const x = row.x + row.w * i / (count - 1)
-    return {
-      x,
-      bend: 0,
-      vel: 0,
-      stiff: STIFF_MIN + scatter(x, 1) * STIFF_RANGE,
-      damp: DAMP_MIN + scatter(x, 2) * DAMP_RANGE,
-      push: PUSH_MIN + scatter(x, 3) * PUSH_RANGE
-    }
-  })
-}
 //
-// The mesh: under every node a column of points, the lowest band the still
-// part (from its base down to the picture's bottom), BANDS - 1 over it.
+// The mesh: columns of points COLUMN_W px apart, the lowest band the still
+// part (from the ground down to the picture's bottom), BANDS - 1 over it.
 //
 function layMesh(row) {
-  const { k, frame, nodes } = row
+  const { k, frame } = row
   const per = BANDS + 1
-  const mesh = { pts: [], uv: [], lean: [], indices: [] }
-  nodes.forEach((node, i) => {
-    const base = Math.max(row.y, Math.min(row.y + row.h, row.baseAt(node.x)))
+  const columns = Math.max(1, Math.ceil(row.w / COLUMN_W))
+  const mesh = { pts: [], uv: [], points: [], indices: [] }
+  for (let i = 0; i <= columns; i++) {
+    const x = row.x + row.w * i / columns
+    const base = Math.max(row.y, Math.min(row.y + row.h, row.baseAt(x)))
     for (let b = 0; b <= BANDS; b++) {
       const y = b === BANDS ? row.y + row.h : row.y + (base - row.y) * b / (BANDS - 1)
-      mesh.pts.push(k.vec2(node.x, y))
-      mesh.uv.push(k.vec2(frame.q.x + frame.q.w * i / (nodes.length - 1), frame.q.y + frame.q.h * (y - row.y) / row.h))
-      mesh.lean.push(leanAt(base - y, row.bendH))
+      mesh.pts.push(k.vec2(x, y))
+      mesh.uv.push(k.vec2(frame.q.x + frame.q.w * i / columns, frame.q.y + frame.q.h * (y - row.y) / row.h))
+      mesh.points.push({ x, pulls: pullsAt(row.stems, x, base - y) })
       if (i === 0 || b === 0) continue
       const at = i * per + b
       mesh.indices.push(at - per - 1, at - 1, at - per, at - 1, at, at - per)
     }
-  })
+  }
   return mesh
 }
 //
-// How far a point `up` px over the ground goes aside for a bend of 1 (px).
+// What a point `up` px over the ground goes with: each plant there (`stem`) and
+// how many px aside it goes for that one's bend of 1 (`by`).
 //
-function leanAt(up, bendH) {
-  if (up <= 0) return 0
-  return up < bendH ? up * up / bendH : up * 2 - bendH
+function pullsAt(stems, x, up) {
+  if (up <= 0) return []
+  const shares = stems.map(({ x: at, size, half }) => 1 / (1 + (Math.abs(x - at) / half) ** NEAR_POW) / (1 + (up / size) ** OVER_POW))
+  const all = shares.reduce((sum, share) => sum + share, 0)
+  return stems
+    .map(({ size }, stem) => ({ stem, share: shares[stem] / all, by: shares[stem] / all * size * Math.min(LEAN_MOST, up / size) ** LEAN_POW }))
+    .filter(({ share }) => share >= SHARE_LEAST)
 }
 function pushRow(row, mover, dt) {
   if (mover.reach <= 0 || mover.share < MIN_SHARE) return
   const reach = mover.reach + REACH_MORE
   if (mover.x < row.x - reach || mover.x > row.x + row.w + reach) return
-  const kick = Math.sign(mover.vx) * mover.share * PUSH * (mover.force ?? 1) * dt
-  for (const node of row.nodes) {
-    const near = 1 - Math.abs(node.x - mover.x) / reach
+  const kick = Math.sign(mover.vx) * mover.share * (mover.force ?? 1) * dt
+  for (const stem of row.stems) {
+    const near = 1 - Math.abs(stem.x - mover.x) / reach
     if (near <= 0) continue
-    node.vel += kick * near * node.push
+    stem.vel += kick * near * stem.push
     row.moving = true
   }
 }
 function swingRow(row, dt) {
-  const { nodes } = row
   let moving = false
-  for (let i = 0; i < nodes.length; i++) {
-    const node = nodes[i]
-    const left = nodes[Math.max(0, i - 1)].bend
-    const right = nodes[Math.min(nodes.length - 1, i + 1)].bend
-    node.vel += (-node.stiff * node.bend - node.damp * node.vel + TIE * (left + right - node.bend * 2)) * dt
-  }
-  for (const node of nodes) {
-    node.bend = Math.max(-MAX_BEND, Math.min(MAX_BEND, node.bend + node.vel * dt))
-    Math.abs(node.bend) === MAX_BEND && (node.vel = 0)
-    Math.abs(node.bend) + Math.abs(node.vel) > REST_EPS && (moving = true)
+  for (const stem of row.stems) {
+    stem.vel -= (stem.stiff * stem.bend + stem.damp * stem.vel) * dt
+    stem.bend = Math.max(-stem.most, Math.min(stem.most, stem.bend + stem.vel * dt))
+    Math.abs(stem.bend) === stem.most && (stem.vel = 0)
+    Math.abs(stem.bend) + Math.abs(stem.vel) > REST_EPS && (moving = true)
   }
   row.moving = moving
-  moving || nodes.forEach(settle)
+  moving || row.stems.forEach(settle)
 }
-function settle(node) {
-  node.bend = 0
-  node.vel = 0
+function settle(stem) {
+  stem.bend = 0
+  stem.vel = 0
+}
+function pick({ min, range }, x, salt) {
+  return min + scatter(x, salt) * range
 }
 //
-// A node's own even random (0 … 1), the same for its place every time.
+// A plant's own even random (0 … 1), the same for its place every time.
 //
 function scatter(x, salt) {
   const v = Math.sin(x * SCATTER_X + salt * SCATTER_SALT) * SCATTER_MULT

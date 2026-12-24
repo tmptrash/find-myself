@@ -1,0 +1,303 @@
+import { createCanvasAtlasBuilder } from '../../../utils/helper.js'
+import { fbm2 } from '../../../utils/gradient-noise.js'
+import { createSeededRandom } from '../../../utils/seeded-random.js'
+import { FOREST_PAL, forestRgb } from './forest-palette.js'
+import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
+
+//
+// The look of the island's flower of many eyes (components/eye-flower.js), painted by
+// code once a live k in the manner of the level's paintings: soft tones laid in
+// strokes along what grows, a thin warm rim, light from the upper left, the
+// level's grain. Straight tiles, bent along the plant's lines as it moves:
+// its stalk's and vines' bark (BARK) and its long folded leaves (LEAVES of them);
+// and round ones: an eye's ball (BALLS of them), the cup it sits in with the red of its stem
+// running up over it, and its pupil. DENSE px of a tile to a world px.
+//
+const DENSE = 4
+const ATLAS = { filter: 'linear' }
+const HALF = 0.5
+const GRAIN_SEED = 7411
+const SOFT_PX = 1.1
+//
+// Bark, px of the tile: the round stem lit from its upper edge (LIT of its half
+// thickness off the middle), fibres along it, darker joints every JOINT px, each
+// a little swollen.
+//
+const BARK = { stalk: { w: 420, h: 34, seed: 11 }, vine: { w: 420, h: 26, seed: 29 } }
+const LIT = -0.35
+const FIBRE = { along: 0.03, across: 0.42, strong: 0.3 }
+const PATCH = { along: 0.012, across: 0.07, strong: 0.26 }
+const JOINT = { every: 58, wide: 7, dark: 0.32, swell: 0.12, uneven: 0.35 }
+const RIM_PX = 3
+//
+// A leaf, px of the tile: narrow at its foot, broadest BROAD of the way up, drawn out to
+// a point; folded along its midrib, its upper half in the light, its lower one in the shade;
+// side veins VEIN px apart, slanting toward its tip by SLANT.
+//
+const LEAVES = 3
+const LEAF = { w: 400, h: 56, seed: 47 }
+const BROAD = 0.42
+const FOOT_WIDE = 0.3
+const EDGE = { along: 0.022, by: 0.1 }
+const MIDRIB = { bow: 0.12, wide: 0.075 }
+const VEIN = { every: 21, slant: 26, wide: 0.13, strong: 0.24 }
+const LEAF_TIP = { from: 0.7, strong: 0.5 }
+//
+// An eye's ball, px of the tile across, and what is laid over it. The cup and the
+// red run off its left edge, where its stem comes: BLUSH how far they go over it.
+//
+const BALLS = 3
+const BALL = 104
+const BALL_RIM = 0.075
+const LIGHT = { x: -0.42, y: -0.55, z: 0.72 }
+const BLUSH = { from: -0.98, to: -0.15, strong: 0.62 }
+const CUP = { edge: -0.7, teeth: 5, tooth: 0.2 }
+const THREADS = { count: 9, reach: 1.15, spread: 1.9, wide: 1.7, wander: 0.5, steps: 14 }
+const PUPIL = { size: 56, dark: 0.7, glint: { x: -0.3, y: -0.34, r: 0.17 } }
+const lookByK = new WeakMap()
+
+/**
+ * The flower's tiles, all of one atlas, painted the first time a live k asks.
+ * @param {Object} k - Kaplay instance
+ * @returns {{stalk: Object, vine: Object, leaves: Object[], balls: Object[], cup: Object, pupil: Object}} Its tiles
+ *   (createCanvasAtlasBuilder's)
+ */
+export function load(k) {
+  const made = lookByK.get(k)
+  if (made) return made
+  const tones = Object.fromEntries(Object.entries(FOREST_PAL.forestEyeFlowerPaint).map(([name, hex]) => [name, forestRgb(hex)]))
+  const atlas = createCanvasAtlasBuilder(null, ATLAS)
+  let seed = GRAIN_SEED
+  const bake = canvas => {
+    applyForestLayerGradeToCanvas(canvas, FOREST_LAYER_GRADE.material, seed++)
+    return atlas.register(canvas)
+  }
+  const look = {
+    stalk: bake(paintBark(BARK.stalk, tones)),
+    vine: bake(paintBark(BARK.vine, tones)),
+    leaves: Array.from({ length: LEAVES }, (_, i) => bake(paintLeaf(LEAF.seed + i, tones))),
+    balls: Array.from({ length: BALLS }, (_, i) => bake(paintBall(i, tones))),
+    cup: bake(paintCup(tones)),
+    pupil: bake(paintPupil(tones))
+  }
+  atlas.build(k)
+  lookByK.set(k, look)
+  return look
+}
+
+/**
+ * How broad a leaf's or a bark's tile is drawn for what it shows to be so broad:
+ * the soft edge round it is in it.
+ * @param {number} w - World px
+ * @returns {number} World px
+ */
+export function stripWide(w) {
+  return w + SOFT_PX * 2 / DENSE
+}
+//
+// A canvas painted px by px: `tone(x, y, out)` fills in a px's colour and returns
+// its opacity (0 … 1).
+//
+function painted(w, h, tone) {
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  const picture = ctx.createImageData(w, h)
+  const out = { r: 0, g: 0, b: 0 }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const alpha = Math.max(0, Math.min(1, tone(x + HALF, y + HALF, out)))
+      const at = (y * w + x) * 4
+      picture.data[at] = out.r
+      picture.data[at + 1] = out.g
+      picture.data[at + 2] = out.b
+      picture.data[at + 3] = alpha * 255
+    }
+  }
+  ctx.putImageData(picture, 0, 0)
+  return canvas
+}
+//
+// Bark: `v` -1 (its upper edge) … 1.
+//
+function paintBark({ w, h, seed }, tones) {
+  const row = [tones.barkDark, tones.bark, tones.barkLight, tones.barkPale]
+  return painted(w, h, (x, y, out) => {
+    const at = x / JOINT.every + JOINT.uneven * fbm2(x * PATCH.along, 0, seed + 5, 2)
+    const near = Math.abs(at - Math.round(at)) * JOINT.every / JOINT.wide
+    const joint = Math.exp(-near * near)
+    const half = (h * HALF - SOFT_PX) * (1 - JOINT.swell * (1 - joint))
+    const off = y - h * HALF
+    const v = off / half
+    const round = Math.sqrt(Math.max(0, 1 - (v - LIT) * (v - LIT) * HALF))
+    const lit = round * 1.15 - 0.42 - Math.max(0, v) * 0.42 +
+      FIBRE.strong * fbm2(x * FIBRE.along, y * FIBRE.across, seed, 3) +
+      PATCH.strong * fbm2(x * PATCH.along, y * PATCH.across, seed + 1, 2) - joint * JOINT.dark
+    toneOf(row, lit, out)
+    const inside = half - Math.abs(off)
+    blend(out, tones.barkRim, soft((RIM_PX - inside) / RIM_PX))
+    return inside / SOFT_PX + HALF
+  })
+}
+//
+// A leaf along x, its tip to the right.
+//
+function paintLeaf(seed, tones) {
+  const { w, h } = LEAF
+  const row = [tones.leafDark, tones.leaf, tones.leafLight, tones.leafPale]
+  return painted(w, h, (x, y, out) => {
+    const u = x / w
+    const full = h * HALF - SOFT_PX
+    const upper = y < h * HALF ? 0 : 1
+    const half = full * leafHalf(u) * (1 + EDGE.by * fbm2(x * EDGE.along, upper * 9, seed + 3, 3) - EDGE.by)
+    const off = y - h * HALF
+    const v = off / Math.max(1, half)
+    const rib = v - MIDRIB.bow * Math.sin(u * Math.PI * 1.3)
+    const isLit = rib < 0
+    const slant = (x - Math.abs(rib) * VEIN.slant) / VEIN.every
+    const vein = Math.exp(-(((slant - Math.round(slant)) / VEIN.wide) ** 2)) * Math.min(1, Math.abs(rib) * 3)
+    const lit = (isLit ? 0.62 - Math.abs(rib + 0.4) * 0.3 : 0.2 + rib * 0.16) +
+      0.24 * fbm2(x * 0.035, y * 0.3, seed, 3) + 0.2 * fbm2(x * 0.012, y * 0.05, seed + 1, 2) + vein * (isLit ? VEIN.strong : VEIN.strong * HALF) * HALF
+    toneOf(row, lit, out)
+    blend(out, tones.leafTip, soft((u - LEAF_TIP.from) / (1 - LEAF_TIP.from)) * LEAF_TIP.strong)
+    blend(out, isLit ? tones.leafPale : tones.leafLight, Math.exp(-((rib / MIDRIB.wide) ** 2)) * 0.75 * (1 - u))
+    const inside = half - Math.abs(off)
+    blend(out, tones.leafRim, soft((RIM_PX - inside) / RIM_PX))
+    return inside / SOFT_PX + HALF
+  })
+}
+//
+// Half a leaf's breadth along it, 0 … 1.
+//
+function leafHalf(u) {
+  if (u < BROAD) return FOOT_WIDE + (1 - FOOT_WIDE) * Math.sin(u / BROAD * Math.PI * HALF)
+  const v = (u - BROAD) / (1 - BROAD)
+  return Math.max(0, 1 - v ** 1.9)
+}
+//
+// An eye's ball: painted as a round thing, in slightly uneven strokes.
+//
+function paintBall(i, tones) {
+  const row = [tones.whiteDeep, tones.whiteShade, tones.white, tones.whiteLit]
+  const r = BALL * HALF - SOFT_PX
+  return painted(BALL, BALL, (px, py, out) => {
+    const x = (px - BALL * HALF) / r * (1 + BALL_RIM)
+    const y = (py - BALL * HALF) / r * (1 + BALL_RIM)
+    const d = Math.hypot(x, y)
+    const z = Math.sqrt(Math.max(0, 1 - Math.min(1, d) ** 2))
+    const facing = x * LIGHT.x + y * LIGHT.y + z * LIGHT.z
+    const strokes = 0.12 * fbm2(px * 0.05 + py * 0.02, py * 0.16, 71 + i, 3)
+    toneOf(row, 0.36 + facing * 0.62 + strokes, out)
+    blend(out, tones.eyeRim, soft((d - 1 + BALL_RIM) / BALL_RIM))
+    return (1 + BALL_RIM - d) * r / SOFT_PX / (1 + BALL_RIM) + HALF
+  })
+}
+//
+// What the stem leaves on the ball, coming from the left: a blush, a few red threads
+// and the toothed cup over it.
+//
+function paintCup(tones) {
+  const r = BALL * HALF - SOFT_PX
+  const canvas = painted(BALL, BALL, (px, py, out) => {
+    const x = (px - BALL * HALF) / r * (1 + BALL_RIM)
+    const y = (py - BALL * HALF) / r * (1 + BALL_RIM)
+    const d = Math.hypot(x, y)
+    Object.assign(out, tones.blush)
+    return d > 1 ? 0 : soft((BLUSH.to - x) / (BLUSH.to - BLUSH.from)) * BLUSH.strong
+  })
+  const ctx = canvas.getContext('2d')
+  ctx.save()
+  ctx.translate(BALL * HALF, BALL * HALF)
+  ctx.scale(r / (1 + BALL_RIM), r / (1 + BALL_RIM))
+  paintThreads(ctx, tones)
+  paintTeeth(ctx, tones, r)
+  ctx.restore()
+  return canvas
+}
+function paintThreads(ctx, tones) {
+  const rng = createSeededRandom(LEAF.seed)
+  ctx.lineCap = 'round'
+  for (let i = 0; i < THREADS.count; i++) {
+    let turn = ((i + rng()) / THREADS.count - HALF) * THREADS.spread
+    let x = -0.95
+    let y = 0
+    const long = THREADS.reach * (HALF + rng() * HALF)
+    for (let n = 0; n < THREADS.steps; n++) {
+      const u = n / THREADS.steps
+      const [fromX, fromY] = [x, y]
+      x += Math.cos(turn) * long / THREADS.steps
+      y += Math.sin(turn) * long / THREADS.steps
+      turn += (rng() - HALF) * THREADS.wander
+      if (Math.hypot(x, y) > 0.9 && n > 2) break
+      ctx.strokeStyle = cssOf(tones.thread, 0.6 * (1 - u))
+      ctx.lineWidth = THREADS.wide * (1 - u * HALF) / (BALL * HALF)
+      ctx.beginPath()
+      ctx.moveTo(fromX, fromY)
+      ctx.lineTo(x, y)
+      ctx.stroke()
+    }
+  }
+}
+function paintTeeth(ctx, tones, r) {
+  const top = Math.sqrt(1 - CUP.edge * CUP.edge)
+  ctx.beginPath()
+  ctx.moveTo(CUP.edge, -top)
+  for (let i = 0; i < CUP.teeth; i++) {
+    const [a, b] = [i, i + 1].map(n => -top + 2 * top * n / CUP.teeth)
+    const middle = 1 - Math.abs(i - (CUP.teeth - 1) * HALF) / CUP.teeth
+    ctx.quadraticCurveTo(CUP.edge + CUP.tooth * middle * HALF, a, CUP.edge + CUP.tooth * middle, (a + b) * HALF)
+    ctx.quadraticCurveTo(CUP.edge + CUP.tooth * middle * HALF, b, CUP.edge, b)
+  }
+  ctx.arc(0, 0, 1 + BALL_RIM * HALF, Math.PI - Math.acos(-CUP.edge), Math.PI + Math.acos(-CUP.edge))
+  ctx.closePath()
+  const light = ctx.createLinearGradient(0, -top, 0, top)
+  light.addColorStop(0, cssOf(tones.barkLight, 1))
+  light.addColorStop(HALF, cssOf(tones.bark, 1))
+  light.addColorStop(1, cssOf(tones.barkDark, 1))
+  ctx.fillStyle = light
+  ctx.fill()
+  ctx.strokeStyle = cssOf(tones.barkRim, 1)
+  ctx.lineWidth = RIM_PX / r
+  ctx.lineJoin = 'round'
+  ctx.stroke()
+}
+//
+// The pupil: a dark middle in a narrow warm ring, a glint on it.
+//
+function paintPupil(tones) {
+  const { size, dark, glint } = PUPIL
+  const r = size * HALF - SOFT_PX
+  return painted(size, size, (px, py, out) => {
+    const x = (px - size * HALF) / r
+    const y = (py - size * HALF) / r
+    const d = Math.hypot(x, y)
+    const ray = 0.25 * fbm2(Math.cos(Math.atan2(y, x)) * 3, Math.sin(Math.atan2(y, x)) * 3 + d, 91, 2)
+    toneOf([tones.irisDark, tones.iris, tones.irisLight], 0.45 - y * 0.25 + x * 0.12 + ray, out)
+    blend(out, tones.pupil, 1 - soft((d - dark) / 0.12))
+    blend(out, tones.irisDark, soft((d - 0.86) / 0.1))
+    blend(out, tones.whiteLit, 1 - soft((Math.hypot(x - glint.x, y - glint.y) - glint.r) / 0.08))
+    return (1 - d) * r / SOFT_PX + HALF
+  })
+}
+//
+// A tone of a row from dark to light, 0 … 1.
+//
+function toneOf(row, lit, out) {
+  const at = Math.max(0, Math.min(1, lit)) * (row.length - 1)
+  const i = Math.min(row.length - 2, Math.floor(at))
+  Object.assign(out, row[i])
+  blend(out, row[i + 1], at - i)
+}
+function blend(out, to, share) {
+  out.r += (to.r - out.r) * share
+  out.g += (to.g - out.g) * share
+  out.b += (to.b - out.b) * share
+}
+function soft(u) {
+  const v = Math.max(0, Math.min(1, u))
+  return v * v * (3 - 2 * v)
+}
+function cssOf({ r, g, b }, alpha) {
+  return `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${alpha})`
+}

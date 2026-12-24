@@ -276,7 +276,8 @@ function paintAt(ctx, inst, paint) {
 }
 function addPlants(inst, name) {
   const { sprite, x, y } = bakeLayer(inst, name)
-  return PlantSway.addRow(inst.sway, { sprite, x, y, baseAt: wx => inst.bottomY - CavePicture.floorRise(wx - inst.edgeX), isLow: name === 'low' })
+  const plants = CavePicture.plantsOf(name === 'low').map(plant => ({ ...plant, x: plant.x + inst.edgeX }))
+  return PlantSway.addRow(inst.sway, { sprite, x, y, plants, baseAt: wx => inst.bottomY - CavePicture.floorRise(wx - inst.edgeX) })
 }
 //
 // The hero running through the cave's plants (he reaches none from above).

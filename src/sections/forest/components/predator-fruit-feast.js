@@ -2,7 +2,7 @@
 // Predator breaks off to eat a fruit knocked from the big tree, from any distance.
 //
 
-import { HEAD_RIDE } from './predator-body.js'
+import { HEAD_RIDE, isTurning } from './predator-body.js'
 import { getForestFruitReach, keepForestFruitRestingOnFloor, biteForestFruit, forgetForestFruitBites } from '../utils/forest-tree-fruit.js'
 
 const FEAST_APPROACH_BURST_MULT = 0.72
@@ -23,6 +23,16 @@ const FEAST_BITE_DROP_PX = 12
 const FEAST_APPROACH_SNAP_GAP = 36
 const FEAST_APPROACH_SNAP_DIST = 58
 const FEAST_APPROACH_MAX_SEC = 14
+//
+// It eats standing on the fruit's left, its body stretched out away from the
+// right big tree: coming from the right it runs on over the fruit till its
+// head is FEAST_PASS px past it, turns round there and comes back to it. Not
+// where there is no such room before the lake, nor after a fruit being carried
+// off: that one it goes for the shortest way.
+//
+const FEAST_PASS = 75
+const FEAST_PASS_LIFT = 9
+const FEAST_ROUND = { PASS: 'pass', TURN: 'turn', DONE: 'done' }
 const FEAST_BITE_COUNT = 10
 const FEAST_BITE_FORWARD_SEC = 0.28
 const FEAST_BITE_BACK_SEC = 0.34
@@ -159,6 +169,7 @@ function tickActiveFeast(pred, levelInst, dt) {
 
 function tickFeastApproach(pred, fruit, dt) {
   pred.feastApproachT = (pred.feastApproachT ?? 0) + dt
+  if (goRoundFruit(pred, fruit, dt)) return
   facePredatorTowardFruit(pred, fruit)
   const gap = snoutToFruitSurfaceGap(pred, fruit)
   const notice = fruitFeastNoticeDist(pred, fruit)
@@ -183,6 +194,36 @@ function tickFeastApproach(pred, fruit, dt) {
   keepPredatorInside(pred)
   alignFeastApproachHeadLift(pred, fruit)
   pred.stretch += (1.08 - pred.stretch) * Math.min(1, dt * 5)
+}
+
+//
+// Round to the fruit's left side (see FEAST_PASS); false: it is there, or goes
+// straight for the fruit.
+//
+function goRoundFruit(pred, fruit, dt) {
+  if (fruit.carried) {
+    pred.feastRound = null
+    return false
+  }
+  const passX = fruit.x - FEAST_PASS
+  pred.feastRound ??= pred.x > passX && passX > pred.minX ? FEAST_ROUND.PASS : FEAST_ROUND.DONE
+  if (pred.feastRound === FEAST_ROUND.DONE) return false
+  if (pred.feastRound === FEAST_ROUND.TURN) {
+    pred.vx = 0
+    if (!isTurning(pred)) pred.feastRound = FEAST_ROUND.DONE
+    return true
+  }
+  const step = Math.min(pred.x - passX, FEAST_APPROACH_SPEED * dt)
+  pred.dir = -1
+  pred.x -= Math.max(0, step)
+  pred.vx = -Math.max(0, step) / Math.max(dt, 0.001)
+  pred.headLift += (FEAST_PASS_LIFT - pred.headLift) * Math.min(1, dt * 5)
+  pred.stretch += (1.08 - pred.stretch) * Math.min(1, dt * 5)
+  if (pred.x - passX > 1) return true
+  pred.feastRound = FEAST_ROUND.TURN
+  pred.dir = 1
+  pred.orientKick = true
+  return true
 }
 
 function beginFeastEatingCycle(pred, fruit) {
@@ -323,6 +364,7 @@ function beginFeast(pred, fruit, levelInst) {
   pred.feastRestPose = null
   pred.feastBitePose = null
   pred.feastApproachT = 0
+  pred.feastRound = null
   facePredatorTowardFruit(pred, fruit)
   pred.orientKick = true
   pred.speedTarget = FEAST_APPROACH_SPEED

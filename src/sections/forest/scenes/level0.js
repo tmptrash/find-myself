@@ -5835,6 +5835,7 @@ function respawnForestHeroAfterTouchDeath(inst, deathX, deathY, cause) {
   fresh.onPlayStepSound = stepSound
   fresh.onPlayLandSound = landSound
   inst.heroInst = fresh
+  inst.isUpShoreTree = false
   Halo.restart(inst.halo)
   inst.startBubble && (inst.startBubble.heroInst = fresh)
   inst.dreamBubble && (inst.dreamBubble.heroInst = fresh)
@@ -6480,8 +6481,9 @@ function tickForestWaterFlowerLanding(inst, char, grounded, justLanded) {
 //
 // What winks at the hero (halo.js), in the order he needs it on his way through
 // the level: the water flower's drop, till he has shaken it down; the mushroom
-// up to the left tree's branch; the far mushroom; the stick, till it lies on the
-// centipede's back; then the bombs in their trees.
+// up to the left tree's branch; the far mushroom; the stick, once he is up on
+// the right tree it hangs from, till it lies on the centipede's back; then the
+// bombs in their trees, both at once.
 //
 function forestHaloThings(inst) {
   const { branchTrampBundle, trampBundle, spikyTomatoes } = inst
@@ -6519,10 +6521,19 @@ function dropHaloAt(inst) {
   return { x, y, rx: r, ry: r, stage: DROP_STAGE.RIPE }
 }
 function stickHaloAt(inst) {
-  const stick = HorizFallTwig.hangingAt(inst.shoreFallTwigs)
+  const stick = isHeroUpShoreTree(inst) ? HorizFallTwig.hangingAt(inst.shoreFallTwigs) : null
   if (!stick) return null
   const along = HorizFallTwig.HORIZ_FALL_TWIG_STICK_LEN * STICK_HALO.along
   return { x: stick.x + Math.cos(stick.rot) * along, y: stick.y + Math.sin(stick.rot) * along, rx: STICK_HALO.rx, ry: STICK_HALO.ry }
+}
+//
+// Whether he is up on the right tree's branch — jumping on it too: till he has
+// landed somewhere else.
+//
+function isHeroUpShoreTree(inst) {
+  const char = inst.heroInst?.character
+  char?.isGrounded?.() && (inst.isUpShoreTree = isHeroOnShoreBranch(inst, char))
+  return Boolean(inst.isUpShoreTree)
 }
 function bombHaloAt(inst, index) {
   if (!shows(inst, Layers.LAYER.BOMBS)) return null

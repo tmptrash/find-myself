@@ -13,7 +13,8 @@ import { get, set } from './progress.js'
 // a comeback after a death: restart): START s after that, he being near it. He
 // stands still: he looks at it for LOOK s (lookAt). The things are given in the
 // order he needs them: only the first he has not made use of (use: saved) nor
-// is past (`isDone`) may wink. Each has a layer right
+// is past (`isDone`) may wink — with all of its name together (the bombs in
+// their trees), as he comes near any of them. Each has a layer right
 // under its own and one right over it. The light is baked once per live k.
 //
 const SPRITE = 'thing-halo'
@@ -102,7 +103,7 @@ export function lookAt(inst) {
   return inst.shown
 }
 function newLight(thing) {
-  return { ...thing, x: 0, y: 0, rx: 0, ry: 0, floor: Infinity, stage: 0, isMet: false, restFor: 0 }
+  return { ...thing, x: 0, y: 0, rx: 0, ry: 0, floor: Infinity, stage: 0, isThere: false, isMet: false, restFor: 0 }
 }
 //
 // Where a thing is now, and whether the hero has just come up to it (`hero`
@@ -111,6 +112,7 @@ function newLight(thing) {
 function updateLight(inst, light, dt, hero) {
   light.restFor -= dt
   const spot = hero && light.at()
+  light.isThere = Boolean(spot)
   if (!spot) return
   light.x = spot.x
   light.y = spot.y
@@ -125,8 +127,10 @@ function updateLight(inst, light, dt, hero) {
   const d = Math.hypot(light.x - hero.x, light.y - hero.y)
   d > FAR && (light.isMet = false)
   if (light.isMet || d > NEAR || light.restFor > 0 || inst.shown || inst.waitFor > 0) return
-  light.isMet = true
-  light.restFor = AGAIN
+  inst.lights.filter(({ name }) => name === light.name).forEach(one => {
+    one.isMet = true
+    one.restFor = AGAIN
+  })
   inst.shown = light
   inst.t = 0
 }
@@ -134,7 +138,7 @@ function updateLight(inst, light, dt, hero) {
 // How brightly a thing is lit now (0 … 1): it comes and goes with each wink.
 //
 function brightOf(inst, light) {
-  return inst.shown === light && inst.t < SHOW ? Math.sin(Math.PI * inst.t / WINK) ** 2 : 0
+  return inst.shown?.name === light.name && light.isThere && inst.t < SHOW ? Math.sin(Math.PI * inst.t / WINK) ** 2 : 0
 }
 function drawHalo(inst, light) {
   const bright = brightOf(inst, light)

@@ -1,5 +1,5 @@
 import { CFG } from '../../../cfg.js'
-import * as IkChain from '../../../utils/ik-chain.js'
+import * as VineShape from '../utils/forest-vine-shape.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import * as HeroLegs from '../../../utils/hero-legs.js'
 import { createSeededRandom, nextSeed } from '../../../utils/seeded-random.js'
@@ -280,25 +280,28 @@ const GRAB_VINES = [
   { dx: -6, angle: -1.7, restLen: 50, delay: 0.23, bandDY: 7, wrapDir: 1, turns: 1.1, bow: 0.7, windup: 1.1, w: 3.4 }
 ]
 //
-// A vine is many short links (plastic, not a rod): the reach part is an IK
-// chain, the last links become the coil round the hero.
+// A vine is many short links (plastic, not a rod): the reach part is an arc
+// (utils/forest-vine-shape.js), the last links, loose, curl like a young fern's
+// tip and become the coil round the hero.
 //
 const GRAB_REACH_SEGMENTS = 24
 const GRAB_WRAP_SEGMENTS = 22
 const GRAB_VINE_SEGMENTS = GRAB_REACH_SEGMENTS + GRAB_WRAP_SEGMENTS
 const GRAB_VINE_LIFT = 4
-const GRAB_VINE_REST_CURL = 0.7
 const GRAB_VINE_TIP_W = 1.6
 const GRAB_VINE_LIGHT_FRAC = 0.35
 //
-// Soft follow: every reach link chases its solved spot on a spring that is
-// stiff at the root and loose in the middle, so the vine lags, overshoots
-// and ripples; link lengths are then restored (a rope, not rubber).
+// Soft follow: every link chases its spot on a spring that is stiff at the
+// root and at the grip and loose in the middle and at the loose end, so the
+// vine lags, overshoots and ripples; link lengths are then restored (a rope, not
+// rubber). It is drawn with its bends rounded, never folded.
 //
 const GRAB_SOFT_K_ROOT = 900
 const GRAB_SOFT_K_MID = 140
 const GRAB_SOFT_C = 16
 const GRAB_SOFT_LEN_PASSES = 2
+const GRAB_GRIP_LINKS = 2
+const GRAB_GRIP_LOOSE = 0.55
 //
 // Coil: a band around the body seen slightly from above (flat ellipse)
 // that winds down the body over its turns (GRAB_BAND_SPIRAL px from its
@@ -348,19 +351,20 @@ const GRAB_STRIKE_ARC_SEC = 0.22
 const GRAB_CATCH_PX = 9
 const GRAB_CATCH_GROW_PER_SEC = 120
 //
-// Reach chain length follows the distance to its target with some slack
-// (curved, not a rigid rod), taut while hauling.
+// The reach's length follows the distance to its target with some slack, which
+// bows it (more or less by the vine's own bow, not a rigid rod): coiled while
+// waiting, taut while hauling. A slow wave runs in it: WOBBLE of its reach.
 //
 const GRAB_LEN_SLACK = { aware: 1.25, strike: 1.18, lift: 1.08, hold: 1.04, pull: 1, drag: 1, release: 1.2 }
 const GRAB_LEN_SPRING = { k: 260, c: 24 }
-const GRAB_IK_STIFFNESS = 0.3
-//
-// Reach arc bow per phase: coiled while waiting, straightening under load,
-// almost straight when the vines contract.
-//
-const GRAB_BOW = { aware: 1.5, strike: 1, lift: 0.55, hold: 0.4, pull: 0.12, drag: 0.12, release: 0.45 }
 const GRAB_WOBBLE_SPEED = 7
-const GRAB_WOBBLE_AMP = 0.25
+const GRAB_WOBBLE = 0.035
+//
+// The loose end's curl (rad a link, each at most TAIL_LINK px): tight as it lies
+// in wait, thrown open at the strike; it comes to it at GRAB_CURL_RATE a second.
+//
+const GRAB_CURL = { aware: 0.2, strike: 0.035 }
+const GRAB_CURL_RATE = 9
 //
 // Stem springs: tilt (radians, positive = toward the hero and down) and
 // length multiplier. The plant crouches back, lunges at the strike, leans
@@ -674,6 +678,7 @@ export function tickGrab(inst, dt) {
   posePlant(inst, t, step)
   grab.vines.forEach(tent => poseVine(inst, tent, t))
   for (let left = step; left > 0; left -= SOFT_DT) grab.vines.forEach(tent => softFollow(tent, Math.min(SOFT_DT, left)))
+  grab.vines.forEach(showVine)
 }
 
 /**
@@ -1002,21 +1007,23 @@ function updateBlade(inst, blade, t, dt) {
 function createVine(inst, spec, side) {
   const rootX = inst.baseX + spec.dx
   const rootY = inst.baseY - GRAB_VINE_LIFT
-  const segLen = spec.restLen / GRAB_REACH_SEGMENTS
   const angle = spec.angle * (side > 0 ? 1 : -1) - (side > 0 ? 0 : Math.PI)
-  const chain = IkChain.create({ segments: GRAB_REACH_SEGMENTS, segLen, x: rootX, y: rootY, angle })
+  const tip = { x: rootX + Math.cos(angle) * spec.restLen, y: rootY + Math.sin(angle) * spec.restLen }
+  const curl = spec.wrapDir * GRAB_CURL.aware
   const pts = makePoints(GRAB_VINE_SEGMENTS + 1)
-  fillArc(pts, rootX, rootY, angle, side * GRAB_VINE_REST_CURL, 1, segLen)
-  const tip = chain.pts[GRAB_REACH_SEGMENTS]
+  const arc = VineShape.layArc(pts, GRAB_REACH_SEGMENTS, { root: { x: rootX, y: rootY }, tip, long: spec.restLen, side: vineSide(spec, side), ripple: 0 })
+  layTail(pts, arc, spec.restLen / GRAB_REACH_SEGMENTS, curl)
   return {
     ...spec,
-    chain,
     pts,
     soft: pts.map(p => ({ x: p.x, y: p.y, vx: 0, vy: 0 })),
-    rest: makePoints(GRAB_REACH_SEGMENTS + 1),
+    shown: makePoints(GRAB_VINE_SEGMENTS + 1),
+    held: new Array(GRAB_VINE_SEGMENTS + 1).fill(0),
+    curl,
     frontMask: new Array(GRAB_VINE_SEGMENTS).fill(false),
     rootX,
     rootY,
+    root: { x: rootX, y: rootY },
     tip: { x: tip.x, y: tip.y, vx: 0, vy: 0 },
     home: { x: tip.x, y: tip.y },
     lane: Math.max(-1, Math.min(1, spec.dx / VINE_LANE_DX)),
@@ -1029,6 +1036,27 @@ function createVine(inst, spec, side) {
     caught: false,
     released: false,
     wrap: 0
+  }
+}
+//
+// The side a vine bows to: over or under its way to the hero (its bow's sign);
+// once he is down the hole only over it, clear of the turf and the stones.
+//
+function vineSide(spec, side, isPulled = false) {
+  return isPulled ? side : Math.sign(spec.bow) * side
+}
+//
+// The loose end laid on from the arc's tip.
+//
+function layTail(pts, { dir, turn }, segLen, curl) {
+  const link = Math.min(segLen, TAIL_LINK)
+  let way = dir
+  for (let j = 1; j <= GRAB_WRAP_SEGMENTS; j++) {
+    const from = pts[GRAB_REACH_SEGMENTS + j - 1]
+    const p = pts[GRAB_REACH_SEGMENTS + j]
+    way = VineShape.tailWay(j, way, turn, curl)
+    p.x = from.x + Math.cos(way) * link
+    p.y = from.y + Math.sin(way) * link
   }
 }
 
@@ -1123,9 +1151,10 @@ function stepVine(inst, tent, h) {
   const dist = Math.hypot(tip.x - tent.rootX, tip.y - tent.rootY)
   const depth = depthOf(inst, tent)
   const reach = depth > 0 ? Math.max(dist, overTurf(inst, tent) + depth) : dist
-  const target = Math.max(tent.restLen * (tent.released ? 1 : LEAN_MIN_LEN_FRAC), reach * (depth > 0 ? HOLE_SLACK : GRAB_LEN_SLACK[phase]))
+  const target = Math.max(tent.restLen * (tent.released ? 1 : LEAN_MIN_LEN_FRAC), reach * (depth > 0 ? HOLE_SLACK : 1 + (GRAB_LEN_SLACK[phase] - 1) * Math.abs(tent.bow)))
   stepSpring(tent.len, target, GRAB_LEN_SPRING.k, GRAB_LEN_SPRING.c, h)
   tent.len.v = Math.max(tent.len.v, reach)
+  tent.curl += (tent.wrapDir * (tent.released ? TAIL_CURL : GRAB_CURL[phase] ?? GRAB_CURL.strike) - tent.curl) * Math.min(1, h * GRAB_CURL_RATE)
 }
 //
 // A vine that has let go: its tip waits, then draws up along its lane by
@@ -1198,56 +1227,43 @@ function heroHalfAt(y) {
 }
 
 //
-// Reach chain solved by IK toward the tip over a bowed rest arc (so it
-// travels in curves, wobbling), then the coil links blend from a free
-// continuation of the vine into the turns round the hero. These are the
-// targets the soft links chase.
+// The reach laid in an arc to the tip (down the hole: along its way there), then
+// the coil links, going over from the loose end into the turns round the hero.
+// These are the targets the soft links chase.
 //
 function poseVine(inst, tent, t) {
   const grab = inst.grab
-  const chain = tent.chain
   const segLen = Math.max(1, tent.len.v / GRAB_REACH_SEGMENTS)
-  const tip = tent.tip
-  IkChain.setSegLen(chain, segLen)
-  const chord = Math.atan2(tip.y - tent.rootY, tip.x - tent.rootX)
-  const wobble = Math.sin(t * GRAB_WOBBLE_SPEED + tent.delay * TAU) * GRAB_WOBBLE_AMP
-  const bend = grab.side * tent.bow * GRAB_BOW[grab.phase] * (1 + wobble)
-  fillArc(tent.rest, tent.rootX, tent.rootY, chord - bend * 0.5, bend, 1, segLen)
-  IkChain.solve(chain, tent.rootX, tent.rootY, tip.x, tip.y, { rest: tent.rest, stiffness: GRAB_IK_STIFFNESS })
+  const { root, tip } = tent
+  const ripple = Math.sin(t * GRAB_WOBBLE_SPEED + tent.delay * TAU) * GRAB_WOBBLE * Math.hypot(tip.x - root.x, tip.y - root.y)
   const out = tent.pts
-  const cp = chain.pts
+  const arc = VineShape.layArc(out, GRAB_REACH_SEGMENTS, { root, tip, long: tent.len.v, side: vineSide(tent, grab.side, grab.isPulled), ripple })
   const depth = depthOf(inst, tent)
   const inHole = smoothstep(0, HOLE_IN, depth)
   const over = depth > 0 ? overTurf(inst, tent) : 0
-  for (let i = 0; i <= GRAB_REACH_SEGMENTS; i++) {
-    out[i].x = cp[i].x
-    out[i].y = cp[i].y
-    if (inHole <= 0) continue
+  for (let i = 0; i <= GRAB_REACH_SEGMENTS && inHole > 0; i++) {
     wayPointInto(WAY_PT, inst, tent, (over + depth) * i / GRAB_REACH_SEGMENTS, over, t)
     out[i].x += (WAY_PT.x - out[i].x) * inHole
     out[i].y += (WAY_PT.y - out[i].y) * inHole
   }
-  const end = out[GRAB_REACH_SEGMENTS]
-  const prev = out[GRAB_REACH_SEGMENTS - 1]
-  const before = out[GRAB_REACH_SEGMENTS - 2]
-  const dir = Math.atan2(end.y - prev.y, end.x - prev.x)
-  const turn = angleDelta(Math.atan2(prev.y - before.y, prev.x - before.x), dir)
+  if (inHole > 0) {
+    const end = out[GRAB_REACH_SEGMENTS]
+    const prev = out[GRAB_REACH_SEGMENTS - 1]
+    arc.dir = Math.atan2(end.y - prev.y, end.x - prev.x)
+    arc.turn *= 1 - inHole
+  }
+  layTail(out, arc, segLen, tent.curl)
   const wrapE = smoothstep(0, 1, tent.wrap)
-  const link = tent.released ? Math.min(segLen, TAIL_LINK) : segLen
-  const curl = tent.released ? tent.wrapDir * TAIL_CURL : turn
-  let fx = end.x
-  let fy = end.y
+  tent.held[GRAB_REACH_SEGMENTS] = wrapE
   for (let j = 1; j <= GRAB_WRAP_SEGMENTS; j++) {
     const s = j / GRAB_WRAP_SEGMENTS
-    const a = dir + curl * j
-    fx += Math.cos(a) * link
-    fy += Math.sin(a) * link
-    inHole > 0 && (fx = betweenWalls(inst, fx, fy))
+    const p = out[GRAB_REACH_SEGMENTS + j]
+    inHole > 0 && (p.x = betweenWalls(inst, p.x, p.y))
     coilPointInto(COIL_PT, inst, tent, s)
     const w = Math.min(1, Math.max(0, 2 * wrapE - s))
-    const p = out[GRAB_REACH_SEGMENTS + j]
-    p.x = fx + (COIL_PT.x - fx) * w
-    p.y = fy + (COIL_PT.y - fy) * w
+    p.x += (COIL_PT.x - p.x) * w
+    p.y += (COIL_PT.y - p.y) * w
+    tent.held[GRAB_REACH_SEGMENTS + j] = w
     tent.frontMask[GRAB_REACH_SEGMENTS + j - 1] = COIL_PT.front && w > 0.5
   }
 }
@@ -1262,37 +1278,54 @@ function betweenWalls(inst, x, y) {
   return Math.max(mid - most, Math.min(mid + most, x))
 }
 //
-// The drawn vine: every reach link springs toward its solved spot (stiff at
-// the root, loose mid-way), the coil links sit on the body; then the link
-// lengths are restored from the root out.
+// Every link springs toward its spot (stiff at the root and at the grip, loose
+// mid-way and to the loose end's tip), the ones wound round the body sit on it;
+// then the link lengths are restored from the root out.
 //
 function softFollow(tent, h) {
-  const soft = tent.soft
-  const target = tent.pts
+  const { soft, pts, held } = tent
   const last = GRAB_REACH_SEGMENTS
-  soft[0].x = target[0].x
-  soft[0].y = target[0].y
+  soft[0].x = pts[0].x
+  soft[0].y = pts[0].y
   for (let i = 1; i < soft.length; i++) {
     const p = soft[i]
-    const q = target[i]
-    if (i >= last) {
-      p.x = q.x
-      p.y = q.y
-      p.vx = 0
-      p.vy = 0
-      continue
-    }
-    const u = i / last
-    const k = GRAB_SOFT_K_MID + (GRAB_SOFT_K_ROOT - GRAB_SOFT_K_MID) * Math.abs(1 - 2 * u)
+    const q = pts[i]
+    const u = i <= last ? Math.abs(1 - 2 * i / last) : 1 - (i - last) / GRAB_WRAP_SEGMENTS
+    const k = GRAB_SOFT_K_MID + (GRAB_SOFT_K_ROOT - GRAB_SOFT_K_MID) * u
     p.vx += ((q.x - p.x) * k - p.vx * GRAB_SOFT_C) * h
     p.vy += ((q.y - p.y) * k - p.vy * GRAB_SOFT_C) * h
     p.x += p.vx * h
     p.y += p.vy * h
+    hold(p, q, held[i])
   }
-  const segLen = Math.max(1, tent.len.v / GRAB_REACH_SEGMENTS)
+  const segLen = Math.max(1, tent.len.v / last)
+  const link = Math.min(segLen, TAIL_LINK)
   for (let pass = 0; pass < GRAB_SOFT_LEN_PASSES; pass++) {
     for (let i = 1; i < last; i++) keepLink(soft[i - 1], soft[i], segLen)
+    for (let i = last + 1; i < soft.length; i++) held[i] <= 0 && keepLink(soft[i - 1], soft[i], link)
   }
+}
+//
+// A link's end held on its spot as far as `share` has it.
+//
+function hold(p, q, share) {
+  if (share <= 0) return
+  p.x += (q.x - p.x) * share
+  p.y += (q.y - p.y) * share
+  p.vx *= 1 - share
+  p.vy *= 1 - share
+}
+//
+// The vine as it is drawn: the soft links with every bend rounded, the one
+// where it comes onto the body too (its first links there give a little).
+//
+function showVine(tent) {
+  const { soft, shown, held } = tent
+  soft.forEach((p, i) => {
+    shown[i].x = p.x
+    shown[i].y = p.y
+  })
+  VineShape.roundBends(shown, i => Math.max(1 - held[i], GRAB_GRIP_LOOSE * (1 - Math.abs(i - GRAB_REACH_SEGMENTS) / GRAB_GRIP_LINKS)))
 }
 function keepLink(a, b, len) {
   const dx = b.x - a.x
@@ -1454,9 +1487,9 @@ function addBerry(inst, berry) {
 //
 function addVine(inst, tent, batch, mask) {
   const c = inst.colors
-  addVinePass(batch, tent.soft, tent.w + CONTOUR_PAD, GRAB_VINE_TIP_W + CONTOUR_PAD, c.contour, mask)
-  addVinePass(batch, tent.soft, tent.w, GRAB_VINE_TIP_W, c.stem, mask)
-  addVinePass(batch, tent.soft, tent.w * GRAB_VINE_LIGHT_FRAC, GRAB_VINE_TIP_W * GRAB_VINE_LIGHT_FRAC, c.stemLight, mask)
+  addVinePass(batch, tent.shown, tent.w + CONTOUR_PAD, GRAB_VINE_TIP_W + CONTOUR_PAD, c.contour, mask)
+  addVinePass(batch, tent.shown, tent.w, GRAB_VINE_TIP_W, c.stem, mask)
+  addVinePass(batch, tent.shown, tent.w * GRAB_VINE_LIGHT_FRAC, GRAB_VINE_TIP_W * GRAB_VINE_LIGHT_FRAC, c.stemLight, mask)
 }
 function addVinePass(batch, pts, wBase, wTip, color, mask) {
   const last = pts.length - 1

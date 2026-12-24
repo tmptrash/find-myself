@@ -32,7 +32,7 @@ const CLOSE_FLAT = 14
  * `freq` times as many of them a unit — at its own height and pace, four
  * swells came round the circle and made a rounded square of it.
  */
-export const WAVE = { amp: 0.55, freq: 1.75 }
+export const WAVE = { amp: 0.42, freq: 1.75 }
 
 /**
  * The loader's picture: a square (how big it is shown: index.html, --loader-side).

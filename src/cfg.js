@@ -607,18 +607,18 @@ export const CFG = {
         // lid are drawn so on the painted eye too.
         //
         forestLoaderEye: {
-          contour: '#3a1c10',          // Rim round the stalk and its side stems
-          shade: '#6b3a20',            // Bark away from the light
-          body: '#8f5330',             // Bark
-          light: '#b0713f',            // Its lit back
-          fibre: '#5c2f1a',            // Dark cracks along it
-          fibreLight: '#cf9458',       // Pale fibres
+          contour: '#42231a',          // Rim round the stalk and its side stems
+          shade: '#75422f',            // Bark away from the light
+          body: '#a05640',             // Bark
+          light: '#c26c4a',            // Its lit back
+          fibre: '#583727',            // Dark cracks along it
+          fibreLight: '#dd9562',       // Pale fibres
           moss: '#5d6b1c',             // Moss on what faces up
           mossLight: '#a3ad38',        // Its lit tops
           white: '#f3e6cd',            // The eye
           whiteShade: '#d6c2a2',       // Its shaded side
           pupil: '#2b2927',            // Its pupil
-          lid: '#8f5330'               // Its lid
+          lid: '#a05640'               // Its lid
         },
         //
         // Tunnel the flower's roots tear through the island when they drag

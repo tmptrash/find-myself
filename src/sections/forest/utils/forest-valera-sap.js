@@ -12,8 +12,8 @@ import { mix } from '../../../utils/measured-way.js'
 // than FILL of the root it is in, going SPEED px/s, off the middle by up to ASIDE
 // of the breadth there (coming over to that at EASE a second). One starts OUT px
 // off a tip, in the soil, after a rest of REST s, and is gone TORSO_UP px up
-// the torso, fading over the last FADE px. They all come and go with the root in
-// WAX_SEC s.
+// the torso, fading over the last FADE px. Where the tail is not seen (behind the
+// island's stones) no grain is. They all come and go with the root in WAX_SEC s.
 //
 const COUNT = 14
 const FAINT = 0.42
@@ -39,7 +39,7 @@ export function create(k, tile) {
     k,
     tile,
     wax: 0,
-    at: { x: 0, y: 0, nx: 0, ny: 0, w: 0 },
+    at: { x: 0, y: 0, nx: 0, ny: 0, w: 0, seen: 1 },
     pos: k.vec2(0, 0),
     grains: Array.from({ length: COUNT }, () => ({ isOn: false, rest: randomIn(REST), root: null, s: 0, up: 0, speed: 0, r: 0, aside: 0, offX: 0, offY: 0, x: 0, y: 0, size: 0, opacity: 0 }))
   }
@@ -130,9 +130,10 @@ function placeInRoot(at, grain, { entry }) {
 }
 function placeInBody(at, grain, body) {
   const left = Body.plantedLong(body) + TORSO_UP - grain.up / SIZE
-  grain.size = grain.r / SIZE
-  grain.opacity = FAINT * Math.min(1, left / FADE)
-  return left > 0 && Body.placeUp(body, grain.up / SIZE, at)
+  if (left <= 0 || !Body.placeUp(body, grain.up / SIZE, at)) return false
+  grain.size = grain.r / SIZE * at.seen
+  grain.opacity = FAINT * Math.min(1, left / FADE) * at.seen
+  return true
 }
 function randomIn({ min, max }) {
   return min + Math.random() * (max - min)

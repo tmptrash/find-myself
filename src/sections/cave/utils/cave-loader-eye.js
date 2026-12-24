@@ -52,13 +52,15 @@ const BULB_R = EYE_R * BULB_EYE.bulb
 const PUPIL_R = EYE_R * 0.3
 const IRIS_R = PUPIL_R * 1.55
 const GLINT = { x: PUPIL_R * 0.3, y: PUPIL_R * -0.35, r: PUPIL_R * 0.26 }
-const LOOK_OUT = EYE_R * 0.42
+const LOOK_OUT = EYE_R * 0.4
 const LID_COLS = 16
 const LID_PAD = 2
 const LID_RIM = 1.4
 //
-// The painted eye's lids: where they meet, rad round the ball down from its middle.
+// The painted eye: its ball's radius; where its lids meet, rad round the ball
+// down from its middle.
 //
+const PAINTED_R = 14.9
 const LIDS_MEET = 0.42
 const QUARTER = Math.PI / 2
 const HALF = 0.5
@@ -148,7 +150,7 @@ function drawEye(ctx, pupilX, pupilY, lid, kit) {
 // upper one down onto it.
 //
 function drawBarkLids(ctx, close, kit) {
-  const lid = { px: PX, r: EYE_R, ink: C }
+  const lid = { px: PX, r: PAINTED_R, ink: C }
   Branch.drawLid(PLAN, kit, ctx, { ...lid, edge: -QUARTER + (QUARTER - LIDS_MEET) * close, turn: -QUARTER })
   Branch.drawLid(PLAN, kit, ctx, { ...lid, edge: -QUARTER + (LIDS_MEET + QUARTER) * close, turn: QUARTER })
 }

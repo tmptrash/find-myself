@@ -1072,18 +1072,18 @@ export const CAVE_CFG = {
   //
   loaderEye: {
     contour: '#1f1210',         // Rim round every part
-    shade: '#4a2a1e',           // Bark away from the light
-    body: '#7a4a33',            // Bark, a warm red brown
-    light: '#a2694a',           // Its lit back
-    fibre: '#3a1f17',           // Dark cracks along it
-    fibreLight: '#c08a5e',      // Pale fibres
+    shade: '#42372c',           // Bark away from the light
+    body: '#674937',            // Bark, a dull brown
+    light: '#895c41',           // Its lit back
+    fibre: '#33261f',           // Dark cracks along it
+    fibreLight: '#b07a52',      // Pale fibres
     moss: '#5c5614',            // Moss on what faces up
     mossLight: '#908a28',       // Its lit tops
     thorn: '#d8c8a4',           // A thorn's tip, old bone
     thornRoot: '#8a7358',       // … its root, gone brown
-    bulb: '#7a4a33',            // The bulb the eye sits in, and its lids
-    bulbLight: '#a2694a',       // Its lit top
-    lidRim: '#b07a55'           // Its lids' thick rims
+    bulb: '#674937',            // The bulb the eye sits in, and its lids
+    bulbLight: '#895c41',       // Its lit top
+    lidRim: '#9c6a4a'           // Its lids' thick rims
   },
   //
   // The roots in the soil (cave-stalk-roots.js): the stalk-eyes' old brown

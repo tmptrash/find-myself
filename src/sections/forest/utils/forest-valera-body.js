@@ -97,7 +97,8 @@ const PADDLE = 2
 // on), while what is left of the tail under the ground draws in, thinning.
 //
 // Where something stands before the soil (soil.z: the island's stones), the tail
-// is seen only SUNK px down: its root, behind them, goes on from there.
+// is seen only SUNK px down: its root, behind them, goes on from there. Out of
+// the ground it is seen whole again, however low it hangs.
 //
 const ENTRY = { long: 56, slopes: [56, 38, 27, 25, 33, 46, 60, 75, 90] }
 const ENTRY_WAY = entryWay()
@@ -244,7 +245,7 @@ export function rootGrown(hold) {
  * torso.
  * @param {Object} inst - Body inst
  * @param {number} up - Px of the body from the soil
- * @param {{x: number, y: number, nx: number, ny: number, w: number}} out - Filled with the point (in the body's own space, that of onDraw's drawInside), the way across the body there and its breadth
+ * @param {{x: number, y: number, nx: number, ny: number, w: number, seen: number}} out - Filled with the point (in the body's own space, that of onDraw's drawInside), the way across the body there, its breadth and how much of that is seen (0 … 1: none of a tail gone down behind the island's stones)
  * @returns {boolean} False past the neck
  */
 export function placeUp(inst, up, out) {
@@ -254,6 +255,7 @@ export function placeUp(inst, up, out) {
   if (at > 0) {
     const i = Math.min(PLANT.cut - 1, Math.floor(at))
     out.w = along(body.taper, 1 - at / (TAIL_STATIONS - 1))
+    out.seen = mix(line[i].w, line[i + 1].w, at - i) / body.thick
     placeBetween(out, line[i], line[i + 1], at - i, 0, 0)
     return true
   }
@@ -261,6 +263,7 @@ export function placeUp(inst, up, out) {
   if (high >= TORSO_STATIONS - 1) return false
   const i = Math.floor(high)
   out.w = body.taper.at(-1)
+  out.seen = 1
   placeBetween(out, torso[i + 1], torso[i], 1 - high + i, pose.x, pose.y)
   return true
 }
@@ -458,12 +461,13 @@ function layPlanted(inst) {
   const step = tail / (TAIL_STATIONS - 1)
   const { cut, thin } = PLANT
   const shown = mix(TAIL_STATIONS - 1, cut, dive)
+  const sunk = pose.hold > 0 ? inst.sunk : Infinity
   loose.forEach((p, i) => {
     const q = pointAt(way, i / cut * way.at(-1).s)
     const past = Math.max(0, Math.min(i, shown) - cut) * step
     const left = i <= cut ? 1 : Math.max(0, shown - i) / Math.max(1, TAIL_STATIONS - 1 - i)
     const y = mix(p.y, q.y + past, dive)
-    put(line[i], inst, mix(p.x, q.x, dive), y, p, y > inst.sunk ? 0 : thick * left ** thin)
+    put(line[i], inst, mix(p.x, q.x, dive), y, p, y > sunk ? 0 : thick * left ** thin)
   })
   lap(line, step)
   StripBundle.lay(inst.strips, 0, line, -1)

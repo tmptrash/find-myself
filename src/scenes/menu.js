@@ -1456,7 +1456,7 @@ function hintLine(k, s, touch) {
   return { runs, size: wanted * fit, width: wide * fit }
 }
 function menuHintSpriteName(s, touch) {
-  return `${MENU_HINT_SPRITE}-v3-${touch ? MENU_HINT_KIND.TOUCH : MENU_HINT_KIND.KEYS}-${Math.round(MENU_HINT_SIZE * s)}`
+  return `${MENU_HINT_SPRITE}-v3-${touch ? MENU_HINT_KIND.TOUCH : MENU_HINT_KIND.KEYS}-${Locale.language()}-${Math.round(MENU_HINT_SIZE * s)}`
 }
 //
 // "?" baked into a canvas sized to the glyph's ink box (measured, not the

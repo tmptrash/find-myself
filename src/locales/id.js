@@ -3,6 +3,7 @@ export const strings = {
   fear2: 'tetapi hanya sedikit yang berani',
   fear3: 'menatapnya langsung...',
   start: 'tekan Spasi atau Enter untuk mulai',
+  changeLanguage: 'ganti bahasa',
   tapStart: 'ketuk layar untuk mulai',
   choose: 'pilih',
   play: 'main',

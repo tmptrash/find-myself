@@ -9,14 +9,15 @@ import * as Cursor from './cursor.js'
 // Kaplay turns into its own pointer, and the mouse events a browser fires
 // right after a touch (taps on the touch HUD buttons) are let through. A
 // scene that wants a plain click (any left press) subscribes with
-// onMousePress(); the press is still stopped and the cursor stays hidden.
+// onMousePress(); the press is still stopped (the cursor: showCursor).
 // A debug panel worked with the mouse is let through (allow()): every
 // mouse event in it reaches it as the browser sends it, and the cursor
 // shows over it. And for a while the whole page may take the mouse
 // (setFree: a dialog hanging open): nothing is stopped then, and the
 // game's own drawn cursor (cursor.js) shows — kept on the mouse's point
 // all along (every move is seen here, stopped or not), gone while the
-// mouse is off the window (a mouseout to nothing).
+// mouse is off the window (a mouseout to nothing). A scene that is
+// clicked on may have that cursor shown while it lasts (showCursor).
 //
 const MOUSE_EVENTS = ['mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'auxclick', 'contextmenu', 'wheel', 'mouseover', 'mouseout', 'mouseenter', 'mouseleave']
 const POINTER_EVENTS = ['pointerdown', 'pointerup', 'pointermove', 'pointerover', 'pointerout', 'pointerenter', 'pointerleave', 'pointercancel']
@@ -40,6 +41,7 @@ const pressListeners = new Set()
 const allowed = new Set()
 let free = false
 let cursor = null
+let cursorAsked = null
 
 /**
  * Stops the mouse for the whole page (call once at boot, before the engine).
@@ -74,13 +76,31 @@ export function allow(el) {
   return () => allowed.delete(el)
 }
 /**
+ * Shows the game's drawn cursor on a scene that is clicked on (the mouse's
+ * events are stopped as ever: presses come by onMousePress).
+ * @returns {Function} Shows it no more
+ */
+export function showCursor() {
+  const asked = {}
+  cursorAsked = asked
+  applyCursor()
+  return () => {
+    if (cursorAsked !== asked) return
+    cursorAsked = null
+    applyCursor()
+  }
+}
+/**
  * Lets the mouse through to the whole page with the game's drawn cursor
  * shown (a dialog hanging open), or stops it again.
  * @param {boolean} on - Whether the mouse is let through
  */
 export function setFree(on) {
   free = on
-  cursor && Cursor.setShown(cursor, on)
+  applyCursor()
+}
+function applyCursor() {
+  cursor && Cursor.setShown(cursor, free || !!cursorAsked)
 }
 function onTouch(inst) {
   inst.lastTouchAt = performance.now()

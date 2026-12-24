@@ -463,6 +463,7 @@ src/
 ├── components/                       # Reusable game components
 │   ├── hero.js                       # Hero component
 │   ├── confirm-dialog.js             # Yes/no dialog
+│   ├── language-switch.js            # The ready screen's language switch: the language's name between two arrows of leaves
 │   ├── menu-frame.js                 # The menu's painted frame: its cells, hero spot and ring picture
 │   ├── wondering-hero.js             # Menu backdrop of a level closed yet: the hero under a swaying "?"
 │   ├── lake.js                       # See-through lake (forest lake, cave's underground lake)
@@ -489,8 +490,8 @@ src/
 │       └── utils/                    # Cave-specific utilities (cave-dry-cracks.js: fractal cracks on a withering eye, cave-rock-plan.js, cave-rock-paint.js, cave-rock-worker.js, cave-backdrop.js: the background's rocks drawn by code — their shapes, their look, the worker that paints them, the parallax layers; cave-rock-blur.js: their softness, cave-haze.js: the haze drifting between them; cave-layers.js: what stands in the cave's layers panel, cave-look.js, cave-rock-panel.js, cave-soil-panel.js: its sliders of soil and background; cave-root-system.js: the roots under the level and in the menu's backdrop; cave-soil-tile.js: the soil's even seamless tile; cave-moss.js: moss along the ground's edges, tiny leafy plants with spore stalks; cave-moss-front.js: that moss once more over the hero; cave-lake-sand.js: the big lake's sandy floor its plants stand all over; cave-swallow.js: the lurker plant swallowing the hero, from his swing in its jaws to the lump going down its neck; cave-loader-branch.js: the plan of the thorny root the cave's loader grows; cave-gulp-sound.js: the slimy gulps of its throat; cave-sedge.js: sedge and a little low weed; cave-channels.js, cave-groove.js, cave-seeps.js: the channels of water in the soil — their ways, their look, the ones with no lake over them; cave-edge-shade.js: the soft shade round every edge of the soil; cave-thorn-look.js: the shapes of a stalk's thorns, for the level and the loader; cave-turn-shape.js: the newt's body bending round as it turns; cave-touch.js: who has come onto a stalk-eye or a dry flower, heard as a light touch; cave-look-spots.js: where the hero stops to look up or down; cave-hopper-seats.js: all that a grasshopper sits on besides the soil, the standing hero too, ...)
 └── utils/                            # Global utility functions
     ├── game-engine.js                # Kaplay boot (FIXED / NATIVE modes)
-    ├── locale.js                     # The player's language, chosen by his browser's (`?lang=de` to look at one); Locale.text('key')
-    ├── text-line.js                  # A line of words baked by the browser's text drawing, set smaller where it would not fit
+    ├── locale.js                     # The player's language: the one he chose (Locale.choose, live), else his browser's (`?lang=de` to look at one); Locale.text('key')
+    ├── text-line.js                  # A line of words baked by the browser's text drawing, set smaller where it would not fit; its words change live (setText)
     ├── play-code.js                  # The menu's and the levels' code brought in while the ready screen shows
     ├── picture-format.js             # A compact picture's address: AVIF where the browser reads it, else WebP
     ├── level-fade-in.js              # A level's entry out of black
@@ -555,7 +556,7 @@ assets/
 All localStorage keys must be prefixed by section name, separated by dots:
 - `forest.` — Forest section data (e.g. `forest.flowerSeen`, `forest.completed`)
 - `cave.` — Cave section data (e.g. `cave.safeSpot`)
-- Top-level keys without prefix — Global game state (e.g. `sounds`, `lastLesson`)
+- Top-level keys without prefix — Global game state (e.g. `sounds`, `lastLesson`, `language`)
 
 ### Example
 ```javascript
@@ -639,7 +640,7 @@ What must hold whether or not they are loaded:
 
 - Never set `ctx.filter` (Safari has none): draw through `drawFiltered` (`src/utils/canvas-filter.js`).
 - Load every file through `versioned(url)` (a compact picture through `pictureUrl`), and name its `compact/` copy, never the original.
-- No words for the player in the code: a key in every file of `src/locales`, read by `Locale.text(key)` as it is painted (never into a constant at a module's top: the language comes in later), fitted by `TextLine.fitSize` (German and Russian run longer), `ctx.direction = Locale.direction()`; a kept bake with words in it has `Locale.language()` in its name.
+- No words for the player in the code: a key in every file of `src/locales`, read by `Locale.text(key)` as it is painted (never into a constant at a module's top: the language comes in later), fitted by `TextLine.fitSize` (German and Russian run longer), `ctx.direction = Locale.direction()`; any bake with words in it, kept or loaded once per `k`, has `Locale.language()` in its name (the player changes the language as the game runs).
 - Never read pixels back (`getImageData`), bake, grade or grain in a frame. Film grain only by `applyForestFilmGrainToCanvas`, once a bake.
 - Game objects only for what needs components or collision; everything else in one draw pass.
 - A baked canvas is given back once it is on the GPU (`BakeCache.freeCanvas`): phones kill the tab for memory.

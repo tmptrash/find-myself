@@ -3,6 +3,7 @@ export const strings = {
   fear2: 'mutta vain harva uskaltaa',
   fear3: 'kohdata sen kasvokkain...',
   start: 'aloita painamalla välilyöntiä tai Enteriä',
+  changeLanguage: 'vaihda kieli',
   tapStart: 'aloita napauttamalla näyttöä',
   choose: 'valitse',
   play: 'pelaa',

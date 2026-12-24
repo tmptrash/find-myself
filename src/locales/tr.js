@@ -3,6 +3,7 @@ export const strings = {
   fear2: 'ama çok azı cesaret eder',
   fear3: 'onunla yüzleşmeye...',
   start: 'başlamak için Boşluk veya Enter’a bas',
+  changeLanguage: 'dili değiştir',
   tapStart: 'başlamak için ekrana dokun',
   choose: 'seç',
   play: 'oyna',

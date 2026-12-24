@@ -815,7 +815,7 @@ function bakeSprites(k, cfg, s, look, pal) {
   const plate = cfg.paintPlate
   const top = cave ? BOARD_PAD_BOTTOM + (cfg.plateFaceDrop ?? 0) * Math.min(1, s) / s : BOARD_PAD_TOP
   const boardH = (top + questionH + QUESTION_TO_TAGS + TAG_H + BOARD_PAD_BOTTOM) * s
-  const key = `${SPRITE_PREFIX}-${look}-${Math.round(s * 1000)}-${cfg.question.length}-${note.length}`
+  const key = `${SPRITE_PREFIX}-${look}-${Math.round(s * 1000)}-${Locale.language()}-${cfg.question.length}-${note.length}`
   const load = (name, bake) => {
     k.getSprite(name) || k.loadSprite(name, bake())
     return name

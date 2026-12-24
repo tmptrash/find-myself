@@ -12,7 +12,9 @@ import { CFG } from '../cfg.js'
 // stones as the background painted them (cfg.ground; Habitat.along: its
 // feet on their tops, its body gliding over them) across the view, EDGE
 // px in from either side, a pen it never leaves (no burrow to go down, no
-// wall to climb). The hero on the screen walks the same ground (walkY,
+// wall to climb); its ground runs on TAIL_ROOM px past the pen's ends, for its
+// body to lie on: ending with the pen, it left its tail no place by the
+// screen's side, and the tail hung down through the ground. The hero on the screen walks the same ground (walkY,
 // topY). It darts to and fro along it and, every
 // REST_EVERY..+RANGE s, waits where it is for REST..+RANGE s, lying down
 // on the ground. It is told of nothing (CALM): no danger, no prey, no
@@ -34,6 +36,7 @@ import { CFG } from '../cfg.js'
 // body's grown.
 //
 const EDGE = 40
+const TAIL_ROOM = 160
 const REST_EVERY = 6
 const REST_EVERY_RANGE = 8
 const REST = 2
@@ -69,7 +72,7 @@ export function create(cfg) {
   const x1 = EDGE
   const x2 = w - EDGE
   const last = ground.length - 1
-  const floor = Habitat.along(x1, x2, x => ground[Math.max(0, Math.min(last, Math.round(x)))])
+  const floor = Habitat.along(x1 - TAIL_ROOM, x2 + TAIL_ROOM, x => ground[Math.max(0, Math.min(last, Math.round(x)))])
   const parts = EcoAtlas.bakeNewts(k)
   if (!parts) throw new Error('Could not load the newt sheet')
   const newt = Newt.create({ floor, x: x1 + Math.random() * (x2 - x1), parts, holes: [], bare: true })

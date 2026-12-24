@@ -4,7 +4,7 @@ import { isTouchDevice } from './touch-input.js'
 // outline (ARROW_SVG), a DOM overlay over the whole page that follows the
 // mouse — the system cursor stays hidden everywhere (cursor.css). It shows
 // only while the page takes the mouse (no-mouse.js setFree: a dialog
-// hanging open), the mouse is over the window — which is known only once
+// hanging open) or a scene is clicked on (showCursor: ready), the mouse is over the window — which is known only once
 // it has moved there: until then no cursor is drawn (it would lie in the
 // page's corner) —, and the device has one (no cursor on a touch screen).
 // Its tip, HOTSPOT px in from the picture's corner, lies on the mouse's
@@ -49,7 +49,7 @@ export function moveTo(inst, x, y) {
 }
 
 /**
- * Shows the cursor (while the page takes the mouse) or hides it.
+ * Shows the cursor (while it is wanted: see the header) or hides it.
  * @param {Object} inst - Cursor inst
  * @param {boolean} shown - Whether it is wanted
  */

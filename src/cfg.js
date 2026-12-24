@@ -312,6 +312,14 @@ export const CFG = {
         leafShade: "#0E1C22",          // The dark deep in the big trees' crowns
         hint: "#CFC3A0",               // Warm cream of the start hint (as the title's light)
         text: "#E6DAB6",               // Warm cream of the caption
+        //
+        // The two leaves of each of the language switch's arrows: the lit
+        // half of a leaf, its shaded half, its vein and stalk, its contour.
+        //
+        arrowLeafLit: "#A3A548",
+        arrowLeafShade: "#6A7A35",
+        arrowLeafVein: "#D9CE8A",
+        arrowLeafContour: "#14170C",
         titlePupil: "#1E1612",         // The pupils of the title's eyes on stalks (its mushrooms' caps): near-black brown
         titleGlint: "#FFF4E0",         // The glint on them
         soil: "#0B171D",               // The night the front plane is dimmed toward (teal-black)

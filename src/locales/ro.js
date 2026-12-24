@@ -3,6 +3,7 @@ export const strings = {
   fear2: 'dar puțini îndrăznesc',
   fear3: 's-o privească în față...',
   start: 'apasă Spațiu sau Enter ca să începi',
+  changeLanguage: 'schimbă limba',
   tapStart: 'atinge ecranul ca să începi',
   choose: 'alege',
   play: 'joacă',

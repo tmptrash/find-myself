@@ -3,6 +3,7 @@ export const strings = {
   fear2: 'ale jen málokdo se odváží',
   fear3: 'pohlédnout mu do tváře...',
   start: 'začni stiskem mezerníku nebo Enteru',
+  changeLanguage: 'změnit jazyk',
   tapStart: 'začni klepnutím na obrazovku',
   choose: 'vybrat',
   play: 'hrát',

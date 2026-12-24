@@ -3,6 +3,7 @@ export const strings = {
   fear2: 'maar slechts weinigen durven',
   fear3: 'haar in de ogen te kijken...',
   start: 'druk op spatie of Enter om te beginnen',
+  changeLanguage: 'taal wijzigen',
   tapStart: 'tik op het scherm om te beginnen',
   choose: 'kiezen',
   play: 'spelen',

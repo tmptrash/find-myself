@@ -3,6 +3,7 @@ export const strings = {
   fear2: 'men bara få vågar möta den',
   fear3: 'ansikte mot ansikte...',
   start: 'tryck på mellanslag eller Enter för att börja',
+  changeLanguage: 'byt språk',
   tapStart: 'tryck på skärmen för att börja',
   choose: 'välj',
   play: 'spela',

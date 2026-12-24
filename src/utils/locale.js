@@ -1,13 +1,16 @@
 import { strings as ENGLISH } from '../locales/en.js'
+import { get, set } from './progress.js'
 //
-// The words the player sees, in his own language: the first of the languages
-// his browser (his computer) is set to that the game speaks, English when it
-// speaks none of them. `?lang=de` in the address asks for one, to look at it.
+// The words the player sees, in his own language: the one he chose himself
+// (choose, kept under SAVED), else the first of the languages his browser (his
+// computer) is set to that the game speaks, English when it speaks none of
+// them. `?lang=de` in the address asks for one, to look at it.
 // A language is one file in src/locales; only the one wanted is downloaded,
 // and what it says is asked for by its key (text) as it is painted — English
 // till the file is in, or if it never comes.
 //
 const LANG_PARAM = 'lang'
+const SAVED = 'language'
 const DEFAULT_LANGUAGE = 'en'
 const FILES = import.meta.glob(['../locales/*.js', '!../locales/en.js'])
 const LANGUAGE_OF_FILE = /([^/]+)\.js$/
@@ -23,6 +26,8 @@ const RIGHT_TO_LEFT = ['ar']
 let current = DEFAULT_LANGUAGE
 let strings = ENGLISH
 let loading = null
+let wanted = null
+let known = null
 
 /**
  * Chooses the language, tells the page (its fonts for Chinese and Japanese go
@@ -53,6 +58,50 @@ export function language() {
 }
 
 /**
+ * Changes the language while the game runs and remembers it. What is painted
+ * already stays as it is: whoever painted it does it anew. Asked for another
+ * one before this one's words are in, only the last is taken.
+ * @param {string} code - One of languages()
+ * @returns {Promise<boolean>} Whether the words are in this language now
+ */
+export async function choose(code) {
+  wanted = code
+  const words = await wordsOf(code)
+  if (!words || wanted !== code) return false
+  use(code, words)
+  set(SAVED, code)
+  return true
+}
+
+/**
+ * Brings a language's words in ahead of its being chosen.
+ * @param {string} code - One of languages()
+ */
+export function fetchAhead(code) {
+  wordsOf(code)
+}
+
+/**
+ * All the languages the game speaks, by their own names: the Latin script
+ * first, then the others.
+ * @returns {Array<string>} 'cs', 'da', …
+ */
+export function languages() {
+  known ??= [DEFAULT_LANGUAGE, ...LOADERS.keys()].sort((a, b) => nameOf(a).localeCompare(nameOf(b), DEFAULT_LANGUAGE))
+  return known
+}
+
+/**
+ * What a language calls itself, with a capital letter.
+ * @param {string} code - One of languages()
+ * @returns {string} 'Deutsch', 'Русский', …
+ */
+export function nameOf(code) {
+  const [first, ...rest] = new Intl.DisplayNames([code], { type: 'language' }).of(code)
+  return first.toLocaleUpperCase(code) + rest.join('')
+}
+
+/**
  * Which way the language is written, for a canvas's `direction`.
  * @returns {string} 'rtl' or 'ltr'
  */
@@ -60,19 +109,26 @@ export function direction() {
   return RIGHT_TO_LEFT.includes(current) ? 'rtl' : 'ltr'
 }
 async function bringIn() {
-  const wanted = chooseLanguage()
-  if (wanted !== DEFAULT_LANGUAGE) {
-    const file = await LOADERS.get(wanted)().catch(() => null)
-    if (file) {
-      strings = file.strings
-      current = wanted
-    }
-  }
-  document.documentElement.lang = current
+  const code = chooseLanguage()
+  const words = await wordsOf(code)
+  words ? use(code, words) : use(DEFAULT_LANGUAGE, ENGLISH)
+}
+function use(code, words) {
+  strings = words
+  current = code
+  document.documentElement.lang = code
+}
+//
+// A language's words; null when its file does not come.
+//
+async function wordsOf(code) {
+  if (code === DEFAULT_LANGUAGE) return ENGLISH
+  const file = await LOADERS.get(code)().catch(() => null)
+  return file && file.strings
 }
 function chooseLanguage() {
   const asked = new URLSearchParams(location.search).get(LANG_PARAM)
-  const tags = [asked, ...(navigator.languages ?? [navigator.language])]
+  const tags = [asked, get(SAVED), ...(navigator.languages ?? [navigator.language])]
   return tags.map(spokenAs).find(Boolean) ?? DEFAULT_LANGUAGE
 }
 //

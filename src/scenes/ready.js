@@ -1,5 +1,5 @@
 import { CFG } from '../cfg.js'
-import { getColor, getRGB, bindStartGameKeys } from '../utils/helper.js'
+import { getColor, getRGB, bindStartGameKeys, onPhysicalKeyPress } from '../utils/helper.js'
 import { pageHeight, topInset } from '../utils/page-size.js'
 import * as CanvasBackdrop from '../utils/canvas-backdrop.js'
 import * as Sound from '../utils/sound.js'
@@ -24,6 +24,7 @@ import { drawForestFilmGrainWorldPatch } from '../sections/forest/utils/forest-p
 import * as EyeHud from '../utils/eye-hud.js'
 import * as ReadyNewt from '../components/ready-newt.js'
 import * as ReadyTitle from '../components/ready-title.js'
+import * as LanguageSwitch from '../components/language-switch.js'
 import { settledWithin, FONT_WAIT_MS } from '../utils/settled-within.js'
 
 //
@@ -50,10 +51,16 @@ const VIGNETTE_FROM = 0.45
 const HALF_SHARE = 0.5
 //
 // The hint: the keys on desktop; phones and tablets have none to press, a tap
-// anywhere starts the game. No wider than HINT_MOST of the view.
+// anywhere starts the game. No wider than HINT_MOST of the view. After the
+// keys that start it, HINT_GAP on, stand the arrow keys that change the
+// language — held in the order they have on the keyboard (HINT_ARROWS: a
+// left-to-right run) in a language written from the right too.
 //
 const HINT_KEYS = 'start'
 const HINT_TAP = 'tapStart'
+const HINT_LANGUAGE = 'changeLanguage'
+const HINT_ARROWS = '\u2066← →\u2069'
+const HINT_GAP = '    '
 const HINT_MOST = 0.94
 const HINT_SHADOW = '#000000'
 //
@@ -93,7 +100,6 @@ const Z_SCENERY = CFG.visual.zIndex.background + 4
 //
 const READY_STATIC_SPRITE = 'ready-static-bg'
 const READY_SKY_SPRITE = 'ready-sky'
-const READY_DESC_SPRITE = 'ready-description'
 //
 // The boulders on their own sprite, in front of the hero and the newt
 // (they pass behind them).
@@ -105,8 +111,7 @@ const READY_STONES_SPRITE = 'ready-front-stones'
 // size (readyBakeNames): kept, the scenery's pictures are not loaded.
 //
 const READY_BAKE_SCOPE = 'ready'
-const READY_SCREEN_SPRITES = [READY_STATIC_SPRITE, READY_SKY_SPRITE, READY_DESC_SPRITE, READY_STONES_SPRITE]
-const READY_TEXT_SHADOW_OFFSET = 1
+const READY_SCREEN_SPRITES = [READY_STATIC_SPRITE, READY_SKY_SPRITE, READY_STONES_SPRITE]
 const READY_TEXT_RIM = 7
 const READY_TEXT_RIM_INK = 'rgba(0, 0, 0, 0.55)'
 //
@@ -359,25 +364,44 @@ let TITLE_SIZE = 1
 const READY_DESC_LINES = ['fear1', 'fear2', 'fear3']
 //
 // The caption's first line runs CAPTION_FIRST_LINE px under its block's top;
-// the caption is as wide as its longest line (set smaller past CAPTION_MOST of
-// the view), the hint line HINT_H px tall, TEXT_ROOM px of room to them: the
-// roots fade under both.
+// it is set smaller where its longest line is past CAPTION_MOST of the view.
+// The roots fade and no stone lies under it, the language switch and the
+// hint: CAPTION_ROOM_W, SWITCH_ROOM_W and HINT_ROOM_W px across (on touch
+// devices, its words fewer, HINT_ROOM_W_TOUCH), about what they take in most
+// languages (the picture is one for all: they change over it), the switch
+// and the hint HINT_H px tall each.
 //
 const CAPTION_FIRST_LINE = 40
 const CAPTION_MOST = 0.94
-const TEXT_ROOM = 16
+const CAPTION_ROOM_W = 720
+const SWITCH_ROOM_W = 460
+const HINT_ROOM_W = 780
+const HINT_ROOM_W_TOUCH = 460
 const HINT_H = 50
+//
+// The language switch stands between the caption and the hint, SWITCH_SINK px
+// under the middle between their lines (the caption's letters are bigger).
+// Its name is bigger on touch devices, where the whole view is drawn small;
+// a press takes it as tall as the gap lets, SWITCH_PRESS_MOST px at the most.
+//
+const SWITCH_SINK = 4
+const SWITCH_SIZE = 22
+const SWITCH_SIZE_TOUCH = 28
+const SWITCH_PRESS_MOST = 120
+const SWITCH_KEYS = [['ArrowLeft', -1], ['KeyA', -1], ['ArrowRight', 1], ['KeyD', 1]]
 const BLOCK_LINE_COUNT = 5
 const TEXT_FONT_SIZE = 36
 const TEXT_LINE_HEIGHT = 50
 //
 // Actual rendered block height: two inter-line gaps + one font height.
 // Using font height (not line-height) for the last line gives the true
-// visual bottom so the formula creates equal top/bottom gaps.
+// visual bottom so the formula creates equal top/bottom gaps; the block
+// stands DESCRIPTION_SINK px lower than that.
 //
+const DESCRIPTION_SINK = 11
 const BLOCK_HEIGHT = (BLOCK_LINE_COUNT - 1) * TEXT_LINE_HEIGHT + TEXT_FONT_SIZE
 let AVAILABLE_H = HINT_Y - Scenery.GROUND_Y
-let DESCRIPTION_START_Y = Math.round(Scenery.GROUND_Y + (AVAILABLE_H - BLOCK_HEIGHT) / 2) + 20
+let DESCRIPTION_START_Y = Math.round(Scenery.GROUND_Y + (AVAILABLE_H - BLOCK_HEIGHT) / 2) + DESCRIPTION_SINK
 //
 // Short views (a phone in landscape shows ~560 world px top to bottom): the
 // scene is laid out in a view READY_VIEW_H world px tall (as on a desktop
@@ -430,7 +454,7 @@ function recomputeReadyLayout(k) {
   isTouchDevice() || raiseEye(inset)
   placeTitle(inset)
   AVAILABLE_H = HINT_Y - Scenery.GROUND_Y
-  DESCRIPTION_START_Y = Math.round(Scenery.GROUND_Y + (AVAILABLE_H - BLOCK_HEIGHT) / 2) + 20
+  DESCRIPTION_START_Y = Math.round(Scenery.GROUND_Y + (AVAILABLE_H - BLOCK_HEIGHT) / 2) + DESCRIPTION_SINK
 }
 //
 // Lifts the eye higher, but never so high that the title would shrink.
@@ -565,7 +589,6 @@ export function sceneReady(k) {
     k.add([k.pos(0, 0), k.z(Z_SKY), { draw() { spiderState.departureFade > 0 && onDrawBg(k, READY_SKY_SPRITE) } }])
     k.add([k.pos(0, 0), k.z(Z_SCENERY), { draw() { spiderState.departureFade > 0 && onDrawBg(k, READY_STATIC_SPRITE) } }])
     k.add([k.pos(0, 0), k.z(Z_FRONT_STONES), { draw() { onDrawBg(k, READY_STONES_SPRITE, spiderState.departureFade) } }])
-    k.add([k.pos(0, 0), k.z(Z_DESCRIPTION), { draw() { onDrawDescription(k) } }])
     //
     // Twinkling star field over the sky.
     //
@@ -610,6 +633,18 @@ export function sceneReady(k) {
     // Hint text — the keys on desktop, a tap anywhere on touch devices.
     //
     const hint = TextLine.create({ k, text: hintText(), x: centerX, y: HINT_Y, size: HINT_FONT_SIZE, font: CFG.visual.fonts.regularFull, color: CFG.visual.colors.ready.hint, shadowColor: HINT_SHADOW, z: Z_HINT, most: VIEW_W * HINT_MOST, scale: VIEW_SCALE })
+    const caption = createCaption(k)
+    const languages = LanguageSwitch.create({
+      k,
+      x: centerX,
+      y: switchY(),
+      z: Z_HINT,
+      size: isTouchDevice() ? SWITCH_SIZE_TOUCH : SWITCH_SIZE,
+      pressH: Math.min(SWITCH_PRESS_MOST, HINT_Y - captionLineY(READY_DESC_LINES.length - 1) - HINT_FONT_SIZE),
+      shadowColor: HINT_SHADOW,
+      scale: VIEW_SCALE,
+      onSwitch: () => entry.left || sayAnew(caption, hint)
+    })
     const hero = createReadyHero(k)
     readyEyeState.hero = hero
     //
@@ -691,14 +726,22 @@ export function sceneReady(k) {
     // On a phone or tablet a tap anywhere goes to the menu (the corner HUD
     // buttons are page elements over the canvas, so their taps never get here).
     //
-    isTouchDevice() && k.onTouchEnd(exitToMenu)
+    // Not a tap on the language switch: that turns it, as the left and right
+    // keys do.
     //
-    // A left click goes to the menu too (the mouse itself stays hidden).
+    const switcher = { k, languages, sound, leave: heroLetterState.leave, exitToMenu }
+    isTouchDevice() && k.onTouchEnd(pos => onPress(switcher, pos.x / VIEW_SCALE, pos.y / VIEW_SCALE))
+    const switchKeys = SWITCH_KEYS.map(([code, way]) => onPhysicalKeyPress(code, () => turnLanguage(switcher, way)))
     //
-    const stopMouse = NoMouse.onMousePress(exitToMenu)
+    // A left click does what a tap does; the cursor shows all over the scene.
+    //
+    const stopMouse = NoMouse.onMousePress(at => onPress(switcher, ...viewPoint(k, at.x, at.y)))
+    const stopCursor = NoMouse.showCursor()
     entry.stopInput = () => {
       startGameInputCancel.cancel()
+      switchKeys.forEach(key => key.cancel())
       stopMouse()
+      stopCursor()
     }
     k.onSceneLeave(() => {
       //
@@ -742,24 +785,14 @@ function drawDepartureVeil(k, { departureFade }) {
   k.drawRect({ width: VIEW_W, height: VIEW_H, color: getRGB(k, skyTop()), opacity: 1 - departureFade })
 }
 //
-// The description under the ground stays while everything else fades with
-// the hero's departure (its own sprite, drawn at full opacity).
-//
-function onDrawDescription(k) {
-  k.drawSprite({ sprite: READY_DESC_SPRITE, pos: k.vec2(0, 0), width: VIEW_W, height: VIEW_H })
-}
-//
 // Bakes the sky, the scenery and the boulders before it into sprites (or
-// takes them as kept) and the caption's. The ground the hero and the newt
+// takes them as kept). The ground the hero and the newt
 // walk comes back.
 //
 function buildReadyStaticSprite(k) {
   const names = readyBakeNames()
   const kept = keptReadyBackground(k, names)
-  if (kept) {
-    buildReadyDescriptionSprite(k)
-    return kept
-  }
+  if (kept) return kept
   const ground = Scenery.walkedGround()
   bakeScenery(k, READY_SKY_SPRITE, names.sky, Scenery.paintSky)
   bakeScenery(k, READY_STATIC_SPRITE, names.picture, ctx => Scenery.paint(ctx, paintVignette, textSpots()))
@@ -767,21 +800,62 @@ function buildReadyStaticSprite(k) {
   Scenery.release()
   BakeCache.keepJson(READY_BAKE_SCOPE, names.ground, Array.from(ground))
   BakeCache.save(READY_BAKE_SCOPE)
-  buildReadyDescriptionSprite(k)
   return ground
 }
 //
-// Where the words lie over the soil: the caption and the hint.
+// Where the words lie over the soil: the caption, the language switch and the
+// hint.
 //
 function textSpots() {
-  const h = READY_DESC_LINES.length * TEXT_LINE_HEIGHT
-  const { lines, size } = captionSet()
-  const captionW = Math.max(...lines.map(line => TextLine.widthOf(line, size, CAPTION_FONT)))
-  const hintW = Math.min(VIEW_W * HINT_MOST, TextLine.widthOf(hintText(), HINT_FONT_SIZE, CFG.visual.fonts.regularFull))
+  const middle = (READY_DESC_LINES.length - 1) * HALF_SHARE
   return [
-    { x: CENTER_X, y: DESCRIPTION_START_Y + CAPTION_FIRST_LINE + (h - TEXT_LINE_HEIGHT) * HALF_SHARE, w: captionW + TEXT_ROOM, h },
-    { x: CENTER_X, y: HINT_Y, w: hintW + TEXT_ROOM, h: HINT_H }
+    { x: CENTER_X, y: captionLineY(middle), w: Math.min(VIEW_W, CAPTION_ROOM_W), h: READY_DESC_LINES.length * TEXT_LINE_HEIGHT },
+    { x: CENTER_X, y: switchY(), w: SWITCH_ROOM_W, h: HINT_H },
+    { x: CENTER_X, y: HINT_Y, w: Math.min(VIEW_W, isTouchDevice() ? HINT_ROOM_W_TOUCH : HINT_ROOM_W), h: HINT_H }
   ]
+}
+function captionLineY(i) {
+  return DESCRIPTION_START_Y + CAPTION_FIRST_LINE + i * TEXT_LINE_HEIGHT
+}
+function switchY() {
+  return Math.round((captionLineY(READY_DESC_LINES.length - 1) + HINT_Y) * HALF_SHARE) + SWITCH_SINK
+}
+//
+// The caption's lines, each with a soft dark rim round its letters: the roots
+// and the strata run under them. They stay as the rest fades with the hero.
+//
+function createCaption(k) {
+  const { lines, size } = captionSet()
+  return lines.map((text, i) => TextLine.create({ k, text, x: CENTER_X, y: captionLineY(i), size, font: CAPTION_FONT, color: CFG.visual.colors.ready.text, shadowColor: HINT_SHADOW, rim: READY_TEXT_RIM, rimColor: READY_TEXT_RIM_INK, z: Z_DESCRIPTION, scale: VIEW_SCALE }))
+}
+//
+// Every word on the screen, said anew in the language just chosen.
+//
+function sayAnew(caption, hint) {
+  const { lines, size } = captionSet()
+  caption.forEach((line, i) => TextLine.setText(line, lines[i], size))
+  TextLine.setText(hint, hintText())
+  Fullscreen.relabel()
+}
+//
+// A tap or a click at a view point: on the language switch it turns it,
+// anywhere else it starts the game.
+//
+function onPress(switcher, x, y) {
+  const way = LanguageSwitch.wayAt(switcher.languages, x, y)
+  way ? turnLanguage(switcher, way) : switcher.exitToMenu()
+}
+function turnLanguage({ languages, sound, leave }, way) {
+  if (leave.wanted) return
+  LanguageSwitch.turn(languages, way)
+  Sound.playMenuClickSound(sound)
+}
+//
+// A page point (CSS px) in the view.
+//
+function viewPoint(k, x, y) {
+  const rect = k.canvas.getBoundingClientRect()
+  return [(x - rect.left) / rect.width * VIEW_W, (y - rect.top) / rect.height * VIEW_H]
 }
 //
 // The caption's lines in the player's language and the size they are set in.
@@ -791,7 +865,8 @@ function captionSet() {
   return { lines, size: TextLine.fitSize(lines, TEXT_FONT_SIZE, CAPTION_FONT, VIEW_W * CAPTION_MOST) }
 }
 function hintText() {
-  return Locale.text(isTouchDevice() ? HINT_TAP : HINT_KEYS)
+  if (isTouchDevice()) return Locale.text(HINT_TAP)
+  return `${Locale.text(HINT_KEYS)}${HINT_GAP}${HINT_ARROWS} ${Locale.text(HINT_LANGUAGE)}`
 }
 //
 // One full-screen picture painted, loaded as a sprite and kept.
@@ -806,12 +881,11 @@ function bakeScenery(k, sprite, name, paint) {
 }
 //
 // The kept bakes' names, by the bake's size (the screen's: see
-// newBakeCanvas); the scenery's has the language too: its roots fade under
-// the words.
+// newBakeCanvas).
 //
 function readyBakeNames() {
   const size = `${Math.round(VIEW_W * VIEW_SCALE)}x${Math.round(VIEW_H * VIEW_SCALE)}`
-  return { sky: `${READY_SKY_SPRITE}-${size}`, picture: `${READY_STATIC_SPRITE}-${size}-${Locale.language()}`, stones: `${READY_STONES_SPRITE}-${size}`, ground: `ready-ground-${size}` }
+  return { sky: `${READY_SKY_SPRITE}-${size}`, picture: `${READY_STATIC_SPRITE}-${size}`, stones: `${READY_STONES_SPRITE}-${size}`, ground: `ready-ground-${size}` }
 }
 //
 // The sky, the scenery and its front stones loaded as kept, and the ground
@@ -839,33 +913,6 @@ function paintVignette(ctx) {
   dark.addColorStop(1, `rgba(0, 0, 0, ${VIGNETTE_ALPHA})`)
   ctx.fillStyle = dark
   ctx.fillRect(0, 0, VIEW_W, VIEW_H)
-}
-function buildReadyDescriptionSprite(k) {
-  const { canvas, ctx } = newBakeCanvas(VIEW_W, VIEW_H)
-  const { lines, size } = captionSet()
-  ctx.font = `${size}px ${CAPTION_FONT}`
-  ctx.direction = Locale.direction()
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  let cursorY = DESCRIPTION_START_Y + CAPTION_FIRST_LINE
-  //
-  // A soft dark rim round the letters, then their drop shadow: the roots
-  // and the strata run under the caption.
-  //
-  ctx.lineJoin = 'round'
-  ctx.lineWidth = READY_TEXT_RIM
-  ctx.strokeStyle = READY_TEXT_RIM_INK
-  for (const line of lines) {
-    ctx.strokeText(line, CENTER_X, cursorY)
-    ctx.fillStyle = '#000000'
-    ctx.fillText(line, CENTER_X + READY_TEXT_SHADOW_OFFSET, cursorY + READY_TEXT_SHADOW_OFFSET)
-    ctx.fillStyle = CFG.visual.colors.ready.text
-    ctx.fillText(line, CENTER_X, cursorY)
-    cursorY += TEXT_LINE_HEIGHT
-  }
-  k.loadSprite(READY_DESC_SPRITE, canvas, bakeSpriteOpts())
-  canvas.width = 0
-  canvas.height = 0
 }
 //
 // A canvas for a bake of w × h view px. On a scaled-down view it holds the

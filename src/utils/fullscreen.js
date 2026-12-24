@@ -150,6 +150,14 @@ export function createFullscreenButton(k) {
 }
 
 /**
+ * Names the buttons anew once the language has changed.
+ */
+export function relabel() {
+  fullscreenBtn?.setAttribute('aria-label', Locale.text('fullscreen'))
+  escBtn?.setAttribute('aria-label', Locale.text('goBack'))
+}
+
+/**
  * How the page's fullscreen requests went (for the perf readout): how many
  * were made, how many the browser granted, why it last refused one.
  * @returns {{asked: number, granted: number, refused: string}}

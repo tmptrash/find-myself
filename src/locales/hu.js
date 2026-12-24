@@ -3,6 +3,7 @@ export const strings = {
   fear2: 'de csak kevesen mernek',
   fear3: 'szembenézni vele...',
   start: 'kezdéshez nyomj szóközt vagy Entert',
+  changeLanguage: 'nyelvváltás',
   tapStart: 'kezdéshez koppints a képernyőre',
   choose: 'választás',
   play: 'játék',

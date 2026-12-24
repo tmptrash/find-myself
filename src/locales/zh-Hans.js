@@ -3,6 +3,7 @@ export const strings = {
   fear2: '却只有少数人敢于',
   fear3: '与它面对面……',
   start: '按空格键或 Enter 开始',
+  changeLanguage: '切换语言',
   tapStart: '点击屏幕开始',
   choose: '选择',
   play: '开始',

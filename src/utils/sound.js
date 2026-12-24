@@ -247,6 +247,24 @@ const TRAMP_SNAP_TONE_GAIN = 0.04
 const TRAMP_SNAP_TICK_SEC = 0.07
 const TRAMP_SNAP_TICK_LP = 450
 const TRAMP_SNAP_TICK_GAIN = 0.012
+//
+// The forest bud's cry before it flies off: a small creature's call of two
+// squeaks (each: when it starts, how long, its pitch at its start, its top —
+// PEAK_AT of the way — and its end), a thin buzz through a mouth that opens
+// and shuts (the band `mouth` times over the pitch) and trembles.
+//
+const BUD_CRY = {
+  squeaks: [
+    { at: 0, sec: 0.17, hz: [560, 980, 840] },
+    { at: 0.23, sec: 0.36, hz: [720, 1420, 620] }
+  ],
+  peakAt: 0.4,
+  gain: 0.1,
+  mouth: 2.1,
+  q: 1.6,
+  trembleHz: 27,
+  tremble: 32
+}
 const FLOWER_GULP_SEC = 0.9
 const FLOWER_GULP_THUMP_START = 110
 const FLOWER_GULP_THUMP_END = 28
@@ -1344,6 +1362,18 @@ export function playVineStretch(instance) {
   noise.stop(now + VINE_RUSTLE_SEC)
 }
 /**
+ * The forest's propeller bud cries out before it flies off (see BUD_CRY).
+ * @param {Object} instance - Sound instance from create()
+ * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)
+ * @param {number} x - World X it sounds from
+ */
+export function playBudCry(instance, near, x) {
+  const ctx = runningProceduralContext(instance)
+  if (!ctx || near <= 0) return
+  const { out } = Side.at(instance.sides, x)
+  BUD_CRY.squeaks.forEach(squeak => playSqueak(ctx, out, squeak, near))
+}
+/**
  * A trampoline mushroom snaps back wide after an idle squeeze: a small plop.
  * @param {Object} instance - Sound instance from create()
  * @param {number} [near=1] - How loud it is heard: 0 (far) … 1 (right by the hero)
@@ -1660,6 +1690,38 @@ function runningProceduralContext(instance) {
 // One vine's creak: a shivering sawtooth gliding from `from` to `to` Hz
 // through the woody band, swelling in and dying away over `sec` s.
 //
+function playSqueak(ctx, out, { at, sec, hz }, near) {
+  const { peakAt, gain, mouth, q, trembleHz, tremble } = BUD_CRY
+  const start = ctx.currentTime + at
+  const top = start + sec * peakAt
+  const end = start + sec
+  const voice = ctx.createOscillator()
+  const lips = ctx.createBiquadFilter()
+  const shake = ctx.createOscillator()
+  const depth = ctx.createGain()
+  const env = createSoftEnvelope(ctx, start, gain * near, sec)
+  voice.type = 'sawtooth'
+  lips.type = 'bandpass'
+  lips.Q.value = q
+  shake.frequency.value = trembleHz
+  depth.gain.value = tremble
+  sweep(voice.frequency, hz, start, top, end)
+  sweep(lips.frequency, hz.map(pitch => pitch * mouth), start, top, end)
+  shake.connect(depth)
+  depth.connect(voice.frequency)
+  voice.connect(lips)
+  lips.connect(env)
+  env.connect(out)
+  voice.start(start)
+  shake.start(start)
+  voice.stop(end)
+  shake.stop(end)
+}
+function sweep(param, [from, peak, to], start, top, end) {
+  param.setValueAtTime(from, start)
+  param.exponentialRampToValueAtTime(peak, top)
+  param.exponentialRampToValueAtTime(to, end)
+}
 function playVineCreak(ctx, at, creak) {
   const end = at + creak.sec
   const saw = ctx.createOscillator()

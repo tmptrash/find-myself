@@ -132,6 +132,7 @@ export function paintForestFloorHill(ctx, x1, floorY, scale = 1) {
  * @param {number} cfg.backZ - Z of the layer behind the hero
  * @param {number} cfg.groundZ - Z of the ground's top and the hill (over the stones lying on it, behind the hero)
  * @param {number} cfg.frontZ - Z of the layer in front of the hero
+ * @param {function(function(): void): void} cfg.drawOverHero - Draws that layer, given what draws it (Hero.drawPlantsOver)
  * @returns {Object} Forest-floor inst
  */
 export function create(cfg) {
@@ -170,7 +171,8 @@ export function create(cfg) {
   ]
   k.add([k.z(backZ), { draw() { onDraw(inst, 'back') } }])
   k.add([k.z(groundZ), { draw() { drawGround(inst) } }])
-  k.add([k.z(frontZ), { draw() { onDraw(inst, 'front') } }])
+  const front = () => onDraw(inst, 'front')
+  k.add([k.z(frontZ), { draw() { cfg.drawOverHero(front) } }])
   return inst
 }
 

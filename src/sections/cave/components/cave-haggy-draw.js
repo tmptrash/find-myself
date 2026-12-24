@@ -151,7 +151,10 @@ const ROOT_CAP = Array.from({ length: ROOT_CAP_STEPS }, (_, n) => Math.cos(n / R
 // limb's middle there (the side of its end lying along the outline, as a
 // limb running round the head's rim has it) fades out over CAP_SOFT px of
 // that — so no corner of its end ever shows past the head, however the
-// limb runs and the head is turned.
+// limb runs and the head is turned. And within ROOT_TUCK px of its root
+// (easing off along them) that side of the strip is drawn in toward the
+// limb's middle by as much as it sticks out: a limb running along the rim
+// of the turning head grows out of it, no wedge of it juts out beside it.
 // Each view's outline is read off
 // its picture once (RIM_ANGLES ways round its middle: how far out its
 // picture is solid, RIM_SOLID of full alpha or more).
@@ -162,6 +165,7 @@ const ROOT_DARK = 0.45
 const ROOT_SHADE = 22
 const ROOT_RIM = 0.94
 const ROOT_FADE = 14
+const ROOT_TUCK = 40
 const OUT_SOFT = 10
 const CAP_SOFT = 3
 const ROOT_STEPS = 12
@@ -374,6 +378,7 @@ export function drawArm(inst, arm) {
   strip.lit = rootLit(0)
   strip.from = -halfWidth(arm, 0)
   strip.cap = true
+  strip.tuck = 1
   pushRoot(inst, arm, tile)
   strip.cap = false
   for (let i = 0; i <= end; i++) {
@@ -391,10 +396,12 @@ export function drawArm(inst, arm) {
       const edge = Math.floor(prev / tile)
       strip.lit = rootLit(arm.len - edge * tile)
       strip.fade = rootFade(strip, arm.len - edge * tile)
+      strip.tuck = 1 - smoothStep((arm.len - edge * tile) / ROOT_TUCK)
       edge !== cell && pushEdge(inst, spine[i - 1], p, nx, ny, edge * tile, prev, back)
     }
     strip.lit = rootLit(p.s)
     strip.fade = rootFade(strip, p.s)
+    strip.tuck = 1 - smoothStep(p.s / ROOT_TUCK)
     pushPair(inst, p.x, p.y, nx, ny, back / tile - cell)
   }
   inst.k.drawPolygon({ pts: arm.pts, uv: arm.uv, indices: stripIndices(arm.pts.length), tex: frame.tex, colors: arm.colors, opacities: arm.opacities })
@@ -574,15 +581,27 @@ function pushPair(inst, x, y, nx, ny, u) {
   arm.pool[i + 1] ??= inst.k.vec2(0, 0)
   arm.uvPool[i] ??= inst.k.vec2(0, 0)
   arm.uvPool[i + 1] ??= inst.k.vec2(0, 0)
-  arm.pts.push(arm.pool[i].set(x + nx, y + ny), arm.pool[i + 1].set(x - nx, y - ny))
+  inst.strip.mid = inst.strip.tuck > 0 && inst.strip.rim ? pastOf(inst.strip, x, y) : 0
+  const right = tuckOf(inst.strip, x, y, nx, ny)
+  const left = tuckOf(inst.strip, x, y, -nx, -ny)
+  arm.pts.push(arm.pool[i].set(x + nx * right, y + ny * right), arm.pool[i + 1].set(x - nx * left, y - ny * left))
   arm.colorPool[i] ??= inst.k.rgb(0, 0, 0)
   arm.colorPool[i + 1] ??= inst.k.rgb(0, 0, 0)
   arm.colors.push(litColor(arm.colorPool[i], inst.color, inst.strip.lit), litColor(arm.colorPool[i + 1], inst.color, inst.strip.lit))
-  inst.strip.mid = inst.strip.fade < 1 && inst.strip.rim ? pastOf(inst.strip, x, y) : 0
-  arm.opacities.push(opacityAt(inst.strip, x + nx, y + ny), opacityAt(inst.strip, x - nx, y - ny))
+  arm.opacities.push(opacityAt(inst.strip, x + nx * right, y + ny * right), opacityAt(inst.strip, x - nx * left, y - ny * left))
   const share = Math.max(TILE_INSET, Math.min(1 - TILE_INSET, u))
   const ux = q.x + (band.x + (1 - share) * band.w) * q.w
   arm.uv.push(arm.uvPool[i].set(ux, q.y + band.y * q.h), arm.uvPool[i + 1].set(ux, q.y + (band.y + band.h) * q.h))
+}
+//
+// How much of its half width a side of a limb's strip keeps by its root
+// (see ROOT_TUCK): all of it, less what of it sticks out past the head's
+// outline farther than the limb's middle there.
+//
+function tuckOf(strip, x, y, nx, ny) {
+  if (strip.tuck <= 0 || !strip.rim) return 1
+  const out = pastOf(strip, x + nx, y + ny) - Math.max(0, strip.mid)
+  return 1 - strip.tuck * Math.max(0, Math.min(1, out / (vecLen(nx, ny) || 1)))
 }
 //
 // How opaque a corner of a limb's strip is drawn: the strip's own fade

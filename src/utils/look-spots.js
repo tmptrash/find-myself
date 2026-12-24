@@ -4,10 +4,12 @@ import * as Hero from '../components/hero.js'
 // on and looks at what is there — down into a lake or a pit, up a big tree —
 // for LOOK_SEC, once a stop. Where nothing of that is near, he looks so at the
 // one thing the level has him go to now: the first of its `goals` he has not
-// reached.
+// reached. A thing that has just caught the light near him (glint.js) comes
+// before all of it, however long he has stood.
 //
 const WAIT_SEC = 0.55
 const LOOK_SEC = 6
+const HEAD_UP = 20
 
 /**
  * Creates the level's places.
@@ -27,11 +29,14 @@ export function create({ spots, goals = [] }) {
  * @param {Object} hero - Hero inst
  * @param {number} dt - Frame delta
  * @param {boolean} [isFree=true] - False: something else holds him now
+ * @param {{x: number, y: number}|null} [glint=null] - What has just caught the light near him
  */
-export function onUpdate(inst, hero, dt, isFree = true) {
+export function onUpdate(inst, hero, dt, isFree = true, glint = null) {
   const pos = hero.character?.pos
   inst.stillFor = pos && isFree && Hero.standsStill(hero) ? inst.stillFor + dt : 0
-  const spot = inst.stillFor > WAIT_SEC && inst.stillFor < WAIT_SEC + LOOK_SEC ? lookedAt(inst, pos.x, pos.y + Hero.HERO_FEET_OFFSET_Y) : null
+  const isIdle = inst.stillFor > WAIT_SEC
+  const place = isIdle && inst.stillFor < WAIT_SEC + LOOK_SEC ? lookedAt(inst, pos.x, pos.y + Hero.HERO_FEET_OFFSET_Y) : null
+  const spot = isIdle && glint ? { at: glint.x, up: glint.y < pos.y - HEAD_UP } : place
   Hero.setSideLook(hero, spot && { dir: Math.sign(spot.at - pos.x) || hero.direction, up: Boolean(spot.up) })
 }
 //

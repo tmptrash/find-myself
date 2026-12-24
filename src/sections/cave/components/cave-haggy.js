@@ -615,7 +615,7 @@ export function create(cfg) {
     aim: { x: 0, y: 0, ax: 0, ay: 1 },
     pose: { x: 0, y: 0, tilt: 0, face: -1, want: -1, jaw: 0, wide: 1, tall: 1 },
     visible: false,
-    strip: { arm: null, q: null, band: null, lit: 1, fade: 1, from: 0, cap: false, mid: 0, hx: 0, hy: 0, c: 1, s: 0, rim: null, flip: false },
+    strip: { arm: null, q: null, band: null, lit: 1, fade: 1, from: 0, cap: false, tuck: 0, mid: 0, hx: 0, hy: 0, c: 1, s: 0, rim: null, flip: false },
     v: k.vec2(0, 0),
     color: getRGB(k, C.tint),
     hunt: 0
@@ -2726,6 +2726,7 @@ function pose(inst, alpha, dt) {
     d.ay = lerp(arm.p.ay, arm.ay, alpha)
     arm.swell = Math.max(LIMB.girth.thin, Math.min(LIMB.girth.thick, (REACH_MAX * LIMB.girth.rest / (arm.seg * SEGS)) ** LIMB.girth.pow))
     smoothDrawn(arm, dt)
+    swayRoot(inst, arm, alpha)
     Look.rootIn(inst, arm)
     stiffRoot(arm)
     easeBends(arm)
@@ -2733,6 +2734,22 @@ function pose(inst, alpha, dt) {
     Look.layArm(arm)
     clearCurve(arm) && Look.measureArm(arm)
   }
+}
+//
+// A limb's root sways and breathes with the head as drawn: the chain
+// knows nothing of its bob and its breath, and a root left where the
+// chain has it slides a pixel or two about the head's skin.
+//
+function swayRoot(inst, arm, alpha) {
+  const p = inst.pose
+  const x = arm.nx[0] - p.x
+  const y = arm.ny[0] - lerp(inst.prev.y, inst.body.y, alpha)
+  const c = Math.cos(p.tilt)
+  const s = Math.sin(p.tilt)
+  const lx = (x * c + y * s) * p.wide
+  const ly = (y * c - x * s) * p.tall
+  arm.nx[0] = p.x + lx * c - ly * s
+  arm.ny[0] = p.y + lx * s + ly * c
 }
 //
 // The limb's inner points as drawn follow where the chain has them as a

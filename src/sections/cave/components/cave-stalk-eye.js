@@ -142,7 +142,12 @@ const ARM_ALARM = 0.12
 // lets go of what it holds (or turns from what it lunges at) and lunges.
 // What it seizes even while spent (cfg.restless: the hero, for one that
 // lets him by only asleep) it lunges at in its rest too: thrown back, he
-// does not get by it on his next try.
+// does not get by it on his next try — and in its rest it looks for that
+// prey alone (findPrey's `spent`): a runner nearer than the hero hid him
+// from it, and he ran by.
+// What it never misses (cfg.sure: the pit's eye, the hero) its lunge
+// follows however fast that goes, and catches wherever it is by then: he
+// jumped over it down its mound, out from under one lunge after another.
 // What it spares (cfg.spares: the pit's eye, its roots gnawed at — every
 // animal, not the hero) it no longer goes for: touched by it, it only
 // twitches; holding it, it lets it go; lunging at it, it draws back.
@@ -420,12 +425,13 @@ const HALF = 0.5
  * @param {(x: number, y: number, r: number) => number} [cfg.heedNear] - How much prey moves within r px of a point (px/s; a gentle one's heed)
  * @param {(x: number, y: number, r: number) => number} cfg.motionNear - How much moves within r px of a point (px/s, all paces together)
  * @param {(x: number, y: number, r: number, out: {x: number, y: number}) => boolean} cfg.findSight - The nearest thing it watches within r px of a point (its eye; written to out); false: none
- * @param {(x: number, y: number, r: number) => *} cfg.findPrey - Prey within r px of a point (null: none)
+ * @param {(x: number, y: number, r: number, spent: boolean) => *} cfg.findPrey - Prey within r px of a point (null: none); spent: only such as it seizes even while spent (see cfg.restless)
  * @param {(prey: *, out: Object) => boolean} cfg.shapeOf - The prey's body as the coil lies round it, written to out: its middle (x, y), the way along it (ax, ay: a unit way), how far along it either way the coil goes (half), its radius there (r) — pinched in by `pinch` of it at the middle, less away from it (a bell `spread` px wide) — or, for a body not straight nor even (a newt), `bodyAt(of, along, out)` giving its middle and radius (x, y, r) `along` px from its middle; whether it is squeezed to death (kills); how long it is held (hold, s; 0: HOLD..+RANGE); how much higher its eye sits over it (eyeUp px: over a small body its eye would hide it); false once it is gone
  * @param {(prey: *) => boolean} [cfg.mayTake] - Whether prey may still be caught now (one that touched it while it was busy, now that it is free)
  * @param {(prey: *) => boolean} [cfg.dropFor] - Whether it drops what it is busy with for prey touching it (see the header)
  * @param {(prey: *) => boolean} [cfg.spares] - Whether it lets prey be now (see the header)
  * @param {(prey: *) => boolean} [cfg.restless] - Whether it seizes prey even while spent (see the header)
+ * @param {(prey: *) => boolean} [cfg.sure] - Whether its lunge never misses that prey (see the header)
  * @param {(prey: *) => void} cfg.onCatch - It has caught the prey
  * @param {(prey: *) => void} cfg.onLetGo - It lets the prey go (the hero: he is dead)
  * @param {(strength: number) => void} [cfg.onThrash] - Blinded, it tosses its head (as hard as `strength`, 0 … 1)
@@ -474,6 +480,7 @@ export function create(cfg) {
     dropFor: cfg.dropFor ?? null,
     spares: cfg.spares ?? null,
     restless: cfg.restless ?? null,
+    sure: cfg.sure ?? null,
     pending: null,
     letGo: null,
     onCatch: cfg.onCatch,
@@ -1216,7 +1223,7 @@ function armUp(inst, dt) {
   const busy = coil !== STAGE.NONE && coil !== STAGE.RETRACT
   const guard = inst.alarmFor > 0
   const rests = inst.restFor > 0 && !inst.watchful
-  const near = inst.blind ? null : inst.findPrey(inst.x, inst.y, guard ? Math.max(WAKE_R, inst.armR) : inst.armR * reachOf(inst))
+  const near = inst.blind ? null : inst.findPrey(inst.x, inst.y, guard ? Math.max(WAKE_R, inst.armR) : inst.armR * reachOf(inst), rests)
   const want = busy || (Boolean(near) && (!rests || isRestless(inst, near)))
   inst.arm = Math.max(0, Math.min(inst.awake, inst.arm + (want ? dt / (guard ? ARM_ALARM : ARM_TIME) : -dt / ARM_TIME)))
   inst.thorns.len = inst.thornLen * thornsOut(inst)
@@ -1255,7 +1262,7 @@ function lungeAfter(inst) {
 // Prey within its reach (its shape written to the coil's), not under it.
 //
 function preyInReach(inst) {
-  const prey = inst.findPrey(inst.x, inst.y, inst.coilR * reachOf(inst))
+  const prey = inst.findPrey(inst.x, inst.y, inst.coilR * reachOf(inst), inst.restFor > 0)
   return prey && sees(inst, prey) && notBelow(inst, inst.coil.shape) ? prey : null
 }
 //
@@ -1395,12 +1402,14 @@ function lunge(inst, dt) {
   if (coil.t < LUNGE) return
   const shape = coil.shape
   const near = Math.hypot(shape.x - inst.x, shape.y - inst.y) <= inst.coilR * reachOf(inst) * LUNGE_OUT && notBelow(inst, shape)
-  const there = seen && near && Math.hypot(coil.at.x - coil.aim.x, coil.at.y - coil.aim.y) <= inst.lungeHit
+  const hit = near && Math.hypot(coil.at.x - coil.aim.x, coil.at.y - coil.aim.y) <= inst.lungeHit
+  const there = seen && (hit || Boolean(inst.sure?.(coil.prey)))
   there ? catchPrey(inst) : startRetract(inst)
 }
 //
 // The spot it lunges at moved on toward where the prey's coil would begin
-// now (written to coil.at), LUNGE_TRACK px/s at the most.
+// now (written to coil.at), LUNGE_TRACK px/s at the most — all the way for
+// what it never misses (cfg.sure).
 //
 function followPrey(inst, dt) {
   const coil = inst.coil
@@ -1408,7 +1417,7 @@ function followPrey(inst, dt) {
   const dx = coil.at.x - coil.aim.x
   const dy = coil.at.y - coil.aim.y
   const d = Math.hypot(dx, dy)
-  const step = Math.min(1, LUNGE_TRACK * dt / (d || 1))
+  const step = inst.sure?.(coil.prey) ? 1 : Math.min(1, LUNGE_TRACK * dt / (d || 1))
   coil.aim.x += dx * step
   coil.aim.y += dy * step
 }

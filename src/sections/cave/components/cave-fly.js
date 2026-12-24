@@ -78,6 +78,8 @@ import * as Surface from '../utils/cave-surface.js'
 // hardly hangs anywhere (SWARM_HOVER..+RANGE s), seldom lands (SWARM_LAND
 // of its moves) and makes back toward its home once SWARM_HOME_R px off
 // it: always on the wing about its home, scattering and drawn back.
+// Luring them, the hero takes them along past it, as far as `lureZone`
+// goes; he gone, one left out there makes its way back home by darts.
 // Carried (carry: the flies on the hero lifting him), it stays where it
 // sat on him as he goes, wings beating, its feet on him (with no bobbing
 // of its own); let go (release) it flies off.
@@ -248,6 +250,7 @@ export const OVER = { NONE: 0, HERO: 1, FRONT: 2 }
  * @param {Array<{x: number, y: number}>} cfg.perches - Spots it may land on besides the soil (one array for all the flies: the spots are indexed once)
  * @param {number} cfg.top - World Y it keeps under
  * @param {{x1: number, y1: number, x2: number, y2: number}} [cfg.zone] - The rect it keeps within (none: anywhere)
+ * @param {{x1: number, y1: number, x2: number, y2: number}} [cfg.lureZone] - The wider rect it follows the hero luring it in (none: `zone`)
  * @param {boolean} [cfg.swarm=false] - One of a swarm (see SWARM_HOVER)
  * @returns {Object} Fly inst
  */
@@ -303,6 +306,8 @@ export function create(cfg) {
     threats: null,
     threatCount: 0,
     zone: cfg.zone ?? null,
+    lureZone: cfg.lureZone ?? cfg.zone ?? null,
+    isAway: false,
     swarm: Boolean(cfg.swarm),
     anchor: null,
     ox: 0,
@@ -617,7 +622,9 @@ function isAir(inst, x, y, pad) {
   return inZone(inst, x, y, pad) && Surface.isOpenAir(x, y, pad) && !Layout.isInLake(x, y) && !Layout.isInPool(x, y, POOL_PAD)
 }
 function inZone(inst, x, y, pad) {
-  const z = inst.zone
+  return isWithin(inst.lure || inst.isAway ? inst.lureZone : inst.zone, x, y, pad)
+}
+function isWithin(z, x, y, pad) {
   return !z || (x - pad >= z.x1 && x + pad <= z.x2 && y - pad >= z.y1 && y + pad <= z.y2)
 }
 //
@@ -718,7 +725,8 @@ function landing(inst, blocked) {
 //
 function nextMove(inst) {
   if (baited(inst) && landOnHero(inst)) return
-  if (!inZone(inst, inst.x, inst.y, 0)) return dartTo(inst, inst.home.x, inst.home.y)
+  inst.isAway = !inst.lure && !isWithin(inst.zone, inst.x, inst.y, 0)
+  if (!inZone(inst, inst.x, inst.y, 0) || (inst.isAway && clearWay(inst, inst.home.x, inst.home.y))) return dartTo(inst, inst.home.x, inst.home.y)
   if (inst.lure && Math.random() < inst.lure.pull && dartToLure(inst)) return
   if (!inst.lure && Math.random() < (inst.swarm ? SWARM_LAND : LAND_CHANCE) && landSpot(inst)) return
   const homeward = Math.hypot(inst.x - inst.home.x, inst.y - inst.home.y) > (inst.swarm ? SWARM_HOME_R : HOME_R)

@@ -1,25 +1,27 @@
 import * as PropellerBud from '../components/propeller-bud.js'
 
 //
-// Valera's flight as a short film: the camera stays with the hero while the
-// bud flies. Once the bud has practically landed (PropellerBud.isNearlyLanded)
-// the camera leaves the hero for it, stays HOLD_SEC with it and comes back.
-// While the bud flies the hero is on his own like any other time; from the
-// camera leaving him until it is back the level's creatures do not see him
-// and nothing can hurt him (see isHeroUnseen): he is not on the screen.
+// Valera's flight as a short film: the bud cries out by the hero and, as it
+// takes off, the camera goes after it — so where it leads him is seen all the
+// way —, stays HOLD_SEC with it once it has practically landed
+// (PropellerBud.isNearlyLanded) and comes back. From the camera leaving him
+// until it is back the level's creatures do not see him and nothing can hurt
+// him (see isHeroUnseen): he is not on the screen.
 //
-// The camera flies like one held in hands: over TRAVEL_SEC it eases into the
-// flight, reaches its top speed at the half way point between the hero and the
-// bud and eases out to a stop at the bud, gently (a smoothstep). It then settles
+// The camera flies like one held in hands: over TRAVEL_SEC it eases from the
+// hero to the flying bud (a smoothstep), its aim trailing the bud softly
+// (AIM_RATE a second); over RETURN_SEC it eases back. With the bud landed it settles
 // with a soft swing (SWING_PX, swelling in over SWING_IN_SEC from nothing, so no
 // jolt where the flight ends, then dying away over SWING_DECAY_SEC) and, as long as it
 // is on the bud, sways the way a first-person shooter's camera does: a smooth
 // wandering figure-of-eight of SWAY_PX made of slow waves at the frequencies of
 // SWAY_X_HZ / SWAY_Y_HZ (their weights in SWAY_MIX), so his aim never rests dead
-// centre. It stays HOLD_SEC on him so the sway can be seen.
+// centre.
 //
-const HOLD_SEC = 2
-const TRAVEL_SEC = 2.2
+const HOLD_SEC = 0.6
+const TRAVEL_SEC = 1.3
+const RETURN_SEC = 1.5
+const AIM_RATE = 7
 const SWING_PX = 28
 const SWING_IN_SEC = 1
 const SWING_DECAY_SEC = 2.2
@@ -34,7 +36,6 @@ const SWAY_MIX = [0.78, 0.2, 0.02]
 const SWAY_VERTICAL = 0.7
 const PHASE = {
   IDLE: 'idle',
-  FLY: 'fly',
   LEAVE: 'leave',
   HOLD: 'hold',
   RETURN: 'return'
@@ -74,20 +75,19 @@ export function onUpdate(inst, dt, heroAlive) {
     resetFilm(inst)
     return
   }
-  PropellerBud.headPos(inst.bud, inst.head) && (inst.last.x = inst.head.x, inst.last.y = inst.head.y)
+  PropellerBud.headPos(inst.bud, inst.head) && trailBud(inst, dt)
   inst.time += dt
   tickPhase(inst, dt)
 }
 
 /**
- * True from the camera leaving the hero for the landed bud until it is back
- * on him (not while the bud flies): the level's creatures do not see him
- * and nothing in it may hurt him.
+ * True from the camera leaving the hero for the bud until it is back on him:
+ * the level's creatures do not see him and nothing in it may hurt him.
  * @param {Object|null} inst - Film inst
  * @returns {boolean}
  */
 export function isHeroUnseen(inst) {
-  return Boolean(inst) && inst.phase !== PHASE.IDLE && inst.phase !== PHASE.FLY
+  return Boolean(inst) && inst.phase !== PHASE.IDLE
 }
 
 /**
@@ -161,27 +161,25 @@ function handOffset(inst) {
   return handScratch
 }
 //
-// Take-off starts the film (a camera still away goes back to the hero); the
-// practical landing sends the camera to the bud; once it is there the hold
-// runs (the swinging dies away in it), and its end starts the way back.
+// The camera's aim on the bud: right on it while the camera is with the hero,
+// trailing it once it is away.
+//
+function trailBud({ head, last, t }, dt) {
+  const share = t > 0 ? Math.min(1, dt * AIM_RATE) : 1
+  last.x += (head.x - last.x) * share
+  last.y += (head.y - last.y) * share
+}
+//
+// Take-off starts the film (a camera on its way back turns round to the bud);
+// the hold runs only once the bud has practically landed (the swinging dies
+// away in it), and its end starts the way back.
 //
 function tickPhase(inst, dt) {
   inst.swingT += dt
-  if (PropellerBud.isMoving(inst.bud) && !PropellerBud.isNearlyLanded(inst.bud)) {
-    tickFlight(inst, dt)
-    return
-  }
-  inst.phase === PHASE.FLY && startLeave(inst)
+  const flying = PropellerBud.isMoving(inst.bud) && !PropellerBud.isNearlyLanded(inst.bud)
+  flying && (inst.phase === PHASE.IDLE || inst.phase === PHASE.RETURN) && startLeave(inst)
   inst.phase === PHASE.LEAVE && tickLeave(inst, dt)
-  inst.phase === PHASE.HOLD && tickHold(inst, dt)
-  inst.phase === PHASE.RETURN && tickReturn(inst, dt)
-}
-//
-// The bud is in flight: the camera is on the hero, or coming back to him.
-//
-function tickFlight(inst, dt) {
-  if (inst.t > 0 && inst.phase !== PHASE.RETURN) startReturn(inst)
-  inst.phase === PHASE.IDLE && (inst.phase = PHASE.FLY)
+  inst.phase === PHASE.HOLD && tickHold(inst, dt, flying)
   inst.phase === PHASE.RETURN && tickReturn(inst, dt)
 }
 function startLeave(inst) {
@@ -195,9 +193,11 @@ function tickLeave(inst, dt) {
   if (inst.u < 1) return
   inst.phase = PHASE.HOLD
   inst.holdLeft = HOLD_SEC
-  inst.swingT = 0
+  inst.swingT = Infinity
 }
-function tickHold(inst, dt) {
+function tickHold(inst, dt, flying) {
+  if (flying) return
+  inst.swingT === Infinity && (inst.swingT = 0)
   inst.holdLeft -= dt
   inst.holdLeft <= 0 && startReturn(inst)
 }
@@ -207,7 +207,7 @@ function startReturn(inst) {
   inst.from = inst.t
 }
 function tickReturn(inst, dt) {
-  inst.u = Math.min(1, inst.u + dt / TRAVEL_SEC)
+  inst.u = Math.min(1, inst.u + dt / RETURN_SEC)
   inst.t = inst.from * (1 - ease(inst.u))
   inst.u >= 1 && finishReturn(inst)
 }

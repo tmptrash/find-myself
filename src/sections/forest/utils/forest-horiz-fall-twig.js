@@ -433,6 +433,16 @@ export function surfaceBelow(inst, x, fromY, depth) {
 }
 
 /**
+ * The stick while it still hangs from its branch.
+ * @param {Object} inst - Twig inst
+ * @returns {{x: number, y: number}|null} Where it hangs (null: down or growing anew)
+ */
+export function hangingAt(inst) {
+  const twig = inst?.twigs[0]
+  return twig && !inst.dropped && !inst.regrowing && twig.phase === 'idle' ? twig : null
+}
+
+/**
  * True while the hero stands on the collider of the stick on the centipede's
  * back: the frame he lands on it he is on it and not yet its rider.
  * @param {Object} inst - Twig inst

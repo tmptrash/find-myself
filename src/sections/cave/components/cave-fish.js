@@ -187,6 +187,19 @@ const BOUND_EASE = 80
 const BED_PAD = 14
 const MIN_DEPTH = 60
 //
+// The fireflies out by their mushroom on the bank (ctx.swarm within
+// WATCH_SEE px along the lake, not low over the water): a fish roaming turns
+// to them — swims WATCH_IN..+RANGE px their way, up to WATCH_DEEP px under the
+// top, and hangs there facing them till they go in again, picking at nothing.
+//
+const WATCH_SEE = 1900
+const WATCH_IN = 40
+const WATCH_IN_RANGE = 130
+const WATCH_DEEP = 70
+const WATCH_AHEAD = 60
+const WATCH_UP = 18
+const WATCH_FACING = 0.75
+//
 // Hunting: a firefly over the water from HUNT_LOW to HUNT_HIGH px over the
 // surface, within HUNT_SEE px along the lake; the fish comes up
 // LAUNCH_BACK px short of under it, APPROACH_DEPTH px under the surface
@@ -483,7 +496,10 @@ export function create(cfg) {
     finAt: { x: 0, y: 0 },
     dartT: 0,
     dread: null,
-    daring: false
+    daring: false,
+    watching: false,
+    watchThere: false,
+    watchAt: { x: 0, y: 0 }
   }
   inst.mouthAt = { at: inst.joints[0], size: cfg.size }
   inst.swims = { x: 0, y: 0, len: BODY_LEN * cfg.size }
@@ -879,6 +895,8 @@ function decide(inst, ctx, dt) {
     if (Swim.dist3(head, inst.target) < ROAM_ARRIVE || inst.modeT >= FLEE_TIME) toCruise(inst)
     return
   }
+  const watches = !inst.frenzy && isWatching(inst, ctx.swarm)
+  watches && inst.mode === MODE.FORAGE && !inst.posed && toCruise(inst)
   if (inst.mode === MODE.FORAGE) {
     forage(inst, dt)
     return
@@ -891,9 +909,11 @@ function decide(inst, ctx, dt) {
     hunt(inst, ctx, dt)
     return
   }
-  inst.cooldown <= 0 && (inst.frenzy || inst.rng() >= FORAGE_SHARE ? seekPrey(inst, ctx) : toForage(inst))
+  inst.cooldown <= 0 && (inst.frenzy || watches || inst.rng() >= FORAGE_SHARE ? seekPrey(inst, ctx) : toForage(inst))
   if (inst.mode !== MODE.CRUISE) return
-  inst.frenzy ? gather(inst, ctx.swarm, dt) : roam(inst, dt)
+  if (inst.frenzy) return gather(inst, ctx.swarm, dt)
+  if (!watches) return roam(inst, dt)
+  watch(inst, ctx.swarm)
 }
 //
 // Off to pick at the bed: a spot on it near by, its mouth on the soil's
@@ -1119,6 +1139,46 @@ function isFeeding(inst, swarm) {
   return swarm.y < surface && swarm.y > surface - FRENZY_HIGH
 }
 //
+// Whether the fireflies are out where it sees them (see WATCH_SEE); its spot
+// to watch from is picked as they come out, dropped as they go in.
+//
+function isWatching(inst, swarm) {
+  const head = inst.joints[0]
+  const sees = Boolean(swarm) && Math.abs(swarm.x - head.x) < WATCH_SEE
+  if (sees && !inst.watching) {
+    const side = Math.sign(swarm.x - head.x) || 1
+    const near = Swim.clamp(head.x + side * (WATCH_IN + inst.rng() * WATCH_IN_RANGE), inst.minX, inst.maxX)
+    const x = inst.dread && Math.abs(near - inst.dread.x) < DREAD_R ? awayFrom(inst, inst.dread, near) : near
+    const top = topFor(inst, x, TOP_PAD)
+    inst.watchAt.x = x
+    inst.watchAt.y = Math.min(top + inst.rng() * WATCH_DEEP, Math.max(top, bottomFor(inst, x) - ROAM_BED))
+    inst.watchThere = false
+  }
+  !sees && inst.watching && inst.mode === MODE.CRUISE && pickRoam(inst)
+  inst.watching = sees
+  return sees
+}
+//
+// To its spot, then hanging there, its head to the fireflies (swimming round
+// to them first: hanging still it hardly turns).
+//
+function watch(inst, swarm) {
+  const head = inst.joints[0]
+  inst.hoverIn = 0
+  inst.watchThere ||= Math.hypot(head.x - inst.watchAt.x, head.y - inst.watchAt.y) < ROAM_ARRIVE
+  if (!inst.watchThere) {
+    inst.target.x = inst.watchAt.x
+    inst.target.y = inst.watchAt.y
+    inst.want = CRUISE_SPEED
+    return
+  }
+  const side = Math.sign(swarm.x - head.x) || 1
+  inst.target.x = head.x + side * WATCH_AHEAD
+  inst.target.y = head.y - WATCH_UP
+  inst.target.z = 0
+  inst.want = inst.h.x * side > WATCH_FACING ? HOVER_SPEED : CRUISE_SPEED
+}
+//
 // In the frenzy, waiting for its leap: up under the swarm, each fish at
 // its own spot along it (a new one once there).
 //
@@ -1184,7 +1244,7 @@ function roam(inst, dt) {
 }
 function pickRoam(inst) {
   const head = inst.joints[0]
-  if (inst.mode === MODE.CRUISE && !inst.frenzy && inst.rng() < FORAGE_CHANCE) {
+  if (inst.mode === MODE.CRUISE && !inst.frenzy && !inst.watching && inst.rng() < FORAGE_CHANCE) {
     toForage(inst)
     return
   }

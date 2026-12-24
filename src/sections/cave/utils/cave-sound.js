@@ -1273,10 +1273,11 @@ export function playSnap(inst, near, x) {
  * @param {Object} inst - Cave sound instance
  * @param {boolean} last - The last gulp: all of him is in
  * @param {number} [x] - World X it sounds from (none: the middle)
+ * @param {number} [loud=1] - How loud, of its own loudness (a newt's throat farther off)
  */
-export function playGulp(inst, last, x) {
+export function playGulp(inst, last, x, loud = 1) {
   if (!ready(inst)) return
-  Takes.play(last ? inst.gulps.last : inst.gulps.gulp, inst.ctx, Side.at(inst.sides, x).out, GULP.gain, GULP.vary)
+  Takes.play(last ? inst.gulps.last : inst.gulps.gulp, inst.ctx, Side.at(inst.sides, x).out, GULP.gain * loud, GULP.vary)
 }
 
 /**

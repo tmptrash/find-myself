@@ -71,6 +71,22 @@ export function onUpdate(inst, dt, at, share) {
 }
 
 /**
+ * One puff rising off a spot of its own (the muddy pool's: cave-pool-fumes.js).
+ * @param {Object} inst - Stink inst
+ * @param {{x: number, y: number}} at - Where from
+ * @param {number} thick - How thick (0 … 1)
+ * @param {number} size - Times the size of one off the hero
+ */
+export function puff(inst, at, thick, size) {
+  if (inst.puffs.length >= MOST) return
+  const one = newPuff(at, thick)
+  one.x = at.x
+  one.y = at.y
+  one.size = size
+  inst.puffs.push(one)
+}
+
+/**
  * Draws the puffs (in the world, over the hero).
  * @param {Object} inst - Stink inst
  * @param {{left: number, right: number, top: number, bottom: number}} view - Visible world rect
@@ -82,7 +98,7 @@ export function onDraw(inst, view) {
     const u = puff.age / puff.life
     const x = puff.x + Math.sin(puff.age * SWAY_HZ * TAU + puff.phase) * SWAY * u
     if (x < view.left - VIEW_PAD || x > view.right + VIEW_PAD || puff.y < view.top - VIEW_PAD || puff.y > view.bottom + VIEW_PAD) continue
-    const d = (R0 + (R1 - R0) * u) * 2
+    const d = (R0 + (R1 - R0) * u) * 2 * puff.size
     k.drawSprite({ sprite: SPRITE, pos: k.vec2(x, puff.y), anchor: 'center', width: d, height: d, color: inst.color, opacity: ALPHA * puff.thick * Math.sin(Math.PI * u) })
   }
 }
@@ -97,7 +113,8 @@ function newPuff(at, share) {
     life: LIFE + Math.random() * LIFE_RANGE,
     rise: RISE + Math.random() * RISE_RANGE,
     phase: Math.random() * TAU,
-    thick: share
+    thick: share,
+    size: 1
   }
 }
 //

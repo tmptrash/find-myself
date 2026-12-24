@@ -58,6 +58,7 @@ import * as DropHint from '../utils/forest-drop-hint.js'
 import * as HeroGaze from '../utils/forest-hero-gaze.js'
 import * as ForestLookSpots from '../utils/forest-look-spots.js'
 import * as LookSpots from '../../../utils/look-spots.js'
+import * as Glint from '../../../utils/glint.js'
 import { TREE_SHEET, loadForestPictureTrees, drawForestPictureTrees } from '../utils/forest-picture-trees.js'
 import { loadForestPlants } from '../utils/forest-plants.js'
 import { loadForestMushrooms, drawForestMushroom, forestMushroomBounds } from '../utils/forest-mushrooms.js'
@@ -992,9 +993,11 @@ const TRAMP_SQUASH_MAX = TrampMushroom.SQUASH_MAX
 const TRAMP_SQUASH_DRAW = TrampMushroom.SQUASH_DRAW
 const TRAMP_OFFSET_FROM_L_PLAT = 50
 //
-// Static branch trampoline — right of the main tree (jump onto the start branch).
+// Static branch trampoline — right of the main tree (jump onto the start
+// branch): near the branch, or the flight back to it is too long for a first
+// try, and clear of the apple bug's burrow.
 //
-const BRANCH_TRAMP_OFFSET_X = 125
+const BRANCH_TRAMP_OFFSET_X = 100
 const BRANCH_TRAMP_BOOST_MULT = 1.68
 //
 // A stump right of the branch trampoline (forest-stump.js): a plain jump
@@ -1002,7 +1005,7 @@ const BRANCH_TRAMP_BOOST_MULT = 1.68
 // ground's stones, so under the hero and the centipede too. No big stone,
 // decor mushroom, fern or plume of the floor within STUMP_CLEAR_HALF of it.
 //
-const STUMP_PAST_TRAMP = 115
+const STUMP_PAST_TRAMP = 140
 const STUMP_X = TREE_X + TRUNK_EXCLUDE_HALF + BRANCH_TRAMP_OFFSET_X + STUMP_PAST_TRAMP
 const STUMP_CLEAR_HALF = 58
 const FOREST_STUMP_Z = GROUND_STONE_Z - 0.2
@@ -1110,6 +1113,13 @@ const FOREST_BOOTSTRAP_CURTAIN_Z = CFG.visual.zIndex.ui + 50
 //
 const BUG_Z = GROUND_FRONT_Z + 1.5
 const GRASS_Z = FOREST_EAR_TREE_TRUNK_OVERLAY_Z + 0.1
+//
+// The rare glint on what the hero can use (glint.js), over the grass: half
+// the stretch it runs along on a mushroom's cap, and on the hanging stick.
+//
+const FOREST_GLINT_Z = GRASS_Z + 0.1
+const TRAMP_GLINT_HALF = 22
+const STICK_GLINT_HALF = 6
 //
 // The layers panel (utils/forest-layers.js): the lines it draws in the world
 // lie over everything, the hero hidden by it is this see-through; "before
@@ -1944,6 +1954,8 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     })
     inst.heroGaze = createForestHeroGaze(inst)
     inst.lookSpots = ForestLookSpots.create({ branches: forestBranchGoals(inst), lakeX2, worldW: WORLD_W, floorY: FLOOR_Y })
+    inst.glint = Glint.create({ k, things: () => forestGlintThings(inst, [branchTrampX, trampX]) })
+    k.add([k.z(FOREST_GLINT_Z), { draw: () => Glint.onDraw(inst.glint) }])
     inst.propellerBud = createForestPropellerBud(inst)
     inst.budCine = inst.propellerBud ? BudCine.create({ bud: inst.propellerBud }) : null
     createForestChainBuoyLayer(k, zones)
@@ -1969,7 +1981,8 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       getOpacity: () => 1,
       backZ: FOREST_FLOOR_BACK_Z,
       groundZ: FOREST_FLOOR_GROUND_Z,
-      frontZ: FOREST_FLOOR_FRONT_Z
+      frontZ: FOREST_FLOOR_FRONT_Z,
+      drawOverHero: draw => Hero.drawPlantsOver(heroInst, draw)
     })
     ForestFloor.addToGroundLine(inst.forestFloor, groundLine)
     Hero.setSurfaceRay(heroInst, forestHeroRay.bind(null, inst))
@@ -2616,16 +2629,13 @@ function createForestCloudLayer(k, inst, clouds) {
   k.add([k.z(FOREST_CLOUD_Z), { draw() { shows(inst, Layers.LAYER.BACKDROP) && Clouds.onDraw(clouds) } }])
 }
 function createForestGrassLayer(k, inst) {
-  k.add([
-    k.z(GRASS_Z),
-    {
-      draw() {
-        const view = forestCameraViewXRange(k, inst, FOREST_DECOR_CULL_MARGIN)
-        PlantSway.drawFront(inst.plantSway, view)
-        shows(inst, Layers.LAYER.GRASS) && ForestGrass.onDraw(inst.grass, view)
-      }
-    }
-  ])
+  const draw = () => drawForestGrass(k, inst)
+  k.add([k.z(GRASS_Z), { draw: () => Hero.drawPlantsOver(inst.heroInst, draw) }])
+}
+function drawForestGrass(k, inst) {
+  const view = forestCameraViewXRange(k, inst, FOREST_DECOR_CULL_MARGIN)
+  PlantSway.drawFront(inst.plantSway, view)
+  shows(inst, Layers.LAYER.GRASS) && ForestGrass.onDraw(inst.grass, view)
 }
 //
 // The greens over the seam at the left tree's foot.
@@ -5987,7 +5997,7 @@ function updateForestCamera(inst) {
     ? stepForestRideCameraX(inst, inst.predator?.x ?? ch.pos.x)
     : (inst._rideCamX = null, ch.pos.x)
   //
-  // While Valera flies the camera leaves the hero for the bud (see forest-bud-cine.js).
+  // While Valera flies the camera goes with the bud (see forest-bud-cine.js).
   //
   const filmView = inst.budCineView ??= { x: 0, y: 0 }
   const filmShare = BudCine.focusPoint(inst.budCine, followX, ch.pos.y, filmView)
@@ -6252,7 +6262,8 @@ function onUpdate(inst) {
   updateForestDropHint(inst, char, grounded)
   inst.heroGaze && HeroGaze.onUpdate(inst.heroGaze, hero, isForestHeroStill(inst, char, grounded))
   noteForestBranches(inst, char)
-  LookSpots.onUpdate(inst.lookSpots, hero, k.dt())
+  Glint.onUpdate(inst.glint, k.dt(), isForestHeroUnseen(inst) ? null : char.pos, visibleWorldXRange(inst, 0))
+  LookSpots.onUpdate(inst.lookSpots, hero, k.dt(), true, Glint.lookAt(inst.glint))
   updateForestMidges(inst.midges, k.dt(), 1)
   inst.pit && ForestCave.onUpdate(inst.pit, hero)
   refreshForestPitFloorJumpState(inst, char, grounded, footY)
@@ -6453,6 +6464,20 @@ function tickForestWaterFlowerLanding(inst, char, grounded, justLanded) {
   if (!isOnForestMainGroundFoot(char.pos.y + SURFACE_DETECT_Y)) return
   WaterFlower.onHeroLanded(inst.waterFlower, char.pos.x) && inst.dropHint &&
     DropHint.onHeroShookDrop(inst.dropHint)
+}
+//
+// What may glint now: the mushrooms he jumps off, the ripe drop in the water
+// flower, the stick while it hangs.
+//
+function forestGlintThings(inst, tramps) {
+  const things = tramps.map(x => ({ x, y: FLOOR_Y - TRAMP_TOTAL_H, half: TRAMP_GLINT_HALF }))
+  if (WaterFlower.isRipe(inst.waterFlower)) {
+    const { x, y, r } = WaterFlower.ripeSpot(inst.waterFlower)
+    things.push({ x, y: y - r / 2, half: r / 2 })
+  }
+  const stick = HorizFallTwig.hangingAt(inst.shoreFallTwigs)
+  stick && things.push({ x: stick.x, y: stick.y, half: STICK_GLINT_HALF })
+  return things
 }
 //
 // The idle hero's gaze guide: the nearest stalk-eye, then the player.

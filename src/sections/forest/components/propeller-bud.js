@@ -15,8 +15,8 @@ import * as PolyBatch from '../../../utils/poly-batch.js'
 // wakes and its light pupils dart about the black eyes, coming back to him
 // now and then. Once he gets to its stop (a branch stop: he stands on it;
 // a ground stop: he comes close, or its own check says so), or that stop is
-// shut to it (its isShut), it pulls its paws in and flies on to the next open
-// stop, gliding along one smooth, looping arc on the way. At the last one it
+// shut to it (its isShut), it cries out (chased on by him: see CRY), pulls its
+// paws in and flies on to the next open stop, gliding along one smooth, looping arc on the way. At the last one it
 // stays for good (a resting bud leaves each stop after a random rest instead,
 // from the last one back to the first). In the air the propeller is the
 // moving point and the body hangs under it on a slack rope, so the body
@@ -26,6 +26,7 @@ import * as PolyBatch from '../../../utils/poly-batch.js'
 //
 const STATES = {
   SIT: 'sit',
+  CRY: 'cry',
   ROOTS_IN: 'rootsIn',
   FLY: 'fly',
   LAND: 'land',
@@ -138,6 +139,12 @@ const LAND_EXTRA_DAMP = 2.5
 const NEARLY_LANDED_AT = 0.8
 const LAND_FORCE_AFTER = 2.4
 //
+// Chased on by the hero it cries out first, for `sec` s, its eyes on him: at
+// each squeak (`at`, s) its body draws up (`kick`, squash a second) and it
+// hops `hop` px off its paws for `hopSec` s.
+//
+const CRY = { sec: 0.75, at: [0, 0.23], kick: 2.6, hop: 5, hopSec: 0.2 }
+//
 // The propeller stays nearly level (a small lean with its speed) while the
 // stick takes the hang angle.
 //
@@ -159,6 +166,10 @@ const FRAME_COUNT = 6
 // eases off along the curve (flyAccel) and slows over the last FLIGHT_RAMP
 // px, never under FLIGHT_MIN_V, so it glides in rather than jerks.
 //
+// Chased on by the hero it shows him the way instead: over one waypoint
+// halfway, never back, at a pace that brings it there in LEAD_SEC s at most.
+//
+const LEAD_SEC = 3
 const TAKEOFF_LIFT = 84
 const ROUTE_MIN = 2
 const ROUTE_MAX = 4
@@ -290,6 +301,9 @@ export function create(cfg) {
     state: STATES.SIT,
     perch: home.perch,
     goal: null,
+    leads: false,
+    cryT: 0,
+    cryY: 0,
     x: home.x,
     y: home.y,
     tilt: 0,
@@ -341,7 +355,7 @@ export function stopIndex(inst) {
 
 /**
  * True while the bud is taking off, flying, landing or settling its roots
- * (not while it sits).
+ * (not while it sits or cries out).
  * @param {Object} inst - Bud inst
  * @returns {boolean}
  */
@@ -417,6 +431,7 @@ function onUpdate(inst) {
 function tickState(inst, dt, hero) {
   switch (inst.state) {
     case STATES.SIT: return tickSit(inst, dt, hero)
+    case STATES.CRY: return tickCry(inst, dt)
     case STATES.ROOTS_IN: return tickRootsIn(inst, dt)
     case STATES.FLY: return tickFly(inst, dt)
     case STATES.LAND: return tickLand(inst, dt)
@@ -424,12 +439,40 @@ function tickState(inst, dt, hero) {
   }
 }
 //
-// Once the hero gets to its stop it flies on to the next one.
+// Once the hero gets to its stop it flies on to the next one — with a cry,
+// unless he is nowhere to be seen (it only rests, or its stop is shut to it).
 //
 function tickSit(inst, dt, hero) {
   if (!readyToLeave(inst, dt, hero)) return
   inst.stop = nextStop(inst)
+  inst.leads = !inst.rest
+  if (inst.rest || !hero || heroDistance(inst, hero) >= PARAMS.wakeReach) return takeOff(inst, inst.stops[inst.stop])
+  inst.state = STATES.CRY
+  inst.cryT = 0
+  inst.cryY = inst.y
+  cryOut(inst)
+}
+function cryOut(inst) {
+  const ear = inst.getEarPos()
+  const head = headWorld(inst)
+  inst.sound && ear && Sound.playBudCry(inst.sound, Hearing.nearOf(ear, head.x, head.y, HUM_HEAR), head.x)
+}
+//
+// Crying out: hopping at each squeak, then off it goes.
+//
+function tickCry(inst, dt) {
+  const was = inst.cryT
+  inst.cryT += dt
+  CRY.at.forEach(at => (at === 0 ? was === 0 : was < at && inst.cryT >= at) && (inst.squashV -= CRY.kick))
+  inst.y = inst.cryY - hopOf(inst.cryT)
+  if (inst.cryT < CRY.sec) return
+  inst.y = inst.cryY
   takeOff(inst, inst.stops[inst.stop])
+}
+function hopOf(t) {
+  const at = CRY.at.findLast(start => t >= start)
+  const u = (t - at) / CRY.hopSec
+  return u < 1 ? CRY.hop * Math.sin(Math.PI * u) : 0
 }
 //
 // The next stop open to it (the last one, if all on the way are shut).
@@ -494,11 +537,11 @@ function buildRoute(inst, lift) {
   const low = Math.max(lift.y, end.y)
   const fromHover = lift.y + TAKEOFF_LIFT - LAND_CLEAR
   const ceiling = Math.min(Math.min(fromHover, end.y) - ROUTE_HEADROOM, lift.y - ROUTE_LIFT_ROOM)
-  const count = ROUTE_MIN + Math.floor(Math.random() * (ROUTE_MAX - ROUTE_MIN + 1))
+  const count = inst.leads ? 1 : ROUTE_MIN + Math.floor(Math.random() * (ROUTE_MAX - ROUTE_MIN + 1))
   const route = []
   for (let i = 1; i <= count; i++) {
     const u = i / (count + 1)
-    const back = Math.random() < BACKTRACK_CHANCE
+    const back = !inst.leads && Math.random() < BACKTRACK_CHANCE
     const x = back ? lift.x - dir * randomIn(BACK_MIN, BACK_MAX) : lift.x + (end.x - lift.x) * u + randomIn(-WANDER_X, WANDER_X)
     const y = randomIn(Math.min(lift.y, end.y) - RISE_MAX, low)
     route.push({ x: clampRange(x, inst.routeMinX, inst.routeMaxX), y: clampRange(y, ceiling, low) })
@@ -584,8 +627,9 @@ function stepPropAlong(inst, dt) {
   // the slowing itself starts and ends softly); flyAccel limits the change.
   //
   const rampOut = smoothstep(Math.min(1, Math.max(remain, 0) / FLIGHT_RAMP))
-  const want = Math.max(FLIGHT_MIN_V, PARAMS.flySpeed * rampOut)
-  curve.v += clamp(want - curve.v, PARAMS.flyAccel * dt)
+  const haste = inst.leads ? Math.max(1, curve.total / LEAD_SEC / PARAMS.flySpeed) : 1
+  const want = Math.max(FLIGHT_MIN_V, PARAMS.flySpeed * haste * rampOut)
+  curve.v += clamp(want - curve.v, PARAMS.flyAccel * haste * dt)
   curve.s = Math.min(curve.total, curve.s + curve.v * dt)
   const p = pointAlong(curve, curve.s)
   prop.vx = (p.x - prop.x) / dt
@@ -782,10 +826,10 @@ function updateSleep(inst, dt, hero) {
 function updateEyes(inst, dt, hero) {
   const { eye } = inst
   eye.open = clampRange(eye.open + (inst.awake ? dt : -dt) * EYE_OPEN_SPEED, 0, 1)
-  eye.dartLeft -= dt
+  eye.dartLeft = inst.state === STATES.CRY ? 0 : eye.dartLeft - dt
   const near = hero && heroDistance(inst, hero) < PARAMS.wakeReach
   if (eye.dartLeft <= 0) {
-    eye.onHero = near && Math.random() < HERO_CHANCE
+    eye.onHero = near && (inst.state === STATES.CRY || Math.random() < HERO_CHANCE)
     eye.dartLeft = eye.onHero ? randomIn(HERO_HOLD_MIN, HERO_HOLD_MAX) : randomIn(DART_MIN, DART_MAX)
     eye.onHero || pickDartSpot(eye)
   }

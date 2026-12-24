@@ -29,8 +29,9 @@ import * as CaveLake from '../utils/cave-lake.js'
 // rows now and then, this way or that.
 //
 // Its back is ground the hero can land on (a moving line, see line): under
-// his weight it sinks, rowing on the way he came on to get out from under
-// him; sunk, it lets him into the water and floats up again. Given a spot
+// his weight it goes down into the water with him, rowing on the way he came
+// on to get out from under him; sunk (he is in the water to his middle), it
+// slips out from under him and floats up again. Given a spot
 // (setSlot: the striders' bridge, cave-strider-bridge.js) it rows there and
 // keeps to and fro about it, afraid of nothing.
 //
@@ -139,9 +140,11 @@ const BOUNCE = 0.25
 // Ground for the hero (Ground's moving lines): its back, STAND_UP sheet px
 // over the water, STAND_HALF sheet px either side of its middle (feet
 // within HOLD_REACH world px of that and HOLD_SLACK px into it are on it).
-// Under him it sinks SINK_MAX world px over SINK_TIME s (its body going
-// down BODY_SINK of that, a ring off it every SINK_RING_EVERY s) — sunk, it
-// holds him no more till it is up again. For its first CARRY_TIME s under
+// Under him it sinks over SINK_TIME s, a ring off it every SINK_RING_EVERY s,
+// till his feet are SINK_FEET world px under the surface (half of him) —
+// sunk, it holds him no more till it is up again; its feet break through the
+// surface once it is FEET_GIVE px down and go on down with it. For its first
+// CARRY_TIME s under
 // him it rows on the way he came on (at once, then every CARRY_EVERY s) at
 // CARRY_SPEED; all the while it strains under his weight: every
 // STRAIN_EVERY..+RANGE s it jerks STRAIN_UP px back up (him with it), its
@@ -152,9 +155,10 @@ const STAND_UP = 220
 const STAND_HALF = 420
 const HOLD_REACH = 15
 const HOLD_SLACK = 6
-const SINK_MAX = 15
+const SINK_FEET = 30
 const SINK_TIME = 3.2
-const BODY_SINK = 0.4
+const FEET_GIVE = 5
+const UNDER_FROM = 0.5
 const SINK_RING_EVERY = 0.4
 const CARRY_SPEED = 150
 const CARRY_EVERY = 0.35
@@ -164,7 +168,7 @@ const STRAIN_EVERY_RANGE = 0.3
 const STRAIN_UP = 3
 const STRAIN_SPREAD = 90
 const STRAIN_RATE = 9
-const RISE_RATE = 12
+const RISE_RATE = 26
 const LINE_ID = 'strider'
 //
 // Holding a spot (setSlot): it rows to it (at up to GATHER_SPEED, every
@@ -374,6 +378,25 @@ export function holds(inst, x, feetY) {
 }
 
 /**
+ * Whether it has gone down as deep as it bears the hero (till it is up again).
+ * @param {Object} inst - Strider instance
+ * @returns {boolean}
+ */
+export function isSunk(inst) {
+  return inst.sunk
+}
+
+/**
+ * Whether it is down in the water, under a weight or floating up again: drawn
+ * under the water's paint then.
+ * @param {Object} inst - Strider instance
+ * @returns {boolean}
+ */
+export function isUnder(inst) {
+  return inst.sink > UNDER_FROM
+}
+
+/**
  * Whether the hero stands on it now (0: no; else the way he came on, 1
  * right or -1 left — the way it rows on with him, sinking).
  * @param {Object} inst - Strider instance
@@ -439,7 +462,7 @@ export function onDrawWater(inst, view) {
     const r = (RING_R0 + (RING_R1 - RING_R0) * share) * inst.size
     drawMark(inst, ring.x, CaveLake.surfaceAt(inst.lake, ring.x) + ring.lift, r, RING_FLAT, RING_ALPHA * (1 - share))
   })
-  inst.legs.forEach(leg => {
+  feetUnder(inst) > 0 || inst.legs.forEach(leg => {
     const foot = footOf(inst, leg)
     drawMark(inst, foot.wx, waterUnder(inst, leg, foot.wx), DIMPLE_R * inst.size, DIMPLE_FLAT, DIMPLE_ALPHA)
   })
@@ -567,8 +590,9 @@ function slotRest(inst) {
 // sunk, it holds him no more till it has floated all the way up again.
 //
 function updateSink(inst, dt) {
-  inst.sink = inst.load ? Math.min(SINK_MAX, inst.sink + SINK_MAX / SINK_TIME * dt) : Math.max(0, inst.sink - RISE_RATE * dt)
-  inst.sink >= SINK_MAX && (inst.sunk = true)
+  const most = SINK_FEET + STAND_UP * inst.unit
+  inst.sink = inst.load && !inst.sunk ? Math.min(most, inst.sink + most / SINK_TIME * dt) : Math.max(0, inst.sink - RISE_RATE * dt)
+  inst.sink >= most && (inst.sunk = true)
   inst.sink <= 0 && (inst.sunk = false)
   inst.strain *= Math.exp(-STRAIN_RATE * dt)
   inst.sunk && (inst.strain = 0)
@@ -602,11 +626,17 @@ function backY(inst) {
   return inst.y - STAND_UP * inst.unit + inst.sink - inst.strain * STRAIN_UP
 }
 //
-// Its body's water line: the surface, pressed down as it sinks (pushed
-// back up a little as it strains).
+// Its body's water line: the surface, going down as it sinks (pushed back
+// up a little as it strains).
 //
 function bodyY(inst) {
-  return inst.y + inst.sink * BODY_SINK - inst.strain * STRAIN_UP
+  return inst.y + inst.sink - inst.strain * STRAIN_UP
+}
+//
+// How far its feet have gone down through the surface.
+//
+function feetUnder(inst) {
+  return Math.max(0, inst.sink - FEET_GIVE)
 }
 //
 // The middle (along the lake) of everything it fears near it, or null.
@@ -741,7 +771,7 @@ function drawFeeler(inst, parts, feeler, t) {
 //
 function drawLeg(inst, parts, leg) {
   const foot = footOf(inst, leg)
-  const surface = CaveLake.surfaceAt(inst.lake, foot.wx)
+  const surface = CaveLake.surfaceAt(inst.lake, foot.wx) + feetUnder(inst)
   const fx = foot.lx
   const fy = (surface - bodyY(inst)) / inst.unit + HIP_LIFT - (leg.far ? FAR_LIFT : 0)
   let ax = fx - leg.hipX

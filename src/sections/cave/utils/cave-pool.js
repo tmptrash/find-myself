@@ -202,6 +202,16 @@ export function onUpdate(inst) {
 }
 
 /**
+ * The soil under the water at a world X.
+ * @param {Object} inst - Pool instance
+ * @param {number} x - World X
+ * @returns {number} World Y of its top
+ */
+export function bedAt(inst, x) {
+  return Platform.surfaceAt(inst.floor, x)
+}
+
+/**
  * Something broke the surface at a world X: the water there is pushed
  * down and the waves run off from it.
  * @param {Object} inst - Pool instance

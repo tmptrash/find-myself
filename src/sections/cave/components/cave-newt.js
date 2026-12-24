@@ -435,6 +435,19 @@ const PULL_LIFT = 6
 const PULL_BACK = 8
 const PULL_EASE = 10
 const NECK_PULL = 6
+//
+// Tearing at a woodlouse it may shake its head up and down with it
+// (wrench): WRENCH.reach px at its nose, the less down its neck, WRENCH.hz
+// times a second. Or it holds it down (pin): its near fore foot goes onto
+// it at PAW.rate a second and back, that leg drawn out up to PAW.stretch of
+// its length. What it has swallowed whole goes down its neck as a lump
+// (swallow): from its head to its hips in LUMP.time s, LUMP.half points
+// either way, LUMP.thick thicker, lost in its belly.
+//
+const WRENCH = { reach: 9, hz: 4.5, rate: 12 }
+const PAW = { rate: 9, stretch: 1.5 }
+const WRENCH_LEAST = 0.02
+const LUMP = { time: 2.2, half: 3.2, thick: 0.42 }
 const MOUTHFUL_LEAST = 0.25
 const BITS_PER_CHEW = 2
 const BITS_MOST = 12
@@ -857,6 +870,9 @@ export function create(cfg) {
     worm: null,
     flipped: null,
     pull: 0,
+    wrench: { hard: 0, want: 0, t: 0 },
+    paw: { on: false, share: 0, x: 0, y: 0, leg: -1, fx: 0, fy: 0 },
+    lump: -1,
     headBack: 0,
     into: -1,
     passing: false,
@@ -1013,6 +1029,7 @@ export function onUpdate(inst, dt, eco, seen) {
   else if (inst.coiled) inst.speed = 0
   else inst.den >= 0 ? burrow(inst, dt, eco, floor) : run(inst, dt, eco, floor)
   chew(inst, dt)
+  tearing(inst, dt)
   strikeOn(inst, dt)
   inst.twitchT += dt
   openJaw(inst, dt)
@@ -1641,6 +1658,59 @@ export function pullAt(inst, share) {
 }
 
 /**
+ * It shakes its head with what its jaws have closed on (see WRENCH); said
+ * anew every frame.
+ * @param {Object} inst - Newt
+ * @param {number} hard - How hard, 0 … 1
+ */
+export function wrench(inst, hard) {
+  inst.wrench.want = hard
+}
+
+/**
+ * It holds down what lies at (x, y) with its near fore foot (see PAW);
+ * said anew every frame.
+ * @param {Object} inst - Newt
+ * @param {number} x - World X the foot is laid on
+ * @param {number} y - World Y of it
+ */
+export function pin(inst, x, y) {
+  inst.paw.on = true
+  inst.paw.x = x
+  inst.paw.y = y
+}
+
+/**
+ * Draws the leg it holds something down with once more, over that (drawn
+ * over the newts).
+ * @param {Object} inst - Newt
+ * @param {Object} k - Kaplay instance
+ * @param {Object} parts - The animals' parts
+ */
+export function drawPaw(inst, k, parts) {
+  const { paw } = inst
+  if (paw.leg < 0 || paw.share <= 0 || !inst.seen || inst.turn.on || inst.fall.on || inst.coiled) return
+  drawLeg(inst, k, parts, inst.front, paw.leg, paw.leg, inst.frontSide < 0, false, inst.frontHands[paw.leg])
+}
+
+/**
+ * World X of its shoulder: how far its fore feet reach is counted from it.
+ * @param {Object} inst - Newt
+ * @returns {number}
+ */
+export function shoulderX(inst) {
+  return inst.xs[SHOULDER]
+}
+
+/**
+ * It has swallowed something whole: a lump goes down its neck (see LUMP).
+ * @param {Object} inst - Newt
+ */
+export function swallow(inst) {
+  inst.lump = 0
+}
+
+/**
  * The animal it holds in its jaws while it chews it (null: none), how
  * many chews of it are done, and where its mouth is.
  * @param {Object} inst - Newt
@@ -1734,7 +1804,7 @@ export function onDraw(inst, k, parts, view) {
   body.jaw && hingeOf(inst, body)
   drawLeg(inst, k, parts, inst.front, far, far, inst.frontSide < 0, true, inst.frontHands[far])
   drawLeg(inst, k, parts, inst.hind, far, HIND_PIC + far, inst.hindSide < 0, true, inst.hindHands[far])
-  EcoAtlas.drawStrip(k, open ? parts[EcoAtlas.openOf(name)] : body, inst.xs, inst.ys, SPINE, inst.ups)
+  EcoAtlas.drawStrip(k, open ? parts[EcoAtlas.openOf(name)] : body, inst.xs, inst.ys, SPINE, inst.ups, inst.lump >= 0 ? inst.girth : null)
   drawGills(inst, k, parts)
   inst.mouthful.left > 0 && drawMouthful(inst, k, parts, body)
   open && drawJaw(inst, k, parts[body.jaw.name])
@@ -1869,6 +1939,19 @@ function chew(inst, dt) {
   inst.chews++
   m.left > 0 || (m.held = null)
   for (let n = 0; n < BITS_PER_CHEW; n++) tearBit(inst)
+}
+//
+// What goes on with it as it tears and swallows: its shaking and its foot
+// on the prey come and go (said anew every frame), the lump goes down.
+//
+function tearing(inst, dt) {
+  const { wrench: shaken, paw } = inst
+  shaken.hard += (shaken.want - shaken.hard) * Math.min(1, dt * WRENCH.rate)
+  shaken.t = shaken.hard < WRENCH_LEAST ? 0 : shaken.t + dt
+  shaken.want = 0
+  paw.share = Math.max(0, Math.min(1, paw.share + (paw.on ? PAW.rate : -PAW.rate) * dt))
+  paw.on = false
+  inst.lump >= 0 && (inst.lump += dt / LUMP.time) >= 1 && (inst.lump = -1)
 }
 function tearBit(inst) {
   const bit = inst.bits.find(b => b.life <= 0)
@@ -3589,6 +3672,8 @@ function lay(inst, floor, seen, dt = 0) {
   holdLength(inst)
   keepDrawn(inst)
   strikeAhead(inst)
+  wrenchHead(inst)
+  bulge(inst)
   twitchBody(inst)
   facing(inst)
   bodyMiddle(inst)
@@ -3762,6 +3847,26 @@ function drawBack(inst, dt) {
     inst.xs[head - k] -= tx / long * inst.headBack * share
     inst.ys[head - k] -= ty / long * inst.headBack * share
   }
+}
+//
+// Its head thrown up and down as it shakes what it holds (see WRENCH),
+// about the foot of its neck: drawn after the body is eased, as a strike.
+//
+function wrenchHead(inst) {
+  if (inst.wrench.hard < WRENCH_LEAST) return
+  const throwUp = WRENCH.reach * inst.wrench.hard * Math.sin(inst.wrench.t * WRENCH.hz * TAU)
+  const far = HEAD_PTS + NECK_PULL
+  for (let k = 0; k < far; k++) inst.ys[SPINE - 1 - k] -= throwUp * (1 - k / far)
+}
+//
+// The lump of what it has swallowed on its way down (see LUMP): how thick
+// its body is there.
+//
+function bulge(inst) {
+  if (inst.lump < 0) return
+  const at = SPINE - 1 - HEAD_PTS * HALF + (HIP - SPINE + 1 + HEAD_PTS * HALF) * inst.lump
+  const thick = LUMP.thick * Math.min(1, (1 - inst.lump) * 2)
+  for (let i = 0; i < SPINE; i++) inst.girth[i] += thick * Math.exp(-(((i - at) / LUMP.half) ** 2))
 }
 //
 // The middle of its body all along (mx, my): off its spine across its
@@ -4277,10 +4382,12 @@ function keepDrawn(inst) {
 //
 function carry(inst, dt) {
   const stride = inst.state === STATE.FLEE ? FLEE_STRIDE : STRIDE
+  liftPaw(inst)
   inst.front.stride = stride
   inst.hind.stride = stride
   inst.frontSide = setPose(inst, SHOULDER, DEN_REACH, inst.frontHip, dt)
   inst.frontSet ? Legs.onUpdate(inst.front, inst.pose, dt) : Legs.place(inst.front, inst.pose)
+  layPaw(inst)
   layHands(inst.frontHands, inst.front, inst.pose)
   inst.hindSide = setPose(inst, HIP, -DEN_REACH, inst.hindHip, dt)
   inst.hindSet ? Legs.onUpdate(inst.hind, inst.pose, dt) : Legs.place(inst.hind, inst.pose)
@@ -4289,7 +4396,30 @@ function carry(inst, dt) {
   inst.hindSet = true
   clearOfMouth(inst)
 }
+//
+// Its near fore foot on what it holds down (see PAW), on its way there from
+// where it stands; that place is kept and given back before the legs step
+// on, so the foot comes back to it.
+//
+function layPaw(inst) {
+  const { paw, front } = inst
+  if (paw.share <= 0) return
+  const leg = inst.nearLeg
+  paw.leg = leg
+  paw.fx = front.fx[leg]
+  paw.fy = front.fy[leg]
+  const up = Math.sin(paw.share * Math.PI) * LIFT
+  Legs.layFoot(front, inst.pose, leg, paw.fx + (paw.x - paw.fx) * paw.share, paw.fy + (paw.y - paw.fy) * paw.share - up, PAW.stretch)
+}
+function liftPaw(inst) {
+  const { paw, front } = inst
+  if (paw.leg < 0) return
+  front.fx[paw.leg] = paw.fx
+  front.fy[paw.leg] = paw.fy
+  paw.leg = -1
+}
 function dropLegs(inst) {
+  liftPaw(inst)
   inst.frontSet = false
   inst.hindSet = false
   clearOfMouth(inst)

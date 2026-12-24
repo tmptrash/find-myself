@@ -3,6 +3,7 @@ import { getRGB } from '../../../utils/helper.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from '../utils/cave-atlas.js'
+import * as Glow from '../utils/cave-glow.js'
 import * as Platform from '../utils/cave-platform.js'
 //
 // The dry mushroom (mushroom.png: a smooth pale-brown mushroom, its wide
@@ -184,6 +185,21 @@ const DUST_DOT = 16
 const DUST_DOT_SCALE = 1.2
 const DUST_SOLID = 0.7
 const DEBRIS_SEED = 9330
+//
+// Lit from inside while its fireflies are home: a warm glow in each big hole
+// (HOLE_GLOW_R px, HOLE_GLOW at its brightest) and a faint one round its cap
+// (AURA_R, AURA), breathing BREATH of it at BREATH_HZ, each hole on its own;
+// down to LIGHT_LEFT of it while they are out, going over at LIGHT_RATE a s.
+//
+const HOLE_GLOW_R = 15
+const HOLE_GLOW = 0.75
+const AURA_R = 95
+const AURA = 0.16
+const AURA_DOWN = 0.3
+const BREATH = 0.35
+const BREATH_HZ = 0.22
+const LIGHT_LEFT = 0.2
+const LIGHT_RATE = 0.8
 const FULL_TURN = Math.PI * 2
 const HALF = 0.5
 const DEG = 180 / Math.PI
@@ -215,6 +231,8 @@ export function create(cfg) {
     squash: { v: 0, vel: 0 },
     rng: createSeededRandom(DEBRIS_SEED),
     chips: [],
+    light: 1,
+    glowRgb: getRGB(k, CAVE_CFG.colors.swarm),
     dust: [],
     tintRgb: k.rgb(tint, tint, tint),
     dustRgb: tinted(getRGB(k, CAVE_CFG.colors.mushroomDust))
@@ -246,6 +264,15 @@ export function capSpots(inst) {
     const x = inst.x + share * inst.capHalfW
     return { x, y: capTopAt(inst, x) }
   })
+}
+
+/**
+ * The top of its cap and how far it reaches either side of its middle.
+ * @param {Object} inst - Lantern instance
+ * @returns {{x: number, y: number, half: number}}
+ */
+export function capTop(inst) {
+  return { x: inst.x, y: capTopAt(inst, inst.x), half: inst.capHalfW / 2 }
 }
 
 /**
@@ -293,6 +320,34 @@ export function onUpdate(inst, heroInst) {
 }
 
 /**
+ * Its light from inside goes up while its fireflies are home, down while
+ * they are out.
+ * @param {Object} inst - Lantern instance
+ * @param {boolean} isHome - Whether they are in it
+ * @param {number} dt - Frame time (s)
+ */
+export function shine(inst, isHome, dt) {
+  const step = LIGHT_RATE * dt
+  const want = isHome ? 1 : LIGHT_LEFT
+  inst.light += Math.max(-step, Math.min(step, want - inst.light))
+}
+
+/**
+ * Draws its light (in the additive lights pass).
+ * @param {Object} inst - Lantern instance
+ * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
+ */
+export function onDrawGlow(inst, view) {
+  if (isOutOf(inst, view)) return
+  const t = inst.k.time() * BREATH_HZ * FULL_TURN
+  Glow.drawGlow(inst.k, inst.x, inst.y - LANTERN_H * (1 - AURA_DOWN), AURA_R, inst.glowRgb, AURA * inst.light * breathAt(t))
+  HOLES.forEach((hole, i) => {
+    const { x, y } = onPicture(inst, hole)
+    Glow.drawGlow(inst.k, x, y, HOLE_GLOW_R, inst.glowRgb, HOLE_GLOW * inst.light * breathAt(t + i))
+  })
+}
+
+/**
  * Draws the mushroom (squashed by its spring), then the crumbs falling
  * off it and its dust.
  * @param {Object} inst - Lantern instance
@@ -300,7 +355,7 @@ export function onUpdate(inst, heroInst) {
  */
 export function onDraw(inst, view = null) {
   const k = inst.k
-  if (view && (inst.x + inst.w + VIEW_PAD < view.left || inst.x - inst.w - VIEW_PAD > view.right || inst.y + VIEW_PAD < view.top || inst.y - LANTERN_H - VIEW_PAD > view.bottom)) return
+  if (view && isOutOf(inst, view)) return
   k.drawSprite({
     sprite: SPRITE,
     pos: k.vec2(inst.x, inst.y),
@@ -313,6 +368,12 @@ export function onDraw(inst, view = null) {
   inst.dust.forEach(mote => drawMote(inst, mote))
 }
 
+function isOutOf(inst, view) {
+  return inst.x + inst.w + VIEW_PAD < view.left || inst.x - inst.w - VIEW_PAD > view.right || inst.y + VIEW_PAD < view.top || inst.y - LANTERN_H - VIEW_PAD > view.bottom
+}
+function breathAt(phase) {
+  return 1 - BREATH * (HALF + HALF * Math.sin(phase))
+}
 //
 // The picture, its crumbs and the dust mote, baked once per live k (the
 // picture at BAKE_SCALE over its drawn size).

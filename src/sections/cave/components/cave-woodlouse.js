@@ -698,6 +698,7 @@ export function create(cfg) {
     lie: 0,
     top: new Float32Array(TOP_HALF * 2 + 1).fill(Infinity),
     pull: 0,
+    maw: { share: 0, x: 0, y: 0, way: 1, tail: 0, hangs: false },
     shake: 0,
     left: 1,
     goal: cfg.x,
@@ -1044,12 +1045,14 @@ export function seize(inst) {
  * drawn since it last moved: out of sight, it is not drawn at all).
  * @param {Object} inst - Woodlouse
  * @param {{x: number, y: number}} out - Written
+ * @param {number} [back=0] - How far from that end along it, of its length
  * @returns {{x: number, y: number}} out
  */
-export function biteSpot(inst, out) {
+export function biteSpot(inst, out, back = 0) {
   inst.laid || (inst.den >= 0 ? layInDen(inst) : layOut(inst))
-  out.x = inst.sx[SHELL - 1]
-  out.y = inst.sy[SHELL - 1]
+  const at = Math.round((SHELL - 1) * (1 - back))
+  out.x = inst.sx[at]
+  out.y = inst.sy[at]
   return out
 }
 
@@ -1061,6 +1064,64 @@ export function biteSpot(inst, out) {
  */
 export function tug(inst, share) {
   inst.pull = share
+}
+
+/**
+ * Its front end is in the newt's jaws and goes where they go, the rest of
+ * its shell the less the nearer its tail.
+ * @param {Object} inst - Woodlouse
+ * @param {number} share - How far it has been taken from where it lay, 0 … 1 (0: let go)
+ * @param {{x: number, y: number}} mouth - World point of the mouth
+ * @param {number} tail - How much of the way its tail's end goes, 0 … 1
+ */
+export function gripped(inst, share, mouth, tail) {
+  inst.maw.share = share
+  inst.maw.x = mouth.x
+  inst.maw.y = mouth.y
+  inst.maw.tail = tail
+  inst.maw.hangs = false
+  inst.laid = false
+}
+
+/**
+ * The newt drags it along its floor.
+ * @param {Object} inst - Woodlouse
+ * @param {number} dx - How far (px, signed)
+ */
+export function haul(inst, dx) {
+  inst.x += dx
+  inst.laid = false
+}
+
+/**
+ * It is being swallowed whole, its front end first: what is still out
+ * (`left`) hangs from the mouth down to the ground — or straight down once
+ * it no longer reaches it.
+ * @param {Object} inst - Woodlouse
+ * @param {number} left - Share of its length still out, 0 … 1
+ * @param {number} share - How far it has been picked up from where it lay, 0 … 1
+ * @param {{x: number, y: number}} mouth - World point of the mouth
+ * @param {number} way - The way the newt heads (1 / -1)
+ */
+export function swallowed(inst, left, share, mouth, way) {
+  inst.left = left
+  inst.maw.share = share
+  inst.maw.x = mouth.x
+  inst.maw.y = mouth.y
+  inst.maw.way = way
+  inst.maw.hangs = true
+  inst.laid = false
+}
+
+/**
+ * Dropped out of the jaws half swallowed: what is left of it lies there,
+ * bitten off at the next whole piece.
+ * @param {Object} inst - Woodlouse
+ */
+export function coughedUp(inst) {
+  inst.maw.share = 0
+  inst.left = Math.max(1, Math.min(PIECES - 1, Math.ceil(inst.left * PIECES))) / PIECES
+  inst.laid = false
 }
 
 /**
@@ -3340,7 +3401,7 @@ function drawOut(inst, k, parts) {
   const tint = inst.dry > 0 ? dryTint(inst, k) : undefined
   stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, side) : drawLooseLegs(k, parts, inst.sx, inst.sy, side, yaw ? YAW_FOLD : inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left, tint, inst.legPose, inst.dry)
   drawShell(k, parts, inst.sx, inst.sy, side, inst.curl, yaw ? 1 - yaw.fade : 1, 0, inst.left, null, 0, 0, 0, tint)
-  inst.left < 1 && drawTornEnd(inst, k)
+  inst.left < 1 && !(inst.maw.hangs && inst.maw.share > 0) && drawTornEnd(inst, k)
   yaw?.fade > 0 && drawOtherSide(inst, k, parts, -side)
   stepping && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false, side)
 }
@@ -3369,7 +3430,37 @@ function layOut(inst) {
   else layShell(inst.sx, inst.sy, inst.x + inst.slip.x, ground - up - hopOf(inst) + inst.slip.y + inst.lie, inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * inst.dir + shakeOf(inst), inst.curl, inst.dir, inst.left, isUpright(inst) ? inst.bend : 0, true)
   !yaw && inst.nodShare > NOD_LEAST && isUpright(inst) && nod(inst, inst.tilt)
   clearGround(inst, yaw ? yaw.side : inst.dir, Boolean(yaw) || isUpright(inst))
+  inst.maw.share > 0 && (inst.maw.hangs ? hangFrom(inst, inst.y + middleUp(inst) - SPINE_UP) : drawToMaw(inst))
   return yaw
+}
+//
+// Its front end taken to the mouth that grips it (see gripped).
+//
+function drawToMaw(inst) {
+  const { share, x, y, tail } = inst.maw
+  const dx = (x - inst.sx[SHELL - 1]) * share
+  const dy = (y - inst.sy[SHELL - 1]) * share
+  for (let i = 0; i < SHELL; i++) {
+    const goes = tail + (1 - tail) * i / (SHELL - 1)
+    inst.sx[i] += dx * goes
+    inst.sy[i] += dy * goes
+  }
+}
+//
+// Its shell hanging from the mouth that swallows it (see swallowed), its
+// tail's end still on the ground (`low`: how low its middle line lies
+// there) while it is long enough.
+//
+function hangFrom(inst, low) {
+  const { share, x, y, way } = inst.maw
+  const len = LEN * inst.left
+  const down = Math.max(-len, Math.min(len, low - y))
+  const along = way * Math.sqrt(len * len - down * down)
+  for (let i = 0; i < SHELL; i++) {
+    const out = 1 - i / (SHELL - 1)
+    inst.sx[i] += (x + along * out - inst.sx[i]) * share
+    inst.sy[i] += (y + down * out - inst.sy[i]) * share
+  }
 }
 //
 // Holds its two ends up over the ground under them (see NOSE_ON), its head
@@ -3601,7 +3692,7 @@ function biteSeed(at) {
 // while it is being eaten.
 //
 function shakeOf(inst) {
-  if (inst.left >= 1 && inst.pull <= 0 && inst.shake <= 0) return 0
+  if ((inst.maw.share > 0 && inst.maw.hangs) || (inst.left >= 1 && inst.pull <= 0 && inst.shake <= 0)) return 0
   const hard = Math.max(inst.pull, inst.shake / SHAKE_TIME)
   return Math.sin(inst.t * SHAKE_HZ * TAU) * (TREMBLE + (SHAKE - TREMBLE) * hard)
 }

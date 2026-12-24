@@ -73,7 +73,7 @@ const LEVEL_LEFT_TREE_X = 960
 const LEVEL_BUG_HOLE_X = LEVEL_LEFT_TREE_X + 94
 const TREE_LAKE_GAP = 24
 const LEFT_TREE_HALF_W = 60
-const LEVEL_BRANCH_TRAMP_X = 1135
+const LEVEL_BRANCH_TRAMP_X = 1110
 const LEVEL_RIGHT_TRAMP_X = 2300
 const LEVEL_TRAMPS = [
   { x: LEVEL_BRANCH_TRAMP_X, mushroom: TrampMushroom.TRAMP_MUSHROOM.BRANCH },
@@ -84,7 +84,7 @@ const LEVEL_TRAMPS = [
 // (forest-stump.js): no stone, fern, mushroom or tuft of the ground within
 // LEVEL_STUMP_CLEAR_HALF of it.
 //
-const LEVEL_STUMP_PAST_TRAMP = 115
+const LEVEL_STUMP_PAST_TRAMP = 140
 const LEVEL_STUMP_X = LEVEL_BRANCH_TRAMP_X + LEVEL_STUMP_PAST_TRAMP
 const LEVEL_STUMP_CLEAR_HALF = 58
 //

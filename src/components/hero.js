@@ -233,6 +233,12 @@ const LIGHT_GLOWS = [{ r: 7.5, opacity: 0.14 }, { r: 4.2, opacity: 0.34 }]
 const FALL_HEIGHTS = 4
 const FALL_HOLD = 0.05
 const FALL_SNAP = 120
+const SEAT_THROUGH = 0.35
+//
+// Sitting, he comes through the grass by a shape SEAT_TRIM of his size: the
+// blades reach in over the soft rim round him, no gap shows beside it.
+//
+const SEAT_TRIM = 0.93
 const LIGHT_BACK_SHARE = 0.6
 
 //
@@ -649,6 +655,44 @@ export function drawHero(inst) {
   else if (inst.standLegsOn) drawIdlePose(inst)
   else drawStanding(inst)
   lights > 0 && drawDizzyLights(inst, lights, true)
+}
+
+/**
+ * Draws what grows in front of the hero: all of it but where he is while he
+ * sits — sitting he is in front of every blade.
+ * @param {Object} inst - Hero instance
+ * @param {function(): void} draw - Draws the plants (the same function every frame)
+ */
+export function drawPlantsOver(inst, draw) {
+  if (seatedShare(inst) === 0) {
+    draw()
+    return
+  }
+  inst.seatShape ??= () => drawSeatedPose(inst, seatedShare(inst) * SEAT_TRIM)
+  inst.k.drawSubtracted(draw, inst.seatShape)
+}
+
+/**
+ * How far a hero sitting down has come through the grass before him: 0
+ * standing, 1 (from SEAT_THROUGH of the way down on) all of him.
+ * @param {Object} inst - Hero instance
+ * @returns {number}
+ */
+export function seatedShare(inst) {
+  if (!inst.standLegsOn || inst.character?.hidden || !inst.character?.exists?.()) return 0
+  return Math.min(1, HeroGesture.sitShare(inst.gesture) / SEAT_THROUGH)
+}
+
+/**
+ * Draws a hero sitting down once more, over the moss just drawn over him:
+ * as much of him as has come through it.
+ * @param {Object} inst - Hero instance
+ */
+export function drawSeated(inst) {
+  if (seatedShare(inst) === 0) return
+  inst.seatShape ??= () => drawSeatedPose(inst, seatedShare(inst) * SEAT_TRIM)
+  inst.seatBody ??= () => drawSeatedPose(inst, 1)
+  inst.k.drawMasked(inst.seatBody, inst.seatShape)
 }
 
 /**
@@ -1934,6 +1978,20 @@ function drawStanding(inst) {
     shader: inst.look?.shader,
     uniform: framedUniform(inst.k, inst.look, sprite)
   })
+}
+//
+// The sitting hero `share` of his size, round his middle (the shape he comes
+// through the grass by).
+//
+function drawSeatedPose(inst, share) {
+  const { k, character } = inst
+  const scale = inst.drawScale * share
+  k.pushTransform()
+  k.pushTranslate(k.vec2(character.pos.x, character.pos.y))
+  k.pushScale(k.vec2(scale, scale))
+  k.pushTranslate(k.vec2(-character.pos.x, -character.pos.y))
+  drawIdlePose(inst)
+  k.popTransform()
 }
 function drawIdlePose(inst) {
   const ch = inst.character

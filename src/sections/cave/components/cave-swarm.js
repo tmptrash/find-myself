@@ -212,6 +212,12 @@ const LAKE_EDGE_OUT = 70
 const SHAFT_X = Layout.LAKE_X1 - LAKE_SHAFT_IN
 const ARRIVE_PX = 2
 //
+// A stroll: STROLL of them out for a while of their own accord, home again
+// after STROLL_TIME s.
+//
+const STROLL = 6
+const STROLL_TIME = 8
+//
 // Home: after REST_TIME s left alone; the swarm counts as home within
 // HOME_ARRIVE px. Then each firefly goes in at its own moment (up to
 // HOME_STAGGER s after the swarm arrives, flying with it till then) and
@@ -314,6 +320,19 @@ export function release(inst, nest) {
   inst.fleeing = false
   inst.path = []
   inst.flies = Array.from({ length: COUNT }, (_, i) => newFly(rng, i, nest))
+}
+
+/**
+ * A few of its fireflies come out of the mushroom of their own accord, hang
+ * by it for a while and go back in (nothing while any are out).
+ * @param {Object} inst - Swarm instance
+ * @param {Object} nest - The mushroom's holes (Lantern.holes)
+ */
+export function stroll(inst, nest) {
+  if (inst.state !== STATE.IDLE) return
+  release(inst, nest)
+  inst.calm = STROLL_TIME
+  inst.flies.forEach((fly, i) => i >= STROLL && eat(fly))
 }
 
 /**

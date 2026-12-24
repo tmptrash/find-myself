@@ -105,10 +105,12 @@ export function cancelPredatorFeast(pred) {
  * @param {number} dt - Frame delta
  */
 export function tickPredatorFruitFeast(pred, levelInst, dt) {
-  if (!pred) return
+  //
+  // The menu's centipede has no level round it, and no apples.
+  //
+  if (!pred || !levelInst) return
   releaseOrphanedFeastFruit(pred, levelInst)
   if (pred.obj?.hidden || pred.state === 'coast' || pred.state === 'flee' || pred.state === 'fright') return
-  if (!levelInst?.zones?.predatorAwake) return
   //
   // The swim back from the island owns the crawler until it is ashore —
   // a feast approach clamps x to the patrol strip and teleported it there.

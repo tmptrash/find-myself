@@ -143,6 +143,26 @@ export function onUpdate(inst, pose, dt) {
     solve(inst, pose, i)
   }
 }
+
+/**
+ * Lays foot `i` for this frame on something out of its step (what it holds
+ * down), its leg drawn out as far as `stretch` to reach it. The foot's own
+ * place is the caller's to keep: it steps on from it the next frame.
+ * @param {Object} inst - Legs
+ * @param {Object} pose - The body (see onUpdate)
+ * @param {number} i - Which leg
+ * @param {number} x - World X of the foot
+ * @param {number} y - World Y of it
+ * @param {number} stretch - How much longer than itself it may be drawn
+ */
+export function layFoot(inst, pose, i, x, y, stretch) {
+  const own = inst.stretch
+  inst.stretch = stretch
+  inst.fx[i] = x
+  inst.fy[i] = y
+  solve(inst, pose, i)
+  inst.stretch = own
+}
 //
 // A leg's hip in the world.
 //

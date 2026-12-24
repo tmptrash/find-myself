@@ -611,7 +611,7 @@ export const HAGGY_ZONE = { x1: STAKES.backX + HAGGY_ZONE_PAST, x2: DEPTHS_END, 
 const CHAMBER_LICE_MOST = 7
 const CREST_PEN_X1 = 3724
 export const LOUSE_PENS = [
-  { on: 'passage', x1: 490, x2: 742, count: 3 },
+  { on: 'passage', x1: 490, x2: 742, count: 5 },
   { on: 'passage', x1: CREST_PEN_X1, x2: POCKET_POOL.x1 - 10, count: 5, every: 4, most: CHAMBER_LICE_MOST, room: { x1: GUARD_EYE_X, x2: WORLD_W } }
 ]
 //
@@ -757,6 +757,11 @@ export const HOPPERS = [{ x: 3780, y: 945 }, { x: 1350, y: 1860 }, { x: 3420, y:
 export const HOPPER_COUNT = 20
 export const FLY_COUNT = 8
 export const FLY_ZONE = { x1: 3600, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1150 }
+//
+// Muddy, the hero takes them along out of it: up to the slope's foot by the
+// guarding stalk-eye, still not toward the corridor.
+//
+export const FLY_LURE_ZONE = { x1: 2990, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1480 }
 export const FLY_HOME = { x1: 3850, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 980 }
 //
 // Ambient fireflies: FIREFLY_COUNT of them (by default: the layers panel

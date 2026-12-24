@@ -58,11 +58,11 @@ export function strips(k, plants, groundAt) {
  * backdrop grains its whole picture at once).
  * @param {CanvasRenderingContext2D} ctx - Target context
  * @param {Array<{x: number, size: number}>} plants - Every plant's foot X and height (canvas px)
- * @param {number} groundY - The ground line
+ * @param {function(number): number} groundAt - The ground's top at a canvas X
  * @param {number} scale - Size over the level's
  */
-export function paint(ctx, plants, groundY, scale) {
-  paintLines(ctx, growAll(plants, () => groundY, scale).flat(), 0, 0)
+export function paint(ctx, plants, groundAt, scale) {
+  paintLines(ctx, growAll(plants, groundAt, scale).flat(), 0, 0)
 }
 
 //

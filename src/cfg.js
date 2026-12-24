@@ -505,7 +505,13 @@ export const CFG = {
           droplet: PALETTE.blue5,      // Spray and splash drops
           puddle: PALETTE.blue3,       // Shallow puddle on the ground
           puddleGlint: PALETTE.blue5,  // Its top glint
-          wetSoil: PALETTE.rose0       // Darkened wet earth
+          wetSoil: PALETTE.rose0,      // Darkened wet earth
+          barkRim: '#6B3520',          // The flower's own bark on its rootlets: their rim
+          bark: '#A9542F',             // Their body
+          barkLight: '#C67549',        // Their lit top
+          veinBed: '#7B3D21',          // The bed the vein lies in, in the root
+          vein: '#7FB3A4',             // The vein's still water
+          water: '#CDEFE8'             // The lightest of the water going up it
         },
         //
         // Apple bug by the left big tree: its snake-like tongue (a darker

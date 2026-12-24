@@ -20,6 +20,7 @@ import * as Trumpet from '../components/cave-trumpet.js'
 import * as Front from './cave-front.js'
 import * as Atlas from './cave-atlas.js'
 import * as Backdrop from './cave-backdrop.js'
+import * as Brushers from './cave-brushers.js'
 import * as CaveLake from './cave-lake.js'
 import * as Ground from './cave-ground.js'
 import * as HaggyPrey from './cave-haggy-prey.js'
@@ -51,7 +52,8 @@ import * as Surface from './cave-surface.js'
 // watching the runners if they wake — and the level's own root system in
 // the soil, every shooter's and eye's roots run into it (RootSystem: only
 // then do they go the same ways as in the level), baked for the rect
-// shown only, under a name of its own (MENU_ROOTS); the seeps' grooves in
+// shown only, under a name of its own (MENU_ROOTS); what grows gives way to the animals going
+// through it, the seeps' grooves in
 // the ceiling's soil with their drops, and the little stones that fall off
 // it into the lake (all drawn live in its world).
 // Nothing is laid over it: its colours are the level's. The picture is baked in two layers — the back, then the soil over it — so
@@ -187,6 +189,7 @@ export function create(cfg) {
     haggy: ready ? Haggy.create({ k, seed: HAGGY_SEED, at: { x: place.x1 + (place.x2 - place.x1) * HAGGY_AT.x, y: place.y1 + (place.y2 - place.y1) * HAGGY_AT.y } }) : null,
     haggyCtx: null,
     runnerPrey: [],
+    brushers: Brushers.create(),
     eyes: [],
     roots: null,
     haggyDare: HaggyPrey.createDare(),
@@ -201,6 +204,8 @@ export function create(cfg) {
   }
   inst.fishCtx = { prey: [], swarmPrey: [], swarm: null, threats: [], school: inst.fish, dread: inst.lurker && Lurker.headOf(inst.lurker), onCatch: prey => Fireflies.eat(inst.fireflies, prey, inst.lakeSky), onSplash: (x, strength) => splash(inst, cfg.onSplash, x, strength) }
   ready && createEyes(inst)
+  inst.lantern && Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
+  Fireflies.setPerch(inst.fireflies, { pick: (x, y, r) => perchPick(inst, x, y, r), at: (i, spot, out) => StalkEye.landingAt(inst.eyes[i], spot, out), shake: (i, hard) => StalkEye.shake(inst.eyes[i], hard) })
   ready && createRoots(inst)
   lake && createLakeLife(inst, cfg)
   inst.haggy && createHaggyLife(inst, cfg.onCrunch, cfg.onGrip)
@@ -246,6 +251,7 @@ export function onUpdate(inst) {
   Fireflies.onUpdate(inst.fireflies)
   inst.lantern && Lantern.onUpdate(inst.lantern, null)
   inst.lake && updateLakeLife(inst)
+  brushPlants(inst)
   inst.eyes.forEach(eye => StalkEye.onUpdate(eye))
 }
 
@@ -307,14 +313,15 @@ function drawHeldRunner(prey, at, angle, size) {
   prey.runner && Runner.drawHeld(prey.runner, at, angle, size)
 }
 //
-// Over the soil, in the level's order: the lake's sand and algae, the dry mushroom,
+// Over the soil, in the level's order: the bed's plants, the lake's sand and algae, the dry mushroom,
 // the seeps' drops, the roots and the seeps in the soil, the lake's water and what is on it, the
-// stalk-eyes, the plants painted into the rock again (over all that lives
+// stalk-eyes, the mushroom's light, the plants painted into the rock again (over all that lives
 // behind them), the fireflies, the plants and the big stones in front,
 // the climber — and the lurker's head out of the water (not among the
-// bank's plants) over all of it.
+// bank's plants) over all of it, the glow of the seeps' drops last.
 //
 function drawWorldLife(inst) {
+  inst.front && Front.onDraw(inst.front, inst.world, Front.FRONT_PART.BED_PLANTS)
   inst.lake && CaveLake.onDrawSand(inst.lake)
   inst.lake && CaveLake.onDrawAlgae(inst.lake)
   inst.lantern && Lantern.onDraw(inst.lantern)
@@ -324,11 +331,21 @@ function drawWorldLife(inst) {
   inst.front && Front.onDrawBehind(inst.front, inst.world)
   inst.lake && drawLake(inst)
   inst.eyes.forEach(eye => StalkEye.draw(eye))
+  drawLights(inst)
   inst.front && Front.onDraw(inst.front, inst.world, Front.FRONT_PART.ROCK_PLANTS)
   Fireflies.onDraw(inst.fireflies, inst.world.top, inst.world.bottom)
   inst.front && Front.onDraw(inst.front, inst.world, Front.FRONT_PART.PLANTS)
   inst.haggy && Haggy.onDraw(inst.haggy, HaggyPrey.onDraw)
   inst.lake && Lurker.isOut(inst.lurker) && !Lurker.amongPlants(inst.lurker) && Lurker.onDraw(inst.lurker, inst.world, drawHeldRunner, true)
+  inst.seepDrip && Drip.onDrawGlow(inst.seepDrip)
+}
+//
+// The dry mushroom's light with its fireflies going in and out of it.
+//
+function drawLights(inst) {
+  if (!inst.lantern) return
+  Lantern.onDrawGlow(inst.lantern, inst.world)
+  Fireflies.onDrawNest(inst.fireflies, inst.world.top, inst.world.bottom)
 }
 //
 // The lake as in the level (its fish are under the soil, its algae with
@@ -339,12 +356,47 @@ function drawWorldLife(inst) {
 function drawLake(inst) {
   const view = inst.world
   CaveLake.onDraw(inst.lake, view)
+  Trumpet.onDrawShine(inst.trumpet, view)
   inst.fish.forEach(fish => Fish.onDrawSplash(fish))
   Bubbles.onDraw(inst.bubbles, view)
+  Crumble.onDrawSplash(inst.crumble)
   Lurker.onDrawSplash(inst.lurker)
   inst.striders.forEach(strider => Strider.onDrawWater(strider, view))
   Pads.onDrawCrown(inst.pads, view)
   inst.striders.forEach(strider => Strider.onDraw(strider, view))
+}
+//
+// Everything that grows gives way to the animals going through it, as in
+// the level: the stalk-eyes, the small plants, the lake's algae.
+//
+function brushPlants(inst) {
+  const dt = inst.k.dt()
+  const { brushers } = inst
+  Brushers.begin(brushers)
+  Brushers.addRunners(brushers, inst.runners, dt)
+  Brushers.addFish(brushers, inst.fish, dt)
+  inst.haggy && Brushers.addClimber(brushers, inst.haggy, dt)
+  inst.eyes.forEach(eye => StalkEye.brush(eye, brushers.bodies, dt))
+  inst.front && Front.onUpdate(inst.front, brushers.bodies, dt)
+  inst.lake && CaveLake.brush(inst.lake, brushers.bodies, dt)
+}
+//
+// The stalk-eye nearest a point within r px that a firefly may settle on and
+// that is in view (-1: none).
+//
+function perchPick(inst, x, y, r) {
+  const { world } = inst
+  let best = -1
+  let near = r
+  inst.eyes.forEach((host, i) => {
+    const { eye } = host
+    const inView = eye.x >= world.left && eye.x <= world.right && eye.y >= world.top && eye.y <= world.bottom
+    const d = Math.hypot(eye.x - x, eye.y - y)
+    if (!inView || d > near || !StalkEye.canHost(host)) return
+    near = d
+    best = i
+  })
+  return best
 }
 //
 // Something broke the surface: waves run off from it, and it is heard as

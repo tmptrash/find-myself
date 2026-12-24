@@ -12,13 +12,14 @@ import { bindPointerActivate } from '../utils/pointer-activate.js'
 import * as NoMouse from '../utils/no-mouse.js'
 import { unloadSprite } from '../utils/sprite-unload.js'
 import { registerEngineTeardown, unregisterEngineTeardown } from '../utils/engine-teardown.js'
-import { generateForestMenuBackdrop, forestMenuLayout, loadForestMenuBackdropArt, releaseForestArt } from '../sections/forest/utils/forest-menu-bg.js'
+import { PART, generateForestMenuBackdrop, forestMenuLayout, forestMenuFoot, loadForestMenuBackdropArt, releaseForestArt } from '../sections/forest/utils/forest-menu-bg.js'
 import * as Clouds from '../sections/forest/utils/forest-clouds.js'
 import * as ChainBuoy from '../sections/forest/utils/forest-chain-buoy.js'
 import { forestEyeBerryColors } from '../sections/forest/utils/forest-eye-berry.js'
 import { FOREST_PAL, forestRgb } from '../sections/forest/utils/forest-palette.js'
 import * as Lake from '../components/lake.js'
 import * as PlantSway from '../sections/forest/utils/forest-plant-sway.js'
+import * as ForestGrass from '../sections/forest/utils/forest-grass.js'
 import * as BombTree from '../sections/forest/utils/forest-bomb-tree.js'
 import * as Predator from '../sections/forest/components/predator.js'
 import * as SpikyTomato from '../sections/forest/components/spiky-tomato.js'
@@ -175,7 +176,7 @@ const MENU_CRAWLER_RETARGET_RANGE = 4
 //
 // The apple tree lives as in the level: apples hang in its crown
 // (MENU_TREE_APPLES at first). The water flower at the trunk
-// (MENU_WATER_FLOWER_SHIFT design px from it, left as in the level) grows
+// grows
 // its drop from the start (MENU_FLOWER_START_DELAY); once it is full it falls
 // on its own after MENU_FLOWER_WAIT_MIN..+RANGE s, waters the tree, a new
 // apple grows and MENU_APPLE_FALL_AFTER s later an apple falls (again
@@ -190,13 +191,17 @@ const MENU_FLOWER_WAIT_MIN = 1
 const MENU_FLOWER_WAIT_RANGE = 2
 const MENU_APPLE_FALL_AFTER = 7
 const MENU_APPLE_RETRY = 2
-const MENU_WATER_FLOWER_SHIFT = -15
 const MENU_BUG_TUNNEL_Z = 1
 const MENU_WATER_FLOWER_Z = 2.5
 const MENU_FRUIT_Z = 3
 const MENU_FEAST_OVER_FRUIT = 0.1
 const MENU_BUG_Z = 3.5
 const MENU_MIDGE_Z = 4
+//
+// The small plants and the grass stand in front of the animals, as in the
+// level.
+//
+const MENU_GRASS_Z = 9.4
 //
 // Valera flies to and fro between the two big trees'
 // branches, resting MENU_VALERA_REST seconds on each: on the left one
@@ -236,8 +241,9 @@ const OPAQUE = 1
 const MENU_FRAME_Z = 9.6
 const MENU_TEXT_Z = 20
 //
-// The film grain laid over the menu greys and lightens it: the cave's
-// picture is without it, its colours the level's.
+// The film grain laid over the menu greys and lightens it: only the closed
+// level's plain backdrop has it, the forest's and the cave's colours are
+// their levels'.
 //
 const MENU_FILM_GRAIN_Z = CFG.visual.zIndex.ui + 20
 //
@@ -409,6 +415,7 @@ export function sceneMenu(k) {
     })
     const forestLayout = forestMenuLayout(k.width(), k.height())
     const forestPieces = loadMenuForestLayerSprites(k)
+    const plantSway = PlantSway.create(k)
     const inst = {
       hintSprite: menuHintSpriteName(layout.s, isTouchDevice()),
       k,
@@ -452,9 +459,13 @@ export function sceneMenu(k) {
       forestPieces,
       forestEyes: ChainBuoy.create({ k, spots: forestLayout.eyeSpots, earthBottomY: k.height() }),
       lake: createMenuLake(k, forestLayout),
+      plantSway,
+      plantRows: createMenuPlantRows(plantSway, forestPieces, forestLayout),
+      grass: createMenuGrass(k, forestPieces, forestLayout),
+      grassLayer: null,
       earTrees: BombTree.create({
         k,
-        sway: PlantSway.create(k),
+        sway: plantSway,
         spots: forestLayout.earTreeSpots.map(spot => ({ x: spot.x, groundY: forestLayout.groundY }))
       }),
       clouds: Clouds.create({ k, x1: 0, x2: k.width(), topY: MENU_CLOUD_TOP }),
@@ -475,6 +486,7 @@ export function sceneMenu(k) {
     })
     inst.crawler = createMenuCrawler(inst)
     inst.menuTramps = createMenuTramps(k, forestLayout)
+    inst.grassLayer = k.add([k.z(MENU_GRASS_Z), { draw: () => drawMenuGrass(inst) }])
     startMenuForestLife(inst)
     inst.bgOpacity[levels[selected].backdrop] = 1
     levels[selected].focus = 1
@@ -488,7 +500,7 @@ export function sceneMenu(k) {
     inst.dialog = inst.dialogs[ConfirmDialog.LOOKS.FOREST]
     k.add([k.z(MENU_LEAVE_COVER_Z), { draw: () => drawLeaveCover(inst) }])
     k.add([k.z(MENU_LEAVE_COVER_Z), { draw: () => drawRevealCover(inst) }])
-    addForestFilmGrainOverlayLayer(k, MENU_FILM_GRAIN_Z, () => OPAQUE - inst.bgOpacity[BACKDROP_CAVE])
+    addForestFilmGrainOverlayLayer(k, MENU_FILM_GRAIN_Z, () => inst.bgOpacity[BACKDROP_CLOSED])
     k.onUpdate(() => onUpdate(inst))
     bindMenuInput(inst)
     k.wait(MENU_SCENE_GUARD_DELAY, () => { inst.sceneReady = true })
@@ -970,6 +982,7 @@ function onUpdate(inst) {
   showForestLife(inst, dt)
   updateMenuCrawler(inst, dt)
   updateMenuForestLife(inst, dt)
+  updateMenuGrass(inst, dt)
   updateMenuMusic(inst, dt)
   updateReveal(inst, dt)
 }
@@ -1019,6 +1032,7 @@ function updateMenuCrawler(inst, dt) {
 function showForestLife(inst, dt) {
   const hidden = inst.bgOpacity[BACKDROP_FOREST] <= MENU_FADE_EPS
   inst.crawler.obj.hidden = hidden
+  inst.grassLayer.hidden = hidden
   const life = inst.forestLife
   if (!life) return
   inst.menuTramps.forEach(t => updateMenuTramp(inst, t, dt, hidden))
@@ -1041,6 +1055,18 @@ function updateMenuForestLife(inst, dt) {
   life.orchard.sound = life.fruitLayer.hidden ? null : inst.sound
   TreeFruit.tickForestTreeFruits(life.orchard, dt, inst.forestLayout.groundY)
   updateMenuWaterCycle(life, dt)
+}
+//
+// The crawler and the bug bend the plants, the grass and the flower they
+// brush past, as in the level.
+//
+function updateMenuGrass(inst, dt) {
+  const { grass, forestLife } = inst
+  ForestGrass.beginMovers(grass)
+  ForestGrass.addAnimals(grass, forestLife?.bug, AppleBug.isOnSurface(forestLife?.bug), inst.crawler)
+  ForestGrass.onUpdate(grass, dt, null)
+  PlantSway.onUpdate(inst.plantSway, grass.movers, grass.moverCount, dt, null)
+  for (let i = 0; forestLife && i < grass.moverCount; i++) WaterFlower.onBrushed(forestLife.flower, grass.movers[i], dt)
 }
 //
 // Nobody shakes the flower or knocks the apples down in the menu: a full
@@ -1170,9 +1196,10 @@ function drawBackdropVeil(inst) {
 function drawForestBackdrop(inst) {
   const { k } = inst
   const pieces = inst.forestPieces
-  drawForestPieces(k, pieces.slice(0, -1), OPAQUE)
+  drawForestPieces(k, pieces, PART.FAR, OPAQUE)
   Clouds.onDraw(inst.clouds, OPAQUE)
-  drawForestPieces(k, pieces.slice(-1), OPAQUE)
+  drawForestPieces(k, pieces, PART.GROUND, OPAQUE)
+  inst.plantRows[PART.TALL].forEach(row => PlantSway.drawRow(row))
   inst.menuTramps.forEach(t => drawMenuTramp(k, t, OPAQUE))
   Lake.drawBed(k, inst.lake, OPAQUE)
   Lake.drawAlgae(k, inst.lake, OPAQUE)
@@ -1182,8 +1209,16 @@ function drawForestBackdrop(inst) {
   SpikyTomato.onDraw(inst.tomatoes, OPAQUE)
   ChainBuoy.onDraw(inst.forestEyes, forestEyeBerryColors(k))
 }
-function drawForestPieces(k, pieces, opacity) {
-  pieces.forEach(piece => k.drawSprite({
+//
+// The small plants and the grass, in front of the animals.
+//
+function drawMenuGrass(inst) {
+  inst.plantRows[PART.LOW].forEach(row => PlantSway.drawRow(row))
+  PlantSway.drawFront(inst.plantSway, null)
+  ForestGrass.onDraw(inst.grass, null)
+}
+function drawForestPieces(k, pieces, part, opacity) {
+  pieces.forEach(piece => piece.part === part && k.drawSprite({
     sprite: piece.sprite,
     pos: k.vec2(piece.x, piece.y),
     opacity
@@ -1537,12 +1572,26 @@ function loadMenuForestLayerSprites(k) {
   const loaded = menuForestPiecesByK.get(k)
   if (loaded) return loaded
   const pieces = forestMenuBackdrop(k.width(), k.height()).map((piece, i) => {
-    const sprite = `${MENU_FOREST_LAYER_SPRITE}-v2-${i}`
+    const sprite = `${MENU_FOREST_LAYER_SPRITE}-v3-${i}`
     k.loadSprite(sprite, piece.canvas)
     return { ...piece, sprite }
   })
   menuForestPiecesByK.set(k, pieces)
   return pieces
+}
+//
+// The backdrop's plants as rows that bend (PlantSway), by their layer.
+//
+function createMenuPlantRows(sway, pieces, { groundAt }) {
+  const rowsOf = part => pieces
+    .filter(piece => piece.part === part)
+    .map(({ sprite, x, y }) => PlantSway.addRow(sway, { sprite, x, y, baseAt: groundAt, isLow: part === PART.LOW }))
+  return { [PART.TALL]: rowsOf(PART.TALL), [PART.LOW]: rowsOf(PART.LOW) }
+}
+function createMenuGrass(k, pieces, layout) {
+  const { ground, scale, isFree, groundAt } = layout
+  const stones = pieces.flatMap(piece => piece.stones ?? [])
+  return ForestGrass.create({ k, x1: ground.x1, x2: ground.x2, isSpotFree: isFree, footAt: x => forestMenuFoot(layout, stones, x), baseY: groundAt, scale })
 }
 //
 // The level's lake for the menu layout (sprites keyed by window size, since
@@ -1566,7 +1615,7 @@ function createMenuLake(k, forestLayout) {
 function createMenuCrawler(inst) {
   const { k, forestLayout } = inst
   const { minX, maxX } = forestLayout.crawler
-  return Predator.create({
+  const crawler = Predator.create({
     k,
     x: minX + Math.random() * (maxX - minX),
     minX,
@@ -1577,6 +1626,11 @@ function createMenuCrawler(inst) {
     feastZ: MENU_FRUIT_Z + MENU_FEAST_OVER_FRUIT,
     sfx: inst.sound
   })
+  //
+  // Its feet stand on the uneven ground, as on the level's ground line.
+  //
+  crawler.surfaceRay = forestLayout.groundAt
+  return crawler
 }
 //
 // The two ground trampolines, live like the level's: swaying now and
@@ -1635,7 +1689,7 @@ function createMenuForestLife(inst) {
   midges.midgeRgb = forestRgb('forestLight')
   const flower = WaterFlower.create({
     k,
-    x: WaterFlower.footXUnderHeart(appleTreeX) + Math.round(MENU_WATER_FLOWER_SHIFT * scale),
+    x: forestLayout.flowerX,
     y: groundY,
     lakeX2: lake.x2,
     z: MENU_WATER_FLOWER_Z,

@@ -166,6 +166,12 @@ const TWIG_RIDE_ONE_WAY_TOL = 6
 // twigs on a front layer of its own).
 //
 const TWIG_Z = CFG.visual.zIndex.player - 0.5
+//
+// The rider's feet stand on the round of the stick, this far (px) under its
+// upper edge: right on the edge, the soft line round his soles left him
+// hanging a little over the wood, seen side on most of all.
+//
+const RIDER_FEET_IN = 2.5
 const PLATFORM_HIDE_X = -500
 const PLATFORM_HIDE_Y = -5000
 
@@ -440,7 +446,8 @@ export function isHeroRidingPredator(inst, char) {
 }
 
 /**
- * The stick's top under a point while the hero rides it, for his feet.
+ * Where on the stick a foot of the hero riding it stands under a point
+ * (RIDER_FEET_IN under its top).
  * @param {Object} inst - Twig inst
  * @param {number} x - World X
  * @param {number} fromY - From here down (world Y)
@@ -452,7 +459,7 @@ export function surfaceBelow(inst, x, fromY, depth) {
   if (!twig) return null
   const at = alongStick(twig, x)
   if (at < TWIG_TOP_FROM || at > TWIG_TOP_TO) return null
-  const y = twigSurfaceY(twig, x)
+  const y = twigSurfaceY(twig, x) + RIDER_FEET_IN
   return y >= fromY && y <= fromY + depth ? y : null
 }
 

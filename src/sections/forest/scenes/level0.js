@@ -842,19 +842,10 @@ const FOREST_FLOOR_STALK_EYE_CLEAR_HALF = 22
 // Grass: in front of the hero, the bug and the centipede; it ends before the
 // cave's mouth. Things on the ground bend it within
 // their reach (px); the hero counts as on the ground within GRASS_FOOT_TOL
-// of the floor. The bug and the centipede walk slowly: each has a full speed
-// of its own. The centipede pushes by every segment of its body, one after
-// another past the same plant, so each of them only GRASS_PREDATOR_FORCE as
-// hard as the hero: together they stir it, no more.
+// of the floor.
 //
 const GRASS_MOUTH_GAP = 12
 const GRASS_HERO_REACH = 20
-const GRASS_BUG_REACH = 18
-const GRASS_BUG_POINTS = [-28, 0, 28]
-const GRASS_BUG_FULL_SPEED = 90
-const GRASS_PREDATOR_REACH = 20
-const GRASS_PREDATOR_FULL_SPEED = 170
-const GRASS_PREDATOR_FORCE = 0.1
 //
 // The small roots of plants nearer the open cave than this are left out.
 //
@@ -2681,11 +2672,7 @@ function tickForestGrass(inst, dt) {
   const footY = (char?.pos?.y ?? 0) + SURFACE_DETECT_Y
   const heroOnFloor = char?.pos && !isHeroInsideForestPitCave(char.pos.x, footY) && (footY >= FLOOR_Y - GRASS_FOOT_TOL || EyeFlower.isOnIsland(inst.eyeFlower, char.pos.x, footY))
   ForestGrass.addMover(grass, char?.pos?.x ?? 0, heroOnFloor ? GRASS_HERO_REACH : 0)
-  const bug = inst.appleBug
-  const bugReach = AppleBug.isOnSurface(bug) && shows(inst, Layers.LAYER.APPLE_BUG) ? GRASS_BUG_REACH : 0
-  GRASS_BUG_POINTS.forEach(dx => ForestGrass.addMover(grass, (bug?.x ?? 0) + dx, bugReach, GRASS_BUG_FULL_SPEED))
-  const predator = inst.predator
-  !predator?.obj?.hidden && predator?.segments.forEach(seg => ForestGrass.addMover(grass, seg.x, GRASS_PREDATOR_REACH, GRASS_PREDATOR_FULL_SPEED, GRASS_PREDATOR_FORCE))
+  ForestGrass.addAnimals(grass, inst.appleBug, AppleBug.isOnSurface(inst.appleBug) && shows(inst, Layers.LAYER.APPLE_BUG), inst.predator)
   const view = forestCameraViewXRange(grass.k, inst, FOREST_DECOR_CULL_MARGIN)
   ForestGrass.onUpdate(grass, dt, view)
   PlantSway.onUpdate(inst.plantSway, grass.movers, grass.moverCount, dt, view)

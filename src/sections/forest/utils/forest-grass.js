@@ -82,6 +82,15 @@ const REST_EPS = 0.002
 const MAX_DT = 0.05
 const RAD_TO_DEG = 180 / Math.PI
 const VIEW_PAD = 40
+//
+// How the forest's animals bend what they pass: the bug by BUG_POINTS along
+// its body, the centipede by every segment, one after another past the same
+// plant, so each of them only PREDATOR.force as hard as the hero: together they
+// stir it, no more. Both walk slowly: each has a full speed of its own.
+//
+const BUG_POINTS = [-28, 0, 28]
+const BUG = { reach: 18, fullSpeed: 90 }
+const PREDATOR = { reach: 20, fullSpeed: 170, force: 0.1 }
 const bakedByK = new WeakMap()
 
 /**
@@ -93,10 +102,11 @@ const bakedByK = new WeakMap()
  * @param {function(number, number): boolean} cfg.isSpotFree - (x, halfW) => whether grass may stand there
  * @param {function(number, Array<{x: number}>): (number|null)} cfg.footAt - Where a tuft meant for an X stands, those planted already given: there, by a stone lying there, or nowhere (null)
  * @param {function(number): number} cfg.baseY - World Y of the ground under an X
+ * @param {number} [cfg.scale=1] - The blades' and clumps' size over the level's
  * @returns {Object} Grass inst (`tufts`: every tuft's foot, world X, and height)
  */
 export function create(cfg) {
-  const { k, x1, x2, isSpotFree, footAt, baseY } = cfg
+  const { k, x1, x2, isSpotFree, footAt, baseY, scale = 1 } = cfg
   const atlas = bakeAtlas(k)
   const rng = createSeededRandom(LAYOUT_SEED)
   const inst = {
@@ -110,8 +120,8 @@ export function create(cfg) {
     posScratch: k.vec2(0, 0),
     sizeScratch: k.vec2(1, 1)
   }
-  for (let x = x1 + rng() * CLUMP_GAP_MIN; x < x2; x += CLUMP_GAP_MIN + rng() * CLUMP_GAP_RANGE) {
-    isSpotFree(x, CLUMP_HALF) && plantClump(inst, rng, x, footAt, baseY)
+  for (let x = x1 + rng() * CLUMP_GAP_MIN * scale; x < x2; x += (CLUMP_GAP_MIN + rng() * CLUMP_GAP_RANGE) * scale) {
+    isSpotFree(x, CLUMP_HALF * scale) && plantClump(inst, rng, x, footAt, baseY, scale)
   }
   inst.blades.sort(byX)
   return inst
@@ -143,6 +153,19 @@ export function addMover(inst, x, reach, fullSpeed = MOVER_FULL_SPEED, force = 1
   mover.reach = reach
   mover.fullSpeed = fullSpeed
   mover.force = force
+}
+
+/**
+ * Reports the apple bug and the centipede (after the hero: the list keeps
+ * its order).
+ * @param {Object} inst - Grass inst
+ * @param {Object|null} bug - The apple bug
+ * @param {boolean} isBugOut - It is out on the ground and shown
+ * @param {Object|null} predator - The centipede
+ */
+export function addAnimals(inst, bug, isBugOut, predator) {
+  BUG_POINTS.forEach(dx => addMover(inst, (bug?.x ?? 0) + dx, isBugOut ? BUG.reach : 0, BUG.fullSpeed))
+  predator?.obj?.hidden || predator?.segments.forEach(seg => addMover(inst, seg.x, PREDATOR.reach, PREDATOR.fullSpeed, PREDATOR.force))
 }
 
 /**
@@ -191,22 +214,22 @@ export function onDraw(inst, view) {
 //
 // One clump: a few tufts of blades round x, on the ground under each.
 //
-function plantClump(inst, rng, x, footAt, baseY) {
+function plantClump(inst, rng, x, footAt, baseY, scale) {
   const tufts = CLUMP_TUFTS_MIN + Math.floor(rng() * CLUMP_TUFTS_RANGE)
   for (let t = 0; t < tufts; t++) {
-    const tx = footAt(x + (rng() * 2 - 1) * CLUMP_SPREAD, inst.tufts)
+    const tx = footAt(x + (rng() * 2 - 1) * CLUMP_SPREAD * scale, inst.tufts)
     if (tx === null) continue
-    inst.tufts.push({ x: tx, size: TUFT_H })
+    inst.tufts.push({ x: tx, size: TUFT_H * scale })
     const blades = TUFT_BLADES_MIN + Math.floor(rng() * TUFT_BLADES_RANGE)
     for (let b = 0; b < blades; b++) {
-      const bx = tx + (rng() * 2 - 1) * TUFT_SPREAD
-      const middle = 1 - Math.abs(bx - tx) / TUFT_SPREAD
+      const bx = tx + (rng() * 2 - 1) * TUFT_SPREAD * scale
+      const middle = 1 - Math.abs(bx - tx) / (TUFT_SPREAD * scale)
       const blade = {
         x: bx,
         y: baseY(bx) + ROOT_SINK,
         variant: Math.floor(rng() * BLADE_VARIANTS),
         flip: rng() < 0.5,
-        scale: (BLADE_SCALE_MIN + rng() * BLADE_SCALE_RANGE) * (1 + middle * MIDDLE_TALLER),
+        scale: (BLADE_SCALE_MIN + rng() * BLADE_SCALE_RANGE) * (1 + middle * MIDDLE_TALLER) * scale,
         rest: (rng() * 2 - 1) * REST_LEAN,
         ang: 0,
         vel: 0,

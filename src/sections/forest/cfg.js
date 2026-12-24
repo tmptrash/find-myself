@@ -7,7 +7,7 @@
 // of one full drop.
 //
 const WATER_FLOWER = {
-  height: 107,                      // Picture height, stem's foot to the top leaf
+  height: 112,                      // Stem's foot to the top of its bell
   //
   // Drop growing out of the flower's bell: it starts tiny, swells and draws
   // out longer as it fills, then stops at its full size.
@@ -34,6 +34,12 @@ const WATER_FLOWER = {
   brushPush: 6,
   brushStiffness: 45,
   brushDamping: 2.6,
+  //
+  // The same for each leaf it goes through, much lighter than the stem.
+  //
+  leafPush: 34,
+  leafStiffness: 62,
+  leafDamping: 3.4,
   landingWobbleKick: 2.2,           // Squash speed a landing adds (share/s)
   //
   // Landing trigger: the whole plant shakes round its stem's foot like the

@@ -1,4 +1,6 @@
 import * as FlowerPicture from '../utils/forest-water-flower-picture.js'
+import * as Shape from '../utils/forest-water-flower-shape.js'
+import * as Sap from '../utils/forest-water-flower-sap.js'
 import * as WaterDrop from '../utils/forest-water-drop.js'
 import * as GroundWater from '../utils/forest-ground-water.js'
 import * as OrganicMotion from '../utils/forest-organic-motion.js'
@@ -10,7 +12,9 @@ import { FOREST_PAL } from '../utils/forest-palette.js'
 
 //
 // The water flower by the left big tree, its root reaching into the lake: a
-// leafy bell hanging from an arched stem grows a drop of water out of its mouth. The drop starts tiny,
+// leafy bell hanging from an arched stem grows a drop of water out of its
+// pipette. The water is seen going up to it from the lake, slowly, through the root and
+// the stem (forest-water-flower-sap.js). The drop starts tiny,
 // swells and draws out longer as it fills, until it is full size. A hero
 // landing by the stem shakes the whole plant round its foot, like the bomb
 // trees to the right; a full-size drop tears off once the shake has died
@@ -18,7 +22,8 @@ import { FOREST_PAL } from '../utils/forest-palette.js'
 // puddle that soaks into the soil. After a while a new drop starts growing.
 //
 // While it hangs the drop is drawn behind the picture, so the bell covers
-// its tip; the falling drop is drawn in front of the plant.
+// its tip; the falling drop is drawn in front of the plant. Its leaves stir
+// each by itself as something touches them, and with the stem.
 //
 const STATES = {
   GROWING: 'growing',
@@ -29,6 +34,23 @@ const STATES = {
 const PARAMS = FOREST_CFG.waterFlower
 const COLORS = FOREST_PAL.waterFlower
 const PHYSICS_STEP = 1 / 240
+//
+// The leaves, in the picture's order: each one's own share of the push, the
+// spring and its damping, so no two swing alike. A leaf goes along with the stem by
+// LEAF_ALONG of its turn, stirs LEAF_STIR rad by itself at LEAF_STIR_SPEED,
+// and gives way from its `least` to its `most` rad: down only as far as the
+// ground is off its tip.
+//
+const LEAF_OWN = [
+  { push: 1, stiff: 0.8, damp: 0.9, least: -0.35, most: 0.55 },
+  { push: 1.15, stiff: 1.1, damp: 1, least: -0.55, most: 0.35 },
+  { push: 0.85, stiff: 1.45, damp: 1.25, least: -0.1, most: 0.55 },
+  { push: 1.3, stiff: 1.25, damp: 0.8, least: -0.55, most: 0.1 }
+]
+const LEAF_ALONG = 1.6
+const LEAF_STIR = 0.02
+const LEAF_STIR_SPEED = 0.9
+const LEAF_SEED = 41.7
 //
 // Brushed by a runner this much farther than his own reach, as hard as can be
 // at this speed (px/s).
@@ -85,7 +107,6 @@ const CLEAR_PAD = 14
 //
 const VIEW_PAD = 280
 const PUDDLE_REACH = 1.4
-const RAD_TO_DEG = 180 / Math.PI
 //
 // Now and then (every SIGH_GAP_MIN..+SIGH_GAP_RANGE seconds) the plant
 // sighs: over SIGH_SEC it straightens a little round its foot (SIGH_ANGLE
@@ -122,7 +143,12 @@ export function create(cfg) {
   const picture = pictureByK.get(k)
   if (!picture) return null
   const root = FlowerPicture.rootTo(k, x - lakeX2)
+  const shape = Shape.create(k, picture)
   const inst = {
+    shape,
+    sap: Sap.create(k, shape, root.way, COLORS),
+    leaves: LEAF_OWN.map(() => OrganicMotion.create()),
+    leafAngles: LEAF_OWN.map(() => 0),
     rootSprite: root.sprite,
     k,
     x,
@@ -131,8 +157,6 @@ export function create(cfg) {
     rootArea,
     onSoilWatered,
     picture,
-    footPos: k.vec2(x, y),
-    footAnchor: k.vec2(picture.anchor.x, picture.anchor.y),
     spotPos: k.vec2(x, y + picture.spot.dy),
     rootPos: k.vec2(x + root.dx, y + root.dy),
     heartX: x + picture.heart.x,
@@ -284,7 +308,9 @@ export function ripeSpot(inst) {
  */
 export function onDrawLight(inst, paint) {
   if (!isRipe(inst)) {
-    drawPlant(inst, paint)
+    Shape.drawLeaves(inst.shape, false, paint)
+    Shape.drawStem(inst.shape, paint)
+    Shape.drawLeaves(inst.shape, true, paint)
     return
   }
   const r = hangingRadius(inst)
@@ -294,17 +320,19 @@ export function onDrawLight(inst, paint) {
 }
 
 /**
- * Something ran past the stem: the plant leans along its way and swings back.
+ * Something ran past the stem: the plant leans along its way and swings back,
+ * and every leaf it goes through does by itself.
  * @param {Object|null} inst - Flower inst
  * @param {{x: number, reach: number, vx: number, force: number}} mover - What runs (the grass's mover, forest-grass.js)
  * @param {number} dt - Frame delta (s)
  */
 export function onBrushed(inst, mover, dt) {
   if (!inst || mover.reach <= 0) return
+  const push = Math.max(-1, Math.min(1, mover.vx / BRUSH_FULL_SPEED)) * mover.force * dt
+  brushLeaves(inst, mover, push * PARAMS.leafPush)
   const near = 1 - Math.abs(mover.x - inst.x) / (mover.reach + BRUSH_REACH_MORE)
   if (near <= 0) return
-  const share = Math.max(-1, Math.min(1, mover.vx / BRUSH_FULL_SPEED))
-  inst.brush.velocity += share * near * PARAMS.brushPush * mover.force * dt
+  inst.brush.velocity += near * push * PARAMS.brushPush
 }
 
 /**
@@ -346,6 +374,9 @@ export function onHeroLanded(inst, heroX) {
 function onUpdate(inst) {
   const dt = inst.k.dt()
   updateShake(inst, dt)
+  updateLeaves(inst, dt)
+  Shape.pose(inst.shape, inst.x, inst.groundY, inst.shakeAngle, inst.leafAngles)
+  Sap.onUpdate(inst.sap, dt)
   const steps = OrganicMotion.consumeSteps(inst.clock, dt)
   for (let i = 0; i < steps; i++) {
     inst.time += PHYSICS_STEP
@@ -374,7 +405,10 @@ function onDraw(inst) {
   const { state } = inst
   const hanging = state === STATES.GROWING || state === STATES.RIPE
   hanging && drawHanging(inst)
-  drawPlant(inst, null)
+  Shape.drawLeaves(inst.shape, false, null)
+  Shape.drawStem(inst.shape, null)
+  Sap.onDraw(inst.sap, false, inst.x, inst.groundY, inst.shakeAngle)
+  Shape.drawLeaves(inst.shape, true, null)
   inst.k.drawSprite({ sprite: inst.picture.spot.sprite, pos: inst.spotPos, anchor: 'center' })
   state === STATES.FALLING && drawFalling(inst)
 }
@@ -388,7 +422,9 @@ function onDrawSpiltWater(inst) {
   GroundWater.drawSplash(inst.ground)
 }
 function onDrawRoot(inst) {
-  isFlowerInView(inst) && inst.k.drawSprite({ sprite: inst.rootSprite, pos: inst.rootPos, anchor: 'topleft' })
+  if (!isFlowerInView(inst)) return
+  inst.k.drawSprite({ sprite: inst.rootSprite, pos: inst.rootPos, anchor: 'topleft' })
+  Sap.onDraw(inst.sap, true, inst.x, inst.groundY, 0)
 }
 //
 // The sway swings the hanging drop round the flower's heart on a slow
@@ -414,6 +450,27 @@ function updateShake(inst, dt) {
   inst.shakeAngle = a
   inst.heartX = inst.x + x * Math.cos(a) - y * Math.sin(a)
   inst.heartY = inst.groundY + x * Math.sin(a) + y * Math.cos(a)
+}
+//
+// Every leaf on its own spring, and along with the stem (see LEAF_OWN).
+//
+function updateLeaves(inst, dt) {
+  const h = Math.min(dt, BRUSH_MAX_DT)
+  inst.leaves.forEach((leaf, i) => {
+    const own = LEAF_OWN[i]
+    const rest = LEAF_STIR * OrganicMotion.drift(inst.time, LEAF_SEED * (i + 1), LEAF_STIR_SPEED)
+    OrganicMotion.step(leaf, rest, PARAMS.leafStiffness * own.stiff, PARAMS.leafDamping * own.damp, h)
+    const turn = leaf.value + inst.shakeAngle * LEAF_ALONG
+    const end = turn < 0 ? own.least : own.most
+    inst.leafAngles[i] = Math.tanh(turn / end) * end
+  })
+}
+function brushLeaves(inst, mover, push) {
+  inst.shape.leaves.forEach(({ x1, x2 }, i) => {
+    const off = Math.max(inst.x + x1 - mover.x, mover.x - inst.x - x2, 0)
+    const near = 1 - off / mover.reach
+    near > 0 && (inst.leaves[i].velocity += push * near * LEAF_OWN[i].push)
+  })
 }
 //
 // The sigh's turn this frame (see SIGH_GAP_MIN): a smooth rise over
@@ -493,15 +550,6 @@ function hangingCentre(inst, r, stretch, out) {
   out.x = inst.heartX + Math.sin(a) * reach
   out.y = inst.heartY + Math.cos(a) * reach
   return out
-}
-function drawPlant(inst, paint) {
-  inst.k.drawSprite({
-    sprite: inst.picture.sprite,
-    pos: inst.footPos,
-    anchor: inst.footAnchor,
-    angle: inst.shakeAngle * RAD_TO_DEG,
-    ...paint
-  })
 }
 function drawHanging(inst) {
   const r = hangingRadius(inst)

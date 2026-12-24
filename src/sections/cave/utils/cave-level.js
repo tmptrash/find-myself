@@ -1,7 +1,6 @@
 import { CFG } from '../../../cfg.js'
 import * as DreamBubble from '../../../components/dream-bubble.js'
 import * as Hero from '../../../components/hero.js'
-import * as BentPlant from '../../../utils/bent-plant.js'
 import * as Sound from '../../../utils/sound.js'
 import * as CanvasBackdrop from '../../../utils/canvas-backdrop.js'
 import * as TouchControls from '../../../utils/touch-controls.js'
@@ -67,6 +66,7 @@ import * as Track from './cave-track.js'
 import * as Terrain from './cave-terrain.js'
 import * as Backdrop from './cave-backdrop.js'
 import * as Look from './cave-look.js'
+import * as Brushers from './cave-brushers.js'
 import * as Front from './cave-front.js'
 import * as CaveLake from './cave-lake.js'
 import * as HopperSeats from './cave-hopper-seats.js'
@@ -766,34 +766,9 @@ const HERO_COIL_LOUD = 1
 // touching it while it is busy with other prey it turns back to that side
 // (Newt.scare).
 //
-const PACE_SNAP = 60
 const STEP_THUMP = 0.6
 const LAND_THUMP = 1
 const HERO_TOUCH_R = 12
-//
-// What brushes everything that grows (brushPlants): the hero and every
-// animal out in the cave — the climber's head and each of its hands, the
-// slug's head, the lake's fish (their boxes a share of their length) —, each a
-// box round its point (`half` px either side, `up` px over and `down` px
-// under it), its pace read off how far it went since the last frame (none past
-// PACE_SNAP: put elsewhere at once), the pace that pushes a plant hardest
-// (`full`, px/s: it pushes with all its weight only at its own
-// run), how hard it knocks a stalk or bends a small plant then (`weight`, 1: as
-// he does), and a small plant alone (`force`, when it is not the same: a fish).
-//
-const BRUSH = {
-  hero: { half: 14, up: 32, down: Layout.HERO_FEET_DY, full: CFG.game.moveSpeed, weight: 1 },
-  [Eco.KINDS.BLIND_NEWT]: { half: 40, up: 10, down: 14, full: 170, weight: 1 },
-  [Eco.KINDS.LOUSE]: { half: 14, up: 9, down: 10, full: 130, weight: 0.35 },
-  [Eco.KINDS.GLOW_APHID]: { half: 4, up: 4, down: 4, full: 130, weight: 0.1 },
-  hopper: { half: 16, up: 16, down: 24, full: 300, weight: 0.3 },
-  runner: { half: 30, up: 40, down: 60, full: 260, weight: 0.7 },
-  climber: { half: 30, up: 30, down: 40, full: 200, weight: 1 },
-  climberHand: { half: 10, up: 12, down: 10, full: 260, weight: 0.8 },
-  slug: { half: 14, up: 18, down: 2, full: 40, weight: 0.4 },
-  fly: { half: 4, up: 4, down: 4, full: 320, weight: 0.08 },
-  fish: { half: 0.4, up: 0.16, down: 0.16, full: 80, weight: 0.5, force: BentPlant.FISH_FORCE }
-}
 const LOUSE_TOUCH_R = 14
 const NEWT_TOUCH_R = 8
 //
@@ -1285,8 +1260,7 @@ function build(k) {
     heroWas: { x: 0, y: 0, ok: false },
     haggyWas: { x: 0, y: 0, ok: false },
     heroPace: 0,
-    brushers: [],
-    brushSlots: new WeakMap(),
+    brushers: Brushers.create(),
     haggyPace: 0,
     graceUntil: 0,
     rightBank: false,
@@ -2661,7 +2635,7 @@ function brushPlants(inst) {
 function noteHeroWay(inst, at) {
   const was = inst.heroWas
   const dx = at && was.ok ? at.x - was.x : 0
-  Math.abs(dx) >= WAY_STEP && Math.abs(dx) <= PACE_SNAP && (inst.heroWay = Math.sign(dx))
+  Math.abs(dx) >= WAY_STEP && Math.abs(dx) <= Brushers.PACE_SNAP && (inst.heroWay = Math.sign(dx))
 }
 //
 // Which side of each stalk-eye the hero is on (-1: left, 1: right), kept as
@@ -2679,7 +2653,7 @@ function paceOf(was, at, dt) {
   was.ok = Boolean(at)
   was.x = at ? at.x : was.x
   was.y = at ? at.y : was.y
-  return dt > 0 && step <= PACE_SNAP ? step / dt : 0
+  return dt > 0 && step <= Brushers.PACE_SNAP ? step / dt : 0
 }
 //
 // How much moves within r px of a point: the hero, the newts, the
@@ -3051,10 +3025,10 @@ function onPitGnawed(inst) {
 // drops leave from where its tip is.
 //
 function updateDryFlowers(inst) {
-  DryFlowers.onUpdate(inst.dryFlowers, inst.brushers, inst.k.dt())
-  Touch.onUpdate(inst.touch, inst.brushers, heroFocus(inst), inst.k.dt(), { eyes: shows(inst, Layers.LAYER.STALK_EYE), flowers: shows(inst, Layers.LAYER.DRY_FLOWERS) })
+  DryFlowers.onUpdate(inst.dryFlowers, inst.brushers.bodies, inst.k.dt())
+  Touch.onUpdate(inst.touch, inst.brushers.bodies, heroFocus(inst), inst.k.dt(), { eyes: shows(inst, Layers.LAYER.STALK_EYE), flowers: shows(inst, Layers.LAYER.DRY_FLOWERS) })
   if (!inst.poolRoot) return
-  PoolRoot.onUpdate(inst.poolRoot, inst.brushers, inst.k.dt())
+  PoolRoot.onUpdate(inst.poolRoot, inst.brushers.bodies, inst.k.dt())
   inst.poolDrip && Drip.moveHole(inst.poolDrip, 0, inst.poolRoot.tip.x, inst.poolRoot.tip.y)
 }
 //
@@ -3925,48 +3899,25 @@ function slugLanding(x, y1, y2) {
 }
 //
 // The hero (sinking in the lake too) and the animals out in the cave as they
-// brush the plants (see BRUSH): each one's slot (kept, keyed by it) placed
-// anew. Not a grasshopper sitting on something: it goes with what sways under
+// brush the plants (cave-brushers.js). Not a grasshopper sitting on something: it goes with what sways under
 // it, and pushing that by this pace it would keep it swaying for good.
 //
 function brushersOf(inst) {
   const dt = inst.k.dt()
   const out = inst.brushers
-  out.length = 0
+  const { BRUSH } = Brushers
+  Brushers.begin(out)
   const char = inst.heroInst?.character
   const at = heroPos(inst) ?? (inst.underLake && !heroHidden(inst) && char?.exists?.() ? char.pos : null)
-  at && out.push(placeBrusher(inst, inst.heroInst, BRUSH.hero, at.x, at.y, dt))
-  Eco.forEachAbout(inst.eco, (animal, kind, x, y) => out.push(placeBrusher(inst, animal, BRUSH[kind], x, y, dt)))
-  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) Hopper.isAbout(inst.hoppers[i]) && Hopper.seatOf(inst.hoppers[i]) < 0 && out.push(placeBrusher(inst, inst.hoppers[i], BRUSH.hopper, inst.hoppers[i].x, inst.hoppers[i].y, dt))
-  for (let i = 0; i < inst.flies.length && shows(inst, Layers.LAYER.FLIES); i++) Fly.isFlying(inst.flies[i]) && out.push(placeBrusher(inst, inst.flies[i], BRUSH.fly, inst.flies[i].x, inst.flies[i].y, dt))
-  for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && out.push(placeBrusher(inst, inst.runners[i], BRUSH.runner, inst.runners[i].pos.x, inst.runners[i].pos.y, dt))
-  shows(inst, Layers.LAYER.SLUG) && out.push(placeBrusher(inst, inst.slug, BRUSH.slug, inst.slug.head, inst.slug.y, dt))
-  inst.lakeSeen && shows(inst, Layers.LAYER.FISH) && addFishBrushers(inst, out, dt)
-  if (!inst.haggy.visible || !shows(inst, Layers.LAYER.HAGGY)) return out
-  out.push(placeBrusher(inst, inst.haggy, BRUSH.climber, inst.haggy.body.x, inst.haggy.body.y, dt))
-  Haggy.forEachHand(inst.haggy, (arm, x, y) => out.push(placeBrusher(inst, arm, BRUSH.climberHand, x, y, dt)))
-  return out
-}
-function addFishBrushers(inst, out, dt) {
-  for (let i = 0; i < inst.fish.length; i++) {
-    const body = Fish.swimmingBody(inst.fish[i])
-    body && out.push(placeBrusher(inst, inst.fish[i], BRUSH.fish, body.x, body.y, dt, body.len))
-  }
-}
-function placeBrusher(inst, key, box, x, y, dt, size = 1) {
-  inst.brushSlots.has(key) || inst.brushSlots.set(key, { x, y, x1: 0, x2: 0, y1: 0, y2: 0, vx: 0, vy: 0, half: 0, full: box.full, weight: box.weight, force: box.force ?? box.weight })
-  const slot = inst.brushSlots.get(key)
-  const went = dt > 0 && Math.abs(x - slot.x) <= PACE_SNAP && Math.abs(y - slot.y) <= PACE_SNAP
-  slot.vx = went ? (x - slot.x) / dt : 0
-  slot.vy = went ? (y - slot.y) / dt : 0
-  slot.x = x
-  slot.y = y
-  slot.half = box.half * size
-  slot.x1 = x - slot.half
-  slot.x2 = x + slot.half
-  slot.y1 = y - box.up * size
-  slot.y2 = y + box.down * size
-  return slot
+  at && Brushers.add(out, inst.heroInst, BRUSH.hero, at.x, at.y, dt)
+  Eco.forEachAbout(inst.eco, (animal, kind, x, y) => Brushers.add(out, animal, BRUSH[kind], x, y, dt))
+  for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) Hopper.isAbout(inst.hoppers[i]) && Hopper.seatOf(inst.hoppers[i]) < 0 && Brushers.add(out, inst.hoppers[i], BRUSH.hopper, inst.hoppers[i].x, inst.hoppers[i].y, dt)
+  for (let i = 0; i < inst.flies.length && shows(inst, Layers.LAYER.FLIES); i++) Fly.isFlying(inst.flies[i]) && Brushers.add(out, inst.flies[i], BRUSH.fly, inst.flies[i].x, inst.flies[i].y, dt)
+  shows(inst, Layers.LAYER.RUNNERS) && Brushers.addRunners(out, inst.runners, dt)
+  shows(inst, Layers.LAYER.SLUG) && Brushers.add(out, inst.slug, BRUSH.slug, inst.slug.head, inst.slug.y, dt)
+  inst.lakeSeen && shows(inst, Layers.LAYER.FISH) && Brushers.addFish(out, inst.fish, dt)
+  shows(inst, Layers.LAYER.HAGGY) && Brushers.addClimber(out, inst.haggy, dt)
+  return out.bodies
 }
 //
 // The hero to the slug (that he comes at it, that he shoves it): his

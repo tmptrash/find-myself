@@ -2,7 +2,7 @@ import { CFG } from '../cfg.js'
 import { parseHex } from './helper.js'
 //
 // What the hero needs now winks at him as he comes up to it: as he gets within
-// NEAR px of such a thing (its own `near`) it winks WINKS times, WINK s each,
+// NEAR px of such a thing (its own `near`) it winks, WINK s long,
 // and is as it was again — a warm glow round its own outline and the thing
 // itself lighting up with it, OVER as bright. The glow is the thing's
 // silhouette, all of one colour, drawn behind it over and over: moved off it
@@ -19,17 +19,16 @@ import { parseHex } from './helper.js'
 // any of them. One that stands aside of that order (`isAside`: an apple just
 // ripe) winks whatever he needs now, after what is winking. Each
 // has a layer right under its own and one right over it. The level hears
-// of a thing once, as it begins to wink (onWink), and lets one soft glint sound there.
+// of a thing once, as it begins to wink (onWink), and lets one soft hum sound there
+// (wink-sound.js), as long as the wink and swelling and dying away with its light.
 //
+export const WINK = 1.2
 const SHADER = 'thing-silhouette'
 const RINGS = [2.5, 5, 8]
 const COPIES = 12
 const COPY_ALPHA = 0.075
 const OFFSETS = RINGS.flatMap(ringOffsets)
 const NEAR = 300
-const WINKS = 2
-const WINK = 0.75
-const SHOW = WINKS * WINK
 const LOOK = 3
 const START = 1.6
 const OVER = 0.4
@@ -106,6 +105,15 @@ export function use(inst, name) {
 export function lookAt(inst) {
   return inst.shown?.isThere ? inst.shown : null
 }
+
+/**
+ * How strong a wink is, of its light and of its sound: it comes softly and goes so.
+ * @param {number} share - How far through the wink: 0 … 1
+ * @returns {number} 0 … 1
+ */
+export function strengthAt(share) {
+  return Math.sin(Math.PI * share) ** 2
+}
 function newLight(thing) {
   return { near: NEAR, ...thing, x: 0, y: 0, onGround: false, stage: 0, isThere: false }
 }
@@ -135,10 +143,10 @@ function winkOf({ name, stage }) {
   return `${name} ${stage}`
 }
 //
-// How brightly a thing is lit now (0 … 1): it comes and goes with each wink.
+// How brightly a thing is lit now (0 … 1): it comes and goes with the wink.
 //
 function brightOf(inst, light) {
-  return inst.shown?.name === light.name && light.isThere && inst.t < SHOW ? Math.sin(Math.PI * inst.t / WINK) ** 2 : 0
+  return inst.shown?.name === light.name && light.isThere && inst.t < WINK ? strengthAt(inst.t / WINK) : 0
 }
 //
 // The glow: its silhouette moved off it every way (see RINGS).

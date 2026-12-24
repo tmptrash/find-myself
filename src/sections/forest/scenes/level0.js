@@ -6181,6 +6181,7 @@ function onUpdate(inst) {
   StartBubble.onUpdate(inst.startBubble, k.dt(), forestBubbleView(k, inst))
   const grounded = char.isGrounded?.() ?? false
   const justLanded = grounded && !inst.wasGrounded
+  const justJumped = !grounded && inst.wasGrounded && char.vel.y < 0
   trackForestSafeHeroPose(inst, char, heroX, footY, grounded)
   //
   // refreshForestMainGroundJumpState clears wasJumping before foot bursts run —
@@ -6285,6 +6286,7 @@ function onUpdate(inst) {
   syncForestPredatorVisibility(inst)
   syncForestPitCaveFlag(inst)
   justLanded && !isForestHeroUnseen(inst) && AppleBug.onHeroLanded(inst.appleBug, heroX)
+  ;(justLanded || justJumped) && !isForestHeroUnseen(inst) && AppleBug.onHeroJumped(inst.appleBug, heroX, footY)
   tickForestStartBranchFatigue(inst, char, grounded, justLanded)
   tickForestShoreBranchTwigs(inst, char, hero, grounded, justLanded)
   tickForestTomatoTreeLanding(inst, char, grounded, justLanded)

@@ -55,6 +55,10 @@ import { getRGB } from '../../../utils/helper.js'
 // then rests. An apple falling up there sends it rushing back out at once:
 // one in its mouth it drops where it stands.
 //
+// The hero jumping at the burrow's mouth keeps it in: on the wall or peeking
+// out it backs down, runs deeper into the cave, turns to face the way in and
+// waits there till it has been quiet for a while — whatever falls up there.
+//
 const STATES = {
   REST: 'rest',
   DESCEND: 'descend',
@@ -63,6 +67,7 @@ const STATES = {
   STORE: 'store',
   EAT: 'eat',
   OUT: 'out',
+  DEEPER: 'deeper',
   EMERGE: 'emerge',
   HUNT: 'hunt',
   WANDER: 'wander',
@@ -77,11 +82,17 @@ const STATES = {
   PEEK: 'peek'
 }
 const UNDERGROUND = new Set([STATES.REST, STATES.DESCEND, STATES.ASCEND, STATES.TUNNEL,
-  STATES.STORE, STATES.EAT, STATES.OUT, STATES.PEEK])
+  STATES.STORE, STATES.EAT, STATES.OUT, STATES.DEEPER, STATES.PEEK])
+//
+// The ones the hero jumping at the mouth sends deeper out of at once: resting
+// it goes by itself (tickRest), with an apple it goes to the far end as it is,
+// and coming down it is on its way in.
+//
+const DISTURBED = new Set([STATES.OUT, STATES.ASCEND, STATES.PEEK])
 //
 // Its hiding time runs while it is down in the cave.
 //
-const IN_CAVE = new Set([STATES.REST, STATES.TUNNEL, STATES.STORE, STATES.EAT])
+const IN_CAVE = new Set([STATES.REST, STATES.TUNNEL, STATES.STORE, STATES.EAT, STATES.DEEPER])
 //
 // The apples left lying about its cave (see rotLoose).
 //
@@ -378,7 +389,7 @@ const TUBE_BULGE = 1.2
 const NECK_BULGE = 0.7
 const EDGE_DARK = 0.42
 const KNEE_OUT = 0.7
-const HURRIED = new Set([STATES.FLEE, STATES.DODGE, STATES.CARRY])
+const HURRIED = new Set([STATES.FLEE, STATES.DODGE, STATES.CARRY, STATES.DEEPER])
 //
 // It runs in at an even speed from DOOR_DX either side of the mouth's
 // middle to the lip on its own side over RUN_IN_DURATION, and hops out from
@@ -399,11 +410,15 @@ const WALL_DARK_DEPTH = 30
 const WAY_LEAVE = 0.16
 //
 // In the cave it stands as far from the wall as its front reaches (its head
-// with its neck low, plus FRONT_REACH_PAD). The ground it may lie on reaches
+// with its neck low, plus FRONT_REACH_PAD). Driven deeper it stops with its
+// snout DEEP_PAD px short of its pile (within DEEP_NEAR of there it stays put):
+// turned round, its tail lies before the apples. The ground it may lie on reaches
 // BODY_REACH px to either side of its middle. Turned to the viewer its head
 // still looks HEAD_AHEAD_MIN px ahead for the way the ground turns.
 //
 const FRONT_REACH_PAD = 6
+const DEEP_PAD = 80
+const DEEP_NEAR = 12
 const BODY_REACH = 84
 const HEAD_AHEAD_MIN = 6
 //
@@ -522,6 +537,7 @@ export function create(cfg) {
     state: STATES.REST,
     plan: PLANS.WANDER,
     hideLeft: randomIn(PARAMS.hideMin, PARAMS.hideMax),
+    hushLeft: 0,
     nextHide: 0,
     scared: false,
     fled: false,
@@ -714,6 +730,23 @@ export function onHeroLanded(inst, heroX) {
 }
 
 /**
+ * The hero jumped up or came down at the burrow's mouth (mouthJumpReach px
+ * past its lips at the most, on the ground there): down in the burrow the bug
+ * does not come out for mouthHushMin..mouthHushMax s, and gets deeper into it.
+ * @param {Object|null} inst - Bug inst
+ * @param {number} heroX - The hero's world X
+ * @param {number} footY - His feet's world Y
+ */
+export function onHeroJumped(inst, heroX, footY) {
+  if (!inst || !UNDERGROUND.has(inst.state)) return
+  if (heroX < inst.lipX1 - PARAMS.mouthJumpReach || heroX > inst.lipX2 + PARAMS.mouthJumpReach) return
+  if (Math.abs(footY - inst.surfaceY) > PARAMS.mouthJumpReach) return
+  inst.hushLeft = randomIn(PARAMS.mouthHushMin, PARAMS.mouthHushMax)
+  inst.fled = true
+  DISTURBED.has(inst.state) && goDeeper(inst)
+}
+
+/**
  * The bomb it fears (the one nearest its burrow) burst. Out in the open,
  * where it keeps watch, it flinches, presses itself to the ground and
  * freezes for bombCowerMin..bombCowerMax s (a crawler coming meanwhile is
@@ -760,6 +793,7 @@ function onUpdate(inst) {
   if (dt <= 0) return
   inst.time += dt
   IN_CAVE.has(inst.state) && (inst.hideLeft -= dt)
+  inst.hushLeft = Math.max(0, inst.hushLeft - dt)
   updateBehaviour(inst, dt)
   updateFloor(inst, dt)
   updateTurn(inst, dt)
@@ -775,7 +809,7 @@ function onUpdate(inst) {
 }
 function updateBehaviour(inst, dt) {
   if ((inst.wary || inst.bombCowerLeft > 0) && WATCHFUL.has(inst.state)) return tickWary(inst, dt)
-  TUNNEL_ALERT.has(inst.state) && !inst.rushingOut && findApple(inst) && rushOutOfTunnel(inst)
+  TUNNEL_ALERT.has(inst.state) && inst.hushLeft <= 0 && !inst.rushingOut && findApple(inst) && rushOutOfTunnel(inst)
   switch (inst.state) {
     case STATES.REST: return tickRest(inst)
     case STATES.DESCEND: return tickDescend(inst, dt)
@@ -784,6 +818,7 @@ function updateBehaviour(inst, dt) {
     case STATES.STORE: return tickStore(inst, dt)
     case STATES.EAT: return tickEat(inst, dt)
     case STATES.OUT: return tickOut(inst, dt)
+    case STATES.DEEPER: return tickDeeper(inst, dt)
     case STATES.EMERGE: return tickEmerge(inst, dt)
     case STATES.HUNT: return tickHunt(inst, dt)
     case STATES.WANDER: return tickWander(inst, dt)
@@ -801,9 +836,14 @@ function updateBehaviour(inst, dt) {
 //
 // Resting in the cave; an apple by the tree calls it out early unless it
 // is hiding scared. It stays in while a crawler eats round its grounds, and
-// picks what to do next before it goes up.
+// picks what to do next before it goes up. The hero has just jumped at the
+// mouth: it gets deeper in, and stays there.
 //
 function tickRest(inst) {
+  if (inst.hushLeft > 0) {
+    Math.abs(inst.x - deepX(inst)) > DEEP_NEAR && goDeeper(inst)
+    return
+  }
   const apple = findApple(inst)
   apple && !inst.scared && (inst.hideLeft = Math.min(inst.hideLeft, APPLE_NOTICE_DELAY))
   if (inst.hideLeft > 0 || crawlerOnGrounds(inst)) return
@@ -969,12 +1009,12 @@ function wallXAt(w, s) {
   return w.fromX + w.dir * (w.total - s)
 }
 //
-// Slides along the wall to progress s at PARAMS.peekSpeed; true once there.
+// Slides along the wall to progress s; true once there.
 //
-function slideOnWall(inst, dt, s) {
+function slideOnWall(inst, dt, s, speed = PARAMS.peekSpeed) {
   const w = inst.wall
   const cur = w.total - (inst.x - w.fromX) * w.dir
-  const step = Math.sign(s - cur) * Math.min(Math.abs(s - cur), PARAMS.peekSpeed * dt)
+  const step = Math.sign(s - cur) * Math.min(Math.abs(s - cur), speed * dt)
   const x = wallXAt(w, cur + step)
   inst.vx = (x - inst.x) / dt
   inst.x = x
@@ -1091,6 +1131,34 @@ function tickOut(inst, dt) {
   inst.dash.active = false
   inst.dash.pauseLeft = PARAMS.climbOutCrouch
   inst.state = STATES.ASCEND
+}
+//
+// Away from the mouth: backwards down the wall if it is on it, then along the
+// cave to its far end, where it turns to face the way in and rests.
+//
+function goDeeper(inst) {
+  restHead(inst)
+  inst.rushingOut = false
+  inst.peekWanted = false
+  inst.dash.active = false
+  inst.dash.pauseLeft = 0
+  inst.state = STATES.DEEPER
+}
+function tickDeeper(inst, dt) {
+  if (inst.wall) {
+    if (slideOnWall(inst, dt, inst.wall.total, PARAMS.tunnelRush.speed)) {
+      inst.wall = null
+      inst.dark = PARAMS.tunnelBugDark
+    }
+    return
+  }
+  inst.goalX = deepX(inst)
+  if (!walk(inst, dt, PARAMS.tunnelRush)) return
+  if (inst.facing !== -1) return startTurn(inst, -1)
+  inst.turnT >= 1 && (inst.state = STATES.REST)
+}
+function deepX(inst) {
+  return inst.pileX - DEEP_PAD - inst.bug.reach.low * inst.zoom
 }
 //
 // An apple fell up there: an apple it is putting down lands on its spot, one
@@ -1950,6 +2018,7 @@ function raiseTarget(inst) {
     case STATES.DODGE:
     case STATES.SINK:
     case STATES.OUT:
+    case STATES.DEEPER:
     case STATES.EMERGE: return RAISE.RUN
   }
   return isGoing(inst) || inst.turnT < 1 ? RAISE.WALK : 1

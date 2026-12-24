@@ -518,7 +518,7 @@ src/
     ├── hero-skin.js                 # The hero from his hips down, body's bottom and legs, as one shape with one contour
     ├── hero-eye.js                  # His painted eye: its pupil, its lid (the game's bakes, the loader's hero)
     ├── hero-gesture.js              # What the hero does standing still: looks up or down side on, squats down now and then, peering about, or dizzy after a fall
-    ├── halo.js                      # What the hero needs now winks a couple of times as he comes up to it (an apple as it ripens), with a warm glow along its own outline; he looks right at it, whatever he does (Hero.setGaze)
+    ├── halo.js                      # What the hero needs now winks once as he comes up to it (an apple as it ripens), with a warm glow along its own outline and a soft hum in step with it; he looks right at it, whatever he does (Hero.setGaze)
     ├── look-spots.js                # The places where he looks (each level lists its own)
     ├── loader-stalk-eye.js          # The loader's stalk-eye growing round the hero, in its level's own look (forest-loader-eye.js, cave-loader-eye.js in the sections)
     ├── loader-hero.js               # The hero in the middle of the loader, his eyes on that stalk-eye
@@ -530,7 +530,7 @@ src/
     ├── munch-sound.js               # The newts' wet munching, made of them
     ├── berry-sound.js               # The apple bug eating, like ripe berries squashed, made of them
     ├── rope-sound.js                # Its tongue shot out, like a rope thrown and pulled taut, made of them
-    ├── wink-sound.js                # The soft glint heard as a thing winks at the hero (halo.js)
+    ├── wink-sound.js                # The soft hum heard as a thing winks at the hero (halo.js)
     ├── loader-gate.js               # That sound let through only while the loader's root grows (audio thread)
     ├── stone-seat.js                 # How far a stone is let down so no gap shows under it
     ├── sound.js                      # Audio (Web Audio API + background music)

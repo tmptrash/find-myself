@@ -792,7 +792,7 @@ export function playForestAppleSoftFall(instance, near = 1, x) {
 }
 
 /**
- * A thing winking at the hero (halo.js): one soft glint as it begins to wink.
+ * A thing winking at the hero (halo.js): one soft hum as it begins to wink.
  * @param {Object} instance - Sound instance from create()
  * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)
  * @param {number} x - World X it sounds from

@@ -93,6 +93,9 @@ const APPLE_BUG = {
   appleHideMax: 8,
   bombHideMin: 2,                   // After the burst of the bomb nearest its burrow (a short scare)
   bombHideMax: 4,
+  mouthJumpReach: 30,               // The hero jumping this near its burrow's lips (px) drives it deeper in
+  mouthHushMin: 4,                  // and keeps it there this long after his last jump (s)
+  mouthHushMax: 6,
   bombCowerMin: 2,                  // Out in the open a burst makes it crouch and freeze this long (s)
   bombCowerMax: 3.5,
   crawlerFearReach: 150,            // A crawler eating this near sends it home; it keeps this far from one while out

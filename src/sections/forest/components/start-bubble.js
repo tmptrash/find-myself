@@ -12,12 +12,14 @@ import * as StartCloud from '../utils/forest-start-cloud.js'
 // up (the first GRACE_SEC of movement are ignored, so spawn settle and the
 // camera snap never clear it).
 //
-// It is BUBBLE_W world px wide — wider than the dream so its lettering reads.
+// It is BUBBLE_W world px wide — wider than the dream so its lettering reads —
+// and not see-through at all (OPACITY), unlike the dreams.
 //
 const HEROES_URL = 'forest/compact/start_heroes.webp'
 const SPRITE_PREFIX = 'forest0-start-bubble'
 const GRAIN_SEED = 9320
 const BUBBLE_W = 260
+const OPACITY = 1
 const DURATION_SEC = 18
 const DISMISS_DISTANCE = 80
 const GRACE_SEC = 0.45
@@ -49,6 +51,7 @@ export function create(cfg) {
       spritePrefix: `${SPRITE_PREFIX}-${Locale.language()}`,
       grainSeed: GRAIN_SEED,
       width: BUBBLE_W,
+      opacity: OPACITY,
       z
     }),
     timer: 0,

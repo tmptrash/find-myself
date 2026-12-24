@@ -156,9 +156,12 @@ const STEP_DIP = 0.8
 //
 // Squatting he lets his body down till its bottom is CROUCH_OVER px over the
 // ground under it (its mean height CROUCH_AT px off his middle; CROUCH_FLAT px
-// down with none there), CROUCH_MOST px at the most, both feet staying flat on
-// it CROUCH_SPREAD px farther out from under their hips, his knees bent out to
-// their sides (CROUCH_KNEE of the bones' own bend).
+// down with none there), CROUCH_MOST px at the most, both feet staying on it
+// CROUCH_SPREAD px farther out from under their hips, his knees bent out to
+// their sides (CROUCH_KNEE of the bones' own bend). Each foot stands on the
+// ground where it has come to, one lower than the other on uneven soil: he sits
+// down on the higher one (no lower than its hip), the other reaches down to its
+// own. A foot that would come out over an edge stays where it stood.
 //
 const CROUCH_OVER = 4
 const CROUCH_AT = [-9, 0, 9]
@@ -398,11 +401,16 @@ export function poseStand(inst, cfg) {
     const ground = inst.ground[i] ?? groundOver(groundAt, leg.fx, y + hip.y - HALF)
     const lift = (stepOf(cfg.turn, i)?.lift ?? 0) * STEP_LIFT
     const footY = ground === null ? leg.hy + REACH : Math.max(leg.hy, ground - legR(inst, i) - lift)
-    leg.fx += side * (splayOf(footY + lift - leg.hy) + CROUCH_SPREAD * crouch)
-    if (crouch > 0) solveKnee(leg, leg.fx, footY, side, STAND_KNEE_SHARE + (CROUCH_KNEE - STAND_KNEE_SHARE) * crouch)
-    else {
-      const out = cfg.turn ? side + (cfg.turn.facing - side) * cfg.turn.share : side
-      solveKnee(leg, leg.fx, footY, Math.sign(out) || side, STAND_KNEE_SHARE * Math.abs(out))
+    const out = side * splayOf(footY + lift - leg.hy)
+    if (crouch > 0) {
+      const spot = seatOf(groundAt, leg.fx, out + side * CROUCH_SPREAD * crouch, y + hip.y - HALF, leg.hy + REACH + legR(inst, i))
+      leg.fx = spot.x
+      const seatY = spot.ground === null ? footY : Math.max(leg.hy, spot.ground - legR(inst, i) - lift)
+      solveKnee(leg, leg.fx, seatY, side, STAND_KNEE_SHARE + (CROUCH_KNEE - STAND_KNEE_SHARE) * crouch)
+    } else {
+      leg.fx += out
+      const way = cfg.turn ? side + (cfg.turn.facing - side) * cfg.turn.share : side
+      solveKnee(leg, leg.fx, footY, Math.sign(way) || side, STAND_KNEE_SHARE * Math.abs(way))
     }
     layJoin(leg)
   })
@@ -574,7 +582,26 @@ function crouchSink(inst, x, y, groundAt) {
     sum += ground - bottomY
     found++
   })
-  return Math.max(0, Math.min(CROUCH_MOST, (found ? sum / found : CROUCH_FLAT) - CROUCH_OVER))
+  const down = Math.min(CROUCH_MOST, (found ? sum / found : CROUCH_FLAT) - CROUCH_OVER)
+  return Math.max(0, inst.hips.reduce((most, hip, i) => Math.min(most, foldOf(inst, i, hip, y, groundAt)), down))
+}
+//
+// How far his body can go down till a leg's foot, set out to its side, is as
+// high as its hip.
+//
+function foldOf(inst, i, hip, y, groundAt) {
+  const side = Math.sign(hip.x - HALF) || 1
+  const { ground } = seatOf(groundAt, inst.legs[i].fx, side * (STAND_SPLAY + CROUCH_SPREAD), y + hip.y - HALF, Infinity)
+  return ground === null ? Infinity : ground - legR(inst, i) - (y + hip.y - HALF - HIP_TUCK + inst.shift)
+}
+//
+// Where a squatting foot stands, `out` px aside from `x`, and the ground there
+// — at `x` still with none there, or it lower than `lowest` (an edge).
+//
+function seatOf(groundAt, x, out, hipY, lowest) {
+  const ground = groundOver(groundAt, x + out, hipY)
+  if (ground !== null && ground <= lowest) return { x: x + out, ground }
+  return { x, ground: groundAt(x, hipY) ?? groundOver(groundAt, x, hipY) }
 }
 //
 // Two-bone IK: the foot pulled within reach of the hip, the knee off the

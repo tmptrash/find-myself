@@ -818,7 +818,7 @@ export const CFG = {
       landFreqEnd: 60,
       loaderBark: MASTER_VOLUME * 0.15, // Dry bark rubbed and crunching under the forest's loader (loader-sound.js)
       loaderScrape: MASTER_VOLUME * 0.095, // A stone dragged over the soil under the cave's
-      wink: MASTER_VOLUME * 0.07,      // The soft glint of what winks at the hero (wink-sound.js)
+      wink: MASTER_VOLUME * 0.07,      // The soft hum of what winks at the hero (wink-sound.js)
       step: MASTER_VOLUME * 0.75,
       stepFade: MASTER_VOLUME * 0.075,
       stepDuration: 0.05,

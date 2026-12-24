@@ -57,8 +57,8 @@ const LOADER_EYE_REVISION = 29
 //
 // The loader's picture (Ring.VIEW: a square) stands in a holder of its size,
 // LOADER_SIDE a side: set in index.html (the start loader is up before any
-// code) so that its circle goes round the ready screen's big eye on every
-// screen. The panel's side padding is no more
+// code), the same before the ready screen as before a level.
+// The panel's side padding is no more
 // than LOADER_SIDE_PAD_VW. Its canvases reach Stage.PAD units past the
 // holder all round, each as many px as the screen shows of it.
 //
@@ -196,11 +196,10 @@ let loaderSection = null
 const LEAVE_BACKDROP_MS = 4000
 let leaveBackdrop = null
 //
-// The ready screen has a big eye of its own: the loader over it stands its
-// circle right round that one, the hero in its place (eyeSpot: where it is on
-// the scene's canvas — the
-// middle of its white and its height, shares of the canvas, `w` × `h` CSS
-// px), so the one takes the other's place on the spot: leaving it
+// The ready screen has a big eye of its own: the loader over it stands
+// right on that one, as big as before a level, the hero in its place (eyeSpot:
+// where the middle of its white is on the scene's canvas, shares of the canvas,
+// `w` × `h` CSS px), so the one takes the other's place on the spot: leaving it
 // (setLeaveBackdrop) and coming in (standEye, once the scene is laid out;
 // till then the page's root carries READY_LOADER_CLASS and index.html's
 // --loader-shift and --loader-lift, the same place worked out ahead). Dropped as the loader goes.
@@ -294,7 +293,7 @@ export function setLevelBackdrop(section, source) {
  * left for the menu (see LEAVE_BACKDROP_MS): taken off the game's canvas
  * right after that frame is drawn.
  * @param {HTMLCanvasElement} source - The canvas with the frame on it
- * @param {{x: number, y: number, height: number}} eye - Its big eye (see standEye)
+ * @param {{x: number, y: number}} eye - Its big eye (see standEye)
  */
 export function setLeaveBackdrop(source, eye) {
   if (!source.width || !source.height || !source.clientWidth) return
@@ -304,10 +303,9 @@ export function setLeaveBackdrop(source, eye) {
 }
 
 /**
- * Stands the loader now on screen with its circle right round the ready screen's
- * eye (see eyeSpot).
+ * Stands the loader now on screen right on the ready screen's eye (see eyeSpot).
  * @param {HTMLCanvasElement} canvas - The scene's canvas
- * @param {{x: number, y: number, height: number}} eye - The middle of the white of its eye and the eye's height, shares of the canvas
+ * @param {{x: number, y: number}} eye - The middle of the white of its eye, shares of the canvas
  */
 export function standEye(canvas, eye) {
   if (!isLoaderVisible() || !canvas.clientWidth) return
@@ -839,7 +837,7 @@ function isLeaving() {
   return Boolean(leaveBackdrop) && performance.now() <= leaveBackdrop.until
 }
 //
-// The loader's picture put in its place: round the ready screen's eye while
+// The loader's picture put in its place: on the ready screen's eye while
 // there is one under it (eyeSpot; its frame covers the loader from the top
 // down: opaqueBackground), else in the middle of the screen.
 //
@@ -849,8 +847,6 @@ function placeEye() {
   if (!panel || !holder) return
   const spot = loaderSection ? null : eyeSpot
   const cover = spot && Math.max(loaderEl.clientWidth / spot.w, loaderEl.clientHeight / spot.h)
-  const side = spot ? `${Stage.sideFor(spot.height * spot.h * cover)}px` : LOADER_SIDE
-  Object.assign(holder.style, { width: side, height: side })
   panel.style.transform = spot
     ? `translate(${(spot.x - HALF) * spot.w * cover}px, ${spot.y * spot.h * cover - loaderEl.clientHeight * HALF}px)`
     : LOADER_LIFT

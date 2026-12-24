@@ -39,7 +39,7 @@ const DIM = { rise: [-DELAY, 0.48], fall: [0.82, 0.76] }
 // The glow, px: `base` and `more` of the thing's radius `r`; the line round
 // it, px wide, laid as COPIES of its silhouette moved off it.
 //
-const GLOW = { sprite: 'wink-glow-v1', size: 128, base: 26, more: 1.5, strong: 0.66, stops: [[0, 1], [0.22, 0.78], [0.55, 0.3], [1, 0]] }
+const GLOW = { sprite: 'wink-glow-v1', size: 128, base: 10, more: 1.25, strong: 0.66, stops: [[0, 1], [0.22, 0.78], [0.55, 0.3], [1, 0]] }
 const EDGE = { wide: 1.3, copies: 12, strong: 0.3 }
 const TINT = 0.26
 const GLEAM = { run: [0.1, 0.46], reach: 1.2, up: 0.4, r: 0.6, strong: 0.72 }

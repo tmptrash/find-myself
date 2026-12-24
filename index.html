@@ -46,12 +46,11 @@
     display: none;
   }
   /*
-   * The loader's side: its circle fits round the ready screen's big eye, which
-   * is 287 px tall, smaller on a narrow screen (820 px across) and
-   * on a short one (900 px down where under 700) — scenes/ready.js LIFE_HEIGHT,
-   * READY_VIEW_MIN_W, READY_VIEW_H, READY_COMPACT_MAX_H. The whole loader is
-   * 240 / 148 of that eye (loader-ring.js SIDE, loader-stage.js READY_EYE_HEIGHT):
-   * 465.4 px, 56.76 % of the width, 51.71 % of the height. A phone held
+   * The loader's side, the same before the ready screen and before a level:
+   * 465.4 px (its circle as big as the ready screen's eye, 287 px tall:
+   * scenes/ready.js LIFE_HEIGHT), 56.76 % of the width of a narrow screen (820 px
+   * across: READY_VIEW_MIN_W), 51.71 % of the height of a short one (900 px down
+   * where under 700: READY_VIEW_H, READY_COMPACT_MAX_H). A phone held
    * upright is never short: its world is scaled to its width (world px).
    */
   :root {
@@ -68,6 +67,8 @@
    * over the ground line, 0.66 of the height down; with a mouse raised by 4 %
    * of the height more, as far as the title over it has its room: raiseEye).
    * boot-loader.js stands it there to the pixel once that screen is laid out.
+   * In a window taller than the forest (1117 px) that screen is drawn larger,
+   * its eye 212.5 / 1117 of the height over the ground (game-engine.js nativeWorldScale).
    */
   :root.ready-loader {
     --loader-shift: calc(-0.003 * var(--loader-side));
@@ -76,6 +77,11 @@
   @media not all and (pointer: coarse) {
     :root.ready-loader {
       --loader-lift: calc(16vh - 0.4566 * var(--loader-side) - clamp(0px, 66vh - 1.2297 * var(--loader-side), 4vh));
+    }
+  }
+  @media (min-height: 1118px) and (min-width: 820px) and (hover: hover) {
+    :root.ready-loader {
+      --loader-lift: -7.02vh;
     }
   }
   /*

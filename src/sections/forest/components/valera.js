@@ -252,7 +252,7 @@ export function create(cfg) {
     restLeft: 0,
     eye: { open: 0, x: 0, y: 0, tx: 0, ty: 0, dartLeft: 0, onHero: false, blinkLeft: BLINK.max },
     lids: { open: 0, x: 0, y: 0 },
-    pose: { x: home.x, y: home.y, turn: 1, tailTurn: home.wood ? -home.wood.side : 1, stand: 1, sleep: 1, cry: 0, beat: 0, flick: 0, hold: 1, aim: 0, quiver: 0, crouch: 0, pitch: 0, rise: RISE.hang, look: 0, lean: 0, breath: 0, wave: Math.random() * TAU, time: Math.random() * BREATH_SEC }
+    pose: { x: home.x, y: home.y, turn: 1, tailTurn: home.wood ? -home.wood.side : 1, stand: 1, sleep: 1, cry: 0, beat: 0, flick: 0, hold: 1, slack: 0, aim: 0, quiver: 0, crouch: 0, pitch: 0, rise: RISE.hang, look: 0, lean: 0, breath: 0, wave: Math.random() * TAU, time: Math.random() * BREATH_SEC }
   }
   inst.drawSapInside = () => Sap.onDraw(inst.sap, true)
   inst.restLeft = pickRest(inst)
@@ -432,15 +432,20 @@ function pickRest({ rest }) {
   return rest ? randomIn(rest) : 0
 }
 //
-// Its wings start at once; its tail lets go before it lifts.
+// Its wings start at once; its tail lets go before it lifts (off a branch it is drawn
+// after it: forest-valera-unwind.js).
 //
 function takeOff(inst) {
   inst.goal = inst.stops[inst.stop]
+  inst.body.wood && Body.letGo(inst.body)
   inst.state = STATES.LET_GO
 }
 function tickLetGo(inst, dt) {
   const { pose } = inst
-  pose.hold = Math.max(0, pose.hold - dt / PARAMS.letGo)
+  if (inst.body.wood) {
+    pose.slack = Math.min(1, pose.slack + dt / PARAMS.unwind)
+    pose.slack >= 1 && (pose.hold = 0)
+  } else pose.hold = Math.max(0, pose.hold - dt / PARAMS.letGo)
   pose.hold <= 0 && startFlight(inst)
 }
 function startFlight(inst) {
@@ -552,6 +557,7 @@ function tickLand(inst, dt) {
 //
 function settle(inst, stop) {
   inst.perch = stop.perch
+  inst.pose.slack = 0
   Body.settle(inst.body, stop.wood ?? null, stop.soil?.z !== undefined)
   Root.settle(inst.root, stop.soil)
   Sap.settle(inst.sap)

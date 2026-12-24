@@ -225,9 +225,9 @@ const MS = 1000
 // ground line (the see-through margin under its roots' tips), the whole
 // eye lifted LIFE_RAISE px off it, hovering over the ground; on a desktop
 // by LIFE_RAISE_MORE of the view's height more, as far as the title over it
-// keeps its full size (raiseEye). The loader's circle fits round it on every
-// screen: a change of LIFE_HEIGHT or of the view's scale (READY_VIEW_H) goes
-// into index.html's --loader-side too.
+// keeps its full size (raiseEye). The loader stands on it: a change of
+// LIFE_HEIGHT or of the view's scale (READY_VIEW_H) goes
+// into index.html's --loader-side and --loader-lift too.
 //
 const LIFE_HEIGHT = 287
 let LIFE_WIDTH = LIFE_HEIGHT
@@ -1234,12 +1234,12 @@ function snapOnLeave(k, leave) {
   queueMicrotask(() => leaveAfterSnap(k, leave.ambient))
 }
 //
-// Where the centre eye is on the screen, for the loader's circle to stand round
+// Where the centre eye is on the screen, for the loader to stand on
 // it (BootLoader.standEye).
 //
 function eyeOnScreen() {
   const white = EyeHud.whiteAt(LIFE_HEIGHT)
-  return { x: (LIFE_X + white.x) / VIEW_W, y: (LIFE_Y + white.y) / VIEW_H, height: LIFE_HEIGHT / VIEW_H }
+  return { x: (LIFE_X + white.x) / VIEW_W, y: (LIFE_Y + white.y) / VIEW_H }
 }
 function leaveAfterSnap(k, ambient) {
   BootLoader.setLeaveBackdrop(k.canvas, eyeOnScreen())

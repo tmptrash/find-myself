@@ -1,4 +1,5 @@
 import { SIZE } from './forest-valera-picture.js'
+import * as Unwind from './forest-valera-unwind.js'
 import { along, measured, mix, pointAt } from '../../../utils/measured-way.js'
 
 //
@@ -36,7 +37,8 @@ const FIRST_LONG = 170
 // What is not wound yet follows round the wood in a wide loose curl, LOOSE of the
 // wound part's bend, drifting DRIFT px a px along the branch; the hanging tip's
 // bend goes STIR either way of that, STIR_HZ times a second. Over the first
-// EARLY of the hold's growth the tail goes over from hanging down to that.
+// EARLY of the hold's growth the tail goes over from hanging down to that. How it
+// comes off the wood again: forest-valera-unwind.js.
 //
 const LOOSE = 0.5
 const DRIFT = 0.12
@@ -47,11 +49,13 @@ const LEAST = 0.05
 //
 // Its back, not its side, is what shows round the wood, its belly being on the
 // bark: the one goes over into the other between these shares of the way from
-// the hips to the wood's face. It is darker by DARK.under where it turns under
+// the hips to the wood's face. Drawn off the wood it shows its side again: over these
+// shares (TURN_BACK) of its length gone from there. It is darker by DARK.under where it turns under
 // the wood, by DARK.behind behind it, and casts a shade on the bark, moved off it by SHADE
 // of its breadth there and SHADE.wide times as wide.
 //
 const TWIST = { from: 0.45, to: 1.05 }
+const TURN_BACK = { from: 0.45, to: 0.9 }
 const DARK = { under: 0.42, behind: 0.38 }
 const SHADE = { x: 0.16, y: 0.12, wide: 1.15, opacity: 0.34 }
 /**
@@ -81,6 +85,7 @@ export function create(k, body) {
     way: null,
     near: 0,
     long: 0,
+    unwind: Unwind.create(),
     line: Array.from({ length: STATIONS }, () => ({ x: 0, y: 0, z: 0, turn: 0, slant: 0, out: 0, held: 0, w: 0, full: 1, back: 0 })),
     front: row(() => k.vec2(0, 0)),
     above: row(() => k.vec2(0, 0)),
@@ -124,6 +129,51 @@ export function settle(inst, wood, hipsY) {
 export function lay(inst, pose, hips, loose, side) {
   layLine(inst, pose, hips, loose)
   layMesh(inst, pose, side)
+}
+
+/**
+ * The tail begins to come off the branch.
+ * @param {Object} inst - Coil inst
+ */
+export function letGo(inst) {
+  Unwind.start(inst.unwind)
+}
+
+/**
+ * Lays the tail out for this frame as it comes off the branch, the body sitting on
+ * it yet or flying up from it.
+ * @param {Object} inst - Coil inst
+ * @param {Object} cfg
+ * @param {{x: number, y: number}} cfg.spot - The place it sat at, in the body's own px
+ * @param {{x: number, y: number}} cfg.hips - Px from that spot
+ * @param {{x: number, y: number}} cfg.back - Which way the body goes on from the hips, away from the head (of length 1)
+ * @param {number} cfg.air - How far it has gone over from standing to flying: 0 … 1
+ * @param {number} cfg.slack - How far it has let go: 0 … 1
+ * @param {number} cfg.time - s
+ * @param {number} cfg.dt - Frame delta (s)
+ * @param {number} cfg.side - Which side of its way its back is on, as in lay
+ * @returns {boolean} False once it is off the wood (its last place stays in `line`)
+ */
+export function leave(inst, cfg) {
+  const { unwind, line, way, near, body, wood } = inst
+  const { spot, side, slack, time } = cfg
+  const eased = Unwind.shrunk(unwind)
+  const long = mix(inst.long, body.tail, eased)
+  const isOn = Unwind.lay(unwind, { ...cfg, way, long, bend: endBend(way.at(-1).round, time), drift: wood.side * DRIFT })
+  if (!isOn) return false
+  const turned = mix(near, unwind.woodAt, smooth(slack))
+  const whole = 1 - smooth((unwind.woodAt / long - TURN_BACK.from) / (TURN_BACK.to - TURN_BACK.from))
+  let found = 0
+  line.forEach((p, i) => {
+    const u = i / (STATIONS - 1)
+    const s = u * long
+    found = Unwind.placeAt(unwind, s, found, p)
+    p.w = body.thick * mix(slimAt(u), 1, eased)
+    p.full = fullAt(inst, u)
+    p.back = whole * smooth((s / turned - TWIST.from) / (TWIST.to - TWIST.from))
+  })
+  layMesh(inst, spot, side)
+  return true
 }
 
 /**
@@ -206,7 +256,7 @@ function layLine(inst, { hold, time }, hips, loose) {
   const early = smooth(hold / EARLY)
   const step = total / (STATIONS - 1)
   const from = wayAt(inst, hips, wound)
-  const bend = LOOSE / from.round * (1 + Math.sin(time * TAU * STIR_HZ) * STIR)
+  const bend = endBend(from.round, time)
   let { x, y, z, turn } = from
   let last = wound
   line.forEach((p, i) => {
@@ -230,9 +280,21 @@ function layLine(inst, { hold, time }, hips, loose) {
     p.out = at.out
     p.held = early * (1 - smooth((s - wound) / GRIP)) * smooth((s - near) / GRIP + 1)
     p.w = inst.body.thick * mix(1, slimAt(u), held)
-    p.full = Math.max(LEAST, along(inst.body.taper, 1 - u) / inst.body.thick)
+    p.full = fullAt(inst, u)
     p.back = early * smooth((s / near - TWIST.from) / (TWIST.to - TWIST.from))
   })
+}
+//
+// The bend of what is not wound, past a coil so wide.
+//
+function endBend(round, time) {
+  return LOOSE / round * (1 + Math.sin(time * TAU * STIR_HZ) * STIR)
+}
+//
+// How much of its picture's breadth the tail has there.
+//
+function fullAt({ body }, u) {
+  return Math.max(LEAST, along(body.taper, 1 - u) / body.thick)
 }
 //
 // Where the wound tail is `s` px from the hips: on its way down to the wood's

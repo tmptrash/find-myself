@@ -29,9 +29,6 @@ import * as StalkEye from './loader-stalk-eye.js'
 // what is left of it within FINISH.sec, never slower than FINISH.perSec (a
 // load that was quick ended with a long grow: most of the wait).
 //
-// Over the ready screen the circle goes round that screen's big eye, which is
-// READY_EYE_HEIGHT units of the picture tall there (sideFor).
-//
 // The eye is drawn in its picture's units (Ring.VIEW), PAD of them of room
 // round its picture (what grows on the stalk leans out of it), `scale` canvas
 // px a unit (sizeOf). A frame lasts FRAME_MOST s at the most (a page come
@@ -41,7 +38,6 @@ export const STYLE = { FOREST: 'forest', CAVE: 'cave' }
 export const PAD = 24
 export const FULL = 100
 const LOOKS = { [STYLE.FOREST]: ForestEye.LOOK, [STYLE.CAVE]: CaveEye.LOOK }
-const READY_EYE_HEIGHT = 148
 const CREEP = { perSec: 22, headroom: 12 }
 const BOOST = { perSec: 20, headroom: 16 }
 const CATCHUP = { gain: 1.6, most: 45 }
@@ -85,16 +81,6 @@ export function create(style) {
  */
 export function sizeOf(scale) {
   return { width: Math.round((Ring.VIEW.w + PAD * 2) * scale), height: Math.round((Ring.VIEW.h + PAD * 2) * scale), scale }
-}
-
-/**
- * How big the whole picture (Ring.VIEW, a square) is over the ready screen,
- * its circle round that screen's eye.
- * @param {number} height - That eye's height
- * @returns {number} The picture's side, in the same px
- */
-export function sideFor(height) {
-  return height * Ring.VIEW.h / READY_EYE_HEIGHT
 }
 
 /**

@@ -109,6 +109,11 @@ const SUNK = 9
 export const DIVE = 0.45
 const RAISED = [-78, -79, -64, -8, 61, 97, 90, 90]
 //
+// Come off a branch, the tail goes over from how it left the wood to how it trails in
+// the air in FREED_SEC s.
+//
+const FREED_SEC = 0.35
+//
 // The legs, in the picture's order (near hind, near fore, far hind, far fore).
 // A hind one hangs by the hips and reaches for a foot (px from the spot as it
 // stands, from the hip as it flies), a fore one by the chest (CHEST of the torso
@@ -176,6 +181,7 @@ export function create(k, look) {
     floor: Infinity,
     at: { x: 0, y: 0, dx: 0, dy: 0, dz: 0 },
     wood: null,
+    leaving: { isOn: false, x: 0, y: 0, side: 1, freed: 1, last: Array.from({ length: TAIL_STATIONS }, () => ({ x: 0, y: 0 })) },
     sunk: Infinity,
     pose: null,
     yaw: 0,
@@ -203,6 +209,22 @@ export function settle(inst, wood, isBehind = false) {
   inst.wood = wood
   inst.sunk = isBehind ? SUNK : Infinity
   Coil.settle(inst.coil, wood, HIPS.stand)
+  inst.leaving.isOn = false
+  inst.leaving.freed = 1
+}
+
+/**
+ * Its tail begins to let go of the branch it sits on; flying up it draws the tail off
+ * the wood after it.
+ * @param {Object} inst - Body inst
+ */
+export function letGo(inst) {
+  const { leaving, pose, torso } = inst
+  leaving.isOn = true
+  leaving.x = pose.x
+  leaving.y = pose.y
+  leaving.side = -flipOf(torso[0].yaw)
+  Coil.letGo(inst.coil)
 }
 
 /**
@@ -217,7 +239,7 @@ export function setFloor(inst, y) {
 /**
  * Lays the whole body out for this frame.
  * @param {Object} inst - Body inst
- * @param {Object} pose - x, y (world, the spot it stands on or would), turn and tailTurn (-1 facing left … 1 right: the body, the tail), stand, sleep, cry, beat, flick, hold (each 0 … 1: standing up, asleep, crying out, wings beating, wings thrown up, the tail's hold on the place), aim (0 … 1, how far the tail is raised to stab), quiver (px, how far it trembles aside in the ground now), crouch (0 standing … 1 folded; a little under 0: stretched), pitch (rad, the head's nose up), rise (rad, how steeply the neck points up in the air), look (rad, the head's turn on a perch), lean (-1 bent forward … 1 back), breath (-1 … 1), wave (rad, where the wave down its body is), time (s)
+ * @param {Object} pose - x, y (world, the spot it stands on or would), turn and tailTurn (-1 facing left … 1 right: the body, the tail), stand, sleep, cry, beat, flick, hold (each 0 … 1: standing up, asleep, crying out, wings beating, wings thrown up, the tail's hold on the place), slack (0 … 1, how far its tail has let go of the branch), aim (0 … 1, how far the tail is raised to stab), quiver (px, how far it trembles aside in the ground now), crouch (0 standing … 1 folded; a little under 0: stretched), pitch (rad, the head's nose up), rise (rad, how steeply the neck points up in the air), look (rad, the head's turn on a perch), lean (-1 bent forward … 1 back), breath (-1 … 1), wave (rad, where the wave down its body is), time (s)
  * @param {number} [dt=0] - Frame delta (s)
  */
 export function onUpdate(inst, pose, dt = 0) {
@@ -230,7 +252,7 @@ export function onUpdate(inst, pose, dt = 0) {
   layLoose(inst)
   layRope(inst, dt)
   drawTorso(inst)
-  layTail(inst)
+  layTail(inst, dt)
   layHead(inst)
 }
 
@@ -428,17 +450,59 @@ function hangOn(inst, p, s, dt) {
 }
 //
 // The tail: loose in the air and on the way down, then into the soil or round
-// the wood as far as `hold` has it.
+// the wood as far as `hold` has it, then coming off the wood.
 //
-function layTail(inst) {
-  if (!isOnWood(inst)) return layPlanted(inst)
-  const { pose, coil, loose, torso, line } = inst
+function layTail(inst, dt) {
+  const { pose, coil, loose, torso, line, leaving } = inst
+  leaving.isOn && drawOff(inst, dt)
+  if (!isOnWood(inst)) {
+    leaving.freed < 1 && trail(inst, dt)
+    return layPlanted(inst)
+  }
   line.forEach(p => { p.w = 0 })
   StripBundle.lay(inst.strips, 0, line, 1)
-  Coil.lay(coil, pose, torso[0], loose, -flipOf(torso[0].yaw))
+  leaving.isOn || Coil.lay(coil, pose, torso[0], loose, -flipOf(torso[0].yaw))
 }
-function isOnWood({ wood, pose }) {
-  return !!wood && pose.hold > 0
+function isOnWood({ wood, pose, leaving }) {
+  return !!wood && (pose.hold > 0 || leaving.isOn)
+}
+//
+// The tail coming off the wood; the moment it is off, how it lay from the hips is kept.
+//
+function drawOff(inst, dt) {
+  const { pose, coil, torso: [hips, next], leaving } = inst
+  const offX = (leaving.x - pose.x) / SIZE
+  const offY = (leaving.y - pose.y) / SIZE
+  const long = Math.hypot(hips.x - next.x, hips.y - next.y) || 1
+  leaving.isOn = Coil.leave(coil, {
+    spot: { x: pose.x + offX, y: pose.y + offY },
+    hips: { x: hips.x - offX, y: hips.y - offY },
+    back: { x: (hips.x - next.x) / long, y: (hips.y - next.y) / long },
+    air: 1 - pose.stand,
+    slack: pose.slack,
+    time: pose.time,
+    dt,
+    side: leaving.side
+  })
+  if (leaving.isOn) return
+  leaving.freed = 0
+  const [first] = coil.line
+  leaving.last.forEach((p, i) => {
+    const from = coil.line[Math.round(i / (TAIL_STATIONS - 1) * (coil.line.length - 1))]
+    p.x = from.x - first.x
+    p.y = from.y - first.y
+  })
+}
+//
+// Just off the wood: from how it left it to how the rope has it.
+//
+function trail({ loose, leaving, torso: [hips] }, dt) {
+  const u = smooth(leaving.freed)
+  loose.forEach((p, i) => {
+    p.x = mix(hips.x + leaving.last[i].x, p.x, u)
+    p.y = mix(hips.y + leaving.last[i].y, p.y, u)
+  })
+  leaving.freed = Math.min(1, leaving.freed + dt / FREED_SEC)
 }
 function layLoose(inst) {
   const { pose, loose, torso, look, wood, past } = inst

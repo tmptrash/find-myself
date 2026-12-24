@@ -72,7 +72,7 @@ const SPOT_PAD = 3
 // rootlets on both (ROOT_LETS), hanging free in the water at its end, in the
 // tones of that bark.
 //
-const ROOT_SPRITE = 'forest0-water-flower-root-v7'
+const ROOT_SPRITE = 'forest0-water-flower-root-v8'
 const ROOT_GRAIN_SEED = 6307
 const ROOT_SEED = 6311
 const ROOT = {
@@ -90,13 +90,14 @@ const ROOT_INKS = { rootContour: COLORS.barkRim, root: COLORS.bark, rootLight: C
 //
 // The bark is laid along a root in cuts across it, one a px of its way, each
 // lapping BARK_LAP px over its neighbours: read off the stem to and fro between
-// BARK_FROM and BARK_TO px of its middle line. SMOOTH: a root's line is taken every
+// BARK_FROM and BARK_TO px of its middle line, well short of the bell: its dark
+// green edge lay across the root as a cut. SMOOTH: a root's line is taken every
 // so many of its points, a round line through them. EDGE_SOFT px past a root's
 // edge the painted edge fades out.
 //
 const BARK_LAP = 0.7
 const BARK_FROM = 40
-const BARK_TO = 900
+const BARK_TO = 780
 const BARK_CUT = 14
 const SMOOTH = 3
 const EDGE_SOFT = 0.5

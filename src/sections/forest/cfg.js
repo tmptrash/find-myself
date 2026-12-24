@@ -191,7 +191,8 @@ const VALERA = {
   flySpeed: 430,                    // Speed along its way through the air
   landDuration: 0.5,                // Descent onto the spot
   takeHold: 1.5,                    // Its tail winds round the branch or goes into the soil and puts down a root
-  letGo: 0.4                        // And lets go before it takes off
+  letGo: 0.4,                       // And lets go of the ground before it takes off
+  unwind: 0.95                      // Or of the branch: its coils loosen, their end winds off
 }
 
 //

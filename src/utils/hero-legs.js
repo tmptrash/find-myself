@@ -180,6 +180,15 @@ const RISE_LEAN = 7
 const RISE_KNEE_SHARE = 1
 const TRAIL_LIFT = 1.2
 //
+// Squatting he lets his body down till its bottom is CROUCH_OVER px over the
+// ground under it, both feet staying flat on it CROUCH_SPREAD px farther out
+// from under their hips, his knees bent out to their sides (CROUCH_KNEE of the
+// bones' own bend).
+//
+const CROUCH_OVER = 4
+const CROUCH_SPREAD = 3
+const CROUCH_KNEE = 1
+//
 // Gait, one cycle per RUN_CYCLE_SEC, the legs half a cycle apart: a foot
 // plants STRIDE/2 ahead of its hip, slides back along the surface for the
 // STANCE_SHARE of the cycle to STRIDE/2 behind it, then lifts up to LIFT
@@ -362,6 +371,7 @@ export function pose(inst, cfg) {
  * @param {number} [cfg.facing=1] - -1: the body is drawn mirrored
  * @param {number} [cfg.lean=0] - Deg the body leans round its join with the legs
  * @param {number} [cfg.sit=0] - Sitting down on the ground, legs hanging in front of it: how far (0 … 1)
+ * @param {number} [cfg.crouch=0] - Squatting: how far down (0 … 1)
  * @param {Object|null} [cfg.rise=null] - Getting up from there on one leg (HeroGesture.riseOf)
  * @param {{share: number, facing: number, feet: Array<number>, steps: Array<{share: number, lift: number}>, body: Object|null}|null} [cfg.turn] - Turned side on: how far (0 … 1), which way, how far ahead of their hips the feet stand then, how far round each foot has stepped and how high it is (the one on the side he turns to first), the body picture's sampleBodyTones()
  */
@@ -402,8 +412,9 @@ export function poseStand(inst, cfg) {
   inst.tones = body?.columns ?? null
   inst.silhouette = body?.silhouette ?? null
   const sit = rise ? 1 - rise.up : cfg.sit ?? 0
-  const sink = rise || sit !== 0 ? seatSink(inst, x, y, groundAt) : 0
-  inst.bodyDy = inst.shift + sit * sink + dipOf(cfg.turn)
+  const crouch = cfg.crouch ?? 0
+  const sink = rise || sit !== 0 || crouch !== 0 ? seatSink(inst, x, y, groundAt) : 0
+  inst.bodyDy = inst.shift + sit * sink + crouch * Math.max(0, sink - SEAT_IN - CROUCH_OVER) + dipOf(cfg.turn)
   inst.bodyDx = rise ? rise.side * rise.over * RISE_OVER : 0
   inst.bodyX = x + inst.bodyDx
   inst.bodyTop = y + inst.bodyDy - HALF
@@ -416,11 +427,12 @@ export function poseStand(inst, cfg) {
     const ground = inst.ground[i] ?? groundOver(groundAt, leg.fx, y + hip.y - HALF)
     const lift = (stepOf(cfg.turn, i)?.lift ?? 0) * STEP_LIFT
     const footY = ground === null ? leg.hy + REACH : Math.max(leg.hy, ground - legR(inst, i) - lift)
-    leg.fx += side * splayOf(footY + lift - leg.hy)
+    leg.fx += side * (splayOf(footY + lift - leg.hy) + CROUCH_SPREAD * crouch)
     leg.seatX = x + hip.x - HALF + side * SIT_SPREAD
     leg.seatY = y + hip.y - HALF - HIP_TUCK + inst.shift + sink + SIT_HANG
     if (rise) side === rise.side ? pushUp(leg, footY, side, rise) : drawIn(leg, footY, side, rise)
     else if (sit > 0) hangDown(leg, footY, sit)
+    else if (crouch > 0) solveKnee(leg, leg.fx, footY, side, STAND_KNEE_SHARE + (CROUCH_KNEE - STAND_KNEE_SHARE) * crouch)
     else {
       const out = cfg.turn ? side + (cfg.turn.facing - side) * cfg.turn.share : side
       solveKnee(leg, leg.fx, footY, Math.sign(out) || side, STAND_KNEE_SHARE * Math.abs(out))

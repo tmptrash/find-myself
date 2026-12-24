@@ -86,7 +86,9 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 //   body breaks that off: it bites him or runs from him); a woodlouse on
 //   its back or a worm lying out (told.easy), hungry or not, it rushes at (RUSH px/s, no
 //   pauses between its dashes) to have it before it rights itself —
-//   leaving off for it a fight, or its way into a burrow to hide in; a
+//   leaving off for it a fight, or its way into a burrow to hide in; from one
+//   on its back near by (told.sure) nothing turns it: no danger, no fang, no
+//   stalk-eye it shuns, no rival — it eats it up first; a
 //   pen's newt out of its pen too, back in once it has done;
 // - its prey lost: it goes to where it last knew it and waits there
 //   (WATCH..+RANGE s; knowing only a spot the ground shook at, it walks
@@ -963,29 +965,34 @@ export function create(cfg) {
  * it — fear first.
  * @param {Object} inst - Newt
  * @param {number} dt - Seconds since it last thought
- * @param {Object} told - What its senses give it (cave-eco.js): danger (the climber or the hero is known to be near) at dangerX; contact (the hero is on its body and it is hungry, or — a pen's newt — in its pen: no fear, it turns on him); call (a pen's newt: the hero has come into its pen — lying in its burrow, it comes out at once at callX's side); flipX (lying in a burrow: a woodlouse on its back near by, or a worm lying out — NaN: none — out at once at its side); rival (another newt it knows of near by, null: none); prey (what it knows it could eat, null: nothing) of preyKind at preyX — easy (a woodlouse on its back, a worm lying out: it rushes at it hungry or not, and fears no more) —, whether its mouth has reached it (touch), whether it is only a spot something stirred at (quiet: it goes there at a walk and waits)
+ * @param {Object} told - What its senses give it (cave-eco.js): danger (the climber or the hero is known to be near) at dangerX; contact (the hero is on its body and it is hungry, or — a pen's newt — in its pen: no fear, it turns on him); call (a pen's newt: the hero has come into its pen — lying in its burrow, it comes out at once at callX's side); flipX (lying in a burrow: a woodlouse on its back near by, or a worm lying out — NaN: none — out at once at its side); rival (another newt it knows of near by, null: none); prey (what it knows it could eat, null: nothing) of preyKind at preyX — sure (a woodlouse on its back near by: nothing turns it from that), easy (a woodlouse on its back, a worm lying out: it rushes at it hungry or not, and fears no more) —, whether its mouth has reached it (touch), whether it is only a spot something stirred at (quiet: it goes there at a walk and waits)
  * @param {Object} eco - The burrows' world (its time, floors)
  */
 export function think(inst, dt, told, eco) {
   inst.energy = Math.max(0, inst.energy - (BURN + (inst.speed > 0 ? BURN_MOVING : 0)) * dt)
   inst.bite = null
   inst.shunFor = Math.max(0, inst.shunFor - dt)
-  const prey = Boolean(told.prey) && !isShunned(inst, told.preyX)
+  const sure = Boolean(told.sure)
+  const prey = Boolean(told.prey) && (sure || !isShunned(inst, told.preyX))
   const easy = told.easy && prey
   inst.hissUp += ((inst.hissFor > 0 ? 1 : 0) - inst.hissUp) * Math.min(1, dt * HISS_EASE)
   inst.shyFor = Math.max(0, inst.shyFor - dt)
   inst.flinchFor = Math.max(0, inst.flinchFor - dt)
   inst.angryFor = Math.max(0, inst.angryFor - dt)
-  inst.fear = told.danger ? FEAR : (told.contact || easy) && inst.shyFor <= 0 ? 0 : Math.max(0, inst.fear - dt)
+  inst.fear = sure ? 0 : told.danger ? FEAR : (told.contact || easy) && inst.shyFor <= 0 ? 0 : Math.max(0, inst.fear - dt)
   inst.fearX = told.danger ? told.dangerX : inst.fearX
   inst.stungFor = Math.max(0, inst.stungFor - dt)
   inst.quickFor = Math.max(0, inst.quickFor - dt)
   inst.aim.on = false
   inst.rush = easy
   if (inst.fall.on || inst.coiled) return
+  if (sure) {
+    inst.startleFor = 0
+    inst.hissFor > 0 && endFaceOff(inst)
+  }
   if (inst.startleFor > 0) return startled(inst, dt, eco)
   if (inst.state === STATE.HIDING && inst.den >= 0) return inDen(inst, told, eco)
-  if (inst.run >= 0) return onWall(inst, dt, eco)
+  if (inst.run >= 0) return sure ? comeDown(inst) : onWall(inst, dt, eco)
   inst.wade = inWater(inst, eco.floors[inst.floor])
   if (inst.wade) return wadeOut(inst, eco.floors[inst.floor])
   //
@@ -996,7 +1003,7 @@ export function think(inst, dt, told, eco) {
   if (inst.fear > 0) return flee(inst, inst.fearX, eco.floors[inst.floor])
   if (inst.state === STATE.HIDING && !easy) return
   if (inst.hissFor > 0) return faceOff(inst, dt, eco)
-  if (told.rival && inst.state === STATE.FIGHT) return goFor(inst, told.rival)
+  if (told.rival && !sure && inst.state === STATE.FIGHT) return goFor(inst, told.rival)
   if (told.rival && !easy && eco.time >= inst.peaceAt) return faceUp(inst, told.rival)
   inst.state === STATE.FIGHT && setState(inst, STATE.ROAM)
   if (inst.state === STATE.EAT && inst.t < inst.waitFor && !told.contact) return
@@ -2803,6 +2810,12 @@ function onWall(inst, dt, eco) {
   if (Math.random() < FALL_CHANCE * dt && hangs(inst) && fallDry(inst, eco)) return
   if (inst.fear <= 0 || inst.runFlee) return
   if (isCutOff(inst)) return fleeOnWall(inst, eco)
+  comeDown(inst)
+}
+//
+// Back down the way it went up, at a run.
+//
+function comeDown(inst) {
   if (inst.runBack) return
   inst.runBack = true
   bolt(inst, STATE.FLEE)

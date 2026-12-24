@@ -12,20 +12,21 @@
 // DIZZY: fallen from high, he sits down on the ground over DOWN_SEC, his eyes
 // going round and white fireflies circling over his head, then gets up over
 // RISE_SEC (see RISE).
-// REST: he sits down so of his own accord, at a random moment, with no
-// fireflies and his eyes as ever (WAIT s of
+// CROUCH: he squats down of his own accord, at a random moment (WAIT s of
 // standing still: a dream he has dozed off into, a level's hint, has been seen
-// by then, dream-bubble.js).
+// by then, dream-bubble.js), over CROUCH.down s, narrows his eyes and peers to
+// one side and the other (GLANCES: which way, how long), then stands up over
+// CROUCH.up s; he breathes meanwhile, going down and up by CROUCH.breath of it.
 //
 // Any of them ends the moment he is told to run or jump: he does it at once.
 //
-const KIND = { LOOK: 'look', DIZZY: 'dizzy', REST: 'rest' }
+const KIND = { LOOK: 'look', DIZZY: 'dizzy', CROUCH: 'crouch' }
 const LEAN = { down: 9, up: -9 }
 const TILT_RATE = 5
 const EYES_SEC = 0.3
 const TURN_SEC = 0.8
 export const TURN_FRAMES = 24
-const WAIT = { least: 8, range: 9 }
+const WAIT = { least: 6, range: 7 }
 //
 // Where the legs stand side on (px ahead of where a running body has them, the
 // near one first): the near one shows whole, the far one a good half hidden
@@ -41,6 +42,20 @@ const STEPS = [
   [{ from: 0, to: 0.25, share: 0.45 }, { from: 0.5, to: 0.75, share: 1 }],
   [{ from: 0.25, to: 0.5, share: 0.55 }, { from: 0.75, to: 1, share: 1 }]
 ]
+const CROUCH = { down: 0.4, up: 0.45, breath: 0.05, breathSec: 1.9 }
+const GLANCES = [
+  { way: 0, sec: 0.35 },
+  { way: -1, sec: 1.3 },
+  { way: 1, sec: 1.4 },
+  { way: -1, sec: 0.9 },
+  { way: 0, sec: 0.3 }
+]
+const CROUCHED_SEC = CROUCH.down + GLANCES.reduce((sum, { sec }) => sum + sec, 0) + CROUCH.up
+//
+// His eyes narrow over the last part of the way down (from this share of it)
+// and open again as he starts to rise.
+//
+const SQUINT_FROM = 0.5
 const DOWN_SEC = 0.16
 const SIT_SEC = 2.1
 const RISE_SEC = 1.25
@@ -75,7 +90,8 @@ export function create() {
     kind: null,
     t: 0,
     still: false,
-    restIn: restWait(),
+    crouchIn: crouchWait(),
+    side: 1,
     isUp: false,
     isAsked: false,
     turn: 0,
@@ -106,7 +122,8 @@ export function onUpdate(inst, still, told, dt) {
     sit(inst)
     return
   }
-  inst.kind === null && waitRest(inst, dt)
+  inst.kind === null && waitCrouch(inst, dt)
+  isCrouching(inst) && inst.t >= CROUCHED_SEC && end(inst)
   inst.kind === KIND.LOOK && turn(inst, dt)
 }
 
@@ -116,7 +133,7 @@ export function onUpdate(inst, still, told, dt) {
  * @param {{up: boolean}|null} look - Null: no more
  */
 export function setLook(inst, look) {
-  if (isSitting(inst)) return
+  if (isSitting(inst) || isCrouching(inst)) return
   inst.isAsked = Boolean(look)
   if (!look) return
   const isOn = inst.kind === KIND.LOOK
@@ -134,12 +151,47 @@ export function dizzy(inst) {
 }
 
 /**
- * Whether he sits: dizzy after a fall or resting of his own accord.
+ * Whether he sits on the ground: dizzy after a fall.
  * @param {Object} inst - Gesture inst
  * @returns {boolean}
  */
 export function isSitting(inst) {
-  return isDizzy(inst) || inst.kind === KIND.REST
+  return isDizzy(inst)
+}
+
+/**
+ * Whether he squats, peering about.
+ * @param {Object} inst - Gesture inst
+ * @returns {boolean}
+ */
+export function isCrouching(inst) {
+  return inst.kind === KIND.CROUCH
+}
+
+/**
+ * How far down he squats.
+ * @param {Object} inst - Gesture inst
+ * @returns {number} 0 standing … 1 all the way down
+ */
+export function crouchShare(inst) {
+  if (!isCrouching(inst)) return 0
+  const down = ease(Math.min(inst.t / CROUCH.down, (CROUCHED_SEC - inst.t) / CROUCH.up))
+  return down * (1 - CROUCH.breath * (1 - Math.cos(inst.t / CROUCH.breathSec * TAU)) / 2)
+}
+
+/**
+ * Which way he peers, his eyes narrowed; null: they are open.
+ * @param {Object} inst - Gesture inst
+ * @returns {number|null} -1 left, 0 ahead, 1 right
+ */
+export function squintWay(inst) {
+  if (!isCrouching(inst) || inst.t < CROUCH.down * SQUINT_FROM || inst.t > CROUCHED_SEC - CROUCH.up) return null
+  let left = inst.t - CROUCH.down
+  for (const { way, sec } of GLANCES) {
+    if (left < sec) return way * inst.side
+    left -= sec
+  }
+  return 0
 }
 
 /**
@@ -227,20 +279,21 @@ function begin(inst, kind) {
   inst.lean = 0
   inst.turn = 0
   inst.rise.side = Math.random() < 0.5 ? -1 : 1
+  inst.side = inst.rise.side
 }
 function end(inst) {
   inst.kind = null
   inst.t = 0
   inst.lean = 0
   inst.turn = 0
-  inst.restIn = restWait()
+  inst.crouchIn = crouchWait()
 }
-function restWait() {
+function crouchWait() {
   return WAIT.least + Math.random() * WAIT.range
 }
-function waitRest(inst, dt) {
-  inst.restIn -= dt
-  inst.restIn <= 0 && begin(inst, KIND.REST)
+function waitCrouch(inst, dt) {
+  inst.crouchIn -= dt
+  inst.crouchIn <= 0 && begin(inst, KIND.CROUCH)
 }
 //
 // Sitting (dizzy, his eyes go round); then he has got up.

@@ -23,6 +23,12 @@ const CHINESE = 'zh'
 const NORWEGIAN = 'no'
 const NORWEGIAN_CODES = ['nb', 'nn']
 const RIGHT_TO_LEFT = ['ar']
+//
+// The languages the list starts with, and the one put in its middle; the
+// others stand by their names.
+//
+const FIRST = [DEFAULT_LANGUAGE, 'uk']
+const MIDDLE = 'ru'
 let current = DEFAULT_LANGUAGE
 let strings = ENGLISH
 let loading = null
@@ -82,12 +88,13 @@ export function fetchAhead(code) {
 }
 
 /**
- * All the languages the game speaks, by their own names: the Latin script
- * first, then the others.
- * @returns {Array<string>} 'cs', 'da', …
+ * All the languages the game speaks, in the order the player goes through them:
+ * FIRST, then by their own names (the Latin script, then the others), MIDDLE
+ * halfway through them all.
+ * @returns {Array<string>} 'en', 'uk', …
  */
 export function languages() {
-  known ??= [DEFAULT_LANGUAGE, ...LOADERS.keys()].sort((a, b) => nameOf(a).localeCompare(nameOf(b), DEFAULT_LANGUAGE))
+  known ??= inOrder()
   return known
 }
 
@@ -107,6 +114,12 @@ export function nameOf(code) {
  */
 export function direction() {
   return RIGHT_TO_LEFT.includes(current) ? 'rtl' : 'ltr'
+}
+function inOrder() {
+  const byName = [...LOADERS.keys()].filter(code => !FIRST.includes(code) && code !== MIDDLE).sort((a, b) => nameOf(a).localeCompare(nameOf(b), DEFAULT_LANGUAGE))
+  const order = [...FIRST, ...byName]
+  order.splice(Math.floor(order.length / 2), 0, MIDDLE)
+  return order
 }
 async function bringIn() {
   const code = chooseLanguage()

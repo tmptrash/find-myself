@@ -16,7 +16,8 @@ import * as ForestGroundLine from './forest-ground-line.js'
 // hunt nor carry him, the mushrooms and stalk eyes do not throw him up, the
 // bombs do not come down. Boxes of their own put the hero somewhere
 // (HERO_SPOTS): ticked at their place, unticked at the level's start. The
-// trees stay: their branches carry him. "hidden hero": nothing in the
+// trees stay: their branches carry him. A button takes the player to the
+// cave, however far he is in the forest. "hidden hero": nothing in the
 // forest sees or hurts him.
 //
 const KEY_SAVED = 'forest.layers'
@@ -28,6 +29,7 @@ const LINE_W = 1
 // is told it) and its label.
 //
 export const HERO_SPOT = { LAKE_SHORE: 'lakeShore', BEFORE_PIT: 'beforePit' }
+const CAVE_LABEL = 'cave0'
 const HERO_SPOTS = [{ key: HERO_SPOT.LAKE_SHORE, label: 'lake shore' }, { key: HERO_SPOT.BEFORE_PIT, label: 'before pit' }]
 
 /**
@@ -107,6 +109,7 @@ const SPEC = {
   groups: GROUPS,
   apart: APART,
   spots: HERO_SPOTS,
+  buttons: [{ label: CAVE_LABEL, onPress: inst => inst.cfg.onCave() }],
   types: TYPES,
   needs: NEEDS,
   onShow,
@@ -129,6 +132,7 @@ export { onToggleTap, shows, isOn, onUpdate, onDraw, destroy } from '../../../ut
  * @param {Object} cfg.level - The forest level
  * @param {() => void} cfg.onLines - Called once a layer is shown or hidden (the level's things shown as the boxes have them)
  * @param {(spot: string, on: boolean) => void} cfg.onPlace - One of the hero's boxes (HERO_SPOT) ticked (put him there) or unticked (put him at the level's start)
+ * @param {() => void} cfg.onCave - The button to the cave pressed
  * @returns {Object|null} Panel inst, null when it is not asked for
  */
 export function create(cfg) {

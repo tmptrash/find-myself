@@ -81,7 +81,7 @@ import * as View from './cave-view.js'
 import * as Layers from './cave-layers.js'
 import * as CaveLookSpots from './cave-look-spots.js'
 import * as LookSpots from '../../../utils/look-spots.js'
-import * as Glint from '../../../utils/glint.js'
+import * as Halo from '../../../utils/halo.js'
 //
 // Cave lesson 0 — the hero drops in from the forest down the tunnel the
 // forest eye-flower's roots tore through the ceiling, onto the lake's left
@@ -106,7 +106,7 @@ const KEY_LAST_LESSON = 'lastLesson'
 const KEY_SAFE_SPOT = 'cave.safeSpot'
 const SAFE_STEP = 150
 const KEY_REACHED = 'cave.reached'           // Menu shows the cave's icon once the hero got here
-const KEY_SHOOTERS_DRY = 'cave.shootersDry'  // The thorn shooters have shot each other and withered
+const KEY_SHOOTERS_DRY = 'cave.shootersSpent' // The thorn shooters have shot each other at the hero and withered
 const KEY_SHOOTER_FANGS = 'cave.shooterFangs' // The fangs they have shot into each other, in them next time too
 const KEY_GUARD_BLIND = 'cave.guardBlind'    // The slug has blinded the guarding stalk-eye: the way past it is open
 const KEY_PIT_BITES = 'cave.pitBites'        // The bites they took out of it, to be in it next time too
@@ -548,6 +548,16 @@ const HOP_LAND_LEAST = 0.35
 const LAKE_SKY_TOP = 140
 const LAKE_SKY_LOW = 30
 const Z_LIGHTS = 9
+//
+// What the hero needs now winks at him (halo.js): the dry mushroom till he has
+// bounced off it, the pad plant till he has been on it or over the lake. Its
+// light lies this far under its layer and over it; the pad plant's is this
+// high.
+//
+const HALO_GAP = 0.004
+const PADS_HALO_HALF_H = 9
+const KEY_USED_THINGS = 'cave.usedThings'
+const THING = { MUSHROOM: 'mushroom', PADS: 'pads' }
 const Z_FRONT = CFG.visual.zIndex.player + 1
 const Z_FRONT_PLANTS = CFG.visual.zIndex.player + 0.25
 //
@@ -1006,11 +1016,14 @@ const LAKE_LAND_WAVE = 0.4
 const LAKE_SINK = 150
 const LAKE_DRAG = 20
 //
-// A strider has gone down under him to his middle: he drowns as in the
-// forest's lake — no control over himself any more, his eyes darting about,
-// he trembles and goes down slowly (LAKE_DROWN_SINK px/s) to the bed, and is
-// gone LAKE_DROWN_SEC s after he began to.
+// Once his eyes are under the lake's water (LAKE_EYES px over his middle:
+// fallen in, or waded in too deep), or a strider has gone down under him to his
+// middle, he drowns as in the forest's lake — no control over himself any more,
+// standing upright, his eyes darting about, he trembles and goes down slowly
+// (LAKE_DROWN_SINK px/s) to the bed, and is gone LAKE_DROWN_SEC s after he
+// began to.
 //
+const LAKE_EYES = 14
 const LAKE_DROWN_SINK = 48
 const LAKE_DROWN_SEC = CFG.game.drownMaxSec
 const SHORE_DIP = 6
@@ -1456,7 +1469,14 @@ function build(k) {
   BootLoader.setLoaderBarPct(BUILD_BAR.world)
   setMovingLines(inst)
   inst.lookSpots = CaveLookSpots.create()
-  inst.glint = Glint.create({ k, things: () => glintThings(inst) })
+  inst.halo = Halo.create({
+    k,
+    usedKey: KEY_USED_THINGS,
+    things: [
+      { name: THING.MUSHROOM, under: Z_TERRAIN - HALO_GAP, over: Z_TERRAIN + HALO_GAP, at: () => (shows(inst, Layers.LAYER.MUSHROOM) ? Lantern.box(inst.lantern) : null), draw: light => Lantern.onDrawLight(inst.lantern, light) },
+      { name: THING.PADS, under: Z_LURKER - HALO_GAP, over: Z_LAKE_SURFACE + HALO_GAP, at: () => padsHaloAt(inst), draw: light => Pads.onDrawCrownLight(inst.pads, light) }
+    ]
+  })
   const keptAt = keptPose(inst)
   spawnHero(inst, keptAt ?? entryPose())
   //
@@ -1609,8 +1629,8 @@ function updateHero(inst, char) {
   trackLanding(inst, char)
   Lantern.onUpdate(inst.lantern, shows(inst, Layers.LAYER.MUSHROOM) ? inst.heroInst : null) && lanternBounce(inst)
   trackSafeSpot(inst, char)
-  Glint.onUpdate(inst.glint, inst.k.dt(), heroPos(inst), inst.drawView)
-  LookSpots.onUpdate(inst.lookSpots, inst.heroInst, inst.k.dt(), !inst.thrown && !inst.underLake, Glint.lookAt(inst.glint))
+  Halo.onUpdate(inst.halo, inst.k.dt(), heroPos(inst))
+  LookSpots.onUpdate(inst.lookSpots, inst.heroInst, inst.k.dt(), !inst.thrown && !inst.underLake, Halo.lookAt(inst.halo))
   const { x, y } = char.pos
   const feet = y + Layout.HERO_FEET_DY
   const prevFeet = inst.lastFeet ?? feet
@@ -2271,6 +2291,7 @@ function startleRunners(inst, at) {
 function lanternBounce(inst) {
   shows(inst, Layers.LAYER.MUSHROOM) && CaveSound.playLanternBounce(inst.caveSound)
   inst.swarmIn = SWARM_DELAY
+  Halo.use(inst.halo, THING.MUSHROOM)
 }
 //
 // Once the wait after a bounce is over the mushroom's fireflies come out
@@ -3448,6 +3469,7 @@ function wadeLake(inst, char, wet) {
   inst.inLake = wet
   falls && fallIntoLake(inst, char.pos.x)
   under && !inst.lakeStirred && stirLake(inst, char.pos.x)
+  wet && Layout.isInLake(char.pos.x, char.pos.y - LAKE_EYES) && startDrowning(inst)
   wet || (inst.lakeStirred = false)
 }
 function fallIntoLake(inst, x) {
@@ -3462,13 +3484,15 @@ function stirLake(inst, x) {
   inst.fish.forEach(fish => Fish.startle(fish, x))
 }
 //
-// The strider under him has sunk: he begins to drown (see LAKE_DROWN_SINK).
+// The hero begins to drown (see LAKE_DROWN_SINK): whatever he was at, a jump
+// too, he hangs upright now.
 //
 function startDrowning(inst) {
   const hero = inst.heroInst
   if (inst.dead || inst.inTrumpet || inst.drownFor !== null || heroHidden(inst)) return
   inst.drownFor = 0
   hero.controlsDisabled = true
+  Hero.setUpright(hero, true)
   hero.character.vel.x = 0
   hero.character.gravityScale = 0
   dropOffStep(inst)
@@ -3477,6 +3501,7 @@ function startDrowning(inst) {
 function leaveLake(inst) {
   inst.underLake = false
   inst.drownFor = null
+  Hero.setUpright(inst.heroInst, false)
   inst.inLake = false
   inst.lakeStirred = false
 }
@@ -4345,7 +4370,6 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_BITTEN_HERO), { draw: () => drawBittenByNewt(inst) }])
   k.add([k.z(Z_BITTEN_HERO), { draw: () => drawCoiledHero(inst) }])
   k.add([k.z(Z_LIGHTS), { draw: () => drawLights(inst) }])
-  k.add([k.z(Z_HERO_FLIES), { draw: () => Glint.onDraw(inst.glint) }])
   k.add([k.z(Z_PLANTS_BEHIND), { draw: () => Front.onDrawBehind(inst.front, inst.drawView, shows(inst, Layers.LAYER.ROCK_PLANTS)) }])
   const frontPlants = () => Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.PLANTS)
   k.add([k.z(Z_FRONT_PLANTS), { draw: () => Hero.drawPlantsOver(inst.heroInst, frontPlants) }])
@@ -4446,16 +4470,13 @@ function drawLights(inst) {
   shows(inst, Layers.LAYER.SWARM) && Swarm.onDraw(inst.swarm)
 }
 //
-// What may glint now (glint.js): the dry mushroom he bounces off, the pad
-// plant he crosses the lake on.
+// The pad plant's crown on the water, where its halo is.
 //
-function glintThings(inst) {
-  const things = shows(inst, Layers.LAYER.MUSHROOM) ? [Lantern.capTop(inst.lantern)] : []
+function padsHaloAt(inst) {
   const { x1, x2 } = Pads.crownSpan(inst.pads)
   const x = (x1 + x2) / 2
   const y = Pads.crownLine(inst.pads).at(x)
-  shows(inst, Layers.LAYER.PADS) && y !== null && things.push({ x, y, half: (x2 - x1) / 4 })
-  return things
+  return shows(inst, Layers.LAYER.PADS) && !inst.crossedLake && y !== null ? { x, y, rx: (x2 - x1) / 2, ry: PADS_HALO_HALF_H } : null
 }
 //
 // The runners: afraid of the hero, of the climber or the newt out in the
@@ -4794,7 +4815,9 @@ function updateLurker(inst, dt) {
   ctx.hero = heroFor(inst, Layers.LAYER.LURKER)
   ctx.sinking = inst.underLake && !inst.dead && !heroHidden(inst) && char?.exists?.() && shows(inst, Layers.LAYER.LURKER) ? char.pos : null
   Lurker.bear(inst.lurker, ridesLurker(inst))
-  Pads.bear(inst.pads, ridesPads(inst))
+  const isOnPads = ridesPads(inst)
+  isOnPads && Halo.use(inst.halo, THING.PADS)
+  Pads.bear(inst.pads, isOnPads)
   Pads.onUpdate(inst.pads, dt)
   Lurker.onUpdate(inst.lurker, ctx, dt)
 }

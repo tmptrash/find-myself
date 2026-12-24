@@ -240,6 +240,15 @@ const SEAT_THROUGH = 0.35
 //
 const SEAT_TRIM = 0.93
 const LIGHT_BACK_SHARE = 0.6
+//
+// Squatting he peers aside with his eyes narrowed: SQUINT_LID of the way shut,
+// his pupils SQUINT_X of their travel aside and SQUINT_Y of it down, where they
+// show under the lids. A frame for each way (-1, 0, 1).
+//
+const SQUINT_LID = 0.42
+const SQUINT_X = 0.95
+const SQUINT_Y = 0.3
+const SQUINT_WAYS = [-1, 0, 1]
 
 //
 // Live Kaplay instances whose hero frames are fully baked. Kaplay's asset
@@ -393,6 +402,7 @@ export function create(config) {
     // running still uses the normal run cycle (celebration / calm idle look)
     //
     lookAtPos: null,
+    isUpright: false, // Hangs upright, no jump frames (setUpright)
     gesture: HeroGesture.create(), // What he does of his own accord standing still, or dizzy
     fall: { top: y, y, landedFor: 0 }, // The highest he has been since he last stood (trackFall)
     isSubmerging: false,  // Forest lake sink — scene drives Y; skip physics/anim pipeline
@@ -531,6 +541,16 @@ export function heroWinkSpriteName(prefix, side) {
 export function setPanic(inst, on) {
   inst.panic = Boolean(on)
   on && bakeRunPanic(inst.k)
+}
+
+/**
+ * Holds the hero upright in the air, or under water: he hangs there as he
+ * stands, his legs down, whatever he was at — a jump's frames stop.
+ * @param {Object} inst - Hero instance
+ * @param {boolean} on - Whether he is held so
+ */
+export function setUpright(inst, on) {
+  inst.isUpright = on
 }
 
 /**
@@ -673,14 +693,14 @@ export function drawPlantsOver(inst, draw) {
 }
 
 /**
- * How far a hero sitting down has come through the grass before him: 0
+ * How far a hero sitting or squatting down has come through the grass before him: 0
  * standing, 1 (from SEAT_THROUGH of the way down on) all of him.
  * @param {Object} inst - Hero instance
  * @returns {number}
  */
 export function seatedShare(inst) {
   if (!inst.standLegsOn || inst.character?.hidden || !inst.character?.exists?.()) return 0
-  return Math.min(1, HeroGesture.sitShare(inst.gesture) / SEAT_THROUGH)
+  return Math.min(1, Math.max(HeroGesture.sitShare(inst.gesture), HeroGesture.crouchShare(inst.gesture)) / SEAT_THROUGH)
 }
 
 /**
@@ -1068,6 +1088,13 @@ function onUpdate(inst) {
       inst.wasJumping = false
       syncJumpCollision(inst)
     }
+  }
+  if (inst.isUpright && !isGrounded) {
+    cancelJumpSquash(inst)
+    inst.wasJumping = false
+    syncJumpCollision(inst)
+    updateIdleAnimation(inst)
+    return
   }
   //
   // Handle pre-jump squash animation (only when grounded)
@@ -1481,6 +1508,11 @@ function updateIdleAnimation(inst) {
     useHeroSprite(inst, idleLookSpriteName(inst))
     return
   }
+  const squint = HeroGesture.squintWay(inst.gesture)
+  if (squint !== null) {
+    useHeroSprite(inst, squintSpriteName(squint))
+    return
+  }
   if (updateDozeEyes(inst)) return
   //
   // Eye animation: look along the direction to lookAtPos if set (straight
@@ -1822,7 +1854,7 @@ function poseIdle(inst, landed) {
   inst.standLegsOn || (inst.standLegs.shift = inst.standDy)
   inst.standLegsOn = true
   inst.surfaceCandidates = inst.k.get(CFG.game.platformName)
-  HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt(), facing: ch.flipX ? -1 : 1, sit: HeroGesture.sitShare(inst.gesture), rise: HeroGesture.riseOf(inst.gesture), lean: inst.gesture.lean * inst.direction, turn: turnOf(inst.k, inst.gesture, inst.direction, inst.currentEyeSprite) })
+  HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt(), facing: ch.flipX ? -1 : 1, sit: HeroGesture.sitShare(inst.gesture), crouch: HeroGesture.crouchShare(inst.gesture), rise: HeroGesture.riseOf(inst.gesture), lean: inst.gesture.lean * inst.direction, turn: turnOf(inst.k, inst.gesture, inst.direction, inst.currentEyeSprite) })
   inst.standDy = inst.standLegs.bodyDy
 }
 //
@@ -2133,6 +2165,7 @@ function bakeHeroFrames(k) {
   LOOK_VECTORS.forEach((look, i) => commitHeroFrame(k, `${P}_look_${i}`, HeroPicture.bakeIdleFrame([look, look])))
   commitHeroFrame(k, `${P}_closed`, HeroPicture.bakeIdleFrame([null, null]))
   DOZE_LIDS.forEach((lid, i) => commitHeroFrame(k, dozeSpriteName(i), HeroPicture.bakeIdleFrame([LOOK_AHEAD, LOOK_AHEAD], lid)))
+  SQUINT_WAYS.forEach(way => commitHeroFrame(k, squintSpriteName(way), HeroPicture.bakeIdleFrame(Array(2).fill({ x: way * SQUINT_X, y: SQUINT_Y }), SQUINT_LID)))
   WINK_SIDES.forEach(side => commitHeroFrame(k, heroWinkSpriteName(P, side), HeroPicture.bakeIdleFrame([null, { x: side, y: 0 }])))
   commitHeroFrame(k, RUN_BODY_SPRITE, HeroPicture.bakeRunBody(), runBodyGraded)
   turnBodyTonesFor.set(k, new Map())
@@ -2245,6 +2278,7 @@ function heroFrameSpriteNames() {
     `${P}_0_0`,
     `${P}_closed`,
     ...DOZE_LIDS.map((_, i) => dozeSpriteName(i)),
+    ...SQUINT_WAYS.map(squintSpriteName),
     ...LOOK_VECTORS.map((_, i) => `${P}_look_${i}`),
     ...WINK_SIDES.map(side => heroWinkSpriteName(P, side)),
     RUN_BODY_SPRITE,
@@ -2491,10 +2525,10 @@ function tickGesture(inst, isMoving, isGrounded) {
 }
 //
 // Counts how long he has stood still so; anything else wakes him, and
-// neither a look at something nor sitting lets him doze off.
+// neither a look at something nor sitting nor squatting lets him doze off.
 //
 function tickDoze(inst) {
-  const awake = !inst.dozeStill || HeroGesture.isSitting(inst.gesture) || HeroGesture.isLooking(inst.gesture)
+  const awake = !inst.dozeStill || HeroGesture.isSitting(inst.gesture) || HeroGesture.isCrouching(inst.gesture) || HeroGesture.isLooking(inst.gesture)
   inst.dozeT = awake ? 0 : inst.dozeT + inst.k.dt()
 }
 //
@@ -2520,6 +2554,12 @@ function updateDozeEyes(inst) {
 //
 function dozeSpriteName(i) {
   return `${HERO_SPRITE_PREFIX}_doze_${i}`
+}
+//
+// His narrowed eyes turned a way (SQUINT_WAYS).
+//
+function squintSpriteName(way) {
+  return `${HERO_SPRITE_PREFIX}_squint_${way}`
 }
 //
 // The pupils eased toward (x, y) by this frame's share (see EYE_EASE_RATE).

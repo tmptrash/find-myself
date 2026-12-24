@@ -267,12 +267,12 @@ export function capSpots(inst) {
 }
 
 /**
- * The top of its cap and how far it reaches either side of its middle.
+ * The box it stands in: its middle, half its width and height.
  * @param {Object} inst - Lantern instance
- * @returns {{x: number, y: number, half: number}}
+ * @returns {{x: number, y: number, rx: number, ry: number}}
  */
-export function capTop(inst) {
-  return { x: inst.x, y: capTopAt(inst, inst.x), half: inst.capHalfW / 2 }
+export function box(inst) {
+  return { x: inst.x, y: inst.y - LANTERN_H / 2, rx: inst.capHalfW, ry: LANTERN_H / 2 }
 }
 
 /**
@@ -354,20 +354,33 @@ export function onDrawGlow(inst, view) {
  * @param {{left: number, top: number, right: number, bottom: number}} [view] - Visible world rect (none: drawn wherever it is)
  */
 export function onDraw(inst, view = null) {
-  const k = inst.k
   if (view && isOutOf(inst, view)) return
+  drawPicture(inst, 1)
+  inst.chips.forEach(chip => drawChip(inst, chip))
+  inst.dust.forEach(mote => drawMote(inst, mote))
+}
+
+/**
+ * Draws the mushroom once more as light over itself (it winks: halo.js).
+ * @param {Object} inst - Lantern instance
+ * @param {number} light - How bright (0 … 1)
+ */
+export function onDrawLight(inst, light) {
+  drawPicture(inst, light, inst.k.BlendMode.Add)
+}
+function drawPicture(inst, opacity, blend) {
+  const k = inst.k
   k.drawSprite({
     sprite: SPRITE,
     pos: k.vec2(inst.x, inst.y),
     anchor: 'bot',
     width: inst.w * (1 + inst.squash.v * SQUASH_X),
     height: LANTERN_H * (1 - inst.squash.v * SQUASH_Y),
-    color: inst.tintRgb
+    color: inst.tintRgb,
+    opacity,
+    blend
   })
-  inst.chips.forEach(chip => drawChip(inst, chip))
-  inst.dust.forEach(mote => drawMote(inst, mote))
 }
-
 function isOutOf(inst, view) {
   return inst.x + inst.w + VIEW_PAD < view.left || inst.x - inst.w - VIEW_PAD > view.right || inst.y + VIEW_PAD < view.top || inst.y - LANTERN_H - VIEW_PAD > view.bottom
 }

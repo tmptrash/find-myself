@@ -4,7 +4,7 @@ import * as Hero from '../components/hero.js'
 // on and looks at what is there — down into a lake or a pit, up a big tree —
 // for LOOK_SEC, once a stop. Where nothing of that is near, he looks so at the
 // one thing the level has him go to now: the first of its `goals` he has not
-// reached. A thing that has just caught the light near him (glint.js) comes
+// reached. A thing that has just winked at him with its halo (halo.js) comes
 // before all of it, however long he has stood.
 //
 const WAIT_SEC = 0.55
@@ -29,14 +29,14 @@ export function create({ spots, goals = [] }) {
  * @param {Object} hero - Hero inst
  * @param {number} dt - Frame delta
  * @param {boolean} [isFree=true] - False: something else holds him now
- * @param {{x: number, y: number}|null} [glint=null] - What has just caught the light near him
+ * @param {{x: number, y: number}|null} [winked=null] - What has just winked at him
  */
-export function onUpdate(inst, hero, dt, isFree = true, glint = null) {
+export function onUpdate(inst, hero, dt, isFree = true, winked = null) {
   const pos = hero.character?.pos
   inst.stillFor = pos && isFree && Hero.standsStill(hero) ? inst.stillFor + dt : 0
   const isIdle = inst.stillFor > WAIT_SEC
   const place = isIdle && inst.stillFor < WAIT_SEC + LOOK_SEC ? lookedAt(inst, pos.x, pos.y + Hero.HERO_FEET_OFFSET_Y) : null
-  const spot = isIdle && glint ? { at: glint.x, up: glint.y < pos.y - HEAD_UP } : place
+  const spot = isIdle && winked ? { at: winked.x, up: winked.y < pos.y - HEAD_UP } : place
   Hero.setSideLook(hero, spot && { dir: Math.sign(spot.at - pos.x) || hero.direction, up: Boolean(spot.up) })
 }
 //

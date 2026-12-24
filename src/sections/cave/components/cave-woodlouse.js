@@ -299,18 +299,20 @@ const YAW_FOLD = 0.5
 const YAW_DIP = 0.15
 const YAW_FADE = 0.2
 //
-// Neither its nose (NOSE_ON px past its head's middle) nor its tail (TAIL_DOWN px
-// under its shell's end) goes into the ground out in the cave, walking or
+// Neither its nose (NOSE_ON px past its head's middle) nor its tail goes into the ground out in the cave, walking or
 // turning round: the ground under each looked for by a ray, that end of it is
 // held up over it (CLEAR_MOST px at the most, raised CLEAR_UP px/s at the
 // fastest, let down again eased at CLEAR_RATE per s) and
 // the rest of its shell with it, less and less to its other end — on a pool's
 // bank, or its hump, its body arched for the turn put its nose in the soil.
+// Turning, both pictures of it are looked at, the side that fades out and the
+// one that comes in: the nose of one lies where the other has its tail. Each
+// end of the shell counts too, SHELL_EDGE px under its middle line.
 //
+const SHELL_EDGE = 7
 const NOSE_ON = 7
-const TAIL_DOWN = 5
-const CLEAR_MOST = 24
-const CLEAR_UP = 420
+const CLEAR_MOST = 48
+const CLEAR_UP = 2400
 const CLEAR_RATE = 14
 const DEN = { IN: 0, REST: 1, OUT: 2, FALL: 3 }
 const DEN_ROLL = 420
@@ -628,6 +630,7 @@ const TAU = Math.PI * 2
 const GUARD = Layout.STALK_EYES.find(eye => eye.guard)
 const restLines = new WeakMap()
 const HEAD = { x: 0, y: 0, tx: 0, ty: 0, girth: 1 }
+const SUNK = { left: 0, right: 0 }
 const MOUTH_NOW = { x: 0, y: 0 }
 const START = { x: 0, y: 0 }
 const NEXT = { x: 0, y: 0 }
@@ -1026,6 +1029,16 @@ export function fling(inst, fromX, side = 0) {
  */
 export function keepWithin(inst, pen) {
   inst.pen = pen
+}
+
+/**
+ * A newt has set out for it as it lies on its back: it does not right itself
+ * for another `time` s.
+ * @param {Object} inst - Woodlouse
+ * @param {number} time - Seconds
+ */
+export function lieFor(inst, time) {
+  inst.flipFor = Math.max(inst.flipFor, inst.t + time)
 }
 
 /**
@@ -3429,7 +3442,7 @@ function layOut(inst) {
   else if (inst.climb >= 0) layOnWall(inst)
   else layShell(inst.sx, inst.sy, inst.x + inst.slip.x, ground - up - hopOf(inst) + inst.slip.y + inst.lie, inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * inst.dir + shakeOf(inst), inst.curl, inst.dir, inst.left, isUpright(inst) ? inst.bend : 0, true)
   !yaw && inst.nodShare > NOD_LEAST && isUpright(inst) && nod(inst, inst.tilt)
-  clearGround(inst, yaw ? yaw.side : inst.dir, Boolean(yaw) || isUpright(inst))
+  clearGround(inst, yaw ? yaw.side : inst.dir, Boolean(yaw) || isUpright(inst), Boolean(yaw))
   inst.maw.share > 0 && (inst.maw.hangs ? hangFrom(inst, inst.y + middleUp(inst) - SPINE_UP) : drawToMaw(inst))
   return yaw
 }
@@ -3467,8 +3480,8 @@ function hangFrom(inst, low) {
 // lying to `side`: as far as they went into it, eased by the time since it
 // was last laid out (`clearDt`, 0 once used).
 //
-function clearGround(inst, side, walks) {
-  const { sx, sy, clear } = inst
+function clearGround(inst, side, walks, turns) {
+  const { clear } = inst
   const dt = inst.clearDt
   inst.clearDt = 0
   if (!walks || inst.climb >= 0 || inst.left < 1) {
@@ -3476,13 +3489,31 @@ function clearGround(inst, side, walks) {
     clear.left = 0
     return
   }
+  SUNK.left = 0
+  SUNK.right = 0
+  if (turns) {
+    layYaw(inst, yawOf(inst, 1))
+    feelEnds(inst, -side)
+    layYaw(inst, yawOf(inst, 0))
+  }
+  feelEnds(inst, side)
+  clear.right = heldUp(clear.right, SUNK.right, dt)
+  clear.left = heldUp(clear.left, SUNK.left, dt)
+  liftEnds(inst, side)
+}
+//
+// How deep the two ends of its shell as laid, its head to `side`, are in the
+// ground: added to SUNK where deeper than what is there.
+//
+function feelEnds(inst, side) {
+  const { sx, sy } = inst
+  const last = SHELL - 1
   const head = headAt(inst.shellH, sx, sy, side, 0, 1, null)
   const run = Math.hypot(head.tx, head.ty) || 1
-  const nose = sunk(inst, head.x + head.tx / run * NOSE_ON, head.y + head.ty / run * NOSE_ON)
-  const tail = sunk(inst, sx[0], sy[0] + TAIL_DOWN)
-  clear.right = heldUp(clear.right, side > 0 ? nose : tail, dt)
-  clear.left = heldUp(clear.left, side > 0 ? tail : nose, dt)
-  liftEnds(inst, side)
+  const nose = Math.max(sunk(inst, head.x + head.tx / run * NOSE_ON, head.y + head.ty / run * NOSE_ON), sunk(inst, sx[last], sy[last] + SHELL_EDGE))
+  const tail = sunk(inst, sx[0], sy[0] + SHELL_EDGE)
+  SUNK.right = Math.max(SUNK.right, side > 0 ? nose : tail)
+  SUNK.left = Math.max(SUNK.left, side > 0 ? tail : nose)
 }
 //
 // What an end is held up by now, `want` px asked for.
@@ -3491,10 +3522,12 @@ function heldUp(now, want, dt) {
   return want > now ? Math.min(want, now + CLEAR_UP * dt) : now + (want - now) * Math.min(1, CLEAR_RATE * dt)
 }
 //
-// How far into the ground a point of it is (px, 0: over it).
+// How far into the ground a point of it is (px, 0: over it) — on a steep bank
+// the soil at its end lies higher than a ray from its own height starts: it is
+// looked for from CLEAR_MOST px higher then.
 //
 function sunk(inst, x, y) {
-  const ground = Rays.down(x, inst.y)
+  const ground = Rays.down(x, inst.y) ?? Rays.down(x, inst.y - CLEAR_MOST)
   return ground === null ? 0 : Math.max(0, Math.min(CLEAR_MOST, y - ground))
 }
 //

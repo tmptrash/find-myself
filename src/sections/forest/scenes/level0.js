@@ -58,7 +58,7 @@ import * as DropHint from '../utils/forest-drop-hint.js'
 import * as HeroGaze from '../utils/forest-hero-gaze.js'
 import * as ForestLookSpots from '../utils/forest-look-spots.js'
 import * as LookSpots from '../../../utils/look-spots.js'
-import * as Glint from '../../../utils/glint.js'
+import * as Halo from '../../../utils/halo.js'
 import { TREE_SHEET, loadForestPictureTrees, drawForestPictureTrees } from '../utils/forest-picture-trees.js'
 import { loadForestPlants } from '../utils/forest-plants.js'
 import { loadForestMushrooms, drawForestMushroom, forestMushroomBounds } from '../utils/forest-mushrooms.js'
@@ -1114,12 +1114,19 @@ const FOREST_BOOTSTRAP_CURTAIN_Z = CFG.visual.zIndex.ui + 50
 const BUG_Z = GROUND_FRONT_Z + 1.5
 const GRASS_Z = FOREST_EAR_TREE_TRUNK_OVERLAY_Z + 0.1
 //
-// The rare glint on what the hero can use (glint.js), over the grass: half
-// the stretch it runs along on a mushroom's cap, and on the hanging stick.
+// What the hero needs now winks at him (halo.js), its light this far under and
+// over the thing's own layer; the hanging stick's takes in its leaves as well:
+// its middle this share of the stick from the cut, its half width and height.
 //
-const FOREST_GLINT_Z = GRASS_Z + 0.1
-const TRAMP_GLINT_HALF = 22
-const STICK_GLINT_HALF = 6
+const HALO_GAP = 0.01
+const STICK_HALO = { along: 0.85, rx: 44, ry: 26 }
+const KEY_USED_THINGS = 'forest.usedThings'
+const THING = { BRANCH_TRAMP: 'branchTramp', RIGHT_TRAMP: 'rightTramp', DROP: 'drop', STICK: 'stick', BOMB: 'bomb' }
+//
+// The two trampoline mushrooms' own layers.
+//
+const RIGHT_TRAMP_Z = CFG.visual.zIndex.player + 1
+const BRANCH_TRAMP_Z = CFG.visual.zIndex.platforms + 2
 //
 // The layers panel (utils/forest-layers.js): the lines it draws in the world
 // lie over everything, the hero hidden by it is this see-through; "before
@@ -1610,11 +1617,11 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     branchPlatBundle.plats.forEach(plat => tagWoodPlatform(plat, sound))
     tagGroundPlatform(floorPlat, sound)
     const trampBundle = createMushroomTrampoline(k, trampX, FLOOR_Y, zones, {
-      drawZ: CFG.visual.zIndex.player + 1,
+      drawZ: RIGHT_TRAMP_Z,
       mushroom: TrampMushroom.TRAMP_MUSHROOM.RIGHT
     })
     const branchTrampBundle = createMushroomTrampoline(k, branchTrampX, FLOOR_Y, zones, {
-      drawZ: CFG.visual.zIndex.platforms + 2,
+      drawZ: BRANCH_TRAMP_Z,
       mushroom: TrampMushroom.TRAMP_MUSHROOM.BRANCH
     })
     if (await forestBootstrapPause(bootstrap, 44, session)) return
@@ -1816,7 +1823,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       sfx: sound,
       startDelay: flowerSeen ? 0 : FOREST_CFG.waterFlower.startDelay,
       rootArea: { x1: LEFT_TREE_FOOT.x - LEFT_TREE_ROOT_HALF, x2: LEFT_TREE_FOOT.x + LEFT_TREE_ROOT_HALF },
-      onSoilWatered: () => waterForestTreeApples(inst)
+      onSoilWatered: () => onForestSoilWatered(inst)
     })
     flowerSeen || set(KEY_FLOWER_SEEN, true)
     inst.appleBug = AppleBug.create({
@@ -1954,8 +1961,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     })
     inst.heroGaze = createForestHeroGaze(inst)
     inst.lookSpots = ForestLookSpots.create({ branches: forestBranchGoals(inst), lakeX2, worldW: WORLD_W, floorY: FLOOR_Y })
-    inst.glint = Glint.create({ k, things: () => forestGlintThings(inst, [branchTrampX, trampX]) })
-    k.add([k.z(FOREST_GLINT_Z), { draw: () => Glint.onDraw(inst.glint) }])
+    inst.halo = Halo.create({ k, usedKey: KEY_USED_THINGS, things: forestHaloThings(inst) })
     inst.propellerBud = createForestPropellerBud(inst)
     inst.budCine = inst.propellerBud ? BudCine.create({ bud: inst.propellerBud }) : null
     createForestChainBuoyLayer(k, zones)
@@ -4143,13 +4149,13 @@ function createMushroomTrampoline(k, trampX, floorY, zones, opts = {}) {
       }
     }
   ])
-  return { state, drawLayer, homeZ: drawLayer.z }
+  return { state, sprite, drawLayer, homeZ: drawLayer.z }
 }
 //
 // The mushroom picture standing on its foot, squashed down while the
 // landing presses it.
 //
-function drawTrampoline(k, zones, state, sprite) {
+function drawTrampoline(k, zones, state, sprite, opacity = 1, blend) {
   if (!sprite) return
   if (zones.trampsHidden && !state.pitCaveTramp) return
   const view = forestCameraViewXRange(k, zones._sceneRef, TRAMP_CAP_W)
@@ -4166,7 +4172,9 @@ function drawTrampoline(k, zones, state, sprite) {
     frame: look.frame,
     pos,
     anchor: 'bot',
-    scale: scaleVec
+    scale: scaleVec,
+    opacity,
+    blend
   })
 }
 //
@@ -5038,6 +5046,7 @@ function tryMushroomTrampBounce(inst, state, boostMult, hero, char, heroX, after
   char.vel.x = 0
   state.cooldown = TRAMP_COOLDOWN
   state.squash = TRAMP_SQUASH_MAX
+  state.pitCaveTramp || Halo.use(inst.halo, state === inst.trampState ? THING.RIGHT_TRAMP : THING.BRANCH_TRAMP)
   inst[bounceAirKey] = true
   hero.wasJumping = true
   hero.jumpPhase = 'jumping'
@@ -6262,8 +6271,8 @@ function onUpdate(inst) {
   updateForestDropHint(inst, char, grounded)
   inst.heroGaze && HeroGaze.onUpdate(inst.heroGaze, hero, isForestHeroStill(inst, char, grounded))
   noteForestBranches(inst, char)
-  Glint.onUpdate(inst.glint, k.dt(), isForestHeroUnseen(inst) ? null : char.pos, visibleWorldXRange(inst, 0))
-  LookSpots.onUpdate(inst.lookSpots, hero, k.dt(), true, Glint.lookAt(inst.glint))
+  Halo.onUpdate(inst.halo, k.dt(), isForestHeroUnseen(inst) ? null : char.pos)
+  LookSpots.onUpdate(inst.lookSpots, hero, k.dt(), true, Halo.lookAt(inst.halo))
   updateForestMidges(inst.midges, k.dt(), 1)
   inst.pit && ForestCave.onUpdate(inst.pit, hero)
   refreshForestPitFloorJumpState(inst, char, grounded, footY)
@@ -6466,18 +6475,57 @@ function tickForestWaterFlowerLanding(inst, char, grounded, justLanded) {
     DropHint.onHeroShookDrop(inst.dropHint)
 }
 //
-// What may glint now: the mushrooms he jumps off, the ripe drop in the water
-// flower, the stick while it hangs.
+// What winks at the hero (halo.js), each only in its turn on his way through
+// the level: the ripe drop while the left tree has no apple, the mushroom up
+// to that tree's branch once it has one, the far mushroom once he has been on
+// that branch, the stick over him till it falls off the right tree's, the
+// bombs once it lies on the centipede's back.
 //
-function forestGlintThings(inst, tramps) {
-  const things = tramps.map(x => ({ x, y: FLOOR_Y - TRAMP_TOTAL_H, half: TRAMP_GLINT_HALF }))
-  if (WaterFlower.isRipe(inst.waterFlower)) {
-    const { x, y, r } = WaterFlower.ripeSpot(inst.waterFlower)
-    things.push({ x, y: y - r / 2, half: r / 2 })
-  }
-  const stick = HorizFallTwig.hangingAt(inst.shoreFallTwigs)
-  stick && things.push({ x: stick.x, y: stick.y, half: STICK_GLINT_HALF })
-  return things
+function forestHaloThings(inst) {
+  const { branchTrampBundle, trampBundle, spikyTomatoes } = inst
+  return [
+    haloThing(THING.DROP, WATER_FLOWER_Z, () => dropHaloAt(inst)),
+    haloThing(THING.BRANCH_TRAMP, BRANCH_TRAMP_Z, () => (isForestBranchReached(inst, KEY_LEFT_BRANCH_REACHED) || !getForestTreeAppleCount(inst) ? null : trampHaloAt(inst, branchTrampBundle.state)), light => drawTrampLight(inst, branchTrampBundle, light)),
+    haloThing(THING.RIGHT_TRAMP, RIGHT_TRAMP_Z, () => (isForestBranchReached(inst, KEY_LEFT_BRANCH_REACHED) && !isForestBranchReached(inst, KEY_RIGHT_BRANCH_REACHED) ? trampHaloAt(inst, trampBundle.state) : null), light => drawTrampLight(inst, trampBundle, light)),
+    haloThing(THING.STICK, FOREST_FALL_TWIG_FRONT_Z, () => stickHaloAt(inst), light => HorizFallTwig.onDrawLight(inst.shoreFallTwigs, light)),
+    ...(spikyTomatoes?.tomatoes ?? []).map(({ index }) => haloThing(THING.BOMB, FOREST_SPIKY_TOMATO_Z, () => bombHaloAt(inst, index), light => SpikyTomato.onDrawLight(spikyTomatoes, index, light)))
+  ]
+}
+function haloThing(name, z, at, draw) {
+  return { name, under: z - HALO_GAP, over: z + HALO_GAP, at, draw }
+}
+function isForestBranchReached(inst, key) {
+  return inst.branchGoals.some(goal => goal.key === key && goal.reached)
+}
+function drawTrampLight(inst, bundle, light) {
+  drawTrampoline(inst.k, inst.zones, bundle.state, bundle.sprite, light, inst.k.BlendMode.Add)
+}
+function trampHaloAt(inst, { x }) {
+  return inst.zones.trampsHidden ? null : { x, y: FLOOR_Y - TRAMP_TOTAL_H / 2, rx: TRAMP_CAP_HALF, ry: TRAMP_TOTAL_H / 2, floor: FLOOR_Y }
+}
+function dropHaloAt(inst) {
+  if (!shows(inst, Layers.LAYER.WATER_FLOWER) || !WaterFlower.isRipe(inst.waterFlower)) return null
+  if (getForestTreeAppleCount(inst) || isForestBranchReached(inst, KEY_RIGHT_BRANCH_REACHED)) return null
+  const { x, y, r } = WaterFlower.ripeSpot(inst.waterFlower)
+  return { x, y, rx: r, ry: r }
+}
+function stickHaloAt(inst) {
+  const stick = isForestBranchReached(inst, KEY_LEFT_BRANCH_REACHED) ? HorizFallTwig.hangingAt(inst.shoreFallTwigs) : null
+  if (!stick) return null
+  const along = HorizFallTwig.HORIZ_FALL_TWIG_STICK_LEN * STICK_HALO.along
+  return { x: stick.x + Math.cos(stick.rot) * along, y: stick.y + Math.sin(stick.rot) * along, rx: STICK_HALO.rx, ry: STICK_HALO.ry }
+}
+function bombHaloAt(inst, index) {
+  if (!shows(inst, Layers.LAYER.BOMBS) || !HorizFallTwig.isTwigOnPredator(inst.shoreFallTwigs)) return null
+  const bomb = SpikyTomato.hangingAt(inst.spikyTomatoes, index)
+  return bomb && { x: bomb.x, y: bomb.y, rx: bomb.r, ry: bomb.r }
+}
+//
+// The drop's water in the soil under the left tree: an apple starts to grow.
+//
+function onForestSoilWatered(inst) {
+  Halo.use(inst.halo, THING.DROP)
+  waterForestTreeApples(inst)
 }
 //
 // The idle hero's gaze guide: the nearest stalk-eye, then the player.
@@ -6568,6 +6616,7 @@ function isForestHeroStill(inst, char, grounded) {
 // Tomato burst on the ground — camera jolt, and a nearby centipede bolts away.
 //
 function onForestTomatoExplode(inst, x, y) {
+  HorizFallTwig.isTwigOnPredator(inst.shoreFallTwigs) && Halo.use(inst.halo, THING.BOMB)
   triggerForestCameraShake(inst)
   grantForestTomatoBurstHeroSafety(inst, x, y)
   inst.predator && !inst.predator.obj?.hidden && Predator.startFlee(inst.predator, x)
@@ -7275,7 +7324,16 @@ function spawnForestFootLanding(inst, footX, footY, surface, sceneInst, char) {
 // The layers panel's hooks into the level (forest-layers.js create).
 //
 function forestLayersCfg(inst) {
-  return { k: inst.k, level: inst, onLines: () => showForestLayers(inst), onPlace: (spot, on) => placeForestHero(inst, spot, on) }
+  return { k: inst.k, level: inst, onLines: () => showForestLayers(inst), onPlace: (spot, on) => placeForestHero(inst, spot, on), onCave: () => goToCave(inst) }
+}
+//
+// The panel's button to the cave: there at once, the forest kept as it is and
+// not marked completed.
+//
+function goToCave(inst) {
+  if (inst.isLeavingToCave || FlowerGrab.isActive(inst.flowerGrab)) return
+  inst.isLeavingToCave = true
+  createLevelTransition(inst.k, FLOWER_GRAB_TRANSITION_FROM)
 }
 //
 // Whether a layer is shown (always, with no panel and while the level is
@@ -7309,10 +7367,11 @@ function closeForestLayers(inst) {
   inst.layers = null
 }
 //
-// The panel's "hidden hero": nothing sees or hurts him.
+// The panel's "hidden hero", or its way to the cave taken: nothing sees or
+// hurts him.
 //
 function isForestHeroHidden(inst) {
-  return Layers.isOn(inst.layers, Layers.LAYER.HIDDEN_HERO)
+  return Boolean(inst.isLeavingToCave) || Layers.isOn(inst.layers, Layers.LAYER.HIDDEN_HERO)
 }
 //
 // One of the panel's hero's boxes ticked (he is put at its place) or

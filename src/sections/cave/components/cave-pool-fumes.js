@@ -9,6 +9,9 @@ import * as Stink from './cave-stink.js'
 // hero steps in: thick bubbles swell slowly on its surface and burst, and the
 // same vapour rises off it as off him (cave-stink.js). A bubble comes up every
 // EVERY..+RANGE s at a spot DEEP px deep or more, EDGE px off its ends; it
+// first rises off the bed, seen dimly through the muddy water: RISE..+RANGE
+// px/s, swaying SWAY px, as big as DEEP_SIZE of itself down there, DEEP_SHOWN of
+// it showing at the bed and TOP_SHOWN right under the surface; there it
 // swells to R..+RANGE px round over SWELL..+RANGE s, quivers there for HOLD s
 // (QUIVER of its size at QUIVER_HZ) and bursts: the water rocks (WAVE), DROPS
 // drops of mud fly out of it (up at DROP_UP..+RANGE px/s, DROP_SIDE px/s
@@ -17,11 +20,19 @@ import * as Stink from './cave-stink.js'
 // anywhere on it every STEAM_EVERY s. All of it runs only while it is in view.
 //
 const SPRITE = 'cave0-mud-bubble'
+const DEEP_SPRITE = 'cave0-mud-bubble-deep'
 const BAKE_R = 24
 const GRAIN_SEED = 7823
 const EVERY = 0.35
 const EVERY_RANGE = 0.8
 const DEEP = 8
+const RISE = 38
+const RISE_RANGE = 26
+const SWAY = 2.5
+const SWAY_HZ = 0.8
+const DEEP_SIZE = 0.45
+const DEEP_SHOWN = 0.14
+const TOP_SHOWN = 0.6
 const EDGE = 12
 const TRIES = 6
 const SWELL = 0.9
@@ -80,6 +91,11 @@ export function onUpdate(inst, dt, view) {
   inst.steamIn <= 0 && steam(inst)
   for (let i = inst.bubbles.length - 1; i >= 0; i--) {
     const bubble = inst.bubbles[i]
+    if (bubble.under > 0) {
+      bubble.under -= bubble.rise * dt
+      bubble.age += dt
+      continue
+    }
     bubble.t += dt
     if (bubble.t < bubble.swell + HOLD) continue
     inst.bubbles.splice(i, 1)
@@ -90,7 +106,7 @@ export function onUpdate(inst, dt, view) {
 }
 
 /**
- * Draws the bubbles on the water and their drops (over the pool's water).
+ * Draws the bubbles in the water and on it, and their drops (over the pool's water).
  * @param {Object} inst - Fumes inst
  * @param {{left: number, right: number, top: number, bottom: number}} view - Visible world rect
  */
@@ -98,6 +114,10 @@ export function onDraw(inst, view) {
   if (!isSeen(inst, view)) return
   const { k, bubbles, drops, pool } = inst
   for (let i = 0; i < bubbles.length; i++) {
+    if (bubbles[i].under > 0) {
+      drawDeep(inst, bubbles[i])
+      continue
+    }
     const { x, r, t, swell: over } = bubbles[i]
     const u = Math.min(1, t / over)
     const size = r * u * (2 - u) * (1 + (u < 1 ? 0 : Math.sin(t * QUIVER_HZ * TAU) * QUIVER))
@@ -124,7 +144,24 @@ function isSeen({ pool }, view) {
 function swell(inst) {
   inst.bubbleIn = EVERY + Math.random() * EVERY_RANGE
   const x = spotOn(inst, DEEP)
-  x !== null && inst.bubbles.push({ x, r: R + Math.random() * R_RANGE, t: 0, swell: SWELL + Math.random() * SWELL_RANGE })
+  if (x === null) return
+  const deep = Pool.bedAt(inst.pool, x) - inst.pool.level
+  inst.bubbles.push({ x, r: R + Math.random() * R_RANGE, deep, under: deep, rise: RISE + Math.random() * RISE_RANGE, age: 0, t: 0, swell: SWELL + Math.random() * SWELL_RANGE })
+}
+//
+// A bubble on its way up through the mud, the plainer the nearer the surface.
+//
+function drawDeep({ k, pool }, { x, r, deep, under, age }) {
+  const up = 1 - under / deep
+  const size = r * 2 * (DEEP_SIZE + (1 - DEEP_SIZE) * up * up)
+  k.drawSprite({
+    sprite: DEEP_SPRITE,
+    pos: k.vec2(x + Math.sin(age * SWAY_HZ * TAU) * SWAY * (1 - up), pool.level + Math.max(under, size * HALF)),
+    anchor: 'center',
+    width: size,
+    height: size,
+    opacity: DEEP_SHOWN + (TOP_SHOWN - DEEP_SHOWN) * up
+  })
 }
 function steam(inst) {
   inst.steamIn = STEAM_EVERY
@@ -158,14 +195,22 @@ function updateDrops(inst, dt) {
   }
 }
 //
-// The bubble: half a ball of thin mud, lit from the upper left, its skin
-// drawn darker round, a glint on it.
+// The bubble as it is on the water, and the whole round one it is in it.
 //
 function bake(k) {
+  bakeBubble(k, SPRITE, BAKE_R, Math.PI)
+  bakeBubble(k, DEEP_SPRITE, BAKE_R * 2, 0)
+}
+//
+// One of them, `h` px tall, its outline drawn from the angle `from` round: a
+// ball (or half a one) of thin mud, lit from the upper left, its skin
+// drawn darker round, a glint on it.
+//
+function bakeBubble(k, sprite, h, from) {
   const paint = CAVE_CFG.pool.paint
   const canvas = document.createElement('canvas')
   canvas.width = BAKE_R * 2
-  canvas.height = BAKE_R
+  canvas.height = h
   const ctx = canvas.getContext('2d')
   const body = ctx.createRadialGradient(BAKE_R * 0.7, BAKE_R * HALF, 0, BAKE_R, BAKE_R, BAKE_R)
   body.addColorStop(0, paint.surfaceLine)
@@ -173,12 +218,12 @@ function bake(k) {
   body.addColorStop(1, paint.deep)
   ctx.fillStyle = body
   ctx.beginPath()
-  ctx.arc(BAKE_R, BAKE_R, BAKE_R - 1, Math.PI, TAU)
+  ctx.arc(BAKE_R, BAKE_R, BAKE_R - 1, from, TAU)
   ctx.fill()
   ctx.fillStyle = paint.highlight
   ctx.beginPath()
   ctx.ellipse(BAKE_R * 0.68, BAKE_R * 0.42, BAKE_R * 0.16, BAKE_R * 0.09, -HALF, 0, TAU)
   ctx.fill()
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
-  k.loadSprite(SPRITE, canvas, { singular: true, filter: 'linear' })
+  k.loadSprite(sprite, canvas, { singular: true, filter: 'linear' })
 }

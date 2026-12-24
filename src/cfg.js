@@ -252,8 +252,14 @@ export const CFG = {
     },
     colors: {
       outline: "#000000",
-      glint: "#FFF3C4",                // The rare glint on what the hero can use (glint.js): warm cream
-      glintRim: "#FFF3C400",           // … its soft glow gone at its rim
+      //
+      // The halo behind what the hero needs now, as it winks (halo.js): warm gold light
+      //
+      halo: {
+        core: "#FFF0B0F2",             // Over the thing itself
+        mid: "#FFDD7CD0",              // Round its edge
+        rim: "#FFD05A00"               // Gone at the halo's rim
+      },
       //
       // The ?perf=1 readout's key numbers (perf-readout.js), each in its
       // own colour on the dark box; the labels stay white.

@@ -91,6 +91,18 @@ export function create(cfg) {
 }
 
 /**
+ * Where a tree's bomb hangs, grown.
+ * @param {Object} inst - Bomb inst
+ * @param {number} index - Its tree's index
+ * @returns {{x: number, y: number, r: number}|null} Its middle and radius (null: fallen, or growing anew)
+ */
+export function hangingAt(inst, index) {
+  const { state, growT, x, y } = inst.tomatoes[index]
+  const look = BombTree.getBombLook(inst.earTrees, index)
+  return look && state === STATE_HANG && growT >= 1 ? { x, y, r: look.w / 2 } : null
+}
+
+/**
  * Turns the hanging bombs in their rocking forks and drops falling ones
  * until they burst on the ground.
  * @param {Object} inst - Bomb inst
@@ -148,6 +160,16 @@ export function restoreHits(inst, hits) {
   inst.tomatoes.forEach((t, i) => {
     t.state === STATE_HANG && (t.hits = Math.min(TOMATO_HITS_TO_DROP - 1, Math.max(0, hits?.[i] ?? 0)))
   })
+}
+
+/**
+ * Draws a tree's bomb once more as light over itself (it winks: halo.js).
+ * @param {Object} inst - Bomb inst
+ * @param {number} index - Its tree's index
+ * @param {number} light - How bright (0 … 1)
+ */
+export function onDrawLight(inst, index, light) {
+  drawTomato(inst, inst.tomatoes[index], light, inst.k.BlendMode.Add)
 }
 
 /**
@@ -229,7 +251,7 @@ function tomatoGrowScale(tomato) {
 // The bomb flower picture, turning slowly while it hangs (faster with every
 // jolt), growing back after a burst and spinning while it falls.
 //
-function drawTomato(inst, tomato, opacity) {
+function drawTomato(inst, tomato, opacity, blend) {
   const look = BombTree.getBombLook(inst.earTrees, tomato.index)
   if (!look) return
   const k = inst.k
@@ -249,6 +271,7 @@ function drawTomato(inst, tomato, opacity) {
     angle: tomato.spin * RAD_TO_DEG,
     width: look.w * scale,
     height: look.h * scale,
-    opacity
+    opacity,
+    blend
   })
 }

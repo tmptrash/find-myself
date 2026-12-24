@@ -55,8 +55,10 @@ import * as Brush from '../utils/cave-brush.js'
 // fang lies in the soil or a stone, or in the body it is lodged in
 // (bodyOf), is never drawn. Drawn live in one polygon batch, just behind
 // the hero (a fading fang in a pass of its own).
-// A fang that hits another of its group (its neck, its cup, an eye's
-// bulb: hitsPlant) goes into it and stays there for good (lodgeInPlant: the
+// They wither only through the hero: he finds them alive however long he is
+// on his way. A fang shot at him that hits another of its group (its neck,
+// its cup, an eye's bulb: hitsPlant) — one shot at an animal bursts on it and
+// does it no harm: the plant had swayed into its way — goes into it and stays there for good (lodgeInPlant: the
 // rest of it sticks out, going with that plant as it sways and dries),
 // bone white as every fang is, on a dried plant too — and withers it, and down their root the
 // others with it WITHER_SPREAD s later: each dries up over WITHER s — its
@@ -423,7 +425,7 @@ export function create(cfg) {
     getView: cfg.getView,
     foot: Foot.create(x, y, scale),
     leaflets: { ...LEAFLETS, step: LEAFLETS.step * scale, len: LEAFLETS.len * scale },
-    target: { x: 0, y: 0, vx: 0 },
+    target: { x: 0, y: 0, vx: 0, hero: false },
     aimBend: 0,
     probe: { x: 0, y: 0, a: 0 },
     cupEnd: { x: 0, y: 0 },
@@ -789,6 +791,7 @@ function canShoot(inst, prey) {
     inst.target.x = at.x
     inst.target.y = at.y
     inst.target.vx = at.vx
+    inst.target.hero = at.hero
     return mayAimAt(inst, at)
   }
   return false
@@ -949,7 +952,7 @@ function shoot(inst, arrivals) {
   const aimX = t.x + t.vx * far / speed
   const a = Math.atan2(t.y - tip.y, aimX - tip.x)
   const on = CUP_LEN * THORN_IN * inst.scale + THORN_LEN * inst.scale
-  inst.thorns.push({ x: tip.x + Math.cos(a) * on, y: tip.y + Math.sin(a) * on, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, speed, a, flown: 0, stuck: -1, fade: 1, gone: false, carrier: null, loose: false, dx: 0, dy: 0, spans: null, framed: false, la: 0, entry: -1 })
+  inst.thorns.push({ atHero: t.hero, x: tip.x + Math.cos(a) * on, y: tip.y + Math.sin(a) * on, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, speed, a, flown: 0, stuck: -1, fade: 1, gone: false, carrier: null, loose: false, dx: 0, dy: 0, spans: null, framed: false, la: 0, entry: -1 })
   keepFew(inst)
   inst.grow = 0
   inst.recoil = SNAP
@@ -1008,6 +1011,7 @@ function fly(inst, thorn, dt) {
   if (hit && typeof hit === 'object') return lodge(inst, thorn, hit)
   if (hit) return shatter(inst, thorn)
   const plant = plantHit(inst, thorn, dt)
+  if (plant && !thorn.atHero) return shatter(inst, thorn)
   if (plant) {
     lodgeInPlant(inst, plant, thorn)
     return wither(plant)

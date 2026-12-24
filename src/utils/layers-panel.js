@@ -113,6 +113,7 @@ const GONE = 'none'
  * @param {Array<{title: string, rows: Array<{key: string, label: string, count?: boolean, off?: boolean}>}>} spec.groups - The boxes (`count`: with a field of how many; `off`: unticked at first)
  * @param {Array<Object>} spec.apart - Boxes last of all, left alone by the two buttons
  * @param {Array<{key: string, label: string}>} spec.spots - The places the hero's boxes put him at
+ * @param {Array<{label: string, onPress: (inst: Object) => void}>} [spec.buttons] - Buttons of the section's own under those
  * @param {Array<{name: string, group: string, one?: boolean}>} spec.types - The watch list's kinds in their order (`one`: there is only one, not numbered)
  * @param {Array<{key: string, most: number}>} spec.needs - The watched animal's needs with a slider
  * @param {(inst: Object) => Array<{type: number, animal: Object}>} spec.entriesOf - The animals now shown (`type`: index in types)
@@ -536,6 +537,19 @@ function addHero(inst, list) {
   })
 }
 //
+// The section's own buttons, under the hero's boxes.
+//
+function addButtons(inst, list) {
+  const bar = document.createElement('div')
+  bar.style.cssText = BAR_STYLE
+  inst.spec.buttons?.forEach(({ label, onPress }) => {
+    const el = button(label)
+    el.addEventListener('click', () => onPress(inst))
+    bar.append(el)
+  })
+  list.append(bar)
+}
+//
 // A hero's box ticked or unticked: the others unticked with it ticked,
 // the level told.
 //
@@ -771,6 +785,7 @@ function open(spec, cfg) {
   addAll(inst)
   const debug = spec.groups.map(group => addGroup(inst, group)).at(-1)
   addHero(inst, debug)
+  addButtons(inst, debug)
   spec.apart.forEach(row => addRow(inst, row, debug))
   spec.addMore?.(inst)
   addPart(inst, 'Watch', inst.watch, FOLD_KEY.WATCH)

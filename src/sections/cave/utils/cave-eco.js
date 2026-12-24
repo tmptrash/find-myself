@@ -203,8 +203,9 @@ const WORM_REACH = 44
 // and shuts it as he goes — hunting him or not. Only a woodlouse he throws
 // on its back draws it off him: one within FLIP_HEAR px of a newt on its
 // floor is known to it, and draws it hungry or not (told.easy), afraid or
-// not — the hero is nothing to it then (the climber still is a danger:
-// flippedNear): it rushes at it
+// not — the hero, a fang, a stalk-eye, another newt, the climber are nothing
+// to it then (told.sure), and the woodlouse lies there till it has come
+// (FLIP_LIE s more every time it thinks of it: flippedNear) — it rushes at it
 // (cave-newt.js RUSH) before anything else — the nearest such one, over
 // any other prey, the hero (on its body, or in a pen's newt's pen) too
 // (goForFlipped); a pen's newt runs out of its pen for it, along its
@@ -241,7 +242,8 @@ const LOUSE_BEAST = 160
 const LOUSE_TRAMPLE = 48
 const LOUSE_TRAMPLE_SPEED = 60
 const LOUSE_FOOD = 420
-const FLIP_HEAR = 1000
+const FLIP_HEAR = 2200
+const FLIP_LIE = 2
 //
 // A woodlouse walking out in the cave within LOUSE_SEEN px of a newt on
 // its floor is prey to it too: it runs at it — and the woodlouse, felt
@@ -605,7 +607,7 @@ export function create(cfg) {
     view: { left: 0, top: 0, right: 0, bottom: 0 },
     bodyPoint: { x: 0, y: 0, r: 0 },
     ballMiddle: { x: 0, y: 0 },
-    told: { threat: false, threatX: 0, threatD: 0, foodX: NaN, danger: false, dangerX: 0, rival: null, prey: null, preyKind: null, easy: false, preyX: 0, preyY: 0, touch: false, contact: false, quiet: false, want: 0, call: false, callX: 0, flipX: NaN },
+    told: { threat: false, threatX: 0, threatD: 0, foodX: NaN, danger: false, dangerX: 0, rival: null, prey: null, preyKind: null, easy: false, sure: false, preyX: 0, preyY: 0, touch: false, contact: false, quiet: false, want: 0, call: false, callX: 0, flipX: NaN },
     felt: { x: 0, y: 0, power: 0, src: 0 },
     spot: { x: 0, y: 0 },
     biteAt: { x: 0, y: 0 },
@@ -2601,6 +2603,7 @@ function senseNewt(inst, newt) {
   told.rival = null
   told.prey = null
   told.easy = false
+  told.sure = false
   told.touch = false
   told.contact = false
   told.quiet = false
@@ -2829,12 +2832,13 @@ function feelFor(inst, newt, told) {
 }
 //
 // A woodlouse on its back near by: the newt's prey before anything else
-// (see FLIP_HEAR; out of its pen, for a pen's newt) — only the climber's
-// hand through the ground is a danger to it then.
+// (see FLIP_HEAR; out of its pen, for a pen's newt) — nothing is a danger to
+// it then (told.sure), what shakes the ground is let go by.
 //
 function goForFlipped(inst, newt, told, louse) {
   spotLouse(inst, told, newt, louse, true)
-  feltDanger(inst, newt, told)
+  told.sure = told.prey === louse
+  newt.feltAt = inst.time
 }
 //
 // A worm lying out it can get to (see WORM_HEAR): its prey as such a
@@ -3201,7 +3205,10 @@ function biteLouse(inst, newt, louse, worth) {
 // before anything else (see FLIP_HEAR) — null: none.
 //
 function flippedNear(inst, newt) {
-  if (newt.flipped && isFlippedFor(inst, newt, newt.flipped)) return newt.flipped
+  if (newt.flipped && isFlippedFor(inst, newt, newt.flipped)) {
+    Woodlouse.lieFor(newt.flipped, FLIP_LIE)
+    return newt.flipped
+  }
   let best = null
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
@@ -3209,10 +3216,11 @@ function flippedNear(inst, newt) {
     best = !best || Math.abs(louse.x - newt.x) < Math.abs(best.x - newt.x) ? louse : best
   }
   newt.flipped = best
+  best && Woodlouse.lieFor(best, FLIP_LIE)
   return best
 }
 function isFlippedFor(inst, newt, louse) {
-  return inst.shown.louse && Woodlouse.isAbout(louse) && Woodlouse.isHelpless(louse) && hearsFlip(newt, louse)
+  return inst.shown.louse && Woodlouse.isAbout(louse) && Woodlouse.isHelpless(louse) && hearsFlip(newt, louse) && Newt.canGo(newt, inst.floors[newt.floor], louse.x)
 }
 //
 // Whether a newt knows of a woodlouse on its back without seeing it: on

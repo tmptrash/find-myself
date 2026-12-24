@@ -183,21 +183,26 @@ const HINGE = { x: 1, y: 4 }
 //
 const GNASH_OPEN = 0.52
 //
-// The tongue: a thin ribbon TONGUE_STEPS points long out of the snout's tip
-// (TONGUE_ROOT, head's frame), TONGUE_LEN px at the most and TONGUE_W px
-// thick, waving up and down by TONGUE_WAVE rad at TONGUE_RATE a second and
-// curling over TONGUE_CURL; its last TONGUE_FORK px are forked, TONGUE_SPREAD
-// rad to either side.
+// The tongue: a thin ribbon TONGUE_STEPS points long that lies on the lower jaw
+// from TONGUE_ROOT px off its hinge on (TONGUE_OVER px over its top edge) and
+// goes wherever the jaw does, TONGUE_LEN px long at the most and TONGUE_W px
+// thick. Past the jaw's tip it is free: it bends forward again, by TONGUE_LEVEL
+// of what the jaw has dropped and the head is bent down, droops by TONGUE_DROOP rad and waves
+// up and down by TONGUE_WAVE rad at TONGUE_RATE a second, curling over
+// TONGUE_CURL; its last TONGUE_FORK px are forked, TONGUE_SPREAD rad to either
+// side.
 //
-const TONGUE_ROOT = { x: 21, y: 3.4 }
-const TONGUE_STEPS = 6
-const TONGUE_LEN = 17
+const TONGUE_ROOT = 9
+const TONGUE_OVER = 1.7
+const TONGUE_STEPS = 10
+const TONGUE_LEN = 28
 const TONGUE_W = 1.9
 const TONGUE_TIP_W = 0.8
 const TONGUE_WAVE = 0.42
 const TONGUE_RATE = 24
 const TONGUE_CURL = 0.5
 const TONGUE_DROOP = 0.12
+const TONGUE_LEVEL = 0.85
 const TONGUE_FORK = 6
 const TONGUE_SPREAD = 0.42
 const TONGUE_LEAST = 0.05
@@ -584,7 +589,7 @@ function drawTail(inst) {
 }
 //
 // The head, turned with its pitch: the far antenna behind it, the mouth with
-// its teeth, the head itself, the jaw, the eye under its brow, the near
+// its tongue and teeth, the head itself, the jaw, the eye under its brow, the near
 // antenna.
 //
 function drawHead(inst) {
@@ -592,8 +597,8 @@ function drawHead(inst) {
   const isOpen = jawDrop(inst) > OPEN_LEAST
   placeJaw(inst)
   drawFeeler(inst, FEELERS[0], colors.legShade)
-  inst.tongue > TONGUE_LEAST && drawTongue(inst)
   isOpen && drawMouth(inst)
+  inst.tongue > TONGUE_LEAST && drawTongue(inst)
   isOpen && drawTeeth(inst)
   Math.sin(inst.segments[0].yaw) > TURNED_LEAST ? drawTurnedFace(inst) : drawSideFace(inst)
   drawFeeler(inst, FEELERS[1], colors.leg)
@@ -726,11 +731,10 @@ function tiltedPoint(inst, across, down, out) {
 //
 function placeJaw(inst) {
   const { jaw, jawClaw } = inst.look
-  const { cos, sin, reach } = jawLine(inst)
+  const line = jawLine(inst)
   for (let m = 0; m < JAW_STEPS; m++) {
-    const along = reach * m / (JAW_STEPS - 1)
-    const sag = jawSag(along, reach)
-    headPoint(inst, HINGE.x + cos * along - sin * sag, HINGE.y + sin * along + cos * sag, jaw[m])
+    const along = line.reach * m / (JAW_STEPS - 1)
+    jawPoint(inst, line, along, -jawSag(along, line.reach), jaw[m])
     m >= JAW_CLAW_FROM && setPoint(jawClaw[m - JAW_CLAW_FROM], jaw[m].x, jaw[m].y)
   }
 }
@@ -762,6 +766,19 @@ function jawLine(inst) {
   return { cos: Math.cos(angle), sin: Math.sin(angle), reach: Math.hypot(x, y) }
 }
 //
+// A point of the jaw's own frame in the world: `along` px from its hinge to its
+// tip, `over` px up off that line.
+//
+function jawPoint(inst, { cos, sin }, along, over, out) {
+  headPoint(inst, HINGE.x + cos * along + sin * over, HINGE.y + sin * along - cos * over, out)
+}
+//
+// How far the jaw's top edge is over that line `along` px from its hinge.
+//
+function jawTop(along, reach) {
+  return (JAW_W + (JAW_TIP_W - JAW_W) * along / reach) * HALF - jawSag(along, reach)
+}
+//
 // How far the jaw sags `along` px from its hinge.
 //
 function jawSag(along, reach) {
@@ -772,23 +789,28 @@ function jawSag(along, reach) {
 //
 function drawTongue(inst) {
   const { batch, colors, tongue, fork } = inst.look
+  const line = jawLine(inst)
   const wave = Math.sin(inst.k.time() * TONGUE_RATE) * TONGUE_WAVE
   const step = TONGUE_LEN * inst.tongue / (TONGUE_STEPS - 1)
-  let x = TONGUE_ROOT.x
-  let y = TONGUE_ROOT.y
-  let angle = TONGUE_DROOP
+  const bend = TONGUE_DROOP - (jawDrop(inst) + Math.max(0, inst.headPitch)) * TONGUE_LEVEL
+  let along = TONGUE_ROOT
+  let over = 0
+  let angle = 0
   for (let m = 0; m < TONGUE_STEPS; m++) {
-    headPoint(inst, x, y, tongue[m])
-    angle = TONGUE_DROOP + wave * (1 + TONGUE_CURL * m) / (1 + TONGUE_CURL * TONGUE_STEPS)
-    x += Math.cos(angle) * step
-    y += Math.sin(angle) * step
+    const isOnJaw = along <= line.reach
+    isOnJaw && (over = jawTop(along, line.reach) + TONGUE_OVER)
+    jawPoint(inst, line, along, over, tongue[m])
+    if (m === TONGUE_STEPS - 1) break
+    angle = isOnJaw ? 0 : bend + wave * (1 + TONGUE_CURL * m) / (1 + TONGUE_CURL * TONGUE_STEPS)
+    along += Math.cos(angle) * step
+    over -= Math.sin(angle) * step
   }
   const last = tongue[TONGUE_STEPS - 1]
   setPoint(fork[0], last.x, last.y)
   PolyBatch.addTaperedRibbon(batch, tongue, TONGUE_W + RIM, TONGUE_TIP_W + RIM, colors.contour, false)
   for (let side = -1; side <= 1; side += 2) {
     const way = angle + side * TONGUE_SPREAD
-    headPoint(inst, x + Math.cos(way) * TONGUE_FORK * inst.tongue, y + Math.sin(way) * TONGUE_FORK * inst.tongue, fork[1])
+    jawPoint(inst, line, along + Math.cos(way) * TONGUE_FORK * inst.tongue, over - Math.sin(way) * TONGUE_FORK * inst.tongue, fork[1])
     PolyBatch.addTaperedRibbon(batch, fork, TONGUE_TIP_W + RIM, TOOTH_TIP_W + RIM, colors.contour, false)
     PolyBatch.addTaperedRibbon(batch, fork, TONGUE_TIP_W + RIM * HALF, TOOTH_TIP_W, colors.tongue, false)
   }

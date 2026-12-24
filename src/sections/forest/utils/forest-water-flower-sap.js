@@ -15,7 +15,7 @@ import { forestRgb } from './forest-palette.js'
 //
 // It is drawn in pieces PIECE px long, each in one of SHADES tones from the
 // still water's to the lightest, none where it is all but still (STILL). WIDE px is
-// the vein's width, FILL of the root where that is thinner.
+// the vein's width; in the root it is thinner as the root is, down to THIN of it.
 //
 const SPEED = 12
 const GAP = 34
@@ -23,7 +23,7 @@ const JITTER = 0.24
 const LONG = { min: 18, max: 30 }
 const WIDE = 1.2
 const SWELL = 0.9
-const FILL = 0.4
+const THIN = 0.55
 const FADE = 12
 const BRIGHT = { min: 0.7, max: 1 }
 const PIECE = 1.5
@@ -114,7 +114,7 @@ function placeAt(inst, s, angle, out) {
   const i = Math.min(root.length - 2, Math.floor(at))
   out.x = MeasuredWay.mix(root[i].x, root[i + 1].x, at - i)
   out.y = MeasuredWay.mix(root[i].y, root[i + 1].y, at - i)
-  out.w = Math.min(WIDE, root[i].w * FILL)
+  out.w = WIDE * Math.max(THIN, root[i].w / root[0].w)
 }
 function shadeOf(k, colors, u) {
   const from = forestRgb(colors.vein)

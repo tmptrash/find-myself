@@ -509,7 +509,6 @@ export const CFG = {
           barkRim: '#6B3520',          // The flower's own bark on its rootlets: their rim
           bark: '#A9542F',             // Their body
           barkLight: '#C67549',        // Their lit top
-          veinBed: '#7B3D21',          // The bed the vein lies in, in the root
           vein: '#7FB3A4',             // The vein's still water
           water: '#CDEFE8'             // The lightest of the water going up it
         },
@@ -731,19 +730,15 @@ export const CFG = {
         // close button is a twig cross.
         //
         confirmDialog: {
-          woodLight: PALETTE.rose2,
-          contour: PALETTE.gray0,
-          tagContour: PALETTE.gray0,
+          wood: '#4a2c22',              // What its planks are pulled to: the level's bark in the shade
+          woodLight: '#d0905f',         // The sawn ends of its branches, a tag's lit edge
+          bark: '#8f5038',              // A branch's wood under its bark
+          contour: '#23160f',           // Dark brown line round wood
           text: PALETTE.gray7,
-          textShadow: PALETTE.gray0,
-          tag: PALETTE.rose0,
+          textShadow: '#23160f',
+          tag: '#2f1d17',
           tagSelected: PALETTE.gold3,
-          tagSelectedText: PALETTE.gray0,
-          leaf: [PALETTE.green1, PALETTE.green2, PALETTE.green3, PALETTE.gold2],
-          vine: PALETTE.green0,
-          vineLight: PALETTE.green1,
-          twig: PALETTE.brown1,
-          twigHover: PALETTE.gold3,
+          tagSelectedText: '#2f1d17',
           note: PALETTE.sand4,
           veil: '#0a120d'               // What its veil darkens the scene to: a deep green-black
         },

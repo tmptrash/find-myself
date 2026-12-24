@@ -6,7 +6,9 @@ import * as HeroLegs from '../../../utils/hero-legs.js'
 // taller than the top of the hero's leg (HeroLegs.LEG_TOP_HEIGHT, measured
 // from the ground line floorY) bulges the line up with its own contour —
 // moss and litter cushions, small stones. A taller piece never shapes the
-// line itself.
+// line itself, nor does a mushroom of any height (addCover): the line runs
+// along its foot. Under the foot of a big mushroom (addFoot) it keeps to the
+// ground's own surface, whatever lies hidden about the stem.
 //
 // Only what shows counts: every picture laid in (the ground's surface, low
 // and tall pieces alike) keeps its solid mask, draw z and the order it was
@@ -44,7 +46,7 @@ const KIND = { GROUND: 'ground', PIECE: 'piece', COVER: 'cover' }
  * @returns {Object} Ground line inst
  */
 export function create(floorY) {
-  return { floorY, buckets: new Map(), seq: 0 }
+  return { floorY, buckets: new Map(), feet: [], seq: 0 }
 }
 
 /**
@@ -79,6 +81,31 @@ export function addPiece(inst, canvas, left, top, z, obj = null) {
   const low = inst.floorY - scan.highest <= MAX_HEIGHT
   addEntry(inst, scan, left, top, { kind: low ? KIND.PIECE : KIND.COVER, tops: low ? evened(scan.tops) : null, z, obj })
   return low
+}
+
+/**
+ * Lays in a picture that stands on the ground and never lifts the line,
+ * however low it is (a mushroom): it only hides what it is drawn over.
+ * @param {Object} inst - Ground line inst
+ * @param {HTMLCanvasElement} canvas - Its picture
+ * @param {number} left - World X of the picture's left edge
+ * @param {number} top - World Y of the picture's top edge
+ * @param {number} z - Its draw z
+ * @param {Object} [obj=null] - Game object it belongs to (counts only while shown)
+ */
+export function addCover(inst, canvas, left, top, z, obj = null) {
+  const scan = scanPicture(inst, canvas, top)
+  scan && addEntry(inst, scan, left, top, { kind: KIND.COVER, tops: null, z, obj })
+}
+
+/**
+ * Marks where a big mushroom's stem stands: no piece lifts the line there.
+ * @param {Object} inst - Ground line inst
+ * @param {number} x - World X of the stem's middle
+ * @param {number} half - Half its width
+ */
+export function addFoot(inst, x, half) {
+  inst.feet.push({ x1: x - half, x2: x + half })
 }
 
 /**
@@ -134,10 +161,11 @@ export function surfaceY(inst, x, flatY) {
 function surfaceAt(inst, col) {
   const entries = inst.buckets.get(Math.floor(col / BUCKET_W))
   if (!entries) return null
+  const bare = inst.feet.some(foot => col >= foot.x1 && col <= foot.x2)
   let best = null
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i]
-    if (!e.tops || !isShown(e)) continue
+    if (!e.tops || (bare && e.kind !== KIND.GROUND) || !isShown(e)) continue
     const y = e.tops[col - e.x1]
     if (y === undefined || y === Infinity || (best !== null && y >= best) || (e.kind !== KIND.GROUND && isCovered(entries, e, col, y))) continue
     best = y

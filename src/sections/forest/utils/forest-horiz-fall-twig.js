@@ -191,6 +191,7 @@ export function create(cfg) {
     perches: [],
     shake: { angle: 0, velocity: 0 },
     steppedOff: false,
+    airMidX: null,
     ridePlat: makeRidePlatform(k)
   }
   inst.ridePlat.onBeforePhysicsResolve(c => (inst.riderLocked || isRidePlatformPassed(k, c.target, inst.ridePlat)) && c.preventResolution())
@@ -346,6 +347,7 @@ export function onUpdate(inst, dt, floorY, predator, heroChar) {
   inst._heroChar = heroChar ?? inst._heroChar ?? null
   inst.twigs.forEach(twig => stepTwig(twig, dt, floorY, predator, inst))
   stepShake(inst.shake, dt)
+  carryJumpingRider(inst)
   syncRidePlatform(inst)
   if (inst.regrowing) {
     inst.regrowT += dt / TWIG_REGROW_FADE_SEC
@@ -651,11 +653,12 @@ function tryLockRider(inst, char, mounted, midX, velY, hero) {
   //
   // Just walked off an end and still pushing that way: re-boarding inside
   // the edge slack flipped him on and off the stick every frame, which
-  // cancelled every jump crouch there.
+  // cancelled every jump crouch there. One coming down from a jump boards it
+  // whatever he pushes.
   //
   const shift = riderInputShift(hero)
   const offset = char.pos.x - midX
-  if (shift && isPastRideEnd(mounted, offset, shift)) return
+  if (shift && !inst.riderAirborne && isPastRideEnd(mounted, offset, shift)) return
   const footY = char.pos.y + HERO_SURFACE_DETECT_Y
   if (isOverPerch(inst, char.pos.x, footY)) return
   const onPlat = char.curPlatform?.() === inst.ridePlat
@@ -893,6 +896,19 @@ function releaseRider(inst, char) {
   // the lake. A turn he leaves in goes on to its end without him.
   //
   detachHeroFromRidePlatform(char)
+}
+
+//
+// In a jump off the stick he keeps the way the stick goes, as anyone jumping
+// on something that moves does: the centipede swimming back from the island
+// does not wait for him, and the stick went out from under him.
+//
+function carryJumpingRider(inst) {
+  const mounted = inst.riderAirborne ? carriedTwig(inst) : null
+  const midX = mounted ? twigMidX(mounted) : null
+  const char = inst._heroChar
+  midX !== null && inst.airMidX !== null && char?.pos && !char.isGrounded?.() && (char.pos.x += midX - inst.airMidX)
+  inst.airMidX = midX
 }
 
 //

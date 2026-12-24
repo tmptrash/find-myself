@@ -373,7 +373,8 @@ function addItemToGroundLine(inst, item, groundLine) {
   if (item.kind !== KIND.RIM) {
     const canvas = itemCanvas(b)
     paintItem(canvas.getContext('2d'), inst, item)
-    ForestGroundLine.addPiece(groundLine, canvas, b.x1, b.y1, z)
+    const add = item.kind === KIND.MUSHROOMS ? ForestGroundLine.addCover : ForestGroundLine.addPiece
+    add(groundLine, canvas, b.x1, b.y1, z)
     releaseCanvas(canvas)
     return
   }

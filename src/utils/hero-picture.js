@@ -21,12 +21,12 @@ import { bakePupil, EYE_INNER_R, IDLE_EYES, paintEye, PUPIL_SIDE } from './hero-
 //     JUMP_EYE_X;
 //   - the run body is drawn RUN_BODY_SHARE of the sheet scale (it is a
 //     taller figure than the idle stance) with its bottom on
-//     RUN_BODY_BOTTOM_Y, so the running hero stands about as tall as the
+//     BODY_BOTTOM_Y, so the running hero stands about as tall as the
 //     idle one while the live legs still reach FEET_Y slightly bent;
 //   - jump frames share their row's ground line, so the airborne poses keep
 //     the lift the sheet gives them;
 //   - the idle body is centred on IDLE_CENTER_X with its bottom on
-//     RUN_BODY_BOTTOM_Y too, scaled (IDLE_SCALE) to stand as tall as the run
+//     BODY_BOTTOM_Y too, scaled (IDLE_SCALE) to stand as tall as the run
 //     body, so both stand on the same live legs at the same height.
 //
 const URL = 'compact/hero.webp'
@@ -34,7 +34,7 @@ export const FRAME_SIZE = 96
 const PICTURE_SCALE = 70 / 171
 export const FEET_Y = 86
 const RUN_EYE_X = 61.6
-const RUN_BODY_BOTTOM_Y = 72
+export const BODY_BOTTOM_Y = 72
 const RUN_BODY_SHARE = 0.94
 const RUN_SCALE = PICTURE_SCALE * RUN_BODY_SHARE
 const JUMP_EYE_X = 56.5
@@ -136,11 +136,11 @@ const IDLE_SCALE = RUN_SCALE * (RUN_BODY.bottomY - RUN_BODY.topY) / (IDLE.bottom
 //
 export const RUN_HIP_POINTS = RUN_HIPS.map(hip => ({
   x: RUN_EYE_X + (hip.x - RUN_BODY.eyeX) * RUN_SCALE,
-  y: RUN_BODY_BOTTOM_Y - (RUN_BODY.bottomY - hip.y) * RUN_SCALE
+  y: BODY_BOTTOM_Y - (RUN_BODY.bottomY - hip.y) * RUN_SCALE
 }))
 export const IDLE_HIP_POINTS = IDLE_HIPS.map(hip => ({
   x: IDLE_CENTER_X + (hip.x - IDLE.centerX) * IDLE_SCALE,
-  y: RUN_BODY_BOTTOM_Y - (IDLE.bottomY - hip.y) * IDLE_SCALE
+  y: BODY_BOTTOM_Y - (IDLE.bottomY - hip.y) * IDLE_SCALE
 }))
 //
 // The eyes in the baked frames, FRAME_SIZE canvas px (each its centre and
@@ -150,12 +150,12 @@ export const IDLE_HIP_POINTS = IDLE_HIPS.map(hip => ({
 //
 export const IDLE_EYE_SPOTS = IDLE_EYES.map(eye => ({
   x: IDLE_CENTER_X + (eye.x - IDLE.centerX) * IDLE_SCALE,
-  y: RUN_BODY_BOTTOM_Y - (IDLE.bottomY - eye.y) * IDLE_SCALE,
+  y: BODY_BOTTOM_Y - (IDLE.bottomY - eye.y) * IDLE_SCALE,
   r: EYE_OUTER_R * IDLE_SCALE
 }))
 export const RUN_EYE_SPOTS = [{
   x: RUN_EYE_X,
-  y: RUN_BODY_BOTTOM_Y - (RUN_BODY.bottomY - RUN_BODY.eyeY) * RUN_SCALE,
+  y: BODY_BOTTOM_Y - (RUN_BODY.bottomY - RUN_BODY.eyeY) * RUN_SCALE,
   r: EYE_OUTER_R * RUN_SCALE
 }]
 export const JUMP_EYE_SPOTS = JUMP.map(box => [{
@@ -190,7 +190,7 @@ export async function load() {
 export function bakeRunBody() {
   if (!picture) return null
   const box = RUN_BODY
-  const canvas = bakeBox(picture, box, RUN_EYE_X - (box.eyeX - box.x) * RUN_SCALE, RUN_BODY_BOTTOM_Y - (box.bottomY - box.y) * RUN_SCALE, RUN_SCALE)
+  const canvas = bakeBox(picture, box, RUN_EYE_X - (box.eyeX - box.x) * RUN_SCALE, BODY_BOTTOM_Y - (box.bottomY - box.y) * RUN_SCALE, RUN_SCALE)
   liftBellyShading(canvas)
   return canvas
 }
@@ -220,7 +220,7 @@ export function bakeRunBodyLooking(look) {
   paintEye(ctx, pupil, box.eyeX - box.x, box.eyeY - box.y, look, 0)
   pupil.width = 0
   pupil.height = 0
-  const canvas = bakeBox(work, { x: 0, y: 0, w: box.w, h: box.h }, RUN_EYE_X - (box.eyeX - box.x) * RUN_SCALE, RUN_BODY_BOTTOM_Y - (box.bottomY - box.y) * RUN_SCALE, RUN_SCALE)
+  const canvas = bakeBox(work, { x: 0, y: 0, w: box.w, h: box.h }, RUN_EYE_X - (box.eyeX - box.x) * RUN_SCALE, BODY_BOTTOM_Y - (box.bottomY - box.y) * RUN_SCALE, RUN_SCALE)
   work.width = 0
   work.height = 0
   liftBellyShading(canvas)
@@ -307,7 +307,7 @@ export function bakeIdleFrame(pupils, lid = 0) {
   pupils.forEach((look, i) => look && paintEye(ctx, pupil, IDLE_EYES[i].x - IDLE.x, IDLE_EYES[i].y - IDLE.y, look, lid))
   pupil.width = 0
   pupil.height = 0
-  const canvas = bakeBox(work, { x: 0, y: 0, w: IDLE.w, h: IDLE.h }, IDLE_CENTER_X - (IDLE.centerX - IDLE.x) * IDLE_SCALE, RUN_BODY_BOTTOM_Y - (IDLE.bottomY - IDLE.y) * IDLE_SCALE, IDLE_SCALE)
+  const canvas = bakeBox(work, { x: 0, y: 0, w: IDLE.w, h: IDLE.h }, IDLE_CENTER_X - (IDLE.centerX - IDLE.x) * IDLE_SCALE, BODY_BOTTOM_Y - (IDLE.bottomY - IDLE.y) * IDLE_SCALE, IDLE_SCALE)
   work.width = 0
   work.height = 0
   liftBellyShading(canvas)
@@ -395,7 +395,7 @@ function isPaperPixel(px, i) {
 // A leg-less body's sheet box and where it lies in a frame (px).
 //
 function placed(box, x, scale) {
-  return { box, x, y: RUN_BODY_BOTTOM_Y - (box.bottomY - box.y) * scale, w: box.w * scale, h: box.h * scale }
+  return { box, x, y: BODY_BOTTOM_Y - (box.bottomY - box.y) * scale, w: box.w * scale, h: box.h * scale }
 }
 //
 // The turned body at `turn` (0 idle … 1 side on), one frame a look: both

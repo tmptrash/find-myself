@@ -917,6 +917,10 @@ const MUSHROOM_Z = 7
 //
 const TRAMP_SIZE_SCALE = 0.7
 const TRAMP_CAP_W = Math.round(56 * TRAMP_SIZE_SCALE)
+//
+// Half the width of its stem at the ground, its roots in it.
+//
+const TRAMP_FOOT_HALF = Math.round(17 * TRAMP_SIZE_SCALE)
 const TRAMP_W = Math.round(70 * TRAMP_SIZE_SCALE)
 const TRAMP_TOTAL_W = TRAMP_W + 4
 //
@@ -1618,9 +1622,12 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     const decorAtlas = createCanvasAtlasBuilder(FOREST_DECOR_ATLAS)
     //
     // The ground line under the hero's feet: low pieces lying on the ground
-    // (stones, mushrooms, the floor's rim) are laid into it as they are made.
+    // (stones, the floor's rim) are laid into it as they are made; it runs
+    // along the foot of every mushroom.
     //
     const groundLine = ForestGroundLine.create(HERO_FLOOR_Y)
+    ForestGroundLine.addFoot(groundLine, trampX, TRAMP_FOOT_HALF)
+    ForestGroundLine.addFoot(groundLine, branchTrampX, TRAMP_FOOT_HALF)
     const relief = createForestRelief(lakeX2, trampX, branchTrampX, earTreeSpots)
     const rockObjs = createForestRocks(k, decorAtlas, computeForestPredatorPatrolBounds(lakeX2), forestAnchorFruitGroundClearSpan(treeFruitAnchorCfg), groundLine, relief)
     const mushObjs = createForestMushrooms(k, lakeX1, lakeX2, trampX, branchTrampX, decorAtlas, groundLine, relief)
@@ -4094,10 +4101,9 @@ function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, decorA
       }
     }
     //
-    // A mushroom no taller than the hero's leg bulges the ground line; a
-    // taller one only hides what it stands in front of
+    // The ground line runs along a mushroom's foot, never up over it
     //
-    ForestGroundLine.addPiece(groundLine, mushColorCanvas, baseX - totalW / 2, baseY - totalH, MUSHROOM_Z, obj)
+    ForestGroundLine.addCover(groundLine, mushColorCanvas, baseX - totalW / 2, baseY - totalH, MUSHROOM_Z, obj)
     objs.push(obj)
   }
   return objs

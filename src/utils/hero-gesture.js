@@ -48,7 +48,7 @@ const RISE_SEC = 1.25
 // Getting up as one who has a weight to lift, each part over its own stretch
 // of RISE_SEC (from, to): he draws one leg in under him, its knee bent
 // (gather), and leans over that foot till his weight is on it (over); it
-// pushes him up, slowly at first (up), while the other leg, stretched out
+// pushes him up, slowly at first (up), while the other leg, hanging
 // till then, comes in and straightens with him (trail); his weight goes back
 // onto both (back) as his knees give a little under it (settle, by
 // SETTLE_GIVE of the height he has risen).

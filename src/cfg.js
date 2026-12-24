@@ -510,17 +510,18 @@ export const CFG = {
           deep: PALETTE.gray0
         },
         //
-        // Propeller bud: a cream eye with a brown iris and a dark pupil, a
-        // bark stick, root-paws the warm brown of the bomb trees' roots.
+        // Valera: light pupils in its painted black eyes, its eyelids of the
+        // face's skin with a dark line of lashes, the root its tail puts down as
+        // green as the tail at its top, then the pale brown of young roots (rows
+        // from the top to the tip: dark, middle, light).
         //
-        propellerBud: {
-          pupil: PALETTE.gray7,        // Light pupils darting in its black eyes
-          stick: PALETTE.brown1,       // Bark of the branch-like stalk to the propeller
-          stickDark: PALETTE.rose0,    // Its rim and shaded fibres
-          stickLight: PALETTE.brown3,  // Its lit fibres and knot
-          root: PALETTE.brown1,
-          rootDark: PALETTE.brown0,
-          rootLight: PALETTE.rose1
+        valera: {
+          pupil: PALETTE.gray7,
+          lid: '#ecd2ab',
+          lash: '#4a3527',
+          shade: '#16240f',
+          outline: '#5a3f27',
+          rootTones: [['#33401f', '#6c7537', '#a9a957'], ['#4a3b23', '#93824b', '#cbb779'], ['#54382a', '#a07a55', '#d8b78c'], ['#5e4131', '#ad8a66', '#e2c9a4']]
         },
         //
         // Earth thrown up from under the hero's feet: the soil as it is seen on
@@ -843,7 +844,7 @@ export const CFG = {
       curve: 1.5,
       wings: 420,      // Small wings beating
       hop: 600,        // A small creature's leap
-      propeller: 750,  // The forest bud's propeller
+      valera: 750,     // Valera's four wings and its cry
       step: 800,       // A creature's footfalls, a rustle
       splash: 1400,    // What happens in one spot: a splash, a bite, a thud, a hiss
       drip: 1800,      // A drop of water

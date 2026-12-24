@@ -7,7 +7,8 @@
 // after them over TURN_SEC (by TURN_FRAMES pictures, the last one all side on), his body leaning
 // by LEAN deg down, up just as far as he has turned — his eye, on his body, goes round with
 // it, and his feet follow by small steps in turn (STEPS); asked no more, he
-// turns back to the player likewise. Asked to look the other way up
+// turns back to the player likewise (as he does come to a stop side on: turnBack).
+// Asked to look the other way up
 // meanwhile, he leans over to it at TILT_RATE.
 // DIZZY: fallen from high, he drops into the same squat over DIZZY.down s, his
 // eyes going round (DIZZY.eyeTurns a second) and white fireflies circling over
@@ -121,6 +122,20 @@ export function setLook(inst, look) {
 }
 
 /**
+ * Has the hero, stopped side on (from a run), turn round to the player as he
+ * does after a look up.
+ * @param {Object} inst - Gesture inst
+ */
+export function turnBack(inst) {
+  begin(inst, KIND.LOOK)
+  inst.isAsked = false
+  inst.isUp = true
+  inst.tilt = 0
+  inst.turn = 1
+  turn(inst, 0)
+}
+
+/**
  * Drops the hero into a squat, his head going round.
  * @param {Object} inst - Gesture inst
  */
@@ -206,7 +221,7 @@ export function turnFrame(inst) {
 function turn(inst, dt) {
   const way = inst.isAsked ? 1 : -1
   if (way < 0 || inst.t >= EYES_SEC) inst.turn = Math.max(0, Math.min(1, inst.turn + way * dt / TURN_SEC))
-  inst.tilt += (tiltOf(inst) - inst.tilt) * Math.min(1, dt * TILT_RATE)
+  inst.isAsked && (inst.tilt += (tiltOf(inst) - inst.tilt) * Math.min(1, dt * TILT_RATE))
   inst.lean = turnShare(inst) * inst.tilt
   STEPS.forEach((steps, i) => setStep(inst.steps[i], steps, inst.turn))
   !inst.isAsked && inst.turn === 0 && end(inst)

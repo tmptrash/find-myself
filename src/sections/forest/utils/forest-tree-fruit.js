@@ -466,6 +466,20 @@ export function getForestFruitReach(fruit, angle) {
 }
 
 /**
+ * How far what is left of a fruit will reach toward the eater after its next
+ * bite (see biteForestFruit): where the jaws meet.
+ * @param {Object} fruit - Tree fruit spot (with a picture)
+ * @param {number} angle - Direction from the fruit toward the eater (0 = right, PI = left)
+ * @param {number} bitesLeft - Bites still to come in this meal, that one included
+ * @returns {number} Px from the fruit's centre
+ */
+export function getForestFruitBiteLine(fruit, angle, bitesLeft) {
+  const side = sideOf(angle)
+  const near = sideReach(fruit, side)
+  return near - (near + sideReach(fruit, -side)) / Math.max(1, bitesLeft)
+}
+
+/**
  * Takes one bite out of a picture fruit on the side facing the eater: its
  * front there moves toward the far edge of what is left by an even share of
  * the bites still to come, and the parts sticking out past it lose a round
@@ -478,9 +492,7 @@ export function getForestFruitReach(fruit, angle) {
 export function biteForestFruit(fruit, angle, bitesLeft, rng) {
   const side = sideOf(angle)
   const r = fruit.r
-  const near = sideReach(fruit, side)
-  const far = -sideReach(fruit, -side)
-  const line = near - (near - far) / Math.max(1, bitesLeft)
+  const line = getForestFruitBiteLine(fruit, angle, bitesLeft)
   const lines = fruit.biteLines ?? {}
   lines[side] = Math.min(lines[side] ?? Infinity, line + r * BITE_LINE_SLACK)
   fruit.biteLines = lines

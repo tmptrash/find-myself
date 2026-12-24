@@ -84,7 +84,7 @@ export function addFootPlants(inst, plants, x, groundY) {
 /**
  * Lets the movers push the plants they pass and every plant in view swing.
  * @param {Object} inst - Sway inst
- * @param {Array<{x: number, reach: number, vx: number, share: number}>} movers - What runs through them (vx px/s, share of its full speed)
+ * @param {Array<{x: number, reach: number, vx: number, share: number, force?: number}>} movers - What runs through them (vx px/s, share of its full speed, how hard it pushes then: 1 when not given)
  * @param {number} count - How many of the movers count
  * @param {number} dt - Frame delta
  * @param {{x1: number, x2: number}|null} view - Visible world X range
@@ -186,7 +186,7 @@ function pushRow(row, mover, dt) {
   if (mover.reach <= 0 || mover.share < MIN_SHARE) return
   const reach = mover.reach + REACH_MORE
   if (mover.x < row.x - reach || mover.x > row.x + row.w + reach) return
-  const kick = Math.sign(mover.vx) * mover.share * PUSH * dt
+  const kick = Math.sign(mover.vx) * mover.share * PUSH * (mover.force ?? 1) * dt
   for (const node of row.nodes) {
     const near = 1 - Math.abs(node.x - mover.x) / reach
     if (near <= 0) continue

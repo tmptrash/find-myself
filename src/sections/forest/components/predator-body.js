@@ -53,15 +53,12 @@ const TRAIL_STEP = 3
 export const DEPTH_TILT = 0.17
 const TIGHT_EASE = 14
 //
-// Drawn in with fright (inst.squeeze) its back arches up in the middle, by
-// SQUEEZE_HUMP px for a body drawn in to nothing.
-//
-const SQUEEZE_HUMP = 15
-//
 // Its head thrown up, the body rises toward it evenly; in fright only its
-// front does (REAR_CURVE), the legs further back keep to the ground.
+// front does (REAR_CURVE), the legs further back keep to the ground. Its head
+// bowed to an apple, only its neck goes down with it (BOW_CURVE).
 //
 const REAR_CURVE = 3
+const BOW_CURVE = 6
 //
 // How soon the head comes up to where it is thrown (per second).
 //
@@ -164,13 +161,12 @@ export function sizeAt(index) {
 }
 
 /**
- * The body's stretch now: the charge's and the speed's, capped at MAX_STRETCH,
- * less what it is drawn in by (inst.squeeze: predator-fright.js).
+ * The body's stretch now: the charge's and the speed's, capped at MAX_STRETCH.
  * @param {Object} inst - Predator inst
  * @returns {number}
  */
 export function totalStretch(inst) {
-  return Math.min(MAX_STRETCH, Math.max(1, inst.stretch ?? 1) * (inst.speedStretch ?? 1)) * inst.squeeze
+  return Math.min(MAX_STRETCH, Math.max(1, inst.stretch ?? 1) * (inst.speedStretch ?? 1))
 }
 
 /**
@@ -231,7 +227,7 @@ export function tickBody(inst, dt) {
   head.yaw = headYaw(inst)
   head.y = inst.groundAt(inst.x) - ride0 - inst.liftNow - gaitLift(inst, 0)
   const stretch = totalStretch(inst)
-  const rear = inst.state === 'fright' ? REAR_CURVE : 1
+  const rear = inst.state === 'fright' ? REAR_CURVE : inst.liftNow < 0 ? BOW_CURVE : 1
   const followBase = 1 - Math.exp(-dt * (inst.spineFollowRate ?? FOLLOW_RATE))
   const maxStretch = inst.swimming ? Math.max(1, inst.stretch) * SWIM_MAX_GAP_STRETCH : Infinity
   for (let i = 1; i < inst.segments.length; i++) {
@@ -243,8 +239,7 @@ export function tickBody(inst, dt) {
     const maxGap = GAPS[i] * maxStretch
     seg.yaw = turning ? yawAt(inst.turn, (OFFSETS[i] - GAPS[i] * HALF) * stretch) : head.yaw
     const wantX = prev.x - Math.cos(seg.yaw) * gap
-    const hump = Math.sin(Math.PI * i / inst.segments.length) * (1 - inst.squeeze) * SQUEEZE_HUMP
-    const wantY = inst.groundAt(wantX) - ride(inst, i) - inst.liftNow * (1 - i / inst.segments.length) ** rear - gaitLift(inst, i) - hump
+    const wantY = inst.groundAt(wantX) - ride(inst, i) - inst.liftNow * (1 - i / inst.segments.length) ** rear - gaitLift(inst, i)
     const along = i / (inst.segments.length - 1)
     const loose = followBase * (1 - along * 0.4)
     const follow = loose + (1 - loose) * inst.turn.tight

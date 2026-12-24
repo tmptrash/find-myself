@@ -89,8 +89,8 @@ import * as EarthMerge from '../utils/forest-earth-merge.js'
 import * as HorizFallTwig from '../utils/forest-horiz-fall-twig.js'
 import * as LakeBubbles from '../utils/forest-lake-bubbles.js'
 import * as SpikyTomato from '../components/spiky-tomato.js'
-import * as PropellerBud from '../components/propeller-bud.js'
-import * as BudCine from '../utils/forest-bud-cine.js'
+import * as Valera from '../components/valera.js'
+import * as ValeraCine from '../utils/forest-valera-cine.js'
 import { FOREST_CFG } from '../cfg.js'
 import * as ForestFloor from '../components/forest-floor.js'
 import * as ForestGrass from '../utils/forest-grass.js'
@@ -841,8 +841,10 @@ const FOREST_FLOOR_STALK_EYE_CLEAR_HALF = 22
 // Grass: in front of the hero, the bug and the centipede; it ends before the
 // cave's mouth. Things on the ground bend it within
 // their reach (px); the hero counts as on the ground within GRASS_FOOT_TOL
-// of the floor. The bug and the centipede walk slowly but push as hard as he
-// does running: each has a full speed of its own.
+// of the floor. The bug and the centipede walk slowly: each has a full speed
+// of its own. The centipede pushes by every segment of its body, one after
+// another past the same plant, so each of them only GRASS_PREDATOR_FORCE as
+// hard as the hero: together they stir it, no more.
 //
 const GRASS_MOUTH_GAP = 12
 const GRASS_HERO_REACH = 20
@@ -851,6 +853,7 @@ const GRASS_BUG_POINTS = [-28, 0, 28]
 const GRASS_BUG_FULL_SPEED = 90
 const GRASS_PREDATOR_REACH = 20
 const GRASS_PREDATOR_FULL_SPEED = 170
+const GRASS_PREDATOR_FORCE = 0.1
 //
 // The small roots of plants nearer the open cave than this are left out.
 //
@@ -871,21 +874,29 @@ const FOREST_FRUIT_Z = FOREST_SPIKY_TOMATO_Z + 0.5
 //
 const DREAM_BUBBLE_Z = FOREST_FRUIT_Z + 1
 //
-// Propeller bud: in front of the trees like the bombs, its roots with the
+// Valera: in front of the trees like the bombs, its root with the
 // bomb trees' under the ground. Its stops, in order: the left big tree's
-// branch (PROPELLER_BUD_START_SHARE of the way in from its leafy tip), the
-// right big tree's branch (PROPELLER_BUD_BRANCH_SHARE of the way out from
-// the trunk), the ground PROPELLER_BUD_BOMB_TREE_GAP px left of the right
-// bomb tree, and the lake's island (PROPELLER_BUD_ISLAND_SHARE of the way
-// from the eye flower to the island's walkable end), where it stays. It
+// branch (VALERA_START_SHARE of the way in from its leafy tip), the
+// right big tree's branch (VALERA_BRANCH_SHARE of the way out from
+// the trunk), the ground VALERA_BOMB_TREE_GAP px left of the right
+// bomb tree, and the lake's island (VALERA_ISLAND_SHARE of the way
+// from the eye flower to the island's walkable end), where it stays, hovering
+// over it while the hero is within VALERA_ISLAND_REACH px of its shore on the stick. It
 // leaves each of the others once the hero has come to it there.
 //
-const PROPELLER_BUD_Z = FOREST_SPIKY_TOMATO_Z
-const PROPELLER_BUD_ROOTS_Z = FOREST_EAR_TREE_ROOTS_Z
-const PROPELLER_BUD_START_SHARE = 0.3
-const PROPELLER_BUD_BRANCH_SHARE = 0.4
-const PROPELLER_BUD_BOMB_TREE_GAP = 70
-const PROPELLER_BUD_ISLAND_SHARE = 1
+const VALERA_Z = FOREST_SPIKY_TOMATO_Z
+const VALERA_ROOTS_Z = FOREST_EAR_TREE_ROOTS_Z
+const VALERA_START_SHARE = 0.3
+const VALERA_BRANCH_SHARE = 0.4
+const VALERA_BOMB_TREE_GAP = 70
+const VALERA_ISLAND_SHARE = 1
+const VALERA_ISLAND_REACH = 330
+//
+// Its root there: by the bomb tree it goes aslant to the left, away from the
+// pit cave; on the island deeper, behind the stones the island is heaped of.
+//
+const VALERA_BOMB_TREE_SOIL = { lean: -0.6 }
+const VALERA_ISLAND_SOIL = { deep: 150, z: EyeFlower.ISLAND_Z - 0.02 }
 const TOMATO_BURST_HERO_SAFE_RADIUS = 100
 const TOMATO_BURST_HERO_SAFE_SEC = 3.2
 const FOREST_EAR_TREE_COUNT = 2
@@ -1124,7 +1135,6 @@ const HALO_GAP = 0.01
 const STICK_MIDDLE = 0.85
 const APPLE_WINK_NEAR = 620
 const DROP_STAGE = { GROWING: 0, RIPE: 1 }
-const KEY_USED_THINGS = 'forest.usedThings'
 const THING = { BRANCH_TRAMP: 'branchTramp', RIGHT_TRAMP: 'rightTramp', DROP: 'drop', STICK: 'stick', BOMB: 'bomb', APPLE: 'apple' }
 //
 // The two trampoline mushrooms' own layers.
@@ -1376,7 +1386,7 @@ export async function prewarmForestLevel0HeavyAssets(k, onProgress) {
   onProgress?.(5)
   await yieldForGpu(1)
   if (forestPrewarmStale(k, serial)) return false
-  await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), CaveAtlas.load(), CavePeek.load(), WaterFlower.load(k), AppleBug.load(k), PropellerBud.load(k)])
+  await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), CaveAtlas.load(), CavePeek.load(), WaterFlower.load(k), AppleBug.load(k), Valera.load(k)])
   if (forestPrewarmStale(k, serial)) return false
   await bakeForestLeftTree(k)
   if (forestPrewarmStale(k, serial)) return false
@@ -1436,7 +1446,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     bindForestBirdsLoopAudio(birdsMusic)
     const stopForestLoopAudio = () => {
       leaveForestBirdsLoopAudio()
-      Sound.stopPropellerHum(sound)
+      Sound.stopWingHum(sound)
       Sound.stopForestPredatorHiss(sound)
       CaveSound.stop(deathSound)
     }
@@ -1456,7 +1466,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     // The left big tree is a picture (forest-left-tree.js); its start branch
     // and the hangs its watered apples grow on sit at fixed places on it.
     //
-    await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), CaveAtlas.load(), CavePeek.load(), WaterFlower.load(k), AppleBug.load(k), PropellerBud.load(k)])
+    await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), CaveAtlas.load(), CavePeek.load(), WaterFlower.load(k), AppleBug.load(k), Valera.load(k)])
     if (forestInitStale(session)) return
     const leftTree = await bakeForestLeftTree(k)
     if (forestInitStale(session)) return
@@ -1965,9 +1975,9 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     })
     inst.heroGaze = createForestHeroGaze(inst)
     inst.lookSpots = ForestLookSpots.create({ branches: forestBranchGoals(inst), lakeX2, worldW: WORLD_W, floorY: FLOOR_Y })
-    inst.halo = Halo.create({ k, usedKey: KEY_USED_THINGS, things: forestHaloThings(inst) })
-    inst.propellerBud = createForestPropellerBud(inst)
-    inst.budCine = inst.propellerBud ? BudCine.create({ bud: inst.propellerBud }) : null
+    inst.halo = Halo.create({ k, things: forestHaloThings(inst) })
+    inst.valera = createForestValera(inst)
+    inst.valeraCine = inst.valera ? ValeraCine.create({ valera: inst.valera }) : null
     createForestChainBuoyLayer(k, zones)
     createForestEarTreeLayer(k, inst)
     createForestShoreTreeLayer(k, inst)
@@ -2229,8 +2239,8 @@ function persistForestOnLeave(inst) {
 //
 // World state that survives a reload: branch / bomb-tree landing counts, the
 // apples grown on the left tree, the knocked apple on the ground, the
-// stick on the centipede's back and the propeller bud's stop (read back
-// when the bud is made).
+// stick on the centipede's back and Valera's stop (read back
+// when it is made).
 //
 function persistForestLevelState(inst) {
   set(KEY_LEVEL_STATE, {
@@ -2240,7 +2250,7 @@ function persistForestLevelState(inst) {
     treeApples: getForestTreeAppleCount(inst),
     fallenApple: getFallenAnchorFruit(inst, FLOOR_Y),
     twigOnPredator: HorizFallTwig.isTwigOnPredator(inst.shoreFallTwigs),
-    propellerBudStop: inst.propellerBud ? PropellerBud.stopIndex(inst.propellerBud) : inst.propellerBudSavedStop ?? 0
+    propellerBudStop: inst.valera ? Valera.stopIndex(inst.valera) : inst.valeraSavedStop ?? 0
   })
 }
 //
@@ -2674,7 +2684,7 @@ function tickForestGrass(inst, dt) {
   const bugReach = AppleBug.isOnSurface(bug) && shows(inst, Layers.LAYER.APPLE_BUG) ? GRASS_BUG_REACH : 0
   GRASS_BUG_POINTS.forEach(dx => ForestGrass.addMover(grass, (bug?.x ?? 0) + dx, bugReach, GRASS_BUG_FULL_SPEED))
   const predator = inst.predator
-  !predator?.obj?.hidden && predator?.segments.forEach(seg => ForestGrass.addMover(grass, seg.x, GRASS_PREDATOR_REACH, GRASS_PREDATOR_FULL_SPEED))
+  !predator?.obj?.hidden && predator?.segments.forEach(seg => ForestGrass.addMover(grass, seg.x, GRASS_PREDATOR_REACH, GRASS_PREDATOR_FULL_SPEED, GRASS_PREDATOR_FORCE))
   const view = forestCameraViewXRange(grass.k, inst, FOREST_DECOR_CULL_MARGIN)
   ForestGrass.onUpdate(grass, dt, view)
   PlantSway.onUpdate(inst.plantSway, grass.movers, grass.moverCount, dt, view)
@@ -5049,7 +5059,6 @@ function tryMushroomTrampBounce(inst, state, boostMult, hero, char, heroX, after
   char.vel.x = 0
   state.cooldown = TRAMP_COOLDOWN
   state.squash = TRAMP_SQUASH_MAX
-  state.pitCaveTramp || Halo.use(inst.halo, state === inst.trampState ? THING.RIGHT_TRAMP : THING.BRANCH_TRAMP)
   inst[bounceAirKey] = true
   hero.wasJumping = true
   hero.jumpPhase = 'jumping'
@@ -5676,7 +5685,7 @@ function tickForestBittenHero(inst) {
 function tickForestWithoutHero(inst, dt) {
   const buoys = inst.chainBuoys
   inst.camera && ForestCamera.shakeInPlace(inst.camera, dt)
-  buoys && ChainBuoy.onUpdate(buoys, buoys.prevHeroX ?? 0, 0, dt, ChainBuoy.collectSights(buoys, inst.predator, inst.propellerBud), false, inst.predator)
+  buoys && ChainBuoy.onUpdate(buoys, buoys.prevHeroX ?? 0, 0, dt, ChainBuoy.collectSights(buoys, inst.predator, inst.valera), false, inst.predator)
   inst.earTrees && BombTree.onUpdate(inst.earTrees, dt)
   inst.dreamBubble && DreamBubble.onUpdate(inst.dreamBubble, dt, false)
   updateForestMidges(inst.midges, dt, 1)
@@ -6011,10 +6020,10 @@ function updateForestCamera(inst) {
     ? stepForestRideCameraX(inst, inst.predator?.x ?? ch.pos.x)
     : (inst._rideCamX = null, ch.pos.x)
   //
-  // While Valera flies the camera goes with the bud (see forest-bud-cine.js).
+  // While Valera flies the camera goes with it (see forest-valera-cine.js).
   //
-  const filmView = inst.budCineView ??= { x: 0, y: 0 }
-  const filmShare = BudCine.focusPoint(inst.budCine, followX, ch.pos.y, filmView)
+  const filmView = inst.valeraCineView ??= { x: 0, y: 0 }
+  const filmShare = ValeraCine.focusPoint(inst.valeraCine, followX, ch.pos.y, filmView)
   const filmed = filmShare > 0
   const pixelAlignCamX = !ridingStick && !inPitCave && grounded && !filmed
   ForestCamera.showSpan(inst.camera, isHeroUpOnStartBranch(inst, ch) ? inst.appleSpan : null)
@@ -6107,7 +6116,7 @@ function onUpdate(inst) {
   inst.spikyTomatoes && SpikyTomato.onUpdate(inst.spikyTomatoes, k.dt())
   inst.shoreFallTwigs && HorizFallTwig.tickTwigPredatorRide(inst.shoreFallTwigs, k.dt())
   inst.predator && (inst.predator.homeX = predatorHomeX(inst.trampState?.x ?? inst.predator.homeX, inst.bombTreeXs))
-  inst.budCine && BudCine.onUpdate(inst.budCine, k.dt(), !inst.deathHandled && !inst.drowning)
+  inst.valeraCine && ValeraCine.onUpdate(inst.valeraCine, k.dt(), !inst.deathHandled && !inst.drowning)
   inst.predator && !inst.predator.obj?.hidden && Predator.update(inst.predator, k.dt())
   syncPredatorStickDrawOrder(inst)
   syncTrampsBehindPredator(inst)
@@ -6155,7 +6164,7 @@ function onUpdate(inst) {
   const heroX = char.pos.x
   const footY = char.pos.y + SURFACE_DETECT_Y
   inst.chainBuoys &&
-    ChainBuoy.onUpdate(inst.chainBuoys, heroX, char.pos.y, k.dt(), ChainBuoy.collectSights(inst.chainBuoys, inst.predator, inst.propellerBud), !isForestHeroUnseen(inst), inst.predator)
+    ChainBuoy.onUpdate(inst.chainBuoys, heroX, char.pos.y, k.dt(), ChainBuoy.collectSights(inst.chainBuoys, inst.predator, inst.valera), !isForestHeroUnseen(inst), inst.predator)
   inst.earTrees && BombTree.onUpdate(inst.earTrees, k.dt())
   //
   // No dozing off while the controls bubble at the start is up or still to
@@ -6421,16 +6430,16 @@ function finishForestFlowerGrab(k) {
   createLevelTransition(k, FLOWER_GRAB_TRANSITION_FROM)
 }
 function isForestHeroUnseen(inst) {
-  return BudCine.isHeroUnseen(inst.budCine) || isForestHeroHidden(inst)
+  return ValeraCine.isHeroUnseen(inst.valeraCine) || isForestHeroHidden(inst)
 }
 //
 // While Valera's film takes the camera away from the hero — leaving him, on
-// the bud and coming back — nothing in the level can hurt him (the
+// Valera and coming back — nothing in the level can hurt him (the
 // centipede, the lake, the island flower, the spikes): he is not on the
 // screen.
 //
 function isForestHeroShielded(inst) {
-  return BudCine.isHeroUnseen(inst.budCine) || isForestHeroHidden(inst)
+  return ValeraCine.isHeroUnseen(inst.valeraCine) || isForestHeroHidden(inst)
 }
 function forestPredatorCanHuntHero(inst) {
   const char = inst.heroInst?.character
@@ -6481,23 +6490,25 @@ function tickForestWaterFlowerLanding(inst, char, grounded, justLanded) {
 }
 //
 // What winks at the hero (halo.js), in the order he needs it on his way through
-// the level: the water flower's drop, till he has shaken it down; the mushroom
-// up to the left tree's branch; the far mushroom; the stick, once he is up on
-// the right tree it hangs from, till it lies on the centipede's back; then the
-// bombs in their trees, both at once. An apple winks out of that order, as soon
+// the level: the water flower's drop, till an apple grows of it or he has been
+// up on a branch; the mushroom up to the left tree's branch; the far mushroom;
+// the stick, once he is up on the right tree it hangs from, till it lies on the
+// centipede's back; then the bombs in their trees, both at once, but while it
+// runs from one with him. All of it is told by how the level is now, so a game
+// taken up again winks at him with what he needs in it. An apple winks out of that order, as soon
 // as it is ripe (he sees it from the ground: APPLE_WINK_NEAR px).
 //
 function forestHaloThings(inst) {
   const { branchTrampBundle, trampBundle, spikyTomatoes } = inst
-  const isLeft = () => isForestBranchReached(inst, KEY_LEFT_BRANCH_REACHED)
-  const isRight = () => isForestBranchReached(inst, KEY_RIGHT_BRANCH_REACHED)
+  const isRight = () => HorizFallTwig.isTwigOnPredator(inst.shoreFallTwigs) || isForestBranchReached(inst, KEY_RIGHT_BRANCH_REACHED)
+  const isLeft = () => isRight() || isForestBranchReached(inst, KEY_LEFT_BRANCH_REACHED)
   return [
     { ...haloThing(THING.APPLE, FOREST_FRUIT_Z, () => false, () => (shows(inst, Layers.LAYER.APPLES) ? freshForestTreeApple(inst) : null), paint => onDrawFreshAppleLight(inst, paint)), near: APPLE_WINK_NEAR, isAside: true },
-    haloThing(THING.DROP, WATER_FLOWER_Z, isRight, () => dropHaloAt(inst), paint => WaterFlower.onDrawLight(inst.waterFlower, paint)),
+    haloThing(THING.DROP, WATER_FLOWER_Z, () => isLeft() || getForestTreeAppleCount(inst) > 0, () => dropHaloAt(inst), paint => WaterFlower.onDrawLight(inst.waterFlower, paint)),
     haloThing(THING.BRANCH_TRAMP, BRANCH_TRAMP_Z, isLeft, () => trampHaloAt(inst, branchTrampBundle.state), paint => drawTrampLight(inst, branchTrampBundle, paint)),
     haloThing(THING.RIGHT_TRAMP, RIGHT_TRAMP_Z, isRight, () => trampHaloAt(inst, trampBundle.state), paint => drawTrampLight(inst, trampBundle, paint)),
     haloThing(THING.STICK, FOREST_FALL_TWIG_FRONT_Z, () => HorizFallTwig.isTwigOnPredator(inst.shoreFallTwigs), () => stickHaloAt(inst), paint => HorizFallTwig.onDrawLight(inst.shoreFallTwigs, paint)),
-    ...(spikyTomatoes?.tomatoes ?? []).map(({ index }) => haloThing(THING.BOMB, FOREST_SPIKY_TOMATO_Z, () => false, () => bombHaloAt(inst, index), paint => SpikyTomato.onDrawLight(spikyTomatoes, index, paint)))
+    ...(spikyTomatoes?.tomatoes ?? []).map(({ index }) => haloThing(THING.BOMB, FOREST_SPIKY_TOMATO_Z, () => Predator.isFleeing(inst.predator), () => bombHaloAt(inst, index), paint => SpikyTomato.onDrawLight(spikyTomatoes, index, paint)))
   ]
 }
 function haloThing(name, z, isDone, at, draw) {
@@ -6547,7 +6558,6 @@ function bombHaloAt(inst, index) {
 // The drop's water in the soil under the left tree: an apple starts to grow.
 //
 function onForestSoilWatered(inst) {
-  Halo.use(inst.halo, THING.DROP)
   waterForestTreeApples(inst)
 }
 //
@@ -6557,61 +6567,77 @@ function createForestHeroGaze(inst) {
   return HeroGaze.create({ buoys: inst.chainBuoys })
 }
 //
-// The propeller bud runs from the hero along its stops (see
-// PROPELLER_BUD_START_SHARE) and starts from the one saved last time — with the
+// Valera runs from the hero along its stops (see
+// VALERA_START_SHARE) and starts from the one saved last time — with the
 // stick saved on the centipede's back, past the big trees' branches, shut to it
 // then (the stick itself is put there later: restoreForestLevelState).
 //
-function createForestPropellerBud(inst) {
-  const stops = buildForestPropellerBudStops(inst)
+function createForestValera(inst) {
+  const stops = buildForestValeraStops(inst)
   const saved = get(KEY_LEVEL_STATE, null)
   const least = saved?.twigOnPredator ? stops.findIndex(stop => !stop.isShut) : 0
-  inst.propellerBudSavedStop = Math.max(least, saved?.propellerBudStop ?? 0)
-  return PropellerBud.create({
+  inst.valeraSavedStop = Math.max(least, saved?.propellerBudStop ?? 0)
+  return Valera.create({
     k: inst.k,
     stops,
-    startStop: inst.propellerBudSavedStop,
+    startStop: inst.valeraSavedStop,
     getHeroPos: () => isForestHeroUnseen(inst) ? null : inst.heroInst?.character?.pos ?? null,
     getEarPos: () => inst.heroInst?.character?.pos ?? null,
-    isVisible: () => shows(inst, Layers.LAYER.BUD),
+    isVisible: () => shows(inst, Layers.LAYER.VALERA),
     sound: inst.sound,
-    z: PROPELLER_BUD_Z,
-    rootsZ: PROPELLER_BUD_ROOTS_Z
+    z: VALERA_Z,
+    rootsZ: VALERA_ROOTS_Z
   })
 }
 //
-// The bud's stops in order; one whose place is missing from the level is
+// Its stops in order; one whose place is missing from the level is
 // left out. The big trees' branches are behind the hero once their stick lies
-// on the centipede's back: the bud sits on neither then, but by the bomb tree.
+// on the centipede's back: it sits on neither then, but by the bomb tree.
 //
-function buildForestPropellerBudStops(inst) {
-  const perch = PropellerBud.PERCH
+function buildForestValeraStops(inst) {
+  const perch = Valera.PERCH
   const isShut = () => HorizFallTwig.isTwigOnPredator(inst.shoreFallTwigs)
   const stops = []
   const start = inst.startBranch
   start && stops.push({
-    x: start.x1 + (start.x2 - start.x1) * PROPELLER_BUD_START_SHARE,
+    x: start.x1 + (start.x2 - start.x1) * VALERA_START_SHARE,
     y: start.y,
     perch: perch.BRANCH,
+    wood: Valera.WOOD.LEFT_TREE,
     heroOn: () => isHeroOnStartBranch(inst, inst.heroInst?.character),
     isShut
   })
   const shore = inst.shoreTree?.treeData?.horizBranch
   shore && stops.push({
-    x: shore.x1 + (shore.x2 - shore.x1) * PROPELLER_BUD_BRANCH_SHARE,
+    x: shore.x1 + (shore.x2 - shore.x1) * VALERA_BRANCH_SHARE,
     y: shore.physY,
     perch: perch.BRANCH,
+    wood: Valera.WOOD.RIGHT_TREE,
     heroOn: () => isHeroOnShoreBranch(inst, inst.heroInst?.character),
     isShut
   })
   const trees = inst.earTrees?.trees ?? []
   const bombTree = trees.length ? trees.reduce((best, tree) => (tree.x > best.x ? tree : best)) : null
-  bombTree && stops.push({ x: bombTree.x - PROPELLER_BUD_BOMB_TREE_GAP, y: FLOOR_Y, perch: perch.GROUND })
+  bombTree && stops.push({ x: bombTree.x - VALERA_BOMB_TREE_GAP, y: FLOOR_Y, perch: perch.GROUND, soil: VALERA_BOMB_TREE_SOIL })
   const flower = inst.eyeFlower
   if (!flower) return stops
-  const islandX = flower.baseX + (flower.walkX2 - flower.baseX) * PROPELLER_BUD_ISLAND_SHARE
-  stops.push({ x: islandX, y: EyeFlower.surfaceY(flower, islandX), perch: perch.GROUND })
+  const islandX = flower.baseX + (flower.walkX2 - flower.baseX) * VALERA_ISLAND_SHARE
+  stops.push({ x: islandX, y: EyeFlower.surfaceY(flower, islandX), perch: perch.GROUND, soil: VALERA_ISLAND_SOIL, isApproached: () => isHeroByIsland(inst) })
   return stops
+}
+//
+// Whether the hero is by the eye flower's island: coming up to it on the stick,
+// or on it already (the flower may have him by then). Drowning or dying he is
+// not.
+//
+function isHeroByIsland(inst) {
+  const char = inst.heroInst?.character
+  if (!char?.pos || inst.drowning || inst.deathHandled || inst.touchDeathHandled) return false
+  if (FlowerGrab.isActive(inst.flowerGrab)) return true
+  const { x, y } = char.pos
+  return HorizFallTwig.isHeroRidingPredator(inst.shoreFallTwigs, char)
+    ? x < inst.eyeFlower.shoreX + VALERA_ISLAND_REACH
+    : EyeFlower.containsHero(inst.eyeFlower, x, y + SURFACE_DETECT_Y)
 }
 //
 // The dream bubble may show: the camera is on the hero (not away showing
@@ -6619,7 +6645,7 @@ function buildForestPropellerBudStops(inst) {
 // trunks, and the bubble fits the screen.
 //
 function isDreamBubbleAllowed(k, inst, char, heroX) {
-  return !BudCine.isCameraAway(inst.budCine) && !isHeroOnStartBranch(inst, char) &&
+  return !ValeraCine.isCameraAway(inst.valeraCine) && !isHeroOnStartBranch(inst, char) &&
     !isHeroTouchingBigTreeTrunk(inst, heroX) && isDreamBubbleOnScreen(k, inst, char)
 }
 //
@@ -6639,7 +6665,6 @@ function isForestHeroStill(inst, char, grounded) {
 // Tomato burst on the ground — camera jolt, and a nearby centipede bolts away.
 //
 function onForestTomatoExplode(inst, x, y) {
-  HorizFallTwig.isTwigOnPredator(inst.shoreFallTwigs) && Halo.use(inst.halo, THING.BOMB)
   triggerForestCameraShake(inst)
   grantForestTomatoBurstHeroSafety(inst, x, y)
   inst.predator && !inst.predator.obj?.hidden && Predator.startFlee(inst.predator, x)

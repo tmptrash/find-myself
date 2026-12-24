@@ -24,7 +24,7 @@ import * as TunnelPicture from './forest-bug-tunnel-picture.js'
 import * as Stump from './forest-stump.js'
 import * as AppleBugPicture from './forest-apple-bug-picture.js'
 import * as WaterFlowerPicture from './forest-water-flower-picture.js'
-import * as PropellerBudPicture from './forest-propeller-bud-picture.js'
+import * as ValeraPicture from './forest-valera-picture.js'
 import { releaseForestClouds } from './forest-clouds.js'
 import { releaseForestBombTrees } from './forest-bomb-tree.js'
 //
@@ -259,7 +259,7 @@ export async function loadForestMenuBackdropArt() {
 /**
  * Gives back the forest's pictures the menu loads (its backdrop's trees,
  * bushes, hill and tunnel, its live clouds, bomb trees, apple bug, water
- * flower and propeller bud): sheets drawn back to their originals' size,
+ * flower and Valera): sheets drawn back to their originals' size,
  * kept by their modules for good. Called as a level other than the forest
  * starts — it never draws them, and on a phone they stood in memory all
  * through the cave's bakes; the menu and the forest load them again.
@@ -273,7 +273,7 @@ export function releaseForestArt() {
   TunnelPicture.release()
   AppleBugPicture.release()
   WaterFlowerPicture.release()
-  PropellerBudPicture.release()
+  ValeraPicture.release()
   releaseForestClouds()
   releaseForestBombTrees()
 }

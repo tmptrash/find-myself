@@ -178,31 +178,18 @@ const APPLE_BUG = {
 }
 
 //
-// Propeller bud "Valera" (components/propeller-bud.js): a rooted leafy cone
-// with a seed propeller over its head that flies on from stop to stop ahead
-// of the hero and stays at the last one. The whole creature,
-// propeller included, stands about 70px. Lengths in world px, times in
-// seconds, speeds in px/s.
+// Valera (components/valera.js): a small winged lizard that flies on from stop
+// to stop ahead of the hero and stays at the last one. Lengths in world px,
+// times in seconds, speeds in px/s.
 //
-const PROPELLER_BUD = {
-  headSize: 34,                     // Head width (the rest of its picture scales with it)
+const VALERA = {
   wakeReach: 420,                   // Hero this near: it wakes and its pupils follow him now and then
-  sleepReach: 560,                  // Hero farther on its perch: it falls asleep (pupils gone, breathing)
+  sleepReach: 560,                  // Hero farther on its perch: it falls asleep (eyes shut, breathing)
   fleeReach: 90,                    // Hero this near at a ground stop: he has come to it, it flies on to the next one
-  propFrameSec: 0.01,               // Every propeller frame shows this long while it spins
-  //
-  // The propeller glides along one smooth arc. The body hangs under it and
-  // squashes when the pull of a turn or a stop loads it.
-  //
-  flySpeed: 260,                    // Cruise speed along the arc
-  flyAccel: 260,                    // How fast that speed may change (a soft start and slow-down)
-  landDuration: 0.55,               // Descent onto the spot while the body is still swinging
-  //
-  // Roots: two paws grow down into the ground after it sits (or curl onto
-  // a branch) and pull back in before it takes off.
-  //
-  rootGrow: 0.7,
-  rootRetract: 0.3
+  flySpeed: 430,                    // Speed along its way through the air
+  landDuration: 0.5,                // Descent onto the spot
+  takeHold: 1.5,                    // Its tail winds round the branch or goes into the soil and puts down a root
+  letGo: 0.4                        // And lets go before it takes off
 }
 
 //
@@ -245,6 +232,6 @@ export const FOREST_CFG = {
   lakeWater: LAKE_WATER,
   waterFlower: WATER_FLOWER,
   appleBug: APPLE_BUG,
-  propellerBud: PROPELLER_BUD,
+  valera: VALERA,
   dropHint: DROP_HINT
 }

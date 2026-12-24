@@ -3,22 +3,18 @@
 //
 
 import { HEAD_RIDE } from './predator-body.js'
-import { getForestFruitReach, keepForestFruitRestingOnFloor, biteForestFruit, forgetForestFruitBites } from '../utils/forest-tree-fruit.js'
+import { SNOUT_REACH, SNOUT_DROP } from './predator-draw.js'
+import { getForestFruitBiteLine, keepForestFruitRestingOnFloor, biteForestFruit, forgetForestFruitBites } from '../utils/forest-tree-fruit.js'
 
 const FEAST_APPROACH_BURST_MULT = 0.72
 const FEAST_APPROACH_SPEED = 280
 //
-// Where the mandible tips close, measured from the head's centre: this far
-// forward and this far down (the head hangs them to the fruit's height).
+// Where its mouth is on its way to the fruit, measured from the head's centre:
+// this far forward and this far down (the head hangs it to the fruit's height).
 //
 const FEAST_LIFT_MIN = 2
 const FEAST_LIFT_MAX = 18
 const FEAST_BITE_FORWARD_PX = 8
-//
-// At each bite the head comes this much nearer the fruit than the approach
-// stops, so the mouth is right at the fruit when the jaws shut.
-//
-const FEAST_BITE_CLOSER_PX = 7
 const FEAST_BITE_DROP_PX = 12
 const FEAST_APPROACH_SNAP_GAP = 36
 const FEAST_APPROACH_SNAP_DIST = 58
@@ -44,28 +40,33 @@ const FEAST_PACE_EASE = 7
 const FEAST_ROUND_YAW = 0.06
 const FEAST_PASS_LIFT = 9
 const FEAST_ROUND = { PASS: 'pass', TURN: 'turn', DONE: 'done' }
-const FEAST_BITE_COUNT = 10
-const FEAST_BITE_FORWARD_SEC = 0.28
-const FEAST_BITE_BACK_SEC = 0.34
-const FEAST_BITE_PAUSE_SEC = 0.38
-const FEAST_BITE_PULLBACK_X = 18
-const FEAST_BITE_AIM_MAX = 0.9
 //
-// The jaws are open going for the fruit and at each bite's start; they close
-// over the last (1 - FEAST_MOUTH_CLOSE_FROM) of the forward lunge, so they are
-// shut the moment they reach the fruit (the bite), and open again over the
-// first FEAST_MOUTH_REOPEN of the pull back.
+// A bite: the head shoots forward with its jaws wide (LUNGE), pulls back with
+// the piece (BACK), chews it (CHEW) and opens up for the next one (OPEN),
+// FEAST_BITE_SEC s each. The jaws' tips meet on the line the fruit reaches to
+// once bitten, the head bowed so that the way from it to there lies at
+// FEAST_BITE_AIM rad down; it pulls back FEAST_BITE_PULL px along that same way,
+// so the open jaws have the fruit between them all along.
 //
-const FEAST_MOUTH_CLOSE_FROM = 0.55
-const FEAST_MOUTH_REOPEN = 0.8
-const FEAST_BITE_PULLBACK_LIFT = 6.5
+const FEAST_BITE_COUNT = 5
+const FEAST_BITE = { LUNGE: 'lunge', BACK: 'back', CHEW: 'chew', OPEN: 'open' }
+const FEAST_BITE_SEC = { lunge: 0.3, back: 0.34, chew: 0.92, open: 0.46 }
+const FEAST_BITE_NEXT = { lunge: FEAST_BITE.BACK, back: FEAST_BITE.CHEW, chew: FEAST_BITE.OPEN, open: FEAST_BITE.LUNGE }
+const FEAST_BITE_AIM = 0.55
+const FEAST_BITE_PULL = 19
+const FEAST_BOW_MOST = 16
+//
+// Its head is there FEAST_LUNGE_THERE of the lunge in; the jaws begin to shut at
+// FEAST_JAWS_CLOSE_FROM of it, as the fruit comes between them, and are shut at
+// its end: that is when the piece is gone. Chewing, they part FEAST_CHEW_TIMES
+// times by FEAST_CHEW_OPEN of their widest.
+//
+const FEAST_LUNGE_THERE = 0.8
+const FEAST_JAWS_CLOSE_FROM = 0.6
+const FEAST_CHEW_TIMES = 4
+const FEAST_CHEW_OPEN = 0.2
 const FEAST_CLUSTER_RADIUS = 52
 const FEAST_MAX_FRUIT_EQUIV = 2
-//
-// The snout bites this share of the way into what is left of the fruit on
-// its side (so it touches it bite after bite as it gets smaller).
-//
-const FEAST_BITE_INTO = 0.92
 
 /**
  * @param {Object} pred - Predator inst
@@ -76,7 +77,7 @@ export function isPredatorFeasting(pred) {
 }
 
 /**
- * True while the crawler is biting into a fruit (not only on its way to it).
+ * True while the crawler is eating a fruit (not only on its way to it).
  * @param {Object} pred - Predator inst
  * @param {Object} fruit - Tree fruit spot
  * @returns {boolean}
@@ -107,18 +108,37 @@ export function predatorMealX(pred) {
 
 /**
  * How open the jaws are while it feasts (0 shut .. 1 wide open): open on the
- * way to the fruit and between bites, snapping shut as the lunge reaches the
- * fruit.
+ * way to the fruit, shut round it at the lunge's end, chewing the piece, and
+ * open again for the next one.
  * @param {Object} pred - Predator inst
  * @returns {number}
  */
 export function feastMouthOpen(pred) {
   if (pred.feastPhase !== 'eat') return 1
-  const phase = pred.feastBitePhase ?? 'pause'
-  const t = Math.min(1, (pred.feastBitePhaseT ?? 0) / feastBitePhaseDuration(phase))
-  if (phase === 'forward') return 1 - smoothstep((t - FEAST_MOUTH_CLOSE_FROM) / (1 - FEAST_MOUTH_CLOSE_FROM))
-  if (phase === 'back') return smoothstep(t / FEAST_MOUTH_REOPEN)
-  return 1
+  const phase = pred.feastBitePhase
+  const t = Math.min(1, pred.feastBitePhaseT / FEAST_BITE_SEC[phase])
+  if (phase === FEAST_BITE.LUNGE) return 1 - smoothstep((t - FEAST_JAWS_CLOSE_FROM) / (1 - FEAST_JAWS_CLOSE_FROM))
+  if (phase === FEAST_BITE.CHEW) return FEAST_CHEW_OPEN * Math.sin(Math.PI * FEAST_CHEW_TIMES * t) ** 2
+  return phase === FEAST_BITE.OPEN || pred.feastBitesDone === 0 ? 1 : 0
+}
+
+/**
+ * What the feasting head points at: the spot the jaws meet at while it eats,
+ * the fruit on its way there.
+ * @param {Object} pred - Predator inst
+ * @returns {{x: number, y: number}|null}
+ */
+export function feastAim(pred) {
+  return pred.feastPhase === 'eat' ? pred.feastBiteSpot : pred.feastFruit
+}
+
+/**
+ * True while it shoots its head forward for a bite.
+ * @param {Object} pred - Predator inst
+ * @returns {boolean}
+ */
+export function isPredatorBiting(pred) {
+  return pred.state === 'feast' && pred.feastPhase === 'eat' && pred.feastBitePhase === FEAST_BITE.LUNGE
 }
 
 /**
@@ -137,7 +157,7 @@ export function cancelPredatorFeast(pred) {
  */
 export function tickPredatorFruitFeast(pred, levelInst, dt) {
   //
-  // The menu's centipede has no level round it, and no apples.
+  // The menu's centipede has no level round it till the menu's apples are made.
   //
   if (!pred || !levelInst) return
   releaseOrphanedFeastFruit(pred, levelInst)
@@ -268,8 +288,6 @@ function dropFeastRound(pred) {
 
 function beginFeastEatingCycle(pred, fruit) {
   pred.feastPhase = 'eat'
-  pred.feastBitePhase = 'pause'
-  pred.feastBitePhaseT = 0
   pred.feastBitesDone = 0
   pred.feastTotalBites = pred.feastTotalBites ?? FEAST_BITE_COUNT
   dropFeastRound(pred)
@@ -277,60 +295,48 @@ function beginFeastEatingCycle(pred, fruit) {
   pred.speedTarget = 0
   fruit.eatProgress = 0
   keepForestFruitRestingOnFloor(fruit)
-  refreshFeastBitePose(pred, fruit)
-  //
-  // The lunge runs along the line from the head to the fruit — the bisector of
-  // the jaws' sector (see predator.js) — so the pulled-back pose lies back
-  // along it: further up when the fruit is lower than the head.
-  //
-  const head = pred.segments[0]
-  const slope = Math.max(-FEAST_BITE_AIM_MAX, Math.min(FEAST_BITE_AIM_MAX, Math.atan2(fruit.y - head.y, Math.abs(fruit.x - head.x) || 1)))
-  const pull = Math.hypot(FEAST_BITE_PULLBACK_X, FEAST_BITE_PULLBACK_LIFT)
-  pred.feastRestPose = {
-    x: pred.feastBitePose.x - pred.dir * pull * Math.cos(slope),
-    headLift: pred.feastBitePose.headLift + pull * Math.sin(slope)
-  }
-  applyFeastBitePose(pred, 'pause', 0)
+  facePredatorTowardFruit(pred, fruit)
+  aimFeastBite(pred, fruit)
+  startFeastBitePhase(pred, FEAST_BITE.OPEN)
   pred.feastApproachT = 0
 }
 
 function tickFeastEating(pred, fruit, levelInst, dt) {
   pred.vx = 0
   pred.speedTarget = 0
-  const phase = pred.feastBitePhase ?? 'pause'
-  const phaseDur = feastBitePhaseDuration(phase)
-  pred.feastBitePhaseT = (pred.feastBitePhaseT ?? 0) + dt
-  let t = Math.min(1, pred.feastBitePhaseT / phaseDur)
-  applyFeastBitePose(pred, phase, smoothstep(t))
-  pred.stretch = 1.02 + (phase === 'forward' ? 0.08 * (1 - t) : 0)
-  if (pred.feastBitePhaseT < phaseDur) return
-  pred.feastBitePhaseT = 0
-  //
-  // Each bite reaches anew to what is left of the fruit on the near side
-  // (the bites so far took it closer to the core).
-  //
-  if (phase === 'pause') {
-    pred.feastBitePhase = 'forward'
-    refreshFeastBitePose(pred, fruit)
-    return
-  }
-  if (phase === 'forward') {
+  const phase = pred.feastBitePhase
+  pred.feastBitePhaseT += dt
+  const t = Math.min(1, pred.feastBitePhaseT / FEAST_BITE_SEC[phase])
+  moveFeastHead(pred, phase, t)
+  pred.stretch = 1.02 + (phase === FEAST_BITE.LUNGE ? 0.08 * (1 - t) : 0)
+  if (t < 1) return
+  if (phase === FEAST_BITE.LUNGE) {
     applyFeastBiteChunk(pred, fruit)
-    pred.feastBitePhase = 'back'
     if (fruit.eatProgress >= 1) {
       finishFeastCluster(pred, levelInst)
       return
     }
-    return
   }
-  phase === 'back' && (pred.feastBitePhase = 'pause')
+  //
+  // The piece chewed, it reaches anew to what is left of the fruit.
+  //
+  phase === FEAST_BITE.CHEW && aimFeastBite(pred, fruit)
+  startFeastBitePhase(pred, FEAST_BITE_NEXT[phase])
+}
+//
+// Each part of a bite takes the head on from wherever it is.
+//
+function startFeastBitePhase(pred, phase) {
+  pred.feastBitePhase = phase
+  pred.feastBitePhaseT = 0
+  pred.feastFromPose = { x: pred.x, headLift: pred.headLift }
 }
 
 function applyFeastBiteChunk(pred, fruit) {
-  pred.feastBitesDone = (pred.feastBitesDone ?? 0) + 1
-  const total = pred.feastTotalBites ?? FEAST_BITE_COUNT
-  fruit.eatProgress = Math.min(1, pred.feastBitesDone / total)
-  pushFruitBiteMark(fruit, facingAngle(pred), total - pred.feastBitesDone + 1)
+  const bitesLeft = pred.feastTotalBites - pred.feastBitesDone
+  pred.feastBitesDone++
+  fruit.eatProgress = Math.min(1, pred.feastBitesDone / pred.feastTotalBites)
+  pushFruitBiteMark(fruit, facingAngle(pred), bitesLeft)
   keepForestFruitRestingOnFloor(fruit)
 }
 //
@@ -340,37 +346,31 @@ function facingAngle(pred) {
   return pred.dir > 0 ? Math.PI : 0
 }
 
-function feastBitePhaseDuration(phase) {
-  if (phase === 'forward') return FEAST_BITE_FORWARD_SEC
-  if (phase === 'back') return FEAST_BITE_BACK_SEC
-  return FEAST_BITE_PAUSE_SEC
+function moveFeastHead(pred, phase, t) {
+  const from = pred.feastFromPose
+  const isLunge = phase === FEAST_BITE.LUNGE
+  const to = isLunge ? pred.feastBitePose : pred.feastRestPose
+  const share = smoothstep(isLunge ? t / FEAST_LUNGE_THERE : t)
+  pred.x = from.x + (to.x - from.x) * share
+  pred.headLift = from.headLift + (to.headLift - from.headLift) * share
 }
-
-function applyFeastBitePose(pred, phase, t) {
-  const rest = pred.feastRestPose
-  const bite = pred.feastBitePose
-  if (!rest || !bite) return
-  if (phase === 'forward') {
-    pred.x = rest.x + (bite.x - rest.x) * t
-    pred.headLift = rest.headLift + (bite.headLift - rest.headLift) * t
-    return
-  }
-  if (phase === 'back') {
-    pred.x = bite.x + (rest.x - bite.x) * t
-    pred.headLift = bite.headLift + (rest.headLift - bite.headLift) * t
-    return
-  }
-  pred.x = rest.x
-  pred.headLift = rest.headLift
+//
+// Where the jaws' tips meet at the next bite, and the head's two places for it:
+// with its tips there, and pulled back.
+//
+function aimFeastBite(pred, fruit) {
+  const line = getForestFruitBiteLine(fruit, facingAngle(pred), pred.feastTotalBites - pred.feastBitesDone)
+  const spot = { x: fruit.x - pred.dir * line, y: fruit.y }
+  const reach = Math.hypot(pred.segments[0].radius + SNOUT_REACH, SNOUT_DROP)
+  pred.feastBiteSpot = spot
+  pred.feastBitePose = feastHeadPose(pred, spot, reach)
+  pred.feastRestPose = feastHeadPose(pred, spot, reach + FEAST_BITE_PULL)
 }
-
-function refreshFeastBitePose(pred, fruit) {
-  facePredatorTowardFruit(pred, fruit)
-  const reach = getForestFruitReach(fruit, facingAngle(pred))
-  const biteX = fruit.x - pred.dir * (reach * FEAST_BITE_INTO + FEAST_BITE_FORWARD_PX - FEAST_BITE_CLOSER_PX)
-  const groundY = pred.groundAt(biteX)
-  const biteLift = feastHeadLift(pred, groundY, fruit)
-  pred.feastBitePose = { x: biteX, headLift: biteLift }
+function feastHeadPose(pred, spot, away) {
+  const x = spot.x - pred.dir * Math.cos(FEAST_BITE_AIM) * away
+  const headY = spot.y - Math.sin(FEAST_BITE_AIM) * away
+  const lift = pred.groundAt(x) - HEAD_RIDE - pred.bodyClear - headY
+  return { x, headLift: Math.max(-FEAST_BOW_MOST, Math.min(FEAST_LIFT_MAX, lift)) }
 }
 
 function alignFeastApproachHeadLift(pred, fruit) {
@@ -402,8 +402,6 @@ function beginFeast(pred, fruit, levelInst) {
   pred.feastBitePhaseT = 0
   pred.feastBitesDone = 0
   pred.feastTotalBites = FEAST_BITE_COUNT * equiv
-  pred.feastRestPose = null
-  pred.feastBitePose = null
   pred.feastApproachT = 0
   dropFeastRound(pred)
   facePredatorTowardFruit(pred, fruit)
@@ -447,8 +445,10 @@ function endFeast(pred) {
   pred.feastBitePhaseT = 0
   pred.feastBitesDone = 0
   pred.feastTotalBites = FEAST_BITE_COUNT
+  pred.feastBiteSpot = null
   pred.feastRestPose = null
   pred.feastBitePose = null
+  pred.feastFromPose = null
   pred.vx *= 0.35
   pred.headLift *= 0.4
 }

@@ -18,7 +18,7 @@ import { drawForestPlant, forestPlantBounds } from './forest-plants.js'
 import * as EarthMerge from './forest-earth-merge.js'
 import * as Earth from '../../cave/utils/cave-earth.js'
 import { CAVE_CFG } from '../../cave/cfg.js'
-import { headPos as budHeadPos } from '../components/propeller-bud.js'
+import { headPos as valeraHeadPos } from '../components/valera.js'
 //
 // Segmented stalk-eye creatures in the island eye-flower's look: a red,
 // contoured stalk with a lit line and short side stems, topped by a white
@@ -67,8 +67,8 @@ const BUOY_BLINK_MIN_INTERVAL = 10
 //
 // Where a stalk-eye looks: at the hero once he is within HERO_LOOK_REACH of
 // it (the same reach in which he looks at it, forest-hero-gaze.js), else at
-// the nearest of the things worth watching (the centipede, the propeller
-// bud) within SIGHT_REACH, else about — a new random way every
+// the nearest of the things worth watching (the centipede,
+// Valera) within SIGHT_REACH, else about — a new random way every
 // WANDER_MIN_SEC..+WANDER_RANGE_SEC, WANDER_DIST px off the eye. Its pupil
 // glides to the new spot at LOOK_EASE_RATE per second.
 //
@@ -310,7 +310,7 @@ export function create(cfg) {
     visibleScratch: [],
     pupilScratch: { x: 0, y: 0 },
     sights: [],
-    budSight: { x: 0, y: 0 },
+    valeraSight: { x: 0, y: 0 },
     woodPlatformBands: woodPlatformBands ?? [],
     platformXMargin: platformXMargin ?? 36,
     time: 0,
@@ -363,19 +363,19 @@ export function onUpdate(inst, heroX, heroY, dt, sights = [], seesHero = true, p
 }
 /**
  * The things worth watching for onUpdate's sights: the centipede's head
- * while it shows and the propeller bud's head while it shows.
+ * while it shows and Valera's head while it shows.
  * @param {Object} inst - Chain-buoy inst
  * @param {Object|null} predator - Predator inst (its head is segments[0])
- * @param {Object|null} bud - Propeller bud inst
+ * @param {Object|null} valera - Valera inst
  * @returns {Array<{x: number, y: number}>}
  */
-export function collectSights(inst, predator, bud) {
+export function collectSights(inst, predator, valera) {
   const sights = inst.sights
   sights.length = 0
   const head = predator?.segments?.[0]
   head && !predator.obj?.hidden && sights.push(head)
-  const budHead = bud && budHeadPos(bud, inst.budSight)
-  budHead && sights.push(budHead)
+  const valeraHead = valera && valeraHeadPos(valera, inst.valeraSight)
+  valeraHead && sights.push(valeraHead)
   return sights
 }
 

@@ -296,7 +296,7 @@ export function onDrawLight(inst, paint) {
 /**
  * Something ran past the stem: the plant leans along its way and swings back.
  * @param {Object|null} inst - Flower inst
- * @param {{x: number, reach: number, vx: number}} mover - What runs (the grass's mover, forest-grass.js)
+ * @param {{x: number, reach: number, vx: number, force: number}} mover - What runs (the grass's mover, forest-grass.js)
  * @param {number} dt - Frame delta (s)
  */
 export function onBrushed(inst, mover, dt) {
@@ -304,7 +304,7 @@ export function onBrushed(inst, mover, dt) {
   const near = 1 - Math.abs(mover.x - inst.x) / (mover.reach + BRUSH_REACH_MORE)
   if (near <= 0) return
   const share = Math.max(-1, Math.min(1, mover.vx / BRUSH_FULL_SPEED))
-  inst.brush.velocity += share * near * PARAMS.brushPush * dt
+  inst.brush.velocity += share * near * PARAMS.brushPush * mover.force * dt
 }
 
 /**

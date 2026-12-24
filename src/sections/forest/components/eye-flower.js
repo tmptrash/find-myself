@@ -87,7 +87,7 @@ const PLANT_BEHIND = 9
 // Island sits under the lake fill (LAKE_Z = 12) so the water hides its
 // submerged half; the plant draws just behind the hero.
 //
-const ISLAND_Z = 11.8
+export const ISLAND_Z = 11.8
 const PLANT_Z = CFG.visual.zIndex.player - 0.5
 //
 // Static collider over the walkable top (hidden far away while the plant is off).

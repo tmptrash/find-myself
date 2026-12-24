@@ -134,13 +134,15 @@ export function beginMovers(inst) {
  * @param {number} x - World X of the thing
  * @param {number} reach - How far to each side it reaches (px); 0 for one that is not on the ground now
  * @param {number} [fullSpeed=MOVER_FULL_SPEED] - The speed it pushes with all its strength at (px/s)
+ * @param {number} [force=1] - How hard it pushes then: less for each of many points of one long body, which push the same blades one after another
  */
-export function addMover(inst, x, reach, fullSpeed = MOVER_FULL_SPEED) {
+export function addMover(inst, x, reach, fullSpeed = MOVER_FULL_SPEED, force = 1) {
   const i = inst.moverCount++
-  const mover = inst.movers[i] ?? (inst.movers[i] = { x: 0, reach: 0, vx: 0, share: 0, fullSpeed })
+  const mover = inst.movers[i] ?? (inst.movers[i] = { x: 0, reach: 0, vx: 0, share: 0, fullSpeed, force })
   mover.x = x
   mover.reach = reach
   mover.fullSpeed = fullSpeed
+  mover.force = force
 }
 
 /**
@@ -245,13 +247,13 @@ function pushBlades(inst, dt) {
     const mover = inst.movers[m]
     const { share } = mover
     if (mover.reach <= 0) continue
-    const push = share < MIN_SHARE ? 0 : Math.sign(mover.vx) * PUSH * share * dt
+    const push = share < MIN_SHARE ? 0 : Math.sign(mover.vx) * PUSH * share * mover.force * dt
     for (let i = firstBladeAtOrAfter(blades, mover.x - mover.reach); i < blades.length; i++) {
       const blade = blades[i]
       if (blade.x > mover.x + mover.reach) break
       const near = 1 - Math.abs(blade.x - mover.x) / mover.reach
       blade.vel += push * near * blade.push
-      blade.aside = Math.sign(blade.x - mover.x) * near * blade.part * (1 - share)
+      blade.aside = Math.sign(blade.x - mover.x) * near * blade.part * (1 - share) * mover.force
     }
   }
 }

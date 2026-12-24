@@ -1,6 +1,5 @@
 import { CFG } from '../cfg.js'
 import { parseHex } from './helper.js'
-import { get, set } from './progress.js'
 //
 // What the hero needs now winks at him as he comes up to it: as he gets within
 // NEAR px of such a thing (its own `near`) it winks WINKS times, WINK s each,
@@ -9,12 +8,13 @@ import { get, set } from './progress.js'
 // silhouette, all of one colour, drawn behind it over and over: moved off it
 // RINGS px every way (COPIES a ring, COPY_ALPHA each), so it follows every
 // bend of the outline and fades away from it; nothing of it goes down into the
-// ground the thing stands on. It winks again only once he has been FAR px away
-// from it and AGAIN s have gone by, as it comes to its next `stage` — or as
+// ground the thing stands on. It winks again only once he has been FAR times
+// that far from it and AGAIN s have gone by, as it comes to its next `stage` — or as
 // the level starts anew (a level's entry, a comeback after a death: restart):
 // START s after that, he being near it. He stands still: he looks at it for
 // LOOK s (lookAt). The things are given in the order he needs them: only the
-// first he has not made use of (use: saved) nor is past (`isDone`) may wink —
+// first he is not past (`isDone`) nor has made use of since the level started
+// anew (use: never saved, so what he needs still winks at him in the next game too) may wink —
 // with all of its name together (the bombs in their trees), as he comes near
 // any of them. One that stands aside of that order (`isAside`: an apple just
 // ripe) winks once a stage, whatever he needs now, after what is winking. Each
@@ -26,7 +26,7 @@ const COPIES = 12
 const COPY_ALPHA = 0.075
 const OFFSETS = RINGS.flatMap(ringOffsets)
 const NEAR = 300
-const FAR = 420
+const FAR = 1.4
 const AGAIN = 20
 const WINKS = 2
 const WINK = 0.75
@@ -46,17 +46,16 @@ const loadedFor = new WeakSet()
  * Creates a level's winking things.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
- * @param {string} cfg.usedKey - localStorage key of the things he has made use of
  * @param {Array<{name: string, under: number, over: number, isDone: () => boolean, at: () => ({x: number, y: number, onGround?: boolean, stage?: number}|null), draw: (paint: {opacity: number, color?: Object, shader?: string, blend?: number}) => void, near?: number, isAside?: boolean}>} cfg.things - Each
  *   one's name (several may share one), the layers under it and over it, whether he is past needing it; where its
  *   middle is (world px; null: not there now), whether it stands on the ground, its stage; how it is drawn as it
  *   is now with a paint of ours; how near he comes (px); whether it winks out of the order
  * @returns {Object} Halo inst
  */
-export function create({ k, usedKey, things }) {
+export function create({ k, things }) {
   loadedFor.has(k) || k.loadShader(SHADER, null, FRAG)
   loadedFor.add(k)
-  const inst = { k, usedKey, used: get(usedKey, {}), lights: things.map(newLight), shown: null, t: 0, waitFor: START, glow: k.rgb(...parseHex(CFG.visual.colors.halo)), v: k.vec2(0, 0) }
+  const inst = { k, used: {}, lights: things.map(newLight), shown: null, t: 0, waitFor: START, glow: k.rgb(...parseHex(CFG.visual.colors.halo)), v: k.vec2(0, 0) }
   inst.lights.forEach(light => {
     k.add([k.z(light.under), { draw: () => drawHalo(inst, light) }])
     k.add([k.z(light.over), { draw: () => drawOver(inst, light) }])
@@ -85,6 +84,7 @@ export function onUpdate(inst, dt, hero) {
  */
 export function restart(inst) {
   inst.shown = null
+  inst.used = {}
   inst.waitFor = START
   inst.lights.forEach(light => {
     light.isAside || (light.isMet = false)
@@ -93,14 +93,12 @@ export function restart(inst) {
 }
 
 /**
- * The hero has made use of a thing: it winks no more.
+ * The hero has made use of a thing: it winks no more till the level starts anew.
  * @param {Object} inst - Halo inst
  * @param {string} name - The thing's name
  */
 export function use(inst, name) {
-  if (inst.used[name]) return
   inst.used[name] = true
-  set(inst.usedKey, inst.used)
 }
 
 /**
@@ -132,7 +130,7 @@ function updateLight(inst, light, dt, hero) {
     light.restFor = 0
   }
   const d = Math.hypot(light.x - hero.x, light.y - hero.y)
-  d > FAR && !light.isAside && (light.isMet = false)
+  d > light.near * FAR && !light.isAside && (light.isMet = false)
   if (light.isMet || d > light.near || light.restFor > 0 || inst.shown || inst.waitFor > 0) return
   inst.lights.filter(({ name }) => name === light.name).forEach(one => {
     one.isMet = true

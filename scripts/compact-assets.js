@@ -157,7 +157,7 @@ const PICTURES = [
   { src: 'forest/level_end.png', scale: 0.6 },
   { src: 'forest/level_start.png', scale: 0.6 },
   { src: 'forest/mushrooms.png', scale: 0.6 },
-  { src: 'forest/propeller.png', scale: 1 },
+  { src: 'forest/valera.png', scale: 0.5 },
   { src: 'forest/right_tree.png', scale: 1 },
   { src: 'forest/stones.png', scale: 0.75, erase: UNCUT.forestStones },
   { src: 'forest/trees_far.png', scale: 1 },

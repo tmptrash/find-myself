@@ -2,7 +2,7 @@ import { CFG } from '../../../cfg.js'
 import { predatorBackCatchPoint } from '../components/predator.js'
 import * as EyeFlower from '../components/eye-flower.js'
 import * as Fright from '../components/predator-fright.js'
-import { beginIslandShoreRetreat, isWaitingAtIsland } from '../components/predator-move.js'
+import { beginIslandShoreRetreat, FLEE_JERK_SPEED, isWaitingAtIsland } from '../components/predator-move.js'
 import { DEPTH_TILT, rideTurnShare, samplePredatorSpineHitPoints } from '../components/predator-body.js'
 
 //
@@ -91,7 +91,8 @@ const TWIG_TOP_TO = TWIG_TOP[TWIG_TOP.length - 1].at
 // beat of the steps, while it lies straight.
 //
 // The centipede turns round about the stick's middle, the stick and the body
-// under it as one (predator-body.js), in TWIG_RIDE_TURN_DURATION s (at the
+// under it as one (predator-body.js), in TWIG_RIDE_TURN_DURATION s (running
+// from a burst in TWIG_SCARED_TURN_DURATION, off at full speed out of it; at the
 // island, letting him off, TWIG_ISLAND_DISBARK_TURN_DURATION). The stick's
 // thick end by the head comes round towards the viewer, its leaves away from
 // them; turned off its side (|face| under TWIG_SIDE_ON) it is drawn in its
@@ -126,6 +127,7 @@ const FACE_LEAST = 0.3
 //
 const NO_TURN_STATES = ['feast', Fright.STATE]
 const TWIG_RIDE_TURN_DURATION = 0.9
+const TWIG_SCARED_TURN_DURATION = 0.6
 //
 // From the island the shore lies to the right.
 //
@@ -833,6 +835,7 @@ function isPredatorSteeringItself(pred) {
 function startOwnTurn(inst, pred) {
   const next = pred.dir
   pred.dir = -next
+  inst.rideTurnDurationSec = isPredatorScared(pred) ? TWIG_SCARED_TURN_DURATION : null
   beginTurn(inst, pred, next)
 }
 function wantsOwnTurn(inst, pred, twig) {
@@ -883,7 +886,7 @@ function completeRideTurn(inst, pred) {
   if (pred) {
     pred.dir = next
     pred.holdFacing = !isPredatorSteeringItself(pred)
-    pred.vx = pred.dir * TWIG_RIDE_TURN_MIN_SPEED
+    pred.vx = pred.dir * (isPredatorScared(pred) ? FLEE_JERK_SPEED : TWIG_RIDE_TURN_MIN_SPEED)
   }
   clearRideTurnPose(inst, pred)
 }

@@ -24,7 +24,7 @@ let audioHeld = false
 let engineAudio = null
 let awake = false
 //
-// The Sound instances whose propeller whirr is on (see hushLoops).
+// The Sound instances in which Valera's wings are heard (see hushLoops).
 //
 const humming = new Set()
 const WAKE_EVENTS = ['pointerdown', 'touchend', 'keydown', 'pageshow', 'focus']
@@ -248,12 +248,12 @@ const TRAMP_SNAP_TICK_SEC = 0.07
 const TRAMP_SNAP_TICK_LP = 450
 const TRAMP_SNAP_TICK_GAIN = 0.012
 //
-// The forest bud's cry before it flies off: a small creature's call of two
+// Valera's cry before it flies off: a small creature's call of two
 // squeaks (each: when it starts, how long, its pitch at its start, its top —
 // PEAK_AT of the way — and its end), a thin buzz through a mouth that opens
 // and shuts (the band `mouth` times over the pitch) and trembles.
 //
-const BUD_CRY = {
+const VALERA_CRY = {
   squeaks: [
     { at: 0, sec: 0.17, hz: [560, 980, 840] },
     { at: 0.23, sec: 0.36, hz: [720, 1420, 620] }
@@ -281,26 +281,27 @@ const FLOWER_GULP_PEBBLE_GAIN = 0.07
 const FLOWER_SFX_ATTACK_SEC = 0.012
 const FLOWER_SFX_FLOOR = 0.0001
 //
-// Forest propeller bud in flight: a looped band of noise chopped by its
-// blades (PROP_HUM_BLADE_HZ, times the spin rate) over a soft low hum.
-// The level follows the volume asked each frame (PROP_HUM_SMOOTH s), and
-// PROP_HUM_RELEASE s after it drops to 0 the nodes are let go. Not asked
-// anew for PROP_HUM_HOLD s, it dies away by itself (over PROP_HUM_SMOOTH s):
+// Valera in flight: a dragonfly's dry rustle, a looped band of high noise
+// chopped by the beats of its wings (WING_HUM_BEAT_HZ, times how fast they
+// beat) over a faint low buzz.
+// The level follows the volume asked each frame (WING_HUM_SMOOTH s), and
+// WING_HUM_RELEASE s after it drops to 0 the nodes are let go. Not asked
+// anew for WING_HUM_HOLD s, it dies away by itself (over WING_HUM_SMOOTH s):
 // the frames may stop with no word to it — the engine rebooted as the phone
 // was turned, its context lost, the page frozen —, and the whirr then hung
 // on for good.
 //
-const PROP_HUM_GAIN = 0.16
-const PROP_HUM_NOISE_SEC = 2
-const PROP_HUM_BAND_HZ = 820
-const PROP_HUM_BAND_Q = 0.9
-const PROP_HUM_BLADE_HZ = 34
-const PROP_HUM_CHOP_DEPTH = 0.45
-const PROP_HUM_TONE_HZ = 96
-const PROP_HUM_TONE_GAIN = 0.22
-const PROP_HUM_SMOOTH = 0.08
-const PROP_HUM_RELEASE = 0.5
-const PROP_HUM_HOLD = 0.3
+const WING_HUM_GAIN = 0.16
+const WING_HUM_NOISE_SEC = 2
+const WING_HUM_BAND_HZ = 2300
+const WING_HUM_BAND_Q = 0.8
+const WING_HUM_BEAT_HZ = 29
+const WING_HUM_CHOP_DEPTH = 0.5
+const WING_HUM_TONE_HZ = 58
+const WING_HUM_TONE_GAIN = 0.2
+const WING_HUM_SMOOTH = 0.08
+const WING_HUM_RELEASE = 0.5
+const WING_HUM_HOLD = 0.3
 //
 // Jump: an upward sine sweep fading out over JUMP_SWEEP_DURATION.
 //
@@ -1056,13 +1057,13 @@ function sleepAudio() {
   hushLoops()
 }
 //
-// The page hidden, no frame runs to fade a loop out: the propeller's whirr
+// The page hidden, no frame runs to fade a loop out: Valera's wings
 // (its nodes left at their last loudness) hung on an iPhone after going out
 // of the game and back. It stops; the level starts it again as it is shown,
 // if it is to be heard then.
 //
 function hushLoops() {
-  humming.forEach(stopPropellerHum)
+  humming.forEach(stopWingHum)
 }
 //
 // Whether a context may be woken now: it sleeps, the game does not hold it
@@ -1228,44 +1229,44 @@ export function playWaterStroke(instance, volume, x) {
   })
 }
 /**
- * Forest propeller bud's whirr, called every frame: starts the loop when
- * asked to be heard, follows the volume and the spin rate, and lets the
+ * Valera's wings, called every frame: starts the loop when
+ * asked to be heard, follows the volume and their beat, and lets the
  * loop go a moment after the volume falls to 0. A volume asked for holds
- * PROP_HUM_HOLD s only (see setForestPredatorHiss).
+ * WING_HUM_HOLD s only (see setForestPredatorHiss).
  * @param {Object} instance - Sound instance from create()
- * @param {number} volume - 0..1 (0 while it does not spin or is out of earshot)
- * @param {number} rate - Spin rate (1 = cruise; higher whirrs faster)
- * @param {number} [x] - World X it whirrs at (none: left where it is)
+ * @param {number} volume - 0..1 (0 while they rest or are out of earshot)
+ * @param {number} rate - How fast they beat (1: hanging in the air)
+ * @param {number} [x] - World X they are heard at (none: left where it is)
  */
-export function setPropellerHum(instance, volume, rate, x) {
+export function setWingHum(instance, volume, rate, x) {
   if (!instance) return
   const level = globalMuteProceduralSounds ? 0 : volume
-  level > 0 && !instance._propellerHum && startPropellerHum(instance, x)
-  const hum = instance._propellerHum
+  level > 0 && !instance._wingHum && startWingHum(instance, x)
+  const hum = instance._wingHum
   if (!hum) return
   const now = hum.ctx.currentTime
   const gain = hum.master.gain
   gain.cancelScheduledValues(now)
-  gain.setTargetAtTime(level * PROP_HUM_GAIN, now, PROP_HUM_SMOOTH)
-  level > 0 && gain.setTargetAtTime(0, now + PROP_HUM_HOLD, PROP_HUM_SMOOTH)
+  gain.setTargetAtTime(level * WING_HUM_GAIN, now, WING_HUM_SMOOTH)
+  level > 0 && gain.setTargetAtTime(0, now + WING_HUM_HOLD, WING_HUM_SMOOTH)
   Side.turn(instance.sides, hum.side, x)
-  hum.chopLfo.frequency.setTargetAtTime(PROP_HUM_BLADE_HZ * rate, now, PROP_HUM_SMOOTH)
-  hum.tone.frequency.setTargetAtTime(PROP_HUM_TONE_HZ * rate, now, PROP_HUM_SMOOTH)
+  hum.chopLfo.frequency.setTargetAtTime(WING_HUM_BEAT_HZ * rate, now, WING_HUM_SMOOTH)
+  hum.tone.frequency.setTargetAtTime(WING_HUM_TONE_HZ * rate, now, WING_HUM_SMOOTH)
   if (level > 0) {
     hum.quietSince = null
     return
   }
   hum.quietSince ??= now
-  now - hum.quietSince > PROP_HUM_RELEASE && stopPropellerHum(instance)
+  now - hum.quietSince > WING_HUM_RELEASE && stopWingHum(instance)
 }
 /**
- * Stops the propeller bud's whirr at once (level leave / teardown).
+ * Stops the sound of Valera's wings at once (level leave / teardown).
  * @param {Object} instance - Sound instance from create()
  */
-export function stopPropellerHum(instance) {
-  const hum = instance?._propellerHum
+export function stopWingHum(instance) {
+  const hum = instance?._wingHum
   if (!hum) return
-  instance._propellerHum = null
+  instance._wingHum = null
   humming.delete(instance)
   hum.sources.forEach(node => node.stop())
   hum.master.disconnect()
@@ -1362,16 +1363,16 @@ export function playVineStretch(instance) {
   noise.stop(now + VINE_RUSTLE_SEC)
 }
 /**
- * The forest's propeller bud cries out before it flies off (see BUD_CRY).
+ * Valera cries out before it flies off (see VALERA_CRY).
  * @param {Object} instance - Sound instance from create()
  * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)
  * @param {number} x - World X it sounds from
  */
-export function playBudCry(instance, near, x) {
+export function playValeraCry(instance, near, x) {
   const ctx = runningProceduralContext(instance)
   if (!ctx || near <= 0) return
   const { out } = Side.at(instance.sides, x)
-  BUD_CRY.squeaks.forEach(squeak => playSqueak(ctx, out, squeak, near))
+  VALERA_CRY.squeaks.forEach(squeak => playSqueak(ctx, out, squeak, near))
 }
 /**
  * A trampoline mushroom snaps back wide after an idle squeeze: a small plop.
@@ -1559,27 +1560,27 @@ function createReadyTvNoiseBuffer(ctx, seconds) {
 // The whirr's nodes: looped noise through a band, chopped by a blade-rate
 // LFO, plus a quiet low triangle, all at silence, from the side of x.
 //
-function startPropellerHum(instance, x) {
+function startWingHum(instance, x) {
   const ctx = runningProceduralContext(instance)
   if (!ctx) return
   const noise = ctx.createBufferSource()
-  noise.buffer = createReadyTvNoiseBuffer(ctx, PROP_HUM_NOISE_SEC)
+  noise.buffer = createReadyTvNoiseBuffer(ctx, WING_HUM_NOISE_SEC)
   noise.loop = true
   const band = ctx.createBiquadFilter()
   band.type = 'bandpass'
-  band.frequency.value = PROP_HUM_BAND_HZ
-  band.Q.value = PROP_HUM_BAND_Q
+  band.frequency.value = WING_HUM_BAND_HZ
+  band.Q.value = WING_HUM_BAND_Q
   const chop = ctx.createGain()
-  chop.gain.value = 1 - PROP_HUM_CHOP_DEPTH
+  chop.gain.value = 1 - WING_HUM_CHOP_DEPTH
   const chopLfo = ctx.createOscillator()
-  chopLfo.frequency.value = PROP_HUM_BLADE_HZ
+  chopLfo.frequency.value = WING_HUM_BEAT_HZ
   const chopDepth = ctx.createGain()
-  chopDepth.gain.value = PROP_HUM_CHOP_DEPTH
+  chopDepth.gain.value = WING_HUM_CHOP_DEPTH
   const tone = ctx.createOscillator()
   tone.type = 'triangle'
-  tone.frequency.value = PROP_HUM_TONE_HZ
+  tone.frequency.value = WING_HUM_TONE_HZ
   const toneGain = ctx.createGain()
-  toneGain.gain.value = PROP_HUM_TONE_GAIN
+  toneGain.gain.value = WING_HUM_TONE_GAIN
   const master = ctx.createGain()
   master.gain.value = 0
   chopLfo.connect(chopDepth)
@@ -1595,7 +1596,7 @@ function startPropellerHum(instance, x) {
   noise.start()
   chopLfo.start()
   tone.start()
-  instance._propellerHum = { ctx, master, side, chopLfo, tone, sources: [noise, chopLfo, tone], quietSince: null }
+  instance._wingHum = { ctx, master, side, chopLfo, tone, sources: [noise, chopLfo, tone], quietSince: null }
   humming.add(instance)
 }
 //
@@ -1691,7 +1692,7 @@ function runningProceduralContext(instance) {
 // through the woody band, swelling in and dying away over `sec` s.
 //
 function playSqueak(ctx, out, { at, sec, hz }, near) {
-  const { peakAt, gain, mouth, q, trembleHz, tremble } = BUD_CRY
+  const { peakAt, gain, mouth, q, trembleHz, tremble } = VALERA_CRY
   const start = ctx.currentTime + at
   const top = start + sec * peakAt
   const end = start + sec

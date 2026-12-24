@@ -550,12 +550,13 @@ const LAKE_SKY_LOW = 30
 const Z_LIGHTS = 9
 //
 // What the hero needs now winks at him (halo.js): the dry mushroom till he has
-// bounced off it, the pad plant till he has been on it or over the lake. Its
+// bounced off it or is nearer the pad plant than it, the pad plant till he has been over the lake (out
+// in the water, it winks at him on the bank already: PADS_WINK_NEAR px). Its
 // light lies this far under its layer and over it; the pad plant's is this
 // high.
 //
 const HALO_GAP = 0.004
-const KEY_USED_THINGS = 'cave.usedThings'
+const PADS_WINK_NEAR = 460
 const THING = { MUSHROOM: 'mushroom', PADS: 'pads' }
 const Z_FRONT = CFG.visual.zIndex.player + 1
 const Z_FRONT_PLANTS = CFG.visual.zIndex.player + 0.25
@@ -1469,10 +1470,9 @@ function build(k) {
   inst.lookSpots = CaveLookSpots.create()
   inst.halo = Halo.create({
     k,
-    usedKey: KEY_USED_THINGS,
     things: [
-      { name: THING.MUSHROOM, under: Z_TERRAIN - HALO_GAP, over: Z_TERRAIN + HALO_GAP, isDone: () => inst.crossedLake, at: () => (shows(inst, Layers.LAYER.MUSHROOM) ? Lantern.middle(inst.lantern) : null), draw: paint => Lantern.onDrawLight(inst.lantern, paint) },
-      { name: THING.PADS, under: Z_LURKER - HALO_GAP, over: Z_LAKE_SURFACE + HALO_GAP, isDone: () => inst.crossedLake, at: () => padsHaloAt(inst), draw: paint => Pads.onDrawCrownLight(inst.pads, paint) }
+      { name: THING.MUSHROOM, under: Z_TERRAIN - HALO_GAP, over: Z_TERRAIN + HALO_GAP, isDone: () => isPastMushroom(inst), at: () => (shows(inst, Layers.LAYER.MUSHROOM) ? Lantern.middle(inst.lantern) : null), draw: paint => Lantern.onDrawLight(inst.lantern, paint) },
+      { name: THING.PADS, under: Z_LURKER - HALO_GAP, over: Z_LAKE_SURFACE + HALO_GAP, isDone: () => inst.crossedLake, at: () => padsHaloAt(inst), draw: paint => Pads.onDrawCrownLight(inst.pads, paint), near: PADS_WINK_NEAR }
     ]
   })
   const keptAt = keptPose(inst)
@@ -4469,6 +4469,15 @@ function drawLights(inst) {
   shows(inst, Layers.LAYER.SWARM) && Swarm.onDraw(inst.swarm)
 }
 //
+// Whether the dry mushroom is behind him: he is over the lake, or nearer the
+// pad plant than it.
+//
+function isPastMushroom(inst) {
+  const x = inst.heroInst?.character?.pos?.x ?? Layout.ENTRY_X
+  const { x1, x2 } = Pads.crownSpan(inst.pads)
+  return inst.crossedLake || Math.abs((x1 + x2) / 2 - x) < Math.abs(Layout.LANTERN.x - x)
+}
+//
 // The pad plant's crown on the water, where its halo is.
 //
 function padsHaloAt(inst) {
@@ -4633,7 +4642,7 @@ function onHaggySeize(inst, prey) {
 //
 function onHaggyGrip(inst, x, y) {
   const focus = heroFocus(inst)
-  shows(inst, Layers.LAYER.HAGGY) && CaveSound.playGrip(inst.caveSound, HaggyPrey.gripNear(x, y, focus) * CaveSound.muffled(focus, x, y), x)
+  shows(inst, Layers.LAYER.HAGGY) && CaveSound.playGrip(inst.caveSound, CaveSound.nearOf(focus, x, y, HaggyPrey.GRIP_HEAR), x)
   Eco.beastGripped(inst.eco, x, y)
 }
 //
@@ -4814,9 +4823,7 @@ function updateLurker(inst, dt) {
   ctx.hero = heroFor(inst, Layers.LAYER.LURKER)
   ctx.sinking = inst.underLake && !inst.dead && !heroHidden(inst) && char?.exists?.() && shows(inst, Layers.LAYER.LURKER) ? char.pos : null
   Lurker.bear(inst.lurker, ridesLurker(inst))
-  const isOnPads = ridesPads(inst)
-  isOnPads && Halo.use(inst.halo, THING.PADS)
-  Pads.bear(inst.pads, isOnPads)
+  Pads.bear(inst.pads, ridesPads(inst))
   Pads.onUpdate(inst.pads, dt)
   Lurker.onUpdate(inst.lurker, ctx, dt)
 }

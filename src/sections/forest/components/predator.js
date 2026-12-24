@@ -7,7 +7,9 @@ import * as Fright from './predator-fright.js'
 import { tickMove, startFleeMove } from './predator-move.js'
 import {
   cancelPredatorFeast,
+  feastAim,
   feastMouthOpen,
+  isPredatorBiting,
   isPredatorFeasting,
   tickPredatorFruitFeast
 } from './predator-fruit-feast.js'
@@ -33,19 +35,21 @@ const DRAW_Z = CFG.visual.zIndex.player - 1
 // The head turns to what it goes for, as if the jaws were an arrow pointing at
 // it: the upper jaw (the head's axis) and the lower one make a sector, and
 // the sector's bisector points at the target, so the head tilts up by half
-// the opening as the mouth opens. Its target is the apple it eats or, attacking, the hero (HEAD_AIM_STATES),
-// within HEAD_PITCH_MAX rad up or down, eased at HEAD_PITCH_EASE per second;
-// otherwise it carries the head level. The upper jaw is part of the head and
+// the opening as the mouth opens. Its target is the apple it goes for (feastAim)
+// or, attacking, the hero (HEAD_AIM_STATES), within HEAD_PITCH_MAX rad up or
+// down, eased at HEAD_PITCH_EASE per second, at EAT_PITCH_EASE as it eats, so
+// the upper jaw comes down just as the lower one comes up; otherwise it
+// carries the head level. The upper jaw is part of the head and
 // never moves on its own: only the lower jaw — the poison claws — opens
 // (PredatorDraw.JAW_REST, JAW_OPEN).
 //
-// The mouth is open while it attacks (MOUTH_BY_STATE), open going for an
-// apple and between bites, and snaps shut as the lunge reaches the apple
-// (feastMouthOpen). It opens at MOUTH_OPEN_EASE and shuts at MOUTH_SHUT_EASE
+// The mouth is open while it attacks (MOUTH_BY_STATE) and going for an apple,
+// snaps shut round it at each bite and chews the piece (feastMouthOpen). It opens at MOUTH_OPEN_EASE and shuts at MOUTH_SHUT_EASE
 // per second.
 //
 const HEAD_PITCH_MAX = 1
 const HEAD_PITCH_EASE = 14
+const EAT_PITCH_EASE = 40
 const HEAD_AIM_STATES = ['hunt', 'lunge', 'stalk']
 const HERO_AIM_DY = -28
 const MOUTH_OPEN_EASE = 12
@@ -235,7 +239,7 @@ export function update(inst, dt) {
   tickStrokes(inst, dt)
   tickBody(inst, dt)
   const hurry = inst.state === 'lunge' ||
-    (feasting && (inst.feastPhase === 'approach' || inst.feastBitePhase === 'forward'))
+    (feasting && (inst.feastPhase === 'approach' || isPredatorBiting(inst)))
   tickLegs(inst, dt, hurry)
   tickEyes(inst, dt, hero)
   tickTail(inst, dt)
@@ -351,6 +355,16 @@ export function startFlee(inst, fromX) {
   else Fright.start(inst, fromX, inst.x >= fromX ? 1 : -1)
 }
 
+/**
+ * Whether a burst has it on the run now: frightened, fleeing or swimming back
+ * from the island.
+ * @param {Object|null} inst - Predator inst
+ * @returns {boolean}
+ */
+export function isFleeing(inst) {
+  return Boolean(inst) && (inst.state === Fright.STATE || inst.state === 'flee' || inst.islandRetreatX != null)
+}
+
 function initLegs(inst) {
   inst.legs = []
   for (let i = 0; i < LEG_PAIRS; i++) {
@@ -462,14 +476,14 @@ function tickStrokes(inst, dt) {
   near > 0 && Sound.playWaterStroke(inst.sfx, STROKE_VOLUME * near, inst.x)
 }
 //
-// The mouth: open while it attacks (MOUTH_BY_STATE) or hisses at a burst, open going for an apple
-// and shut as the bite reaches it (feastMouthOpen), shut otherwise.
+// The mouth: open while it attacks (MOUTH_BY_STATE) or hisses at a burst, as
+// the meal has it (feastMouthOpen), shut otherwise.
 //
 function tickMouth(inst, dt) {
   const target = mouthTarget(inst)
   const rate = target < inst.mouth ? MOUTH_SHUT_EASE : MOUTH_OPEN_EASE
   inst.mouth += (target - inst.mouth) * Math.min(1, dt * rate)
-  inst.headPitch += (headPitchTarget(inst) - inst.headPitch) * Math.min(1, dt * HEAD_PITCH_EASE)
+  inst.headPitch += (headPitchTarget(inst) - inst.headPitch) * Math.min(1, dt * (inst.feastPhase === 'eat' ? EAT_PITCH_EASE : HEAD_PITCH_EASE))
 }
 function mouthTarget(inst) {
   if (inst.state === 'feast') return feastMouthOpen(inst)
@@ -483,7 +497,7 @@ function headPitchTarget(inst) {
   const head = inst.segments[0]
   let target = null
   if (inst.state === 'feast') {
-    target = inst.feastFruit
+    target = feastAim(inst)
   } else if (HEAD_AIM_STATES.includes(inst.state)) {
     const pos = inst.hero?.character?.pos
     pos && (target = { x: pos.x, y: pos.y + HERO_AIM_DY })

@@ -16,7 +16,7 @@ import * as Runner from '../components/cave-runner.js'
 // the climber feels it from afar. A chew's crunch lasts CHEW_CRUNCH_TIME
 // … CHEW_CRUNCH_TIME_RANGE more s (each chew its own length), a bite's
 // as long as the jaws take to close. A hand taking hold is
-// heard only close by, gone GRIP_HEAR px from the listener. Now and then
+// heard as far as GRIP_HEAR px (CaveSound.nearOf). Now and then
 // — every DARE_EVERY..+RANGE s — a runner grows bold and runs right up to
 // the climber: to a spot one of its hands holds on to, if that lies on
 // the runner's own run (Runner.dare).
@@ -39,7 +39,7 @@ const HELD_AHEAD = 22
 const CHEWED_SHRINK = 0.45
 const CHEW_CRUNCH_TIME = 0.06
 const CHEW_CRUNCH_TIME_RANGE = 0.2
-const GRIP_HEAR = 1000
+export const GRIP_HEAR = 1000
 const DARE_EVERY = 12
 const DARE_EVERY_RANGE = 14
 
@@ -139,17 +139,6 @@ export function crunchTime(strength) {
   return strength < 1 ? CHEW_CRUNCH_TIME + Math.random() * CHEW_CRUNCH_TIME_RANGE : CAVE_CFG.haggy.sense.eat.bite
 }
 
-/**
- * How near a hand's hold is heard: 1 right at the listener, 0 from
- * GRIP_HEAR px off.
- * @param {number} x - World X of the hold
- * @param {number} y - World Y of the hold
- * @param {{x: number, y: number}} ear - The listener (the hero, the view's middle)
- * @returns {number}
- */
-export function gripNear(x, y, ear) {
-  return 1 - Math.hypot(x - ear.x, y - ear.y) / GRIP_HEAR
-}
 //
 // A grasshopper the climber eats: what the hand holds of it, or the piece
 // the last bite took off, as far as it is chewed.

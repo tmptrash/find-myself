@@ -152,14 +152,16 @@ const MAX_FRAME_DT = 0.1
 const ARRIVE_DIST = 0.5
 //
 // Pose: between dashes the body settles at a new height and pitch (nose
-// down is positive) and leans its nose down a little while dashing; it
-// snaps to them fast (POSE_SNAP per second), bobbing over each dash.
+// down is positive) and leans its nose down a little while dashing, bobbing
+// over each dash; it goes over to them softly, POSE_RATE a second. A startle's
+// hop is over at HOP_FALL px a second.
 //
 const POSE_LIFT_RANGE = 1.26
-const POSE_PITCH_RANGE = 0.06
+const POSE_PITCH_RANGE = 0.035
 const DASH_LEAN = 0.05
 const DASH_BOB = 0.96
-const POSE_SNAP = 16
+const POSE_RATE = 7
+const HOP_FALL = 16
 const HEAD_SNAP = 12
 const HEAD_RANGE = 0.12
 //
@@ -549,6 +551,8 @@ export function create(cfg) {
     hop: 0,
     pitch: 0,
     pitchTarget: 0,
+    liftEase: { at: PARAMS.bodyLift, v: 0 },
+    pitchEase: { at: 0, v: 0 },
     head: 0,
     headTarget: 0,
     crane: 0,
@@ -1434,7 +1438,7 @@ function startle(inst) {
   }
   if (inst.facing !== -side) return startTurn(inst, -side, PARAMS.turnHurried)
   inst.x += -side * Math.min(STARTLE_JERK, Math.max(0, (inst.x - door) * side))
-  inst.pitch = STARTLE_NOSE_UP
+  inst.pitchEase.at = STARTLE_NOSE_UP
 }
 function hitsBody(inst, water) {
   const { box } = inst.bug
@@ -1836,9 +1840,9 @@ function paceOf(inst) {
   return inst.turnT < 1 ? inst.bend.pace : Math.abs(inst.vx)
 }
 //
-// Height, pitch and head snap to the pose; a dash leans the nose down and
-// bobs the body, a startle hop falls back, shooting its tongue it crouches
-// with its nose up.
+// Height and pitch go over to the pose with no jerk, the head snaps to it; a dash
+// leans the nose down and bobs the body, a startle hop falls back, shooting its
+// tongue it crouches with its nose up.
 //
 function updatePose(inst, dt) {
   const { dash } = inst
@@ -1846,12 +1850,24 @@ function updatePose(inst, dt) {
   const shooting = inst.tongue.phase !== TONGUE.IDLE && inst.tongue.shot
   const lean = (dash.active ? DASH_LEAN : 0) + (shooting ? SHOT_NOSE_UP : 0)
   const bob = dash.active ? Math.sin(Math.PI * 2 * u) * DASH_BOB : 0
-  const snap = Math.min(1, dt * POSE_SNAP)
-  inst.hop = Math.max(0, inst.hop - dt * POSE_SNAP)
-  inst.lift += (inst.liftTarget + bob + inst.hop - (shooting ? SHOT_CROUCH : 0) - inst.lift) * snap
-  inst.pitch += (inst.pitchTarget + lean - inst.pitch) * snap
+  inst.hop = Math.max(0, inst.hop - dt * HOP_FALL)
+  easeTo(inst.liftEase, inst.liftTarget + bob + inst.hop - (shooting ? SHOT_CROUCH : 0), dt)
+  easeTo(inst.pitchEase, inst.pitchTarget + lean, dt)
+  inst.lift = inst.liftEase.at
+  inst.pitch = inst.pitchEase.at
   inst.head += (inst.headTarget - inst.head) * Math.min(1, dt * HEAD_SNAP)
   inst.crane += (inst.craneTarget - inst.crane) * Math.min(1, dt * HEAD_SNAP)
+}
+//
+// A value brought to where it should be by a spring that never swings past it: it
+// gathers speed and loses it softly.
+//
+function easeTo(ease, to, dt) {
+  const off = ease.at - to
+  const push = (ease.v + POSE_RATE * off) * dt
+  const left = Math.exp(-POSE_RATE * dt)
+  ease.v = (ease.v - POSE_RATE * push) * left
+  ease.at = to + (off + push) * left
 }
 //
 // The body's line for this frame: the neck and the tail ease to what it does,

@@ -1,0 +1,699 @@
+import * as Picture from '../utils/forest-valera-picture.js'
+import * as Body from '../utils/forest-valera-body.js'
+import * as Coil from '../utils/forest-valera-coil.js'
+import * as Flight from '../utils/forest-valera-flight.js'
+import * as Root from '../utils/forest-valera-root.js'
+import * as Sound from '../../../utils/sound.js'
+import * as Hearing from '../../../utils/hearing.js'
+import { CFG } from '../../../cfg.js'
+import { FOREST_CFG } from '../cfg.js'
+import { FOREST_PAL } from '../utils/forest-palette.js'
+
+//
+// Valera: a small lizard with a dragonfly's four wings. It goes through a row
+// of stops (a branch or the ground), standing there on its hind legs, its tail
+// wound round the wood or gone into the soil, where it puts down a root,
+// asleep and breathing while the hero is far; near, it wakes and its light
+// pupils dart about the black eyes, coming back to him now and then. Once he
+// gets to its stop (a branch stop: he stands on it; a ground stop: he comes
+// close, or its own check says so), or that stop is shut to it (its isShut), it
+// cries out (chased on by him: see CRY), lets go with its tail and flies on to
+// the next open stop as a snake with wings would: by one flowing way, its body
+// drawn along behind it (utils/forest-valera-flight.js, forest-valera-rope.js). At the last
+// one it stays for good, but for flying up and hovering over it while the hero
+// is by it (its isApproached) and sitting down again once he is gone (a resting
+// one leaves each stop after a random rest instead, from the last one back to
+// the first). How it is drawn: utils/forest-valera-body.js.
+//
+const STATES = {
+  SIT: 'sit',
+  CRY: 'cry',
+  LET_GO: 'letGo',
+  FLY: 'fly',
+  HOVER: 'hover',
+  LAND: 'land',
+  TAKE_HOLD: 'takeHold'
+}
+export const PERCH = {
+  GROUND: 'ground',
+  BRANCH: 'branch'
+}
+export const WOOD = Coil.WOOD
+const PARAMS = FOREST_CFG.valera
+const COLORS = FOREST_PAL.valera
+const TAU = Math.PI * 2
+const MAX_FRAME_DT = 0.1
+const VIEW_MARGIN = 160
+//
+// It turns to face its flight once it goes sideways faster than FACE_MIN_V
+// px/s, but not while it hovers; else it turns to a hero
+// within wakeReach (once he is FACE_HERO_DEAD px to one side) or keeps its side.
+// Turning round takes TURN_SEC, the tail comes after in TAIL_TURN_SEC.
+//
+const FACE_MIN_V = 45
+const FACE_HERO_DEAD = 12
+const TURN_SEC = 0.34
+const TAIL_TURN_SEC = 0.42
+//
+// Its wings are heard while they beat, quieter the farther it is from the hero
+// as every sound of the level (utils/hearing.js), gone HUM_HEAR px off; they
+// beat faster by HUM_RATE_PER_V per px/s of its speed.
+//
+const HUM_HEAR = CFG.audio.hear.valera
+const HUM_RATE_PER_V = 0.0005
+const HUM_LEAST_BEAT = 0.05
+//
+// The body in the air: a push forward dips its nose and a stop lifts it
+// (PITCH.push rad a px/s²), going up lifts it too (PITCH.climb rad a px/s), up
+// to PITCH.most, on a spring (PITCH.stiff, damp) that swings past a little. The
+// neck points up as steeply as RISE.hang (rad) while it hangs in the air, as
+// RISE.glide at full speed (RISE.fast px/s), and after its way up or down (climb),
+// over at RISE.rate a second; the rest of the body comes after it as a rope does
+// (forest-valera-body.js). The wave runs down it WAVE.hang times a second as it
+// hangs in the air, WAVE.glide at full speed, WAVE.perch on a perch.
+//
+const PITCH = { push: 0.00022, climb: 0.001, most: 0.5, stiff: 60, damp: 11 }
+const RISE = { hang: 0.95, glide: 0.22, fast: 300, climb: 0.0016, least: -0.45, most: 1.25, rate: 4 }
+const WAVE = { perch: 0.28, hang: 0.45, glide: 1.1 }
+//
+// It crouches before it takes off (CROUCH.low) and springs up; landing it goes
+// down on its legs by the speed it comes with (CROUCH.land a px/s) and up again,
+// on a spring. It leans after its eyes at LEAN_RATE a second.
+//
+const CROUCH = { low: 0.9, land: 0.05, stiff: 130, damp: 11, most: 1.1, least: -0.35 }
+const LEAN_RATE = 3
+//
+// Share of the landing descent after which it counts as practically landed (the
+// film's camera goes to it then).
+//
+const NEARLY_LANDED_AT = 0.8
+//
+// Chased on by the hero it cries out first, for `sec` s, its eyes on him: at
+// each squeak (`at`, s) it throws its wings up and hops `hop` px for `hopSec` s,
+// its hands held up all the while (`raise` s to raise them).
+//
+const CRY = { sec: 0.75, at: [0, 0.23], hop: 5, hopSec: 0.2, raise: 0.12 }
+const FLICK_SEC = 0.3
+//
+// The way: a lift, then from point to point — one every ROUTE_EVERY px or so of
+// the way, ROUTE_LEAST..MOST of them —, WANDER_X px either side of the straight
+// way and anywhere from the lower end up to RISE_MAX px over the higher one, but
+// never more than ROUTE_HEADROOM px over the lift or the end, whichever is
+// higher (so it stays in view); with BACKTRACK_CHANCE a point is BACK_MIN..MAX px
+// the other way instead: there it turns round and comes back. The way stays within
+// ROUTE_MARGIN px of its stops and ends LAND_CLEAR px over the spot.
+//
+// Chased on by the hero it shows him the way instead: over LEAD_POINTS points,
+// never back, all of it in LEAD_SEC s at most.
+//
+const LEAD_SEC = 3
+const LEAD_POINTS = 2
+const TAKEOFF_LIFT = 84
+const ROUTE_EVERY = 230
+const ROUTE_LEAST = 2
+const ROUTE_MOST = 5
+const WANDER_X = 60
+const RISE_MAX = 90
+const ROUTE_HEADROOM = 40
+const BACKTRACK_CHANCE = 0.25
+const BACK_MIN = 60
+const BACK_MAX = 140
+const ROUTE_MARGIN = 120
+const LAND_CLEAR = 30
+//
+// Light pupils in the painted black eyes dart like an insect's: a new
+// spot every DART_MIN..MAX s (snapping there at EYE_SNAP), and with a hero
+// within wakeReach, HERO_CHANCE of the darts go back to him and stay on him
+// HERO_HOLD_MIN..MAX s (all the way round once he is EYE_LOOK_FULL px off).
+// Asleep, the lids come down (EYE_OPEN_SPEED); awake, it blinks every BLINK s for
+// BLINK_SEC. Its head turns after its eyes by LOOK_TURN rad, at LOOK_RATE.
+//
+const DART_MIN = 0.12
+const DART_MAX = 0.45
+const EYE_SNAP = 32
+const HERO_CHANCE = 0.45
+const HERO_HOLD_MIN = 0.6
+const HERO_HOLD_MAX = 1.4
+const EYE_LOOK_FULL = 90
+const EYE_OPEN_SPEED = 2.5
+const BLINK = { min: 1.8, max: 5 }
+const BLINK_SEC = 0.13
+const LOOK_TURN = 0.26
+const LOOK_RATE = 5
+//
+// Asleep on its perch it breathes once every BREATH_SEC, awake less deep
+// (BREATH_AWAKE). Falling asleep and waking take SLEEP_FADE_SEC.
+//
+const BREATH_SEC = 2.6
+const BREATH_AWAKE = 0.35
+const SLEEP_FADE_SEC = 1.2
+//
+// It goes from lying level in the air to standing on its hind legs, and back, in
+// STAND_SEC s; coming down it stands up over the last part of the descent, from
+// REACH_AT of it on. Its wings start and stop beating in BEAT_SEC s.
+//
+const STAND_SEC = 0.3
+const REACH_AT = 0.35
+const BEAT_SEC = 0.22
+//
+// Hovering over its stop while the hero is by it (stop.isApproached): HOVER.up px
+// over it, drifting round a lying eight, HOVER.x and HOVER.y px either way, hz
+// times a second, its body hanging and swinging under it. Him gone for HOVER.stay
+// s, it comes down.
+//
+const HOVER = { up: 200, x: 38, y: 11, hz: 0.16, stay: 1.2 }
+const pictureByK = new WeakMap()
+
+/**
+ * Creates Valera sitting at one of the stops. Needs load(k) to have
+ * resolved first. Each stop is where it sits and what chases it on: a stop
+ * with heroOn leaves once that check is true, any other once the hero
+ * comes within fleeReach. A stop whose isShut is true is left at once and
+ * passed over. At the last stop it stays, whoever comes; while that stop's
+ * isApproached is true it hovers over it.
+ * @param {Object} cfg
+ * @param {Object} cfg.k - Kaplay instance
+ * @param {Array<{x: number, y: number, perch: string, heroOn?: Function, isShut?: () => boolean, isApproached?: () => boolean, wood?: Object, soil?: Object}>} cfg.stops - Its stops in order (perch: PERCH.BRANCH or PERCH.GROUND; y the surface it stands on; wood: the branch there, one of WOOD; soil: the ground there, forest-valera-root.js settle()'s, and the layer of the root in it, `z`, if not rootsZ)
+ * @param {{min: number, max: number}|null} [cfg.rest=null] - With it, it ignores the hero and leaves every stop after a random rest of min..max seconds, round and round
+ * @param {number} [cfg.scale=1] - Drawn size (a scene painted smaller than the level); it lives in its own space, its stops and hero given there (screen / scale)
+ * @param {number} [cfg.startStop=0] - Stop it starts at (the first if there is no such stop)
+ * @param {Function} cfg.getHeroPos - () => {x, y} of the hero's middle, or null
+ * @param {Function} [cfg.getEarPos] - () => {x, y} its wings are heard from (defaults to getHeroPos): a hero it must not notice is still the one who hears it
+ * @param {Function} [cfg.isVisible] - () => boolean; hidden and still while false
+ * @param {Object} [cfg.sound] - Sound instance for its wings
+ * @param {number} [cfg.humFloor=0] - Least loudness (0..1) of the wings however far the hero is (a backdrop where no hero walks by)
+ * @param {number} cfg.z - Its draw layer
+ * @param {number} cfg.rootsZ - Draw layer of its root under the ground
+ * @returns {Object|null} Valera inst (null if the picture is not baked or there are no stops)
+ */
+export function create(cfg) {
+  const { k, stops, rest = null, scale = 1, startStop = 0, getHeroPos, isVisible = () => true } = cfg
+  const look = pictureByK.get(k)
+  if (!look || !stops.length) return null
+  const first = startStop < stops.length ? startStop : 0
+  const home = stops[first]
+  const spanXs = stops.map(stop => stop.x)
+  const inst = {
+    k,
+    stops,
+    scale,
+    rest,
+    stop: first,
+    getHeroPos,
+    getEarPos: cfg.getEarPos ?? getHeroPos,
+    isVisible,
+    sound: cfg.sound,
+    humFloor: cfg.humFloor ?? 0,
+    routeMinX: Math.min(...spanXs) - ROUTE_MARGIN,
+    routeMaxX: Math.max(...spanXs) + ROUTE_MARGIN,
+    state: STATES.SIT,
+    perch: home.perch,
+    goal: home,
+    leads: false,
+    cryT: 0,
+    x: home.x,
+    y: home.y,
+    facing: 1,
+    tailFacing: home.wood ? -home.wood.side : 1,
+    body: Body.create(k, look),
+    root: Root.create(k, look.root),
+    rootObj: null,
+    rootsZ: cfg.rootsZ,
+    flight: Flight.create(home.x, home.y),
+    isHovering: false,
+    hoverT: 0,
+    hoverLeft: 0,
+    landFrom: null,
+    landT: 0,
+    pitchV: 0,
+    crouchV: 0,
+    awake: false,
+    breathT: 0,
+    restLeft: 0,
+    eye: { open: 0, x: 0, y: 0, tx: 0, ty: 0, dartLeft: 0, onHero: false, blinkLeft: BLINK.max },
+    lids: { open: 0, x: 0, y: 0 },
+    pose: { x: home.x, y: home.y, turn: 1, tailTurn: home.wood ? -home.wood.side : 1, stand: 1, sleep: 1, cry: 0, beat: 0, flick: 0, hold: 1, crouch: 0, pitch: 0, rise: RISE.hang, look: 0, lean: 0, breath: 0, wave: Math.random() * TAU, time: Math.random() * BREATH_SEC }
+  }
+  inst.restLeft = pickRest(inst)
+  inst.rootObj = k.add([k.pos(0, 0), k.scale(scale), k.z(cfg.rootsZ), { draw() { onDrawRoot(inst) } }])
+  const obj = k.add([k.pos(0, 0), k.scale(scale), k.z(cfg.z), { draw() { onDraw(inst) } }])
+  obj.onUpdate(() => onUpdate(inst))
+  settle(inst, home)
+  Body.onUpdate(inst.body, inst.pose)
+  return inst
+}
+
+/**
+ * The stop it sits at or flies to, to save and start from next time.
+ * @param {Object} inst - Valera inst
+ * @returns {number}
+ */
+export function stopIndex(inst) {
+  return inst.stop
+}
+
+/**
+ * True while it is on its way to another stop: letting go, flying, landing or
+ * taking hold there (not while it sits, cries out or hovers over its own stop,
+ * going up there and coming down).
+ * @param {Object} inst - Valera inst
+ * @returns {boolean}
+ */
+export function isMoving(inst) {
+  return !inst.isHovering && inst.state !== STATES.SIT && inst.state !== STATES.CRY
+}
+
+/**
+ * True once it has practically landed: its descent is past NEARLY_LANDED_AT of
+ * the way down, or it is already taking hold.
+ * @param {Object} inst - Valera inst
+ * @returns {boolean}
+ */
+export function isNearlyLanded(inst) {
+  if (inst.state === STATES.TAKE_HOLD) return true
+  return inst.state === STATES.LAND && inst.landT / PARAMS.landDuration >= NEARLY_LANDED_AT
+}
+
+/**
+ * Where its head is in the world (for others to look at), written into
+ * out; null while it is hidden.
+ * @param {Object} inst - Valera inst
+ * @param {{x: number, y: number}} out - Point to fill
+ * @returns {{x: number, y: number}|null}
+ */
+export function headPos(inst, out) {
+  if (!inst.isVisible()) return null
+  out.x = inst.body.head.x * inst.scale
+  out.y = inst.body.head.y * inst.scale
+  return out
+}
+
+/**
+ * Bakes its picture once per live k (waits for it to load).
+ * @param {Object} k - Kaplay instance
+ * @returns {Promise<Object|null>} The bake (null if it failed to load)
+ */
+export async function load(k) {
+  const cached = pictureByK.get(k)
+  if (cached) return cached
+  const look = await Picture.load(k, COLORS)
+  look && pictureByK.set(k, look)
+  return look
+}
+//
+// One frame: what it does, then how its body goes along with that, which way it
+// faces, whether it sleeps and where it looks.
+//
+function onUpdate(inst) {
+  //
+  // Hidden (the menu's backdrop turned to another level): it stands still,
+  // but its wings still fade out — else they would hang at their last loudness.
+  //
+  if (!inst.isVisible()) {
+    inst.sound && Sound.setWingHum(inst.sound, 0, 1)
+    return
+  }
+  const dt = Math.min(inst.k.dt(), MAX_FRAME_DT)
+  if (dt <= 0) return
+  const hero = inst.getHeroPos()
+  tickState(inst, dt, hero)
+  updateFacing(inst, dt, hero)
+  updateBend(inst, dt)
+  updateCrouch(inst, dt)
+  updateLimbs(inst, dt)
+  updateSleep(inst, dt, hero)
+  updateEyes(inst, dt, hero)
+  inst.pose.x = inst.x
+  inst.pose.y = inst.y
+  inst.pose.time += dt
+  Body.onUpdate(inst.body, inst.pose, dt)
+  updateHum(inst, inst.getEarPos())
+}
+function tickState(inst, dt, hero) {
+  switch (inst.state) {
+    case STATES.SIT: return tickSit(inst, dt, hero)
+    case STATES.CRY: return tickCry(inst, dt)
+    case STATES.LET_GO: return tickLetGo(inst, dt)
+    case STATES.FLY: return tickFly(inst, dt)
+    case STATES.HOVER: return tickHover(inst, dt)
+    case STATES.LAND: return tickLand(inst, dt)
+    case STATES.TAKE_HOLD: return tickTakeHold(inst, dt)
+  }
+}
+//
+// Once the hero gets to its stop it flies on to the next one — with a cry,
+// unless he is nowhere to be seen (it only rests, or its stop is shut to it).
+//
+function tickSit(inst, dt, hero) {
+  if (inst.stops[inst.stop].isApproached?.()) return riseToHover(inst)
+  if (!readyToLeave(inst, dt, hero)) return
+  inst.stop = nextStop(inst)
+  inst.leads = !inst.rest
+  if (inst.rest || !hero || heroDistance(inst, hero) >= PARAMS.wakeReach) return takeOff(inst)
+  inst.state = STATES.CRY
+  inst.cryT = 0
+  cryOut(inst)
+}
+function cryOut(inst) {
+  const ear = inst.getEarPos()
+  const { head } = inst.body
+  inst.sound && ear && Sound.playValeraCry(inst.sound, Hearing.nearOf(ear, head.x, head.y, HUM_HEAR), head.x)
+}
+//
+// Crying out: hopping at each squeak, then off it goes.
+//
+function tickCry(inst, dt) {
+  const was = inst.cryT
+  inst.cryT += dt
+  CRY.at.forEach(at => (at === 0 ? was === 0 : was < at && inst.cryT >= at) && (inst.pose.flick = 1))
+  inst.y = inst.goal.y - hopOf(inst.cryT)
+  if (inst.cryT < CRY.sec) return
+  inst.y = inst.goal.y
+  takeOff(inst)
+}
+function hopOf(t) {
+  const at = CRY.at.findLast(start => t >= start)
+  const u = (t - at) / CRY.hopSec
+  return u < 1 ? CRY.hop * Math.sin(Math.PI * u) : 0
+}
+//
+// The hero comes to its last stop: up it goes, straight over it.
+//
+function riseToHover(inst) {
+  inst.isHovering = true
+  inst.leads = false
+  takeOff(inst)
+}
+//
+// The next stop open to it (the last one, if all on the way are shut).
+//
+function nextStop({ stop, stops }) {
+  const last = stops.length - 1
+  let next = (stop + 1) % stops.length
+  while (next < last && stops[next].isShut?.()) next++
+  return next
+}
+//
+// Resting: it stays its rest out. Else, but at the last stop: the stop shut to
+// it, or the hero chasing it on — his check at the stop, or him coming close.
+//
+function readyToLeave(inst, dt, hero) {
+  if (inst.rest) {
+    inst.restLeft -= dt
+    return inst.restLeft <= 0
+  }
+  if (inst.stop === inst.stops.length - 1) return false
+  const here = inst.stops[inst.stop]
+  if (here.isShut?.()) return true
+  if (!hero) return false
+  return here.heroOn ? here.heroOn() : heroDistance(inst, hero) < PARAMS.fleeReach
+}
+function pickRest({ rest }) {
+  return rest ? randomIn(rest) : 0
+}
+//
+// Its wings start at once; its tail lets go before it lifts.
+//
+function takeOff(inst) {
+  inst.goal = inst.stops[inst.stop]
+  inst.state = STATES.LET_GO
+}
+function tickLetGo(inst, dt) {
+  const { pose } = inst
+  pose.hold = Math.max(0, pose.hold - dt / PARAMS.letGo)
+  pose.hold <= 0 && startFlight(inst)
+}
+function startFlight(inst) {
+  const lift = { x: inst.x, y: inst.y - TAKEOFF_LIFT }
+  inst.flight = Flight.create(inst.x, inst.y)
+  inst.isHovering
+    ? Flight.glide(inst.flight, [hoverSpot(inst)], { speed: PARAMS.flySpeed })
+    : Flight.glide(inst.flight, [lift, ...buildRoute(inst, lift)], { speed: PARAMS.flySpeed, within: inst.leads ? LEAD_SEC : Infinity })
+  Body.setFloor(inst.body, floorOf(inst))
+  inst.state = STATES.FLY
+}
+//
+// Points after the lift: a few on the way (now and then back the other way),
+// then the place over the spot.
+//
+function buildRoute(inst, lift) {
+  const end = overGoal(inst)
+  const dir = Math.sign(end.x - lift.x) || 1
+  const low = Math.max(lift.y, end.y)
+  const high = Math.min(lift.y, end.y)
+  const count = inst.leads ? LEAD_POINTS : clampRange(Math.round(Math.abs(end.x - lift.x) / ROUTE_EVERY), ROUTE_LEAST, ROUTE_MOST)
+  const route = Array.from({ length: count }, (_, i) => {
+    const back = !inst.leads && Math.random() < BACKTRACK_CHANCE
+    const straight = lift.x + (end.x - lift.x) * (i + 1) / (count + 1)
+    const x = back ? straight - dir * randomIn({ min: BACK_MIN, max: BACK_MAX }) : straight + randomIn({ min: -WANDER_X, max: WANDER_X })
+    const y = randomIn({ min: high - RISE_MAX, max: low })
+    return { x: clampRange(x, inst.routeMinX, inst.routeMaxX), y: Math.max(high - ROUTE_HEADROOM, y) }
+  })
+  return [...route, end]
+}
+function overGoal({ goal }) {
+  return { x: goal.x, y: goal.y - LAND_CLEAR }
+}
+function hoverSpot({ goal }) {
+  return { x: goal.x, y: goal.y - HOVER.up }
+}
+function fly(inst, dt) {
+  Flight.onUpdate(inst.flight, dt)
+  inst.x = inst.flight.x
+  inst.y = inst.flight.y
+}
+function tickFly(inst, dt) {
+  fly(inst, dt)
+  if (!Flight.isThere(inst.flight)) return
+  inst.isHovering && inst.hoverLeft <= 0 ? startHover(inst) : startLand(inst)
+}
+//
+// The ground under its way: the lower of the places it goes between that lie on it.
+//
+function floorOf({ goal, perch, y }) {
+  const grounds = [goal, { perch, y }].filter(stop => stop.perch === PERCH.GROUND).map(stop => stop.y)
+  return grounds.length ? Math.max(...grounds) : Infinity
+}
+function startHover(inst) {
+  inst.state = STATES.HOVER
+  inst.hoverT = 0
+  inst.hoverLeft = HOVER.stay
+}
+//
+// In the air over its stop, drifting about a little; once the hero has been gone
+// for HOVER.stay s it comes down and lands (hoverLeft, some of it left, tells the
+// way down from the way up).
+//
+function tickHover(inst, dt) {
+  const { x, y } = hoverSpot(inst)
+  inst.hoverT += dt
+  Flight.hold(inst.flight, x + Math.sin(inst.hoverT * HOVER.hz * TAU) * HOVER.x, y + Math.sin(inst.hoverT * HOVER.hz * 2 * TAU) * HOVER.y)
+  fly(inst, dt)
+  if (inst.goal.isApproached()) {
+    inst.hoverLeft = HOVER.stay
+    return
+  }
+  inst.hoverLeft -= dt
+  if (inst.hoverLeft > 0) return
+  inst.hoverLeft = HOVER.stay
+  Flight.glide(inst.flight, [overGoal(inst)], { speed: PARAMS.flySpeed })
+  inst.state = STATES.FLY
+}
+function startLand(inst) {
+  inst.landFrom = { x: inst.x, y: inst.y }
+  inst.landT = 0
+  inst.state = STATES.LAND
+  settle(inst, inst.goal)
+}
+//
+// Down onto the spot, standing up on the way.
+//
+function tickLand(inst, dt) {
+  const { flight, landFrom, goal } = inst
+  inst.landT += dt
+  const u = smoothstep(Math.min(1, inst.landT / PARAMS.landDuration))
+  const x = landFrom.x + (goal.x - landFrom.x) * u
+  const y = landFrom.y + (goal.y - landFrom.y) * u
+  flight.vx = (x - inst.x) / dt
+  flight.vy = (y - inst.y) / dt
+  flight.ax = 0
+  inst.x = x
+  inst.y = y
+  if (u < 1 || inst.pose.stand < 1) return
+  goal.wood && (inst.tailFacing = -goal.wood.side)
+  inst.crouchV += (goal.y - landFrom.y) / PARAMS.landDuration * CROUCH.land * CROUCH.damp
+  inst.state = STATES.TAKE_HOLD
+}
+//
+// The place its tail is to take hold of: the wood (it turns toward the trunk
+// once it hangs down) or the ground behind it, with a new root in it, in the
+// layer it lies in there.
+//
+function settle(inst, stop) {
+  inst.perch = stop.perch
+  Body.settle(inst.body, stop.wood ?? null)
+  Root.settle(inst.root, stop.soil)
+  inst.rootObj.z = stop.soil?.z ?? inst.rootsZ
+}
+function tickTakeHold(inst, dt) {
+  const { pose } = inst
+  pose.hold = Math.min(1, pose.hold + dt / PARAMS.takeHold)
+  if (pose.hold < 1) return
+  inst.state = STATES.SIT
+  inst.isHovering = false
+  inst.hoverLeft = 0
+  inst.restLeft = pickRest(inst)
+}
+//
+// Faces the way it flies (while slow it keeps the last side); hovering or on a
+// perch it turns to a hero coming near. On a perch the tail stays as it lies.
+//
+function updateFacing(inst, dt, hero) {
+  const { pose, flight } = inst
+  const isOnWay = inst.state === STATES.FLY || inst.state === STATES.LAND
+  if (isOnWay) Math.abs(flight.vx) >= FACE_MIN_V && (inst.facing = Math.sign(flight.vx))
+  else if (hero && heroDistance(inst, hero) < PARAMS.wakeReach && Math.abs(hero.x - inst.x) > FACE_HERO_DEAD) inst.facing = Math.sign(hero.x - inst.x)
+  const isLoose = inst.state === STATES.FLY || inst.state === STATES.HOVER
+  isLoose && (inst.tailFacing = inst.facing)
+  pose.turn += clamp(inst.facing - pose.turn, dt * 2 / TURN_SEC)
+  pose.tailTurn += clamp(inst.tailFacing - pose.tailTurn, dt * 2 / TAIL_TURN_SEC)
+}
+//
+// How the head dips and lifts in the air, how steeply the neck points up and how
+// fast the wave runs down the body.
+//
+function updateBend(inst, dt) {
+  const { pose, flight } = inst
+  const isUp = isAirborne(inst)
+  const target = isUp ? clamp(-flight.ax * inst.facing * PITCH.push - flight.vy * PITCH.climb, PITCH.most) : 0
+  inst.pitchV += (PITCH.stiff * (target - pose.pitch) - PITCH.damp * inst.pitchV) * dt
+  pose.pitch += inst.pitchV * dt
+  const haste = Math.min(1, Math.hypot(flight.vx, flight.vy) / RISE.fast)
+  const rise = clampRange(RISE.hang + (RISE.glide - RISE.hang) * haste - flight.vy * RISE.climb, RISE.least, RISE.most)
+  pose.rise += (rise - pose.rise) * Math.min(1, dt * RISE.rate)
+  pose.wave = (pose.wave + dt * TAU * (isUp ? WAVE.hang + (WAVE.glide - WAVE.hang) * haste : WAVE.perch)) % TAU
+}
+//
+// Down on its legs before the leap and after the landing.
+//
+function updateCrouch(inst, dt) {
+  const { pose } = inst
+  const target = inst.state === STATES.LET_GO ? CROUCH.low : 0
+  inst.crouchV += (CROUCH.stiff * (target - pose.crouch) - CROUCH.damp * inst.crouchV) * dt
+  pose.crouch = clampRange(pose.crouch + inst.crouchV * dt, CROUCH.least, CROUCH.most)
+}
+//
+// Standing up, wings beating, hands raised in a cry, wings thrown up.
+//
+function updateLimbs(inst, dt) {
+  const { pose, state } = inst
+  const comesDown = state === STATES.LAND && inst.landT >= PARAMS.landDuration * REACH_AT
+  const beats = isAirborne(inst) || state === STATES.LET_GO
+  pose.stand += clamp((isAirborne(inst) && !comesDown ? 0 : 1) - pose.stand, dt / STAND_SEC)
+  pose.beat += clamp((beats ? 1 : 0) - pose.beat, dt / BEAT_SEC)
+  pose.cry += clamp((state === STATES.CRY ? 1 : 0) - pose.cry, dt / CRY.raise)
+  pose.flick = Math.max(0, pose.flick - dt / FLICK_SEC)
+}
+//
+// The wings' buzz while they beat, louder the nearer the ear (never under
+// humFloor).
+//
+function updateHum(inst, ear) {
+  if (!inst.sound) return
+  const { head } = inst.body
+  const near = Math.max(inst.humFloor, ear ? Hearing.nearOf(ear, head.x, head.y, HUM_HEAR) : 0)
+  const speed = isAirborne(inst) ? Math.hypot(inst.flight.vx, inst.flight.vy) : 0
+  Sound.setWingHum(inst.sound, inst.pose.beat > HUM_LEAST_BEAT ? near : 0, 1 + speed * HUM_RATE_PER_V, head.x)
+}
+//
+// Awake in the air and while the hero is within wakeReach; on a perch it
+// nods off once he is past sleepReach. Asleep it breathes deep.
+//
+function updateSleep(inst, dt, hero) {
+  const { pose } = inst
+  const dist = hero ? heroDistance(inst, hero) : Infinity
+  if (inst.state !== STATES.SIT || dist < PARAMS.wakeReach) inst.awake = true
+  else if (dist > PARAMS.sleepReach) inst.awake = false
+  pose.sleep = clampRange(pose.sleep + (inst.awake ? -dt : dt) / SLEEP_FADE_SEC, 0, 1)
+  inst.breathT = (inst.breathT + dt * TAU / BREATH_SEC) % TAU
+  pose.breath = Math.sin(inst.breathT) * Math.max(BREATH_AWAKE, pose.sleep)
+}
+//
+// Pupils show while awake and dart about; a near hero draws them back now
+// and then and holds them a while. The head turns a little after them.
+//
+function updateEyes(inst, dt, hero) {
+  const { eye, lids, pose } = inst
+  eye.open = clampRange(eye.open + (inst.awake ? dt : -dt) * EYE_OPEN_SPEED, 0, 1)
+  eye.dartLeft = inst.state === STATES.CRY ? 0 : eye.dartLeft - dt
+  const near = hero && heroDistance(inst, hero) < PARAMS.wakeReach
+  if (eye.dartLeft <= 0) {
+    eye.onHero = near && (inst.state === STATES.CRY || Math.random() < HERO_CHANCE)
+    eye.dartLeft = randomIn(eye.onHero ? { min: HERO_HOLD_MIN, max: HERO_HOLD_MAX } : { min: DART_MIN, max: DART_MAX })
+    eye.onHero || pickDartSpot(eye)
+  }
+  eye.onHero && near && aimAt(inst, hero)
+  const snap = Math.min(1, dt * EYE_SNAP)
+  eye.x += (eye.tx - eye.x) * snap
+  eye.y += (eye.ty - eye.y) * snap
+  eye.blinkLeft -= dt
+  const isBlinking = eye.blinkLeft < 0 && inst.state !== STATES.CRY
+  eye.blinkLeft < -BLINK_SEC && (eye.blinkLeft = randomIn(BLINK))
+  lids.open = isBlinking ? 0 : eye.open
+  lids.x = eye.x
+  lids.y = eye.y
+  pose.look += ((eye.onHero ? eye.ty * LOOK_TURN : 0) - pose.look) * Math.min(1, dt * LOOK_RATE)
+  pose.lean += ((eye.onHero ? -eye.ty : 0) * (1 - pose.sleep) - pose.lean) * Math.min(1, dt * LEAN_RATE)
+}
+function pickDartSpot(eye) {
+  const a = Math.random() * TAU
+  const r = Math.sqrt(Math.random())
+  eye.tx = Math.cos(a) * r
+  eye.ty = Math.sin(a) * r
+}
+//
+// Where the pupils turn (-1..1 each way, within the unit circle): towards
+// the target, all the way once it is EYE_LOOK_FULL px off.
+//
+function aimAt({ eye, body: { head } }, target) {
+  const dx = target.x - head.x
+  const dy = target.y - head.y
+  const len = Math.max(EYE_LOOK_FULL, Math.hypot(dx, dy))
+  eye.tx = dx / len
+  eye.ty = dy / len
+}
+function heroDistance({ body: { head } }, hero) {
+  return Math.hypot(hero.x - head.x, hero.y - head.y)
+}
+function isAirborne({ state }) {
+  return state === STATES.FLY || state === STATES.HOVER || state === STATES.LAND
+}
+function isInView(inst) {
+  const { k } = inst
+  const camScale = k.getCamScale()
+  const zoom = (typeof camScale === 'object' ? camScale.x : camScale) || 1
+  const half = k.width() / (2 * zoom) + VIEW_MARGIN
+  return Math.abs(inst.x * inst.scale - k.getCamPos().x) <= half
+}
+//
+// The root its tail has put down in the ground, as far as it has grown.
+//
+function onDrawRoot(inst) {
+  if (inst.perch !== PERCH.GROUND || inst.pose.hold <= 0 || !inst.isVisible() || !isInView(inst)) return
+  Root.onDraw(inst.root, inst.body.entry, Body.rootGrown(inst.pose.hold))
+}
+function onDraw(inst) {
+  inst.isVisible() && isInView(inst) && Body.onDraw(inst.body, inst.lids)
+}
+function clamp(value, max) {
+  return Math.max(-max, Math.min(max, value))
+}
+function clampRange(value, min, max) {
+  return Math.max(min, Math.min(max, value))
+}
+function smoothstep(u) {
+  return u * u * (3 - 2 * u)
+}
+function randomIn({ min, max }) {
+  return min + Math.random() * (max - min)
+}

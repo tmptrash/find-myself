@@ -72,7 +72,7 @@ const PURSUIT_LAST_SEEN_ARRIVE_PX = 24
 //
 const FLEE_RUN_SPEED = 330
 const FLEE_SWIM_SPEED = 150
-const FLEE_JERK_MULT = 1.35
+export const FLEE_JERK_SPEED = FLEE_RUN_SPEED * 1.35
 const FLEE_SPEED_EASE = 6
 const FLEE_ARRIVE_PX = 6
 const FLEE_SHORE_INLAND_PX = 60
@@ -273,7 +273,7 @@ export function startFleeMove(inst, dir) {
     : [{ x: left ? inst.minX : inst.maxX, swim: false }]
   inst.dir = dir
   inst.islandRiderWait = 0
-  inst.vx = dir * FLEE_RUN_SPEED * FLEE_JERK_MULT
+  inst.vx = dir * FLEE_JERK_SPEED
   inst.headLift = FLEE_HEAD_LIFT
   inst.stretch = FLEE_STRETCH
   enter(inst, 'flee', 0)

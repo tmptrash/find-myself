@@ -25,7 +25,7 @@ import * as SpikyTomato from '../sections/forest/components/spiky-tomato.js'
 import * as TrampMushroom from '../sections/forest/utils/forest-tramp-mushroom.js'
 import * as AppleBug from '../sections/forest/components/apple-bug.js'
 import * as WaterFlower from '../sections/forest/components/water-flower.js'
-import * as PropellerBud from '../sections/forest/components/propeller-bud.js'
+import * as Valera from '../sections/forest/components/valera.js'
 import * as TreeFruit from '../sections/forest/utils/forest-tree-fruit.js'
 import { bakeLeftTreeApple, leftTreeApplePicture, leftTreeApples } from '../sections/forest/utils/forest-left-tree.js'
 import { createForestMidges, updateForestMidges } from '../sections/forest/utils/forest-level-atmosphere.js'
@@ -194,26 +194,27 @@ const MENU_WATER_FLOWER_SHIFT = -15
 const MENU_BUG_TUNNEL_Z = 1
 const MENU_WATER_FLOWER_Z = 2.5
 const MENU_FRUIT_Z = 3
+const MENU_FEAST_OVER_FRUIT = 0.1
 const MENU_BUG_Z = 3.5
 const MENU_MIDGE_Z = 4
 //
-// Valera the propeller bud flies to and fro between the two big trees'
-// branches, resting MENU_BUD_REST seconds on each: on the left one
-// MENU_BUD_LEFT_SHARE of the way in from its leafy tip, on the right one
-// MENU_BUD_RIGHT_SHARE of the way out from the trunk (as in the level).
+// Valera flies to and fro between the two big trees'
+// branches, resting MENU_VALERA_REST seconds on each: on the left one
+// MENU_VALERA_LEFT_SHARE of the way in from its leafy tip, on the right one
+// MENU_VALERA_RIGHT_SHARE of the way out from the trunk (as in the level).
 // It is drawn at the backdrop's scale, in front of the trees.
 //
-const MENU_BUD_REST = { min: 3, max: 10 }
-const MENU_BUD_LEFT_SHARE = 0.3
-const MENU_BUD_RIGHT_SHARE = 0.4
-const MENU_BUD_Z = 3.6
-const MENU_BUD_ROOTS_Z = MENU_BUG_TUNNEL_Z
+const MENU_VALERA_REST = { min: 15, max: 35 }
+const MENU_VALERA_LEFT_SHARE = 0.3
+const MENU_VALERA_RIGHT_SHARE = 0.4
+const MENU_VALERA_Z = 3.6
+const MENU_VALERA_ROOTS_Z = MENU_BUG_TUNNEL_Z
 //
-// Valera's propeller whirr in the backdrop: no hero walks near it there, so
+// Valera's wings in the backdrop: no hero walks near it there, so
 // it whirrs as if the hero stood this near (loudness goes with its square:
 // about half of its full whirr) whenever it flies.
 //
-const MENU_BUD_HUM_LEVEL = 0.7
+const MENU_VALERA_HUM_LEVEL = 0.7
 //
 // Draw layers.
 //
@@ -871,7 +872,7 @@ function snapBackdrop(inst) {
 //
 // Under a level's loader the menu stands still, and its living sounds would
 // hang on at their last loudness: on the way into the forest only its
-// birds are heard on (the propeller's whirr and the cave's
+// birds are heard on (the buzz of Valera's wings and the cave's
 // sounds stop), into the cave all of the cave but its flies' buzz
 // and its drips (no water is heard under a loader).
 //
@@ -881,7 +882,7 @@ function quietUnderLoader(inst, section) {
     CaveSound.hushDrips(inst.caveSound)
     return
   }
-  Sound.stopPropellerHum(inst.sound)
+  Sound.stopWingHum(inst.sound)
   CaveSound.stop(inst.caveSound)
 }
 //
@@ -959,7 +960,7 @@ function onUpdate(inst) {
   updateBackdropFade(inst, level.backdrop, dt)
   inst.caveBg && inst.bgOpacity[BACKDROP_CAVE] > MENU_FADE_EPS && CaveMenuBg.onUpdate(inst.caveBg)
   inst.bgOpacity[BACKDROP_CLOSED] > MENU_FADE_EPS && WonderingHero.onUpdate(inst.wonderer, dt)
-  ChainBuoy.onUpdate(inst.forestEyes, hero.pos.x, hero.pos.y, dt, ChainBuoy.collectSights(inst.forestEyes, inst.crawler, inst.forestLife?.bud), true, inst.crawler)
+  ChainBuoy.onUpdate(inst.forestEyes, hero.pos.x, hero.pos.y, dt, ChainBuoy.collectSights(inst.forestEyes, inst.crawler, inst.forestLife?.valera), true, inst.crawler)
   BombTree.onUpdate(inst.earTrees, dt)
   SpikyTomato.onUpdate(inst.tomatoes, dt)
   showForestLife(inst, dt)
@@ -1295,12 +1296,12 @@ function onMenuEngineGone(inst) {
 }
 //
 // Stops the menu's looping sounds: its music, the cave ambience and
-// Valera's propeller whirr (the bud's own update, which would fade it out,
+// Valera's wings (its own update, which would fade it out,
 // stops with the scene).
 //
 function stopMenuLoops(music, sound, caveSound) {
   stopMenuMusic(music)
-  Sound.stopPropellerHum(sound)
+  Sound.stopWingHum(sound)
   CaveSound.stop(caveSound)
 }
 //
@@ -1555,7 +1556,8 @@ function createMenuLake(k, forestLayout) {
   })
 }
 //
-// The level's crawler on the ground east of the lake; it never hunts.
+// The level's crawler on the ground east of the lake; it never hunts the hero,
+// but goes for an apple that has fallen, as in the level (createMenuForestLife).
 //
 function createMenuCrawler(inst) {
   const { k, forestLayout } = inst
@@ -1568,6 +1570,7 @@ function createMenuCrawler(inst) {
     groundAt: () => forestLayout.groundY,
     hero: inst.heroInst,
     canHuntHero: () => false,
+    feastZ: MENU_FRUIT_Z + MENU_FEAST_OVER_FRUIT,
     sfx: inst.sound
   })
 }
@@ -1608,11 +1611,11 @@ function onMenuForestLifeLoaded(inst, ready) {
   inst.lifeReady = true
 }
 function loadMenuForestLife(k) {
-  return Promise.all([AppleBug.load(k), WaterFlower.load(k), bakeLeftTreeApple(k), PropellerBud.load(k)]).then(baked => baked.every(Boolean))
+  return Promise.all([AppleBug.load(k), WaterFlower.load(k), bakeLeftTreeApple(k), Valera.load(k)]).then(baked => baked.every(Boolean))
 }
 //
 // The level's apple tree crop on the menu's tree (its "level" for the
-// bug), the midges over the lake, the water flower at the trunk, the
+// bug and the crawler), the midges over the lake, the water flower at the trunk, the
 // apple bug in its burrow and Valera on the big trees' branches.
 //
 function createMenuForestLife(inst) {
@@ -1637,6 +1640,7 @@ function createMenuForestLife(inst) {
     sfx: inst.sound,
     onSoilWatered: () => onMenuDropLanded(inst)
   })
+  inst.crawler.levelInst = orchard
   inst.forestLife = {
     orchard,
     midges,
@@ -1656,45 +1660,47 @@ function createMenuForestLife(inst) {
       tunnelZ: MENU_BUG_TUNNEL_Z,
       z: MENU_BUG_Z
     }),
-    bud: createMenuPropellerBud(inst),
+    valera: createMenuValera(inst),
     flowerWait: nextMenuFlowerWait(),
     appleLeft: 0
   }
 }
 //
-// Valera between the two branches (see MENU_BUD_REST), in its own space:
+// Valera between the two branches (see MENU_VALERA_REST), in its own space:
 // the backdrop's screen px over its scale. It wakes for a menu hero near
 // and shows with the forest only.
 //
-function createMenuPropellerBud(inst) {
+function createMenuValera(inst) {
   const { k, forestLayout } = inst
   const { leftBranch, rightBranch, scale } = forestLayout
-  const toBud = v => v / scale
-  return PropellerBud.create({
+  const toOwn = v => v / scale
+  return Valera.create({
     k,
     stops: [
       {
-        x: toBud(leftBranch.x1 + (leftBranch.x2 - leftBranch.x1) * MENU_BUD_LEFT_SHARE),
-        y: toBud(leftBranch.y),
-        perch: PropellerBud.PERCH.BRANCH
+        x: toOwn(leftBranch.x1 + (leftBranch.x2 - leftBranch.x1) * MENU_VALERA_LEFT_SHARE),
+        y: toOwn(leftBranch.y),
+        perch: Valera.PERCH.BRANCH,
+        wood: Valera.WOOD.LEFT_TREE
       },
       {
-        x: toBud(rightBranch.x1 + (rightBranch.x2 - rightBranch.x1) * MENU_BUD_RIGHT_SHARE),
-        y: toBud(rightBranch.y),
-        perch: PropellerBud.PERCH.BRANCH
+        x: toOwn(rightBranch.x1 + (rightBranch.x2 - rightBranch.x1) * MENU_VALERA_RIGHT_SHARE),
+        y: toOwn(rightBranch.y),
+        perch: Valera.PERCH.BRANCH,
+        wood: Valera.WOOD.RIGHT_TREE
       }
     ],
-    rest: MENU_BUD_REST,
+    rest: MENU_VALERA_REST,
     scale,
-    getHeroPos: () => menuHeroInBudSpace(inst),
+    getHeroPos: () => menuHeroInValeraSpace(inst),
     isVisible: () => backdropShown(inst) && inst.bgOpacity[BACKDROP_FOREST] > MENU_FADE_EPS,
     sound: inst.sound,
-    humFloor: MENU_BUD_HUM_LEVEL,
-    z: MENU_BUD_Z,
-    rootsZ: MENU_BUD_ROOTS_Z
+    humFloor: MENU_VALERA_HUM_LEVEL,
+    z: MENU_VALERA_Z,
+    rootsZ: MENU_VALERA_ROOTS_Z
   })
 }
-function menuHeroInBudSpace(inst) {
+function menuHeroInValeraSpace(inst) {
   const pos = inst.heroInst.character?.pos
   return pos ? { x: pos.x / inst.forestLayout.scale, y: pos.y / inst.forestLayout.scale } : null
 }

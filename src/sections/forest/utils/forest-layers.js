@@ -38,7 +38,7 @@ const HERO_SPOTS = [{ key: HERO_SPOT.LAKE_SHORE, label: 'lake shore' }, { key: H
 export const LAYER = {
   CENTIPEDE: 'centipede',
   APPLE_BUG: 'appleBug',
-  BUD: 'bud',
+  VALERA: 'valera',
   MIDGES: 'midges',
   GRASS: 'grass',
   GROUND_PLANTS: 'groundPlants',
@@ -60,7 +60,7 @@ const GROUPS = [
     rows: [
       { key: LAYER.CENTIPEDE, label: 'centipede' },
       { key: LAYER.APPLE_BUG, label: 'apple eater' },
-      { key: LAYER.BUD, label: 'flying bud' },
+      { key: LAYER.VALERA, label: 'Valera' },
       { key: LAYER.MIDGES, label: 'fireflies', count: true }
     ]
   },
@@ -95,9 +95,9 @@ const TYPES = [
   { name: 'hero', group: 'hero', one: true },
   { name: 'centipede', group: 'centipede', one: true },
   { name: 'apple eater', group: 'apple eater', one: true },
-  { name: 'flying bud', group: 'flying bud', one: true }
+  { name: 'Valera', group: 'Valera', one: true }
 ]
-const TYPE = { HERO: 0, CENTIPEDE: 1, APPLE_BUG: 2, BUD: 3 }
+const TYPE = { HERO: 0, CENTIPEDE: 1, APPLE_BUG: 2, VALERA: 3 }
 //
 // The apple eater's: how long it still sits in its burrow (s).
 //
@@ -168,7 +168,7 @@ function entriesOf(inst) {
     { type: TYPE.HERO, animal: level.heroInst },
     { type: TYPE.CENTIPEDE, animal: level.predator, key: LAYER.CENTIPEDE },
     { type: TYPE.APPLE_BUG, animal: level.appleBug, key: LAYER.APPLE_BUG },
-    { type: TYPE.BUD, animal: level.propellerBud, key: LAYER.BUD }
+    { type: TYPE.VALERA, animal: level.valera, key: LAYER.VALERA }
   ]
   inst.watched?.type === TYPE.HERO && level.heroInst && (inst.watched.animal = level.heroInst)
   return entries.filter(entry => entry.animal && (!entry.key || Panel.shows(inst, entry.key)))

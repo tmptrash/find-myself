@@ -1302,10 +1302,15 @@ function updateHeroN(spider, state, sound, dt) {
   }
   //
   // Ground phases — mouse movement freezes the hero unless the ending beat
-  // (look left at the centre eye, then final walk) has already started.
+  // (look left at the centre eye, then final walk) has already started. Stopped,
+  // he turns round to the player by small steps, as after a look up.
   //
   const endingStarted = spider.heroPhase === 'lookLeft' || spider.heroPhase === 'finalWalk'
-  !endingStarted && state.mouseMoved && (spider.heroPhase = 'idle')
+  if (!endingStarted) {
+    state.mouseMoved && spider.heroPhase === 'run' && HeroGesture.turnBack(spider.heroGesture)
+    state.mouseMoved && (spider.heroPhase = 'idle')
+    HeroGesture.isLooking(spider.heroGesture) && HeroGesture.onUpdate(spider.heroGesture, true, false, dt)
+  }
   if (spider.heroPhase === 'idle') {
     //
     // After the mouse rests long enough the hero wakes up gradually: one eye
@@ -1358,6 +1363,7 @@ function updateHeroN(spider, state, sound, dt) {
     if (spider.heroRunTimer >= spider.heroBurstDuration) {
       spider.heroPhase = 'pause'
       spider.heroPauseTimer = 0
+      HeroGesture.turnBack(spider.heroGesture)
     }
     return
   }

@@ -1,19 +1,19 @@
-import * as PropellerBud from '../components/propeller-bud.js'
+import * as Valera from '../components/valera.js'
 
 //
-// Valera's flight as a short film: the bud cries out by the hero and, as it
+// Valera's flight as a short film: it cries out by the hero and, as it
 // takes off, the camera goes after it — so where it leads him is seen all the
 // way —, stays HOLD_SEC with it once it has practically landed
-// (PropellerBud.isNearlyLanded) and comes back. From the camera leaving him
+// (Valera.isNearlyLanded) and comes back. From the camera leaving him
 // until it is back the level's creatures do not see him and nothing can hurt
 // him (see isHeroUnseen): he is not on the screen.
 //
 // The camera flies like one held in hands: over TRAVEL_SEC it eases from the
-// hero to the flying bud (a smoothstep), its aim trailing the bud softly
-// (AIM_RATE a second); over RETURN_SEC it eases back. With the bud landed it settles
+// hero to the flying Valera (a smoothstep), its aim trailing Valera softly
+// (AIM_RATE a second); over RETURN_SEC it eases back. With Valera landed it settles
 // with a soft swing (SWING_PX, swelling in over SWING_IN_SEC from nothing, so no
 // jolt where the flight ends, then dying away over SWING_DECAY_SEC) and, as long as it
-// is on the bud, sways the way a first-person shooter's camera does: a smooth
+// is on Valera, sways the way a first-person shooter's camera does: a smooth
 // wandering figure-of-eight of SWAY_PX made of slow waves at the frequencies of
 // SWAY_X_HZ / SWAY_Y_HZ (their weights in SWAY_MIX), so his aim never rests dead
 // centre.
@@ -42,17 +42,17 @@ const PHASE = {
 }
 
 /**
- * Creates the film's state for a level's bud.
+ * Creates the film's state for a level's Valera.
  * @param {Object} cfg
- * @param {Object} cfg.bud - Propeller bud inst
+ * @param {Object} cfg.valera - Valera inst
  * @returns {Object} Film inst
  */
 export function create(cfg) {
   return {
-    bud: cfg.bud,
+    valera: cfg.valera,
     phase: PHASE.IDLE,
     holdLeft: 0,
-    // How far the camera has gone from the hero to the bud (0 hero .. 1 bud)
+    // How far the camera has gone from the hero to Valera (0 hero .. 1 Valera)
     t: 0,
     // Progress (0..1) of the camera's current flight and where it started from
     u: 0,
@@ -75,13 +75,13 @@ export function onUpdate(inst, dt, heroAlive) {
     resetFilm(inst)
     return
   }
-  PropellerBud.headPos(inst.bud, inst.head) && trailBud(inst, dt)
+  Valera.headPos(inst.valera, inst.head) && trailValera(inst, dt)
   inst.time += dt
   tickPhase(inst, dt)
 }
 
 /**
- * True from the camera leaving the hero for the bud until it is back on him:
+ * True from the camera leaving the hero for Valera until it is back on him:
  * the level's creatures do not see him and nothing in it may hurt him.
  * @param {Object|null} inst - Film inst
  * @returns {boolean}
@@ -91,7 +91,7 @@ export function isHeroUnseen(inst) {
 }
 
 /**
- * True while the camera is away from the hero (on its way to the bud, on it,
+ * True while the camera is away from the hero (on its way to Valera, on it,
  * or on its way back).
  * @param {Object|null} inst - Film inst
  * @returns {boolean}
@@ -101,9 +101,9 @@ export function isCameraAway(inst) {
 }
 
 /**
- * Where the camera looks: the hero's point moved toward the bud by the film's
+ * Where the camera looks: the hero's point moved toward Valera by the film's
  * progress, plus the swing and the wandering aim of the hands once it is on
- * the bud, written into out.
+ * Valera, written into out.
  * @param {Object|null} inst - Film inst
  * @param {number} heroX - Hero world X
  * @param {number} heroY - Hero world Y
@@ -150,7 +150,7 @@ function swingOffset(swingT) {
 }
 //
 // The hands' offset: the settling swing after arriving plus the shooter-style
-// sway, both only as far as the camera is on the bud.
+// sway, both only as far as the camera is on Valera.
 //
 const handScratch = { x: 0, y: 0 }
 function handOffset(inst) {
@@ -161,22 +161,22 @@ function handOffset(inst) {
   return handScratch
 }
 //
-// The camera's aim on the bud: right on it while the camera is with the hero,
+// The camera's aim on Valera: right on it while the camera is with the hero,
 // trailing it once it is away.
 //
-function trailBud({ head, last, t }, dt) {
+function trailValera({ head, last, t }, dt) {
   const share = t > 0 ? Math.min(1, dt * AIM_RATE) : 1
   last.x += (head.x - last.x) * share
   last.y += (head.y - last.y) * share
 }
 //
-// Take-off starts the film (a camera on its way back turns round to the bud);
-// the hold runs only once the bud has practically landed (the swinging dies
+// Take-off starts the film (a camera on its way back turns round to Valera);
+// the hold runs only once Valera has practically landed (the swinging dies
 // away in it), and its end starts the way back.
 //
 function tickPhase(inst, dt) {
   inst.swingT += dt
-  const flying = PropellerBud.isMoving(inst.bud) && !PropellerBud.isNearlyLanded(inst.bud)
+  const flying = Valera.isMoving(inst.valera) && !Valera.isNearlyLanded(inst.valera)
   flying && (inst.phase === PHASE.IDLE || inst.phase === PHASE.RETURN) && startLeave(inst)
   inst.phase === PHASE.LEAVE && tickLeave(inst, dt)
   inst.phase === PHASE.HOLD && tickHold(inst, dt, flying)

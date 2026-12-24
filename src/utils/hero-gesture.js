@@ -9,7 +9,8 @@
 // it, and his feet follow by small steps in turn (STEPS); asked no more, he
 // turns back to the player likewise (as he does come to a stop side on: turnBack).
 // Asked to look the other way up
-// meanwhile, he leans over to it at TILT_RATE.
+// meanwhile, he leans over to it at TILT_RATE. Asked to look ahead (carried along on
+// something) he turns so at once and does not lean.
 // DIZZY: fallen from high, he drops into the same squat over DIZZY.down s, his
 // eyes going round (DIZZY.eyeTurns a second) and white fireflies circling over
 // his head, stays in it for DIZZY.sit s and stands up as he does from any.
@@ -73,6 +74,7 @@ export function create() {
     crouchIn: crouchWait(),
     side: 1,
     isUp: false,
+    isAhead: false,
     isAsked: false,
     turn: 0,
     tilt: 0,
@@ -107,9 +109,9 @@ export function onUpdate(inst, still, told, dt) {
 }
 
 /**
- * Has the hero look side on up or down while he stands still, or turn back.
+ * Has the hero look side on up, down or ahead while he stands still, or turn back.
  * @param {Object} inst - Gesture inst
- * @param {{up: boolean}|null} look - Null: no more
+ * @param {{up?: boolean, ahead?: boolean}|null} look - Null: no more
  */
 export function setLook(inst, look) {
   if (isDizzy(inst) || isCrouching(inst)) return
@@ -117,8 +119,11 @@ export function setLook(inst, look) {
   if (!look) return
   const isOn = inst.kind === KIND.LOOK
   isOn || begin(inst, KIND.LOOK)
-  inst.isUp = look.up
-  isOn || (inst.tilt = tiltOf(inst))
+  inst.isUp = Boolean(look.up)
+  inst.isAhead = Boolean(look.ahead)
+  if (isOn) return
+  inst.tilt = tiltOf(inst)
+  inst.isAhead && (inst.t = EYES_SEC)
 }
 
 /**
@@ -270,6 +275,7 @@ function reel(inst) {
   inst.t >= DIZZY_SEC && end(inst)
 }
 function tiltOf(inst) {
+  if (inst.isAhead) return 0
   return inst.isUp ? LEAN.up : LEAN.down
 }
 function ease(share) {

@@ -1470,6 +1470,7 @@ function build(k) {
   inst.lookSpots = CaveLookSpots.create()
   inst.halo = Halo.create({
     k,
+    onWink: (x, y) => CaveSound.playWink(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR), x),
     things: [
       { name: THING.MUSHROOM, under: Z_TERRAIN - HALO_GAP, over: Z_TERRAIN + HALO_GAP, isDone: () => isPastMushroom(inst), at: () => (shows(inst, Layers.LAYER.MUSHROOM) ? Lantern.middle(inst.lantern) : null), draw: paint => Lantern.onDrawLight(inst.lantern, paint) },
       { name: THING.PADS, under: Z_LURKER - HALO_GAP, over: Z_LAKE_SURFACE + HALO_GAP, isDone: () => inst.crossedLake, at: () => padsHaloAt(inst), draw: paint => Pads.onDrawCrownLight(inst.pads, paint), near: PADS_WINK_NEAR }
@@ -1629,6 +1630,7 @@ function updateHero(inst, char) {
   trackSafeSpot(inst, char)
   Halo.onUpdate(inst.halo, inst.k.dt(), heroPos(inst))
   LookSpots.onUpdate(inst.lookSpots, inst.heroInst, inst.k.dt(), !inst.thrown && !inst.underLake, Halo.lookAt(inst.halo))
+  Hero.setGaze(inst.heroInst, Halo.lookAt(inst.halo))
   const { x, y } = char.pos
   const feet = y + Layout.HERO_FEET_DY
   const prevFeet = inst.lastFeet ?? feet

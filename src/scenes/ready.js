@@ -15,7 +15,7 @@ import { registerEngineTeardown } from '../utils/engine-teardown.js'
 import { getActiveSceneName } from '../utils/engine-switch.js'
 import { unloadSprite } from '../utils/sprite-unload.js'
 import * as HeroGesture from '../utils/hero-gesture.js'
-import { loadHeroSprites, HERO_SPRITE_PREFIX, HERO_FEET_OFFSET_Y, heroLookSpriteName, heroWinkSpriteName, createRunLegs, drawRunningHero, createStandLegs, drawStandingHero } from '../components/hero.js'
+import { loadHeroSprites, loadHeroGlances, HERO_SPRITE_PREFIX, HERO_FEET_OFFSET_Y, heroLookSpriteName, heroWinkSpriteName, createRunLegs, drawRunningHero, createStandLegs, drawStandingHero } from '../components/hero.js'
 import * as Locale from '../utils/locale.js'
 import * as TextLine from '../utils/text-line.js'
 import { isTouchDevice } from '../utils/touch-input.js'
@@ -277,8 +277,10 @@ const HERO_EYE_CANVAS_Y = 28
 //
 // Departure sequence. The hero watches the eye until the input has rested
 // for HERO_N_MOUSE_STILL_DELAY seconds, then walks off-screen right in short
-// bursts (a RANDOM 4–8 steps each, then a stop) — any mouse movement while
-// it walks freezes it in a closed-eyes idle until the input rests again.
+// bursts (a RANDOM 4–8 steps each, then a stop) — a key or a mouse movement while
+// it walks freezes it for a while in the very step it is in (see FREEZE), one
+// while it stands between two bursts puts it in a closed-eyes idle until the input
+// rests again.
 // The scene stays whole till it turns back at the right margin to look at
 // the eye: then everything but the eye, the title and the texts goes out
 // slowly, over DEPART_FADE_TIME s (see updateReadyDepartureFade), the newt
@@ -304,6 +306,15 @@ const HERO_N_STEP_SOUND_LEVEL = 'lesson-forest.0'
 //
 const HERO_N_STEP_DURATION = HERO_N_RUN_FRAME_TIME * HERO_N_RUN_FRAME_COUNT / 2
 const HERO_N_RUN_PAUSE = 4
+//
+// Interrupted while it walks, the hero stops in that step for FREEZE.still s, then,
+// side on as he is, takes his pupil over to the player (in FREEZE.eyes s), looks at him for
+// FREEZE.look s, takes it back likewise, stands FREEZE.wait s more and walks on from
+// that step.
+//
+const FREEZE = { still: 1, eyes: 0.18, look: 1, wait: 3 }
+const FREEZE_BACK_AT = FREEZE.still + FREEZE.eyes + FREEZE.look
+const FREEZE_SEC = FREEZE_BACK_AT + FREEZE.eyes + FREEZE.wait
 //
 // Wake-up sequence after an idle interruption: the hero first opens ONE eye
 // and glances left/right with the pupil for a few seconds, then opens the
@@ -563,6 +574,7 @@ export function sceneReady(k) {
     // Hero frames (shared by every hero; a no-op once baked on this k)
     //
     loadHeroSprites(k)
+    loadHeroGlances(k)
     CanvasBackdrop.applyCanvasBackdrop(k, skyTop())
     k.onSceneLeave(() => CanvasBackdrop.clearCanvasBackdrop(k))
     const centerX = VIEW_W / 2
@@ -1059,6 +1071,7 @@ function createReadyHero(k) {
     heroFrameTimer: 0,
     heroPauseTimer: 0,
     heroWakeTimer: 0,
+    heroFreezeTimer: 0,
     heroGone: false,
     heroLookLeftDone: false,
     heroLookLeftTimer: 0
@@ -1291,8 +1304,8 @@ function easedLeft(gone) {
 }
 //
 // Hero departure state machine: watch the eye → run bursts / pauses, with
-// an interruptible closed-eyes idle whenever the mouse moves while walking,
-// then a look-left beat at the right margin and a final walk off-screen.
+// a freeze in his step on any input while he walks and a closed-eyes idle on one
+// while he pauses, then a look-left beat at the right margin and a final walk off-screen.
 //
 function updateHeroN(spider, state, sound, dt) {
   if (spider.heroGone) return
@@ -1301,15 +1314,18 @@ function updateHeroN(spider, state, sound, dt) {
     return
   }
   //
-  // Ground phases — mouse movement freezes the hero unless the ending beat
-  // (look left at the centre eye, then final walk) has already started. Stopped,
-  // he turns round to the player by small steps, as after a look up.
+  // Ground phases — input stops the hero unless the ending beat
+  // (look left at the centre eye, then final walk) has already started.
   //
   const endingStarted = spider.heroPhase === 'lookLeft' || spider.heroPhase === 'finalWalk'
   if (!endingStarted) {
-    state.mouseMoved && spider.heroPhase === 'run' && HeroGesture.turnBack(spider.heroGesture)
-    state.mouseMoved && (spider.heroPhase = 'idle')
+    state.mouseMoved && spider.heroPhase !== 'freeze' && stopHeroN(spider)
     HeroGesture.isLooking(spider.heroGesture) && HeroGesture.onUpdate(spider.heroGesture, true, false, dt)
+  }
+  if (spider.heroPhase === 'freeze') {
+    spider.heroFreezeTimer += dt
+    spider.heroFreezeTimer >= FREEZE_SEC && (spider.heroPhase = 'run')
+    return
   }
   if (spider.heroPhase === 'idle') {
     //
@@ -1393,6 +1409,22 @@ function updateHeroN(spider, state, sound, dt) {
   }
 }
 //
+// Input: walking, he freezes in his step (its frame and his burst's clock are kept
+// for him to go on from); standing, he shuts his eyes.
+//
+function stopHeroN(spider) {
+  spider.heroPhase = spider.heroPhase === 'run' ? 'freeze' : 'idle'
+  spider.heroFreezeTimer = 0
+}
+//
+// How far the frozen hero's pupil has gone over to the player (0 … 1).
+//
+function heroGlance({ heroPhase, heroFreezeTimer: t }) {
+  if (heroPhase !== 'freeze') return 0
+  const share = t < FREEZE_BACK_AT ? (t - FREEZE.still) / FREEZE.eyes : 1 - (t - FREEZE_BACK_AT) / FREEZE.eyes
+  return Math.max(0, Math.min(1, share))
+}
+//
 // Walks the last span off-screen.
 //
 function startHeroNFinalWalk(spider) {
@@ -1433,7 +1465,7 @@ function drawTitleHero(k, spider) {
 //
 function drawTitleHeroPose(k, spider) {
   const phase = spider.heroPhase
-  if (phase === 'run' || phase === 'finalWalk') {
+  if (phase === 'run' || phase === 'freeze' || phase === 'finalWalk') {
     drawTitleRunner(k, spider)
     return
   }
@@ -1449,7 +1481,7 @@ function drawTitleHeroPose(k, spider) {
 }
 //
 // The running hero on its live legs: the gait follows the burst's frame
-// clock smoothly.
+// clock smoothly, and stands with it.
 //
 function drawTitleRunner(k, spider) {
   const frame = spider.heroRunFrame + spider.heroFrameTimer / HERO_N_RUN_FRAME_TIME
@@ -1458,6 +1490,7 @@ function drawTitleRunner(k, spider) {
     y: spider.heroY,
     facing: 1,
     phase: frame / HERO_N_RUN_FRAME_COUNT,
+    glance: heroGlance(spider),
     groundY: spider.heroY + HERO_FEET_OFFSET_Y,
     groundAt: spider.groundAt
   })

@@ -12,8 +12,8 @@ import { along, measured, mix, pointAt } from '../../../utils/measured-way.js'
 // the wood (0 the middle of its face, a quarter on its lower edge, a half behind
 // it, three quarters its top). The tail is soft: pressed to the bark it is flat, its
 // edges on the bark and its middle OUT of its thickness off it, so at the wood's
-// edges it stands out by just that. What is behind the wood is not drawn over it, only where it stands out past its
-// edges. Wound, the tail is SLIM of its breadth (all of it at the hips, so from
+// edges it stands out by just that. What is behind the wood is not drawn over
+// it, only where it stands out past its edges. Wound, the tail is SLIM of its breadth (all of it at the hips, so from
 // SLIM_AT of its length on) and drawn out longer than it is in the air. Its flat
 // part goes over into its loose, round one within GRIP px.
 //
@@ -21,7 +21,7 @@ const TAU = Math.PI * 2
 const HALF = 0.5
 const TURNS = 3.1
 const GAP = 3
-const OUT = 0.24
+const OUT = 0.13
 const GRIP = 9
 const TIP = 17
 const FROM = 1
@@ -48,11 +48,12 @@ const LEAST = 0.05
 // Its back, not its side, is what shows round the wood, its belly being on the
 // bark: the one goes over into the other between these shares of the way from
 // the hips to the wood's face. It is darker by DARK.under where it turns under
-// the wood, by DARK.behind behind it, and casts a shade SHADE on the bark.
+// the wood, by DARK.behind behind it, and casts a shade on the bark, moved off it by SHADE
+// of its breadth there and SHADE.wide times as wide.
 //
 const TWIST = { from: 0.45, to: 1.05 }
 const DARK = { under: 0.42, behind: 0.38 }
-const SHADE = { x: 1.6, y: 1.2, wide: 1.2, opacity: 0.34 }
+const SHADE = { x: 0.16, y: 0.12, wide: 1.15, opacity: 0.34 }
 /**
  * The two branches it sits on, as painted round its spot there: every STEP px
  * from it toward the trunk (`side`: 1 to the right) the wood's upper and lower
@@ -60,8 +61,8 @@ const SHADE = { x: 1.6, y: 1.2, wide: 1.2, opacity: 0.34 }
  * a world px each.
  */
 export const WOOD = {
-  LEFT_TREE: { side: 1, top: [-1, -1, -1, -1, -1, 0, 0, 0], bottom: [8, 8, 9, 10, 11, 12, 13, 14] },
-  RIGHT_TREE: { side: -1, top: [3, 3, 2, 0, -1, 0, 1, 2], bottom: [14, 15, 15, 14, 13, 14, 16, 18] }
+  LEFT_TREE: { side: 1, top: [-1, -1, -1, -1, -1, -0.5, 0, 0], bottom: [8, 8.7, 9.6, 10.2, 11.2, 12.6, 13.7, 14.2] },
+  RIGHT_TREE: { side: -1, top: [3, 3, 2, 0, -1, -1, 1, 2], bottom: [14, 15, 15.6, 15, 13.4, 14, 16, 18] }
 }
 const WOOD_STEP = 8
 
@@ -254,6 +255,7 @@ function layMesh(inst, pose, side) {
     const b = line[Math.min(STATIONS - 1, i + 1)]
     const long = Math.max(Number.EPSILON, Math.hypot(b.x - a.x, b.y - a.y))
     const half = p.w * HALF
+    const thick = p.w * p.full
     const acrossX = mix((b.y - a.y) / long, Math.cos(p.slant), p.held) * half * side
     const acrossY = mix((a.x - b.x) / long, -Math.sin(p.slant) * wood.side * Math.cos(p.turn), p.held) * half * side
     const sunk = 1 - DARK.under * Math.max(0, Math.sin(p.turn))
@@ -269,7 +271,7 @@ function layMesh(inst, pose, side) {
       front[j].set(pose.x + x, pose.y + y)
       above[j].set(pose.x + x, pose.y + Math.min(y, top))
       below[j].set(pose.x + x, pose.y + Math.max(y, bottom))
-      shade[j].set(pose.x + p.x + acrossX * v * SHADE.wide + SHADE.x * wood.side, pose.y + Math.max(top, Math.min(bottom, y + SHADE.y)))
+      shade[j].set(pose.x + p.x + acrossX * v * SHADE.wide + SHADE.x * thick * wood.side, pose.y + Math.max(top, Math.min(bottom, y + SHADE.y * thick)))
       colors[j].r = colors[j].g = colors[j].b = light
       clear[j] = p.back
     }

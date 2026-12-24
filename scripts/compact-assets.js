@@ -155,7 +155,7 @@ const PICTURES = [
   { src: 'forest/hill.png', scale: 0.8 },
   { src: 'forest/left_tree.png', scale: 1 },
   { src: 'forest/level_end.png', scale: 0.6 },
-  { src: 'forest/level_start.png', scale: 0.6 },
+  { src: 'forest/start_heroes.png', scale: 0.8 },
   { src: 'forest/mushrooms.png', scale: 0.6 },
   { src: 'forest/valera.png', scale: 0.5 },
   { src: 'forest/right_tree.png', scale: 1 },

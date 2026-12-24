@@ -62,12 +62,13 @@ const WAVE_LAG = 0.62
 // the trunk's middle (rad). Its two pairs of legs lie half a wave apart, so
 // its shoulders turn one way as its hips turn the other; the head hardly
 // swings, the tail the most. Seen a little from above, what is nearer lies
-// SIDE_VIEW of that lower; the tail turned to or from the viewer is seen
+// SIDE_VIEW of that lower (hardly at all: more of it and it bobs up and down with
+// every step); the tail turned to or from the viewer is seen
 // shorter, by no more than a slope of ASLANT_MOST across its way.
 //
 const SIDE = [118, 104, 86, 66, 48, 34, 42, 46, 38, 26, 10, 2]
 const SIDE_LAG = [4.3, 3.8, 3.35, 2.85, 2.2, 1.55, 0.75, 0, -0.55, -0.95, -1.2, -1.2]
-const SIDE_VIEW = 0.3
+const SIDE_VIEW = 0.05
 const ASLANT_MOST = 0.8
 //
 // How much of the trunk's sag each knot takes: it hangs soft between its

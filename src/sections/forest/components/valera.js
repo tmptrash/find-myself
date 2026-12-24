@@ -3,6 +3,7 @@ import * as Body from '../utils/forest-valera-body.js'
 import * as Coil from '../utils/forest-valera-coil.js'
 import * as Flight from '../utils/forest-valera-flight.js'
 import * as Root from '../utils/forest-valera-root.js'
+import * as Sap from '../utils/forest-valera-sap.js'
 import * as Sound from '../../../utils/sound.js'
 import * as Hearing from '../../../utils/hearing.js'
 import { CFG } from '../../../cfg.js'
@@ -48,12 +49,14 @@ const VIEW_MARGIN = 160
 // It turns to face its flight once it goes sideways faster than FACE_MIN_V
 // px/s, but not while it hovers; else it turns to a hero
 // within wakeReach (once he is FACE_HERO_DEAD px to one side) or keeps its side.
-// Turning round takes TURN_SEC, the tail comes after in TAIL_TURN_SEC.
+// Turning round takes TURN_SEC, the tail comes after in TAIL_TURN_SEC; in the
+// air, its whole long body swinging after its neck, AIR_TURN_SEC.
 //
 const FACE_MIN_V = 45
 const FACE_HERO_DEAD = 12
 const TURN_SEC = 0.34
 const TAIL_TURN_SEC = 0.42
+const AIR_TURN_SEC = 0.8
 //
 // Its wings are heard while they beat, quieter the farther it is from the hero
 // as every sound of the level (utils/hearing.js), gone HUM_HEAR px off; they
@@ -88,11 +91,11 @@ const LEAN_RATE = 3
 //
 const NEARLY_LANDED_AT = 0.8
 //
-// Chased on by the hero it cries out first, for `sec` s, its eyes on him: at
-// each squeak (`at`, s) it throws its wings up and hops `hop` px for `hopSec` s,
+// Chased on by the hero it cries out first, once, for `sec` s, its eyes on him: it
+// throws its wings up and hops `hop` px for `hopSec` s,
 // its hands held up all the while (`raise` s to raise them).
 //
-const CRY = { sec: 0.75, at: [0, 0.23], hop: 5, hopSec: 0.2, raise: 0.12 }
+const CRY = { sec: 0.5, hop: 5, hopSec: 0.2, raise: 0.12 }
 const FLICK_SEC = 0.3
 //
 // The way: a lift, then from point to point — one every ROUTE_EVERY px or so of
@@ -149,10 +152,10 @@ const BREATH_AWAKE = 0.35
 const SLEEP_FADE_SEC = 1.2
 //
 // It goes from lying level in the air to standing on its hind legs, and back, in
-// STAND_SEC s; coming down it stands up over the last part of the descent, from
+// STAND_SEC s, softly from the start to the end of it; coming down it stands up over the last part of the descent, from
 // REACH_AT of it on. Its wings start and stop beating in BEAT_SEC s.
 //
-const STAND_SEC = 0.3
+const STAND_SEC = 0.45
 const REACH_AT = 0.35
 const BEAT_SEC = 0.22
 //
@@ -217,6 +220,8 @@ export function create(cfg) {
     tailFacing: home.wood ? -home.wood.side : 1,
     body: Body.create(k, look),
     root: Root.create(k, look.root),
+    sap: Sap.create(k, look.root.grain),
+    drawSapInside: null,
     rootObj: null,
     rootsZ: cfg.rootsZ,
     flight: Flight.create(home.x, home.y),
@@ -226,6 +231,7 @@ export function create(cfg) {
     landFrom: null,
     landT: 0,
     pitchV: 0,
+    standing: 1,
     crouchV: 0,
     awake: false,
     breathT: 0,
@@ -234,6 +240,7 @@ export function create(cfg) {
     lids: { open: 0, x: 0, y: 0 },
     pose: { x: home.x, y: home.y, turn: 1, tailTurn: home.wood ? -home.wood.side : 1, stand: 1, sleep: 1, cry: 0, beat: 0, flick: 0, hold: 1, crouch: 0, pitch: 0, rise: RISE.hang, look: 0, lean: 0, breath: 0, wave: Math.random() * TAU, time: Math.random() * BREATH_SEC }
   }
+  inst.drawSapInside = () => Sap.onDraw(inst.sap, true)
   inst.restLeft = pickRest(inst)
   inst.rootObj = k.add([k.pos(0, 0), k.scale(scale), k.z(cfg.rootsZ), { draw() { onDrawRoot(inst) } }])
   const obj = k.add([k.pos(0, 0), k.scale(scale), k.z(cfg.z), { draw() { onDraw(inst) } }])
@@ -327,6 +334,7 @@ function onUpdate(inst) {
   inst.pose.y = inst.y
   inst.pose.time += dt
   Body.onUpdate(inst.body, inst.pose, dt)
+  updateSap(inst, dt)
   updateHum(inst, inst.getEarPos())
 }
 function tickState(inst, dt, hero) {
@@ -352,6 +360,7 @@ function tickSit(inst, dt, hero) {
   if (inst.rest || !hero || heroDistance(inst, hero) >= PARAMS.wakeReach) return takeOff(inst)
   inst.state = STATES.CRY
   inst.cryT = 0
+  inst.pose.flick = 1
   cryOut(inst)
 }
 function cryOut(inst) {
@@ -360,20 +369,17 @@ function cryOut(inst) {
   inst.sound && ear && Sound.playValeraCry(inst.sound, Hearing.nearOf(ear, head.x, head.y, HUM_HEAR), head.x)
 }
 //
-// Crying out: hopping at each squeak, then off it goes.
+// Crying out: one hop, then off it goes.
 //
 function tickCry(inst, dt) {
-  const was = inst.cryT
   inst.cryT += dt
-  CRY.at.forEach(at => (at === 0 ? was === 0 : was < at && inst.cryT >= at) && (inst.pose.flick = 1))
   inst.y = inst.goal.y - hopOf(inst.cryT)
   if (inst.cryT < CRY.sec) return
   inst.y = inst.goal.y
   takeOff(inst)
 }
 function hopOf(t) {
-  const at = CRY.at.findLast(start => t >= start)
-  const u = (t - at) / CRY.hopSec
+  const u = t / CRY.hopSec
   return u < 1 ? CRY.hop * Math.sin(Math.PI * u) : 0
 }
 //
@@ -531,8 +537,9 @@ function tickLand(inst, dt) {
 //
 function settle(inst, stop) {
   inst.perch = stop.perch
-  Body.settle(inst.body, stop.wood ?? null)
+  Body.settle(inst.body, stop.wood ?? null, stop.soil?.z !== undefined)
   Root.settle(inst.root, stop.soil)
+  Sap.settle(inst.sap)
   inst.rootObj.z = stop.soil?.z ?? inst.rootsZ
 }
 function tickTakeHold(inst, dt) {
@@ -555,8 +562,8 @@ function updateFacing(inst, dt, hero) {
   else if (hero && heroDistance(inst, hero) < PARAMS.wakeReach && Math.abs(hero.x - inst.x) > FACE_HERO_DEAD) inst.facing = Math.sign(hero.x - inst.x)
   const isLoose = inst.state === STATES.FLY || inst.state === STATES.HOVER
   isLoose && (inst.tailFacing = inst.facing)
-  pose.turn += clamp(inst.facing - pose.turn, dt * 2 / TURN_SEC)
-  pose.tailTurn += clamp(inst.tailFacing - pose.tailTurn, dt * 2 / TAIL_TURN_SEC)
+  pose.turn += clamp(inst.facing - pose.turn, dt * 2 / (isLoose ? AIR_TURN_SEC : TURN_SEC))
+  pose.tailTurn += clamp(inst.tailFacing - pose.tailTurn, dt * 2 / (isLoose ? AIR_TURN_SEC : TAIL_TURN_SEC))
 }
 //
 // How the head dips and lifts in the air, how steeply the neck points up and how
@@ -589,7 +596,8 @@ function updateLimbs(inst, dt) {
   const { pose, state } = inst
   const comesDown = state === STATES.LAND && inst.landT >= PARAMS.landDuration * REACH_AT
   const beats = isAirborne(inst) || state === STATES.LET_GO
-  pose.stand += clamp((isAirborne(inst) && !comesDown ? 0 : 1) - pose.stand, dt / STAND_SEC)
+  inst.standing += clamp((isAirborne(inst) && !comesDown ? 0 : 1) - inst.standing, dt / STAND_SEC)
+  pose.stand = smoothstep(inst.standing)
   pose.beat += clamp((beats ? 1 : 0) - pose.beat, dt / BEAT_SEC)
   pose.cry += clamp((state === STATES.CRY ? 1 : 0) - pose.cry, dt / CRY.raise)
   pose.flick = Math.max(0, pose.flick - dt / FLICK_SEC)
@@ -676,14 +684,24 @@ function isInView(inst) {
   return Math.abs(inst.x * inst.scale - k.getCamPos().x) <= half
 }
 //
-// The root its tail has put down in the ground, as far as it has grown.
+// The planted root draws grains out of the soil up into its body once it has
+// grown whole; out of view it rests.
+//
+function updateSap(inst, dt) {
+  const isPlanted = inst.perch === PERCH.GROUND && inst.pose.hold >= 1
+  isInView(inst) && Sap.onUpdate(inst.sap, dt, { root: inst.root, body: inst.body, isPlanted })
+}
+//
+// The root its tail has put down in the ground, as far as it has grown, and what
+// goes up it.
 //
 function onDrawRoot(inst) {
   if (inst.perch !== PERCH.GROUND || inst.pose.hold <= 0 || !inst.isVisible() || !isInView(inst)) return
   Root.onDraw(inst.root, inst.body.entry, Body.rootGrown(inst.pose.hold))
+  Sap.onDraw(inst.sap, false)
 }
 function onDraw(inst) {
-  inst.isVisible() && isInView(inst) && Body.onDraw(inst.body, inst.lids)
+  inst.isVisible() && isInView(inst) && Body.onDraw(inst.body, inst.lids, inst.drawSapInside)
 }
 function clamp(value, max) {
   return Math.max(-max, Math.min(max, value))

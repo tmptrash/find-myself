@@ -435,6 +435,19 @@ export const CFG = {
         predatorEye: PALETTE.gold4,
         predatorPupil: PALETTE.red0,
         predatorMouth: PALETTE.red0,         // Inside the open mouth
+        //
+        // The bubble with the controls (forest-start-cloud.js): its cream, the
+        // blue and the light streaks in it, the warm shade along its rim, the
+        // rim's two browns, the letters and the heroes' shadows
+        //
+        startCloud: "#FBE9D8",
+        startCloudSky: "#C6D0D5",
+        startCloudLight: "#FEF6EA",
+        startCloudWarm: "#D9AE88",
+        startCloudRim: "#7B5C49",
+        startCloudRimLight: "#9F8068",
+        startCloudInk: "#4A3121",
+        startCloudShadow: "#B0957F",
         dreamFirefly: PALETTE.gray7,       // White fireflies left where the hero's dream bubble bursts
         water: PALETTE.cyan2,
         //
@@ -513,9 +526,11 @@ export const CFG = {
         // Valera: light pupils in its painted black eyes, its eyelids of the
         // face's skin with a dark line of lashes, the root its tail puts down as
         // green as the tail at its top, then the pale brown of young roots (rows
-        // from the top to the tip: dark, middle, light).
+        // from the top to the tip: dark, middle, light), the grains it draws out of
+        // the earth.
         //
         valera: {
+          grain: '#3f2c1e',
           pupil: PALETTE.gray7,
           lid: '#ecd2ab',
           lash: '#4a3527',
@@ -803,6 +818,7 @@ export const CFG = {
       landFreqEnd: 60,
       loaderBark: MASTER_VOLUME * 0.15, // Dry bark rubbed and crunching under the forest's loader (loader-sound.js)
       loaderScrape: MASTER_VOLUME * 0.095, // A stone dragged over the soil under the cave's
+      wink: MASTER_VOLUME * 0.07,      // The soft glint of what winks at the hero (wink-sound.js)
       step: MASTER_VOLUME * 0.75,
       stepFade: MASTER_VOLUME * 0.075,
       stepDuration: 0.05,

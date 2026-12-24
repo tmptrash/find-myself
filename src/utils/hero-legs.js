@@ -148,7 +148,8 @@ const STAND_SPLAY = 3
 const STAND_KNEE_SHARE = 0.04
 //
 // Turning side on he steps from foot to foot: a foot goes up by STEP_LIFT px,
-// his body down by STEP_DIP over the other one.
+// his body down by STEP_DIP over the other one — the less the nearer he is to
+// facing the player: turned back to him, he must not rise at the very end.
 //
 const STEP_LIFT = 2.6
 const STEP_DIP = 0.8
@@ -558,7 +559,7 @@ function stepOf(turn, i) {
   return turn?.steps[turn.facing > 0 ? turn.steps.length - 1 - i : i]
 }
 function dipOf(turn) {
-  return turn ? Math.max(...turn.steps.map(step => step.lift)) * STEP_DIP : 0
+  return turn ? Math.max(...turn.steps.map(step => step.lift)) * STEP_DIP * turn.share : 0
 }
 //
 // How far his body goes down as he squats (see CROUCH_OVER).

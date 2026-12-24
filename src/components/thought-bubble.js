@@ -108,7 +108,8 @@ export async function load(url) {
  * nothing shows until load() has resolved for its picture).
  * @param {Object} cfg - Bubble configuration
  * @param {Object} cfg.k - Kaplay instance
- * @param {string} cfg.url - Picture URL (loaded with load())
+ * @param {string} [cfg.url] - Picture URL (loaded with load())
+ * @param {{width: number, height: number, paint: Function}} [cfg.drawing] - Instead of a picture, one painted by code: its size and paint(ctx) in px of it
  * @param {string} cfg.spritePrefix - Sprite name prefix of its bake
  * @param {number} cfg.grainSeed - Film grain seed of its bake
  * @param {number} cfg.width - Width in world px at its full size
@@ -116,8 +117,8 @@ export async function load(url) {
  * @returns {Object} Bubble inst
  */
 export function create(cfg) {
-  const { k, url, width, z = Z } = cfg
-  const picture = pictures.get(url) ?? null
+  const { k, url, drawing = null, width, z = Z } = cfg
+  const picture = drawing ?? pictures.get(url) ?? null
   const inst = {
     k,
     picture,
@@ -321,25 +322,36 @@ function drawFireflies(inst) {
   }
 }
 //
-// The picture scaled down to width × BAKE_RES and grained, once per live k
-// (halved step by step so the downscale stays smooth).
+// The picture at width × BAKE_RES, grained, once per live k.
 //
 function bake(k, picture, name, width, grainSeed) {
   if (k.getSprite(name)) return name
-  const w = width * BAKE_RES
-  let src = picture
-  while (src.width / 2 >= w) src = halve(src)
   const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = Math.round(picture.height / picture.width * w)
+  canvas.width = width * BAKE_RES
+  canvas.height = Math.round(picture.height / picture.width * canvas.width)
   const ctx = canvas.getContext('2d')
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(src, 0, 0, canvas.width, canvas.height)
+  picture.paint ? paintDrawing(ctx, picture) : drawPicture(ctx, picture)
   applyForestFilmGrainToCanvas(canvas, grainSeed)
   k.loadSprite(name, canvas, { filter: 'linear' })
   canvas.width = 0
   canvas.height = 0
   return name
+}
+function paintDrawing(ctx, drawing) {
+  ctx.save()
+  ctx.scale(ctx.canvas.width / drawing.width, ctx.canvas.height / drawing.height)
+  drawing.paint(ctx)
+  ctx.restore()
+}
+//
+// Halved step by step, so the downscale stays smooth.
+//
+function drawPicture(ctx, picture) {
+  const { width, height } = ctx.canvas
+  let src = picture
+  while (src.width / 2 >= width) src = halve(src)
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(src, 0, 0, width, height)
 }
 //
 // A picture at half its size.

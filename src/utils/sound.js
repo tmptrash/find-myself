@@ -3,6 +3,7 @@ import * as Hearing from './hearing.js'
 import * as Side from './sound-side.js'
 import * as BerrySound from './berry-sound.js'
 import * as RopeSound from './rope-sound.js'
+import * as WinkSound from './wink-sound.js'
 import * as Takes from './sound-takes.js'
 import { freeOnEnd } from './audio-free.js'
 import { isTouchDevice } from './touch-input.js'
@@ -248,16 +249,13 @@ const TRAMP_SNAP_TICK_SEC = 0.07
 const TRAMP_SNAP_TICK_LP = 450
 const TRAMP_SNAP_TICK_GAIN = 0.012
 //
-// Valera's cry before it flies off: a small creature's call of two
-// squeaks (each: when it starts, how long, its pitch at its start, its top —
-// PEAK_AT of the way — and its end), a thin buzz through a mouth that opens
+// Valera's cry before it flies off: a small creature's one squeak (how long,
+// its pitch at its start, its top — `peakAt` of the way — and its end), a thin buzz through a mouth that opens
 // and shuts (the band `mouth` times over the pitch) and trembles.
 //
 const VALERA_CRY = {
-  squeaks: [
-    { at: 0, sec: 0.17, hz: [560, 980, 840] },
-    { at: 0.23, sec: 0.36, hz: [720, 1420, 620] }
-  ],
+  sec: 0.36,
+  hz: [720, 1420, 620],
   peakAt: 0.4,
   gain: 0.1,
   mouth: 2.1,
@@ -791,6 +789,17 @@ export function playForestEarTreeShake(instance, near = 1, x) {
 export function playForestAppleSoftFall(instance, near = 1, x) {
   if (!instance?.audioContext || near <= 0) return
   playForestAppleSoftImpact(instance, Side.at(instance.sides, x).out, CFG.audio.sfx.land * APPLE_THUD_VOLUME * near)
+}
+
+/**
+ * A thing winking at the hero (halo.js): one soft glint as it begins to wink.
+ * @param {Object} instance - Sound instance from create()
+ * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)
+ * @param {number} x - World X it sounds from
+ */
+export function playWink(instance, near, x) {
+  if (!instance?.audioContext || near <= 0 || globalMuteProceduralSounds) return
+  WinkSound.play(instance.audioContext, Side.at(instance.sides, x).out, near)
 }
 
 /**
@@ -1372,7 +1381,7 @@ export function playValeraCry(instance, near, x) {
   const ctx = runningProceduralContext(instance)
   if (!ctx || near <= 0) return
   const { out } = Side.at(instance.sides, x)
-  VALERA_CRY.squeaks.forEach(squeak => playSqueak(ctx, out, squeak, near))
+  playSqueak(ctx, out, near)
 }
 /**
  * A trampoline mushroom snaps back wide after an idle squeeze: a small plop.
@@ -1691,9 +1700,9 @@ function runningProceduralContext(instance) {
 // One vine's creak: a shivering sawtooth gliding from `from` to `to` Hz
 // through the woody band, swelling in and dying away over `sec` s.
 //
-function playSqueak(ctx, out, { at, sec, hz }, near) {
-  const { peakAt, gain, mouth, q, trembleHz, tremble } = VALERA_CRY
-  const start = ctx.currentTime + at
+function playSqueak(ctx, out, near) {
+  const { sec, hz, peakAt, gain, mouth, q, trembleHz, tremble } = VALERA_CRY
+  const start = ctx.currentTime
   const top = start + sec * peakAt
   const end = start + sec
   const voice = ctx.createOscillator()

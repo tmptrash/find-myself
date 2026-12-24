@@ -55,6 +55,28 @@ const BACK_TO = 0.1
 const BACK_LINE = 0.8
 const BACK_SHADE = { by: 0.62, from: 0.35 }
 //
+// Its tail gone into the ground goes on there as its root: the same picture,
+// from the place it is cut off at. The tail is a row of TAIL_STATIONS points; it
+// goes into the soil at the one PLANT.cut, the root begins PLANT.lap of them
+// higher, under it, and has PLANT.stations of its own, a station of the picture
+// as long as one of the tail's. It thins as the power PLANT.thin of what is left.
+//
+export const TAIL_STATIONS = 30
+export const PLANT = { cut: 15, lap: 5, stations: 36, thin: 0.72 }
+//
+// On the root the painted tail gets smaller all over as the root thins, down to
+// PLANTED.least sheet px of its half; bark comes over it from PLANTED.from of the
+// root's way on, up to PLANTED.bark of it at the tip. PLANTED.room: how much
+// broader than the painted tail the picture is, clear of its edge.
+//
+const PLANTED = { h: 20, least: 11, from: 0.3, bark: 0.85, room: 1.05 }
+//
+// A grain the root draws up: a disc GRAIN_SIZE px across, soft from GRAIN_CORE of
+// its radius on.
+//
+const GRAIN_SIZE = 12
+const GRAIN_CORE = 0.35
+//
 // The wings (sheet px), each turned round its root; they are a little see-through.
 //
 const WINGS = [
@@ -125,14 +147,14 @@ const bakedByK = new WeakMap()
  * load). A part turned round a point comes with that point's anchor
  * ({ x, y } in -1..1 across its tile).
  * @param {Object} k - Kaplay instance
- * @param {{pupil: string, lid: string, lash: string, shade: string, outline: string, rootTones: string[][]}} colors - Hex colours: the pupils', a shut eye's, the shade on the tail's back, the outline, the root's (from its top to its tip; each dark, middle, light)
+ * @param {{pupil: string, lid: string, lash: string, shade: string, outline: string, grain: string, rootTones: string[][]}} colors - Hex colours: the pupils', a shut eye's, the shade on the tail's back, the outline, the grains its root draws up, the root's (from its top to its tip; each dark, middle, light)
  * @returns {Promise<Object|null>} Baked parts (px of their tiles are DENSE a world px, their other sizes world px): body (its strip's `tiles`, one a rolled view: Turn.rollView, `tile` the painted side, `tailBack` the tail's seen on its back, tip to hips, `hips` the
  *   share of it from the tail's tip to the hips, `tail` and `torso` px long,
  *   `taper` a row of the painted tail's thickness from its tip to the hips,
  *   `thick` px across the tile), heads: the head's views as it turns (Turn.faceView),
  *   each its tile, its tile with the eyes shut and the eyes on it (off the head's middle; roam radii), headAnchor, pupils (a tile an eye), wings (fore, hind; near,
  *   far; each `long` px), legs (near hind, near fore, far hind, far fore: three
- *   parts each, `fill` its tile without the outline, `turn` the way it points on its tile, `long` px) and the root's skin (null if the picture failed to load)
+ *   parts each, `fill` its tile without the outline, `turn` the way it points on its tile, `long` px), root: the `skin` of what leaves it, its own `tail` picture (`room` times as broad as the root), a `grain` (null if the picture failed to load)
  */
 export async function load(k, colors) {
   const cached = bakedByK.get(k)
@@ -155,7 +177,12 @@ export async function load(k, colors) {
   const legs = LEGS.map((leg, l) => leg.map((_, i) => legPart(bake, rest[WINGS.length + l * LEG_PARTS.length + i], LEG_PARTS[i], (l % 2 ? SCALE.fore : SCALE.hind)[i])))
   const eyes = Turn.turnedEyes(EYES.map(eye => ({ x: (eye.x - HEAD_MID.x) * SCALE.head, y: (eye.y - HEAD_MID.y) * SCALE.head, rx: eye.rx * SCALE.head, ry: eye.ry * SCALE.head })), HEAD_CUT.rx * SCALE.head)
   const pupils = EYES.map(eye => atlas.register(bakePupil(eye.pr * SCALE.head * DENSE, colors.pupil, seed++)))
-  const root = atlas.register(bakeSkin(ROOT_SKIN, colors.rootTones, seed))
+  const root = {
+    skin: bake(paintSkin(ROOT_SKIN, colors.rootTones, seed)),
+    tail: bake(plantedTail(body, colors.rootTones, seed)),
+    room: PLANTED.room,
+    grain: bake(softDisc(GRAIN_SIZE, colors.grain))
+  }
   atlas.build(k)
   body.width = 0
   const out = {
@@ -220,6 +247,53 @@ function tailFromBack(cut, { shade, outline }) {
       ctx.globalCompositeOperation = 'source-over'
     }
   }
+  return canvas
+}
+//
+// The picture of the root the tail goes on as: slice by slice from where the
+// tail is cut off, each spread over the whole height (the root's own breadth is
+// laid by its line), as far along the tail as keeps its spots in shape; bark
+// over it further down.
+//
+function plantedTail(cut, tones, seed) {
+  const { cut: at, lap, stations, thin } = PLANT
+  const { h, least, from, bark, room } = PLANTED
+  const station = (HIPS - BODY_FROM) / (TAIL_STATIONS - 1)
+  const w = Math.round((lap + stations - 1) * station * SCALE.long * SIZE * DENSE)
+  const canvas = newCanvas(w, h)
+  const ctx = canvas.getContext('2d')
+  const slice = (lap + stations - 1) * station / w
+  const top = HIPS - at * station
+  const thick = halfAt(top)
+  const skin = paintSkin({ w, h }, tones, seed)
+  let x = HIPS - (at - lap) * station
+  ctx.imageSmoothingQuality = 'high'
+  for (let i = 0; i < w; i++) {
+    const down = Math.max(0, i * slice / station - lap) / (stations - 1)
+    const half = Math.max(least, halfAt(x))
+    const middle = along(MIDDLE, (x - BODY_FROM) / MIDDLE_STEP / (MIDDLE.length - 1))
+    ctx.drawImage(cut, x - slice - BODY.x, middle - half * room - BODY.y, slice, half * room * 2, i, 0, 1, h)
+    ctx.globalCompositeOperation = 'source-atop'
+    ctx.globalAlpha = bark * Math.max(0, (down - from) / (1 - from)) ** 0.5
+    ctx.drawImage(skin, i, 0, 1, h, i, 0, 1, h)
+    ctx.globalCompositeOperation = 'source-over'
+    ctx.globalAlpha = 1
+    halfAt(x) > least && (x -= down > 0 ? slice * Math.min(1, half / (thick * (1 - down) ** thin)) : slice)
+  }
+  skin.width = 0
+  return canvas
+}
+function halfAt(x) {
+  return along(TAIL_HALF, (x - BODY_FROM) / (HIPS - BODY_FROM))
+}
+function softDisc(size, hex) {
+  const canvas = newCanvas(size, size)
+  const ctx = canvas.getContext('2d')
+  const light = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
+  light.addColorStop(GRAIN_CORE, hex)
+  light.addColorStop(1, `${hex}00`)
+  ctx.fillStyle = light
+  ctx.fillRect(0, 0, size, size)
   return canvas
 }
 //
@@ -327,9 +401,9 @@ function bakePupil(radius, hex, seed) {
   return canvas
 }
 //
-// One skin, graded and grained like the sheet's pieces.
+// One skin, to be graded and grained like the sheet's pieces.
 //
-function bakeSkin({ w, h }, tones, seed) {
+function paintSkin({ w, h }, tones, seed) {
   const canvas = newCanvas(w, h)
   const ctx = canvas.getContext('2d')
   const pixels = ctx.createImageData(w, h)
@@ -338,7 +412,7 @@ function bakeSkin({ w, h }, tones, seed) {
     for (let x = 0; x < w; x++) paintSkinPixel(pixels, (y * w + x) * 4, x, (y + 0.5) / h * 2 - 1, x / (w - 1) * (rows.length - 1), rows, seed)
   }
   ctx.putImageData(pixels, 0, 0)
-  return graded(canvas, seed)
+  return canvas
 }
 //
 // One pixel of a skin: `v` across it (-1 its upper edge … 1 its lower), `at`

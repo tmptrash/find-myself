@@ -1,7 +1,7 @@
 import { CFG } from '../../../cfg.js'
 import { initBody, isTurning, samplePredatorSpineHitPoints, sizeAt, tickBody } from './predator-body.js'
 import * as PredatorDraw from './predator-draw.js'
-import { bodyGround, tickLegs } from './predator-ik.js'
+import { bodyGround, isOverLake, tickLegs } from './predator-ik.js'
 import { initEyes, tickEyes } from './predator-eyes.js'
 import * as Fright from './predator-fright.js'
 import { tickMove, startFleeMove } from './predator-move.js'
@@ -119,6 +119,11 @@ const STROKE_HEAR = CFG.audio.hear.splash
 // A burst closer than this (to the body centre) frightens the crawler off.
 //
 const FLEE_TRIGGER_RADIUS = 460
+//
+// It runs away from a burst, but not into a corner: with less than this much
+// ground (px) before it that way, it runs the other way, past the burst.
+//
+const FLEE_LEAST_ROOM = 200
 //
 // Swimming body rides half under the water line.
 //
@@ -351,8 +356,9 @@ export function startFlee(inst, fromX) {
   const centerX = predatorBodyCenterX(inst)
   if (Math.abs(centerX - fromX) > FLEE_TRIGGER_RADIUS) return
   isPredatorFeasting(inst) && cancelPredatorFeast(inst)
-  if (inst.swimming || inst.state === 'flee') startFleeMove(inst, centerX >= fromX ? 1 : -1)
-  else Fright.start(inst, fromX, inst.x >= fromX ? 1 : -1)
+  const away = roomyWay(inst, centerX >= fromX ? 1 : -1)
+  if (inst.swimming || inst.state === 'flee') startFleeMove(inst, away)
+  else Fright.start(inst, fromX, away)
 }
 
 /**
@@ -365,6 +371,13 @@ export function isFleeing(inst) {
   return Boolean(inst) && (inst.state === Fright.STATE || inst.state === 'flee' || inst.islandRetreatX != null)
 }
 
+//
+// The way it runs: `away`, or the other one where there is no room that way
+// (to the left there is always the lake to swim across).
+//
+function roomyWay(inst, away) {
+  return away > 0 && inst.maxX - inst.x < FLEE_LEAST_ROOM ? -1 : away
+}
 function initLegs(inst) {
   inst.legs = []
   for (let i = 0; i < LEG_PAIRS; i++) {
@@ -416,7 +429,7 @@ function syncDrawZ(inst) {
   // however it is drawn elsewhere.
   //
   const water = inst.water
-  inst.overLake = Boolean(water) && (inst.swimming || inst.segments.some(seg => seg.x > water.x1 && seg.x < water.x2))
+  inst.overLake = Boolean(water) && (inst.swimming || inst.segments.some(seg => isOverLake(inst, seg.x)))
   if (inst.lakeZ != null && inst.overLake) {
     inst.obj.z !== inst.lakeZ && (inst.obj.z = inst.lakeZ)
     return
@@ -655,17 +668,16 @@ function circleHitsRect(cx, cy, radius, box) {
 }
 
 //
-// Ground under x — as uneven as it is (bodyGround) —, or the lake surface
-// while the crawler swims across it.
+// Ground under x — as uneven as it is (bodyGround) —, or, over the lake, the
+// line it swims along: whatever its head does, what of it is still over the lake
+// is in the water, and comes out only at the shore, part after part.
 //
 function predatorSurfaceAt(inst, x) {
   const water = inst.water
   const land = bodyGround(inst, x)
-  if (!inst.swimming || !water) return land
+  if (!water) return land
   //
-  // Lake level only over the lake itself — a flee waypoint ends inland while
-  // still swimming, and a flat lake level there sank the legs under the
-  // ground line. A short eased ramp inside the shore keeps the spine (and the
+  // A short eased ramp inside the shore keeps the spine (and the
   // stick on it) from kinking at the water edge.
   //
   const inset = Math.min(x - water.x1, water.x2 - x)

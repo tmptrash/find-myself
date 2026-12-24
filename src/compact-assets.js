@@ -55,7 +55,7 @@ export const COMPACT_ASSETS = {
   'forest/compact/hill.webp': { w: 2048, h: 768, x: 26, y: 11, cw: 1993, ch: 713 },
   'forest/compact/left_tree.webp': { w: 1086, h: 1448, x: 0, y: 7, cw: 1072, ch: 1037 },
   'forest/compact/level_end.webp': { w: 1254, h: 1254, x: 0, y: 11, cw: 1254, ch: 1243 },
-  'forest/compact/level_start.webp': { w: 1254, h: 1254, x: 0, y: 10, cw: 1254, ch: 1230 },
+  'forest/compact/start_heroes.webp': { w: 188, h: 599, x: 0, y: 0, cw: 188, ch: 597 },
   'forest/compact/mushrooms.webp': { w: 1448, h: 1086, x: 0, y: 16, cw: 1438, ch: 1053 },
   'forest/compact/valera.webp': { w: 1536, h: 1024, x: 22, y: 15, cw: 1487, ch: 991 },
   'forest/compact/right_tree.webp': { w: 1536, h: 1024, x: 0, y: 0, cw: 1422, ch: 1014 },

@@ -166,6 +166,28 @@ const PANIC_SHAKE = 1
 const PANIC_SHAKE_GAP = 0.04
 const NO_SHAKE = { x: 0, y: 0 }
 //
+// Side on, his pupil goes over to the player (drawRunningHero's `glance`, the
+// ready screen) by these pictures of the run body, from nearly ahead of him to
+// the middle of his eye.
+//
+const GLANCE_LOOKS = [0.66, 0.33, 0].map(x => ({ x, y: 0 }))
+//
+// Told to look at something (setGaze: what winks at him), he looks right at it
+// whatever he does — standing, running, in the air: a live eye, its white and
+// its pupil (EYE_SPRITES), is laid over each eye of the picture he is in, its pupil the
+// very way the thing lies from his eyes. The pupil goes there from where the picture has it
+// (ahead of him, AHEAD, but for a standing one's) and back at GAZE_RATE a second,
+// and the picture's own eye shows again once it is within GAZE_NEAR of that. An
+// eye going out of sight round his side as he turns is left as it is once under
+// GAZE_NARROW of its width. Ahead of him is FAR_AHEAD px off.
+//
+const EYE_SPRITES = { white: `${HERO_SPRITE_PREFIX}-eye-white`, pupil: `${HERO_SPRITE_PREFIX}-eye-pupil` }
+const AHEAD = { x: 0.95, y: 0.05 }
+const GAZE_RATE = 12
+const GAZE_NEAR = 0.12
+const GAZE_NARROW = 0.75
+const FAR_AHEAD = 1000
+//
 // A hero drawn less than whole (his opacity under 1: the blink after a
 // death) is drawn as one (FadeLayer: whole, then at his opacity) — within
 // FADE_HALF of his sprite's size round his middle across and up, as much
@@ -261,6 +283,7 @@ const heroFramesBakedFor = new WeakSet()
 //
 const runBodyTonesFor = new WeakMap()
 const runPanicFor = new WeakSet()
+const glancesFor = new WeakSet()
 //
 // The idle body's colours over its legs, likewise (each standing leg takes
 // those right over it).
@@ -401,6 +424,7 @@ export function create(config) {
     // running still uses the normal run cycle (celebration / calm idle look)
     //
     lookAtPos: null,
+    gaze: { at: null, isOn: false, x: 0, y: 0 }, // What he looks right at (setGaze), his pupils on their way there
     isUpright: false, // Hangs upright, no jump frames (setUpright)
     gesture: HeroGesture.create(), // What he does of his own accord standing still, or dizzy
     fall: { top: y, y, landedFor: 0 }, // The highest he has been since he last stood (trackFall)
@@ -506,6 +530,20 @@ export function loadHeroSprites(k) {
 }
 
 /**
+ * Bakes the run body's glances at the player (drawRunningHero's `glance`) into a
+ * live Kaplay instance once: for a scene that has him glance.
+ * @param {Object} k - Kaplay instance
+ */
+export function loadHeroGlances(k) {
+  if (glancesFor.has(k)) return
+  glancesFor.add(k)
+  GLANCE_LOOKS.forEach((look, i) => {
+    eyeSpots.set(glanceName(i), HeroPicture.RUN_EYE_SPOTS)
+    commitHeroFrame(k, glanceName(i), HeroPicture.bakeRunBodyLooking(look))
+  })
+}
+
+/**
  * Idle sprite whose pupils look along (x, y): straight ahead when the
  * offset is short, else the nearest of the baked look directions.
  * @param {string} prefix - Hero sprite prefix (HERO_SPRITE_PREFIX)
@@ -597,6 +635,27 @@ export function setLookAtPos(inst, pos) {
 }
 
 /**
+ * Has the hero look right at something, whatever he does (standing, running, in the
+ * air); told so, he does not doze. With his eyes shut, in a panic or dizzy he does not.
+ * @param {Object} inst - Hero instance
+ * @param {{x: number, y: number}|null} pos - World position; null: no more
+ */
+export function setGaze(inst, pos) {
+  inst.gaze.at = pos
+}
+
+/**
+ * A place far off right before his eyes, to look ahead at (setGaze).
+ * @param {Object} inst - Hero instance
+ * @param {number} dir - Which way, -1 left, 1 right
+ * @returns {{x: number, y: number}} World position
+ */
+export function aheadOf(inst, dir) {
+  const { x, y } = eyesMiddle(inst)
+  return { x: x + dir * FAR_AHEAD, y }
+}
+
+/**
  * Whether the hero stands still on the ground, told nothing and shutting
  * his eyes for nobody.
  * @param {Object} inst - Hero instance
@@ -607,14 +666,17 @@ export function standsStill(inst) {
 }
 
 /**
- * Has the hero turn side on and look down or up at something while he
- * stands still (null: no more).
+ * Has the hero turn side on and look down or up at something, or ahead, while
+ * he stands still (null: no more). Turned the other way already, he first turns back
+ * to the player, then to it.
  * @param {Object} inst - Hero instance
- * @param {{dir: number, up: boolean}|null} look - The side it is on (-1 left, 1 right), and whether it is up
+ * @param {{dir: number, up?: boolean, ahead?: boolean}|null} look - The side it is on (-1 left, 1 right), whether it is up or just ahead
  */
 export function setSideLook(inst, look) {
-  HeroGesture.setLook(inst.gesture, look)
-  look && HeroGesture.isLooking(inst.gesture) && (inst.direction = look.dir)
+  const isOtherWay = look && look.dir !== inst.direction && HeroGesture.turnShare(inst.gesture) > 0
+  const asked = isOtherWay ? null : look
+  HeroGesture.setLook(inst.gesture, asked)
+  asked && HeroGesture.isLooking(inst.gesture) && (inst.direction = asked.dir)
 }
 
 /**
@@ -877,11 +939,13 @@ export function createRunLegs(k) {
  * @param {number} cfg.phase - Gait phase 0..1
  * @param {number} cfg.groundY - Ground line Y under the feet
  * @param {(x: number) => number} [cfg.groundAt] - The ground's Y under each foot (over groundY)
+ * @param {number} [cfg.glance=0] - How far his pupil has gone from ahead of him (0) to the player (1); needs loadHeroGlances()
  */
 export function drawRunningHero(k, legs, cfg) {
-  const { x, y, facing, phase, groundY } = cfg
+  const { x, y, facing, phase, groundY, glance = 0 } = cfg
+  const step = Math.round(glance * GLANCE_LOOKS.length)
   HeroLegs.pose(legs, { x, y, facing, phase, groundAt: cfg.groundAt ?? flatGroundAt.bind(null, groundY), dt: 0 })
-  drawRunBodyOverLegs(k, legs, x, y, facing, 1)
+  drawRunBodyOverLegs(k, legs, x, y, facing, 1, null, step ? glanceName(step - 1) : RUN_BODY_SPRITE)
 }
 
 /**
@@ -1507,6 +1571,16 @@ function updateIdleAnimation(inst) {
     useHeroSprite(inst, idleLookSpriteName(inst))
     return
   }
+  //
+  // Looking right at something, his eyes are drawn live over this picture; as he
+  // looks away they go on from there
+  //
+  if (isGazing(inst)) {
+    inst.eyeOffsetX = inst.targetEyeX = inst.gaze.x
+    inst.eyeOffsetY = inst.targetEyeY = inst.gaze.y
+    useHeroSprite(inst, idleLookSpriteName(inst))
+    return
+  }
   const squint = HeroGesture.squintWay(inst.gesture)
   if (squint !== null) {
     useHeroSprite(inst, squintSpriteName(squint))
@@ -1806,6 +1880,91 @@ function poseHero(inst, pass) {
   posePicture(inst, grounded && !inst.poseGrounded)
   inst.poseGrounded = grounded
   inst.bodyY = ch.pos.y + (inst.runPoseOn ? inst.legs.bodyDy : inst.standLegsOn ? inst.standLegs.bodyDy : inst.standDy)
+  turnGaze(inst)
+}
+//
+// Whether he looks right at something now.
+//
+function isGazing({ gaze, eyesClosed, panic, gesture }) {
+  return Boolean(gaze.at) && !eyesClosed && !panic && !HeroGesture.isDizzy(gesture)
+}
+//
+// His pupils on their way to what he looks at, or back to where his picture
+// has them.
+//
+function turnGaze(inst) {
+  const { gaze } = inst
+  const isOn = isGazing(inst)
+  const own = ownLook(inst)
+  if (!gaze.isOn) {
+    gaze.x = own.x
+    gaze.y = own.y
+    gaze.isOn = isOn
+  }
+  if (!gaze.isOn) return
+  const to = isOn ? wayTo(gaze.at, eyesMiddle(inst)) : own
+  const share = 1 - Math.exp(-GAZE_RATE * inst.k.dt())
+  gaze.x += (to.x - gaze.x) * share
+  gaze.y += (to.y - gaze.y) * share
+  if (!isOn) gaze.isOn = Math.hypot(to.x - gaze.x, to.y - gaze.y) > GAZE_NEAR
+}
+function wayTo(at, from) {
+  const long = Math.max(1, Math.hypot(at.x - from.x, at.y - from.y))
+  return { x: (at.x - from.x) / long, y: (at.y - from.y) / long }
+}
+//
+// Which way the pupils of the picture he is in look (world, length 0 … 1).
+//
+function ownLook(inst) {
+  const facing = inst.direction
+  if (inst.runPoseOn || !inst.standLegsOn) return { x: AHEAD.x * facing, y: AHEAD.y }
+  if (HeroGesture.turnFrame(inst.gesture) < 0) return { x: inst.eyeOffsetX, y: inst.eyeOffsetY }
+  const look = SIDE_LOOKS[inst.gesture.isUp ? 'up' : 'down']
+  return { x: look.x * facing, y: look.y }
+}
+//
+// The picture he is in now, and where its middle is, how it leans and which way
+// over it lies (as drawRunPose, drawIdlePose and drawStanding draw it).
+//
+function pictureOfHero(inst) {
+  const { k, runPoseOn, standLegsOn, standLegs, character: { pos, flipX } } = inst
+  const facing = flipX ? -1 : 1
+  if (runPoseOn) return { spots: HeroPicture.RUN_EYE_SPOTS, x: pos.x, y: inst.bodyY, lean: 0, facing: inst.direction }
+  const spots = eyeSpots.get(inst.currentEyeSprite) ?? NO_EYES
+  if (!standLegsOn) return { spots, x: pos.x, y: inst.bodyY, lean: 0, facing }
+  const middle = leaned(k, pos.x, inst.bodyY, standLegs.lean)
+  return { spots, x: middle.x, y: middle.y, lean: standLegs.lean, facing }
+}
+//
+// Where a point of the picture lies in the world.
+//
+function onPicture({ x, y, lean, facing }, spot) {
+  const turn = lean * Math.PI / 180
+  const dx = (spot.x - SPRITE_SIZE / 2) * facing
+  const dy = spot.y - SPRITE_SIZE / 2
+  return { x: x + dx * Math.cos(turn) - dy * Math.sin(turn), y: y + dx * Math.sin(turn) + dy * Math.cos(turn) }
+}
+function eyesMiddle(inst) {
+  const picture = pictureOfHero(inst)
+  const eyes = picture.spots.map(spot => onPicture(picture, spot))
+  if (!eyes.length) return picture
+  return { x: eyes.reduce((sum, eye) => sum + eye.x, 0) / eyes.length, y: eyes.reduce((sum, eye) => sum + eye.y, 0) / eyes.length }
+}
+//
+// His live eyes over the picture he is in, while he looks right at something.
+//
+function drawGaze(inst) {
+  const { gaze, character } = inst
+  if (!gaze.isOn) return
+  const picture = pictureOfHero(inst)
+  const { travel, white, pupil } = HeroPicture.LIVE_EYE
+  const seen = picture.spots.filter(({ narrow = 1 }) => narrow >= GAZE_NARROW)
+  const eyes = seen.map(spot => ({ ...onPicture(picture, spot), r: spot.r, narrow: spot.narrow ?? 1 }))
+  eyes.forEach(({ x, y, r, narrow }) => drawEyePart(inst, EYE_SPRITES.white, x, y, r * white, narrow))
+  eyes.forEach(({ x, y, r, narrow }) => drawEyePart(inst, EYE_SPRITES.pupil, x + gaze.x * travel * r * narrow, y + gaze.y * travel * r, r * pupil, narrow, character.flipX))
+}
+function drawEyePart({ k, character }, sprite, x, y, half, narrow, flipX = false) {
+  k.drawSprite({ sprite, pos: k.vec2(x, y), anchor: 'center', width: half * 2 * narrow, height: half * 2, flipX, opacity: character.opacity ?? 1 })
 }
 //
 // This frame's picture: a tucked landing's unfold, a hero caught by the
@@ -2009,6 +2168,7 @@ function drawStanding(inst) {
     shader: inst.look?.shader,
     uniform: framedUniform(inst.k, inst.look, sprite)
   })
+  drawGaze(inst)
 }
 //
 // The squatting hero `share` of his size, round his middle (the shape he comes
@@ -2027,6 +2187,7 @@ function drawSeatedPose(inst, share) {
 function drawIdlePose(inst) {
   const ch = inst.character
   drawBodyOverStandLegs(inst.k, inst.standLegs, inst.currentEyeSprite, ch.pos.x, ch.pos.y, ch.flipX, ch.opacity ?? 1, inst.look)
+  drawGaze(inst)
 }
 //
 // The idle body (moved with its legs' surface shift) down to where its
@@ -2065,6 +2226,7 @@ function drawRunPose(inst) {
   const panic = inst.panic && runPanicFor.has(inst.k) && runPanicName(Math.max(0, Math.floor(inst.panicDir / RUN_PANIC_EVERY)))
   const body = panic && inst.k.getSprite(panic)?.data ? panic : RUN_BODY_SPRITE
   drawRunBodyOverLegs(inst.k, inst.legs, ch.pos.x, ch.pos.y, inst.direction, ch.opacity ?? 1, inst.look, body)
+  drawGaze(inst)
 }
 //
 // The run body down to its hips
@@ -2174,6 +2336,8 @@ function bakeHeroFrames(k) {
     commitHeroFrame(k, name, canvas, turnBodyGraded.bind(null, name))
   })
   commitHeroFrame(k, RUN_BLANK_SPRITE, blankFrame())
+  commitHeroFrame(k, EYE_SPRITES.white, HeroPicture.bakeEyeWhite())
+  commitHeroFrame(k, EYE_SPRITES.pupil, HeroPicture.bakeEyePupil())
   for (let f = 0; f < JUMP_FRAME_COUNT; f++) commitHeroFrame(k, `${P}-jump-${f}`, HeroPicture.bakeJumpFrame(f))
 }
 //
@@ -2214,6 +2378,9 @@ function turnFrames() {
     name: turnSpriteName(name, i),
     turn: (i + 1) / HeroGesture.TURN_FRAMES
   })))
+}
+function glanceName(i) {
+  return `${RUN_BODY_SPRITE}-glance-${i}`
 }
 function runPanicName(i) {
   return `${RUN_BODY_SPRITE}-panic-${i}`
@@ -2283,6 +2450,7 @@ function heroFrameSpriteNames() {
     RUN_BODY_SPRITE,
     ...turnFrames().map(({ name }) => name),
     RUN_BLANK_SPRITE,
+    ...Object.values(EYE_SPRITES),
     ...Array.from({ length: JUMP_FRAME_COUNT }, (_, f) => `${P}-jump-${f}`)
   ]
 }
@@ -2515,11 +2683,11 @@ function trackFall(inst, isGrounded) {
 //
 // Runs his gestures on: he stands still while he is on the ground (spawned,
 // not jumping, eyes not shut by something else) and does nothing. Told to run
-// or jump, he drops what he was at, dizzy too.
+// or jump, he drops what he was at, dizzy too. Carried along, he only turns side on.
 //
 function tickGesture(inst, isMoving, isGrounded) {
   const still = inst.isSpawned && !isMoving && isGrounded && inst.jumpPhase === 'none' && !inst.isSquashing && !inst.eyesClosed
-  HeroGesture.onUpdate(inst.gesture, still && !inst.panic && !inst.controlsDisabled && !inst.carrierPinned, isMoving || inst.isSquashing, inst.k.dt())
+  HeroGesture.onUpdate(inst.gesture, still && !inst.panic && !inst.controlsDisabled && (!inst.carrierPinned || HeroGesture.isLooking(inst.gesture)), isMoving || inst.isSquashing, inst.k.dt())
   inst.dozeStill = still
 }
 //
@@ -2527,7 +2695,7 @@ function tickGesture(inst, isMoving, isGrounded) {
 // neither a look at something nor a squat lets him doze off.
 //
 function tickDoze(inst) {
-  const awake = !inst.dozeStill || HeroGesture.isDizzy(inst.gesture) || HeroGesture.isCrouching(inst.gesture) || HeroGesture.isLooking(inst.gesture)
+  const awake = !inst.dozeStill || isGazing(inst) || HeroGesture.isDizzy(inst.gesture) || HeroGesture.isCrouching(inst.gesture) || HeroGesture.isLooking(inst.gesture)
   inst.dozeT = awake ? 0 : inst.dozeT + inst.k.dt()
 }
 //

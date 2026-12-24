@@ -1,7 +1,7 @@
 import { CFG } from '../cfg.js'
 import { lazyPicture, pictureOf } from '../sections/forest/utils/forest-picture.js'
 import { parseHex } from './helper.js'
-import { bakePupil, EYE_INNER_R, IDLE_EYES, paintEye, PUPIL_SIDE } from './hero-eye.js'
+import { bakePupil, EYE_INNER_R, IDLE_EYES, paintEye, PUPIL_SIDE, PUPIL_TRAVEL } from './hero-eye.js'
 //
 // The hero's frames cut from assets/hero.png: the leg-less run body (top
 // row, first figure — the leg pieces beside it are ignored), the jump
@@ -73,6 +73,15 @@ const IDLE_HIPS = [{ x: 2002.8, y: 601 }, { x: 2059, y: 601 }]
 // centre (sheet px) — the body round it no part of it.
 //
 const EYE_OUTER_R = 10.8
+//
+// A live eye (bakeEyeWhite, bakeEyePupil), laid over a frame's: how many px it is
+// baked with to a px of the sheet, with clear room round it. Its sizes are in shares of
+// the eye's radius in that frame (its spot's `r`): half its canvases' sides, and how
+// far off the eye's middle the pupil is when he looks aside.
+//
+const EYE_DENSITY = 0.8
+const WHITE_SIDE = Math.ceil(EYE_INNER_R * 2) + 3
+export const LIVE_EYE = { white: WHITE_SIDE / 2 / EYE_OUTER_R, pupil: PUPIL_SIDE / 2 / EYE_OUTER_R, travel: PUPIL_TRAVEL / EYE_OUTER_R }
 //
 // The body turning from the idle stance side on (bakeTurnFrames): his skin
 // under an eye is taken from TURN_SKIN_DY px lower down and TURN_SKIN_DX
@@ -266,6 +275,36 @@ export function turnEyeSpots(turn) {
 }
 
 /**
+ * The white of an eye, to cover the pupil a frame has (null until load() has
+ * resolved).
+ * @returns {HTMLCanvasElement|null}
+ */
+export function bakeEyeWhite() {
+  if (!picture) return null
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.ceil(WHITE_SIDE * EYE_DENSITY)
+  canvas.height = canvas.width
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = eyeWhite()
+  ctx.beginPath()
+  ctx.arc(canvas.width / 2, canvas.width / 2, EYE_INNER_R * EYE_DENSITY, 0, FULL_TURN)
+  ctx.fill()
+  return canvas
+}
+
+/**
+ * A pupil alone, to be laid on that white.
+ * @returns {HTMLCanvasElement}
+ */
+export function bakeEyePupil() {
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.ceil(PUPIL_SIDE * EYE_DENSITY)
+  canvas.height = canvas.width
+  bakePupil(canvas.getContext('2d'), canvas.width / PUPIL_SIDE)
+  return canvas
+}
+
+/**
  * How far a jump frame's feet stand over the jump row's ground line once
  * baked (canvas px: the frame drawn that much lower stands on the ground).
  * @param {number} frame - Jump frame index
@@ -400,12 +439,15 @@ function placed(box, x, scale) {
 //
 // The turned body at `turn` (0 idle … 1 side on), one frame a look: both
 // bodies laid over each other, each row of either stretched to the width
-// between theirs. Worked out on the pixels, TURN_FINE × TURN_FINE points in
-// each: drawn row by row his sides came out in steps, their contour broken.
+// between theirs, from the first solid row to the last one: their boxes on the
+// sheet reach a little past them, and a body stretched to a box's end hung lower
+// than the idle one and sprang up as he had turned. Worked out on the pixels,
+// TURN_FINE × TURN_FINE points in each: drawn row by row his sides came out in
+// steps, their contour broken.
 //
 function bakeTurnedBody(bodies, from, to, turn, looks) {
-  const y1 = mix(from.y + bodies[0].top * IDLE_SCALE, to.y + bodies[1].top * RUN_SCALE, turn)
-  const y2 = mix(from.y + from.h, to.y + to.h, turn)
+  const y1 = mix(from.y + (bodies[0].top + HALF) * IDLE_SCALE, to.y + (bodies[1].top + HALF) * RUN_SCALE, turn)
+  const y2 = mix(from.y + (bodies[0].bottom + HALF) * IDLE_SCALE, to.y + (bodies[1].bottom + HALF) * RUN_SCALE, turn)
   const canvas = document.createElement('canvas')
   canvas.width = FRAME_SIZE
   canvas.height = FRAME_SIZE
@@ -434,11 +476,13 @@ function bakeTurnedBody(bodies, from, to, turn, looks) {
 //
 // One line of points of a body, `share` of it, stretched to lie from `x`, `w`
 // px wide (and TURN_SOFT px past that either side: its soft edge), added to a
-// row of the frame, the colours times their opacity.
+// row of the frame, the colours times their opacity. Past its box it has nothing:
+// the idle body's ends at a solid row, which must not go on.
 //
 function addRow(sum, body, span, x, w, share) {
   if (share <= 0 || w <= 0) return
   const { px, box } = body
+  if (span.row < -HALF || span.row > box.h - HALF) return
   const last = box.w - 1
   const row = Math.max(0, Math.min(box.h - 1, span.row))
   const above = Math.floor(row)

@@ -1,4 +1,4 @@
-import { measured, pointAt, through } from '../../../utils/measured-way.js'
+import { flowing, measured, pointAt } from '../../../utils/measured-way.js'
 
 //
 // A winged snake's flight: one flowing way through its points, with no corner
@@ -39,7 +39,7 @@ export function create(x, y) {
 export function glide(inst, points, { speed, within = Infinity }) {
   const marks = [{ ...inst.aim }, ...points]
   const count = (marks.length - 1) * LEG_POINTS
-  inst.way = measured(Array.from({ length: count + 1 }, (_, i) => through(marks, i / LEG_POINTS)))
+  inst.way = measured(Array.from({ length: count + 1 }, (_, i) => flowing(marks, i / LEG_POINTS)))
   inst.s = 0
   inst.speed = Math.max(speed, inst.way.at(-1).s / within)
 }

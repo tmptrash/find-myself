@@ -151,15 +151,15 @@ const RAD_TO_DEG = 180 / Math.PI
 const MAX_FRAME_DT = 0.1
 const ARRIVE_DIST = 0.5
 //
-// Pose: between dashes the body settles at a new height and pitch (nose
-// down is positive) and leans its nose down a little while dashing, bobbing
-// over each dash; it goes over to them softly, POSE_RATE a second. A startle's
-// hop is over at HOP_FALL px a second.
+// Pose: between dashes the body settles at a slightly new height and pitch
+// (nose down is positive); on its way (isGoing: the short stops between its
+// dashes too) it leans its nose down a little by GOING_LEAN. It goes over to
+// them softly, POSE_RATE a second. A startle's hop is over at HOP_FALL px a
+// second.
 //
-const POSE_LIFT_RANGE = 1.26
-const POSE_PITCH_RANGE = 0.035
-const DASH_LEAN = 0.05
-const DASH_BOB = 0.96
+const POSE_LIFT_RANGE = 0.5
+const POSE_PITCH_RANGE = 0.02
+const GOING_LEAN = 0.05
 const POSE_RATE = 7
 const HOP_FALL = 16
 const HEAD_SNAP = 12
@@ -213,14 +213,15 @@ const FOOT_MIN_NARROW = 0.55
 const IK_SLACK = 0.01
 //
 // Its body's pose (0 … 1 each: forest-apple-bug-pose.js): how high it holds
-// its neck — RAISE by what it does, all of it when it stands or hunts —, and
-// how far its tail is curled up: let out low behind it as it goes (all of it
-// at CURL_LOST_AT px/s) and on the shaft's wall. Both ease (per second; the
-// tail curls up again slowly, by CURL_BACK). Its tail sways, and lags behind
+// its neck — RAISE by what it does, all of it when it stands at its goal or
+// hunts; it goes up and down softly, RAISE_RATE a second —, and how far its
+// tail is curled up: let out low behind it as it goes (all of it at
+// CURL_LOST_AT px/s) and on the shaft's wall, by CURL_SNAP a second (it curls
+// up again slowly, by CURL_BACK). Its tail sways, and lags behind
 // its run (TAIL_DRAG).
 //
 const RAISE = { WALK: 0.3, CARRY: 0.12, RUN: 0.25, LOW: 0 }
-const RAISE_SNAP = 9
+const RAISE_RATE = 5
 const CURL_SNAP = 8
 const CURL_BACK = 1.6
 const CURL_LOST_AT = 80
@@ -239,9 +240,9 @@ const BREATH_SPEED = 2.4
 // rad/s (it comes and goes by WAVE_SNAP a second).
 //
 const SOFT = { stiff: 150, damp: 9 }
-const STEP_SAG = 1
+const STEP_SAG = 0.15
 const BREATH_SAG = 0.9
-const PACE_SAG = 0.03
+const PACE_SAG = 0.008
 const SAG_MOST = 5
 const REST_WAVE = 1.5
 const REST_WAVE_SPEED = 1.3
@@ -559,6 +560,7 @@ export function create(cfg) {
     craneTarget: 0,
     pose: Pose.create(bug.unit, PARAMS.bodyLift),
     raise: 1,
+    raiseEase: { at: 1, v: 0 },
     curl: 1,
     sway: 0,
     wave: 0,
@@ -1438,7 +1440,7 @@ function startle(inst) {
   }
   if (inst.facing !== -side) return startTurn(inst, -side, PARAMS.turnHurried)
   inst.x += -side * Math.min(STARTLE_JERK, Math.max(0, (inst.x - door) * side))
-  inst.pitchEase.at = STARTLE_NOSE_UP
+  inst.pitchEase.v = STARTLE_NOSE_UP * POSE_RATE * Math.E
 }
 function hitsBody(inst, water) {
   const { box } = inst.bug
@@ -1840,19 +1842,16 @@ function paceOf(inst) {
   return inst.turnT < 1 ? inst.bend.pace : Math.abs(inst.vx)
 }
 //
-// Height and pitch go over to the pose with no jerk, the head snaps to it; a dash
-// leans the nose down and bobs the body, a startle hop falls back, shooting its
-// tongue it crouches with its nose up.
+// Height and pitch go over to the pose with no jerk, the head snaps to it; going,
+// it leans its nose down, a startle hop falls back, shooting its tongue it
+// crouches with its nose up.
 //
 function updatePose(inst, dt) {
-  const { dash } = inst
-  const u = dash.active ? Math.min(1, dash.t / dash.dur) : 0
   const shooting = inst.tongue.phase !== TONGUE.IDLE && inst.tongue.shot
-  const lean = (dash.active ? DASH_LEAN : 0) + (shooting ? SHOT_NOSE_UP : 0)
-  const bob = dash.active ? Math.sin(Math.PI * 2 * u) * DASH_BOB : 0
+  const lean = (isGoing(inst) ? GOING_LEAN : 0) + (shooting ? SHOT_NOSE_UP : 0)
   inst.hop = Math.max(0, inst.hop - dt * HOP_FALL)
-  easeTo(inst.liftEase, inst.liftTarget + bob + inst.hop - (shooting ? SHOT_CROUCH : 0), dt)
-  easeTo(inst.pitchEase, inst.pitchTarget + lean, dt)
+  easeTo(inst.liftEase, inst.liftTarget + inst.hop - (shooting ? SHOT_CROUCH : 0), POSE_RATE, dt)
+  easeTo(inst.pitchEase, inst.pitchTarget + lean, POSE_RATE, dt)
   inst.lift = inst.liftEase.at
   inst.pitch = inst.pitchEase.at
   inst.head += (inst.headTarget - inst.head) * Math.min(1, dt * HEAD_SNAP)
@@ -1860,13 +1859,14 @@ function updatePose(inst, dt) {
 }
 //
 // A value brought to where it should be by a spring that never swings past it: it
-// gathers speed and loses it softly.
+// gathers speed and loses it softly, the faster the greater its rate (per
+// second). Pushed off by `v`, it goes v / (rate * e) away and comes back.
 //
-function easeTo(ease, to, dt) {
+function easeTo(ease, to, rate, dt) {
   const off = ease.at - to
-  const push = (ease.v + POSE_RATE * off) * dt
-  const left = Math.exp(-POSE_RATE * dt)
-  ease.v = (ease.v - POSE_RATE * push) * left
+  const push = (ease.v + rate * off) * dt
+  const left = Math.exp(-rate * dt)
+  ease.v = (ease.v - rate * push) * left
   ease.at = to + (off + push) * left
 }
 //
@@ -1878,7 +1878,8 @@ function updateBody(inst, dt) {
   const ease = snap => Math.min(1, dt * snap)
   const pace = paceOf(inst)
   const drag = pace * TAIL_DRAG
-  inst.raise += (raiseTarget(inst) - inst.raise) * ease(RAISE_SNAP)
+  easeTo(inst.raiseEase, raiseTarget(inst), RAISE_RATE, dt)
+  inst.raise = inst.raiseEase.at
   const curl = curlTarget(inst)
   inst.curl += (curl - inst.curl) * ease(curl > inst.curl ? CURL_BACK : CURL_SNAP)
   inst.sway += (TAIL_SWAY * Math.sin(inst.time * TAIL_SPEED) + drag - inst.sway) * ease(TAIL_SNAP)
@@ -1951,7 +1952,13 @@ function raiseTarget(inst) {
     case STATES.OUT:
     case STATES.EMERGE: return RAISE.RUN
   }
-  return inst.dash.active || inst.turnT < 1 ? RAISE.WALK : 1
+  return isGoing(inst) || inst.turnT < 1 ? RAISE.WALK : 1
+}
+//
+// Whether it is on its way: dashing, or stopped for a moment between two dashes.
+//
+function isGoing({ dash }) {
+  return dash.active || dash.pauseLeft > 0
 }
 //
 // On the wall its tail is let out as far as the way is turned there.

@@ -55,7 +55,8 @@ const HALF = 0.5
 //
 // Like the hero's feet, a foot finds its surface with a ray cast down from
 // FOOT_RAY_UP above the plain ground to FOOT_RAY_DEPTH under it (the level's
-// ground line: stones and mushrooms lift it); swimming, the water level.
+// ground line: stones and mushrooms lift it); over the lake, the line it swims
+// along.
 //
 const FOOT_RAY_UP = 26
 const FOOT_RAY_DEPTH = 44
@@ -208,8 +209,19 @@ export function footNow(inst, leg) {
  * @returns {number} Surface Y
  */
 export function footGround(inst, x) {
-  return !inst.surfaceRay || inst.swimming ? inst.groundAt(x) : rayGround(inst, x)
+  return !inst.surfaceRay || inst.swimming || isOverLake(inst, x) ? inst.groundAt(x) : rayGround(inst, x)
 }
+
+/**
+ * Whether a point of it is over the lake.
+ * @param {Object} inst - Predator inst
+ * @param {number} x - World X
+ * @returns {boolean}
+ */
+export function isOverLake({ water }, x) {
+  return Boolean(water) && x > water.x1 && x < water.x2
+}
+
 /**
  * The ground its body goes over at x: the rays' surface evened out over the
  * segment's width (see BODY_SPREAD), lifted by what it carries.
@@ -260,9 +272,7 @@ function neighbourStepping(inst, index) {
 //
 function onFootPlant(inst, x) {
   const sfx = inst.sfx
-  const water = inst.water
-  if (!sfx || !inst.k || !inst.footHearable || inst.swimming) return
-  if (water && x > water.x1 && x < water.x2) return
+  if (!sfx || !inst.k || !inst.footHearable || inst.swimming || isOverLake(inst, x)) return
   const now = inst.k.time()
   if (now < (inst.footSoundUntil ?? 0)) return
   const run = Math.max(0, Math.min(1, (Math.abs(inst.vx) - FOOT_RUN_FROM) / (FOOT_RUN_FULL - FOOT_RUN_FROM)))

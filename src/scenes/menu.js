@@ -202,9 +202,13 @@ const MENU_MIDGE_Z = 4
 // branches, resting MENU_VALERA_REST seconds on each: on the left one
 // MENU_VALERA_LEFT_SHARE of the way in from its leafy tip, on the right one
 // MENU_VALERA_RIGHT_SHARE of the way out from the trunk (as in the level).
-// It is drawn at the backdrop's scale, in front of the trees.
+// It is drawn at the backdrop's scale, in front of the trees. The menu's
+// branches are painted off the level's against their flat tops, the left one
+// lower, the right one higher: it sits MENU_VALERA_SEAT world px lower (less
+// than 0: higher), or its tail lies off the bark.
 //
 const MENU_VALERA_REST = { min: 15, max: 35 }
+const MENU_VALERA_SEAT = { left: 2, right: -2 }
 const MENU_VALERA_LEFT_SHARE = 0.3
 const MENU_VALERA_RIGHT_SHARE = 0.4
 const MENU_VALERA_Z = 3.6
@@ -1679,13 +1683,13 @@ function createMenuValera(inst) {
     stops: [
       {
         x: toOwn(leftBranch.x1 + (leftBranch.x2 - leftBranch.x1) * MENU_VALERA_LEFT_SHARE),
-        y: toOwn(leftBranch.y),
+        y: toOwn(leftBranch.y) + MENU_VALERA_SEAT.left,
         perch: Valera.PERCH.BRANCH,
         wood: Valera.WOOD.LEFT_TREE
       },
       {
         x: toOwn(rightBranch.x1 + (rightBranch.x2 - rightBranch.x1) * MENU_VALERA_RIGHT_SHARE),
-        y: toOwn(rightBranch.y),
+        y: toOwn(rightBranch.y) + MENU_VALERA_SEAT.right,
         perch: Valera.PERCH.BRANCH,
         wood: Valera.WOOD.RIGHT_TREE
       }

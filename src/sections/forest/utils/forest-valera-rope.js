@@ -5,7 +5,8 @@ import { along, mix, spline } from '../../../utils/measured-way.js'
 // from the neck to the tail's tip, each kept at its distance from the next, go on
 // by their own speed, fall (GRAVITY px/s², as much of it as WEIGHT says from the
 // neck to the tip: the wings carry its chest) and are slowed by the air (AIR of
-// their speed a second). So flying it trails behind and sags, stopping it swings
+// their speed a second, at the neck … at the tip: the light tail is drawn along
+// softly and does not whip). So flying it trails behind and sags, stopping it swings
 // on and hangs, and every bend of the head's way runs down it to the tail.
 //
 // It is a body and no thread: the chest is held to the way the neck points
@@ -13,15 +14,17 @@ import { along, mix, spline } from '../../../utils/measured-way.js'
 // lets the points on either side of a point come within BEND of their full
 // distance (at the neck … at the tip). It moves in space, z toward the viewer: so
 // it turns round by a loop, not by folding flat; the depth goes out of it by
-// itself (FLATTEN a second). Steps of STEP s, HOLDS rounds of holding each.
+// itself (FLATTEN a second). Every frame is parted into even steps of STEP s or
+// so, HOLDS rounds of holding each: a step left over for the next frame would have
+// the neck go all its way in fewer or more of them, and the body jerk after it.
 //
 const NODES = 22
 const GRAVITY = 1050
-const WEIGHT = [0.15, 0.3, 0.65, 1, 1, 1]
-const AIR = 2.6
+const WEIGHT = [0.15, 0.3, 0.5, 0.65, 0.6, 0.5]
+const AIR = [3, 4, 6, 8, 10]
 const MUSCLE = [0.3, 0.2, 0.1, 0.045, 0.015, 0]
 const MUSCLE_TO = 0.42
-const BEND = [0.985, 0.97, 0.93, 0.88, 0.82]
+const BEND = [0.985, 0.975, 0.96, 0.95, 0.94]
 const FLATTEN = 2.2
 const STEP = 1 / 240
 const HOLDS = 5
@@ -35,7 +38,7 @@ const TANGENT = 0.6
  */
 export function create(long) {
   const nodes = Array.from({ length: NODES }, () => ({ x: 0, y: 0, z: 0, wasX: 0, wasY: 0, wasZ: 0 }))
-  return { long, step: long / (NODES - 1), nodes, left: 0, neck: { x: 0, y: 0, z: 0 } }
+  return { long, step: long / (NODES - 1), nodes, tick: STEP, neck: { x: 0, y: 0, z: 0 } }
 }
 
 /**
@@ -51,7 +54,7 @@ export function rest(inst, pointOf) {
     node.z = node.wasZ = 0
   })
   Object.assign(inst.neck, { x: inst.nodes[0].x, y: inst.nodes[0].y, z: 0 })
-  inst.left = 0
+  inst.tick = STEP
 }
 
 /**
@@ -63,15 +66,16 @@ export function rest(inst, pointOf) {
  * @param {number} floor - What it does not go under (y)
  */
 export function onUpdate(inst, dt, neck, way, floor) {
-  const steps = Math.floor((inst.left + dt) / STEP)
-  inst.left += dt - steps * STEP
+  if (dt <= 0) return
+  const steps = Math.max(1, Math.round(dt / STEP))
+  const tick = dt / steps
   const from = { ...inst.neck }
   for (let i = 1; i <= steps; i++) {
     const u = i / steps
     inst.neck.x = mix(from.x, neck.x, u)
     inst.neck.y = mix(from.y, neck.y, u)
     inst.neck.z = mix(from.z, neck.z, u)
-    fall(inst)
+    fall(inst, tick)
     pull(inst, way)
     for (let n = 0; n < HOLDS; n++) hold(inst, floor)
   }
@@ -104,15 +108,19 @@ function read(nodes, at, axis) {
   return spline(nodes[Math.max(0, i - 1)][axis], nodes[i][axis], nodes[i + 1][axis], nodes[Math.min(last, i + 2)][axis], to - i)
 }
 //
-// On by its own speed, down by its weight.
+// On by its own speed, down by its weight, over `tick` s.
 //
-function fall({ nodes }) {
-  const keep = 1 - AIR * STEP
+function fall(inst, tick) {
+  const { nodes } = inst
+  const longer = tick / inst.tick
+  inst.tick = tick
   nodes.forEach((node, i) => {
     const { x, y, z } = node
+    const share = i / (nodes.length - 1)
+    const keep = (1 - along(AIR, share) * tick) * longer
     node.x += (x - node.wasX) * keep
-    node.y += (y - node.wasY) * keep + GRAVITY * along(WEIGHT, i / (nodes.length - 1)) * STEP * STEP
-    node.z += (z - node.wasZ) * keep - z * FLATTEN * STEP
+    node.y += (y - node.wasY) * keep + GRAVITY * along(WEIGHT, share) * tick * tick
+    node.z += (z - node.wasZ) * keep - z * FLATTEN * tick
     node.wasX = x
     node.wasY = y
     node.wasZ = z

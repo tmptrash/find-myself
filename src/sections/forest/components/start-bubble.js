@@ -1,7 +1,11 @@
 import * as ThoughtBubble from '../../../components/thought-bubble.js'
+import * as Locale from '../../../utils/locale.js'
+import { loadPictureImage } from '../utils/forest-picture.js'
+import * as StartCloud from '../utils/forest-start-cloud.js'
 //
 // The level's opening controls hint: a thought bubble with the hot keys
-// (assets/forest/level_start.png, thought-bubble.js) over the hero's head.
+// (painted by forest-start-cloud.js, its letters by the player's language;
+// thought-bubble.js) over the hero's head.
 // The hero can move while it is up. It bursts into fireflies after
 // DURATION_SEC, when the player dismisses it (the level calls dismiss) or
 // once the hero has walked DISMISS_DISTANCE px sideways from where it came
@@ -10,20 +14,21 @@ import * as ThoughtBubble from '../../../components/thought-bubble.js'
 //
 // It is BUBBLE_W world px wide — wider than the dream so its lettering reads.
 //
-const URL = 'forest/compact/level_start.webp'
+const HEROES_URL = 'forest/compact/start_heroes.webp'
 const SPRITE_PREFIX = 'forest0-start-bubble'
 const GRAIN_SEED = 9320
 const BUBBLE_W = 260
 const DURATION_SEC = 18
 const DISMISS_DISTANCE = 80
 const GRACE_SEC = 0.45
+let heroes = null
 
 /**
- * Waits for the bubble picture (once per page).
+ * Waits for the picture of the bubble's heroes (once per page).
  * @returns {Promise<void>}
  */
-export function load() {
-  return ThoughtBubble.load(URL)
+export async function load() {
+  heroes ??= await loadPictureImage(HEROES_URL)
 }
 
 /**
@@ -38,7 +43,14 @@ export function create(cfg) {
   const { k, heroInst, z } = cfg
   return {
     heroInst,
-    bubble: ThoughtBubble.create({ k, url: URL, spritePrefix: SPRITE_PREFIX, grainSeed: GRAIN_SEED, width: BUBBLE_W, z }),
+    bubble: ThoughtBubble.create({
+      k,
+      drawing: heroes && StartCloud.create(heroes),
+      spritePrefix: `${SPRITE_PREFIX}-${Locale.language()}`,
+      grainSeed: GRAIN_SEED,
+      width: BUBBLE_W,
+      z
+    }),
     timer: 0,
     spawnX: 0
   }

@@ -1,5 +1,6 @@
 import { CFG } from '../../../cfg.js'
 import * as Hearing from '../../../utils/hearing.js'
+import * as WinkSound from '../../../utils/wink-sound.js'
 import * as Munch from '../../../utils/munch-sound.js'
 import * as Side from '../../../utils/sound-side.js'
 import * as Takes from '../../../utils/sound-takes.js'
@@ -894,6 +895,17 @@ export function nearOf(ear, x, y, hear) {
  */
 export function muffled(ear, x, y) {
   return throughSoil(ear, x, y) ? THROUGH_SOIL : 1
+}
+
+/**
+ * A thing winking at the hero (halo.js): one soft glint as it begins to wink.
+ * @param {Object} inst - Cave sound inst
+ * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)
+ * @param {number} x - World X it sounds from
+ */
+export function playWink(inst, near, x) {
+  if (inst.stopped || near <= 0) return
+  WinkSound.play(inst.ctx, Side.at(inst.sides, x).out, near)
 }
 
 /**

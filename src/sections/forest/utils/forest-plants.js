@@ -121,18 +121,21 @@ export async function loadForestPlants() {
  * @param {number} opts.x - Base X
  * @param {number} opts.baseY - Base Y (ground contact)
  * @param {number} [opts.size] - Plant height (px; default a random small one)
+ * @param {number} [opts.turn=0] - How far it is turned, foot and all, to stand on a slope (rad, clockwise)
  * @param {() => number} opts.rng - Seeded random in [0, 1)
  */
 export function drawForestPlant(ctx, opts) {
   if (!cuts) return
-  const { x, baseY, rng } = opts
+  const { x, baseY, turn = 0, rng } = opts
   const size = opts.size ?? DEFAULT_SIZE_MIN + rng() * DEFAULT_SIZE_RANGE
   const plant = cuts[Math.floor(rng() * cuts.length)]
   const scale = size / plant.height
   const mirror = rng() < MIRROR_SHARE ? -1 : 1
   ctx.save()
   ctx.imageSmoothingQuality = 'high'
-  ctx.translate(x, baseY + size * SINK_SHARE)
+  ctx.translate(x, baseY)
+  ctx.rotate(turn)
+  ctx.translate(0, size * SINK_SHARE)
   ctx.scale(scale * mirror, scale)
   ctx.drawImage(plant, -plant.width / 2, -plant.height)
   ctx.restore()

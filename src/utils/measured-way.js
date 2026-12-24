@@ -3,6 +3,7 @@
 // (`s`, px): for what grows, winds or lies along a line.
 //
 const HALF = 0.5
+const LEAST_KNOT = 0.001
 
 /**
  * Measures a way: a copy of its points, each with `s`, how far along it is.
@@ -45,6 +46,25 @@ export function through(points, at) {
 }
 
 /**
+ * A place on the smooth line through points that lie at uneven distances: with
+ * no loop or way back where a short stretch meets a long one (a centripetal
+ * spline; its ends go straight on).
+ * @param {Array<{x: number, y: number}>} points - What it goes through
+ * @param {number} at - Where on it: 0 (the first point) … their count - 1 (the last)
+ * @returns {{x: number, y: number}}
+ */
+export function flowing(points, at) {
+  const i = Math.min(points.length - 2, Math.floor(at))
+  const b = points[i]
+  const c = points[i + 1]
+  const a = points[i - 1] ?? beyond(b, c)
+  const d = points[i + 2] ?? beyond(c, b)
+  const [before, here, after] = [[a, b], [b, c], [c, d]].map(([p, q]) => Math.max(LEAST_KNOT, Math.sqrt(Math.hypot(q.x - p.x, q.y - p.y))))
+  const knots = [before, here, after]
+  return { x: flowOn(a.x, b.x, c.x, d.x, knots, at - i), y: flowOn(a.y, b.y, c.y, d.y, knots, at - i) }
+}
+
+/**
  * A value between two.
  * @param {number} a - At 0
  * @param {number} b - At 1
@@ -78,4 +98,19 @@ export function along(row, u) {
  */
 export function spline(a, b, c, d, u) {
   return b + HALF * u * (c - a + u * (2 * a - 5 * b + 4 * c - d + u * (3 * (b - c) + d - a)))
+}
+//
+// One coordinate of that spline between b and c, `knots` its three stretches.
+//
+function flowOn(a, b, c, d, [before, here, after], u) {
+  const step = c - b
+  const out = step + here * ((b - a) / before - (c - a) / (before + here))
+  const into = step + here * ((d - c) / after - (d - b) / (here + after))
+  return b + u * (out + u * (3 * step - 2 * out - into + u * (out + into - 2 * step)))
+}
+//
+// The point as far past `p` as `next` is before it.
+//
+function beyond(p, next) {
+  return { x: 2 * p.x - next.x, y: 2 * p.y - next.y }
 }

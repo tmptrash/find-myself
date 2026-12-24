@@ -75,8 +75,10 @@ const BOX_BOTTOM = DEPTH + 66
 // Little things in it: stones on the floor (radius, px), roots hanging from
 // its roof; and what grows in front of the hero: ferns by its walls and the
 // low growth between them (`seed`: which of the forest's plants it is, `sink`:
-// px of its foot under the floor's line).
+// px of its foot under the floor's line). Each stands square to the floor there,
+// its foot along it, over FOOT_HALF of its size to either side.
 //
+const FOOT_HALF = 0.4
 const PLANTS = [{ x: -362, size: 38, seed: 5113, sink: 3 }, { x: 22, size: 34, seed: 5116, sink: 3 }]
 const LOW_PLANTS = [
   { x: -339, size: 25, seed: 5114, sink: 3 }, { x: -92, size: 24, seed: 5115, sink: 3 }, { x: -222, size: 17, seed: 5117, sink: 3 },
@@ -350,7 +352,10 @@ function clipOverFloor(ctx, x1, x2) {
   ctx.clip()
 }
 function paintPlant(ctx, { x, size, seed, sink }) {
-  drawForestPlant(ctx, { x, baseY: DEPTH - floorRise(x) + sink, size, rng: createSeededRandom(seed) })
+  const half = size * FOOT_HALF
+  const left = floorRise(x - half)
+  const right = floorRise(x + half)
+  drawForestPlant(ctx, { x, baseY: DEPTH - (left + right) / 2 + sink, size, turn: Math.atan2(left - right, half * 2), rng: createSeededRandom(seed) })
 }
 //
 // A thin root out of the roof, forking once.

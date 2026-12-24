@@ -2,7 +2,7 @@ import * as StripBundle from '../../../utils/strip-bundle.js'
 import * as Coil from './forest-valera-coil.js'
 import * as Rope from './forest-valera-rope.js'
 import * as Turn from './forest-valera-turn.js'
-import { DENSE, SIZE } from './forest-valera-picture.js'
+import { DENSE, PLANT, SIZE, TAIL_STATIONS } from './forest-valera-picture.js'
 import { along, measured, mix, pointAt, through } from '../../../utils/measured-way.js'
 
 //
@@ -56,7 +56,6 @@ const HEAD_NOD = 0.42
 // a branch it is laid by forest-valera-coil.js.
 //
 const TAIL = { ground: [58, 26, 4, -4, -14], wood: [70, 96, 88, 66, 30] }
-const TAIL_STATIONS = 30
 const TAIL_LIFT = 3
 //
 // In the air it is a rope drawn along by its neck (forest-valera-rope.js): the
@@ -91,15 +90,20 @@ const CROUCH_LOW = 6
 const PADDLE = 2
 //
 // On the ground the tail goes into the soil, by its end first (over the first
-// DIVE of the hold's growth), by the way ENTRY from the hips to where it is in
-// (and on, EARTH_DEEP px down); there its root goes on (from ROOT_FROM of the
-// growth on), beginning ROOT_LAP px higher, under the tail's end.
+// DIVE of the hold's growth), in one round bend from the hips down: ENTRY is its
+// slope (degrees down from backward) from the hips, where it goes on from the
+// torso's, to where it is in, `long` px on, straight down there; always the same place of its picture (PLANT.cut)
+// comes to lie there, and its root goes on from it (from ROOT_FROM of the growth
+// on), while what is left of the tail under the ground draws in, thinning.
 //
-const ENTRY = [[-11, -13], [-24, -7], [-38, -5], [-47, 7]]
-const EARTH_DEEP = 90
+// Where something stands before the soil (soil.z: the island's stones), the tail
+// is seen only SUNK px down: its root, behind them, goes on from there.
+//
+const ENTRY = { long: 56, slopes: [56, 38, 27, 25, 33, 46, 60, 75, 90] }
+const ENTRY_WAY = entryWay()
+const SUNK = 9
 const DIVE = 0.45
-const ROOT_FROM = 0.3
-const ROOT_LAP = 4
+const ROOT_FROM = 0.2
 //
 // The legs, in the picture's order (near hind, near fore, far hind, far fore).
 // A hind one hangs by the hips and reaches for a foot (px from the spot as it
@@ -147,7 +151,7 @@ const WING_OUT = 0.34
  * Creates the body.
  * @param {Object} k - Kaplay instance
  * @param {Object} look - Its baked parts (forest-valera-picture.js load)
- * @returns {Object} Body inst: `head` {x, y} the head's middle, `entry` {x, y} where the tail goes into the soil (world, set by onUpdate)
+ * @returns {Object} Body inst: `head` {x, y} the head's middle, `entry` where the tail goes into the soil (world, set by onUpdate): x, y, `lap` the points of the tail before it, each with its breadth `w`, `over` 1, or -1 with the tail turned over (it lies to the right)
  */
 export function create(k, look) {
   const { tiles, hips, torso, tail } = look.body
@@ -168,6 +172,7 @@ export function create(k, look) {
     floor: Infinity,
     at: { x: 0, y: 0, dx: 0, dy: 0, dz: 0 },
     wood: null,
+    sunk: Infinity,
     pose: null,
     yaw: 0,
     tailYaw: 0,
@@ -177,7 +182,7 @@ export function create(k, look) {
     size: k.vec2(SIZE, SIZE),
     headTurn: 0,
     frame: null,
-    entry: { x: 0, y: 0 },
+    entry: { x: 0, y: 0, over: 1, lap: Array.from({ length: PLANT.lap }, (_, i) => ({ x: 0, y: 0, w: SIZE * along(look.body.taper, 1 - (PLANT.cut - PLANT.lap + i) / (TAIL_STATIONS - 1)) })) },
     past: { yaw: new Float32Array(PAST), tailYaw: new Float32Array(PAST), at: 0, left: 0 },
     pos: k.vec2(0, 0),
     tile: { pts: [0, 1, 2, 3].map(() => k.vec2(0, 0)), uv: [0, 1, 2, 3].map(() => k.vec2(0, 0)), indices: [0, 1, 2, 1, 3, 2] }
@@ -188,9 +193,11 @@ export function create(k, look) {
  * It is about to hold on to a place: the wood or the ground its tail takes.
  * @param {Object} inst - Body inst
  * @param {Object|null} wood - The branch under it (one of the coil's WOOD; null: the ground)
+ * @param {boolean} [isBehind=false] - Its root goes down behind what it stands on
  */
-export function settle(inst, wood) {
+export function settle(inst, wood, isBehind = false) {
   inst.wood = wood
+  inst.sunk = isBehind ? SUNK : Infinity
   Coil.settle(inst.coil, wood, HIPS.stand)
 }
 
@@ -233,12 +240,48 @@ export function rootGrown(hold) {
 }
 
 /**
+ * A place inside it on the way up from the soil through the planted tail and the
+ * torso.
+ * @param {Object} inst - Body inst
+ * @param {number} up - Px of the body from the soil
+ * @param {{x: number, y: number, nx: number, ny: number, w: number}} out - Filled with the point (in the body's own space, that of onDraw's drawInside), the way across the body there and its breadth
+ * @returns {boolean} False past the neck
+ */
+export function placeUp(inst, up, out) {
+  const { line, torso, pose, look: { body } } = inst
+  const step = body.tail / (TAIL_STATIONS - 1)
+  const at = PLANT.cut - up / step
+  if (at > 0) {
+    const i = Math.min(PLANT.cut - 1, Math.floor(at))
+    out.w = along(body.taper, 1 - at / (TAIL_STATIONS - 1))
+    placeBetween(out, line[i], line[i + 1], at - i, 0, 0)
+    return true
+  }
+  const high = -at * step / body.torso * (TORSO_STATIONS - 1)
+  if (high >= TORSO_STATIONS - 1) return false
+  const i = Math.floor(high)
+  out.w = body.taper.at(-1)
+  placeBetween(out, torso[i + 1], torso[i], 1 - high + i, pose.x, pose.y)
+  return true
+}
+
+/**
+ * How far it is from the soil up through the planted tail to the hips.
+ * @param {Object} inst - Body inst
+ * @returns {number} Px of the body
+ */
+export function plantedLong({ look: { body } }) {
+  return body.tail * PLANT.cut / (TAIL_STATIONS - 1)
+}
+
+/**
  * Draws it: the wings and legs behind it, the tail and the torso, the wings and
  * legs before them, the head.
  * @param {Object} inst - Body inst
  * @param {{open: number, x: number, y: number}} eye - How far the eyes are open (0 … 1) and where the pupils are turned (-1 … 1 each way)
+ * @param {Function} [drawInside] - Draws what shows through its skin, over the tail and the torso
  */
-export function onDraw(inst, eye) {
+export function onDraw(inst, eye, drawInside) {
   const { k, pose, shift } = inst
   const frame = k.getSprite(inst.look.wings[0].tile.name)?.data?.frames?.[0]
   if (!frame) return
@@ -254,6 +297,7 @@ export function onDraw(inst, eye) {
   isWound && Coil.onDrawBehind(inst.coil)
   isWound && Coil.onDraw(inst.coil)
   StripBundle.onDraw(inst.strips)
+  drawInside?.()
   WING_ORDER.forEach(i => isWingBehind(inst, i) || drawWing(inst, i))
   LEG_ORDER.forEach(i => isLegBehind(inst, i) || drawLeg(inst, i))
   drawHead(inst, eye)
@@ -400,7 +444,7 @@ function layLoose(inst) {
   })
 }
 //
-// Going into the soil: what is past the way in is not seen.
+// Going into the soil: what is past the way in draws up to it.
 //
 function layPlanted(inst) {
   const { pose, loose, line, look, torso } = inst
@@ -408,21 +452,57 @@ function layPlanted(inst) {
   const dive = smooth(pose.hold / DIVE)
   const hips = torso[0]
   const forward = Math.cos(inst.tailYaw)
-  const points = [hips, ...ENTRY.map(([x, y]) => ({ x: x * forward, y })), { x: ENTRY.at(-1)[0] * forward, y: EARTH_DEEP }]
-  const inAt = ENTRY.length
+  const points = [hips, ...ENTRY_WAY.map(({ x, y }) => ({ x: x * forward, y }))]
+  const inAt = ENTRY_WAY.length - 1
   const way = measured(Array.from({ length: TAIL_STATIONS }, (_, i) => through(points, i / (TAIL_STATIONS - 1) * inAt)))
-  const shown = mix(tail, way.at(-1).s, dive)
-  const end = points[inAt]
+  const step = tail / (TAIL_STATIONS - 1)
+  const { cut, thin } = PLANT
+  const shown = mix(TAIL_STATIONS - 1, cut, dive)
   loose.forEach((p, i) => {
-    const s = Math.min(i / (TAIL_STATIONS - 1) * tail, shown)
-    const past = Math.max(0, s - way.at(-1).s)
-    const q = pointAt(way, s)
-    put(line[i], inst, mix(p.x, q.x, dive), mix(p.y, q.y + past, dive), p, i / (TAIL_STATIONS - 1) * tail > shown ? 0 : thick)
+    const q = pointAt(way, i / cut * way.at(-1).s)
+    const past = Math.max(0, Math.min(i, shown) - cut) * step
+    const left = i <= cut ? 1 : Math.max(0, shown - i) / Math.max(1, TAIL_STATIONS - 1 - i)
+    const y = mix(p.y, q.y + past, dive)
+    put(line[i], inst, mix(p.x, q.x, dive), y, p, y > inst.sunk ? 0 : thick * left ** thin)
   })
-  lap(line, tail / (TAIL_STATIONS - 1))
+  lap(line, step)
   StripBundle.lay(inst.strips, 0, line, -1)
-  inst.entry.x = pose.x + end.x * SIZE
-  inst.entry.y = pose.y + end.y * SIZE - ROOT_LAP
+  layEntry(inst)
+}
+//
+// The points of ENTRY after the hips, and one more past where it is in, for the
+// line to come there straight down.
+//
+function entryWay() {
+  const { long, slopes } = ENTRY
+  const step = long / (slopes.length - 1)
+  let x = 0
+  let y = HIPS.stand
+  return slopes.map((slope, i) => {
+    const mean = (slope + (slopes[i + 1] ?? slope)) * HALF * DEG
+    x -= Math.cos(mean) * step
+    y += Math.sin(mean) * step
+    return { x, y }
+  })
+}
+//
+// Where the root takes over from the tail, and the tail's last points before it.
+//
+function layEntry({ entry, line, pose, tailYaw }) {
+  const toWorld = (out, p) => {
+    out.x = mix(pose.x, p.x, SIZE)
+    out.y = mix(pose.y, p.y, SIZE)
+  }
+  toWorld(entry, line[PLANT.cut])
+  entry.lap.forEach((p, i) => toWorld(p, line[PLANT.cut - PLANT.lap + i]))
+  entry.over = flipOf(tailYaw)
+}
+function placeBetween(out, a, b, u, x, y) {
+  const long = Math.max(Number.EPSILON, Math.hypot(b.x - a.x, b.y - a.y))
+  out.x = x + mix(a.x, b.x, u)
+  out.y = y + mix(a.y, b.y, u)
+  out.nx = (b.y - a.y) / long
+  out.ny = (a.x - b.x) / long
 }
 //
 // The head over the neck's end.

@@ -13,7 +13,7 @@ import { CFG } from '../cfg.js'
 //
 export const IDLE_EYES = [{ x: 2018, y: 502.3 }, { x: 2048.6, y: 502.3 }]
 const PUPIL_R = 5.2
-const PUPIL_TRAVEL = 5
+export const PUPIL_TRAVEL = 5
 const GLINT_X = -3.4
 const GLINT_Y = -2.8
 const GLINT_R = 1.9

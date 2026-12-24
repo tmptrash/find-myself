@@ -32,7 +32,7 @@ const WALL = { x1: -386, x2: -364, y1: 50 }
 //
 const TRAMP_X = -296
 const BAKE_ID = 'forest-cave'
-const BAKE_KEY = 'v8'
+const BAKE_KEY = 'v9'
 const LAYERS = {
   back: { paint: CavePicture.paint, seed: 0.71 },
   plants: { paint: CavePicture.paintPlants, seed: 0.63, up: 78 },

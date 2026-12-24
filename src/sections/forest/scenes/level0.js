@@ -763,6 +763,7 @@ const CAMERA_INTRO_BUBBLE_DELAY = 1
 // A trampoline mushroom's idle plop is heard this far from the hero.
 //
 const TRAMP_SNAP_HEAR = CFG.audio.hear.splash
+const WINK_HEAR = CFG.audio.hear.splash
 //
 // Drowning — land on the lake floor, then sink under the fill. The water
 // line sits a little under the ground line, so the water never stands
@@ -1975,7 +1976,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     })
     inst.heroGaze = createForestHeroGaze(inst)
     inst.lookSpots = ForestLookSpots.create({ branches: forestBranchGoals(inst), lakeX2, worldW: WORLD_W, floorY: FLOOR_Y })
-    inst.halo = Halo.create({ k, things: forestHaloThings(inst) })
+    inst.halo = Halo.create({ k, onWink: (x, y) => playForestWink(inst, x, y), things: forestHaloThings(inst) })
     inst.valera = createForestValera(inst)
     inst.valeraCine = inst.valera ? ValeraCine.create({ valera: inst.valera }) : null
     createForestChainBuoyLayer(k, zones)
@@ -3598,6 +3599,12 @@ function syncForestEar(inst) {
   view.bottom = cam.y + k.height() * EAR_VIEW_HALF
   const pos = inst.heroInst?.character?.pos
   pos && Sound.setEar(inst.sound, pos, view)
+}
+//
+// What winks at the hero (halo.js) is heard, from where it is.
+//
+function playForestWink({ sound }, x, y) {
+  Sound.playWink(sound, Sound.heard(sound, x, y, WINK_HEAR), x)
 }
 //
 // Plays ground/wood land SFX a few pixels before isGrounded flips — Kaplay
@@ -6286,7 +6293,7 @@ function onUpdate(inst) {
   inst.heroGaze && HeroGaze.onUpdate(inst.heroGaze, hero, isForestHeroStill(inst, char, grounded))
   noteForestBranches(inst, char)
   Halo.onUpdate(inst.halo, k.dt(), isForestHeroUnseen(inst) ? null : char.pos)
-  LookSpots.onUpdate(inst.lookSpots, hero, k.dt(), true, Halo.lookAt(inst.halo))
+  updateForestHeroLook(inst, hero, char)
   updateForestMidges(inst.midges, k.dt(), 1)
   inst.pit && ForestCave.onUpdate(inst.pit, hero)
   refreshForestPitFloorJumpState(inst, char, grounded, footY)
@@ -6559,6 +6566,16 @@ function bombHaloAt(inst, index) {
 //
 function onForestSoilWatered(inst) {
   waterForestTreeApples(inst)
+}
+//
+// What the hero stands turned to and looks at: carried on the centipede's back,
+// the way it goes; else the places by him. What winks at him he looks right at.
+//
+function updateForestHeroLook(inst, hero, char) {
+  const winked = Halo.lookAt(inst.halo)
+  const way = HorizFallTwig.rideWay(inst.shoreFallTwigs, char)
+  way ? Hero.setSideLook(hero, { dir: way, ahead: true }) : LookSpots.onUpdate(inst.lookSpots, hero, inst.k.dt(), true, winked)
+  Hero.setGaze(hero, winked ?? (way ? Hero.aheadOf(hero, way) : null))
 }
 //
 // The idle hero's gaze guide: the nearest stalk-eye, then the player.

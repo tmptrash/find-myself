@@ -517,6 +517,18 @@ export function turnRideAround(inst) {
 }
 
 /**
+ * Which way the centipede carries the hero on its stick (turning round: the way
+ * it will go then).
+ * @param {Object} inst - Twig inst
+ * @param {Object} char - Hero character
+ * @returns {number} -1 left, 1 right; 0: he does not ride it
+ */
+export function rideWay(inst, char) {
+  if (!isHeroRidingPredator(inst, char)) return 0
+  return (inst.rideTurnPending && inst.rideTurnTargetDir) || inst.predator.dir
+}
+
+/**
  * True while the centipede turns round with the stick on its back.
  * @param {Object} inst - Twig inst
  * @returns {boolean}

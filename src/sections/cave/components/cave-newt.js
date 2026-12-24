@@ -413,6 +413,15 @@ const MOUTH_AHEAD = 1
 const MOUTH_DOWN = 3
 const NOSE_BACK = 12
 //
+// A turn throws its head up to its own LENGTH over to the other side: with its
+// prey too near to be bitten, it turned from it and back to it for good. After
+// AIM_TURNS turns at one prey it runs off from it (or on past it, where there
+// is more room), RUN_UP px farther than that throw and its nose reach, turns
+// there and comes up to it anew.
+//
+const AIM_TURNS = 2
+const RUN_UP = 14
+//
 // Hunting, it closes on its prey nose first (its nose: its mouth's place):
 // it makes for where its nose comes over the prey, and within AIM_NEAR px
 // of it lifts or dips its head toward it (REACH_RATE per s on how far its
@@ -863,6 +872,8 @@ export function create(cfg) {
     peaceAt: PEACE + Math.random() * PEACE_RANGE,
     goal: cfg.x,
     reachX: cfg.x,
+    aimTurns: 0,
+    runUp: null,
     dash: 0,
     pause: Math.random() * PAUSE_RANGE,
     waitFor: 0,
@@ -1011,7 +1022,9 @@ export function think(inst, dt, told, eco) {
   const keen = hungry || easy || told.contact
   if (keen && prey && told.touch) return snap(inst, told)
   if (hungry && prey && told.quiet) return stalk(inst, told.preyX)
-  if (keen && prey) return hunt(inst, told.preyX, told.preyY)
+  if (keen && prey) return hunt(inst, told.preyX, told.preyY, eco.floors[inst.floor])
+  inst.aimTurns = 0
+  inst.runUp = null
   if (inst.state === STATE.HUNT) return watch(inst)
   if (inst.state === STATE.WATCH && (Math.abs(inst.goal - inst.x) > ARRIVE || inst.t < inst.waitFor)) return
   if (inst.state === STATE.HOME && inst.into >= 0 && !isTaken(inst, inst.into)) return
@@ -2235,6 +2248,8 @@ function bolt(inst, state) {
 // taken, and what it was worth).
 //
 function snap(inst, told) {
+  inst.aimTurns = 0
+  inst.runUp = null
   inst.bite = told.prey
   inst.biteKind = told.preyKind
   inst.goal = inst.x
@@ -2249,16 +2264,35 @@ function snap(inst, told) {
 // no farther back than none, the newt stood short of a grasshopper for
 // good, its jaws never on it.
 //
-function hunt(inst, x, y) {
+function hunt(inst, x, y, floor) {
   const nose = mouthAt(inst)
   inst.aim.on = true
   inst.aim.x = x
   inst.aim.y = y
   inst.reachX = x - inst.dir * Math.max(-NOSE_BACK, (nose.x - inst.x) * inst.dir)
-  inst.goal = inst.reachX
+  inst.goal = runUpTo(inst, x, Math.abs(x - inst.reachX), floor) ?? inst.reachX
   inst.into = -1
   inst.passing = false
   inst.state === STATE.HUNT || bolt(inst, STATE.HUNT)
+}
+//
+// Where it runs off to for coming up to its prey at x anew (see AIM_TURNS),
+// its nose reaching `reach` px ahead of it; null: it goes straight for it.
+//
+function runUpTo(inst, x, reach, floor) {
+  if (inst.runUp !== null && Math.abs(inst.x - inst.runUp) <= ARRIVE) {
+    inst.runUp = null
+    inst.aimTurns = 0
+  }
+  if (inst.runUp !== null || inst.aimTurns < AIM_TURNS) return inst.runUp
+  const side = Math.sign(inst.x - x) || -inst.dir
+  const spots = [side, -side].map(way => x + way * (LENGTH + reach + RUN_UP))
+  inst.runUp = spots.find(spot => canStandAt(inst, floor, spot)) ?? null
+  inst.runUp === null && (inst.aimTurns = 0)
+  return inst.runUp
+}
+function canStandAt(inst, floor, x) {
+  return x > floor.x1 && x < floor.x2 && canGo(inst, floor, x) && Habitat.dryGoal(floor, inst.x, x, POOL_SHORE) === x
 }
 //
 // Its head lifted or dipped, so its nose comes onto what lies just ahead
@@ -2571,7 +2605,7 @@ function isOut(inst) {
 //
 function pivotOf(inst, floor, dx) {
   const way = Math.min(LENGTH, Math.abs(dx))
-  const room = inst.pen ? 0 : Math.min(inst.dir > 0 ? floor.x2 - inst.x : inst.x - floor.x1, roomToWater(inst, floor)) - TURN_PAD
+  const room = inst.pen && !inst.rush ? 0 : Math.min(inst.dir > 0 ? floor.x2 - inst.x : inst.x - floor.x1, roomToWater(inst, floor)) - TURN_PAD
   return Math.min(LENGTH, Math.max(way, LENGTH - Math.max(0, room))) * HALF
 }
 //
@@ -2580,6 +2614,7 @@ function pivotOf(inst, floor, dx) {
 // way, the outline). On a floor (`floor`) it is measured along the ground.
 //
 function startTurn(inst, pivot, floor = null) {
+  inst.state === STATE.HUNT && inst.runUp === null && inst.aimTurns++
   const t = inst.turn
   t.on = true
   t.u = 0

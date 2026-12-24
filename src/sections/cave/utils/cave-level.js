@@ -1016,14 +1016,13 @@ const LAKE_LAND_WAVE = 0.4
 const LAKE_SINK = 150
 const LAKE_DRAG = 20
 //
-// Once his eyes are under the lake's water (LAKE_EYES px over his middle:
-// fallen in, or waded in too deep), or a strider has gone down under him to his
+// Once the crown of his head is under the lake's water (fallen in, or waded in
+// too deep: up to it he walks about in it and back out), or a strider has gone down under him to his
 // middle, he drowns as in the forest's lake — no control over himself any more,
 // standing upright, his eyes darting about, he trembles and goes down slowly
 // (LAKE_DROWN_SINK px/s) to the bed, and is gone LAKE_DROWN_SEC s after he
 // began to.
 //
-const LAKE_EYES = 14
 const LAKE_DROWN_SINK = 48
 const LAKE_DROWN_SEC = CFG.game.drownMaxSec
 const SHORE_DIP = 6
@@ -3469,7 +3468,7 @@ function wadeLake(inst, char, wet) {
   inst.inLake = wet
   falls && fallIntoLake(inst, char.pos.x)
   under && !inst.lakeStirred && stirLake(inst, char.pos.x)
-  wet && Layout.isInLake(char.pos.x, char.pos.y - LAKE_EYES) && startDrowning(inst)
+  under && startDrowning(inst)
   wet || (inst.lakeStirred = false)
 }
 function fallIntoLake(inst, x) {

@@ -11,16 +11,16 @@ import * as Stink from './cave-stink.js'
 // EVERY..+RANGE s at a spot DEEP px deep or more, EDGE px off its ends; it
 // first rises off the bed, seen dimly through the muddy water: RISE..+RANGE
 // px/s, swaying SWAY px, as big as DEEP_SIZE of itself down there, DEEP_SHOWN of
-// it showing at the bed and TOP_SHOWN right under the surface; there it
-// swells to R..+RANGE px round over SWELL..+RANGE s, quivers there for HOLD s
+// it showing at the bed and TOP_SHOWN right under the surface, grown to its
+// full R..+RANGE px round by then; there it comes on up through the surface,
+// half of it over SWELL..+RANGE s, quivers there for HOLD s
 // (QUIVER of its size at QUIVER_HZ) and bursts: the water rocks (WAVE), DROPS
 // drops of mud fly out of it (up at DROP_UP..+RANGE px/s, DROP_SIDE px/s
 // either way, DROP_R px round, back into the water by DROP_FALL px/s²) and
 // PUFFS puffs of vapour go up. Between the bubbles one puff rises off
 // anywhere on it every STEAM_EVERY s. All of it runs only while it is in view.
 //
-const SPRITE = 'cave0-mud-bubble'
-const DEEP_SPRITE = 'cave0-mud-bubble-deep'
+const SPRITE = 'cave0-mud-bubble-v2'
 const BAKE_R = 24
 const GRAIN_SEED = 7823
 const EVERY = 0.35
@@ -42,7 +42,6 @@ const QUIVER = 0.06
 const QUIVER_HZ = 5
 const R = 6
 const R_RANGE = 8
-const FLAT = 0.8
 const WAVE = 0.16
 const DROPS = 5
 const DROP_UP = 45
@@ -112,17 +111,8 @@ export function onUpdate(inst, dt, view) {
  */
 export function onDraw(inst, view) {
   if (!isSeen(inst, view)) return
-  const { k, bubbles, drops, pool } = inst
-  for (let i = 0; i < bubbles.length; i++) {
-    if (bubbles[i].under > 0) {
-      drawDeep(inst, bubbles[i])
-      continue
-    }
-    const { x, r, t, swell: over } = bubbles[i]
-    const u = Math.min(1, t / over)
-    const size = r * u * (2 - u) * (1 + (u < 1 ? 0 : Math.sin(t * QUIVER_HZ * TAU) * QUIVER))
-    k.drawSprite({ sprite: SPRITE, pos: k.vec2(x, Water.surfaceAt(pool.water, x) + 1), anchor: 'bot', width: size * 2, height: size * FLAT })
-  }
+  const { k, bubbles, drops } = inst
+  for (let i = 0; i < bubbles.length; i++) bubbles[i].under > 0 ? drawDeep(inst, bubbles[i]) : drawRising(inst, bubbles[i])
   for (let i = 0; i < drops.length; i++) k.drawSprite({ sprite: SPRITE, pos: k.vec2(drops[i].x, drops[i].y), anchor: 'center', width: DROP_R * 2, height: DROP_R * 2, color: inst.mud })
 }
 
@@ -155,13 +145,26 @@ function drawDeep({ k, pool }, { x, r, deep, under, age }) {
   const up = 1 - under / deep
   const size = r * 2 * (DEEP_SIZE + (1 - DEEP_SIZE) * up * up)
   k.drawSprite({
-    sprite: DEEP_SPRITE,
-    pos: k.vec2(x + Math.sin(age * SWAY_HZ * TAU) * SWAY * (1 - up), pool.level + Math.max(under, size * HALF)),
+    sprite: SPRITE,
+    pos: k.vec2(x + Math.sin(age * SWAY_HZ * TAU) * SWAY * (1 - up), pool.level + (Water.surfaceAt(pool.water, x) - pool.level) * up + Math.max(under, size * HALF)),
     anchor: 'center',
     width: size,
     height: size,
     opacity: DEEP_SHOWN + (TOP_SHOWN - DEEP_SHOWN) * up
   })
+}
+//
+// The same bubble coming up through the surface till half of it is out: what
+// is over the water grows plain, what is still under it stays dim.
+//
+function drawRising({ k, pool }, { x, r, t, swell }) {
+  const u = Math.min(1, t / swell)
+  const size = r * 2 * (1 + (u < 1 ? 0 : Math.sin((t - swell) * QUIVER_HZ * TAU) * QUIVER))
+  const share = u * (2 - u) * HALF
+  const y = Water.surfaceAt(pool.water, x)
+  const left = x - size * HALF
+  k.drawSprite({ sprite: SPRITE, pos: k.vec2(left, y), quad: k.quad(0, share, 1, 1 - share), width: size, height: size * (1 - share), opacity: TOP_SHOWN })
+  share > 0 && k.drawSprite({ sprite: SPRITE, pos: k.vec2(left, y - size * share), quad: k.quad(0, 0, 1, share), width: size, height: size * share, opacity: TOP_SHOWN + (1 - TOP_SHOWN) * u })
 }
 function steam(inst) {
   inst.steamIn = STEAM_EVERY
@@ -181,7 +184,7 @@ function spotOn({ pool }, deep) {
 function burst(inst, { x, r }) {
   const y = Water.surfaceAt(inst.pool.water, x)
   Pool.disturb(inst.pool, x, WAVE)
-  for (let i = 0; i < DROPS; i++) inst.drops.push({ x, y: y - r * FLAT, vx: (Math.random() * 2 - 1) * DROP_SIDE, vy: -DROP_UP - Math.random() * DROP_UP_RANGE })
+  for (let i = 0; i < DROPS; i++) inst.drops.push({ x, y: y - r, vx: (Math.random() * 2 - 1) * DROP_SIDE, vy: -DROP_UP - Math.random() * DROP_UP_RANGE })
   for (let i = 0; i < PUFFS; i++) Stink.puff(inst.steam, { x: x + (Math.random() * 2 - 1) * PUFF_SPREAD, y: y - r }, BURST_THICK, BURST_SIZE)
   inst.onPop(x, r)
 }
@@ -195,22 +198,14 @@ function updateDrops(inst, dt) {
   }
 }
 //
-// The bubble as it is on the water, and the whole round one it is in it.
+// The bubble: a ball of thin mud, lit from the upper left, its skin drawn
+// darker round, a glint on it.
 //
 function bake(k) {
-  bakeBubble(k, SPRITE, BAKE_R, Math.PI)
-  bakeBubble(k, DEEP_SPRITE, BAKE_R * 2, 0)
-}
-//
-// One of them, `h` px tall, its outline drawn from the angle `from` round: a
-// ball (or half a one) of thin mud, lit from the upper left, its skin
-// drawn darker round, a glint on it.
-//
-function bakeBubble(k, sprite, h, from) {
   const paint = CAVE_CFG.pool.paint
   const canvas = document.createElement('canvas')
   canvas.width = BAKE_R * 2
-  canvas.height = h
+  canvas.height = BAKE_R * 2
   const ctx = canvas.getContext('2d')
   const body = ctx.createRadialGradient(BAKE_R * 0.7, BAKE_R * HALF, 0, BAKE_R, BAKE_R, BAKE_R)
   body.addColorStop(0, paint.surfaceLine)
@@ -218,12 +213,12 @@ function bakeBubble(k, sprite, h, from) {
   body.addColorStop(1, paint.deep)
   ctx.fillStyle = body
   ctx.beginPath()
-  ctx.arc(BAKE_R, BAKE_R, BAKE_R - 1, from, TAU)
+  ctx.arc(BAKE_R, BAKE_R, BAKE_R - 1, 0, TAU)
   ctx.fill()
   ctx.fillStyle = paint.highlight
   ctx.beginPath()
   ctx.ellipse(BAKE_R * 0.68, BAKE_R * 0.42, BAKE_R * 0.16, BAKE_R * 0.09, -HALF, 0, TAU)
   ctx.fill()
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
-  k.loadSprite(sprite, canvas, { singular: true, filter: 'linear' })
+  k.loadSprite(SPRITE, canvas, { singular: true, filter: 'linear' })
 }

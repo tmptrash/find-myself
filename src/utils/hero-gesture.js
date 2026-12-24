@@ -9,9 +9,9 @@
 // it, and his feet follow by small steps in turn (STEPS); asked no more, he
 // turns back to the player likewise. Asked to look the other way up
 // meanwhile, he leans over to it at TILT_RATE.
-// DIZZY: fallen from high, he sits down on the ground over DOWN_SEC, his eyes
-// going round and white fireflies circling over his head, then gets up over
-// RISE_SEC (see RISE).
+// DIZZY: fallen from high, he drops into the same squat over DIZZY.down s, his
+// eyes going round (DIZZY.eyeTurns a second) and white fireflies circling over
+// his head, stays in it for DIZZY.sit s and stands up as he does from any.
 // CROUCH: he squats down of his own accord, at a random moment (WAIT s of
 // standing still: a dream he has dozed off into, a level's hint, has been seen
 // by then, dream-bubble.js), over CROUCH.down s, narrows his eyes and peers to
@@ -56,29 +56,8 @@ const CROUCHED_SEC = CROUCH.down + GLANCES.reduce((sum, { sec }) => sum + sec, 0
 // and open again as he starts to rise.
 //
 const SQUINT_FROM = 0.5
-const DOWN_SEC = 0.16
-const SIT_SEC = 2.1
-const RISE_SEC = 1.25
-//
-// Getting up as one who has a weight to lift, each part over its own stretch
-// of RISE_SEC (from, to): he draws one leg in under him, its knee bent
-// (gather), and leans over that foot till his weight is on it (over); it
-// pushes him up, slowly at first (up), while the other leg, hanging
-// till then, comes in and straightens with him (trail); his weight goes back
-// onto both (back) as his knees give a little under it (settle, by
-// SETTLE_GIVE of the height he has risen).
-//
-const RISE = {
-  gather: { from: 0, to: 0.3 },
-  over: { from: 0.1, to: 0.42 },
-  up: { from: 0.28, to: 0.84 },
-  trail: { from: 0.42, to: 0.88 },
-  back: { from: 0.56, to: 0.95 },
-  settle: { from: 0.8, to: 1 }
-}
-const SETTLE_GIVE = 0.1
-const SEATED_SEC = DOWN_SEC + SIT_SEC + RISE_SEC
-const EYE_TURNS = 1.15
+const DIZZY = { down: 0.16, sit: 2.9, eyeTurns: 1.15 }
+const DIZZY_SEC = DIZZY.down + DIZZY.sit + CROUCH.up
 const TAU = Math.PI * 2
 
 /**
@@ -98,7 +77,6 @@ export function create() {
     tilt: 0,
     lean: 0,
     feet: STAND_AHEAD,
-    rise: { side: 1, gather: 0, over: 0, up: 0, trail: 0 },
     steps: STEPS.map(() => ({ share: 0, lift: 0 })),
     eyes: { x: 0, y: 0 }
   }
@@ -118,8 +96,8 @@ export function onUpdate(inst, still, told, dt) {
     end(inst)
     return
   }
-  if (isSitting(inst)) {
-    sit(inst)
+  if (isDizzy(inst)) {
+    reel(inst)
     return
   }
   inst.kind === null && waitCrouch(inst, dt)
@@ -133,7 +111,7 @@ export function onUpdate(inst, still, told, dt) {
  * @param {{up: boolean}|null} look - Null: no more
  */
 export function setLook(inst, look) {
-  if (isSitting(inst) || isCrouching(inst)) return
+  if (isDizzy(inst) || isCrouching(inst)) return
   inst.isAsked = Boolean(look)
   if (!look) return
   const isOn = inst.kind === KIND.LOOK
@@ -143,7 +121,7 @@ export function setLook(inst, look) {
 }
 
 /**
- * Sits the hero down, his head going round.
+ * Drops the hero into a squat, his head going round.
  * @param {Object} inst - Gesture inst
  */
 export function dizzy(inst) {
@@ -151,16 +129,7 @@ export function dizzy(inst) {
 }
 
 /**
- * Whether he sits on the ground: dizzy after a fall.
- * @param {Object} inst - Gesture inst
- * @returns {boolean}
- */
-export function isSitting(inst) {
-  return isDizzy(inst)
-}
-
-/**
- * Whether he squats, peering about.
+ * Whether he squats of his own accord, peering about.
  * @param {Object} inst - Gesture inst
  * @returns {boolean}
  */
@@ -169,13 +138,14 @@ export function isCrouching(inst) {
 }
 
 /**
- * How far down he squats.
+ * How far down he squats, peering about or dizzy.
  * @param {Object} inst - Gesture inst
  * @returns {number} 0 standing … 1 all the way down
  */
 export function crouchShare(inst) {
-  if (!isCrouching(inst)) return 0
-  const down = ease(Math.min(inst.t / CROUCH.down, (CROUCHED_SEC - inst.t) / CROUCH.up))
+  if (!isCrouching(inst) && !isDizzy(inst)) return 0
+  const [downSec, wholeSec] = isDizzy(inst) ? [DIZZY.down, DIZZY_SEC] : [CROUCH.down, CROUCHED_SEC]
+  const down = ease(Math.min(inst.t / downSec, (wholeSec - inst.t) / CROUCH.up))
   return down * (1 - CROUCH.breath * (1 - Math.cos(inst.t / CROUCH.breathSec * TAU)) / 2)
 }
 
@@ -230,24 +200,6 @@ export function turnFrame(inst) {
   return Math.ceil(turnShare(inst) * TURN_FRAMES) - 1
 }
 
-/**
- * How far down he sits.
- * @param {Object} inst - Gesture inst
- * @returns {number} 0 standing … 1 on the ground
- */
-export function sitShare(inst) {
-  if (!isSitting(inst)) return 0
-  return ease(Math.min(inst.t / DOWN_SEC, (SEATED_SEC - inst.t) / RISE_SEC))
-}
-
-/**
- * How he is getting up, for his legs; null: he is not.
- * @param {Object} inst - Gesture inst
- * @returns {{side: number, gather: number, over: number, up: number, trail: number}|null} The side of the leg he gets up on (1 right, -1 left), how far it is drawn in under him, how far his weight is over it, how far up he is, how far the other leg has come in (0 … 1 each)
- */
-export function riseOf(inst) {
-  return isSitting(inst) && inst.t > SEATED_SEC - RISE_SEC ? inst.rise : null
-}
 //
 // Round to what he looks at, or back to the player.
 //
@@ -278,8 +230,7 @@ function begin(inst, kind) {
   inst.t = 0
   inst.lean = 0
   inst.turn = 0
-  inst.rise.side = Math.random() < 0.5 ? -1 : 1
-  inst.side = inst.rise.side
+  inst.side = Math.random() < 0.5 ? -1 : 1
 }
 function end(inst) {
   inst.kind = null
@@ -296,32 +247,12 @@ function waitCrouch(inst, dt) {
   inst.crouchIn <= 0 && begin(inst, KIND.CROUCH)
 }
 //
-// Sitting (dizzy, his eyes go round); then he has got up.
+// Dizzy, his eyes go round; then he has got up.
 //
-function sit(inst) {
-  inst.eyes.x = Math.cos(inst.t * EYE_TURNS * TAU)
-  inst.eyes.y = Math.sin(inst.t * EYE_TURNS * TAU)
-  getUp(inst.rise, 1 - (SEATED_SEC - inst.t) / RISE_SEC)
-  inst.t >= SEATED_SEC && end(inst)
-}
-//
-// A moment `u` (0 … 1) of getting up (see RISE).
-//
-function getUp(rise, u) {
-  const give = Math.sin(Math.PI * partOf(RISE.settle, u)) * SETTLE_GIVE
-  rise.gather = ease(partOf(RISE.gather, u))
-  rise.over = ease(partOf(RISE.over, u)) - ease(partOf(RISE.back, u))
-  rise.up = heave(partOf(RISE.up, u)) - give
-  rise.trail = ease(partOf(RISE.trail, u))
-}
-function partOf({ from, to }, u) {
-  return Math.max(0, Math.min(1, (u - from) / (to - from)))
-}
-//
-// A weight lifted: hardly moving at first, at rest again at the top.
-//
-function heave(u) {
-  return u * u * u * (u * (u * 6 - 15) + 10)
+function reel(inst) {
+  inst.eyes.x = Math.cos(inst.t * DIZZY.eyeTurns * TAU)
+  inst.eyes.y = Math.sin(inst.t * DIZZY.eyeTurns * TAU)
+  inst.t >= DIZZY_SEC && end(inst)
 }
 function tiltOf(inst) {
   return inst.isUp ? LEAN.up : LEAN.down

@@ -153,39 +153,16 @@ const STAND_KNEE_SHARE = 0.04
 const STEP_LIFT = 2.6
 const STEP_DIP = 0.8
 //
-// Sitting he rests his body's bottom on the ground (SEAT_IN px into it: between
-// his legs the bottom arches up by as much), at the mean height of the ground
-// under it (SEAT_AT, px off his middle; SEAT_FLAT px down with none there,
-// SEAT_MOST at the most), and his legs hang in front of it towards the player,
-// over its line and lower: each foot SIT_SPREAD px out of its hip and SIT_HANG
-// px under it.
-//
-const SEAT_IN = 6
-const SEAT_AT = [-9, 0, 9]
-const SEAT_FLAT = HeroPicture.FEET_Y - HeroPicture.BODY_BOTTOM_Y
-const SEAT_MOST = 26
-const SIT_SPREAD = 3
-const SIT_HANG = 11
-//
-// Getting up from there on one leg: its foot is drawn in (lifted by RISE_LIFT
-// px on its way) to RISE_FOOT px in from under its hip, nearer to under his
-// middle, and stays there; his body goes RISE_OVER px over to it, leaning
-// RISE_LEAN deg that way; its knee shows RISE_KNEE_SHARE of its bend to its
-// side. The other foot comes in after him, lifted by TRAIL_LIFT px on its way.
-//
-const RISE_LIFT = 2
-const RISE_FOOT = 2.5
-const RISE_OVER = 3.5
-const RISE_LEAN = 7
-const RISE_KNEE_SHARE = 1
-const TRAIL_LIFT = 1.2
-//
 // Squatting he lets his body down till its bottom is CROUCH_OVER px over the
-// ground under it, both feet staying flat on it CROUCH_SPREAD px farther out
-// from under their hips, his knees bent out to their sides (CROUCH_KNEE of the
-// bones' own bend).
+// ground under it (its mean height CROUCH_AT px off his middle; CROUCH_FLAT px
+// down with none there), CROUCH_MOST px at the most, both feet staying flat on
+// it CROUCH_SPREAD px farther out from under their hips, his knees bent out to
+// their sides (CROUCH_KNEE of the bones' own bend).
 //
 const CROUCH_OVER = 4
+const CROUCH_AT = [-9, 0, 9]
+const CROUCH_FLAT = HeroPicture.FEET_Y - HeroPicture.BODY_BOTTOM_Y
+const CROUCH_MOST = 16
 const CROUCH_SPREAD = 3
 const CROUCH_KNEE = 1
 //
@@ -272,7 +249,6 @@ export function create(k, tones, opts = {}) {
     bodyTop: 0,
     facing: 1,
     legs: hips.map(() => legShape(standing)),
-    bodyDx: 0,
     bodyDy: 0,
     shift: 0,
     ground: [],
@@ -370,9 +346,7 @@ export function pose(inst, cfg) {
  * @param {number} cfg.dt - Seconds since the last pose (0 snaps the body to its height)
  * @param {number} [cfg.facing=1] - -1: the body is drawn mirrored
  * @param {number} [cfg.lean=0] - Deg the body leans round its join with the legs
- * @param {number} [cfg.sit=0] - Sitting down on the ground, legs hanging in front of it: how far (0 … 1)
  * @param {number} [cfg.crouch=0] - Squatting: how far down (0 … 1)
- * @param {Object|null} [cfg.rise=null] - Getting up from there on one leg (HeroGesture.riseOf)
  * @param {{share: number, facing: number, feet: Array<number>, steps: Array<{share: number, lift: number}>, body: Object|null}|null} [cfg.turn] - Turned side on: how far (0 … 1), which way, how far ahead of their hips the feet stand then, how far round each foot has stepped and how high it is (the one on the side he turns to first), the body picture's sampleBodyTones()
  */
 export function poseStand(inst, cfg) {
@@ -405,34 +379,26 @@ export function poseStand(inst, cfg) {
   inst.shift = dt > 0 ? inst.shift + (target - inst.shift) * Math.min(1, dt * SURFACE_SHIFT_RATE) : target
   const body = cfg.turn?.body ?? inst.ownBody
   inst.body = body
-  const rise = cfg.rise ?? null
-  inst.lean = rise ? rise.side * rise.over * RISE_LEAN : cfg.lean ?? 0
+  inst.lean = cfg.lean ?? 0
   inst.near = cfg.turn?.facing > 0 ? FAR_LEG : NEAR_LEG
   inst.grey = cfg.turn?.share ?? 0
   inst.tones = body?.columns ?? null
   inst.silhouette = body?.silhouette ?? null
-  const sit = rise ? 1 - rise.up : cfg.sit ?? 0
   const crouch = cfg.crouch ?? 0
-  const sink = rise || sit !== 0 || crouch !== 0 ? seatSink(inst, x, y, groundAt) : 0
-  inst.bodyDy = inst.shift + sit * sink + crouch * Math.max(0, sink - SEAT_IN - CROUCH_OVER) + dipOf(cfg.turn)
-  inst.bodyDx = rise ? rise.side * rise.over * RISE_OVER : 0
-  inst.bodyX = x + inst.bodyDx
+  inst.bodyDy = inst.shift + (crouch > 0 ? crouch * crouchSink(inst, x, y, groundAt) : 0) + dipOf(cfg.turn)
+  inst.bodyX = x
   inst.bodyTop = y + inst.bodyDy - HALF
   inst.facing = cfg.facing ?? 1
   inst.hips.forEach((hip, i) => {
     const leg = inst.legs[i]
     const side = Math.sign(hip.x - HALF) || 1
-    leg.hx = x + hipDx(hip, i, cfg.turn) + inst.bodyDx
+    leg.hx = x + hipDx(hip, i, cfg.turn)
     leg.hy = y + hip.y - HALF - HIP_TUCK + inst.bodyDy
     const ground = inst.ground[i] ?? groundOver(groundAt, leg.fx, y + hip.y - HALF)
     const lift = (stepOf(cfg.turn, i)?.lift ?? 0) * STEP_LIFT
     const footY = ground === null ? leg.hy + REACH : Math.max(leg.hy, ground - legR(inst, i) - lift)
     leg.fx += side * (splayOf(footY + lift - leg.hy) + CROUCH_SPREAD * crouch)
-    leg.seatX = x + hip.x - HALF + side * SIT_SPREAD
-    leg.seatY = y + hip.y - HALF - HIP_TUCK + inst.shift + sink + SIT_HANG
-    if (rise) side === rise.side ? pushUp(leg, footY, side, rise) : drawIn(leg, footY, side, rise)
-    else if (sit > 0) hangDown(leg, footY, sit)
-    else if (crouch > 0) solveKnee(leg, leg.fx, footY, side, STAND_KNEE_SHARE + (CROUCH_KNEE - STAND_KNEE_SHARE) * crouch)
+    if (crouch > 0) solveKnee(leg, leg.fx, footY, side, STAND_KNEE_SHARE + (CROUCH_KNEE - STAND_KNEE_SHARE) * crouch)
     else {
       const out = cfg.turn ? side + (cfg.turn.facing - side) * cfg.turn.share : side
       solveKnee(leg, leg.fx, footY, Math.sign(out) || side, STAND_KNEE_SHARE * Math.abs(out))
@@ -525,7 +491,7 @@ export function setSkinned(inst, on) {
 //
 function legShape(standing) {
   return {
-    hx: 0, hy: 0, kx: 0, ky: 0, fx: 0, fy: 0, seatX: 0, seatY: 0,
+    hx: 0, hy: 0, kx: 0, ky: 0, fx: 0, fy: 0,
     startY: 0, ex: 0, ey: 0,
     x1: 0, x2: 0, y1: 0, y2: 0,
     cover: standing ? CONTOUR_COVER : RUN_COVER
@@ -595,58 +561,19 @@ function dipOf(turn) {
   return turn ? Math.max(...turn.steps.map(step => step.lift)) * STEP_DIP : 0
 }
 //
-// A sitting hero's leg (`sit`: how far down he is): straight, its foot on its
-// way from where he stood to where it hangs in front of the ground (seatX,
-// seatY) — never longer than a leg is.
+// How far his body goes down as he squats (see CROUCH_OVER).
 //
-function hangDown(leg, footY, sit) {
-  const dx = leg.fx + (leg.seatX - leg.fx) * sit - leg.hx
-  const dy = Math.max(MIN_REACH, footY + (leg.seatY - footY) * sit - leg.hy)
-  const share = Math.min(1, REACH / Math.hypot(dx, dy))
-  leg.fx = leg.hx + dx * share
-  leg.fy = leg.hy + dy * share
-  leg.kx = (leg.hx + leg.fx) / 2
-  leg.ky = (leg.hy + leg.fy) / 2
-}
-//
-// The leg he gets up on: its foot, hanging where he sat, drawn up onto the
-// ground right by his hip and kept there while the leg, its knee out, straightens
-// under him; up again it stands as any other.
-//
-function pushUp(leg, footY, side, rise) {
-  const standX = leg.fx
-  hangDown(leg, footY, 1)
-  const x = standX + side * RISE_FOOT * (rise.trail - 1)
-  const lift = Math.sin(Math.PI * rise.gather) * RISE_LIFT
-  const fx = leg.fx + (x - leg.fx) * rise.gather
-  const fy = leg.fy + (footY - leg.fy) * rise.gather - lift
-  const knee = RISE_KNEE_SHARE * rise.gather
-  solveKnee(leg, fx, fy, side, knee + (STAND_KNEE_SHARE - knee) * rise.trail)
-}
-//
-// The other one: hanging as he sat, it comes in under him as he rises,
-// straight all the way.
-//
-function drawIn(leg, footY, side, rise) {
-  hangDown(leg, footY, 1 - rise.trail)
-  const lift = Math.sin(Math.PI * rise.trail) * TRAIL_LIFT
-  solveKnee(leg, leg.fx, leg.fy - lift, side, STAND_KNEE_SHARE)
-}
-//
-// How far his body goes down as he sits, for its bottom to lie on the ground
-// under it (see SEAT_IN).
-//
-function seatSink(inst, x, y, groundAt) {
+function crouchSink(inst, x, y, groundAt) {
   const bottomY = y + HeroPicture.BODY_BOTTOM_Y - HALF + inst.shift
   let sum = 0
   let found = 0
-  SEAT_AT.forEach(dx => {
+  CROUCH_AT.forEach(dx => {
     const ground = groundAt(x + dx, bottomY) ?? groundOver(groundAt, x + dx, bottomY)
     if (ground === null) return
     sum += ground - bottomY
     found++
   })
-  return Math.max(0, Math.min(SEAT_MOST, (found ? sum / found : SEAT_FLAT) + SEAT_IN))
+  return Math.max(0, Math.min(CROUCH_MOST, (found ? sum / found : CROUCH_FLAT) - CROUCH_OVER))
 }
 //
 // Two-bone IK: the foot pulled within reach of the hip, the knee off the

@@ -205,9 +205,8 @@ const DOZE_LIDS = [0.25, 0.33, 0.41, 0.49, 0.57, 0.65, 0.73, 0.82]
 // his standing legs, its eye turned down or up (SIDE_LOOKS), leaning
 // round HeroSkin.LEAN_PIVOT_Y (px under his middle: where his legs join it). Every
 // frame of him is sampled smoothly (SMOOTH): to the nearest pixel his outline
-// came out now one, now two px wide, and wavy aslant. Sat down
-// he has his legs stretched out before him; dizzy, LIGHTS white fireflies circle over
-// his head: on a flat ring of LIGHT_RING px round a point LIGHT_UP px over
+// came out now one, now two px wide, and wavy aslant. Dizzy, LIGHTS white
+// fireflies circle over his head: on a flat ring of LIGHT_RING px round a point LIGHT_UP px over
 // his middle, those at its back behind him.
 //
 const SIDE_LOOKS = {
@@ -225,9 +224,9 @@ const LIGHT_BOB_HZ = 1.7
 const LIGHT_CORE = 1.9
 const LIGHT_GLOWS = [{ r: 7.5, opacity: 0.14 }, { r: 4.2, opacity: 0.34 }]
 //
-// Come down from more than FALL_HEIGHTS of his own height he sits down dizzy
+// Come down from more than FALL_HEIGHTS of his own height he squats down dizzy
 // (trackFall), once he has stood FALL_HOLD s where he landed: what throws him
-// straight up again (a mushroom's cap) sits him down nowhere. Put elsewhere
+// straight up again (a mushroom's cap) makes him squat nowhere. Put elsewhere
 // at once (over FALL_SNAP px in a frame) he has not fallen.
 //
 const FALL_HEIGHTS = 4
@@ -235,7 +234,7 @@ const FALL_HOLD = 0.05
 const FALL_SNAP = 120
 const SEAT_THROUGH = 0.35
 //
-// Sitting, he comes through the grass by a shape SEAT_TRIM of his size: the
+// Squatting, he comes through the grass by a shape SEAT_TRIM of his size: the
 // blades reach in over the soft rim round him, no gap shows beside it.
 //
 const SEAT_TRIM = 0.93
@@ -619,7 +618,7 @@ export function setSideLook(inst, look) {
 }
 
 /**
- * Sits the hero down with his head going round, as after a fall from high.
+ * Has the hero squat down with his head going round, as after a fall from high.
  * @param {Object} inst - Hero instance
  */
 export function sitDizzy(inst) {
@@ -669,7 +668,7 @@ export function enterCalmPose(inst) {
 export function drawHero(inst) {
   const ch = inst.character
   if (!ch?.exists?.()) return
-  const lights = HeroGesture.isDizzy(inst.gesture) ? HeroGesture.sitShare(inst.gesture) : 0
+  const lights = HeroGesture.isDizzy(inst.gesture) ? HeroGesture.crouchShare(inst.gesture) : 0
   lights > 0 && drawDizzyLights(inst, lights, false)
   if (inst.runPoseOn) drawRunPose(inst)
   else if (inst.standLegsOn) drawIdlePose(inst)
@@ -679,7 +678,7 @@ export function drawHero(inst) {
 
 /**
  * Draws what grows in front of the hero: all of it but where he is while he
- * sits — sitting he is in front of every blade.
+ * squats — squatting he is in front of every blade.
  * @param {Object} inst - Hero instance
  * @param {function(): void} draw - Draws the plants (the same function every frame)
  */
@@ -693,18 +692,18 @@ export function drawPlantsOver(inst, draw) {
 }
 
 /**
- * How far a hero sitting or squatting down has come through the grass before him: 0
+ * How far a hero squatting down has come through the grass before him: 0
  * standing, 1 (from SEAT_THROUGH of the way down on) all of him.
  * @param {Object} inst - Hero instance
  * @returns {number}
  */
 export function seatedShare(inst) {
   if (!inst.standLegsOn || inst.character?.hidden || !inst.character?.exists?.()) return 0
-  return Math.min(1, Math.max(HeroGesture.sitShare(inst.gesture), HeroGesture.crouchShare(inst.gesture)) / SEAT_THROUGH)
+  return Math.min(1, HeroGesture.crouchShare(inst.gesture) / SEAT_THROUGH)
 }
 
 /**
- * Draws a hero sitting down once more, over the moss just drawn over him:
+ * Draws a hero squatting down once more, over the moss just drawn over him:
  * as much of him as has come through it.
  * @param {Object} inst - Hero instance
  */
@@ -1854,7 +1853,7 @@ function poseIdle(inst, landed) {
   inst.standLegsOn || (inst.standLegs.shift = inst.standDy)
   inst.standLegsOn = true
   inst.surfaceCandidates = inst.k.get(CFG.game.platformName)
-  HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt(), facing: ch.flipX ? -1 : 1, sit: HeroGesture.sitShare(inst.gesture), crouch: HeroGesture.crouchShare(inst.gesture), rise: HeroGesture.riseOf(inst.gesture), lean: inst.gesture.lean * inst.direction, turn: turnOf(inst.k, inst.gesture, inst.direction, inst.currentEyeSprite) })
+  HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt(), facing: ch.flipX ? -1 : 1, crouch: HeroGesture.crouchShare(inst.gesture), lean: inst.gesture.lean * inst.direction, turn: turnOf(inst.k, inst.gesture, inst.direction, inst.currentEyeSprite) })
   inst.standDy = inst.standLegs.bodyDy
 }
 //
@@ -2012,7 +2011,7 @@ function drawStanding(inst) {
   })
 }
 //
-// The sitting hero `share` of his size, round his middle (the shape he comes
+// The squatting hero `share` of his size, round his middle (the shape he comes
 // through the grass by).
 //
 function drawSeatedPose(inst, share) {
@@ -2039,7 +2038,7 @@ function drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, opacity, look = nul
   HeroLegs.drawBehind(legs, opacity, legsLook(look, legs))
   k.drawSprite({
     sprite,
-    pos: leaned(k, x + legs.bodyDx, y + legs.bodyDy, legs.lean, (SPRITE_SIZE - cut) / 2),
+    pos: leaned(k, x, y + legs.bodyDy, legs.lean, (SPRITE_SIZE - cut) / 2),
     angle: legs.lean,
     anchor: 'center',
     width: SPRITE_SIZE,
@@ -2498,7 +2497,7 @@ function useHeroSprite(inst, spriteName) {
 }
 //
 // How far he has come down since he last stood or was thrown up: over
-// FALL_HEIGHTS of his height, he sits down dizzy. Carried, in the water, just
+// FALL_HEIGHTS of his height, he squats down dizzy. Carried, in the water, just
 // come back or told what to do by a scene, he does not fall.
 //
 function trackFall(inst, isGrounded) {
@@ -2516,7 +2515,7 @@ function trackFall(inst, isGrounded) {
 //
 // Runs his gestures on: he stands still while he is on the ground (spawned,
 // not jumping, eyes not shut by something else) and does nothing. Told to run
-// or jump, he drops what he was at, sitting dizzy too.
+// or jump, he drops what he was at, dizzy too.
 //
 function tickGesture(inst, isMoving, isGrounded) {
   const still = inst.isSpawned && !isMoving && isGrounded && inst.jumpPhase === 'none' && !inst.isSquashing && !inst.eyesClosed
@@ -2525,10 +2524,10 @@ function tickGesture(inst, isMoving, isGrounded) {
 }
 //
 // Counts how long he has stood still so; anything else wakes him, and
-// neither a look at something nor sitting nor squatting lets him doze off.
+// neither a look at something nor a squat lets him doze off.
 //
 function tickDoze(inst) {
-  const awake = !inst.dozeStill || HeroGesture.isSitting(inst.gesture) || HeroGesture.isCrouching(inst.gesture) || HeroGesture.isLooking(inst.gesture)
+  const awake = !inst.dozeStill || HeroGesture.isDizzy(inst.gesture) || HeroGesture.isCrouching(inst.gesture) || HeroGesture.isLooking(inst.gesture)
   inst.dozeT = awake ? 0 : inst.dozeT + inst.k.dt()
 }
 //

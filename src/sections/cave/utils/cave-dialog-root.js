@@ -2,13 +2,14 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as RootNet from '../../../utils/root-net.js'
 import * as Growth from '../../../utils/root-growth.js'
 import * as Path from '../../../utils/root-path.js'
+import * as HangingRoot from '../../../utils/hanging-root.js'
 import { CAVE_CFG } from '../cfg.js'
 //
 // The cave roots the menu's restart plate hangs on (confirm-dialog.js
 // lays a root's picture along its way as a strip; the holes they go in by
 // and come out of are baked on the plate): one of the stalk-eyes' roots as they lie in the
-// soil (utils/root-growth.js: how such a line wanders, swells, puts out its side roots and
-// is painted with its twisted bark; their inks, CAVE_CFG.soilRoot), all in px of
+// soil (utils/hanging-root.js: how its lines run; utils/root-growth.js: how it puts out its side
+// roots and is painted with its twisted bark; their inks, CAVE_CFG.soilRoot), all in px of
 // their own — one a board px.
 //
 // A root's picture (paintRoot): `w` px wide, `h` long, its top (v 0) up
@@ -20,16 +21,12 @@ import { CAVE_CFG } from '../cfg.js'
 // its strokes lies whole in the strip); from the exit on it hangs under
 // it; the HOLE_SHADE px of it next to either hole lie in the hole's shadow
 // (its own ink, CLEAR_ALPHA … HOLE_SHADE_ALPHA) — in between there is no
-// root: it is in the plate. It is a line down the picture's middle,
-// grown from knot to knot — one every KNOT_GAP px or so, each up to
-// KNOT_OFF px aside —, right on the picture's middle where it is cut (its
-// last PIN points eased onto it), wandering SWAY px, swelling and thinning by THICK of
-// its width. Over the plate it is TOP_W px thick at its top
-// and PLATE_W where it goes in; under it PLATE_W again, down to FRAY_W
-// where its last FRAY_LONG px fray into FRAYS strands spread FRAY_SPREAD
-// px either way, TIP_END px short of the picture's end (each up to
-// FRAY_SHORT px shorter). Side roots (LIMBS) grow all along it but for its first
-// LIMBS.from px, none past EDGE px off the picture's sides, none in the plate.
+// root: it is in the plate. Over the plate it is TOP_W px thick at its top
+// and PLATE_W where it goes in, side roots (LIMBS) all along it but for its first
+// LIMBS.from px; under it PLATE_W again and a tail thinning out into a hair, its
+// own lesser roots leaving it one by one, TIP_END px short of the picture's
+// end or up to TIP_SHORT px shorter (no two hang equally long). None grows past
+// EDGE px off the picture's sides, none in the plate.
 // It is bound twice (WRAP), round the plate's top edge and round its
 // bottom one — turns of a thin root a pitch apart, `out` px past its sides, tilted,
 // bulging, each as a hand has laid it (`vary` of all that), painted whole over the
@@ -42,21 +39,12 @@ import { CAVE_CFG } from '../cfg.js'
 // rad along it, HOLE_FIBER_W px thick — on the plate's own pixels only.
 //
 const UNITS = 110
-const KNOT_GAP = 150
-const KNOT_OFF = 9
-const PIN = 8
 const END_CLEAR = 1
-const SWAY = [16, 9]
-const THICK = 0.26
 const LIMBS = { from: 24, gap: 26, odds: [0, 0.5], reach: 0.62 }
 const TIP_END = 6
+const TIP_SHORT = 34
 const TOP_W = 13
 const PLATE_W = 9
-const FRAY_W = [3.4, 1]
-const FRAY_LONG = 46
-const FRAYS = [4, 6]
-const FRAY_SPREAD = 20
-const FRAY_SHORT = 12
 const EDGE = 5
 const WRAP = { turns: 4, pitch: 3.2, w: 2.4, out: 1.2, tilt: 1.6, bulge: 1.4, contour: 1.2, light: 0.4, lift: 0.3, vary: 0.9 }
 const HOLE_SHADE = 12
@@ -94,14 +82,14 @@ export function paintRoot(w, h, seed, shares) {
   const top = long * shares.entry - round
   const bottom = long * shares.exit + round
   const inPicture = (x, y) => x > EDGE && x < UNITS - EDGE && y > 0 && y < long
-  const over = lineOf(rng, 0, top, inPicture, TOP_W, PLATE_W)
-  const under = lineOf(rng, bottom, long - TIP_END - FRAY_LONG, inPicture, PLATE_W, FRAY_W[0])
-  const frays = fraysOf(rng, under, long - TIP_END, inPicture)
-  const lines = [over, under, ...frays]
+  const mid = UNITS * HALF
+  const over = HangingRoot.line(rng, { mid, y1: 0, y2: top, soil: inPicture, from: TOP_W, to: PLATE_W })
+  const under = HangingRoot.tail(rng, { mid, y1: bottom, y2: long - TIP_END - rng() * TIP_SHORT, soil: inPicture, from: PLATE_W })
+  const lines = [over, under]
   const taken = Path.crowd()
   lines.forEach(line => Path.take(taken, line))
   const inSoil = (x, y) => inPicture(x, y) && (y < top || y > bottom)
-  const limbs = [over, under].flatMap(line => Growth.sprout(rng, line, inSoil, LIMBS, taken))
+  const limbs = [...Growth.sprout(rng, over, inSoil, LIMBS, taken), ...HangingRoot.tailLimbs(rng, under, inSoil, taken)]
   ctx.scale(unit, unit)
   Growth.paint(ctx, { lines, limbs, necks: [] }, INKS, 0, 0)
   const wrapHalf = (WRAP.turns - 1) * WRAP.pitch * HALF
@@ -144,41 +132,6 @@ export function paintHole(ctx, x, y, s, seed) {
     })
   }
   ctx.restore()
-}
-//
-// The root's line from one picture Y to another (see KNOT_GAP), both its
-// ends on the picture's middle, `from` px thick at its top and `to` at its
-// bottom.
-//
-function lineOf(rng, y1, y2, soil, from, to) {
-  const mid = UNITS * HALF
-  const count = Math.max(1, Math.round((y2 - y1) / KNOT_GAP))
-  const knots = [[mid, y1]]
-  for (let i = 1; i < count; i++) knots.push([mid + (rng() * 2 - 1) * KNOT_OFF, y1 + (y2 - y1) * i / count])
-  knots.push([mid, y2])
-  const pts = RootNet.growLine(rng, knots, soil)
-  pinEnd(pts, mid, y2)
-  Growth.meander(rng, pts, soil, SWAY)
-  Path.measure(pts)
-  RootNet.widen(pts, from, to)
-  Growth.thicken(rng, pts, THICK)
-  return pts
-}
-//
-// The strands the root's end frays into (see FRAYS): out of its line's
-// last point, spread across, down to about `end`.
-//
-function fraysOf(rng, line, end, soil) {
-  const from = line[line.length - 1]
-  const count = Math.round(FRAYS[0] + rng() * (FRAYS[1] - FRAYS[0]))
-  return Array.from({ length: count }, (_, i) => {
-    const x = from.x + FRAY_SPREAD * (((i + rng()) / count) * 2 - 1)
-    const y = end - rng() * FRAY_SHORT
-    const knots = [[from.x, from.y], [(from.x + x) * HALF + (rng() - HALF) * KNOT_OFF, (from.y + y) * HALF], [x, y]]
-    const pts = RootNet.growLine(rng, knots, soil)
-    RootNet.widen(pts, FRAY_W[0], FRAY_W[1])
-    return pts
-  })
 }
 //
 // A binding round a line from picture Y `y1` on down (see WRAP): its
@@ -248,20 +201,5 @@ function holeFiber(rng, i) {
     cy: Math.sin((a + b) * HALF) * HOLE_RY * (1 + reach) * HALF,
     x2: Math.cos(b) * HOLE_RX * reach,
     y2: Math.sin(b) * HOLE_RY * reach
-  }
-}
-//
-// A line's last PIN points eased over so that it ends right on a point (a
-// grown line stops short of its last knot).
-//
-function pinEnd(pts, x, y) {
-  const last = pts.length - 1
-  const first = Math.max(1, last - PIN)
-  const dx = x - pts[last].x
-  const dy = y - pts[last].y
-  for (let i = first; i <= last; i++) {
-    const share = (i - first + 1) / (last - first + 1)
-    pts[i].x += dx * share
-    pts[i].y += dy * share
   }
 }

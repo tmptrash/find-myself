@@ -212,6 +212,7 @@ export function thicken(rng, pts, amount, from = 0) {
  * @param {number} spec.gap - The random share of the gap between them (px, on the average)
  * @param {number[]} spec.odds - Shares of them that are of order 1 and 2 (the rest 3)
  * @param {number} [spec.reach=1] - Times their lengths
+ * @param {number} [spec.droop=0] - How much more of the way down they droop (hanging in the air)
  * @param {Map<number, Array<Object>>} taken - The places roots lie at (Path.crowd): kept clear of, and the new ones put among them
  * @returns {Array<Array<Object>>} The side roots and theirs, each with its `order`
  */
@@ -224,7 +225,7 @@ export function sprout(rng, pts, soil, spec, taken) {
     while (i < pts.length - 2 && pts[i + 1].s < s) i++
     const roll = rng()
     const order = roll < spec.odds[0] ? 1 : roll < spec.odds[0] + spec.odds[1] ? 2 : 3
-    grow(rng, out, pts, i, order, soil, spec.reach ?? 1, taken)
+    grow(rng, out, pts, i, order, soil, { reach: spec.reach ?? 1, droop: spec.droop ?? 0 }, taken)
     s += Math.min(GAP_MOST, GAP_MIN - Math.log(1 - rng()) * spec.gap)
   }
   return out
@@ -249,7 +250,7 @@ export function faint(rng, lines, soil, count, taken) {
     while (l < lines.length - 1 && s > lines[l][lines[l].length - 1].s) s -= lines[l++][lines[l - 1].length - 1].s
     let i = 0
     while (i < lines[l].length - 2 && lines[l][i + 1].s < s) i++
-    grow(rng, out, lines[l], i, FAINT_ORDER, soil, 1, taken)
+    grow(rng, out, lines[l], i, FAINT_ORDER, soil, { reach: 1, droop: 0 }, taken)
   }
   out.forEach(pts => (pts.holes = holesOf(rng, pts)))
   return out
@@ -334,10 +335,10 @@ function paintFaint(at, paths, inks) {
 // One side root of an order off point i of a parent, and its own out of it,
 // pushed onto `out`; the parent swells round there.
 //
-function grow(rng, out, parent, i, order, soil, reach, taken) {
-  const spec = ORDERS[order]
+function grow(rng, out, parent, i, order, soil, how, taken) {
+  const spec = { ...ORDERS[order], droop: ORDERS[order].droop + how.droop }
   const from = parent[i]
-  const pts = walk(rng, parent, i, between(rng, spec.long) * reach, spec, soil, taken)
+  const pts = walk(rng, parent, i, between(rng, spec.long) * how.reach, spec, soil, taken)
   if (pts[pts.length - 1].s < SHORTEST) return
   const base = Math.min(spec.most, from.w * spec.w) * (1 - rng() * KNOT_W * 2)
   taper(rng, pts, base, from, spec)
@@ -347,7 +348,7 @@ function grow(rng, out, parent, i, order, soil, reach, taken) {
   order < FAINT_ORDER && swell(parent, from.s, base)
   for (const [kid, fewest, most] of spec.kids) {
     const count = Math.round(fewest + rng() * (most - fewest))
-    for (let n = 0; n < count; n++) grow(rng, out, pts, Math.round(between(rng, KID_ALONG) * (pts.length - 1)), kid, soil, reach, taken)
+    for (let n = 0; n < count; n++) grow(rng, out, pts, Math.round(between(rng, KID_ALONG) * (pts.length - 1)), kid, soil, how, taken)
   }
 }
 //

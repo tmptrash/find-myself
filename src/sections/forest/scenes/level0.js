@@ -333,7 +333,7 @@ const FOREST_EAR_TREE_Z = CFG.visual.zIndex.player - 1 - DECOR_UNDER_PREDATOR
 const FOREST_HERO_HITBOX_HALF_W = 15
 const HERO_TOUCH_DEATH_RESPAWN_CLEARANCE = 32
 //
-// After the hero dies and comes back (a respawn on the spot, or the level
+// After the hero dies and comes back (a respawn on the stump, or the level
 // restarted after drowning — KEY_RESPAWN_GRACE carries that over), he blinks
 // for RESPAWN_GRACE_SEC: nothing can kill him and nothing reacts to him (the
 // centipede does not hunt, the water flower does not grab, landings do not
@@ -358,7 +358,8 @@ const HERO_TRAMPOLINE_SPAWN_CLEARANCE = 20
 // DEATH_FIREFLY_COUNT white fireflies where he was
 // (components/death-fireflies.js, drawn at DEATH_FIREFLY_Z over the
 // world), lining up along his outline first, to their sparkle
-// (playSparkBurst) — then the in-level respawn. Drowned, he just sinks out
+// (playSparkBurst) — then he comes back on the stump, the camera gliding
+// over to it in the last DEATH_CAMERA_GLIDE_SEC before that. Drowned, he just sinks out
 // of sight.
 //
 const DEATH_FIREFLY_COUNT = DeathFireflies.HERO_COUNT
@@ -367,6 +368,7 @@ const BITTEN_HERO_Z = CFG.visual.zIndex.player
 const DEATH_BITE_LOUD = 0.45
 const HERO_TOUCH_DEATH_RESPAWN_SIDE_OFFSET = 80
 const FOREST_TOUCH_DEATH_RESPAWN_DELAY = 2.48
+const DEATH_CAMERA_GLIDE_SEC = 1.1
 //
 // In-level respawn after a predator kill — past the tail plus a runway so the
 // hero is not inside the body and has time to run before hunt speed closes
@@ -522,7 +524,6 @@ const BRANCH_SNAP_BELOW = 88
 // passes through.
 //
 const BRANCH_ONE_WAY_TOL = 12
-const HERO_BRANCH_FRACTION = 0.20
 //
 // Respawn point at the lower-right ground — used after a death once the
 // hero has discovered the lower-right part of the level himself.
@@ -710,7 +711,6 @@ const KEY_LEVEL_STATE = 'forest.levelState'
 const KEY_LEFT_BRANCH_REACHED = 'forest.leftBranchReached'
 const KEY_RIGHT_BRANCH_REACHED = 'forest.rightBranchReached'
 const KEY_CAMERA_INTRO_DONE = 'forest.cameraIntroDone'
-const KEY_RESPAWN_NEAR_TREE = 'forest.respawnNearTree'
 const KEY_LAST_SPAWN_MODE = 'forest.lastSpawnMode'
 const KEY_LAST_SPAWN_X = 'forest.lastSpawnX'
 const KEY_LAST_SPAWN_Y = 'forest.lastSpawnY'
@@ -721,7 +721,6 @@ const KEY_RESPAWN_GRACE = 'forest.respawnGrace'
 // the whole ground.
 //
 const KEY_PREDATOR_HUNTS = 'forest.predatorHunts'
-const DROWN_RESPAWN_LAKE_CLEARANCE = 56
 //
 // The pictures the level works on one after another, long after its first
 // ones: all of them are downloaded from its start on (a slow line stood
@@ -1556,18 +1555,16 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       branchTrampX,
       trampX
     })
-    const respawnNearTree = get(KEY_RESPAWN_NEAR_TREE, false)
-    respawnNearTree && set(KEY_RESPAWN_NEAR_TREE, false)
     const lastSpawnMode = get(KEY_LAST_SPAWN_MODE, null)
     const lastSpawnX = get(KEY_LAST_SPAWN_X, null)
     const lastSpawnY = get(KEY_LAST_SPAWN_Y, null)
     //
     // Default start: on the ground between the left mushroom and the stump. A saved pose (ground, branch, tree, cave) from
-    // a menu exit or reload is restored as is.
+    // a menu exit or reload is restored as is; after a death it is the stump's (saveForestDeathSpawn).
     //
     let heroSpawnX = forestFirstStartGroundSpawnX
     const groundSpawnY = heroSpawnY
-    const hasSavedPose = !respawnNearTree && lastSpawnX != null && lastSpawnY != null && lastSpawnMode
+    const hasSavedPose = lastSpawnX != null && lastSpawnY != null && lastSpawnMode
     if (hasSavedPose) {
       heroSpawnX = lastSpawnX
       heroSpawnY = lastSpawnMode === SPAWN_MODE_CAVE ? lastSpawnY : overGroundY(lastSpawnX, lastSpawnY)
@@ -1782,10 +1779,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       earView: { left: 0, top: 0, right: 0, bottom: 0 },
       touchDeathRespawnWait: null,
       forestHeroCreateCfg,
-      heroSpawnNudge: {
-        branchTrampX,
-        trampX
-      },
       pitCaveHeroForeground: false,
       pitCaveTrampWasAboveCap: false,
       trampBundle,
@@ -1810,8 +1803,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       drowning: false,
       forestDrownHeroClipLock: false,
       deathHandled: false,
-      wasOnStartBranch: false,
-      drownFromStartBranch: false,
       drownFromX: null,
       drownToX: null,
       drownSinkFromY: null,
@@ -2466,11 +2457,20 @@ function writeForestLastSpawnKeys(inst, heroX, heroY) {
   set(KEY_LAST_SPAWN_MODE, SPAWN_MODE_GROUND)
 }
 //
-// Death reload: same pose as at the kill, then bootstrap nudges clear hazards.
+// Whatever killed the hero, he comes back on the stump: kept from the moment
+// he dies, so that leaving for the menu before he is back changes nothing.
 //
-function persistForestDeathSpawn(inst, deathX, deathY) {
-  set(KEY_RESPAWN_NEAR_TREE, false)
-  writeForestLastSpawnKeys(inst, deathX, deathY)
+function saveForestDeathSpawn(inst) {
+  const pose = forestDeathSpawnPose(inst)
+  writeForestLastSpawnKeys(inst, pose.x, pose.y)
+}
+//
+// Where he stands on the middle of the stump's cut; on the ground at its place
+// should its picture have failed to load.
+//
+function forestDeathSpawnPose({ stumpSurface: cut }) {
+  const footY = cut ? cut.y : HERO_FLOOR_Y
+  return { x: cut ? Math.round((cut.x1 + cut.x2) / 2) : STUMP_X, y: footY - SURFACE_DETECT_Y + LOG_SNAP_EMBED }
 }
 //
 // HTML5 loop for birds.mp3 — Kaplay k.play().stop() does not reliably restart
@@ -5559,8 +5559,8 @@ function registerDrownLateSink(inst) {
 function startDrowning(inst) {
   if (inst.drowning || isForestHeroShielded(inst)) return
   if (inst.deathHandled || inst.touchDeathHandled) return
-  inst.drownFromStartBranch = Boolean(inst.wasOnStartBranch)
   inst.drowning = true
+  saveForestDeathSpawn(inst)
   inst.forestDrownHeroClipLock = true
   inst.trampBounceAir = false
   inst.branchTrampBounceAir = false
@@ -5628,28 +5628,6 @@ function finishDrowning(inst) {
   chimeForestDeath(inst)
   inst.dropHint && DropHint.onHeroDeath(inst.dropHint)
   inst.k.wait(DROWN_RESTART_DELAY, () => {
-    //
-    // A fall straight from the start branch always returns the hero to that
-    // branch, no matter how much of the lower-right tree ground has already
-    // been discovered. Spawning near the tree ground instead is reserved for
-    // the Esc-to-menu resume flow (KEY_LAST_SPAWN_MODE / KEY_LAST_SPAWN_X set
-    // on scene leave), never for a drowning death.
-    //
-    const resumeBranch = inst.drownFromStartBranch
-    set(KEY_RESPAWN_NEAR_TREE, false)
-    if (resumeBranch) {
-      set(KEY_LAST_SPAWN_MODE, SPAWN_MODE_BRANCH)
-      set(KEY_LAST_SPAWN_X, inst.startBranch.x1 + (inst.startBranch.x2 - inst.startBranch.x1) * HERO_BRANCH_FRACTION)
-      set(KEY_LAST_SPAWN_Y, inst.startBranch.y - SURFACE_DETECT_Y + LOG_SNAP_EMBED)
-    } else if (char?.pos) {
-      const deathX = char.pos.x
-      const deathFootY = char.pos.y + SURFACE_DETECT_Y
-      const spawnX = isInWaterZone(inst, deathX, deathFootY)
-        ? inst.lakeX2 + DROWN_RESPAWN_LAKE_CLEARANCE
-        : deathX
-      const spawnY = HERO_FLOOR_Y - SURFACE_DETECT_Y + LOG_SNAP_EMBED
-      persistForestDeathSpawn(inst, spawnX, spawnY)
-    }
     set(KEY_RESPAWN_GRACE, true)
     inst.k.go('lesson-forest.0')
   })
@@ -5712,6 +5690,7 @@ function triggerForestTouchDeath(inst, cause) {
   inst.touchDeathHandled = true
   const deathX = char.pos.x
   const deathY = char.pos.y
+  saveForestDeathSpawn(inst)
   hero.controllable = false
   hero.controlsDisabled = true
   destroyStrayForestHeroBody(inst.k, char)
@@ -5719,7 +5698,7 @@ function triggerForestTouchDeath(inst, cause) {
   forestLevel0LiveHeroChar = null
   triggerForestCameraShake(inst)
   biteForestHero(inst, deathX, deathY)
-  finishForestTouchDeath(inst, cause, deathX, deathY)
+  finishForestTouchDeath(inst, cause)
 }
 //
 // The centipede's jaws have closed on the hero (his middle at x, y): the
@@ -5760,9 +5739,10 @@ function drawForestBittenHero(inst) {
   hero && BittenHero.onDraw(inst.bittenHero, `${hero.spritePrefix || hero.type}_closed`)
 }
 //
-// Life-HUD bump, then in-level respawn beside the kill.
+// Life-HUD bump, then in-level respawn on the stump; the camera glides over
+// there before it, so that it is on him as he appears.
 //
-function finishForestTouchDeath(inst, cause, deathX, deathY) {
+function finishForestTouchDeath(inst, cause) {
   chimeForestDeath(inst)
   inst.dropHint && DropHint.onHeroDeath(inst.dropHint)
   inst.touchDeathCount = (inst.touchDeathCount || 0) + 1
@@ -5770,38 +5750,15 @@ function finishForestTouchDeath(inst, cause, deathX, deathY) {
     inst.predatorDeathCount = (inst.predatorDeathCount || 0) + 1
   }
   inst.touchDeathRespawnWait?.cancel?.()
-  inst.touchDeathRespawnWait = inst.k.wait(BittenHero.SEC + FOREST_TOUCH_DEATH_RESPAWN_DELAY, () => {
-    inst.touchDeathRespawnWait = null
-    inst.touchDeathHandled && respawnForestHeroAfterTouchDeath(inst, deathX, deathY, cause)
-  })
+  inst.touchDeathRespawnWait = inst.k.wait(BittenHero.SEC + FOREST_TOUCH_DEATH_RESPAWN_DELAY - DEATH_CAMERA_GLIDE_SEC, glideForestCameraToStump.bind(null, inst))
 }
-//
-// Respawn beside the death spot (offset away from the hog, or clear of the
-// spike zone), with bootstrap nudges. The trampoline nudge comes last: a
-// second placing by the crawler after it undid the nudge and could set him
-// back on a mushroom's cap, which then bounced him for ever (each bounce
-// lands him on it again). The respawn grace keeps the crawler off him
-// should the nudge leave him close to it.
-//
-function computeForestTouchDeathRespawnPose(inst, deathX, deathY, cause) {
-  if (cause === 'predator') {
-    const pred = inst.predator
-    if (!pred) return { x: deathX, y: deathY }
-    const spawnY = Math.min(deathY, FLOOR_Y - SURFACE_DETECT_Y)
-    let spawnX = resolveForestPredatorRespawnX(deathX, spawnY, pred)
-    const footY = spawnY + SURFACE_DETECT_Y
-    const spawnOnBranch = isHeroOverStartBranchX(inst, spawnX) &&
-      footY <= inst.startBranch.y + LOG_SNAP_STANDING_MAX
-    const nudge = inst.heroSpawnNudge
-    spawnX = nudgeForestHeroSpawnAwayFromTrampolines({
-      spawnX,
-      spawnOnBranch,
-      branchTrampX: nudge.branchTrampX,
-      trampX: nudge.trampX
-    })
-    return { x: spawnX, y: spawnY }
-  }
-  return { x: deathX, y: overGroundY(deathX, deathY) }
+function glideForestCameraToStump(inst) {
+  const { x, y } = forestDeathSpawnPose(inst)
+  inst.camera && ForestCamera.beginGlide(inst.camera, x, y, DEATH_CAMERA_GLIDE_SEC)
+  inst.touchDeathRespawnWait = inst.k.wait(DEATH_CAMERA_GLIDE_SEC, () => {
+    inst.touchDeathRespawnWait = null
+    inst.touchDeathHandled && respawnForestHeroAfterTouchDeath(inst)
+  })
 }
 //
 // The hero's Y at a spot, never down in the soil: one killed in the cave comes
@@ -5886,14 +5843,13 @@ function bindForestHeroFootSounds(heroInst) {
 //
 // Rebuilds the hero body in-place after a touch death (no scene reload).
 //
-function respawnForestHeroAfterTouchDeath(inst, deathX, deathY, cause) {
+function respawnForestHeroAfterTouchDeath(inst) {
   const k = inst.k
   const cfg = inst.forestHeroCreateCfg
   if (!cfg) return
   inst.startBubble && StartBubble.dismiss(inst.startBubble)
   releaseGamePhysicalKeys()
-  const pose = computeForestTouchDeathRespawnPose(inst, deathX, deathY, cause)
-  writeForestLastSpawnKeys(inst, pose.x, pose.y)
+  const pose = forestDeathSpawnPose(inst)
   const prev = inst.heroInst
   const stepSound = prev?.onPlayStepSound
   const landSound = prev?.onPlayLandSound
@@ -6250,23 +6206,6 @@ function onUpdate(inst) {
   refreshForestBranchJumpState(inst, char)
   refreshForestMainGroundJumpState(inst, char, grounded, footY)
   syncForestBranchJumpReady(inst, char, grounded)
-  const inStartBranchBand = isHeroOverStartBranchX(inst, heroX) &&
-    footY >= inst.startBranch.y - LOG_HOVER_BAND &&
-    footY <= inst.startBranch.y + BRANCH_SNAP_BELOW
-  //
-  // Only a real landing back on the main ground level clears the "fell from
-  // the branch" flag — bouncing on the branch trampoline cap on the way down
-  // is still mid-air transit, not settling on solid ground, and landing on
-  // the lake floor is the drowning trigger itself (must survive to be read
-  // by startDrowning() later this same frame).
-  //
-  const onMainGroundLevel = grounded && !isInWaterZone(inst, heroX, footY) &&
-    footY >= FLOOR_Y - LOG_SNAP_STANDING_MAX
-  if (inStartBranchBand) {
-    inst.wasOnStartBranch = true
-  } else if (onMainGroundLevel) {
-    inst.wasOnStartBranch = false
-  }
   syncForestHeroTrampolinePads(inst, char, heroX, footY)
   inst.wasGrounded = char.isGrounded?.() ?? false
   //

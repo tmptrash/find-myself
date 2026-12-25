@@ -86,7 +86,8 @@ export function create(cfg) {
     shakeOffsetX: 0,
     shakeOffsetY: 0,
     placedX: null,
-    placedY: null
+    placedY: null,
+    glide: null
   }
 }
 
@@ -149,7 +150,31 @@ export function updateShake(inst, dt) {
  */
 export function shakeInPlace(inst, dt) {
   updateShake(inst, dt)
-  inst.placedX === null || showAt(inst, inst.placedX, inst.placedY)
+  if (inst.placedX === null) return
+  const { glide } = inst
+  if (!glide) return showAt(inst, inst.placedX, inst.placedY)
+  glide.sec += dt
+  const t = Math.min(1, glide.sec / glide.whole)
+  const share = t * t * (3 - 2 * t)
+  showAt(inst, alignCamToGrid(inst.k.width(), glide.x + (inst.placedX - glide.x) * share), alignCamToGrid(inst.k.height(), glide.y + (inst.placedY - glide.y) * share))
+}
+
+/**
+ * Sends the camera gliding from where it stands to where it will stand with
+ * the hero at a spot (nobody is there yet: he comes back there). shakeInPlace
+ * moves it on; putting it onto the hero (snapToHero) ends it.
+ * @param {Object} inst - Camera instance
+ * @param {number} heroX - His world X there
+ * @param {number} heroY - His world Y there
+ * @param {number} sec - How long it glides
+ */
+export function beginGlide(inst, heroX, heroY, sec) {
+  const from = { x: inst.placedX, y: inst.placedY }
+  showSpan(inst, null)
+  snapToHero(inst, heroX, heroY)
+  if (from.x === null) return
+  inst.glide = { ...from, sec: 0, whole: sec }
+  showAt(inst, from.x, from.y)
 }
 
 /**
@@ -207,6 +232,7 @@ export function turnAside(inst, x, share) {
  * @param {boolean} [freeY=false] - Follow him vertically everywhere (ignore the rest)
  */
 export function snapToHero(inst, heroX, heroY, freeY = false) {
+  inst.glide = null
   inst.camY = clampCamY(inst, keepGround(inst, followY(inst, heroY, freeY) - inst.raise, heroY, freeY))
   Lead.reset(inst.lead, heroX)
   placeCamera(inst, heroX, true, 0, true)

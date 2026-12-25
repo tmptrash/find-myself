@@ -1,3 +1,4 @@
+import * as Halo from './halo.js'
 import { getRGB } from './helper.js'
 import * as NoMouse from './no-mouse.js'
 import * as Row from './panel-row.js'
@@ -16,7 +17,11 @@ import { get, set } from './progress.js'
 //   how many there are; two buttons over them tick or untick every box at
 //   once (ALL_ON, ALL_OFF) but the ones apart (`apart`: lines drawn for
 //   laying the level out, last of all); boxes of their own put the hero
-//   somewhere (`spots`: ticking one unticks the others).
+//   somewhere (`spots`: ticking one unticks the others). At the top of the
+//   last group (Debug) stands which of the things that wink at the hero has
+//   its turn now and which comes after it (TURN_NAME; halo.js turnOf),
+//   `now -> next`, by the names the section gives them (`things`), read anew
+//   every READ_EVERY s.
 // - Watch: a list of the hero and the level's animals; the one picked is
 //   watched — its state read out every READ_EVERY s (its own plain values,
 //   MAX_FIELDS of them at most), its needs (`needs`: each 0 … its most) as
@@ -77,6 +82,8 @@ const BYTE_MAX = 255
 const BYTE_DIGITS = 2
 const NONE = -1
 const NO_PICK = '—'
+const TURN_NAME = 'highlight'
+const TURN_ARROW = ' -> '
 //
 // The panel stands PANEL_TOP CSS px down: the row over it is the FPS
 // readout's (fps-readout.js).
@@ -112,6 +119,7 @@ const GONE = 'none'
  * @param {{text: string, panel: string, panelAlpha: number, marker: string, joint: string}} spec.colors - Its colours
  * @param {Array<{title: string, rows: Array<{key: string, label: string, count?: boolean, off?: boolean}>}>} spec.groups - The boxes (`count`: with a field of how many; `off`: unticked at first)
  * @param {Array<Object>} spec.apart - Boxes last of all in the last group, left alone by the two buttons
+ * @param {Object<string, string>} spec.things - The names of what winks at the hero (halo.js), by what the level calls it
  * @param {Array<{key: string, label: string}>} spec.spots - The places the hero's boxes put him at
  * @param {Array<{label: string, onPress: (inst: Object) => void}>} [spec.buttons] - Buttons of the section's own under those
  * @param {Array<{name: string, group: string, one?: boolean}>} spec.types - The watch list's kinds in their order (`one`: there is only one, not numbered)
@@ -202,7 +210,9 @@ export function onUpdate(inst) {
   inst.listIn -= dt
   inst.readIn -= dt
   inst.listIn <= 0 && refreshList(inst)
-  inst.readIn <= 0 && readWatched(inst)
+  if (inst.readIn > 0) return
+  readTurn(inst)
+  readWatched(inst)
 }
 
 /**
@@ -688,6 +698,19 @@ function pick(inst, at) {
   readWatched(inst)
 }
 //
+// Whose turn it is to wink (none before the level has its halo).
+//
+function readTurn(inst) {
+  const { halo } = inst.level
+  if (!halo) return
+  const { now, next } = Halo.turnOf(halo)
+  const text = nameOf(inst, now) + TURN_ARROW + nameOf(inst, next)
+  inst.turn.textContent === text || (inst.turn.textContent = text)
+}
+function nameOf(inst, thing) {
+  return inst.spec.things[thing] ?? thing ?? NO_PICK
+}
+//
 // The watched animal's own plain values, one a line, and its needs'
 // sliders where they are (not one being dragged).
 //
@@ -776,6 +799,7 @@ function open(spec, cfg) {
     mark: getRGB(cfg.k, spec.colors.marker),
     joint: getRGB(cfg.k, spec.colors.joint),
     pools: new Map(),
+    turn: document.createElement('span'),
     boxes: document.createElement('div'),
     watch: document.createElement('div'),
     saved: get(spec.savedKey, null) ?? { shown: {}, folds: {} },
@@ -784,6 +808,7 @@ function open(spec, cfg) {
   addPart(inst, 'Layers', inst.boxes, FOLD_KEY.LAYERS)
   addAll(inst)
   const debug = spec.groups.map(group => addGroup(inst, group)).at(-1)
+  debug.prepend(Row.rowOf(TURN_NAME, inst.turn))
   addHero(inst, debug)
   spec.apart.forEach(row => addRow(inst, row, debug))
   addButtons(inst, debug)

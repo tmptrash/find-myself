@@ -254,18 +254,13 @@ export function snapHeroScreenY(k, heroInst, camY) {
   const delta = target - screenY
   delta !== 0 && (ch.pos.y += delta)
 }
-export function getParallaxLayerPad(inst, speed, horizBleed = 0) {
-  const maxScroll = inst.maxCamX - inst.minCamX
-  return Math.ceil(maxScroll * (1 - speed)) + horizBleed
-}
 //
 // World X for a parallax sprite. Speed is the layer's camera-follow fraction:
 // 1.0 = moves with the world, lower values lag behind (Owlboy-style).
 //
 export function getParallaxDrawX(inst, speed, horizBleed = 0) {
   const scroll = inst.k.getCamPos().x - inst.minCamX
-  const pad = getParallaxLayerPad(inst, speed, horizBleed)
-  return -pad + scroll * (1 - speed)
+  return scroll * (1 - speed) - horizBleed
 }
 //
 // Sets the camera at the hero's X (led, moved over to the span shown,

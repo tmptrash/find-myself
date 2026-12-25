@@ -992,7 +992,7 @@ const LAKE_DRAG = 20
 // Once the crown of his head is under the lake's water (fallen in, or waded in
 // too deep: up to it he walks about in it and back out), or a strider has gone down under him to his
 // middle, he drowns as in the forest's lake — no control over himself any more,
-// standing upright, his eyes darting about, he trembles and goes down slowly
+// upright, his eyes darting about, he kicks with his legs, trembles and goes down slowly
 // (LAKE_DROWN_SINK px/s) to the bed, and is gone LAKE_DROWN_SEC s after he
 // began to.
 //
@@ -1043,6 +1043,7 @@ const SWARM_EATEN = 0.35
 //
 const SPIT_LAND_DX = 70
 const LAND_SEARCH = 400
+const BRACE_SEC = 0.22
 const SPIT_ARC = 70
 const SPIT_LOUD = 1
 //
@@ -1246,6 +1247,7 @@ function build(k) {
     inLake: false,
     lakeStirred: false,
     inTrumpet: false,
+    isBraced: false,
     thrown: false,
     lastFeet: null,
     respawnAt: 0,
@@ -3492,7 +3494,7 @@ function stirLake(inst, x) {
 }
 //
 // The hero begins to drown (see LAKE_DROWN_SINK): whatever he was at, a jump
-// too, he hangs upright now.
+// too, he hangs upright now, kicking with his legs.
 //
 function startDrowning(inst) {
   const hero = inst.heroInst
@@ -3500,6 +3502,7 @@ function startDrowning(inst) {
   inst.drownFor = 0
   hero.controlsDisabled = true
   Hero.setUpright(hero, true)
+  Hero.setKicking(hero, true)
   hero.character.vel.x = 0
   hero.character.gravityScale = 0
   dropOffStep(inst)
@@ -3509,6 +3512,7 @@ function leaveLake(inst) {
   inst.underLake = false
   inst.drownFor = null
   Hero.setUpright(inst.heroInst, false)
+  Hero.setKicking(inst.heroInst, false)
   inst.inLake = false
   inst.lakeStirred = false
 }
@@ -4311,7 +4315,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_FISH), { draw: () => drawFish(inst) }])
   k.add([k.z(Z_LURKER), { draw: () => drawPads(inst) }])
   k.add([k.z(Z_LURKER), { draw: () => drawTrumpet(inst) }])
-  k.add([k.z(Z_TRUMPET_SHINE), { draw: () => inst.lakeSeen && shows(inst, Layers.LAYER.TRUMPET) && Trumpet.onDrawShine(inst.trumpet, inst.drawView) }])
+  k.add([k.z(Z_TRUMPET_SHINE), { draw: () => inst.lakeSeen && shows(inst, Layers.LAYER.TRUMPET) && drawStirring(inst, HaloThings.NAME.TRUMPET, inst.trumpet, Trumpet.onDrawShine) }])
   k.add([k.z(Z_LURKER), { draw: () => drawRosette(inst) }])
   k.add([k.z(Z_LURKER), { draw: () => drawLurker(inst, false) }])
   k.add([k.z(Z_LURKER_PLANTS), { draw: () => lurkerLayer(inst) === Z_LURKER_PLANTS && drawLurker(inst, true) }])
@@ -5142,8 +5146,20 @@ function watchHero(inst) {
   const char = inst.heroInst?.character
   const shown = shows(inst, Layers.LAYER.TRUMPET)
   const falling = !inst.dead && !inst.inTrumpet && !inst.thrown && !FlyLift.isOn(inst.lift) && Boolean(char?.exists?.()) && !char.isGrounded() && char.vel.y > 0
-  if (!falling) return Trumpet.watch(inst.trumpet, 0, 0, false)
-  Trumpet.watch(inst.trumpet, char.pos.x, char.pos.y + Layout.HERO_FEET_DY, shown)
+  if (falling) Trumpet.watch(inst.trumpet, char.pos.x, char.pos.y + Layout.HERO_FEET_DY, shown, char.vel.y)
+  else Trumpet.watch(inst.trumpet, 0, 0, false)
+  braceHero(inst)
+}
+//
+// About to drop into its funnel (BRACE_SEC s before it) he shuts his eyes and hangs
+// upright, as it will have him; missed after all, or spat out again, he opens them.
+//
+function braceHero(inst) {
+  const isBraced = inst.inTrumpet || (inst.drownFor === null && !inst.underLake && Trumpet.fallsInAfter(inst.trumpet) < BRACE_SEC)
+  if (isBraced === inst.isBraced) return
+  inst.isBraced = isBraced
+  Hero.setEyesClosed(inst.heroInst, isBraced)
+  Hero.setUpright(inst.heroInst, isBraced || inst.drownFor !== null)
 }
 function holdInTrumpet(inst) {
   const at = Trumpet.heldPoint(inst.trumpet)

@@ -593,7 +593,8 @@ export const HAGGY_ZONE = { x1: STAKES.backX + HAGGY_ZONE_PAST, x2: DEPTHS_END, 
 //
 // The woodlice's pens (cave-eco.js): in each, `count` woodlice live,
 // crawl to and fro along it and never go past its ends — nor up a wall.
-// One by the corridor's left end, short of its first thorn shooter's reach; one between the two
+// One by the corridor's left end, short of its first thorn shooter's reach, which always has them all
+// (`isKept`, newcomers from no farther right than `from`: cave-eco.js) and is let be too; one between the two
 // thorn shooters, HERD_CLEAR px short of either's foot, which let them be (`spared`: cave-level.js);
 // one in the chamber on the long shelf and the crest left of the pool
 // (POCKET_POOL) — not into the water —, always
@@ -613,7 +614,7 @@ const CHAMBER_LICE_MOST = 7
 const CREST_PEN_X1 = 3724
 const HERD_CLEAR = 110
 export const LOUSE_PENS = [
-  { on: 'passage', x1: 490, x2: 742, count: 5 },
+  { on: 'passage', x1: 490, x2: 742, count: 5, spared: true, isKept: true, from: GUARD_EYE_X - HERD_CLEAR },
   { on: 'passage', x1: CREST_PEN_X1, x2: POCKET_POOL.x1 - 10, count: 5, every: 4, most: CHAMBER_LICE_MOST, room: { x1: GUARD_EYE_X, x2: WORLD_W } },
   { on: 'passage', x1: THORN_SHOOTERS[0].x + HERD_CLEAR, x2: THORN_SHOOTERS[1].x - HERD_CLEAR, count: 6, spared: true }
 ]

@@ -6,19 +6,32 @@ import * as Pool from '../utils/cave-pool.js'
 import * as Stink from './cave-stink.js'
 //
 // The muddy pool brewing (cave-pool.js), so it is seen to stink before the
-// hero steps in: thick bubbles swell slowly on its surface and burst, and the
-// same vapour rises off it as off him (cave-stink.js). A bubble comes up every
-// EVERY..+RANGE s at a spot DEEP px deep or more, EDGE px off its ends; it
-// first rises off the bed, seen dimly through the muddy water: RISE..+RANGE
-// px/s, swaying SWAY px, as big as DEEP_SIZE of itself down there, DEEP_SHOWN of
-// it showing at the bed and TOP_SHOWN right under the surface, grown to its
-// full R..+RANGE px round by then; there it comes on up through the surface,
-// half of it over SWELL..+RANGE s, quivers there for HOLD s
-// (QUIVER of its size at QUIVER_HZ) and bursts: the water rocks (WAVE), DROPS
-// drops of mud fly out of it (up at DROP_UP..+RANGE px/s, DROP_SIDE px/s
-// either way, DROP_R px round, back into the water by DROP_FALL px/s²) and
-// PUFFS puffs of vapour go up. Between the bubbles one puff rises off
-// anywhere on it every STEAM_EVERY s. All of it runs only while it is in view.
+// hero steps in: thick bubbles rise in it and burst on its surface, and the
+// same vapour rises off it as off him (cave-stink.js). A bubble goes the way a
+// real one does (Clift, Grace & Weber on rising ones; Poujol and others, "The
+// Life of a Surface Bubble"; Bird and others on their bursting):
+// - It swells on the bed (GROW s) at a spot DEEP px deep or more, EDGE px off
+//   the pool's ends and APART px off the others, and lets go of it as it is R..+RANGE px round — one every
+//   EVERY..+RANGE s.
+// - It rises: its buoyancy soon balanced (TAKE_UP s) by the drag, at a speed of
+//   its own: in thick mud as its size squared while it is small (CREEP), as the
+//   root of it once it is big (RUSH): the big ones overtake the small. The
+//   faster, the flatter (FLAT). A small one goes straight up, one over SWAY.from
+//   px zigzags, tilting as it goes, a swing every SWAY.long of its widths.
+// - Near the surface it slows, squeezing the mud out from over it (SQUEEZE), and
+//   lifts the surface ahead of it (LIFT).
+// - It comes through and bobs there till its buoyancy and its skin's pull are
+//   even (FLOAT): a small one stays under with but a low cap over the surface,
+//   a big one stands out as a dome, next to nothing of it left under (OUT) —
+//   riding the waves meanwhile.
+// - Its film drains THIN..+RANGE s, longer the bigger it is, the dome paler
+//   (THIN_SHOWN), and tears at the top: it sinks in from there in TEAR s, a few
+//   drops flying off its rim (DROPS).
+// - The hole it leaves in the surface falls in on itself (HOLE), and a short jet
+//   shoots up out of its middle (JET): the smaller the bubble the higher for its size,
+//   and only a small one's throws a drop: mud is too thick for more.
+// PUFFS puffs of vapour go up as it bursts; between the bubbles one rises
+// off anywhere on it every STEAM_EVERY s. All of it runs only while it is in view.
 //
 const SPRITE = 'cave0-mud-bubble-v2'
 const BAKE_R = 24
@@ -26,28 +39,36 @@ const GRAIN_SEED = 7823
 const EVERY = 0.35
 const EVERY_RANGE = 0.8
 const DEEP = 8
-const RISE = 38
-const RISE_RANGE = 26
-const SWAY = 2.5
-const SWAY_HZ = 0.8
-const DEEP_SIZE = 0.45
-const DEEP_SHOWN = 0.14
-const TOP_SHOWN = 0.6
 const EDGE = 12
 const TRIES = 6
-const SWELL = 0.9
-const SWELL_RANGE = 0.8
-const HOLD = 0.35
-const QUIVER = 0.06
-const QUIVER_HZ = 5
-const R = 6
-const R_RANGE = 8
-const WAVE = 0.16
-const DROPS = 5
-const DROP_UP = 45
-const DROP_UP_RANGE = 45
-const DROP_SIDE = 34
-const DROP_R = 1.4
+const APART = 40
+const R = 5
+const R_RANGE = 9
+const GROW = 0.7
+const TAKE_UP = 0.18
+const CREEP = 0.95
+const RUSH = 21
+const FLAT = { most: 0.15, at: 60 }
+const SWAY = { from: 8, wide: 0.45, long: 5, tilt: 14 }
+const SQUEEZE = 0.35
+const LIFT = -0.05
+const FLOAT = { pull: 62, damp: 8 }
+const OUT = { small: 0.28, big: 0.78 }
+const THIN = 0.5
+const THIN_RANGE = 0.9
+const THIN_SHOWN = 0.72
+const TEAR = 0.11
+const HOLE = 0.017
+const JET = { wait: 0.09, sec: 0.34, wide: 0.42, small: 1.9, big: 0.6, dropFrom: 1.1 }
+const DEEP_SHOWN = 0.14
+const TOP_SHOWN = 0.6
+const DROPS = 4
+const DROP_UP = 40
+const DROP_UP_RANGE = 40
+const DROP_SIDE = 46
+const DROP_R = 1.2
+const DROP_WAVE = 0.015
+const JET_DROP = { up: 105, r: 1.9 }
 const DROP_FALL = 260
 const PUFFS = 3
 const PUFF_SPREAD = 5
@@ -73,7 +94,7 @@ export function create(cfg) {
   const { k, pool, onPop } = cfg
   bakedFor.has(k) || bake(k)
   bakedFor.add(k)
-  return { k, pool, onPop, steam: Stink.create({ k }), bubbles: [], drops: [], bubbleIn: 0, steamIn: 0, mud: getRGB(k, CAVE_CFG.pool.paint.light) }
+  return { k, pool, onPop, steam: Stink.create({ k }), bubbles: [], jets: [], drops: [], bubbleIn: 0, steamIn: 0, mud: getRGB(k, CAVE_CFG.pool.paint.light) }
 }
 
 /**
@@ -90,30 +111,27 @@ export function onUpdate(inst, dt, view) {
   inst.steamIn <= 0 && steam(inst)
   for (let i = inst.bubbles.length - 1; i >= 0; i--) {
     const bubble = inst.bubbles[i]
-    if (bubble.under > 0) {
-      bubble.under -= bubble.rise * dt
-      bubble.age += dt
-      continue
-    }
-    bubble.t += dt
-    if (bubble.t < bubble.swell + HOLD) continue
+    moveBubble(inst, bubble, dt)
+    if (bubble.torn < TEAR) continue
     inst.bubbles.splice(i, 1)
-    burst(inst, bubble)
+    fallIn(inst, bubble)
   }
+  for (let i = inst.jets.length - 1; i >= 0; i--) runJet(inst, inst.jets[i], dt) || inst.jets.splice(i, 1)
   updateDrops(inst, dt)
   Stink.onUpdate(inst.steam, dt, null, 0)
 }
 
 /**
- * Draws the bubbles in the water and on it, and their drops (over the pool's water).
+ * Draws the bubbles in the water and on it, their jets and drops (over the pool's water).
  * @param {Object} inst - Fumes inst
  * @param {{left: number, right: number, top: number, bottom: number}} view - Visible world rect
  */
 export function onDraw(inst, view) {
   if (!isSeen(inst, view)) return
-  const { k, bubbles, drops } = inst
-  for (let i = 0; i < bubbles.length; i++) bubbles[i].under > 0 ? drawDeep(inst, bubbles[i]) : drawRising(inst, bubbles[i])
-  for (let i = 0; i < drops.length; i++) k.drawSprite({ sprite: SPRITE, pos: k.vec2(drops[i].x, drops[i].y), anchor: 'center', width: DROP_R * 2, height: DROP_R * 2, color: inst.mud })
+  const { k, bubbles, jets, drops } = inst
+  for (let i = 0; i < bubbles.length; i++) drawBubble(inst, bubbles[i])
+  for (let i = 0; i < jets.length; i++) drawJet(inst, jets[i])
+  for (let i = 0; i < drops.length; i++) k.drawSprite({ sprite: SPRITE, pos: k.vec2(drops[i].x, drops[i].y), anchor: 'center', width: drops[i].r * 2, height: drops[i].r * 2, color: inst.mud })
 }
 
 /**
@@ -129,42 +147,103 @@ function isSeen({ pool }, view) {
 }
 //
 // A new bubble where the pool is deep enough for it (none this time if no
-// such spot turned up).
+// such spot turned up). `big`: 0 the smallest … 1; `under`: its middle under the surface;
+// `out`: how much of it is over the surface, a share of its height.
 //
 function swell(inst) {
   inst.bubbleIn = EVERY + Math.random() * EVERY_RANGE
   const x = spotOn(inst, DEEP)
-  if (x === null) return
+  if (x === null || inst.bubbles.some(bubble => Math.abs(bubble.x - x) < APART)) return
+  const big = Math.random()
   const deep = Pool.bedAt(inst.pool, x) - inst.pool.level
-  inst.bubbles.push({ x, r: R + Math.random() * R_RANGE, deep, under: deep, rise: RISE + Math.random() * RISE_RANGE, age: 0, t: 0, swell: SWELL + Math.random() * SWELL_RANGE })
+  inst.bubbles.push({ x, r: R + big * R_RANGE, big, deep, under: deep, v: 0, grown: 0, flat: 0, way: Math.random() * TAU, sways: 0, out: 0, outV: 0, isUp: false, film: THIN + big * THIN_RANGE, thin: 0, torn: 0 })
+}
+function moveBubble(inst, bubble, dt) {
+  if (bubble.grown < 1) {
+    bubble.grown = Math.min(1, bubble.grown + dt / GROW)
+    bubble.under = bubble.deep - tallOf(bubble) * HALF
+    return
+  }
+  if (bubble.isUp) floatBubble(inst, bubble, dt)
+  else riseBubble(inst, bubble, dt)
+}
+//
+// Up through the mud, till its top is at the surface.
+//
+function riseBubble(inst, bubble, dt) {
+  const { r } = bubble
+  const over = Math.max(0, bubble.under - tallOf(bubble) * HALF)
+  const free = 1 / (1 / (CREEP * r * r) + 1 / (RUSH * Math.sqrt(r)))
+  const goes = free * (SQUEEZE + (1 - SQUEEZE) * Math.min(1, over / r))
+  bubble.v += (goes - bubble.v) * Math.min(1, dt / TAKE_UP)
+  bubble.under -= bubble.v * dt
+  bubble.flat += (FLAT.most * Math.min(1, bubble.v / FLAT.at) - bubble.flat) * Math.min(1, dt / TAKE_UP)
+  bubble.way += bubble.v * dt / (r * 2 * SWAY.long) * TAU
+  bubble.sways = Math.max(0, r - SWAY.from) * SWAY.wide * Math.min(1, over / r)
+  over < r && Pool.disturb(inst.pool, bubble.x, LIFT * bubble.big * dt / TAKE_UP)
+  if (over > 0) return
+  bubble.isUp = true
+  bubble.outV = bubble.v / tallOf(bubble)
+}
+//
+// On the surface: bobbing to its height, its film draining till it tears.
+//
+function floatBubble(inst, bubble, dt) {
+  if (bubble.torn > 0 || bubble.thin >= bubble.film) {
+    bubble.torn === 0 && tear(inst, bubble)
+    bubble.torn += dt
+    return
+  }
+  const rest = OUT.small + (OUT.big - OUT.small) * bubble.big
+  bubble.outV += ((rest - bubble.out) * FLOAT.pull - bubble.outV * FLOAT.damp) * dt
+  bubble.out = Math.max(0, Math.min(1, bubble.out + bubble.outV * dt))
+  bubble.flat += (FLAT.most * bubble.big - bubble.flat) * Math.min(1, dt / TAKE_UP)
+  bubble.thin += dt
+}
+//
+// Its half width and its height now: as much gas in it however flat it is.
+//
+function halfOf({ r, grown, flat }) {
+  return r * Math.cbrt(grown) * (1 + flat)
+}
+function tallOf({ r, grown, flat }) {
+  return r * 2 * Math.cbrt(grown) / ((1 + flat) * (1 + flat))
+}
+function drawBubble(inst, bubble) {
+  bubble.isUp ? drawFloating(inst, bubble) : drawDeep(inst, bubble)
 }
 //
 // A bubble on its way up through the mud, the plainer the nearer the surface.
 //
-function drawDeep({ k, pool }, { x, r, deep, under, age }) {
-  const up = 1 - under / deep
-  const size = r * 2 * (DEEP_SIZE + (1 - DEEP_SIZE) * up * up)
+function drawDeep({ k, pool }, bubble) {
+  const { x, deep, under, way, sways } = bubble
+  const up = Math.max(0, 1 - under / deep)
   k.drawSprite({
     sprite: SPRITE,
-    pos: k.vec2(x + Math.sin(age * SWAY_HZ * TAU) * SWAY * (1 - up), pool.level + (Water.surfaceAt(pool.water, x) - pool.level) * up + Math.max(under, size * HALF)),
+    pos: k.vec2(x + Math.sin(way) * sways, pool.level + (Water.surfaceAt(pool.water, x) - pool.level) * up + under),
     anchor: 'center',
-    width: size,
-    height: size,
+    width: halfOf(bubble) * 2,
+    height: tallOf(bubble),
+    angle: sways > 0 ? Math.cos(way) * SWAY.tilt * Math.min(1, sways) : 0,
     opacity: DEEP_SHOWN + (TOP_SHOWN - DEEP_SHOWN) * up
   })
 }
 //
-// The same bubble coming up through the surface till half of it is out: what
-// is over the water grows plain, what is still under it stays dim.
+// The same bubble on the surface: what is over it plain, a dome once more than half of
+// it is out, paler as its film thins and torn from its top down; what is under it dim.
 //
-function drawRising({ k, pool }, { x, r, t, swell }) {
-  const u = Math.min(1, t / swell)
-  const size = r * 2 * (1 + (u < 1 ? 0 : Math.sin((t - swell) * QUIVER_HZ * TAU) * QUIVER))
-  const share = u * (2 - u) * HALF
+function drawFloating({ k, pool }, bubble) {
+  const { x, out, thin, film, torn } = bubble
+  const wide = halfOf(bubble) * 2
+  const tall = tallOf(bubble)
+  const cut = Math.min(out, HALF)
+  const left = 1 - torn / TEAR
   const y = Water.surfaceAt(pool.water, x)
-  const left = x - size * HALF
-  k.drawSprite({ sprite: SPRITE, pos: k.vec2(left, y), quad: k.quad(0, share, 1, 1 - share), width: size, height: size * (1 - share), opacity: TOP_SHOWN })
-  share > 0 && k.drawSprite({ sprite: SPRITE, pos: k.vec2(left, y - size * share), quad: k.quad(0, 0, 1, share), width: size, height: size * share, opacity: TOP_SHOWN + (1 - TOP_SHOWN) * u })
+  const at = x - wide * HALF
+  const down = tall * (1 - out) * left
+  const up = tall * out * left
+  down > 0 && k.drawSprite({ sprite: SPRITE, pos: k.vec2(at, y), quad: k.quad(0, cut, 1, 1 - cut), width: wide, height: down, opacity: TOP_SHOWN * left })
+  up > 0 && k.drawSprite({ sprite: SPRITE, pos: k.vec2(at, y - up), quad: k.quad(0, cut * (1 - left), 1, cut * left), width: wide, height: up, opacity: TOP_SHOWN + (1 - TOP_SHOWN) * Math.min(1, out / OUT.small) * (1 - (1 - THIN_SHOWN) * thin / film) })
 }
 function steam(inst) {
   inst.steamIn = STEAM_EVERY
@@ -179,14 +258,43 @@ function spotOn({ pool }, deep) {
   return null
 }
 //
-// A bubble bursts: a wave, drops, vapour, its sound.
+// Its film tears: drops off its rim, vapour, its sound.
 //
-function burst(inst, { x, r }) {
+function tear(inst, bubble) {
+  const { x, r, out } = bubble
   const y = Water.surfaceAt(inst.pool.water, x)
-  Pool.disturb(inst.pool, x, WAVE)
-  for (let i = 0; i < DROPS; i++) inst.drops.push({ x, y: y - r, vx: (Math.random() * 2 - 1) * DROP_SIDE, vy: -DROP_UP - Math.random() * DROP_UP_RANGE })
-  for (let i = 0; i < PUFFS; i++) Stink.puff(inst.steam, { x: x + (Math.random() * 2 - 1) * PUFF_SPREAD, y: y - r }, BURST_THICK, BURST_SIZE)
+  const top = tallOf(bubble) * out
+  for (let i = 0; i < DROPS; i++) {
+    const side = Math.random() * 2 - 1
+    inst.drops.push({ x: x + side * halfOf(bubble), y: y - top * (1 - side * side), vx: side * DROP_SIDE, vy: -DROP_UP - Math.random() * DROP_UP_RANGE, r: DROP_R })
+  }
+  for (let i = 0; i < PUFFS; i++) Stink.puff(inst.steam, { x: x + (Math.random() * 2 - 1) * PUFF_SPREAD, y: y - top }, BURST_THICK, BURST_SIZE)
   inst.onPop(x, r)
+}
+//
+// The hole it leaves: the surface falls into it, the jet comes up out of its middle.
+//
+function fallIn(inst, { x, r, big }) {
+  Pool.disturb(inst.pool, x, HOLE * r)
+  inst.jets.push({ x, r, big, t: -JET.wait, isThrown: false })
+}
+//
+// A jet up and down again; whether it still goes on.
+//
+function runJet(inst, jet, dt) {
+  jet.t += dt
+  const tall = JET.small + (JET.big - JET.small) * jet.big
+  if (!jet.isThrown && jet.t >= JET.sec * HALF) {
+    jet.isThrown = true
+    tall > JET.dropFrom && inst.drops.push({ x: jet.x, y: Water.surfaceAt(inst.pool.water, jet.x) - tall * jet.r, vx: 0, vy: -JET_DROP.up * (1 - jet.big), r: JET_DROP.r })
+  }
+  jet.up = jet.t > 0 ? tall * jet.r * Math.sin(Math.PI * Math.min(1, jet.t / JET.sec)) : 0
+  return jet.t < JET.sec
+}
+function drawJet({ k, pool, mud }, { x, r, up }) {
+  if (up <= 0) return
+  const wide = r * JET.wide
+  k.drawSprite({ sprite: SPRITE, pos: k.vec2(x - wide * HALF, Water.surfaceAt(pool.water, x) - up), quad: k.quad(0, 0, 1, HALF), width: wide, height: up, color: mud })
 }
 function updateDrops(inst, dt) {
   for (let i = inst.drops.length - 1; i >= 0; i--) {
@@ -194,7 +302,9 @@ function updateDrops(inst, dt) {
     drop.vy += DROP_FALL * dt
     drop.x += drop.vx * dt
     drop.y += drop.vy * dt
-    drop.y > inst.pool.level && inst.drops.splice(i, 1)
+    if (drop.vy < 0 || drop.y < inst.pool.level) continue
+    Pool.disturb(inst.pool, drop.x, DROP_WAVE * drop.r)
+    inst.drops.splice(i, 1)
   }
 }
 //

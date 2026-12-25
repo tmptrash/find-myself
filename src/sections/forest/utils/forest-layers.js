@@ -105,6 +105,18 @@ const TYPE = { HERO: 0, CENTIPEDE: 1, APPLE_BUG: 2, VALERA: 3 }
 // The apple eater's: how long it still sits in its burrow (s).
 //
 const NEEDS = [{ key: 'hideLeft', most: 20 }]
+//
+// What the things that wink at the hero are called in the panel (by THING
+// in level0.js).
+//
+const THINGS = {
+  apple: 'ripe apple',
+  drop: 'water drop',
+  branchTramp: 'left trampoline',
+  rightTramp: 'right trampoline',
+  stick: 'hanging stick',
+  bomb: 'tree bombs'
+}
 const SPEC = {
   savedKey: KEY_SAVED,
   touchKey: KEY_TOUCH,
@@ -112,6 +124,7 @@ const SPEC = {
   groups: GROUPS,
   apart: APART,
   spots: HERO_SPOTS,
+  things: THINGS,
   buttons: [{ label: CAVE_LABEL, onPress: inst => inst.cfg.onCave() }],
   types: TYPES,
   needs: NEEDS,

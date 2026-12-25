@@ -1,3 +1,4 @@
+import { CFG } from '../../../cfg.js'
 import { getRGB } from '../../../utils/helper.js'
 import * as Ring from '../../../utils/ring-draw.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
@@ -118,6 +119,14 @@ const SHINE_ALPHA = 0.14
 const WHITE_ALPHA = 0.45
 const OVER_ALPHA = 0.8
 //
+// Its face and the leaves at its sides, as plain in the murky water as it has
+// its funnel up: laid once more over the water's paint, BODY_OVER of them, coming
+// and going with the funnel — and the stalk's foot with it, less and less up to
+// STALK_OVER px over the face, so no edge shows where that ends.
+//
+const BODY_OVER = 0.6
+const STALK_OVER = 60
+//
 // Rising and hiding: the stalk grows (lift 0..1) at LIFT_RATE per s till
 // the rim stands RIM_UP px out of the water, and hiding draws back in as
 // fast (lift 0: as long as it is painted, the funnel deep under the
@@ -217,18 +226,23 @@ const TOOTH_ROWS = [{ ring: 0.45, count: 10, size: 0.75 }, { ring: 0.72, count: 
 //
 // The hero: taken as his feet fall through its rim within TAKE_SHARE of
 // its wide mouth's half width of where it can lean (see HERO_REACH). He
-// falls on into the mouth as a fish does (at the speed he fell, at least
-// SLIDE_MIN px/s) and sticks fast with his centre HELD_DEPTH px under the
-// rim (his lower half in it). For SHAKE_TIME s it tries to swallow him — GULP_HZ times a
+// falls on into the mouth (at the speed he fell, at least SLIDE_MIN px/s, faster
+// as he falls), his own way across carried on till the funnel's wall turns
+// him back to its middle (CENTRE), and wedges with his centre HELD_DEPTH px under
+// the rim (his lower half in it). His weight and speed go into what caught him: GIVE.share
+// of it presses the stalk down, which springs back up under him, bobbing (GIVE), the
+// rest drives him a little deeper into the funnel (WEDGE), LEAN.share of his way across
+// bends the stalk, which swings back upright (LEAN). LAND_TIME s after it has
+// him it goes at him: for SHAKE_TIME s it tries to swallow him — GULP_HZ times a
 // second it squeezes its funnel GULP_SQUEEZE in and pulls him GULP_PULL px
 // deeper — shaking him SHAKE px to and fro at SHAKE_HZ; he will not go
 // down. Then it winds up: over WIND_TIME s its stalk draws in WIND_DOWN px
-// (him with it); then over SPIT_TIME s it shoots out THRUST_UP px longer,
+// (him with it); then over SPIT_TIME s, faster and faster, it shoots out THRUST_UP px longer,
 // pushing him up to SPIT_DEPTH px over the rim (his feet out), the funnel
 // leaning SPIT_LEAN px right and turned SPIT_TILT rad over to the right
 // (its mouth up and to the right, after a WIND_TILT turn back to the left
-// as it winds up), and spits him out (a splash: the level's); its stalk
-// eases back to its length and upright at THRUST_RATE per s.
+// as it winds up), and spits him out (a splash: the level's), thrown back down
+// by it (RECOIL px/s); its stalk eases back to its length and upright at THRUST_RATE per s.
 //
 const TAKE_SHARE = 0.85
 const HELD_DEPTH = 22
@@ -247,17 +261,24 @@ const SPIT_TILT = 0.9
 const WIND_TILT = 0.15
 const SPIT_DEPTH = -46
 const SPIT_LEAN = 30
+const LAND_TIME = 0.4
+const RECOIL = 260
+const CENTRE = { hz: 1.9, damp: 0.6, tilt: 0.5 }
+const WEDGE = { hz: 4.5, damp: 0.45 }
+const GIVE = { hz: 2, damp: 0.33, share: 0.5 }
+const LEAN = { hz: 1.3, damp: 0.4, share: 0.35 }
+const WALL_IN = 0.8
 //
 // The hero coming down anywhere its mouth can lean to (falling through the
 // air no more than HERO_WATCH px over its rim, or sinking in the lake)
 // while it is up for its fish (never for him alone: hidden, or drawing
 // back in, it lets him be — only its fish leaping bring it up) keeps it
-// up, leans its funnel under him as under a fish's landing, opens it wide and takes him as his feet
+// up, leans its funnel under where he will come down through its rim, opens it wide and takes him as his feet
 // come down through its rim — a rim rising to meet him too (his feet no
-// more than TAKE_SLACK px under it a frame ago). Taken off its middle, he
-// is drawn to it at SLIDE_CENTER per s.
+// more than TAKE_SLACK px under it a frame ago).
 //
 const HERO_WATCH = 400
+const SEEN_EASE = 20
 const TAKE_SLACK = HELD_DEPTH
 const HERO_REACH = FOLLOW_MAX + MOUTH.rx * SCALE * WIDE * TAKE_SHARE
 const DEG = 180 / Math.PI
@@ -309,6 +330,14 @@ export function create(cfg) {
     fishFn: null,
     heldDepth: 0,
     heldDx: 0,
+    heldVx: 0,
+    wedge: { x: 0, v: 0 },
+    lean: { x: 0, v: 0 },
+    give: 0,
+    giveV: 0,
+    seenX: null,
+    seenVx: 0,
+    fallIn: Infinity,
     heroX: null,
     thrust: 0,
     tilt: 0,
@@ -378,6 +407,7 @@ export function onUpdate(inst, ctx, dt = inst.k.dt()) {
   inst.state === STATE.HOLD ? holdHero(inst, ctx, dt) : follow(inst, ctx, dt)
   inst.state === STATE.HOLD || (inst.thrust -= inst.thrust * Math.min(1, THRUST_RATE * dt))
   inst.state === STATE.HOLD || (inst.tilt -= inst.tilt * Math.min(1, THRUST_RATE * dt))
+  springBack(inst, dt)
   inst.gulp = Math.max(0, inst.gulp - dt)
   const gulping = inst.gulp > 0
   const cup = asleep ? NARROW : (gulping ? GULP_WIDE : (reaching ? WIDE : 1))
@@ -394,10 +424,26 @@ export function onUpdate(inst, ctx, dt = inst.k.dt()) {
  * @param {number} x - Hero X
  * @param {number} feetY - His feet's Y
  * @param {boolean} coming - He falls through the air or sinks in the lake
+ * @param {number} [fallV=0] - His fall speed (px/s)
  */
-export function watch(inst, x, feetY, coming) {
-  const seen = coming && inst.state !== STATE.HOLD && inst.state !== STATE.SLEEP && reaches(inst, x) && feetY > rimY(inst) - HERO_WATCH
-  inst.heroX = seen ? x : null
+export function watch(inst, x, feetY, coming, fallV = 0) {
+  const dt = inst.k.dt()
+  const seen = coming && inst.state !== STATE.HOLD && inst.state !== STATE.SLEEP && feetY > rimY(inst) - HERO_WATCH
+  seen && inst.seenX !== null && dt > 0 && (inst.seenVx += ((x - inst.seenX) / dt - inst.seenVx) * Math.min(1, SEEN_EASE * dt))
+  seen || (inst.seenVx = 0)
+  inst.seenX = seen ? x : null
+  inst.fallIn = seen ? fallTime(rimY(inst) - feetY, fallV) : Infinity
+  const lands = seen ? x + inst.seenVx * inst.fallIn : x
+  inst.heroX = seen && reaches(inst, x) ? Math.max(inst.x - HERO_REACH, Math.min(inst.x + HERO_REACH, lands)) : null
+}
+
+/**
+ * How soon the hero it comes for falls into its funnel.
+ * @param {Object} inst - Trumpeter instance
+ * @returns {number} Seconds (Infinity: it does not come for him)
+ */
+export function fallsInAfter(inst) {
+  return inst.heroX === null ? Infinity : inst.fallIn
 }
 
 /**
@@ -433,7 +479,11 @@ export function grab(inst, heroX, heroY, heroVy) {
   inst.gulp = GULP_TIME
   inst.heldDepth = heroY - rimY(inst)
   inst.heldDx = heroX - (inst.x + inst.follow)
+  inst.heldVx = inst.seenVx
   inst.heldV = Math.max(SLIDE_MIN, heroVy)
+  inst.seenX = null
+  Object.assign(inst.wedge, { x: 0, v: 0 })
+  Object.assign(inst.lean, { x: inst.follow, v: inst.seenVx * LEAN.share })
   inst.stuckT = -1
 }
 
@@ -456,15 +506,19 @@ export function heldPoint(inst) {
 }
 
 /**
- * Draws its open eyes' shine over the water's paint (see EYE_WHITE): a
- * soft glow round each and its glint — nothing while its eyes are shut.
+ * Draws what shows of it over the water's paint: its face and leaves while
+ * its funnel is up (see BODY_OVER), its open eyes' shine (see EYE_WHITE) — a
+ * soft glow round each and its glint, nothing while they are shut.
  * @param {Object} inst - Trumpeter instance
  * @param {{left: number, right: number}} view - World rect in view
  */
 export function onDrawShine(inst, view) {
   const open = 1 - inst.lid
+  const parts = bakedFor.get(inst.k)
   const halfW = atlas ? atlas.w * SCALE * HALF : 0
-  if (open <= 0 || inst.x + halfW < view.left || inst.x - halfW > view.right) return
+  if (!parts || inst.x + halfW < view.left || inst.x - halfW > view.right) return
+  inst.lift > 0 && drawFace(inst, parts, BODY_OVER * inst.lift)
+  if (open <= 0) return
   const k = inst.k
   const r = eyeRadius(open)
   const pr = r * (PUPIL_R + (PUPIL_OPEN - PUPIL_R) * open)
@@ -498,11 +552,11 @@ export function onDraw(inst, view, draw) {
   const parts = bakedFor.get(inst.k)
   const halfW = atlas ? atlas.w * SCALE * HALF : 0
   if (!parts || inst.x + halfW < view.left || inst.x - halfW > view.right) return
-  const ext = STALK_REST + inst.lift * inst.reach + inst.pop + inst.thrust
+  const ext = stalkLen(inst)
   const throatBottom = inst.bodyTop - ext
   const throatTop = throatBottom - (THROAT_ROWS - CUP_ROWS) * SCALE
   const lump = lumpY(inst, throatTop)
-  const lean = { h: inst.bodyTop - throatTop, at: SWAY * inst.sway * Math.sin(inst.swayT * SWAY_HZ * FULL_TURN) + inst.follow }
+  const lean = leanOf(inst, throatTop)
   drawStalk(inst, parts.band, ext, lump, lean)
   drawRows(inst, parts.body, inst.bodyTop, 1, 1, 0)
   for (let i = 0; i < THROAT_SLICES; i++) {
@@ -536,7 +590,7 @@ export function onDraw(inst, view, draw) {
 //
 function heldInCup(inst) {
   const rim = rimY(inst)
-  return { x: inst.x + inst.follow + inst.heldDx, y: rim + inst.heldDepth, angle: Math.atan2(inst.follow, inst.bodyTop - rim) * DEG, bite: -inst.heldDepth }
+  return { x: inst.x + inst.follow + inst.heldDx, y: rim + inst.heldDepth, angle: Math.atan2(inst.follow, inst.bodyTop - rim) * DEG + inst.heldDx * CENTRE.tilt, bite: -inst.heldDepth }
 }
 //
 // Where the funnel turns (tilting to spit): the middle of its foot on the
@@ -561,6 +615,24 @@ function drawLipMask(inst) {
     p.y = c.y + Math.sin(t) * ry
   })
   inst.k.drawPolygon({ pts: inst.lipPts })
+}
+//
+// Its face and leaves over the water, `opacity` of them, and its stalk's foot (see STALK_OVER).
+//
+function drawFace(inst, parts, opacity) {
+  const ext = stalkLen(inst)
+  const throatTop = inst.bodyTop - ext - (THROAT_ROWS - CUP_ROWS) * SCALE
+  drawStalk(inst, parts.band, ext, lumpY(inst, throatTop), leanOf(inst, throatTop), up => opacity * Math.max(0, 1 - up / STALK_OVER))
+  drawRows(inst, parts.body, inst.bodyTop, 1, 1, 0, opacity)
+}
+//
+// How long its stalk is now; how it leans under a funnel whose throat's top is at a height.
+//
+function stalkLen(inst) {
+  return STALK_REST + inst.lift * inst.reach + inst.pop + inst.thrust - inst.give
+}
+function leanOf(inst, throatTop) {
+  return { h: inst.bodyTop - throatTop, at: SWAY * inst.sway * Math.sin(inst.swayT * SWAY_HZ * FULL_TURN) + inst.follow }
 }
 //
 // How far across the stalk leans at y: none at its foot, all of the sway
@@ -596,42 +668,98 @@ function follow(inst, ctx, dt) {
   inst.follow += (to - inst.follow) * Math.min(1, (x === null ? FOLLOW_BACK : FOLLOW_RATE) * dt)
 }
 //
-// The hero in its funnel: falling on in till he sticks, then gulped at and
-// shaken to and fro; its stalk winds up shorter and shoots out longer,
+// The hero in its funnel: falling on in till he wedges, bobbing on its stalk, then
+// gulped at and shaken to and fro; its stalk winds up shorter and shoots out longer,
 // pushing him up out of it leaning right; spat out.
 //
 function holdHero(inst, ctx, dt) {
-  inst.heldDx *= Math.exp(-SLIDE_CENTER * dt)
+  centreHero(inst, dt)
+  spring(inst.lean, LEAN, dt)
   if (inst.stuckT < 0) {
-    inst.heldDepth = Math.min(HELD_DEPTH, inst.heldDepth + inst.heldV * dt)
-    inst.heldDepth >= HELD_DEPTH && (inst.stuckT = 0)
+    inst.follow = inst.lean.x
+    inst.heldV += CFG.game.gravity * dt
+    inst.heldDepth += inst.heldV * dt
+    inst.heldDepth >= HELD_DEPTH && wedgeHero(inst)
     return
   }
   inst.stuckT += dt
-  const t = inst.stuckT
+  spring(inst.wedge, WEDGE, dt)
+  inst.heldDepth = HELD_DEPTH + inst.wedge.x + GULP_PULL * gulpPull(inst)
+  const t = inst.stuckT - LAND_TIME
   if (t < SHAKE_TIME) {
-    inst.heldDepth = HELD_DEPTH + GULP_PULL * gulpPull(inst)
-    inst.follow = SHAKE * Math.sin(Math.PI * t / SHAKE_TIME) * Math.sin(t * SHAKE_HZ * FULL_TURN)
+    inst.follow = inst.lean.x + (t < 0 ? 0 : SHAKE * Math.sin(Math.PI * t / SHAKE_TIME) * Math.sin(t * SHAKE_HZ * FULL_TURN))
     return
   }
   const wind = (t - SHAKE_TIME) / WIND_TIME
-  inst.heldDepth = HELD_DEPTH
-  inst.follow = 0
+  inst.follow = inst.lean.x
   if (wind < 1) {
     inst.thrust = -WIND_DOWN * wind * (2 - wind)
     inst.tilt = -WIND_TILT * wind * (2 - wind)
     return
   }
   const u = Math.min(1, (t - SHAKE_TIME - WIND_TIME) / SPIT_TIME)
-  inst.thrust = -WIND_DOWN + (WIND_DOWN + THRUST_UP) * u
-  inst.tilt = -WIND_TILT + (WIND_TILT + SPIT_TILT) * u
-  inst.heldDepth = HELD_DEPTH + (SPIT_DEPTH - HELD_DEPTH) * u
-  inst.follow = SPIT_LEAN * u
+  const pushed = u * u
+  inst.thrust = -WIND_DOWN + (WIND_DOWN + THRUST_UP) * pushed
+  inst.tilt = -WIND_TILT + (WIND_TILT + SPIT_TILT) * pushed
+  inst.heldDepth += (SPIT_DEPTH - inst.heldDepth) * pushed
+  inst.follow += SPIT_LEAN * pushed
   if (u < 1) return
   ctx.onSpit(heldPoint(inst))
+  inst.giveV += RECOIL
   inst.gulp = GULP_TIME
   inst.awakeFor = SLEEP_AFTER
   setState(inst, STATE.AWAKE)
+}
+//
+// He has gone in as far as he fits: his speed goes into the stalk and into his seat.
+//
+function wedgeHero(inst) {
+  inst.wedge.x = 0
+  inst.wedge.v = inst.heldV * (1 - GIVE.share)
+  inst.giveV += inst.heldV * GIVE.share
+  inst.heldDepth = HELD_DEPTH
+  inst.stuckT = 0
+}
+//
+// His way across in the funnel: on as he flew, back to its middle, never out through its wall.
+//
+function centreHero(inst, dt) {
+  const across = { x: inst.heldDx, v: inst.heldVx }
+  spring(across, CENTRE, dt)
+  const wall = Math.max(Math.abs(inst.heldDx), MOUTH.rx * SCALE * inst.cup * WALL_IN)
+  inst.heldDx = Math.max(-wall, Math.min(wall, across.x))
+  inst.heldVx = inst.heldDx === across.x ? across.v : 0
+}
+//
+// The stalk pressed down springs back to its length.
+//
+function springBack(inst, dt) {
+  const down = { x: inst.give, v: inst.giveV }
+  spring(down, GIVE, dt)
+  inst.give = down.x
+  inst.giveV = down.v
+}
+//
+// A damped spring to nought run on, exactly for any dt: `hz` of its swing, `damp` of the
+// damping that would stop it swinging.
+//
+function spring(at, { hz, damp }, dt) {
+  const w = hz * FULL_TURN
+  const swing = w * Math.sqrt(1 - damp * damp)
+  const a = at.x
+  const b = (at.v + damp * w * a) / swing
+  const cos = Math.cos(swing * dt)
+  const sin = Math.sin(swing * dt)
+  const left = Math.exp(-damp * w * dt)
+  at.x = left * (a * cos + b * sin)
+  at.v = left * ((b * swing - damp * w * a) * cos - (a * swing + damp * w * b) * sin)
+}
+//
+// How long a fall of `down` px takes, begun at `v` px/s.
+//
+function fallTime(down, v) {
+  const g = CFG.game.gravity
+  return down <= 0 ? 0 : (Math.sqrt(v * v + 2 * g * down) - v) / g
 }
 function setState(inst, state) {
   inst.state = state
@@ -719,7 +847,7 @@ function slideIn(inst, ctx, dt) {
 // The rim's top: its stalk grown by its lift, its funnel at its width.
 //
 function rimY(inst) {
-  return inst.bodyTop - STALK_REST - inst.lift * inst.reach - inst.pop - inst.thrust - (THROAT_ROWS - CUP_ROWS) * SCALE - (CUP_ROWS - RIM_ROW) * SCALE * inst.cup
+  return inst.bodyTop - stalkLen(inst) - (THROAT_ROWS - CUP_ROWS) * SCALE - (CUP_ROWS - RIM_ROW) * SCALE * inst.cup
 }
 //
 // Whether x is where its mouth can lean to (HERO_REACH of its foot).
@@ -739,7 +867,7 @@ function squeeze(inst) {
 // sticks, nor once it spits).
 //
 function gulpPull(inst) {
-  const t = inst.stuckT
+  const t = inst.stuckT - LAND_TIME
   return t < 0 || t >= SHAKE_TIME ? 0 : HALF - HALF * Math.cos(t * GULP_HZ * FULL_TURN)
 }
 //
@@ -763,9 +891,9 @@ function swell(y, lump) {
 // The stalk from the body up to the throat (len px of it): its tile laid
 // on repeat in thin strips, each as wide as the stalk is there — narrow at
 // the body, as wide as the throat's foot at the top (the topmost strip cut
-// short).
+// short), each as plain as `shownAt` has it so far up over the body (all of it, if none).
 //
-function drawStalk(inst, part, len, lump, lean) {
+function drawStalk(inst, part, len, lump, lean, shownAt = null) {
   const tile = (BAND_ROWS[1] - BAND_ROWS[0]) * SCALE
   const step = tile / BAND_SUBS
   const widen = STALK_TOP_W / (BAND_X2 - BAND_X1) - 1
@@ -773,6 +901,8 @@ function drawStalk(inst, part, len, lump, lean) {
   for (let i = 0; i * step < len; i++) {
     const d = i * step
     const h = Math.min(step, len - d)
+    const opacity = shownAt?.(d) ?? 1
+    if (opacity <= 0) return
     const y = inst.bodyTop - d - h
     const sub = i % BAND_SUBS
     const w = part.w * (1 + widen * (d + h * HALF) / len) * swell(y + h * HALF, lump)
@@ -782,7 +912,8 @@ function drawStalk(inst, part, len, lump, lean) {
       width: w,
       height: h,
       pos: inst.v.set(inst.x + leanAt(inst, lean, y + h * HALF) + mid - w * HALF, y),
-      color: inst.color
+      color: inst.color,
+      opacity
     })
   }
 }
@@ -813,16 +944,17 @@ function rowScale(cup, row) {
 }
 //
 // A part's rows drawn from a world top, its middle on the trumpeter's
-// (shifted dx px across), sx / sy times its size.
+// (shifted dx px across), sx / sy times its size, as much of it as `opacity`.
 //
-function drawRows(inst, part, top, sx, sy, dx) {
+function drawRows(inst, part, top, sx, sy, dx, opacity = 1) {
   inst.k.drawSprite({
     sprite: SPRITE,
     quad: part.quad,
     width: part.w * sx,
     height: part.h * sy,
     pos: inst.v.set(inst.x + dx + (part.x1 - MID_X) * SCALE * sx, top),
-    color: inst.color
+    color: inst.color,
+    opacity
   })
 }
 //

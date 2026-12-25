@@ -194,6 +194,7 @@ const FIREFLY_RADIUS_RANGE = 1.4
 const FIREFLY_GLOW_RADIUS_MULT = 3.0
 const FIREFLY_TWINKLE_FREQ_MIN = 0.6
 const FIREFLY_TWINKLE_FREQ_RANGE = 1.5
+const FIREFLY_TWINKLE_LEAST = 0.75
 const FIREFLY_BASE_ALPHA_MIN = 0.45
 const FIREFLY_BASE_ALPHA_RANGE = 0.45
 const FIREFLY_COLOR_R = 244
@@ -1154,11 +1155,11 @@ function drawFireflyField(k, field) {
   const color = k.rgb(FIREFLY_COLOR_R, FIREFLY_COLOR_G, FIREFLY_COLOR_B)
   for (const fly of field.fireflies) {
     //
-    // Twinkle: cosine wave remapped to [0.25, 1] so the firefly never
-    // disappears entirely (avoids strobe-like on/off flicker).
+    // Twinkle: a sine remapped to [FIREFLY_TWINKLE_LEAST, 1], so the
+    // firefly burns nearly steadily.
     //
     const cycle = 0.5 * (1 + Math.sin(time * fly.twinkleFreq + fly.twinklePhase))
-    const alpha = fly.baseAlpha * (0.25 + 0.75 * cycle)
+    const alpha = fly.baseAlpha * (FIREFLY_TWINKLE_LEAST + (1 - FIREFLY_TWINKLE_LEAST) * cycle)
     //
     // Soft outer glow + bright core — two concentric circles, the
     // outer one wider but faint, the inner one solid.

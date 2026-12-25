@@ -13,29 +13,32 @@ import * as Layers from './cave-layers.js'
 import * as Layout from './cave-layout.js'
 //
 // What winks at the hero in the cave (halo.js), each once, in the order he comes to it, as
-// flatline has laid it down: a runner by the way in, which may run up to the lurker's jaws; the pad
-// plant's leaves on the lake; the striders; the trumpeter, while he stands on those leaves (or already rides a strider); the muddy
-// pool; the slug on its prong, while the flies carry him in sight of it; a few of the woodlice between the thorn
-// shooters (HERD) together, once he has had those shoot each other; the woodlouse at the corridor's left end, before the way down; the mouth of the
+// flatline has laid it down: the runners by the way in, on its walls and on the ground left of the lake, all together, which may run up to the lurker's jaws; the pad
+// plant's leaves on the lake; the striders, all together; the trumpeter, while he stands on those leaves (or already rides a strider); the muddy
+// pool; the slug on its prong, while the flies carry him in sight of it; the woodlice between the thorn
+// shooters all together, once he has had those shoot each other; those at the corridor's left end all together, before the way down; the mouth of the
 // burrow right of the red eye. What he is past already is done with: WAY is how far he has ever come (kept with
 // the game's progress, gone as the level is started over). It may wink but once he has come NEAR px to it and sees it.
 //
 // The animals are drawn of many parts, each with its own turn: as one winks, its picture is kept in a
 // layer (FadeLayer.keep, PAD px round it) and that is laid as its outline and its warmth.
+// Those that wink together are a pack: at most PACK of a name, the ones nearest the hero as they
+// began to wink, each with a light of its own.
 //
 export const WAY = { START: 0, SHORE: 1, PADS: 2, STRIDERS: 3, BANK: 4, CORRIDOR: 5, DEPTHS: 6, PIT: 7 }
 export const NAME = { RUNNER: 'runner', PADS: 'pads', STRIDERS: 'striders', TRUMPET: 'trumpeter', POOL: 'pool', SLUG: 'slug', HERD: 'herd', LOUSE: 'louse', BURROW: 'burrow' }
 const NEAR = { runner: 330, pads: 460, striders: 420, trumpeter: 620, pool: 280, slug: 420, herd: 760, louse: 300, burrow: 260 }
 const R = { runner: 17, pads: 34, striders: 24, trumpeter: 62, pool: 58, slug: 30, herd: 17, louse: 17, burrow: 56 }
-const PAD = 14
+const NOT_IN = -1
+const PAD = 24
 const GAP = 0.004
 const SHORE_X = 600
 const LOUSE_XS = { from: 456, to: 760 }
 const CORRIDOR_LOW = 2100
-const HERD = [0, 1, 2]
+const PACK = { runner: 10, striders: 3, herd: 10, louse: 10 }
 const POOL_IN = 78
 const POOL_LINE = 1.5
-const POOL_GLOW = { wide: 1.25, tall: 190 }
+const MOUTH_LIT = { full: 10, none: 46 }
 const TRUMPET_UP = 30
 const MOUTH_DOWN = 16
 
@@ -53,19 +56,19 @@ const MOUTH_DOWN = 16
  * @returns {Object} Things inst: `list` for Halo.create
  */
 export function create(level, z, on) {
-  const inst = { level, k: level.k, on, picked: {}, moves: {}, spots: {}, herd: [], box: { x: 0, y: 0, w: 0, h: 0 } }
+  const inst = { level, k: level.k, on, picked: {}, mouthPts: null, mouthShown: null, moves: {}, spots: {}, packs: {}, box: { x: 0, y: 0, w: 0, h: 0 } }
   const until = way => () => on.way() >= way
   const { LAYER } = Layers
   inst.list = [
-    thing(inst, NAME.RUNNER, z.runner, until(WAY.SHORE), { at: () => on.shows(LAYER.RUNNERS) && spotOf(pick(inst, NAME.RUNNER, level.runners, isRunnerIn), NAME.RUNNER, runnerSpot), draw: runner => Runner.onDraw(runner, level.drawView) }),
+    ...pack(inst, NAME.RUNNER, z.runner, until(WAY.SHORE), { list: () => on.shows(LAYER.RUNNERS) && level.runners, isFit: isRunnerIn, at: runnerSpot, draw: runner => Runner.onDraw(runner, level.drawView) }),
     { ...base(inst, NAME.PADS, z.pads, until(WAY.PADS)), under: z.padsUnder - GAP, at: () => on.shows(LAYER.PADS) ? padsAt(level.pads) : null, stir: move => Pads.stir(level.pads, move), draw: paint => Pads.onDrawCrownLight(level.pads, paint) },
-    thing(inst, NAME.STRIDERS, z.strider, until(WAY.STRIDERS), { at: () => on.shows(LAYER.STRIDERS) && spotOf(pick(inst, NAME.STRIDERS, level.striders, isStriderUp), NAME.STRIDERS, inPlace), draw: strider => Strider.onDraw(strider, level.drawView) }),
+    ...pack(inst, NAME.STRIDERS, z.strider, until(WAY.STRIDERS), { list: () => on.shows(LAYER.STRIDERS) && level.striders, isFit: isStriderUp, at: inPlace, draw: strider => Strider.onDraw(strider, level.drawView) }),
     { ...thing(inst, NAME.TRUMPET, z.trumpet, until(WAY.BANK), { at: () => on.shows(LAYER.TRUMPET) && !level.inTrumpet && (on.isOnLake() || isPicked(inst, NAME.TRUMPET)) && spotOf(level.trumpet, NAME.TRUMPET, trumpetSpot), draw: trumpet => Trumpet.onDraw(trumpet, level.drawView, level.trumpetDraw) }), where: () => trumpetSpot(level.trumpet) },
-    { ...thing(inst, NAME.POOL, z.pool, until(WAY.CORRIDOR), { at: () => spotOf(level.pool, NAME.POOL, poolSpot) }), prepare: null, draw: drawNothing, glow: poolGlow(level.pool), drawLine: paint => drawPoolLine(level, paint) },
+    { ...thing(inst, NAME.POOL, z.pool, until(WAY.CORRIDOR), { at: () => spotOf(level.pool, NAME.POOL, poolSpot) }), prepare: () => keepShape(inst, Pool.outlineOf(level.pool)), draw: drawNothing, isHollow: true, drawLine: paint => drawPoolLine(level, paint) },
     thing(inst, NAME.SLUG, z.slug, () => on.way() >= WAY.CORRIDOR || on.isGuardBlind(), { at: () => on.shows(LAYER.SLUG) && (isPicked(inst, NAME.SLUG) || on.fliesInSightOf(slugSpot(level.slug))) && spotOf(level.slug, NAME.SLUG, slugSpot), draw: slug => Slug.onDraw(slug, level.drawView) }),
-    ...HERD.map(i => thing(inst, NAME.HERD, z.louse, () => on.way() >= WAY.DEPTHS || !level.eco.lice.some(isHerdLouse), { key: NAME.HERD + i, at: () => spotOf(herdLouse(inst, i), NAME.HERD, inPlace), draw: louse => Eco.drawLouse(level.eco, louse, level.drawView) })),
-    thing(inst, NAME.LOUSE, z.louse, until(WAY.DEPTHS), { at: () => on.shows(LAYER.LOUSE) && spotOf(pick(inst, NAME.LOUSE, level.eco.lice, isLouseByShaft), NAME.LOUSE, inPlace), draw: louse => Eco.drawLouse(level.eco, louse, level.drawView) }),
-    { ...thing(inst, NAME.BURROW, z.burrow, until(WAY.PIT), { at: () => spotOf(pitMouth(inst), NAME.BURROW, burrowSpot) }), prepare: null, draw: drawNothing }
+    ...pack(inst, NAME.HERD, z.louse, () => on.way() >= WAY.DEPTHS || !level.eco.lice.some(isHerdLouse), { list: () => on.areShootersDry() && on.shows(LAYER.LOUSE) && level.eco.lice, isFit: isHerdLouse, at: inPlace, draw: louse => Eco.drawLouse(level.eco, louse, level.drawView) }),
+    ...pack(inst, NAME.LOUSE, z.louse, until(WAY.DEPTHS), { list: () => on.shows(LAYER.LOUSE) && level.eco.lice, isFit: isLouseByShaft, at: inPlace, draw: louse => Eco.drawLouse(level.eco, louse, level.drawView) }),
+    { ...thing(inst, NAME.BURROW, z.burrow, until(WAY.PIT), { at: () => spotOf(pitMouth(inst), NAME.BURROW, burrowSpot) }), prepare: () => keepShape(inst, mouthShape(inst), inst.mouthShown), draw: drawNothing, isHollow: true }
   ]
   return inst
 }
@@ -86,11 +89,24 @@ export function wayAt(floor, x) {
 /**
  * Before a thing's own draw in its layer: as it winks it stirs, standing on its foot.
  * @param {Object|null} inst - Things inst
- * @param {string} key - Which (NAME; of several winking together: with its place among them)
+ * @param {string} name - Which (NAME)
  * @param {Object} body - The one about to be drawn
  * @returns {boolean} Whether it does: the transform is to be popped after
  */
-export function beginStir(inst, key, body) {
+export function beginStir(inst, name, body) {
+  return beginMove(inst, keyOf(inst, name, body), body)
+}
+
+/**
+ * The same for a woodlouse: one at the corridor's left end, or one of the herd.
+ * @param {Object|null} inst - Things inst
+ * @param {Object} louse - The one about to be drawn
+ * @returns {boolean} Whether it does: the transform is to be popped after
+ */
+export function beginLouseStir(inst, louse) {
+  return beginStir(inst, NAME.LOUSE, louse) || beginStir(inst, NAME.HERD, louse)
+}
+function beginMove(inst, key, body) {
   const move = inst?.moves[key]
   if (!move || inst.picked[key] !== body || (move.wide === 1 && move.tall === 1)) return false
   const { k } = inst
@@ -101,15 +117,12 @@ export function beginStir(inst, key, body) {
   k.pushTranslate(k.vec2(-x, -y))
   return true
 }
-
-/**
- * The same for a woodlouse: the one at the corridor's left end, or one of the herd.
- * @param {Object|null} inst - Things inst
- * @param {Object} louse - The one about to be drawn
- * @returns {boolean} Whether it does: the transform is to be popped after
- */
-export function beginLouseStir(inst, louse) {
-  return beginStir(inst, NAME.LOUSE, louse) || HERD.some(i => beginStir(inst, NAME.HERD + i, louse))
+//
+// What one goes by here: its name, one of a pack with its place in it.
+//
+function keyOf(inst, name, body) {
+  const place = inst?.packs[name]?.indexOf(body) ?? NOT_IN
+  return place === NOT_IN ? name : name + place
 }
 function base(inst, name, z, isDone) {
   return { name, under: z - GAP, over: z + GAP, isDone, way: Halo.WAY.STANDS, near: NEAR[name] }
@@ -127,6 +140,12 @@ function thing(inst, name, z, isDone, { at, draw, key = name }) {
     draw: paint => FadeLayer.layKept(inst.k, paint)
   }
 }
+//
+// Several of a kind that wink together (`list`: all of them now, or false; `isFit`: whether one may).
+//
+function pack(inst, name, z, isDone, { list, isFit, at, draw }) {
+  return Array.from({ length: PACK[name] }, (_, i) => thing(inst, name, z, isDone, { key: name + i, at: () => spotOf(packed(inst, name, i, list(), isFit), name, at), draw }))
+}
 function keepSpot(inst, key, spot) {
   if (!spot || !isInView(inst.level.drawView, spot)) return null
   inst.picked[key] = spot.body
@@ -142,45 +161,43 @@ function keepPicture(inst, key, draw) {
   Object.assign(inst.box, { x: x - half - PAD, y: y - r - PAD, w: (half + PAD) * 2, h: (r + PAD) * 2 })
   FadeLayer.keep(inst.k, inst.box, () => drawStirred(inst, key, body, draw))
 }
+//
+// The picture of a hollow in the soil: its outline (world points: one side of it on, the other back)
+// filled (`opacities`: how much at each, all of it if none) by a strip between its sides (the engine's own triangulate now and then gives none).
+//
+function keepShape({ k, box }, pts, opacities) {
+  const xs = pts.map(({ x }) => x)
+  const ys = pts.map(({ y }) => y)
+  const x = Math.min(...xs) - PAD
+  const y = Math.min(...ys) - PAD
+  Object.assign(box, { x, y, w: Math.max(...xs) + PAD - x, h: Math.max(...ys) + PAD - y })
+  FadeLayer.keep(k, box, () => k.drawPolygon({ pts, opacities, indices: stripOf(pts.length) }))
+}
+function stripOf(count) {
+  return Array.from({ length: Math.floor(count / 2) - 1 }, (_, i) => [i, i + 1, count - 1 - i, i + 1, count - 2 - i, count - 1 - i]).flat()
+}
 function drawStirred(inst, key, body, draw) {
-  const stirs = beginStir(inst, key, body)
+  const stirs = beginMove(inst, key, body)
   draw(body)
   stirs && inst.k.popTransform()
 }
 //
-// Of several the one that winks now, as long as it is there; else the one nearest the hero.
+// The one of a pack at a place in it: chosen anew till they wink.
 //
-function pick(inst, name, list, isFit) {
-  const { level } = inst
-  const winking = isPicked(inst, name) ? inst.picked[name] : null
-  if (winking && list.includes(winking) && isFit(winking)) return winking
+function packed(inst, name, i, list, isFit) {
+  if (!list) return null
+  i === 0 && !isPicked(inst, name) && gather(inst, name, list, isFit)
+  const one = inst.packs[name]?.[i]
+  return one && list.includes(one) && isFit(one) ? one : null
+}
+function gather(inst, name, list, isFit) {
+  const { level, packs } = inst
   const hero = level.heroInst?.character?.pos
-  if (!hero) return null
-  let best = null
-  let least = Infinity
-  for (let i = 0; i < list.length; i++) {
-    if (!isFit(list[i])) continue
-    const { x, y } = list[i].pos ?? list[i]
-    const d = Math.hypot(x - hero.x, y - hero.y)
-    if (d >= least) continue
-    least = d
-    best = list[i]
-  }
-  return best
+  packs[name] = hero ? list.filter(isFit).sort((a, b) => farFrom(hero, a) - farFrom(hero, b)).slice(0, PACK[name]) : []
 }
-//
-// The herd's woodlouse of a place: those in view nearest the hero as they began to wink.
-//
-function herdLouse(inst, i) {
-  const { on, level } = inst
-  if (!on.areShootersDry() || !on.shows(Layers.LAYER.LOUSE)) return null
-  i === 0 && !isPicked(inst, NAME.HERD) && gatherHerd(inst, level.heroInst?.character?.pos)
-  return inst.herd[i] && isHerdLouse(inst.herd[i]) ? inst.herd[i] : null
-}
-function gatherHerd(inst, hero) {
-  const { eco, drawView } = inst.level
-  const away = louse => Math.abs(louse.x - hero.x)
-  inst.herd = hero ? eco.lice.filter(louse => isHerdLouse(louse) && isInView(drawView, louse)).sort((a, b) => away(a) - away(b)).slice(0, HERD.length) : []
+function farFrom(hero, one) {
+  const { x, y } = one.pos ?? one
+  return Math.hypot(x - hero.x, y - hero.y)
 }
 function isHerdLouse(louse) {
   const [left, right] = Layout.THORN_SHOOTERS
@@ -201,7 +218,7 @@ function runnerSpot({ pos }) {
   return { x: pos.x, y: pos.y, foot: pos }
 }
 function isRunnerIn(runner) {
-  return Runner.isAbout(runner) && !runner.below && !runner.coiled && !runner.jump && runner.pos.x < SHORE_X && runner.pos.y < Layout.LAKE_SURFACE_Y
+  return Runner.isAbout(runner) && !runner.below && !runner.coiled && runner.pos.x < Layout.LAKE_X1 && runner.pos.y < Layout.LAKE_SURFACE_Y
 }
 function isStriderUp(strider) {
   return !Strider.isUnder(strider) && !Strider.isSunk(strider)
@@ -213,7 +230,7 @@ function padsAt(pads) {
   const { x1, x2 } = Pads.crownSpan(pads)
   const x = (x1 + x2) / 2
   const y = Pads.crownLine(pads).at(x)
-  return y === null ? null : { x, y, r: R.pads }
+  return y === null ? null : { x, y, r: R.pads, half: (x2 - x1) / 2 }
 }
 function trumpetSpot({ x, bodyTop }) {
   return { x, y: bodyTop - TRUMPET_UP, foot: { x, y: bodyTop } }
@@ -225,9 +242,6 @@ function slugSpot({ head, len, dir, y }) {
 function poolSpot({ x1, x2, level }) {
   return { x: x1 + POOL_IN, y: level }
 }
-function poolGlow({ x1, x2, level }) {
-  return { x: (x1 + x2) / 2, y: level, w: (x2 - x1) * POOL_GLOW.wide, h: POOL_GLOW.tall }
-}
 function burrowSpot({ x, y }) {
   return { x, y: y + MOUTH_DOWN, foot: { x, y } }
 }
@@ -235,7 +249,21 @@ function pitMouth(inst) {
   return (inst.mouth ??= Burrow.get().holes.find(hole => hole.x === Layout.PIT.mouth))
 }
 //
-// The burrow's mouth is painted in the soil: only the light comes up in it.
+// The outline of the burrow's mouth: its bore's walls down to their point MOUTH_LIT.none, lit
+// the less past the point MOUTH_LIT.full.
+//
+function mouthShape(inst) {
+  return inst.mouthPts ?? layMouth(inst, pitMouth(inst).bore)
+}
+function layMouth(inst, { lx, ly, rx, ry }) {
+  const { full, none } = MOUTH_LIT
+  const wall = (xs, ys) => Array.from({ length: none }, (_, i) => inst.k.vec2(xs[i], ys[i]))
+  const shown = Array.from({ length: none }, (_, i) => Math.min(1, (none - 1 - i) / (none - 1 - full)))
+  inst.mouthShown = [...shown, ...[...shown].reverse()]
+  return (inst.mouthPts = [...wall(lx, ly), ...wall(rx, ry).reverse()])
+}
+//
+// The burrow's mouth is painted in the soil: only the light comes up round it.
 //
 function drawNothing() {}
 //

@@ -163,6 +163,13 @@ const STEP_DIP = 0.8
 //
 const SHAKEN = { lift: 5.5, out: 3 }
 //
+// Kicking in the water he hangs in, facing the player: his legs tread it by turns,
+// HZ times a second, each drawn up by `up` px and let down again, its foot swinging
+// `out` px out to its side as it comes up and `in` px under him as it goes down, the
+// knee bent out by `knee` of the bones' own bend.
+//
+const KICK = { hz: 2.2, up: 7, out: 4.5, in: 1.5, knee: 0.7 }
+//
 // Squatting he lets his body down till its bottom is CROUCH_OVER px over the
 // ground under it (its mean height CROUCH_AT px off his middle; CROUCH_FLAT px
 // down with none there), CROUCH_MOST px at the most, both feet staying on it
@@ -408,6 +415,7 @@ export function feetNow(inst, x, y, facing) {
  * @param {number} [cfg.crouch=0] - Squatting: how far down (0 … 1)
  * @param {{share: number, facing: number, feet: Array<number>, steps: Array<{share: number, lift: number}>, body: Object|null}|null} [cfg.turn] - Turned side on: how far (0 … 1), which way, how far ahead of their hips the feet stand then, how far round each foot has stepped and how high it is (the one on the side he turns to first), the body picture's sampleBodyTones()
  * @param {{leg: number, lift: number, out: number}|null} [cfg.shake] - The leg he shakes: how high its foot is and how far out (0 … 1)
+ * @param {number|null} [cfg.kickAt] - He hangs in water and kicks (KICK): how long he has (s)
  */
 export function poseStand(inst, cfg) {
   const { x, y, groundAt, dt } = cfg
@@ -454,6 +462,11 @@ export function poseStand(inst, cfg) {
     const side = Math.sign(hip.x - HALF) || 1
     leg.hx = x + hipDx(hip, i, cfg.turn)
     leg.hy = y + hip.y - HALF - HIP_TUCK + inst.bodyDy
+    if (Number.isFinite(cfg.kickAt)) {
+      kickLeg(leg, i, side, cfg.kickAt)
+      layJoin(leg)
+      return
+    }
     const ground = inst.ground[i] ?? groundOver(groundAt, leg.fx, y + hip.y - HALF)
     const shake = cfg.shake?.leg === i ? cfg.shake : null
     const lift = (stepOf(cfg.turn, i)?.lift ?? 0) * STEP_LIFT + (shake?.lift ?? 0) * SHAKEN.lift
@@ -578,6 +591,15 @@ function legShape(standing) {
     x1: 0, x2: 0, y1: 0, y2: 0,
     cover: standing ? CONTOUR_COVER : RUN_COVER
   }
+}
+//
+// A leg treading water (see KICK): drawn up slower than it is thrust down.
+//
+function kickLeg(leg, i, side, at) {
+  const turn = (at * KICK.hz + i / 2) * Math.PI * 2
+  const up = (1 - Math.cos(turn + Math.sin(turn) / 2)) / 2
+  const footX = leg.hx + side * (KICK.out * up - KICK.in * (1 - up))
+  solveKnee(leg, footX, leg.hy + REACH - KICK.up * up, side, KICK.knee)
 }
 function clampShift(shift) {
   return Math.max(-SURFACE_RISE_MAX, Math.min(SURFACE_SINK_MAX, shift))

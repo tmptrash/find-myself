@@ -242,10 +242,12 @@ const LODGE_OUT = 8
 // in it is not seen); across a neck or a cup
 // it is read as coming at LODGE_SLANT at the least (one flying along it),
 // into the cup within CUP_SOLID of its width, into an eye no farther than
-// EYE_OFF of its bulb's radius off its middle. A plant keeps FANGS_MOST.
+// EYE_OFF of its bulb's radius off its middle; its black contour goes round where
+// it goes in too, ENTRY_RIM px thick. A plant keeps FANGS_MOST.
 //
 const PLANT_IN = 0.58
 const LODGE_SLANT = 0.35
+const ENTRY_RIM = 0.9
 const CUP_SOLID = 0.8
 const EYE_OFF = 0.6
 const FANGS_MOST = 12
@@ -1539,8 +1541,8 @@ function addPlant(inst) {
   for (let i = 0; i < inst.fangs.length; i++) addLodged(inst, inst.fangs[i])
 }
 //
-// A fang stuck in it (see lodgeInPlant): its wound, and all of the fang but
-// what lies in the plant.
+// A fang stuck in it (see lodgeInPlant): all of the fang but what lies in the
+// plant, its own contour alone where it goes in.
 //
 function addLodged(inst, fang) {
   const base = baseOf(inst, fang.part, fang.i)
@@ -1551,9 +1553,7 @@ function addLodged(inst, fang) {
   const y = base.y + s * fang.along + c * aside
   const a = base.a + fang.turn
   const out = fang.len - fang.depth
-  const r = woundOf(fang.depth)
-  addWoundAt(inst, x + Math.cos(a) * r * WOUND_IN, y + Math.sin(a) * r * WOUND_IN, r)
-  addPiece(inst, x - Math.cos(a) * out, y - Math.sin(a) * out, a, fang.len, 0, out)
+  addPiece(inst, x - Math.cos(a) * out, y - Math.sin(a) * out, a, fang.len, 0, out, ENTRY_RIM)
 }
 //
 // The cup at its top (see CALYX): the fang (as much as has grown, see
@@ -1604,9 +1604,6 @@ function addWound(inst, thorn) {
   const x = thorn.x - Math.cos(thorn.a) * back
   const y = thorn.y - Math.sin(thorn.a) * back
   if (inst.isSolid(x - Math.cos(thorn.a) * (r + WOUND_RIM + 1), y - Math.sin(thorn.a) * (r + WOUND_RIM + 1))) return
-  addWoundAt(inst, x, y, r)
-}
-function addWoundAt(inst, x, y, r) {
   PolyBatch.addDisc(inst.batch, x, y, r + WOUND_RIM, inst.wound.rim)
   PolyBatch.addDisc(inst.batch, x, y, r, inst.wound.core)
 }
@@ -1619,9 +1616,9 @@ function woundOf(depth) {
 //
 // The piece of a fang from `from` to `to` px along it from its root: the
 // whole fang queued, every point of it past either end laid back onto
-// that end (an end at its root or its tip left as it is).
+// that end (an end at its root or its tip left as it is); its contour, queued first, `rim` px on past `to`.
 //
-function addPiece(inst, x, y, a, len, from, to) {
+function addPiece(inst, x, y, a, len, from, to, rim = 0) {
   const batch = inst.batch
   const base = batch.count
   addSpike(batch, x, y, a, len, len * THORN_W, inst.colors)
@@ -1630,10 +1627,11 @@ function addPiece(inst, x, y, a, len, from, to) {
   const s = Math.sin(a)
   const lo = from <= 0 ? -Infinity : from
   const hi = to >= len ? Infinity : to
+  const body = (base + batch.count) / 2
   for (let i = base; i < batch.count; i++) {
     const p = batch.pts[i]
     const t = (p.x - x) * c + (p.y - y) * s
-    const off = Math.min(0, t - lo) + Math.max(0, t - hi)
+    const off = Math.min(0, t - lo) + Math.max(0, t - hi - (i < body ? rim : 0))
     p.x -= c * off
     p.y -= s * off
   }

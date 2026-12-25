@@ -189,10 +189,13 @@ let PLAYFIELD_SCREEN = ForestCamera.playfieldScreenRect(SCREEN_W, SCREEN_H, GAME
 let PLAYFIELD_ROUNDED = false
 let forestPlayfieldCornerObjs = null
 //
-// Original 1920-wide layout; right-side gameplay shifts by this amount into
-// the extended 3000 px world (lake + main tree stay on the left).
+// Original 1920-wide layout; the right mushroom and what is laid out from it
+// (the stalk-eyes, the shore tree, the left bomb tree) stand this much farther
+// right (lake + main tree stay on the left). Past them lies open ground with
+// the anthill, then the right bomb tree and the cave, laid out from the
+// world's right edge.
 //
-const RIGHT_ZONE_SHIFT_X = WORLD_W - 1920
+const RIGHT_ZONE_SHIFT_X = 1080
 const CORNER_RADIUS = 20
 const CORNER_SPRITE_OUTER = 'forest0-corner-mask-outer'
 const PLAYFIELD_BOTTOM_CORNER_Z = CFG.visual.zIndex.ui + 2500
@@ -267,11 +270,13 @@ const BUG_HOLE_HERO_TRUNK_GAP = 44
 const BUG_HOLE_HERO_FRONT_X1 = LEFT_TREE_FOOT.x + BUG_HOLE_HERO_TRUNK_GAP
 const BUG_HOLE_HERO_FRONT_X2 = BUG_HOLE_CLEAR_SPAN.x2 + BUG_HOLE_HERO_HALF_W
 //
-// The anthill's mound stands between the right trampoline mushroom and the prize eye, this
-// far right of the mushroom; its nest runs under it to the left, in the soil's gap between a
-// bomb tree's roots and the eye's, drawn as the burrow is; the mound just behind the ground's stones.
+// The anthill's mound stands in the open ground between the prize eye and the right bomb tree, this
+// far right of the right trampoline mushroom, nothing near enough to cover it: no plant or
+// stone within ANTHILL_CLEAR_PAD px of what it keeps clear itself. Its nest runs under it, clear of
+// the bomb trees' roots, drawn as the burrow is; the mound just behind the ground's stones.
 //
-const ANTHILL_FROM_TRAMP = 90
+const ANTHILL_FROM_TRAMP = 440
+const ANTHILL_CLEAR_PAD = 26
 const ANTHILL_NEST_Z = BUG_TUNNEL_Z
 const LEFT_TREE_CLEAR_SPANS = [WATER_FLOWER_CLEAR_SPAN, BUG_HOLE_CLEAR_SPAN]
 //
@@ -467,8 +472,8 @@ const PARALLAX_DRAW_CULL_PAD = 48
 //
 const PAR_COLUMN_W = 128
 //
-// A parallax layer spans the whole world plus its scroll padding (over
-// 6000 px) — wider than many mobile GPUs take as one texture (often 4096),
+// A parallax layer spans the screen and its own travel (over 3000 px on a
+// big one) — wider than many mobile GPUs take as one texture (often 4096),
 // which leaves the texture empty and draws it black. Each layer is baked
 // into tiles this wide (whole columns, so column runs only split at tile
 // edges): with its PAR_TILE_PAD border a tile stays under 2048 px, the size
@@ -550,16 +555,14 @@ const RIGHT_PLAT_OFFSET_X = 100
 const PAR_BIG_GROUND_SINK = 8
 const PAR_TRUNK_BOTTOM_Y = FLOOR_Y + PAR_BIG_GROUND_SINK
 //
-// The near row holds a handful of big picture trees.
-//
-const PAR_BIG_TREE_COUNT = 14
-//
 // Picture trees (forest-picture-trees.js) per parallax row, back to front:
-// how many and at what scale (world px per picture px).
+// one every so many world px, and at what scale (world px per picture px).
+// The near row holds a handful of big ones.
 //
-const PAR_SKY_TREE_COUNT = 52
+const PAR_SKY_TREE_EVERY = 109
 const PAR_SKY_TREE_SCALE = 0.62
-const PAR_FAR_TREE_COUNT = 17
+const PAR_MID_TREE_EVERY = 304
+const PAR_NEAR_TREE_EVERY = 343
 const PAR_MID_TREE_SCALE = 0.8
 const PAR_NEAR_TREE_SCALE = 0.96
 //
@@ -634,7 +637,7 @@ const WALL_BORDER_B = OUTER.b
 // the bits of wall) scattered at random along the whole strip the centipede
 // runs on; where they lie and their baked pictures are kept per live k.
 //
-const GROUND_STONE_COUNT = 26
+const GROUND_STONE_COUNT = 34
 const GRASS_STONE_GAP = 5
 const GRASS_STONE_STEP = 130
 const GRASS_TUFT_GAP = 9
@@ -666,7 +669,7 @@ const GROUND_STONE_Z = 7
 // scattered along the same strip, sunk GROUND_PEBBLE_SINK..+RANGE px: they
 // stay under the top of the hero's leg, so the feet step onto them.
 //
-const GROUND_PEBBLE_COUNT = 34
+const GROUND_PEBBLE_COUNT = 45
 const GROUND_PEBBLE_H_MIN = 6
 const GROUND_PEBBLE_H_RANGE = 6
 const GROUND_PEBBLE_SINK = 1
@@ -725,6 +728,14 @@ const KEY_CAMERA_INTRO_DONE = 'forest.cameraIntroDone'
 const KEY_LAST_SPAWN_MODE = 'forest.lastSpawnMode'
 const KEY_LAST_SPAWN_X = 'forest.lastSpawnX'
 const KEY_LAST_SPAWN_Y = 'forest.lastSpawnY'
+//
+// The world's width the place was saved in: the ground past FORMER_OPEN_X
+// moved right with the world's right edge as the level grew, and a place saved
+// there (the cave's hollow) in a world FORMER_WORLD_W wide moves with it.
+//
+const KEY_LAST_SPAWN_WORLD_W = 'forest.lastSpawnWorldW'
+const FORMER_WORLD_W = 3000
+const FORMER_OPEN_X = 2500
 const KEY_RESPAWN_GRACE = 'forest.respawnGrace'
 //
 // The centipede leaves the hero alone until he first reaches the right big
@@ -937,7 +948,7 @@ const GROUND_STONE_HALF_W_MAX = 68
 // Decor mushrooms: pictures from forest-mushrooms.js, this tall (a little
 // random); the widest one keeps the trampolines clear.
 //
-const MUSHROOM_COUNT = 4
+const MUSHROOM_COUNT = 5
 const MUSHROOM_SHORE_CLEAR = 110
 const MUSHROOM_PICTURE_H_MIN = 22
 const MUSHROOM_PICTURE_H_RANGE = 14
@@ -1149,12 +1160,14 @@ const GRASS_Z = FOREST_EAR_TREE_TRUNK_OVERLAY_Z + 0.1
 //
 // What the hero needs now winks at him (halo.js), its light this far under and
 // over the thing's own layer; the hanging stick's middle lies this share of the stick
-// from the cut. The radii the flower's and the stick's glows are measured by, px.
+// from the cut. The radii the flower's and the stick's glows are measured by, and how far
+// from its heart all of the flower lies, px.
 //
 const HALO_GAP = 0.01
 const STICK_MIDDLE = 0.85
 const APPLE_WINK_NEAR = 620
 const FLOWER_WINK_R = 24
+const FLOWER_HALF = 90
 const STICK_WINK_R = 26
 const DROP_STAGE = { GROWING: 0, RIPE: 1 }
 const THING = { BRANCH_TRAMP: 'branchTramp', RIGHT_TRAMP: 'rightTramp', DROP: 'drop', STICK: 'stick', BOMB: 'bomb', APPLE: 'apple' }
@@ -1564,7 +1577,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       trampX
     })
     const lastSpawnMode = get(KEY_LAST_SPAWN_MODE, null)
-    const lastSpawnX = get(KEY_LAST_SPAWN_X, null)
+    const lastSpawnX = savedForestSpawnX()
     const lastSpawnY = get(KEY_LAST_SPAWN_Y, null)
     //
     // Default start: on the ground between the left mushroom and the stump. A saved pose (ground, branch, tree, cave) from
@@ -2451,12 +2464,20 @@ function airborneSpawnY(inst, char) {
   return airborne && overGround ? HERO_FLOOR_Y - SURFACE_DETECT_Y + LOG_SNAP_EMBED : char.pos.y
 }
 //
+// Where he was last left, in this world's width (see KEY_LAST_SPAWN_WORLD_W).
+//
+function savedForestSpawnX() {
+  const x = get(KEY_LAST_SPAWN_X, null)
+  return x > FORMER_OPEN_X ? x + WORLD_W - get(KEY_LAST_SPAWN_WORLD_W, FORMER_WORLD_W) : x
+}
+//
 // Stores spawn pose for the next reload (menu exit, death, or scene leave).
 //
 function writeForestLastSpawnKeys(inst, heroX, heroY) {
   const footY = heroY + SURFACE_DETECT_Y
   set(KEY_LAST_SPAWN_X, heroX)
   set(KEY_LAST_SPAWN_Y, heroY)
+  set(KEY_LAST_SPAWN_WORLD_W, WORLD_W)
   if (isHeroInsideForestPitCave(heroX, footY)) {
     set(KEY_LAST_SPAWN_MODE, SPAWN_MODE_CAVE)
     return
@@ -2857,7 +2878,7 @@ function buildForestFloorBlockers(trampX, branchTrampX, buoySpots, shoreTreeLayo
     ...(earTreeSpots ?? []).map(s => ({ x: s.x, half: EAR_TREE_TRUNK_CLEAR_HALF }))
   ]
   treeFruitAnchorCfg && blockers.push(forestAnchorFruitForestFloorBlocker(treeFruitAnchorCfg))
-  ;[...LEFT_TREE_CLEAR_SPANS, Anthill.clearSpan(anthillX())].forEach(span => blockers.push(spanBlocker(span)))
+  ;[...LEFT_TREE_CLEAR_SPANS, anthillClearSpan()].forEach(span => blockers.push(spanBlocker(span)))
   shoreTreeLayout && blockers.push({ x: shoreTreeLayout.x, half: FOREST_FLOOR_SHORE_TRUNK_CLEAR_HALF })
   return blockers
 }
@@ -2985,22 +3006,21 @@ function rebuildWoodSurfaces(inst) {
 }
 //
 // Horizontal positions — random-walk placement: each next trunk advances by
-// a random fraction of the average cell width, so the gaps between trees
+// a random fraction of `every` px, so the gaps between trees
 // vary irregularly across the whole playfield width. Trees near the centre
 // are removed / shrunk later by the centre-clearing height factor.
 //
-function buildParallaxTreeXs(count, gameLeft, gameRight, focusX = null, focusBias = 0) {
+function buildParallaxTreeXs(every, gameLeft, gameRight, focusX = null, focusBias = 0) {
   const xs = []
   const left = gameLeft + PAR_TREE_EDGE_PAD
   const right = gameRight - PAR_TREE_EDGE_PAD
-  const cell = (right - left) / count
-  let x = left + Math.random() * cell * 0.6
+  let x = left + Math.random() * every * 0.6
   while (x < right) {
     const placed = focusX != null && focusBias > 0
       ? x + (focusX - x) * focusBias * (0.35 + Math.random() * 0.45)
       : x
     xs.push(placed)
-    x += cell * (PAR_TREE_STEP_MIN_FRAC + Math.random() * PAR_TREE_STEP_RANGE_FRAC)
+    x += every * (PAR_TREE_STEP_MIN_FRAC + Math.random() * PAR_TREE_STEP_RANGE_FRAC)
   }
   return xs
 }
@@ -3020,21 +3040,21 @@ async function buildParallaxSprites(k, onStep, isStale = null) {
   bakeParallaxLayer(k, BG_PAR_TREE3_COLOR, PAR_SKY_SPEED, maxScroll, PAR_TREE_HORIZ_BLEED,
     PAR_SKY_WORLD_Y, PAR_SKY_WORLD_H, (ctx, pad) => {
       renderSkyBand(ctx)
-      drawForestPictureTrees(ctx, TREE_SHEET.FAR, buildParallaxTreeXs(PAR_SKY_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad), PAR_TRUNK_BOTTOM_Y, PAR_SKY_TREE_SCALE)
+      drawForestPictureTrees(ctx, TREE_SHEET.FAR, buildParallaxTreeXs(PAR_SKY_TREE_EVERY, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad), PAR_TRUNK_BOTTOM_Y, PAR_SKY_TREE_SCALE)
       bakeParallaxBushes(ctx, pad)
     }, { blurRadius: forestDepthBlurRadiusPx('background'), grade: FOREST_LAYER_GRADE.far })
   onStep && await onStep(1, 4)
   if (isStale?.()) return
   bakeParallaxLayer(k, BG_PAR_TREE2_COLOR, PAR_TREE2_SPEED, maxScroll, PAR_TREE_HORIZ_BLEED,
     parTreeRowWorldY(), parTreeRowWorldH(), (ctx, pad) => {
-      drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_FAR_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_MID), PAR_TRUNK_BOTTOM_Y, PAR_MID_TREE_SCALE)
+      drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_MID_TREE_EVERY, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_MID), PAR_TRUNK_BOTTOM_Y, PAR_MID_TREE_SCALE)
       drawForestPictureBushes(ctx, BUSH_SHEET.MID, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FLOOR_Y, PAR_MID_BUSH_SCALE)
     }, { blurRadius: forestDepthBlurRadiusPx('midground'), grade: FOREST_LAYER_GRADE.mid })
   onStep && await onStep(2, 4)
   if (isStale?.()) return
   bakeParallaxLayer(k, BG_PAR_TREE1_COLOR, PAR_TREE1_SPEED, maxScroll, PAR_TREE_HORIZ_BLEED,
     parTreeRowWorldY(), parTreeRowWorldH(), (ctx, pad) => {
-      drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_BIG_TREE_COUNT, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_NEAR), PAR_TRUNK_BOTTOM_Y, PAR_NEAR_TREE_SCALE)
+      drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_NEAR_TREE_EVERY, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_NEAR), PAR_TRUNK_BOTTOM_Y, PAR_NEAR_TREE_SCALE)
       drawForestPictureBushes(ctx, BUSH_SHEET.NEAR, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FLOOR_Y, PAR_NEAR_BUSH_SCALE)
     }, { blurRadius: forestDepthBlurRadiusPx('nearground'), grade: FOREST_LAYER_GRADE.near })
   onStep && await onStep(3, 4)
@@ -3098,19 +3118,21 @@ function bakeParallaxBushes(ctx, pad) {
   })
 }
 //
-// Bakes one parallax depth layer with horizontal padding so it never gaps at
-// either scroll limit. Optional postFxCfg bakes depth blur and film grain
-// after trees and bushes are painted.
+// Bakes one parallax depth layer, just as wide as the camera's travel shows of
+// it (parallaxLayerW) and horizBleed px past either end. What stands in it is
+// laid out wider, `pad` px past the world's ends, so that the trees pulled
+// toward the main one leave no bare end. Optional postFxCfg bakes depth
+// blur and film grain after trees and bushes are painted.
 //
 function bakeParallaxLayer(k, name, speed, maxScroll, horizBleed, worldY, worldH, drawFn, postFxCfg) {
   const pad = Math.ceil(maxScroll * (1 - speed)) + horizBleed
-  const canvasW = WORLD_W + pad * 2
+  const canvasW = parallaxLayerW(speed, horizBleed)
   const canvasH = worldH
   const canvas = document.createElement('canvas')
   canvas.width = canvasW
   canvas.height = canvasH
   const ctx = canvas.getContext('2d')
-  ctx.translate(pad, -worldY)
+  ctx.translate(horizBleed, -worldY)
   drawFn(ctx, pad)
   applyParallaxPostFxToContext(ctx, canvasW, canvasH, postFxCfg)
   parallaxColumnBoundsMap(k).set(name, measureParallaxColumnBounds(canvas, name === PAR_LAYER_NEAR.color))
@@ -3118,6 +3140,13 @@ function bakeParallaxLayer(k, name, speed, maxScroll, horizBleed, worldY, worldH
   loadParallaxTiles(k, name, canvas)
   canvas.width = 0
   canvas.height = 0
+}
+//
+// How wide a parallax layer is: the screen's width of it, and as far as it
+// runs behind the camera from the level's one end to the other.
+//
+function parallaxLayerW(speed, horizBleed) {
+  return LEFT_MARGIN + VIEW_W + Math.ceil((GAME_W - VIEW_W) * speed) + horizBleed * 2
 }
 //
 // Loads a baked parallax canvas as PAR_TILE_W wide tile sprites.
@@ -3288,6 +3317,7 @@ const FOREST_CHAIN_BUOY_PLATFORM_SIDE_JITTER = 56
 const FOREST_EAR_TREE_RIGHT_COUNT = 2
 const FOREST_EAR_TREE_EAST_GAP = 56
 const FOREST_EAR_TREE_RIGHT_CAVE_MARGIN = 0
+const FOREST_EAR_TREE_RIGHT_SPREAD = 60
 const FOREST_EAR_TREE_MIN_GAP = 240
 const FOREST_EAR_TREE_SCAN_STEP = 4
 //
@@ -3621,11 +3651,12 @@ function buildForestEarTreeSpots(layoutCfg) {
   //
   // The left bomb tree stands right by the right mushroom trampoline, on its
   // left (the nearest free spot there); the right one takes a free spot
-  // right of the trampoline after it.
+  // by the cave, within FOREST_EAR_TREE_RIGHT_SPREAD px of the last it may
+  // stand at: open ground lies between the two.
   //
   const leftOfTramp = trampX == null ? [] : freeForestEarTreeXs(spots, rightXMin, Math.min(rightXMax, trampX), branchTrampX, trampX, shoreTrunkX)
   leftOfTramp.length && tryAddForestEarTreeSpot(spots, leftOfTramp[leftOfTramp.length - 1], branchTrampX, trampX, shoreTrunkX)
-  const rightOfTramp = trampX == null ? [] : freeForestEarTreeXs(spots, Math.max(rightXMin, trampX), rightXMax, branchTrampX, trampX, shoreTrunkX)
+  const rightOfTramp = trampX == null ? [] : freeForestEarTreeXs(spots, Math.max(rightXMin, trampX, rightXMax - FOREST_EAR_TREE_RIGHT_SPREAD), rightXMax, branchTrampX, trampX, shoreTrunkX)
   rightOfTramp.length && tryAddForestEarTreeSpot(spots, rightOfTramp[Math.floor(Math.random() * rightOfTramp.length)], branchTrampX, trampX, shoreTrunkX)
   let attempts = 0
   while (spots.length < FOREST_EAR_TREE_RIGHT_COUNT && attempts < 80) {
@@ -4018,6 +4049,10 @@ function rightTrampX() {
 function anthillX() {
   return rightTrampX() + ANTHILL_FROM_TRAMP
 }
+function anthillClearSpan() {
+  const { x1, x2 } = Anthill.clearSpan(anthillX())
+  return { x1: x1 - ANTHILL_CLEAR_PAD, x2: x2 + ANTHILL_CLEAR_PAD }
+}
 //
 // A baked stone's place on the ground line round x, sunk sink px, or null
 // where it may not lie.
@@ -4028,7 +4063,7 @@ function placeGroundStonePlan(canvas, x, bounds, front, appleSpan, sink) {
   const onAppleStrip = worldX + half >= appleSpan.x1 && worldX - half <= appleSpan.x2
   if (onAppleStrip && canvas.width >= GROUND_STONE_SMALL_W) return null
   if (Math.abs(worldX - STUMP_X) < STUMP_CLEAR_HALF + half && canvas.width >= GROUND_STONE_SMALL_W) return null
-  if ([...LEFT_TREE_CLEAR_SPANS, Anthill.clearSpan(anthillX())].some(span => worldX + half >= span.x1 && worldX - half <= span.x2)) return null
+  if ([...LEFT_TREE_CLEAR_SPANS, anthillClearSpan()].some(span => worldX + half >= span.x1 && worldX - half <= span.x2)) return null
   return {
     canvas,
     front,
@@ -4163,7 +4198,7 @@ function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, decorA
     Math.abs(x - trampX) <= TRAMP_MUSHROOM_CLEAR_HALF ||
     Math.abs(x - branchTrampX) <= TRAMP_MUSHROOM_CLEAR_HALF ||
     Math.abs(x - STUMP_X) <= STUMP_CLEAR_HALF ||
-    LEFT_TREE_CLEAR_SPANS.some(span => x >= span.x1 - MUSHROOM_FLOWER_CLEAR_PAD && x <= span.x2 + MUSHROOM_FLOWER_CLEAR_PAD) ||
+    [...LEFT_TREE_CLEAR_SPANS, anthillClearSpan()].some(span => x >= span.x1 - MUSHROOM_FLOWER_CLEAR_PAD && x <= span.x2 + MUSHROOM_FLOWER_CLEAR_PAD) ||
     isCrackDecorExcluded(x, WORLD_W)
   for (let i = 0; i < MUSHROOM_COUNT; i++) {
     const size = MUSHROOM_PICTURE_H_MIN + rng() * MUSHROOM_PICTURE_H_RANGE
@@ -4406,7 +4441,7 @@ function drawForestDrownHeroClipped(inst) {
 //
 // Part of the drowning hero below the wave, under the water fill so it reads
 // through the tint (the part above is drawn by drawForestDrownHeroClipped),
-// with his legs standing as in idle.
+// kicking with his legs.
 //
 function drawForestDrownHeroUnderwater(inst) {
   if (!inst.forestDrownHeroClipLock || inst.deathHandled) return
@@ -4462,7 +4497,7 @@ function drawDrownHeroUnderWave(inst) {
   const surfaceY = Math.max(topY, lakeSurfaceWorldYAt(inst, char.pos.x))
   const visibleH = topY + fullH - surfaceY
   const x = char.pos.x + drownShakeX(inst)
-  const legs = { x, y: char.pos.y, groundY: char.pos.y + Hero.HERO_FEET_OFFSET_Y, flipX: char.flipX, opacity: char.opacity ?? 1 }
+  const legs = { x, y: char.pos.y, kickAt: k.time(), flipX: char.flipX, opacity: char.opacity ?? 1 }
   inst.drownHeroLegs ??= Hero.createStandLegs(k)
   Hero.drawStandingHeroLegs(inst.drownHeroLegs, legs, false)
   visibleH > 0 && k.drawSprite({
@@ -4582,8 +4617,7 @@ function drawWorldSpriteSlice(k, x1, x2, earth, opacity = 1) {
 function drawParallaxLayerSlice(inst, layer, spriteName, opacity = 1, rgbTint = null, bottomWorldY = Infinity) {
   const k = inst.k
   const drawX = ForestCamera.getParallaxDrawX(inst.camera, layer.speed, layer.bleed)
-  const pad = ForestCamera.getParallaxLayerPad(inst.camera, layer.speed, layer.bleed)
-  const spriteW = WORLD_W + pad * 2
+  const spriteW = parallaxLayerW(layer.speed, layer.bleed)
   const { left: visLeft, right: visRight } = visibleWorldXRange(inst)
   const sx0 = Math.max(visLeft, drawX) - drawX
   const sx1 = Math.min(visRight, drawX + spriteW) - drawX
@@ -6561,7 +6595,7 @@ function drawTrampLight(inst, bundle, paint) {
   drawTrampoline(inst.k, inst.zones, bundle.state, bundle.sprite, paint)
 }
 function trampHaloAt(inst, { state }) {
-  return inst.zones.trampsHidden ? null : { x: state.x, y: FLOOR_Y - TRAMP_TOTAL_H / 2, r: TRAMP_CAP_W / 2 }
+  return inst.zones.trampsHidden ? null : { x: state.x, y: FLOOR_Y - TRAMP_TOTAL_H / 2, r: TRAMP_CAP_W / 2, half: TRAMP_TOTAL_H }
 }
 //
 // The drop — or, while it is still growing, the flower it grows in: that winks
@@ -6570,7 +6604,7 @@ function trampHaloAt(inst, { state }) {
 function dropHaloAt(inst) {
   const flower = inst.waterFlower
   if (!shows(inst, Layers.LAYER.WATER_FLOWER)) return null
-  if (!WaterFlower.isRipe(flower)) return { x: flower.heartX, y: flower.heartY - FLOWER_WINK_R / 2, r: FLOWER_WINK_R, stage: DROP_STAGE.GROWING }
+  if (!WaterFlower.isRipe(flower)) return { x: flower.heartX, y: flower.heartY - FLOWER_WINK_R / 2, r: FLOWER_WINK_R, half: FLOWER_HALF, stage: DROP_STAGE.GROWING }
   const { x, y, r } = WaterFlower.ripeSpot(flower)
   return { x, y, r, stage: DROP_STAGE.RIPE }
 }
@@ -6581,7 +6615,7 @@ function stickMiddle(inst) {
   const stick = HorizFallTwig.hangingAt(inst.shoreFallTwigs)
   if (!stick) return null
   const along = HorizFallTwig.HORIZ_FALL_TWIG_STICK_LEN * STICK_MIDDLE
-  return { x: stick.x + Math.cos(stick.rot) * along, y: stick.y + Math.sin(stick.rot) * along, r: STICK_WINK_R }
+  return { x: stick.x + Math.cos(stick.rot) * along, y: stick.y + Math.sin(stick.rot) * along, r: STICK_WINK_R, half: HorizFallTwig.HORIZ_FALL_TWIG_STICK_LEN }
 }
 //
 // Whether he is up on the right tree's branch — jumping on it too: till he has

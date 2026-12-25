@@ -87,8 +87,8 @@ const TREE_LAKE_GAP = 24
 const LEFT_TREE_HALF_W = 60
 const LEVEL_BRANCH_TRAMP_X = 1110
 const LEVEL_RIGHT_TRAMP_X = 2300
-const LEVEL_ANTHILL_X = LEVEL_RIGHT_TRAMP_X + 90
-const LEVEL_ANTHILL_CLEAR_HALF = 52
+const LEVEL_ANTHILL_X = LEVEL_RIGHT_TRAMP_X + 440
+const LEVEL_ANTHILL_CLEAR_HALF = 78
 const LEVEL_TRAMPS = [
   { x: LEVEL_BRANCH_TRAMP_X, mushroom: TrampMushroom.TRAMP_MUSHROOM.BRANCH },
   { x: LEVEL_RIGHT_TRAMP_X, mushroom: TrampMushroom.TRAMP_MUSHROOM.RIGHT }
@@ -113,8 +113,8 @@ const LEVEL_RIGHT_TREE_SCALE = 0.531
 // close as the level lets its trunk to the cap).
 //
 const LEVEL_BOMB_TREE_TRAMP_CLEAR = 100
-const LEVEL_BOMB_TREE_XS = [LEVEL_RIGHT_TRAMP_X - LEVEL_BOMB_TREE_TRAMP_CLEAR, 2560]
-const LEVEL_CRAWLER_MAX_X = 2614
+const LEVEL_BOMB_TREE_XS = [LEVEL_RIGHT_TRAMP_X - LEVEL_BOMB_TREE_TRAMP_CLEAR, 3180]
+const LEVEL_CRAWLER_MAX_X = 3214
 //
 // The level's right end: its mossy hill climbs to the world's right edge and
 // the open cave lies under it. The cave keeps the level's size, like the
@@ -236,13 +236,13 @@ const STONE_CLEAR = [
 // one meant for a stone goes to the nearest free foot of one, STONE_GAP px
 // clear of it and no farther than STONE_STEP px, as in the level.
 //
-const FERN_SPOTS = [905, 935, 990, 1020, 1230, 1420, 1600, 1705, 1720, 1770, 1990, 2120, 2380, 2620]
+const FERN_SPOTS = [905, 935, 990, 1020, 1230, 1420, 1600, 1705, 1720, 1770, 1990, 2120, 2380, 2540, 2580, 2890, 2930, 3060, 3240]
 const FERN_SIZE_MIN = 42
 const FERN_SIZE_RANGE = 26
 const TUFT_COUNT = 34
 const TUFT_ROOTS_SIZE = 22
 const TUFT_EDGE_BIAS = 1.6
-const MUSHROOM_SPOTS = [1060, 1080, 1660, 1790, 2230, 2700]
+const MUSHROOM_SPOTS = [1060, 1080, 1660, 1790, 2230, 2510, 2990, 3300]
 const STONE_GAP = 5
 const STONE_STEP = 130
 //

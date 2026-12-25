@@ -19,7 +19,8 @@ const AMBIENT_CORE_R = 1.6
 const AMBIENT_OPACITY = 0.75
 const FLICKER_SPEED_MIN = 1.2
 const FLICKER_SPEED_RANGE = 2.4
-const FLICKER_DEPTH = 0.55
+const FLICKER_DEPTH = 0.18
+const SPARK_FLICKER_DEPTH = 0.55
 const CULL_PAD = 24
 //
 // The bright core of an ambient firefly drifts round inside its glow, as a
@@ -364,7 +365,7 @@ export function onDraw(inst, top, bottom) {
   inst.ambient.forEach(f => (f.state === STATE.FREE || f.state === STATE.PERCHING || f.state === STATE.PERCHED) && drawAmbient(inst, f, t, top, bottom))
   inst.sparks.forEach(s => {
     const fade = s.life / s.maxLife
-    const flicker = flickerAt(t, s)
+    const flicker = flickerAt(t, s, SPARK_FLICKER_DEPTH)
     Glow.drawGlow(k, s.x, s.y, s.r, s.color, fade * flicker)
     Glow.drawGlow(k, s.x, s.y, s.r * CORE_GLOW_SCALE, inst.coreRgb, fade)
   })
@@ -386,7 +387,7 @@ export function onDrawNest(inst, top, bottom) {
 function drawAmbient(inst, f, t, top, bottom) {
   if (f.y < top - CULL_PAD || f.y > bottom + CULL_PAD) return
   const k = inst.k
-  const flicker = flickerAt(t, f) * f.fade * f.vis
+  const flicker = flickerAt(t, f, FLICKER_DEPTH) * f.fade * f.vis
   const a = f.orbit + t * f.spin
   const r = AMBIENT_GLOW_R * CORE_ORBIT * (1 + CORE_ORBIT_BREATHE * Math.sin(t * CORE_BREATHE_HZ * FULL_TURN + f.phase))
   Glow.drawGlow(k, f.x, f.y, AMBIENT_GLOW_R, inst.glowRgb, AMBIENT_OPACITY * flicker)
@@ -716,9 +717,10 @@ function openSpot(inst, box) {
   return spot
 }
 //
-// Brightness 1 → (1 - FLICKER_DEPTH) following a per-light sine.
+// Brightness 1 → (1 - depth) following a per-light sine: a wandering firefly
+// burns nearly steadily, a spark flickers.
 //
-function flickerAt(t, light) {
+function flickerAt(t, light, depth) {
   const wave = (1 + Math.sin(t * light.flickerSpeed + light.phase)) / 2
-  return 1 - FLICKER_DEPTH * wave
+  return 1 - depth * wave
 }

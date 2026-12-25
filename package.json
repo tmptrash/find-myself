@@ -16,6 +16,7 @@
 		"compact": "node scripts/compact-assets.js",
 		"ready-kit": "node scripts/pack-ready-kit.js",
 		"cave-peek": "node scripts/pack-cave-peek.js",
+		"loader-backs": "node scripts/pack-loader-backs.js",
 		"postinstall": "node scripts/apply-kaplay-performance-patch.js"
 	},
 	"build": {

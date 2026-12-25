@@ -9,7 +9,7 @@ const MOUTH_DECOR_PAD = 14
 //
 // Field midges, spread along the playfield width
 //
-const MIDGE_FIELD_COUNT = 60
+const MIDGE_FIELD_COUNT = 74
 const MIDGE_SPEED_MIN = 8
 const MIDGE_SPEED_MAX = 22
 const MIDGE_RADIUS_MIN = 1.2
@@ -26,17 +26,20 @@ const MIDGE_FREQ_WANDER_Y_BASE = 2.4
 const MIDGE_FREQ_VARIANCE = 0.4
 const MIDGE_Z = 14
 //
-// They are fireflies: each flashes in a rhythm of its own, dark for DARK s, then lighting
-// up over FLASH.up s and dying away over FLASH.down; between its flashes its lamp glimmers (GLIMMER of
-// it). As it flashes it rises (at LIFT px/s) and sinks back in the dark, so the light draws a little
-// hook in the air, as the real ones do. It faces the way it flies (turning at TURN_RATE per s, once it goes faster
+// They are fireflies: each burns on steadily for BURN s, its light only breathing a little (by BREATH.depth
+// of it at BREATH.speed rad/s), then for a moment its lamp goes down over DIM.down s, stays so for DIM.low
+// and comes up again over DIM.up — never out: it glimmers (GLIMMER of it). Burning it rises slowly (at LIFT
+// px/s) and sinks (SINK) as its lamp is down, so the light draws a little hook in the air, as the real
+// ones do. It faces the way it flies (turning at TURN_RATE per s, once it goes faster
 // than TURN_FROM px/s), its body hanging with the tail down, its lamp there.
 //
-const DARK = { least: 1.1, range: 3.4 }
-const FLASH = { up: 0.16, down: 0.85 }
+const BURN = { least: 7, range: 11 }
+const DIM = { down: 0.6, low: 0.25, up: 0.45 }
+const BREATH = { depth: 0.14, speed: 1.7 }
 const GLIMMER = 0.34
-const LIFT = 17
-const SINK = 5
+const HALF = 0.5
+const LIFT = 1.4
+const SINK = 17
 const TURN_RATE = 6
 const TURN_FROM = 3
 //
@@ -224,7 +227,7 @@ export function updateForestMidges(ctrl, dt, worldLife = 0) {
     const sp = m.speed * dt * move
     m.x += m.driftVx * dt * move + Math.sin(t * m.freqWanderX + m.phase) * sp
     m.y += m.driftVy * dt * move + Math.cos(t * m.freqWanderY + m.phaseY) * sp * 0.7
-    flashMidge(m, dt, bounds)
+    burnMidge(m, dt, t, bounds)
     const pace = (m.x - m.lastX) / Math.max(dt, MIDGE_LEAST_DT)
     m.lastX = m.x
     Math.abs(pace) > TURN_FROM && (m.facing += (Math.sign(pace) - m.facing) * Math.min(1, dt * TURN_RATE))
@@ -305,8 +308,8 @@ function makeMidge(x, y, role) {
     driftVx: (Math.random() - 0.5) * 14,
     driftVy: (Math.random() - 0.5) * 10,
     grow: 1,
-    flashIn: Math.random() * (DARK.least + DARK.range),
-    lit: 0,
+    dimIn: Math.random() * (BURN.least + BURN.range),
+    lit: 1,
     facing: Math.random() < 0.5 ? -1 : 1,
     lastX: x,
     beat: Math.random(),
@@ -333,20 +336,17 @@ function boundsForRole(ctrl, role) {
   return ctrl.field
 }
 //
-// Its lamp and what it does to its flight: `flashIn` runs down in the dark and on below 0
-// through the flash.
+// Its lamp and what it does to its flight: `dimIn` runs down as it burns and on below 0
+// while its lamp is down.
 //
-function flashMidge(m, dt, { minY }) {
-  m.flashIn -= dt
-  const t = -m.flashIn
-  if (t > FLASH.up + FLASH.down) {
-    m.flashIn = DARK.least + Math.random() * DARK.range
-    m.lit = 0
-    return
-  }
-  const fade = 1 - Math.max(0, t - FLASH.up) / FLASH.down
-  m.lit = t <= 0 ? 0 : Math.min(t / FLASH.up, fade * fade)
-  m.y += (t > 0 && m.y > minY ? -LIFT * m.lit : SINK) * dt
+function burnMidge(m, dt, t, { minY }) {
+  m.dimIn -= dt
+  const past = -m.dimIn
+  const rises = past - DIM.down - DIM.low
+  rises > DIM.up && (m.dimIn = BURN.least + Math.random() * BURN.range)
+  const lamp = past <= 0 || rises > DIM.up ? 1 : Math.max(0, 1 - past / DIM.down, rises / DIM.up)
+  m.lit = lamp * (1 - BREATH.depth * HALF * (1 + Math.sin(t * BREATH.speed + m.phase)))
+  m.y += ((m.y > minY ? -LIFT * lamp : 0) + SINK * (1 - lamp)) * dt
 }
 //
 // All the glows, then all the bodies: a batch each.

@@ -423,6 +423,7 @@ export function create(config) {
     lookAtPos: null,
     gaze: { at: null, last: null, isOn: false, x: 0, y: 0 }, // What he looks right at (setGaze), his pupils on their way there
     isUpright: false, // Hangs upright, no jump frames (setUpright)
+    isKicking: false, // Treads water as he drowns (setKicking)
     gesture: HeroGesture.create(), // What he does of his own accord standing still, or dizzy
     fall: { top: y, y, landedFor: 0 }, // The highest he has been since he last stood (trackFall)
     isSubmerging: false,  // Forest lake sink — scene drives Y; skip physics/anim pipeline
@@ -585,6 +586,16 @@ export function setPanic(inst, on) {
  */
 export function setUpright(inst, on) {
   inst.isUpright = on
+}
+
+/**
+ * Has the hero kick with his legs as he drowns, facing the player: his feet tread the
+ * water, on no ground, till told to stop.
+ * @param {Object} inst - Hero instance
+ * @param {boolean} on - Whether he does
+ */
+export function setKicking(inst, on) {
+  inst.isKicking = on
 }
 
 /**
@@ -953,6 +964,7 @@ export function drawStandingHero(k, legs, cfg) {
  * @param {boolean} [cfg.flipX=false] - The body is drawn mirrored
  * @param {number} [cfg.opacity=1] - Shared opacity
  * @param {Object|null} [cfg.look=null] - A look laid over them (setLook's)
+ * @param {number|null} [cfg.kickAt=null] - They tread water: how long they have (s)
  * @param {boolean} front - The part over the body (else the one behind it)
  */
 export function drawStandingHeroLegs(legs, cfg, front) {
@@ -962,7 +974,7 @@ export function drawStandingHeroLegs(legs, cfg, front) {
     HeroLegs.drawFront(legs, opacity, legsLook(cfg.look, legs))
     return
   }
-  poseStandingLegs(legs, cfg.x, cfg.y, cfg.groundY ?? null, null, cfg.flipX)
+  poseStandingLegs(legs, cfg.x, cfg.y, cfg.groundY ?? null, null, cfg.flipX, null, 0, cfg.kickAt)
   HeroLegs.drawBehind(legs, opacity, legsLook(cfg.look, legs))
 }
 
@@ -2045,7 +2057,7 @@ function poseIdle(inst, landed) {
   inst.standLegsOn || (inst.standLegs.shift = inst.standDy)
   inst.standLegsOn = true
   inst.surfaceCandidates = inst.k.get(CFG.game.platformName)
-  HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt(), facing: ch.flipX ? -1 : 1, crouch: HeroGesture.crouchShare(inst.gesture), shake: HeroGesture.legShake(inst.gesture), lean: inst.gesture.lean * inst.direction, turn: turnOf(inst.k, inst.gesture, inst.direction, inst.currentEyeSprite) })
+  HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt(), facing: ch.flipX ? -1 : 1, crouch: HeroGesture.crouchShare(inst.gesture), shake: HeroGesture.legShake(inst.gesture), lean: inst.gesture.lean * inst.direction, turn: turnOf(inst.k, inst.gesture, inst.direction, inst.currentEyeSprite), kickAt: inst.isKicking ? inst.k.time() : null })
   inst.standDy = inst.standLegs.bodyDy
 }
 //
@@ -2247,12 +2259,13 @@ function drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, opacity, look = nul
 }
 //
 // A standing pair posed at once on a flat ground line (or dangling), under a
-// body turned side on (turnOf) and leaning `lean` deg the way it faces, if any.
+// body turned side on (turnOf) and leaning `lean` deg the way it faces, if any;
+// `kickAt`: treading water.
 //
-function poseStandingLegs(legs, x, y, groundY, groundAt = null, flipX = false, turn = null, lean = 0) {
+function poseStandingLegs(legs, x, y, groundY, groundAt = null, flipX = false, turn = null, lean = 0, kickAt = null) {
   const facing = flipX ? -1 : 1
   const at = groundAt ?? (groundY === null ? noGroundAt : flatGroundAt.bind(null, groundY))
-  HeroLegs.poseStand(legs, { x, y, groundAt: at, dt: 0, facing, turn, lean: lean * facing })
+  HeroLegs.poseStand(legs, { x, y, groundAt: at, dt: 0, facing, turn, lean: lean * facing, kickAt })
 }
 function drawRunPose(inst) {
   const ch = inst.character

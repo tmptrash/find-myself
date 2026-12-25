@@ -61,6 +61,18 @@ export function layKept(k, paint) {
 }
 
 /**
+ * How far some world px reach across what was last kept, in shares of its
+ * picture (for a shader that looks round itself in it).
+ * @param {Object} k - Kaplay instance
+ * @param {number} px - World px
+ * @returns {Object} Vec2: across, down
+ */
+export function keptReach(k, px) {
+  const { at } = keptLayers.get(k)
+  return k.vec2(px / at.w, px / at.h)
+}
+
+/**
  * Has a layer's texture sampled smoothly (the engine's own way is to the
  * nearest pixel): for a layer laid back scaled, or a fraction of a pixel
  * off its place.

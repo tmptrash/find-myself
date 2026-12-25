@@ -156,6 +156,21 @@ const TYPE = Object.fromEntries(TYPES.map((type, i) => [type.name, i]))
 // The climber's moods as the list shows them (Haggy.MOOD → words).
 //
 const MOOD_LABELS = { [Haggy.MOOD.EXPLORE]: 'roam (explore)', [Haggy.MOOD.STALK]: 'hunt (stalk)', [Haggy.MOOD.INVESTIGATE]: 'search (investigate)' }
+//
+// What the things that wink at the hero are called in the panel (by
+// cave-halo-things.js NAME).
+//
+const THINGS = {
+  runner: 'entrance runners',
+  pads: 'lily pads',
+  striders: 'water striders',
+  trumpeter: 'trumpeter',
+  pool: 'muddy pool',
+  slug: 'slug',
+  herd: 'woodlice herd',
+  louse: 'lone woodlouse',
+  burrow: 'pit burrow'
+}
 const SPEC = {
   savedKey: KEY_SAVED,
   touchKey: KEY_TOUCH,
@@ -163,6 +178,7 @@ const SPEC = {
   groups: GROUPS,
   apart: APART,
   spots: HERO_SPOTS,
+  things: THINGS,
   types: TYPES,
   needs: NEEDS,
   tickOf,

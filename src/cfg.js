@@ -162,7 +162,7 @@ export const CFG = {
     // part of the fixed playfield round the hero (see forest-camera.js).
     //
     forest: {
-      worldWidth: 3000,
+      worldWidth: 3600,
       sideMargin: 100,              // The world's walls, left and right of the playfield
       playfieldHeight: 1117         // Playfield height inside the world's walls: fills a 1728x1117 screen
     },

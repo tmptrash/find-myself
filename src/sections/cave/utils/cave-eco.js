@@ -81,6 +81,19 @@ const TEND = 1
 //
 const TUNNEL_EVERY = 8
 //
+// A pen with no way in from out of the world that is always to have its woodlice (Layout.LOUSE_PENS
+// `isKept`): one eaten, poisoned, rolled off its floor or gone more than KEPT_NEAR px off the pen is made
+// up for at once, out of the player's sight — in the pen (a spot looked for KEPT_TRIES times), or, all
+// of it seen, KEPT_OFF px past the screen's right edge on its floor, no farther than the pen's `from`: it
+// crawls to it from there. No more than KEPT_OVER over its count of them live at a time. Those rolled down
+// into the depths no more than STRAYS_MOST: one of them goes, out of sight.
+//
+const KEPT_TRIES = 6
+const KEPT_OFF = 40
+const KEPT_NEAR = 120
+const KEPT_OVER = 4
+const STRAYS_MOST = 8
+//
 // The pit under the depths' stalk-eye (Burrow's `pit` holes, its mouths):
 // none lives in the depths: only the woodlice the hero rolls down there
 // get into it, and they gnaw its eye's roots only while the way out is
@@ -1995,8 +2008,52 @@ function tend(inst, dt) {
   clearDead(inst)
   welcome(inst, TEND)
   renewWorms(inst, TEND)
-  for (const pen of Layout.LOUSE_PENS) pen.refill && restock(inst, pen)
+  for (const pen of Layout.LOUSE_PENS) {
+    pen.refill && restock(inst, pen)
+    pen.isKept && keepStocked(inst, pen)
+  }
+  clearStrays(inst)
   for (let i = 0; i < inst.tunnels.length; i++) throughTunnel(inst, inst.tunnels[i])
+}
+//
+// A pen always to have its woodlice brought up to its count (see KEPT_TRIES): with a spot
+// in it out of sight one of its own gone astray out of sight is set down there, else a new one; with
+// none, a new one comes from afar while there are fewer of its own than its count.
+//
+function keepStocked(inst, pen) {
+  const floor = inst.floors.find(f => f.id === pen.on)
+  const own = inst.lice.filter(louse => louse.live && !louse.dead && louse.pen === pen)
+  const astray = own.filter(louse => louse.x < pen.x1 - KEPT_NEAR || louse.x > pen.x2 + KEPT_NEAR)
+  const lost = astray.filter(louse => louse.den < 0 && !louse.coiled && !isSeen(inst, louse.x, louse.y) && !isEaten(inst, louse))
+  for (let i = own.length - astray.length; i < pen.count; i++) {
+    const x = unseenIn(inst, pen, floor)
+    const most = pen.count + (x === null ? 0 : KEPT_OVER)
+    x !== null && lost.length && Woodlouse.remove(lost.pop())
+    if (own.filter(louse => louse.live).length >= most) return
+    const from = x ?? inst.view.right + KEPT_OFF
+    if (from > pen.from) return
+    placeLouse(inst, slotFor(inst, true), { floor: floor.i, x: from, den: -1, pen })
+    own.push(inst.lice[inst.lice.length - 1])
+  }
+}
+//
+// A spot of a pen out of sight (null: none found).
+//
+function unseenIn(inst, pen, floor) {
+  for (let i = 0; i < KEPT_TRIES; i++) {
+    const x = pen.x1 + Math.random() * (pen.x2 - pen.x1)
+    if (!isSeen(inst, x, Habitat.topY(floor, x))) return x
+  }
+  return null
+}
+function isEaten(inst, louse) {
+  return inst.newts.some(newt => newt.tear?.prey === louse)
+}
+function clearStrays(inst) {
+  const strays = inst.lice.filter(louse => louse.live && !louse.dead && !louse.pen && inst.floors[louse.floor]?.id === Layout.PIT.on)
+  if (strays.length <= STRAYS_MOST) return
+  const gone = strays.find(louse => louse.den < 0 && !louse.coiled && !isEaten(inst, louse) && !isSeen(inst, louse.x, louse.y))
+  gone && Woodlouse.remove(gone)
 }
 //
 // How many of a pen's own woodlice are about in it: out on its floor

@@ -187,6 +187,21 @@ const LESSON_SECTION = /^lesson-([a-z]+)\./
 const backdrops = new Map()
 let loaderSection = null
 //
+// A level whose backdrop the menu has not given on this page (opened by its
+// link or by a reload of the game's own, then rebooted by a turned phone or a
+// resized window) stands on a ready picture of it (BACKDROP_STILLS, by
+// section: the menu's frame, darkened and softened as above — npm run
+// loader-backs). Those of all levels are loaded once the page's first loader
+// is gone, a level's own at once when that loader is for it. Any other scene
+// (menu, ready) stands on the level played last; black is only the page's
+// first loader, and a level's till its picture is in.
+//
+const BACKDROP_STILLS = {
+  [FOREST_SECTION]: 'forest/compact/loader_back.webp',
+  [CAVE_SECTION]: 'cave0/compact/loader_back.webp'
+}
+const backdropStills = new Map()
+//
 // The ready screen left for the menu (setLeaveBackdrop): its last frame,
 // darkened as a level's backdrop is, behind a loader that comes
 // up within LEAVE_BACKDROP_MS (the menu baked anew, the engine rebooted as
@@ -268,6 +283,7 @@ export function setLoaderScene(sceneName) {
   loaderSection = sceneName?.match(LESSON_SECTION)?.[1] ?? null
   document.documentElement.classList.toggle(READY_LOADER_CLASS, sceneName === READY_SCENE)
   pickStyle()
+  loaderSection && loadBackdropStill(loaderSection)
 }
 
 /**
@@ -593,6 +609,7 @@ function finishHideLoader() {
   focusGameCanvas()
   loaderToggleListener?.(false)
   tellLevelLoader(false)
+  Object.keys(BACKDROP_STILLS).forEach(loadBackdropStill)
   hideWatcher?.()
   const once = [...hideOnce]
   hideOnce.clear()
@@ -987,15 +1004,29 @@ function followTick(from, to, mark) {
   setLoaderBarPct(from + (to - from) * LoadProgress.shareSince(mark))
 }
 //
-// The loader's own background: the level's backdrop over black, when one
-// is kept for it (setLevelBackdrop), else black.
+// The loader's own background over black: its level's backdrop, or the
+// frame of the ready screen being left, or — for any other scene, once the
+// page's first loader is gone — the backdrop of the level played last.
 //
 function opaqueBackground() {
   isLeaving() && (leaveBackdrop.until = Infinity)
   const left = leaveBackdrop?.until === Infinity ? leaveBackdrop.url : null
-  const level = loaderSection && backdrops.get(loaderSection)
-  if (level) return `${LOADER_BG_OPAQUE} url("${level}") center / cover no-repeat`
-  return left ? `${LOADER_BG_OPAQUE} url("${left}") top / cover no-repeat` : LOADER_BG_OPAQUE
+  if (left && !loaderSection) return `${LOADER_BG_OPAQUE} url("${left}") top / cover no-repeat`
+  const section = loaderSection ?? (lastLoad === null ? null : styleSection())
+  const level = backdrops.get(section) ?? backdropStills.get(section)?.src
+  return level ? `${LOADER_BG_OPAQUE} url("${level}") center / cover no-repeat` : LOADER_BG_OPAQUE
+}
+//
+// Loads a level's ready backdrop (see BACKDROP_STILLS); a loader already up
+// and waiting for it takes it at once.
+//
+function loadBackdropStill(section) {
+  BACKDROP_STILLS[section] && loadPicture(BACKDROP_STILLS[section], takeBackdropStill.bind(null, section))
+}
+function takeBackdropStill(section, img) {
+  backdropStills.set(section, img)
+  const loaderEl = document.getElementById('loader')
+  isLoaderVisible() && (loaderEl.style.background = opaqueBackground())
 }
 //
 // A frame darkened and softened for a loader's backdrop (see

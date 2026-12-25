@@ -196,7 +196,7 @@ function setCount({ level }, key, n) {
   key === LAYER.ANTS ? Ants.setCount(level.ants, n) : Atmosphere.setForestMidgeCount(level.midges, n)
 }
 function usualCount({ level }, key) {
-  return key === LAYER.ANTS ? level.ants.usual : Atmosphere.FOREST_MIDGE_COUNT
+  return key === LAYER.ANTS ? level.ants.usual : level.midges.usual
 }
 //
 // The ground line over the view, while its box is ticked: to the cave's

@@ -43,10 +43,11 @@ const SCATTER_MULT = 43758.5453
 /**
  * Creates the level's swaying plants, none yet.
  * @param {Object} k - Kaplay instance
+ * @param {number|null} [frontZ=null] - The draw z drawFront is called at
  * @returns {Object} Sway inst (`hidden`: none of its plants drawn; `front`: the rows of small plants round the trunks' feet, drawn by drawFront; `rooted`: those plants' feet, world X, and heights)
  */
-export function create(k) {
-  return { k, rows: [], front: [], rooted: [], hidden: false }
+export function create(k, frontZ = null) {
+  return { k, frontZ, rows: [], front: [], rooted: [], hidden: false }
 }
 
 /**
@@ -59,10 +60,11 @@ export function create(k) {
  * @param {function(number): number} cfg.baseAt - World Y at a world X that everything at or under stays still
  * @param {boolean} [cfg.staysShown=false] - Drawn even while the plants are hidden (ground is on the sprite too, or its owner hides it)
  * @param {Array<{x: number, size: number, half: number, isFirm?: boolean}>} cfg.plants - Its plants: foot (world X), height, half width, whether it is a mushroom
+ * @param {number|null} [cfg.z=null] - The draw z drawRow is called at, for what crawls over its plants (forest-ant-place.js; null: nothing does)
  * @returns {Object} Row for drawRow
  */
-export function addRow(inst, { sprite, x, y, baseAt, plants, staysShown = false }) {
-  const row = { k: inst.k, sway: inst, staysShown, sprite, x, y, baseAt, w: 0, h: 0, frame: null, stems: plants.map(createStem), mesh: null, moving: false, pos: inst.k.vec2(x, y) }
+export function addRow(inst, { sprite, x, y, baseAt, plants, staysShown = false, z = null }) {
+  const row = { k: inst.k, sway: inst, staysShown, sprite, x, y, baseAt, plants, z, w: 0, h: 0, frame: null, stems: plants.map(createStem), mesh: null, moving: false, pos: inst.k.vec2(x, y) }
   inst.rows.push(row)
   return row
 }
@@ -74,17 +76,19 @@ export function addRow(inst, { sprite, x, y, baseAt, plants, staysShown = false 
  * @param {Object} plants - The greens (bakeForestFootPlants')
  * @param {number} x - World X of the trunk's foot
  * @param {number} groundY - The ground line
+ * @param {number|null} [z=null] - The draw z the tall ones are drawn at (addRow's)
  * @returns {Object} Row of the tall ones, for drawRow
  */
-export function addFootPlants(inst, plants, x, groundY) {
+export function addFootPlants(inst, plants, x, groundY, z = null) {
   const stones = plants.stones.map(s => ({ x1: x + s.x1 - COLUMN_W, x2: x + s.x2 + COLUMN_W, y: groundY - s.up }))
   const at = { x: Math.round(x + plants.dx), y: groundY + plants.dy }
-  inst.front.push(addRow(inst, { ...at, sprite: plants.small, baseAt: () => groundY, plants: plantsAt(plants.low, x) }))
+  inst.front.push(addRow(inst, { ...at, sprite: plants.small, baseAt: () => groundY, plants: plantsAt(plants.low, x), z: inst.frontZ }))
   inst.rooted.push(...plants.rooted.map(plant => ({ x: x + plant.x, size: plant.size })))
   return addRow(inst, {
     ...at,
     sprite: plants.sprite,
     plants: plantsAt(plants.tall, x),
+    z,
     baseAt: px => stones.find(s => px > s.x1 && px < s.x2)?.y ?? groundY
   })
 }
@@ -135,6 +139,18 @@ export function drawRow(row, opacity = 1) {
  */
 export function drawFront(inst, view) {
   inst.front.forEach(row => isReady(row) && isWorldSpanInView(row.x, row.x + row.w, view) && drawRow(row))
+}
+
+/**
+ * How far aside a point of a row's plants is bent now.
+ * @param {Object} row - addRow's
+ * @param {number} x - World X at rest
+ * @param {number} y - World Y
+ * @returns {number} Px to the right
+ */
+export function asideAt(row, x, y) {
+  if (!row.moving) return 0
+  return pullsAt(row.stems, x, row.baseAt(x) - y).reduce((sum, { stem, by }) => sum + row.stems[stem].bend * by, 0)
 }
 //
 // Plants given from a trunk's foot, in the world.

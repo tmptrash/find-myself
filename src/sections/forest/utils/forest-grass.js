@@ -2,6 +2,7 @@ import { FOREST_PAL, forestRgb } from './forest-palette.js'
 import { applyForestFilmGrainToCanvas } from './forest-parallax-grain.js'
 import { cssRgb, isWorldSpanInView } from './forest-static-bake.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
+import * as AntPlace from './forest-ant-place.js'
 //
 // Tufts of tall grass standing on the ground between the lake and the right
 // hill: clumps of a few tufts, each a handful of blades, every blade drawn
@@ -98,6 +99,12 @@ const PREDATOR = { reach: 20, fullSpeed: 55, force: 0.2 }
 const GAIT = 0.9
 const STRIDE = 46
 const ANIMAL_TALL = 32
+//
+// The ants go up the tallest blade of a tuft when it is at least so high (world px at the
+// level's size), nearly to its tip.
+//
+const ANT_BLADE_H = 19
+const ANT_TIP = 0.93
 const bakedByK = new WeakMap()
 
 /**
@@ -110,7 +117,7 @@ const bakedByK = new WeakMap()
  * @param {function(number, Array<{x: number}>): (number|null)} cfg.footAt - Where a tuft meant for an X stands, those planted already given: there, by a stone lying there, or nowhere (null)
  * @param {function(number): number} cfg.baseY - World Y of the ground under an X
  * @param {number} [cfg.scale=1] - The blades' and clumps' size over the level's
- * @returns {Object} Grass inst (`tufts`: every tuft's foot, world X, and height)
+ * @returns {Object} Grass inst (`tufts`: every tuft's foot, world X, its height and its tallest blade)
  */
 export function create(cfg) {
   const { k, x1, x2, isSpotFree, footAt, baseY, scale = 1 } = cfg
@@ -119,6 +126,7 @@ export function create(cfg) {
   const inst = {
     k,
     atlas,
+    scale,
     blades: [],
     tufts: [],
     movers: [],
@@ -222,6 +230,25 @@ export function onDraw(inst, view) {
     })
   }
 }
+
+/**
+ * What of it the forest's ants crawl over: the tallest blade of every tuft high enough,
+ * swinging with it.
+ * @param {Object} inst - Grass inst
+ * @param {number} z - The draw z over the grass
+ * @param {() => boolean} [isShown] - Whether it shows now
+ * @returns {Array<Object>} Places (forest-ant-place.js)
+ */
+export function antPlaces({ atlas, tufts, scale }, z, isShown) {
+  return tufts
+    .filter(({ tallest }) => atlas.spines[tallest.variant].at(-1).y * tallest.scale < -ANT_BLADE_H * scale)
+    .map(({ tallest: blade }) => AntPlace.onPlant({
+      line: atlas.spines[blade.variant].map(({ x, y }) => ({ x: blade.x + x * blade.scale * (blade.flip ? -1 : 1) * ANT_TIP, y: blade.y + y * blade.scale * ANT_TIP })),
+      z,
+      turn: { at: { x: blade.x, y: blade.y }, angle: () => blade.rest + blade.ang },
+      isShown
+    }))
+}
 //
 // One clump: a few tufts of blades round x, on the ground under each.
 //
@@ -230,7 +257,8 @@ function plantClump(inst, rng, x, footAt, baseY, scale) {
   for (let t = 0; t < tufts; t++) {
     const tx = footAt(x + (rng() * 2 - 1) * CLUMP_SPREAD * scale, inst.tufts)
     if (tx === null) continue
-    inst.tufts.push({ x: tx, size: TUFT_H * scale })
+    const tuft = { x: tx, size: TUFT_H * scale, tallest: null }
+    inst.tufts.push(tuft)
     const blades = TUFT_BLADES_MIN + Math.floor(rng() * TUFT_BLADES_RANGE)
     for (let b = 0; b < blades; b++) {
       const bx = tx + (rng() * 2 - 1) * TUFT_SPREAD * scale
@@ -254,8 +282,12 @@ function plantClump(inst, rng, x, footAt, baseY, scale) {
       blade.damp /= Math.sqrt(blade.scale)
       blade.push /= blade.scale
       inst.blades.push(blade)
+      if (!tuft.tallest || bladeHeight(inst, blade) > bladeHeight(inst, tuft.tallest)) tuft.tallest = blade
     }
   }
+}
+function bladeHeight({ atlas }, { variant, scale }) {
+  return -atlas.spines[variant].at(-1).y * scale
 }
 function byX(a, b) {
   return a.x - b.x
@@ -340,19 +372,21 @@ function bakeAtlas(k) {
   const tones = [forestRgb(pal.shade), forestRgb(pal.base), forestRgb(pal.light)]
   const colors = { tip: forestRgb(pal.tip), gold: forestRgb(pal.dry), lit: forestRgb(pal.lit) }
   const cells = []
+  const spines = []
   for (let v = 0; v < BLADE_VARIANTS; v++) {
     const x0 = v * (CELL_W + ATLAS_PAD)
-    paintBlade(ctx, rng, x0 + CELL_W / 2, CELL_H, tones[v % TONE_COUNT], colors)
+    spines.push(paintBlade(ctx, rng, x0 + CELL_W / 2, CELL_H, tones[v % TONE_COUNT], colors))
     cells.push({ x: x0 / w, y: 0, w: CELL_W / w, h: 1 })
   }
   applyForestFilmGrainToCanvas(canvas, ATLAS_GRAIN_SEED)
   k.loadSprite(ATLAS_SPRITE, canvas)
-  const baked = { cells }
+  const baked = { cells, spines }
   bakedByK.set(k, baked)
   return baked
 }
 //
 // One blade: a curved, tapering leaf from its root (bx, by) up, with a body tone, a lit edge down one side and (rarely) a golden tip.
+// Gives back the line down its middle, from its root.
 //
 function paintBlade(ctx, rng, bx, by, tone, colors) {
   const height = BLADE_H_MIN + rng() * BLADE_H_RANGE
@@ -367,6 +401,7 @@ function paintBlade(ctx, rng, bx, by, tone, colors) {
   paintBladeEdge(ctx, spine, cssRgb(colors.lit))
   rng() < TIP_GOLD_SHARE && paintBladeTip(ctx, spine, cssRgb(colors.gold))
   paintBladeTip(ctx, spine, cssRgb(colors.tip), 0.5)
+  return spine.map(({ x, y }) => ({ x: x - bx, y: y - by }))
 }
 //
 // The blade's outline (left edge up, right edge down).

@@ -49,7 +49,8 @@ const BRANCH_HALF_W = 4
 // bottom.
 //
 const TRUNK_ROWS = [[838, 338, 441], [880, 335, 447], [920, 332, 452], [960, 328, 456], [996, 326, 460]]
-const ANTS = 7
+const BARK_SHARES = [0.15, 0.4, 0.63, 0.86]
+const ANTS = 2
 //
 // The broken branch on the picture: its rect, the point on its stick's
 // middle line under the cut stump and the stick's end at the leaves (the
@@ -147,10 +148,11 @@ export function trunkHalfWidth(inst) {
  * @param {Object} cfg.k - Kaplay inst
  * @param {Object} cfg.sway - The level's swaying plants (forest-plant-sway.js)
  * @param {Object} cfg.layout - Result of buildForestShoreTreeLayout()
+ * @param {number|null} [cfg.z=null] - Its draw z, for what crawls over the greens at its foot
  * @returns {Object} Shore-tree inst (treeData.horizBranch: the landing branch)
  */
 export function create(cfg) {
-  const { k, layout, sway } = cfg
+  const { k, layout, sway, z = null } = cfg
   const branchTopY = layout.branchAttachY - BRANCH_HALF_W
   const scale = (layout.groundY - branchTopY) / (FOOT_Y - BRANCH.y)
   const x1 = Math.round(layout.x + (BRANCH.x1 - FOOT_X) * scale)
@@ -159,7 +161,7 @@ export function create(cfg) {
   const horizBranch = { x1, x2, y: layout.branchAttachY, physY: y, w: BRANCH_HALF_W * 2, platSegs: [{ x1, x2, y }] }
   const inst = { k, x: layout.x, groundY: layout.groundY, scale, treeData: { horizBranch }, greens: null }
   const baked = bakeSprites(inst)
-  baked && (inst.greens = PlantSway.addFootPlants(sway, baked.plants, inst.x, inst.groundY))
+  baked && (inst.greens = PlantSway.addFootPlants(sway, baked.plants, inst.x, inst.groundY, z))
   return inst
 }
 
@@ -171,7 +173,7 @@ export function create(cfg) {
  * @returns {Array<Object>} Places (forest-ant-place.js)
  */
 export function antPlaces(foot, scale, z) {
-  return [AntPlace.create({ rows: AntPlace.rowsOf(TRUNK_ROWS, { x: FOOT_X, y: FOOT_Y }, foot, scale), z, ants: ANTS })]
+  return AntPlace.onBark({ rows: TRUNK_ROWS, shares: BARK_SHARES, at: { x: FOOT_X, y: FOOT_Y }, foot, scale, z, ants: ANTS })
 }
 
 /**

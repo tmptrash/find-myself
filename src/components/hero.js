@@ -725,6 +725,14 @@ export function isAtEase(inst) {
 }
 
 /**
+ * Has him go on standing at ease: he does not squat of his own accord meanwhile (call it every frame).
+ * @param {Object} inst - Hero instance
+ */
+export function stayAtEase(inst) {
+  HeroGesture.putOffCrouch(inst.gesture)
+}
+
+/**
  * A place up one of his legs as he stands.
  * @param {Object} inst - Hero instance
  * @param {number} leg - Which: 0 or 1

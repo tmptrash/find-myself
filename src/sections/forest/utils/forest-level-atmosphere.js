@@ -7,9 +7,8 @@ import * as CavePicture from './forest-cave-picture.js'
 const CRACK_ZONE_W = 163
 const MOUTH_DECOR_PAD = 14
 //
-// Field midges, spread along the playfield width
+// The midges: how fast they fly, how big they are.
 //
-const MIDGE_FIELD_COUNT = 74
 const MIDGE_SPEED_MIN = 8
 const MIDGE_SPEED_MAX = 22
 const MIDGE_RADIUS_MIN = 1.2
@@ -52,15 +51,6 @@ const MIDGE_DRAW_CULL_PAD = 48
 //
 const MIDGE_LAKE_COUNT = 9
 //
-// A small swarm past the left trampoline mushroom (where the apple bug also
-// hunts): MIDGE_TRAMP_COUNT midges from MIDGE_TRAMP_FROM to MIDGE_TRAMP_TO px
-// right of its foot, at the lake swarm's heights; always shown, and like
-// every swarm it comes back after a catch.
-//
-const MIDGE_TRAMP_COUNT = 6
-const MIDGE_TRAMP_FROM = 60
-const MIDGE_TRAMP_TO = 190
-//
 // One over all the rest of the water, higher and wider, and one over the cave: its mouth
 // and the rock by it, up to MIDGE_CAVE_TOP px over the ground, as far as MIDGE_CAVE_SPAN
 // px from the mouth's left edge.
@@ -73,6 +63,11 @@ const MIDGE_CAVE_COUNT = 15
 const MIDGE_CAVE_TOP = 225
 const MIDGE_CAVE_BOTTOM = 16
 const MIDGE_CAVE_SPAN = 340
+//
+// One hangs over a single thing (gatherForestMidges): so many, so far to its sides, from so
+// low to so high over it (px).
+//
+const MIDGE_OVER = { count: 11, side: 72, low: 14, high: 100 }
 const MIDGE_LAKE_SPAN = 100
 const MIDGE_LAKE_PAST_EDGE = 6
 const MIDGE_LAKE_TOP = 62
@@ -94,7 +89,6 @@ const MIDGE_LAKE_REGROW_SEC = 3
 //
 const MIDGE_DRIFT_DECAY = 1.2
 const MIDGE_LEAST_DT = 0.001
-const LEFT_MARGIN = 100
 const RIGHT_MARGIN = 100
 /**
  * Horizontal band of the crack / pit zone (right edge of the playfield).
@@ -115,96 +109,39 @@ export function isCrackDecorExcluded(x, screenW) {
   return x >= screenW - RIGHT_MARGIN + CavePicture.MOUTH.x1 - MOUTH_DECOR_PAD
 }
 /**
- * Creates midges: spread across the playfield, a small swarm by the lake and one by a trampoline mushroom.
+ * Creates the midges: a swarm over the lake, thicker by its shore, and one over the cave. More
+ * swarms come by gatherForestMidges.
  * @param {Object} k - Kaplay instance
  * @param {number} floorY - Floor Y
- * @param {number} screenW - Screen width
- * @param {Object} [opts] - Options
- * @param {number} [opts.lakeX1] - Lake's left edge (a swarm hangs over all the water)
- * @param {number} [opts.caveX] - The cave mouth's left edge (a swarm hangs over the cave)
- * @param {number} [opts.lakeX2] - Lake's right edge (a small swarm hangs over that end)
- * @param {number} [opts.trampX] - Left trampoline mushroom's X (a small swarm hangs past it)
- * @param {boolean} [opts.lakeOnly=false] - Only the lake and trampoline swarms (no field midges)
+ * @param {Object} opts - Options
+ * @param {number} opts.lakeX1 - Lake's left edge
+ * @param {number} opts.lakeX2 - Lake's right edge
+ * @param {number} opts.caveX - The cave mouth's left edge
  * @param {number} [opts.z=MIDGE_Z] - Draw layer
- * @returns {Object} Midges controller
+ * @returns {Object} Midges controller (`usual`: how many there are at first)
  */
-export function createForestMidges(k, floorY, screenW, opts = {}) {
-  const minY = floorY - 70
-  const maxY = floorY - 14
-  const fieldMinX = LEFT_MARGIN + 16
-  const fieldMaxX = getCrackZone(screenW).x1 - 16
-  const fieldSpan = Math.max(40, fieldMaxX - fieldMinX)
-  const midges = []
-  const fieldCount = opts.lakeOnly ? 0 : MIDGE_FIELD_COUNT
-  //
-  // Even horizontal bands with jitter so the swarm reads across the whole
-  // walkable width, not clustered on one side.
-  //
-  for (let i = 0; i < fieldCount; i++) {
-    const slot = (i + Math.random()) / fieldCount
-    midges.push(makeMidge(
-      fieldMinX + slot * fieldSpan,
-      minY + Math.random() * (maxY - minY),
-      'field'
-    ))
-  }
-  const lake = opts.lakeX2 == null ? null : {
-    minX: opts.lakeX2 - MIDGE_LAKE_SPAN,
-    maxX: opts.lakeX2 + MIDGE_LAKE_PAST_EDGE,
+export function createForestMidges(k, floorY, { lakeX1, lakeX2, caveX, z = MIDGE_Z }) {
+  const ctrl = { k, midges: [], bands: {}, usual: 0, look: FireflyPicture.create(k) }
+  addSwarm(ctrl, 'lake', MIDGE_LAKE_COUNT, {
+    minX: lakeX2 - MIDGE_LAKE_SPAN,
+    maxX: lakeX2 + MIDGE_LAKE_PAST_EDGE,
     minY: floorY - MIDGE_LAKE_TOP,
     maxY: floorY - MIDGE_LAKE_BOTTOM
-  }
-  for (let i = 0; lake && i < MIDGE_LAKE_COUNT; i++) {
-    midges.push(makeMidge(
-      lake.minX + Math.random() * (lake.maxX - lake.minX),
-      lake.minY + Math.random() * (lake.maxY - lake.minY),
-      'lake'
-    ))
-  }
-  const tramp = opts.trampX == null ? null : {
-    minX: opts.trampX + MIDGE_TRAMP_FROM,
-    maxX: opts.trampX + MIDGE_TRAMP_TO,
-    minY: floorY - MIDGE_LAKE_TOP,
-    maxY: floorY - MIDGE_LAKE_BOTTOM
-  }
-  for (let i = 0; tramp && i < MIDGE_TRAMP_COUNT; i++) {
-    midges.push(makeMidge(
-      tramp.minX + Math.random() * (tramp.maxX - tramp.minX),
-      tramp.minY + Math.random() * (tramp.maxY - tramp.minY),
-      'tramp'
-    ))
-  }
-  const water = opts.lakeX1 == null ? null : {
-    minX: opts.lakeX1 + MIDGE_WATER_INSET,
-    maxX: opts.lakeX2 - MIDGE_WATER_INSET,
+  })
+  addSwarm(ctrl, 'water', MIDGE_WATER_COUNT, {
+    minX: lakeX1 + MIDGE_WATER_INSET,
+    maxX: lakeX2 - MIDGE_WATER_INSET,
     minY: floorY - MIDGE_WATER_TOP,
     maxY: floorY - MIDGE_WATER_BOTTOM
-  }
-  water && spreadMidges(midges, MIDGE_WATER_COUNT, water, 'water')
-  const cave = opts.caveX == null ? null : {
-    minX: opts.caveX,
-    maxX: opts.caveX + MIDGE_CAVE_SPAN,
+  })
+  addSwarm(ctrl, 'cave', MIDGE_CAVE_COUNT, {
+    minX: caveX,
+    maxX: caveX + MIDGE_CAVE_SPAN,
     minY: floorY - MIDGE_CAVE_TOP,
     maxY: floorY - MIDGE_CAVE_BOTTOM
-  }
-  cave && spreadMidges(midges, MIDGE_CAVE_COUNT, cave, 'cave')
-  const ctrl = {
-    midges,
-    water,
-    cave,
-    lake,
-    tramp,
-    field: {
-      minX: fieldMinX,
-      maxX: fieldMaxX,
-      minY,
-      maxY
-    },
-    k,
-    look: FireflyPicture.create(k)
-  }
+  })
   k.add([
-    k.z(opts.z ?? MIDGE_Z),
+    k.z(z),
     {
       draw() {
         drawForestMidges(k, ctrl)
@@ -213,23 +150,28 @@ export function createForestMidges(k, floorY, screenW, opts = {}) {
   ])
   return ctrl
 }
-/**
- * How many midges there are in all as designed.
- */
-export const FOREST_MIDGE_COUNT = MIDGE_FIELD_COUNT + MIDGE_LAKE_COUNT + MIDGE_TRAMP_COUNT + MIDGE_WATER_COUNT + MIDGE_CAVE_COUNT
 
 /**
- * Makes or takes away midges till there are n (new ones spread over the
- * whole field).
+ * Has one more swarm hang over a single thing.
+ * @param {Object} ctrl - Midges controller
+ * @param {string} role - The swarm's name
+ * @param {{x: number, y: number}} at - The top of what it hangs over
+ * @param {number} [scale=1] - The scene's size over the level's
+ */
+export function gatherForestMidges(ctrl, role, { x, y }, scale = 1) {
+  const { count, side, low, high } = MIDGE_OVER
+  addSwarm(ctrl, role, count, { minX: x - side * scale, maxX: x + side * scale, minY: y - high * scale, maxY: y - low * scale })
+}
+/**
+ * Makes or takes away midges till there are n (new ones go to the
+ * swarms in turn).
  * @param {Object} ctrl - Midges controller
  * @param {number} n - How many
  */
 export function setForestMidgeCount(ctrl, n) {
-  const { minX, maxX, minY, maxY } = ctrl.field
+  const roles = Object.keys(ctrl.bands)
   ctrl.midges.length > n && (ctrl.midges.length = n)
-  while (ctrl.midges.length < n) {
-    ctrl.midges.push(makeMidge(minX + Math.random() * (maxX - minX), minY + Math.random() * (maxY - minY), 'field'))
-  }
+  while (ctrl.midges.length < n) spreadMidges(ctrl, 1, roles[ctrl.midges.length % roles.length])
 }
 /**
  * Advances midge wander inside each role's bounds.
@@ -245,7 +187,7 @@ export function updateForestMidges(ctrl, dt, worldLife = 0) {
   const move = worldLife
   const ease = Math.exp(-MIDGE_DRIFT_DECAY * dt)
   for (const m of ctrl.midges) {
-    const bounds = boundsForRole(ctrl, m.role)
+    const bounds = ctrl.bands[m.role]
     if (m.caught) {
       tickCaughtMidge(m, bounds, dt)
       continue
@@ -323,9 +265,18 @@ export function catchForestMidge(m) {
 }
 
 //
-// Midges spread evenly along a band, each at any height in it.
+// A swarm that keeps to a band.
 //
-function spreadMidges(midges, count, { minX, maxX, minY, maxY }, role) {
+function addSwarm(ctrl, role, count, band) {
+  ctrl.bands[role] = band
+  ctrl.usual += count
+  spreadMidges(ctrl, count, role)
+}
+//
+// Midges spread evenly along a swarm's band, each at any height in it.
+//
+function spreadMidges({ midges, bands }, count, role) {
+  const { minX, maxX, minY, maxY } = bands[role]
   for (let i = 0; i < count; i++) {
     midges.push(makeMidge(minX + (i + Math.random()) / count * (maxX - minX), minY + Math.random() * (maxY - minY), role))
   }
@@ -368,13 +319,6 @@ function tickCaughtMidge(m, bounds, dt) {
   const share = m.role === 'lake' ? MIDGE_LAKE_RESPAWN_SHARE : 1
   m.x = bounds.maxX - Math.random() * (bounds.maxX - bounds.minX) * share
   m.y = bounds.minY + Math.random() * (bounds.maxY - bounds.minY)
-}
-function boundsForRole(ctrl, role) {
-  if (role === 'lake') return ctrl.lake
-  if (role === 'tramp') return ctrl.tramp
-  if (role === 'water') return ctrl.water
-  if (role === 'cave') return ctrl.cave
-  return ctrl.field
 }
 //
 // Its lamp and what it does to its flight: `dimIn` runs down as it burns and on below 0

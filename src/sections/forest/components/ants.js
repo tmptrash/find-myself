@@ -1,17 +1,18 @@
 import { CFG } from '../../../cfg.js'
 import * as AntPlace from '../utils/forest-ant-place.js'
 //
-// Tiny ants crawling all over the forest: along the ground, up and down the trunks
-// and out on their branches, up stems and stalks, over the stump and the stones, and in the
+// Tiny ants crawling all over the forest, always along something that is painted there: the
+// ground's line, the grooves of the trunks and their branches, blades of grass, leaves,
+// stems and stalks, the edges of the stones and the stump's cut, the
 // passages of their anthill (utils/forest-ant-place.js: their places). Under the ground they
 // are nowhere else: a place standing on it ends where its line runs.
-// An ant goes to a spot it has picked, not straight but winding a little, stops there now
+// An ant goes to a spot it has picked, stops there now
 // and then for a moment, its feelers going, and picks the next: on the same place
 // mostly, else down to the ground, or on to a place it leads to. Along the ground it goes over its
 // line, and may climb whatever stands by the spot it has come to.
 // Now and then one finds a seed or a dry needle on the ground and takes it home: the needle on to
 // the mound, the seed down to the stores. In the nest they carry the eggs about.
-// Something may take one (take, leadTo, carry), throw it off (fling) or eat it (catchAnt):
+// Something may call one (visitorTo) and take it (take, leadTo, carry), throw it off (fling) or eat it (catchAnt):
 // another comes out of the nest instead.
 // Seen from above, the same at any turn: one little sheet of FRAMES steps, once with every
 // load, all of the ants in one batch a layer. Those out of sight stand still.
@@ -37,9 +38,7 @@ const LOAD_SHAPE = {
 const SPEED = { least: 11, range: 13 }
 const STEPS_PER_PX = 0.9
 const TURN_RATE = 7
-const WIND = { strong: 2.4, pace: 1.6, range: 1.8 }
 const REACHED = 3
-const EDGE = 1.5
 //
 // It walks with its middle so far over the ground's line (px).
 //
@@ -53,7 +52,7 @@ const STOP = { chance: 0.45, least: 0.3, range: 1.7 }
 const FIDGET = { turn: 0.22, pace: 9 }
 //
 // Where it goes next: down to the ground, or on to another place, by these chances (a place may have a
-// `lead` of its own), else NEAR_BY px off at the most on its place; on the ground WALK px along
+// `leave` or a `lead` of its own), else NEAR_BY px off at the most on its place; on the ground WALK px along
 // it, or, by CLIMB, up what stands within CLIMB_NEAR px. No more go on to a place than
 // CROWD times those it had at first and two.
 //
@@ -63,6 +62,7 @@ const NEAR_BY = 130
 const WALK = { least: 30, range: 190 }
 const CLIMB = 0.55
 const CLIMB_NEAR = 110
+//
 // Under the ground no more of them are than NEST_CROWD times those at first, and a place is not left
 // by the last STAY of its own.
 //
@@ -70,8 +70,10 @@ const CROWD = 1.6
 const NEST_CROWD = 1.25
 const STAY = 0.6
 //
-// On a line it keeps to one side of it, to another by SIDE_PACE a second.
+// On a line it keeps to one side of it, goes for another one by CROSS as it picks a spot, over to it
+// by SIDE_PACE a second.
 //
+const CROSS = 0.3
 const SIDE_PACE = 0.9
 const SETTLE_RATE = 5
 //
@@ -92,7 +94,11 @@ const FALL = 620
 const TUMBLE = 14
 const DAZED = 0.9
 const REBORN = { least: 4, range: 6 }
-const HURRY = 34
+const HURRY = 62
+//
+// A place goes by a point when its line comes this near to it (px).
+//
+const BY = 9
 const bakedFor = new WeakSet()
 
 /**
@@ -110,10 +116,11 @@ const bakedFor = new WeakSet()
 export function create({ k, places, grounds, groundAt, groundZ, scale = 1, carriedZ = null }) {
   bakedFor.has(k) || bake(k)
   const inst = { k, groundAt, scale, carriedZ, isHidden: false, view: null, ants: [], homes: [], usual: 0, v: k.vec2(0, 0), color: k.rgb(255, 255, 255), spot: {} }
-  places.forEach(place => keepOverGround(inst, place))
-  const homes = grounds.map(ground => ({ ...ground, isGround: true, z: groundZ, ants: Math.round((ground.x2 - ground.x1) / GROUND_STEP), places: places.filter(({ door }) => door && middleOf(door) > ground.x1 && middleOf(door) < ground.x2) }))
-  homes.forEach(ground => (ground.nest = ground.places.find(({ takes }) => takes === LOAD.NEEDLE) ?? null))
-  places.forEach(place => (place.ground = homes.find(ground => ground.places.includes(place)) ?? null))
+  const homes = grounds.map(ground => ({ ...ground, isGround: true, z: groundZ, ants: Math.round((ground.x2 - ground.x1) / GROUND_STEP), doors: places.flatMap(({ doors }) => doors.filter(({ x }) => x > ground.x1 && x < ground.x2)) }))
+  homes.forEach(ground => {
+    ground.nests = ground.doors.filter(({ to }) => to.takes === LOAD.NEEDLE)
+    ground.doors.forEach(({ to }) => (to.ground = ground))
+  })
   inst.homes = [...homes, ...places]
   const crew = { n: 0, most: 0 }
   places.filter(({ isNest }) => isNest).forEach(place => {
@@ -168,25 +175,48 @@ export function setCount(inst, n) {
 }
 
 /**
- * The nearest ant on the ground before a point and within reach (a hunter picks its prey), or null.
+ * The nearest ant out of the nest before a point and within reach (a hunter picks its prey), or null.
  * @param {Object} inst - Ants inst
  * @param {number} x - World X
  * @param {number} y - World Y
  * @param {number} reach - Farthest distance
  * @param {number} [dir=0] - The side to look at: 1 right, -1 left, 0 both
  * @param {number} [minAhead=0] - Least distance ahead along that side
+ * @param {number} [above=Infinity] - Farthest up over the point
  * @returns {Object|null} Ant
  */
-export function findNear(inst, x, y, reach, dir = 0, minAhead = 0) {
+export function findNear(inst, x, y, reach, dir = 0, minAhead = 0, above = Infinity) {
   if (inst.isHidden) return null
   let best = null
   let least = reach
   for (const ant of inst.ants) {
-    if (!ant.home.isGround || !isFree(ant) || (dir && (ant.x - x) * dir < minAhead)) continue
+    if (ant.home.isNest || !isFree(ant) || !isShown(ant) || ant.y < y - above || (dir && (ant.x - x) * dir < minAhead)) continue
     const far = Math.hypot(ant.x - x, ant.y - y)
     far < least && (least = far, best = ant)
   }
   return best
+}
+
+/**
+ * The nearest ant that can walk to a point as it is, along the ground or the line it is on, which goes by
+ * there. Takes it: it does only what it is told (leadTo, carry) till it is let go or thrown off.
+ * @param {Object} inst - Ants inst
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {number} reach - Farthest it may be now
+ * @returns {Object|null} Ant
+ */
+export function visitorTo(inst, x, y, reach) {
+  if (inst.isHidden || !groundUnder(inst, x)) return null
+  const near = inst.ants
+    .filter(ant => !ant.home.isNest && isFree(ant) && isShown(ant) && Math.hypot(ant.x - x, ant.y - y) < reach && goesBy(inst, ant.home, x, y))
+    .sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))
+  if (!near.length) return null
+  const [ant] = near
+  ant.isTaken = true
+  ant.load = LOAD.NONE
+  ant.wait = 0
+  return ant
 }
 
 /**
@@ -211,29 +241,22 @@ export function drawAt(inst, ant, at) {
 }
 
 /**
- * Takes an ant off its own ways: it does only what it is told (leadTo, carry) till it is
- * let go or thrown off.
- * @param {Object} ant - Ant
- */
-export function take(ant) {
-  ant.isTaken = true
-  ant.load = LOAD.NONE
-}
-
-/**
- * Has a taken ant hurry along the ground.
+ * Has a taken ant hurry to a point the ground or its line goes by.
  * @param {Object} inst - Ants inst
  * @param {Object} ant - Ant
- * @param {number} x - World X to get to
+ * @param {{x: number, y: number}} to - World point
  * @param {number} dt - Frame delta
  * @returns {boolean} Whether it is there
  */
-export function leadTo(inst, ant, x, dt) {
-  if (Math.abs(x - ant.x) < 1) return true
-  ant.toX = x
-  const pace = Math.min(HURRY * inst.scale * dt, Math.abs(x - ant.x))
+export function leadTo(inst, ant, to, dt) {
+  const pace = HURRY * inst.scale * dt
+  ant.toX = to.x
+  ant.toSide = 0
+  if (ant.home.line) ant.toAt = AntPlace.nearestOn(ant.home, to.x, to.y).at
+  const left = farOff(inst, ant)
+  if (left < Math.max(1, pace)) return true
   ant.steps += pace / inst.scale * STEPS_PER_PX
-  walkGround(inst, ant, pace, dt)
+  walk(inst, ant, pace, dt)
   return false
 }
 
@@ -283,16 +306,18 @@ export function letGo(ant) {
 function isFree(ant) {
   return !ant.isCaught && !ant.isTaken && !ant.isFlying
 }
+function isShown({ home }) {
+  return !home.isShown || home.isShown()
+}
 //
-// A place standing on the ground ends where the ground's line runs: no ant on it goes lower.
+// Whether a home's line, or the ground, runs by a point.
 //
-function keepOverGround(inst, place) {
-  place.low = Infinity
-  if (!place.door) return
-  const { x1, x2 } = place.door
-  place.low = Math.min(...[x1, middleOf(place.door), x2].map(inst.groundAt)) - GROUND_LIFT * inst.scale
-  place.door = { x1, x2, y: Math.min(place.door.y, place.low) }
-  place.rows && (place.rows = place.rows.map(row => ({ ...row, y: Math.min(row.y, place.low) })))
+function goesBy(inst, home, x, y) {
+  if (home.isGround) return x > home.x1 && x < home.x2 && Math.abs(overGround(inst, x) - y) < BY
+  return AntPlace.nearestOn(home, x, y).far < BY
+}
+function groundUnder({ homes }, x) {
+  return homes.find(home => home.isGround && x > home.x1 && x < home.x2) ?? null
 }
 //
 // A home by how many it had at first.
@@ -304,19 +329,28 @@ function likelyHome({ homes }) {
 }
 function newAnt(inst, home, isDweller) {
   const ant = {
-    home, x: 0, y: 0, to: null, toX: 0, toY: 0, at: 0, side: 0, toAt: 0, toSide: 0, onAt: 0, offX: 0, offY: 0, from: null,
+    home, x: 0, y: 0, to: null, toX: 0, at: 0, side: 0, toAt: 0, toSide: 0, onAt: 0, offX: 0, offY: 0, from: null,
     wait: Math.random() * STOP.range, goneFor: 0, heading: Math.random() * Math.PI * 2, steps: Math.random() * FRAMES,
-    pace: SPEED.least + Math.random() * SPEED.range, wind: Math.random() * Math.PI * 2, windPace: WIND.pace + Math.random() * WIND.range,
-    load: LOAD.NONE, isDweller, isCaught: false, rebornLeft: 0, isTaken: false, isCarried: false, isFlying: false, vx: 0, vy: 0
+    pace: SPEED.least + Math.random() * SPEED.range, load: LOAD.NONE, isDweller, isCaught: false, rebornLeft: 0, isTaken: false, isCarried: false, isFlying: false, vx: 0, vy: 0
   }
   countIn(home, 1)
   pickSpot(ant, home, Infinity)
   ant.at = ant.toAt
   ant.side = ant.toSide
-  ant.x = ant.toX
-  ant.y = home.isGround ? overGround(inst, ant.x) : ant.toY
-  home.line && standOnLine(inst, ant, 0)
+  settle(inst, ant)
   return ant
+}
+//
+// Puts it where it has got to at once.
+//
+function settle(inst, ant) {
+  ant.offX = 0
+  ant.offY = 0
+  if (ant.home.line) standOnLine(inst, ant, 0)
+  else {
+    ant.x = ant.toX
+    ant.y = overGround(inst, ant.x)
+  }
 }
 function overGround({ groundAt, scale }, x) {
   return groundAt(x) - GROUND_LIFT * scale
@@ -326,8 +360,8 @@ function onDraw(inst, z) {
   if (isHidden) return
   for (const ant of ants) {
     if ((ant.isCarried ? carriedZ : ant.home.z) !== z || ant.isCaught || (view && (ant.x < view.x1 - VIEW_PAD || ant.x > view.x2 + VIEW_PAD))) continue
-    const { turn, isShown, showsUnder } = ant.home
-    if ((isShown && !isShown()) || ant.y < showsUnder) continue
+    const { turn, showsUnder } = ant.home
+    if (!isShown(ant) || ant.y < showsUnder) continue
     const angle = turn ? turn.angle() : 0
     v.x = ant.x
     v.y = ant.y
@@ -377,14 +411,15 @@ function crawl(inst, ant, dt) {
   }
   const pace = ant.pace * inst.scale * dt
   ant.steps += pace / inst.scale * STEPS_PER_PX
-  if (home.isGround) walkGround(inst, ant, pace, dt)
-  else if (home.line) walkLine(inst, ant, pace, dt)
-  else climb(inst, ant, pace, dt)
+  walk(inst, ant, pace, dt)
+}
+function walk(inst, ant, pace, dt) {
+  if (ant.home.isGround) walkGround(inst, ant, pace, dt)
+  else walkLine(inst, ant, pace, dt)
 }
 function farOff({ spot }, ant) {
   if (ant.home.isGround) return Math.abs(ant.toX - ant.x)
-  if (ant.home.line) return Math.abs(ant.toAt - ant.at) * AntPlace.pointOn(ant.home, ant.at, 0, spot).long
-  return Math.hypot(ant.toX - ant.x, ant.toY - ant.y)
+  return Math.abs(ant.toAt - ant.at) * AntPlace.pointOn(ant.home, ant.at, 0, spot).long
 }
 //
 // Along the ground's line, turned as it rises and falls.
@@ -396,13 +431,7 @@ function walkGround(inst, ant, pace, dt) {
   turnTo(ant, steep, dt)
   ant.x += way * pace * Math.max(Math.abs(Math.cos(steep)), 1 / REACHED)
   ant.y += (overGround(inst, ant.x) - ant.y) * Math.min(1, dt * TURN_RATE * 2)
-  keepOut(inst, ant)
-}
-//
-// Never lower than the ground's line under it, but in the nest.
-//
-function keepOut(inst, ant) {
-  if (ant.home.low !== Infinity) ant.y = Math.min(ant.y, overGround(inst, ant.x))
+  ant.y = Math.min(ant.y, overGround(inst, ant.x))
 }
 //
 // Along a line, over to one side of it and the other.
@@ -418,7 +447,8 @@ function walkLine(inst, ant, pace, dt) {
   turnTo(ant, inst.spot.a + (way < 0 ? Math.PI : 0) + lean, dt)
 }
 //
-// Where its line is now; just come on to it, it gets there by and by.
+// Where its line is now; just come on to it, it gets there by and by. On one that stands on
+// the ground it is never lower than the ground's line.
 //
 function standOnLine(inst, ant, dt) {
   const spot = AntPlace.pointOn(ant.home, ant.at, ant.side, inst.spot)
@@ -426,34 +456,15 @@ function standOnLine(inst, ant, dt) {
   ant.offX *= left
   ant.offY *= left
   ant.x = spot.x + ant.offX
-  ant.y = Math.min(ant.home.low, spot.y + ant.offY)
-  keepOut(inst, ant)
-}
-//
-// Over its place, winding; off its edge (it narrowed, or the ant has just come onto it)
-// it is brought back at a walk, never in a jump.
-//
-function climb(inst, ant, pace, dt) {
-  const { home } = ant
-  turnTo(ant, Math.atan2(ant.toY - ant.y, ant.toX - ant.x), dt)
-  ant.wind += dt * ant.windPace
-  ant.heading += Math.sin(ant.wind * Math.PI) * WIND.strong * dt
-  ant.x += Math.cos(ant.heading) * pace
-  ant.y = backIn(ant.y + Math.sin(ant.heading) * pace, home.rows[0].y, home.rows[home.rows.length - 1].y, pace * 2)
-  const { x1, x2 } = AntPlace.reachAt(home, ant.y)
-  ant.x = backIn(ant.x, x1 + EDGE, x2 - EDGE, pace * 2)
-  keepOut(inst, ant)
-}
-function backIn(at, least, most, step) {
-  const off = Math.max(least, Math.min(most, at)) - at
-  return at + Math.max(-step, Math.min(step, off))
+  ant.y = spot.y + ant.offY
+  if (ant.home.doors.length) ant.y = Math.min(ant.y, overGround(inst, ant.x))
 }
 function turnTo(ant, want, dt) {
   const off = want - ant.heading
   ant.heading += Math.atan2(Math.sin(off), Math.cos(off)) * Math.min(1, dt * TURN_RATE)
 }
 //
-// Tumbling down to the ground it was on.
+// Tumbling down to the ground, whatever it was on.
 //
 function fly(inst, ant, dt) {
   const { home } = ant
@@ -461,11 +472,13 @@ function fly(inst, ant, dt) {
   ant.x += ant.vx * dt
   ant.y += ant.vy * dt
   ant.heading += Math.sign(ant.vx) * TUMBLE * dt
-  if (home.isGround) ant.x = Math.max(home.x1, Math.min(home.x2, ant.x))
+  const ground = home.isGround ? home : groundUnder(inst, ant.x)
+  if (ground) ant.x = Math.max(ground.x1, Math.min(ground.x2, ant.x))
   const floor = overGround(inst, ant.x)
   if (ant.y < floor || ant.vy < 0) return
   ant.y = floor
   ant.isFlying = false
+  ground && ground !== home && moveTo(ant, ground)
   letGo(ant)
   ant.wait = DAZED
 }
@@ -480,14 +493,10 @@ function reborn(inst, ant, dt) {
   ant.load = LOAD.NONE
   letGo(ant)
   moveTo(ant, nest ?? likelyHome(inst))
-  if (nest) ant.at = nest.birth
-  else pickSpot(ant, ant.home, Infinity)
-  ant.toAt = ant.at
-  ant.offX = 0
-  ant.offY = 0
-  ant.x = ant.toX
-  ant.y = ant.home.isGround ? overGround(inst, ant.x) : ant.toY
-  ant.home.line && standOnLine(inst, ant, 0)
+  pickSpot(ant, ant.home, Infinity)
+  if (nest) ant.toAt = nest.birth
+  ant.at = ant.toAt
+  settle(inst, ant)
 }
 function moveTo(ant, home) {
   ant.from = ant.home
@@ -529,7 +538,7 @@ function enter(inst, ant, to) {
 function findLoad(ant) {
   const { home } = ant
   if (home.gives && Math.random() < PICK_UP) ant.load = home.gives
-  if (home.nest && Math.random() < FIND) ant.load = Math.random() < 0.5 ? LOAD.SEED : LOAD.NEEDLE
+  if (home.nests?.length && Math.random() < FIND) ant.load = Math.random() < 0.5 ? LOAD.SEED : LOAD.NEEDLE
 }
 function pickNext(inst, ant) {
   const { home } = ant
@@ -545,9 +554,9 @@ function pickNext(inst, ant) {
     goBy(ant, ways[Math.floor(Math.random() * ways.length)])
     return
   }
-  if (home.ground && !isLoaded && !ant.isDweller && home.n > home.ants * STAY && Math.random() < LEAVE) {
-    goThrough(ant, home.door, home.ground)
-    ant.toAt = 0
+  if (home.ground && !isLoaded && !ant.isDweller && home.n > home.ants * STAY && Math.random() < (home.leave ?? LEAVE)) {
+    const [door] = [...home.doors].sort((a, b) => Math.abs(a.at - ant.at) - Math.abs(b.at - ant.at))
+    goBy(ant, { to: home.ground, at: door.at })
     return
   }
   pickSpot(ant, home, NEAR_BY * inst.scale)
@@ -557,14 +566,13 @@ function pickNext(inst, ant) {
 //
 function pickOnGround(inst, ant) {
   const { home } = ant
-  if (ant.load !== LOAD.NONE && home.nest) {
-    goThrough(ant, home.nest.door, home.nest)
+  if (ant.load !== LOAD.NONE && home.nests.length) {
+    goUp(ant, home.nests.reduce((best, door) => (Math.abs(door.x - ant.x) < Math.abs(best.x - ant.x) ? door : best)))
     return
   }
-  const near = home.places.filter(place => Math.abs(middleOf(place.door) - ant.x) < CLIMB_NEAR * inst.scale && mayGo(ant, place))
+  const near = home.doors.filter(({ x, to }) => Math.abs(x - ant.x) < CLIMB_NEAR * inst.scale && mayGo(ant, to))
   if (near.length && Math.random() < CLIMB) {
-    const place = near[Math.floor(Math.random() * near.length)]
-    goThrough(ant, place.door, place)
+    goUp(ant, near[Math.floor(Math.random() * near.length)])
     return
   }
   ant.to = null
@@ -578,18 +586,21 @@ function mayGo(ant, place) {
   if (place.isNest && !ant.home.isNest && place.crew.n >= place.crew.most) return false
   return place.n < place.most
 }
-function goBy(ant, { to, x, y, at = 0, toAt = 0 }) {
+//
+// Along its line to where that leads on to another place (`toAt`: where on that one).
+//
+function goBy(ant, { to, at, toAt = 0 }) {
   ant.to = to
-  ant.toX = x
-  ant.toY = y
   ant.toAt = at
   ant.onAt = toAt
 }
-function goThrough(ant, door, to) {
+//
+// Along the ground to what stands there.
+//
+function goUp(ant, { to, x, at }) {
   ant.to = to
-  ant.toX = door.x1 + EDGE + Math.random() * Math.max(0, door.x2 - door.x1 - EDGE * 2)
-  ant.toY = door.y
-  ant.onAt = 0
+  ant.toX = x
+  ant.onAt = at
 }
 //
 // Any spot of its place no farther than `reach`.
@@ -600,23 +611,10 @@ function pickSpot(ant, home, reach) {
     ant.toX = home.x1 + Math.random() * (home.x2 - home.x1)
     return
   }
-  if (home.line) {
-    const part = reach === Infinity ? 1 : reach / AntPlace.pointOn(home, ant.at, 0, {}).long
-    const from = Math.max(0, ant.at - part)
-    ant.toAt = from + Math.random() * (Math.min(1, ant.at + part) - from)
-    ant.toSide = Math.random() * 2 - 1
-    return
-  }
-  const top = Math.max(home.rows[0].y, ant.y - reach)
-  const bottom = Math.min(home.rows[home.rows.length - 1].y, reach === Infinity ? Infinity : ant.y + reach)
-  ant.toY = top + Math.random() * Math.max(0, bottom - top)
-  const { x1, x2 } = AntPlace.reachAt(home, ant.toY)
-  const left = Math.max(x1 + EDGE, reach === Infinity ? x1 : ant.x - reach)
-  const right = Math.min(x2 - EDGE, reach === Infinity ? x2 : ant.x + reach)
-  ant.toX = left + Math.random() * Math.max(0, right - left)
-}
-function middleOf({ x1, x2 }) {
-  return (x1 + x2) / 2
+  const part = reach === Infinity ? 1 : reach / AntPlace.pointOn(home, ant.at, 0, {}).long
+  const from = Math.max(0, Math.min(home.top, ant.at) - part)
+  ant.toAt = from + Math.random() * (Math.min(home.top, ant.at + part) - from)
+  if (reach === Infinity || Math.random() < CROSS) ant.toSide = Math.random() * 2 - 1
 }
 //
 // The sheet of its steps, side by side: too small a picture for the film grain to show on.

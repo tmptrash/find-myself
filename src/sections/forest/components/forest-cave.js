@@ -41,11 +41,11 @@ const LAYERS = {
   low: { paint: CavePicture.paintLow, seed: 0.49, up: 50 }
 }
 //
-// The big rock over the ground, for the ants: how far it reaches at some heights over the
-// ground's line, from the level's edge ([y, x1, x2], top to bottom).
+// The big rock over the ground, for the ants: its edge, from its foot over its top, from
+// the level's edge and the ground's line ([x, y]).
 //
-const ROCK_ROWS = [[-146, -76, 20], [-125, -84, 74], [-98, -76, 56], [-78, -82, 96], [-48, -86, 98], [-9, -54, 76]]
-const ROCK_ANTS = 9
+const ROCK_EDGE = [[-54, -9], [-84, -48], [-80, -78], [-74, -98], [-82, -125], [-79, -145], [-66, -157], [20, -159]]
+const ROCK_ANTS = { n: 6, step: 9, half: 1 }
 const EDGE_OVER = 24
 const FLOOR_DOWN = 16
 const VIEW_PAD = 80
@@ -127,7 +127,7 @@ export function rockX(worldW) {
 }
 
 /**
- * What of it the forest's ants crawl over: the big rock over the ground.
+ * What of it the forest's ants crawl over: the edge of the big rock over the ground.
  * @param {number} worldW - The level's width
  * @param {number} floorY - Its ground line's Y
  * @param {number} z - The rock's draw z
@@ -135,7 +135,8 @@ export function rockX(worldW) {
  */
 export function antPlace(worldW, floorY, z) {
   const edgeX = worldW - EDGE_MARGIN
-  return AntPlace.create({ rows: ROCK_ROWS.map(([y, x1, x2]) => ({ y: floorY + y, x1: edgeX + x1, x2: edgeX + x2 })), z, ants: ROCK_ANTS, isAloft: true })
+  const line = AntPlace.evenly(ROCK_EDGE.map(([x, y]) => ({ x: edgeX + x, y: floorY + y })), ROCK_ANTS.step)
+  return AntPlace.onLine({ line, half: [ROCK_ANTS.half], z, ants: ROCK_ANTS.n, isAloft: true })
 }
 
 /**

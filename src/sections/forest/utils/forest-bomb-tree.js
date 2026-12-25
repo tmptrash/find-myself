@@ -139,12 +139,13 @@ export function releaseForestBombTrees() {
  * @param {Object} cfg.sway - The level's swaying plants (forest-plant-sway.js)
  * @param {Array<{x: number, groundY: number}>} cfg.spots - World points where the trunks meet the ground
  * @param {Array<{x1: number, y1: number, x2: number, y2: number}>} [cfg.shut] - World boxes no root comes into (the open cave)
+ * @param {number|null} [cfg.z=null] - The draw z of the trees, for what crawls over the greens at their feet
  * @returns {Object} Bomb tree inst
  */
 export function create(cfg) {
-  const { k, spots, sway, shut = [] } = cfg
+  const { k, spots, sway, shut = [], z = null } = cfg
   const trees = spots.map((spot, i) => ({ x: spot.x, groundY: spot.groundY, look: TREES[i % TREES.length], lookIndex: i % TREES.length, sprites: null, roots: null, ...swingOf(spot, TREES[i % TREES.length]) }))
-  const inst = { k, trees, sway, shut }
+  const inst = { k, trees, sway, shut, z }
   ensureSprites(inst)
   return inst
 }
@@ -170,7 +171,7 @@ export function antPlaces(inst, z, isShown) {
       turn,
       isShown
     }))
-    branches.forEach(branch => AntPlace.graft(stem, branch))
+    branches.forEach(branch => AntPlace.link(stem, branch))
     return [stem, ...branches]
   })
 }
@@ -289,7 +290,7 @@ function ensureSprites(inst) {
       foot: { x: tree.x, y: tree.groundY },
       shut: inst.shut
     })
-    tree.greens = PlantSway.addFootPlants(inst.sway, footPlants(inst.k, tree, i), tree.x, tree.groundY)
+    tree.greens = PlantSway.addFootPlants(inst.sway, footPlants(inst.k, tree, i), tree.x, tree.groundY, inst.z)
   })
 }
 //

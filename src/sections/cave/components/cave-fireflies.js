@@ -14,7 +14,7 @@ import { CAVE_CFG } from '../cfg.js'
 //
 const AMBIENT_SPEED = 22
 const AMBIENT_TURN_RATE = 0.9
-const AMBIENT_GLOW_R = 9
+const AMBIENT_GLOW_R = 6
 const AMBIENT_CORE_R = 1.6
 const AMBIENT_OPACITY = 0.5
 const FLICKER_SPEED_MIN = 1.2
@@ -28,7 +28,7 @@ const CULL_PAD = 24
 // (breathing by CORE_ORBIT_BREATHE of it at CORE_BREATHE_HZ), at
 // CORE_SPIN..+RANGE rad/s, either way round.
 //
-const CORE_ORBIT = 0.2
+const CORE_ORBIT = 0.3
 const CORE_ORBIT_BREATHE = 0.25
 const CORE_BREATHE_HZ = 0.6
 const CORE_SPIN = 1.2

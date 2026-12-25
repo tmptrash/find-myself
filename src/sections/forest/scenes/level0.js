@@ -32,6 +32,7 @@ import * as DreamBubble from '../../../components/dream-bubble.js'
 import { bindPointerActivate } from '../../../utils/pointer-activate.js'
 import {
   createForestMidges,
+  gatherForestMidges,
   updateForestMidges,
   isCrackDecorExcluded,
   getCrackZone
@@ -1553,7 +1554,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       k.pos(leftTree.crown.x, leftTree.crown.y),
       k.z(CFG.visual.zIndex.platforms - 2)
     ])
-    const plantSway = PlantSway.create(k)
+    const plantSway = PlantSway.create(k, GRASS_Z)
     leftTree && createForestLeftTreeGreens(k, plantSway, leftTree.plants)
     const floorBounds = createLevelBounds(k)
     if (await forestBootstrapPause(bootstrap, 27, session)) return
@@ -1847,7 +1848,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       branchPlat,
       branchPlatHome,
       branchPlatSegs: branchPlatBundle,
-      midges: createForestMidges(k, FLOOR_Y, WORLD_W, { lakeX1, lakeX2, trampX: branchTrampX, caveX: ForestCave.mouthLeftX(WORLD_W) }),
+      midges: createForestMidges(k, FLOOR_Y, { lakeX1, lakeX2, caveX: ForestCave.mouthLeftX(WORLD_W) }),
       pit: null,
       woodSurfaces: [
         { x1: horizBranch.x1, x2: horizBranch.x2, y: branchPlatY, h: HORIZ_PLATFORM_H }
@@ -1974,7 +1975,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     const shoreTreeLayout = ShoreTree.buildForestShoreTreeLayout(chainBuoySpots, FLOOR_Y)
     settledFor.has(k) || await ShoreTree.loadForestShoreTree()
     if (forestInitStale(session)) return
-    inst.shoreTree = shoreTreeLayout ? ShoreTree.create({ k, layout: shoreTreeLayout, sway: plantSway }) : null
+    inst.shoreTree = shoreTreeLayout ? ShoreTree.create({ k, layout: shoreTreeLayout, sway: plantSway, z: FOREST_EAR_TREE_TRUNK_OVERLAY_Z }) : null
     const shoreBranch = inst.shoreTree?.treeData?.horizBranch
     if (shoreBranch) {
       const shorePlatBundle = createForestHorizBranchPlatforms(
@@ -2012,6 +2013,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       k,
       spots: earTreeSpots,
       sway: plantSway,
+      z: FOREST_EAR_TREE_Z,
       shut: ForestCave.rootBoxes(WORLD_W, FLOOR_Y)
     })
     inst.spikyTomatoes = SpikyTomato.create({
@@ -2031,6 +2033,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     createForestEarTreeLayer(k, inst)
     createForestShoreTreeLayer(k, inst)
     createForestStump(k, inst)
+    gatherMidgesOverThings(inst)
     const forestFloorBlockers = buildForestFloorBlockers(trampX, branchTrampX, chainBuoySpots, shoreTreeLayout, earTreeSpots, treeFruitAnchorCfg)
     await ForestFloor.loadForestFloorHill()
     if (forestInitStale(session)) return
@@ -2750,7 +2753,7 @@ function drawForestGrass(k, inst) {
 // The greens over the seam at the left tree's foot.
 //
 function createForestLeftTreeGreens(k, sway, plants) {
-  const greens = PlantSway.addFootPlants(sway, plants, LEFT_TREE_FOOT.x, LEFT_TREE_FOOT.y)
+  const greens = PlantSway.addFootPlants(sway, plants, LEFT_TREE_FOOT.x, LEFT_TREE_FOOT.y, CFG.visual.zIndex.platforms - LEFT_TREE_PLANTS_Z_BELOW)
   k.add([
     k.z(CFG.visual.zIndex.platforms - LEFT_TREE_PLANTS_Z_BELOW),
     { draw() { PlantSway.drawRow(greens) } }
@@ -2955,6 +2958,14 @@ function createForestShoreTreeLayer(k, inst) {
       }
     }
   ])
+}
+//
+// The fireflies' swarms over the rightmost stalk-eye and over the stump.
+//
+function gatherMidgesOverThings({ midges, chainBuoys, stumpSurface }) {
+  const right = chainBuoys.buoys.reduce((far, buoy) => (buoy.x > far.x ? buoy : far))
+  gatherForestMidges(midges, 'eye', ChainBuoy.getChainBuoyEyePos(right))
+  gatherForestMidges(midges, 'stump', { x: STUMP_X, y: stumpSurface?.y ?? FLOOR_Y })
 }
 //
 // The stump by the left mushroom: behind the centipede and the hero, a
@@ -4129,7 +4140,7 @@ function placeGroundStone(k, plan, decorAtlas, groundLine, relief) {
     }
   }
   ForestGroundLine.addPiece(groundLine, canvas, posX, posY, z, obj)
-  obj._antRows = AntPlace.stoneRows(canvas, posX, posY, FLOOR_Y)
+  obj._antLine = AntPlace.stoneLine(canvas, posX, posY, FLOOR_Y)
   return obj
 }
 //
@@ -4916,12 +4927,13 @@ function mergeForestEarth(inst, leftTree) {
 }
 //
 // The tiny ants on the ground from the lake to the cave, on either side of the
-// burrow, on the trees, the stump, the stones that show and the soil's face.
+// burrow, on the trees, the stump, the stones that show, the plants, the grass and the
+// anthill.
 //
 function createForestAnts(inst) {
-  const { k, lakeX2, groundLine, shoreTree, stumpSurface, earTrees, rockObjs, chainBuoys, waterFlower, anthill } = inst
+  const { k, lakeX2, groundLine, shoreTree, stumpSurface, earTrees, rockObjs, chainBuoys, waterFlower, anthill, plantSway, grass } = inst
   const caveX = ForestCave.mouthLeftX(WORLD_W)
-  const stones = z => AntPlace.onStones(rockObjs.filter(stone => stone.z === z && stone._cullX2 < caveX).map(stone => stone._antRows), z + FOREST_ANT_OVER)
+  const stones = z => AntPlace.onStones(rockObjs.filter(stone => stone.z === z && stone._cullX2 < caveX).map(stone => stone._antLine), z + FOREST_ANT_OVER)
   return Ants.create({
     k,
     grounds: [{ x1: lakeX2, x2: BUG_HOLE_CLEAR_SPAN.x1 }, { x1: BUG_HOLE_CLEAR_SPAN.x2, x2: caveX }],
@@ -4938,6 +4950,8 @@ function createForestAnts(inst) {
       ...ChainBuoy.antPlaces(chainBuoys, FOREST_CHAIN_BUOY_Z + FOREST_ANT_OVER, () => shows(inst, Layers.LAYER.STALK_EYES)),
       WaterFlower.antPlace(waterFlower, WATER_FLOWER_Z + FOREST_ANT_OVER),
       ForestCave.antPlace(WORLD_W, FLOOR_Y, GROUND_STONE_Z + FOREST_ANT_OVER),
+      ...AntPlace.onPlants(plantSway, FOREST_ANT_OVER),
+      ...ForestGrass.antPlaces(grass, GRASS_Z + FOREST_ANT_OVER, () => shows(inst, Layers.LAYER.GRASS)),
       ...Anthill.antPlaces(anthill, FOREST_ANT_OVER)
     ]
   })

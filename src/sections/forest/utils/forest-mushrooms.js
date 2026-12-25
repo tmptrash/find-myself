@@ -293,7 +293,7 @@ export function drawForestMushroom(ctx, opts) {
   ctx.scale(scale * mirror, scale)
   ctx.drawImage(mushroom, -mushroom.width / 2, -mushroom.height)
   ctx.restore()
-  return { x, size, half, isFirm: true }
+  return { x, size, half, isFirm: true, picture: mushroom, mirror }
 }
 
 /**
@@ -303,8 +303,8 @@ export function drawForestMushroom(ctx, opts) {
  */
 export function measureForestMushroom(opts) {
   if (!cuts) return null
-  const { size, half } = pickMushroom(opts)
-  return { x: opts.x, size, half, isFirm: true }
+  const { mushroom, size, half } = pickMushroom(opts)
+  return { x: opts.x, size, half, isFirm: true, picture: mushroom, mirror: opts.rng() < MIRROR_SHARE ? -1 : 1 }
 }
 
 /**

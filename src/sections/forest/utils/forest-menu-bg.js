@@ -373,7 +373,7 @@ export function forestMenuLayout(width, height) {
  * What the ants crawl over in the backdrop, as in the level: the stretches of the
  * ground either side of the burrow, and its places.
  * @param {Object} layout - forestMenuLayout()
- * @param {Array<{rows: Array<Object>|null}>} stones - The stones on its ground
+ * @param {Array<{line: Array<Object>|null}>} stones - The stones on its ground
  * @param {Object} earTrees - Its bomb trees (forest-bomb-tree.js)
  * @param {{ground: number, trees: number}} z - The draw z of the ants on the ground with all painted into it, and of those on the bomb trees
  * @param {Array<Object>} lived - The places of what lives in it: the anthill, the stalk-eyes, the water flower
@@ -389,7 +389,7 @@ export function forestMenuAntWays({ ground, groundY, scale, appleTreeX, rightTre
       ...ShoreTree.antPlaces({ x: rightTreeX, y: groundY }, LEVEL_RIGHT_TREE_SCALE * scale, z.ground),
       ...BombTree.antPlaces(earTrees, z.trees),
       ...(cut ? Stump.antPlaces(cut, groundY, z.ground, scale) : []),
-      ...AntPlace.onStones(stones.map(({ rows }) => rows), z.ground),
+      ...AntPlace.onStones(stones.map(({ line }) => line), z.ground),
       ...lived
     ]
   }
@@ -635,10 +635,10 @@ function paintGroundStone(ctx, spot, rng, toX, { groundY, relief }, scale) {
   const rise = GroundRelief.leastRise(relief, x / scale, (x + w) / scale)
   const y = groundY + (spot.sink - rise) * scale - h
   ctx.drawImage(canvas, x, y, w, h)
-  const rows = AntPlace.stoneRows(canvas, x, y, groundY, scale)
+  const line = AntPlace.stoneLine(canvas, x, y, groundY, scale)
   canvas.width = 0
   canvas.height = 0
-  return { x1: x, x2: x + w, rows }
+  return { x1: x, x2: x + w, line }
 }
 //
 // Plants and mushrooms at their spots, then small plants thickening toward

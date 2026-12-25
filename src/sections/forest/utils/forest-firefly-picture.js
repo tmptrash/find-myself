@@ -17,7 +17,7 @@ const LIT_FROM = 0.35
 // close round the lamp, the more it flashes the wider.
 //
 const BODY = { base: 0.36, more: 0.17 }
-const GLOW = { size: 64, base: 8, more: 4.5, flash: 1.3, strong: 0.6, stops: [[0, 1], [0.12, 0.72], [0.35, 0.24], [0.7, 0.05], [1, 0]] }
+const GLOW = { size: 64, base: 5, more: 2.8, flash: 1.1, strong: 0.6, stops: [[0, 1], [0.12, 0.72], [0.35, 0.24], [0.7, 0.05], [1, 0]] }
 //
 // Where its lamp is, from the middle (px of its own size).
 //

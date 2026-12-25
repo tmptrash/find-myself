@@ -86,8 +86,10 @@ const BRANCH = { x1: 284, x2: 590, y: 673 }
 // ants: [y, x1, x2] on the picture, top to bottom.
 //
 const TRUNK_ROWS = [[650, 582, 628], [730, 547, 630], [810, 545, 633], [890, 545, 645], [1000, 531, 659]]
-const BRANCH_ROWS = [[677, 330, 575], [694, 345, 575]]
-const ANTS = { trunk: 9, branch: 4 }
+const BRANCH_LINE = [[588, 690], [540, 684], [480, 683], [410, 683], [345, 685]]
+const BARK_SHARES = [0.14, 0.38, 0.62, 0.86]
+const ANTS = { groove: 3, branch: 4 }
+const ANT_BRANCH = { step: 9, half: 2.5 }
 //
 // The branch's platform sits this much lower (world px) than its top on the
 // picture, so the hero's feet rest in the bark, not on its lit edge.
@@ -236,10 +238,11 @@ export function leftTreeBranch(foot, scale = 1) {
  */
 export function antPlaces(foot, z, scale = 1) {
   const from = { x: TRUNK_X, y: CROWN.y + CROWN.h }
-  const trunk = AntPlace.create({ rows: AntPlace.rowsOf(TRUNK_ROWS, from, foot, SCALE * scale), z, ants: ANTS.trunk })
-  const branch = AntPlace.create({ rows: AntPlace.rowsOf(BRANCH_ROWS, from, foot, SCALE * scale), z, ants: ANTS.branch, isAloft: true })
-  AntPlace.join(trunk, branch)
-  return [trunk, branch]
+  const trunk = AntPlace.onBark({ rows: TRUNK_ROWS, shares: BARK_SHARES, at: from, foot, scale: SCALE * scale, z, ants: ANTS.groove })
+  const line = AntPlace.evenly(BRANCH_LINE.map(([x, y]) => toWorld(foot, x, y, scale)), ANT_BRANCH.step * scale)
+  const branch = AntPlace.onLine({ line, half: [ANT_BRANCH.half * scale], z, ants: ANTS.branch, isAloft: true })
+  trunk.forEach(groove => AntPlace.link(groove, branch))
+  return [...trunk, branch]
 }
 
 /**

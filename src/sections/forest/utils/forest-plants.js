@@ -123,7 +123,7 @@ export async function loadForestPlants() {
  * @param {number} [opts.size] - Plant height (px; default a random small one)
  * @param {number} [opts.turn=0] - How far it is turned, foot and all, to stand on a slope (rad, clockwise)
  * @param {() => number} opts.rng - Seeded random in [0, 1)
- * @returns {{x: number, size: number, half: number}|null} The plant as it stands (forest-plant-sway.js): foot, height, half width
+ * @returns {{x: number, size: number, half: number, picture: HTMLCanvasElement, mirror: number}|null} The plant as it stands (forest-plant-sway.js): foot, height, half width, its picture and whether that is mirrored (-1) or not (1)
  */
 export function drawForestPlant(ctx, opts) {
   if (!cuts) return null
@@ -139,18 +139,18 @@ export function drawForestPlant(ctx, opts) {
   ctx.scale(scale * mirror, scale)
   ctx.drawImage(plant, -plant.width / 2, -plant.height)
   ctx.restore()
-  return { x, size, half }
+  return { x, size, half, picture: plant, mirror }
 }
 
 /**
  * The plant drawForestPlant paints for the same options, not painted.
  * @param {{x: number, size?: number, rng: () => number}} opts - As drawForestPlant's
- * @returns {{x: number, size: number, half: number}|null}
+ * @returns {{x: number, size: number, half: number, picture: HTMLCanvasElement, mirror: number}|null}
  */
 export function measureForestPlant(opts) {
   if (!cuts) return null
-  const { size, half } = pickPlant(opts)
-  return { x: opts.x, size, half }
+  const { plant, size, half } = pickPlant(opts)
+  return { x: opts.x, size, half, picture: plant, mirror: opts.rng() < MIRROR_SHARE ? -1 : 1 }
 }
 
 /**

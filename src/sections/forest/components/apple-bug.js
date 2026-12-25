@@ -351,10 +351,11 @@ const TONGUE_RIPPLE = 0.9
 const TONGUE_WAVE = 11
 const TONGUE_SLACK_AT_ONCE = 0.2
 //
-// It takes an ant on the ground at least this far ahead instead of a midge so often as it
+// It takes an ant — on the ground, a stone, a blade of grass, a trunk — at least this far
+// ahead and no higher over its mouth than `above` instead of a midge so often as it
 // hunts, and tasting the air by the tree; one it chews is so big (px).
 //
-const ANT = { ahead: 34, share: 0.35, shareWander: 0.5, r: 1.8 }
+const ANT = { ahead: 26, above: 50, share: 0.45, shareWander: 0.8, r: 1.8 }
 const TONGUE_MIN_AHEAD = 6
 //
 // No foot steps nearer to the lake's edge than this: the ground ends there.
@@ -2401,7 +2402,7 @@ function shootAt(inst, prey, isAnt) {
 function antNear(inst, share) {
   if (!inst.ants || Math.random() >= share) return null
   const mouth = mouthWorld(inst)
-  return Ants.findNear(inst.ants, mouth.x, mouth.y, PARAMS.tongueReach, inst.facing, ANT.ahead * inst.zoom)
+  return Ants.findNear(inst.ants, mouth.x, mouth.y, PARAMS.tongueReach, inst.facing, ANT.ahead * inst.zoom, ANT.above * inst.zoom)
 }
 function flickTongue(inst) {
   inst.flickLeft = randomIn(FLICK_WAIT_MIN, FLICK_WAIT_MAX)

@@ -1,35 +1,32 @@
 import * as Hero from '../../../components/hero.js'
 import * as Ants from './ants.js'
 //
-// Now and then an ant (components/ants.js) crawls up on the hero's foot as he stands on the ground
-// doing nothing: it comes to the nearer foot, climbs up the leg, he looks at it, jerks
+// Now and then an ant (components/ants.js) crawls up on the hero's foot as he stands doing
+// nothing, on the ground or on wood or stone the ants walk on: it comes to the nearer foot, climbs up the leg, he looks at it, jerks
 // that leg (Hero.shakeLeg) and the ant flies off it to its side, tumbles down and goes on its way.
 // If he is told to run or jump meanwhile, it falls off him at once.
 //
 const PHASE = { WAIT: 0, COME: 1, CLIMB: 2, SHAKE: 3 }
 //
-// How long he stands so before the first one and between two (s), how far it comes from
-// (px), how long he must be left alone after he has moved.
+// How long he stands so, in all, before the first one and between two (s), and after one he has walked
+// away from; how soon it is tried again when none is near; how far it comes from (px).
 //
-const FIRST = { least: 4, range: 6 }
-const NEXT = { least: 16, range: 22 }
-const NONE_NEAR = 1.5
-const REACH = 95
+const FIRST = { least: 1.5, range: 2 }
+const NEXT = { least: 7, range: 8 }
+const MISSED = { least: 1.5, range: 2.5 }
+const NONE_NEAR = 0.6
+const REACH = 170
 const LEGS = 2
 //
 // It climbs so far up the leg (0 its sole … 1 its knee) in CLIMB_SEC s, swaying; the
 // kick throws it off FLING_AT s after its start, so fast (px/s).
 //
 const TOP = 0.85
-const CLIMB_SEC = 1.7
+const CLIMB_SEC = 1.6
 const SWAY = { px: 1.2, pace: 9 }
 const FLING_AT = 0.2
 const FLING = { x: 95, range: 60, y: -165 }
 const DROP = { x: 40, y: -60 }
-//
-// His sole stands on the ground when it is no farther than this off its line (px).
-//
-const ON_GROUND = 8
 
 /**
  * Creates the tickling.
@@ -55,6 +52,7 @@ export function onUpdate(inst, hero, dt) {
     leave(inst)
     return
   }
+  isOn(inst) && Hero.stayAtEase(hero)
   inst.phase === PHASE.WAIT && wait(inst, hero, dt)
   inst.phase === PHASE.COME && come(inst, hero, dt)
   inst.phase === PHASE.CLIMB && climb(inst, hero, dt)
@@ -88,12 +86,12 @@ function leave(inst) {
   if (!ant) return
   if (phase === PHASE.CLIMB) Ants.fling(ant, side * DROP.x, DROP.y)
   else Ants.letGo(ant)
-  rest(inst)
+  rest(inst, MISSED)
 }
-function rest(inst) {
+function rest(inst, pause) {
   inst.ant = null
   inst.phase = PHASE.WAIT
-  inst.waitLeft = waitOf(NEXT)
+  inst.waitLeft = waitOf(pause)
 }
 //
 // Which ant comes, and to which foot: the nearer one of it.
@@ -103,12 +101,11 @@ function wait(inst, hero, dt) {
   if (inst.waitLeft > 0) return
   const { ants, spot } = inst
   const far = Array.from({ length: LEGS }, (_, leg) => Hero.spotUpLeg(hero, leg, 0, {}))
-  const ant = far.every(foot => Math.abs(foot.y - ants.groundAt(foot.x)) < ON_GROUND) ? Ants.findNear(ants, (far[0].x + far[1].x) / 2, far[0].y, REACH) : null
+  const ant = Ants.visitorTo(ants, (far[0].x + far[1].x) / 2, far[0].y, REACH)
   if (!ant) {
     inst.waitLeft = NONE_NEAR
     return
   }
-  Ants.take(ant)
   inst.ant = ant
   inst.leg = Math.abs(far[0].x - ant.x) < Math.abs(far[1].x - ant.x) ? 0 : 1
   inst.side = Math.sign(far[inst.leg].x - far[1 - inst.leg].x) || 1
@@ -119,7 +116,7 @@ function wait(inst, hero, dt) {
 function come(inst, hero, dt) {
   const { ants, ant, leg, spot } = inst
   Hero.spotUpLeg(hero, leg, 0, spot)
-  if (Ants.leadTo(ants, ant, spot.x, dt)) inst.phase = PHASE.CLIMB
+  if (Ants.leadTo(ants, ant, spot, dt)) inst.phase = PHASE.CLIMB
 }
 function climb(inst, hero, dt) {
   inst.t = Math.min(1, inst.t + dt / CLIMB_SEC)
@@ -148,5 +145,5 @@ function shake(inst, hero, dt) {
     return
   }
   Ants.fling(ant, side * (FLING.x + Math.random() * FLING.range), FLING.y)
-  rest(inst)
+  rest(inst, NEXT)
 }

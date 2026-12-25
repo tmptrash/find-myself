@@ -31,6 +31,7 @@ const EYES_SEC = 0.3
 const TURN_SEC = 0.8
 export const TURN_FRAMES = 24
 const WAIT = { least: 6, range: 7 }
+const PUT_OFF = 1.5
 //
 // Where the legs stand side on (px ahead of where a running body has them, the
 // near one first): the near one shows whole, the far one a good half hidden
@@ -185,6 +186,14 @@ export function legShake({ kind, t, shaken }) {
  */
 export function isAtEase(inst) {
   return inst.still && inst.kind === null
+}
+
+/**
+ * Has him not squat of his own accord for a while yet.
+ * @param {Object} inst - Gesture inst
+ */
+export function putOffCrouch(inst) {
+  inst.crouchIn = Math.max(inst.crouchIn, PUT_OFF)
 }
 
 /**

@@ -19,7 +19,7 @@ import * as AntPlace from './forest-ant-place.js'
 // The trunk's foot is taken as it stands TRUNK_H px tall and only its
 // bottom STUMP_H kept, so the stump is squat, not a narrower trunk.
 //
-const STUMP_H = 58
+export const STUMP_H = 58
 const TRUNK_H = 92
 const SPRITE_NAME = 'forest0-stump'
 const GRAIN_SEED = 7820
@@ -37,12 +37,17 @@ const RINGS = [0.8, 0.6, 0.4, 0.2]
 const RING_SHIFT = 2.5
 const RING_W = 1.1
 const HEART_SHARE = 0.08
-const ANTS = 7
-const ANT_CUT_IN = 7
 const CONTOUR_W = 1.4
 const PAD_TOP = 14
 const SOLID_ALPHA = 128
 const RGBA = 4
+//
+// The ants' ways: up the grooves of its bark, so far across it, and along the near half of
+// the cut's edge, ANT_RIM of the cut wide and deep (px): ANT_RIM.pts points of it.
+//
+const BARK_SHARES = [0.12, 0.36, 0.64, 0.88]
+const ANTS = { groove: 1, rim: 3 }
+const ANT_RIM = { wide: 0.88, deep: 0.55, pts: 14, half: 0.8 }
 //
 // Greens at its foot (world px from its middle).
 //
@@ -82,13 +87,13 @@ export function create(cfg) {
   const look = bake(k)
   if (!look) return null
   k.add([k.sprite(look.stump.sprite), k.pos(Math.round(x + look.stump.dx), floorY + look.stump.dy), k.z(z)])
-  const greens = PlantSway.addFootPlants(sway, look.plants, x, floorY)
+  const greens = PlantSway.addFootPlants(sway, look.plants, x, floorY, z + PLANTS_DZ)
   k.add([k.z(z + PLANTS_DZ), { draw() { PlantSway.drawRow(greens) } }])
   return { x1: Math.round(x + look.cutX1), x2: Math.round(x + look.cutX2), y: floorY - STUMP_H }
 }
 
 /**
- * What of it the forest's ants crawl over: its cut and its side as one.
+ * What of it the forest's ants crawl over: the grooves of its bark and the edge of its cut.
  * @param {{x1: number, x2: number}} cut - Its cut's ends (world px)
  * @param {number} floorY - Ground line Y
  * @param {number} z - Its draw layer
@@ -96,18 +101,17 @@ export function create(cfg) {
  * @returns {Array<Object>} Places (forest-ant-place.js)
  */
 export function antPlaces({ x1, x2 }, floorY, z, scale = 1) {
+  const middle = (x1 + x2) / 2
+  const rx = (x2 - x1) / 2 * ANT_RIM.wide
   const cutY = floorY - STUMP_H * scale
-  const inside = ANT_CUT_IN * scale
-  return [AntPlace.create({
-    rows: [
-      { y: cutY - CUT_RY / 2 * scale, x1: x1 + inside * 2, x2: x2 - inside * 2 },
-      { y: cutY, x1: x1 + inside, x2: x2 - inside },
-      { y: cutY + CUT_RY * scale, x1, x2 },
-      { y: floorY, x1, x2 }
-    ],
-    z,
-    ants: ANTS
-  })]
+  const line = Array.from({ length: ANT_RIM.pts }, (_, i) => {
+    const turn = Math.PI * (1 - i / (ANT_RIM.pts - 1))
+    return { x: middle + Math.cos(turn) * rx, y: cutY + Math.sin(turn) * CUT_RY * ANT_RIM.deep * scale }
+  })
+  const rim = AntPlace.onLine({ line, half: [ANT_RIM.half * scale], z, ants: ANTS.rim, isAloft: true })
+  const grooves = AntPlace.onBark({ rows: [[cutY + CUT_RY * scale, x1, x2], [floorY, x1, x2]], shares: BARK_SHARES, at: { x: 0, y: 0 }, foot: { x: 0, y: 0 }, scale: 1, z, ants: ANTS.groove })
+  grooves.forEach(groove => AntPlace.link(rim, groove, 1))
+  return [rim, ...grooves]
 }
 
 /**

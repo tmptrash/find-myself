@@ -16,7 +16,7 @@ const HELD_CLEAR = 6
 // how many of these never leave the nest.
 //
 const ANTS = {
-  mound: 6,
+  mound: 3,
   passage: 1,
   [Plan.HOLDS.SEEDS]: 3,
   [Plan.HOLDS.REST]: 3,
@@ -37,20 +37,22 @@ const LEAD = { mound: 0.4, passage: 0.85, chamber: 0.22 }
 const GIVES = { [Plan.HOLDS.EGGS]: Ants.LOAD.EGG, [Plan.HOLDS.QUEEN]: Ants.LOAD.EGG }
 const TAKES = { [Plan.HOLDS.GRUBS]: Ants.LOAD.EGG, [Plan.HOLDS.EGGS]: Ants.LOAD.EGG, [Plan.HOLDS.SEEDS]: Ants.LOAD.SEED }
 //
-// The ants keep this far off a passage's walls, a chamber's walls and floor (px).
+// The ants keep this far off a passage's walls and a chamber's; they walk on its floor, up to so
+// far over it by its height.
 //
 const WALL_GAP = 2
 const CHAMBER_GAP = { side: 12, floor: 1.5 }
-const CHAMBER_UP = 0.5
+const CHAMBER_UP = 0.3
+const CHAMBER_STEP = 8
 //
 // A new ant starts this far down the main shaft, under the mound.
 //
 const BIRTH_AT = 0.06
 //
-// The mound's rows, at these heights (px over the ground's line), inside its edge.
+// The ants' paths over the mound, one by every hole of it: from the ground on one side to
+// the ground on the other, a point every TRAIL.step px, so far inside the mound's edge.
 //
-const MOUND_ROWS = [44, 32, 21, 11, 2]
-const MOUND_INSET = 5
+const TRAIL = { step: 7, inset: 4, half: 1.6 }
 //
 // Where the queen lies (px from her chamber's middle on its floor); she breathes by so much of
 // her length and stirs by so much (rad).
@@ -122,17 +124,17 @@ export function nestLayer({ x, groundY, picture: { nest } }) {
  * @returns {Array<Object>} Places (forest-ant-place.js)
  */
 export function antPlaces(inst, over) {
-  const mound = moundPlace(inst, over)
+  const trails = Plan.HOLES.map(hole => trailPlace(inst, hole, over))
   const chambers = Plan.CHAMBERS.map(chamber => chamberPlace(inst, chamber, over))
   const passages = Plan.LINES.map(passage => passagePlace(inst, passage, over))
   passages.forEach((passage, i) => {
     const { line, to } = Plan.LINES[i]
-    AntPlace.link(passage, 1, chambers[to], 0)
-    if (line[0].y < 0) AntPlace.link(passage, 0, mound, 0)
+    AntPlace.link(chambers[to], passage, 1)
+    if (line[0].y < 0) AntPlace.link(trails[Plan.HOLES.findIndex(({ x }) => x === line[0].x)], passage)
     else joinPassage(passage, passages, chambers, i)
   })
   passages[0].birth = BIRTH_AT
-  return [mound, ...passages, ...chambers]
+  return [...trails, ...passages, ...chambers]
 }
 //
 // A side passage starts on the main shaft, or in the chamber its first point lies in.
@@ -140,23 +142,16 @@ export function antPlaces(inst, over) {
 function joinPassage(passage, passages, chambers, i) {
   const { x, y } = Plan.LINES[i].line[0]
   const from = Plan.CHAMBERS.findIndex(chamber => Math.abs(x - chamber.x) < chamber.w / 2 && y <= chamber.y && y > chamber.y - chamber.h)
-  if (from >= 0) AntPlace.link(passage, 0, chambers[from], 0)
-  else AntPlace.graft(passages[0], passage)
-}
-function moundPlace({ x, groundY, moundZ }, over) {
-  const rows = MOUND_ROWS.map(up => ({ y: groundY - up, ...moundSpan(x, up) }))
-  return AntPlace.create({ rows, z: moundZ + over, ants: ANTS.mound, lead: LEAD.mound, takes: Ants.LOAD.NEEDLE })
+  AntPlace.link(from >= 0 ? chambers[from] : passages[0], passage)
 }
 //
-// How far the mound reaches either way at a height.
+// Over the mound by a hole: as the mound's own slope runs, as much lower as the hole lies.
 //
-function moundSpan(x, up) {
-  let x1 = -Plan.MOUND.half
-  let x2 = Plan.MOUND.half
-  while (x1 < 0 && Mound.heightAt(x1) < up) x1++
-  while (x2 > x1 && Mound.heightAt(x2) < up) x2--
-  const inset = Math.min(MOUND_INSET, (x2 - x1) / 4)
-  return { x1: x + x1 + inset, x2: x + x2 - inset }
+function trailPlace({ x, groundY, moundZ }, hole, over) {
+  const share = -hole.y / Mound.heightAt(hole.x)
+  const reach = Plan.MOUND.half - TRAIL.inset
+  const slope = Array.from({ length: reach * 2 + 1 }, (_, i) => ({ x: i - reach, y: -Mound.heightAt(i - reach) * share }))
+  return AntPlace.onLine({ line: AntPlace.evenly(slope, TRAIL.step), half: [TRAIL.half], from: { x, y: groundY }, z: moundZ + over, ants: ANTS.mound, isAcross: true, lead: LEAD.mound, takes: Ants.LOAD.NEEDLE })
 }
 //
 // A passage's ants do not show while they are inside the mound.
@@ -166,12 +161,11 @@ function passagePlace({ x, groundY, z }, { line, half }, over) {
 }
 function chamberPlace({ x, groundY, z }, { holds, x: cx, y, w, h }, over) {
   const half = w / 2 - CHAMBER_GAP.side
-  const rows = [
-    { y: groundY + y - h * CHAMBER_UP, x1: x + cx - half * 0.8, x2: x + cx + half * 0.8 },
-    { y: groundY + y - CHAMBER_GAP.floor, x1: x + cx - half, x2: x + cx + half }
-  ]
+  const up = h * CHAMBER_UP / 2
+  const floorY = groundY + y - CHAMBER_GAP.floor - up
+  const line = AntPlace.evenly([{ x: x + cx - half, y: floorY }, { x: x + cx + half, y: floorY }], CHAMBER_STEP)
   const ants = ANTS[holds]
-  return AntPlace.create({ rows, z: z + over, ants, dwellers: Math.round(ants * DWELL_SHARE), isAloft: true, isNest: true, lead: LEAD.chamber, gives: GIVES[holds], takes: TAKES[holds] })
+  return AntPlace.onLine({ line, half: [up], z: z + over, ants, dwellers: Math.round(ants * DWELL_SHARE), isAloft: true, isNest: true, lead: LEAD.chamber, gives: GIVES[holds], takes: TAKES[holds] })
 }
 function onDrawNest(inst) {
   drawPicture(inst, inst.picture.nest)

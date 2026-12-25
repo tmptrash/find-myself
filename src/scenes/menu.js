@@ -22,6 +22,8 @@ import { FOREST_PAL } from '../sections/forest/utils/forest-palette.js'
 import * as Lake from '../components/lake.js'
 import * as PlantSway from '../sections/forest/utils/forest-plant-sway.js'
 import * as ForestGrass from '../sections/forest/utils/forest-grass.js'
+import * as AntPlace from '../sections/forest/utils/forest-ant-place.js'
+import * as Stump from '../sections/forest/utils/forest-stump.js'
 import * as BombTree from '../sections/forest/utils/forest-bomb-tree.js'
 import * as Anthill from '../sections/forest/components/anthill.js'
 import * as Ants from '../sections/forest/components/ants.js'
@@ -33,7 +35,7 @@ import * as WaterFlower from '../sections/forest/components/water-flower.js'
 import * as Valera from '../sections/forest/components/valera.js'
 import * as TreeFruit from '../sections/forest/utils/forest-tree-fruit.js'
 import { bakeLeftTreeApple, leftTreeApplePicture, leftTreeApples } from '../sections/forest/utils/forest-left-tree.js'
-import { createForestMidges, updateForestMidges } from '../sections/forest/utils/forest-level-atmosphere.js'
+import { createForestMidges, gatherForestMidges, updateForestMidges } from '../sections/forest/utils/forest-level-atmosphere.js'
 import * as CaveAtlas from '../sections/cave/utils/cave-atlas.js'
 import * as CaveMenuBg from '../sections/cave/utils/cave-menu-bg.js'
 import * as CaveLayout from '../sections/cave/utils/cave-layout.js'
@@ -448,7 +450,7 @@ export function sceneMenu(k) {
     })
     const forestLayout = forestMenuLayout(k.width(), k.height())
     const forestPieces = loadMenuForestLayerSprites(k)
-    const plantSway = PlantSway.create(k)
+    const plantSway = PlantSway.create(k, MENU_GRASS_Z)
     const inst = {
       hintSprite: menuHintSpriteName(layout.s, isTouchDevice()),
       k,
@@ -500,6 +502,7 @@ export function sceneMenu(k) {
       earTrees: BombTree.create({
         k,
         sway: plantSway,
+        z: MENU_ANT_Z,
         spots: forestLayout.earTreeSpots.map(spot => ({ x: spot.x, groundY: forestLayout.groundY }))
       }),
       clouds: Clouds.create({ k, x1: 0, x2: k.width(), topY: MENU_CLOUD_TOP }),
@@ -1664,10 +1667,10 @@ function loadMenuForestLayerSprites(k) {
 // The backdrop's plants as rows that bend (PlantSway), by their layer.
 //
 function createMenuPlantRows(sway, pieces, { groundAt }) {
-  const rowsOf = part => pieces
+  const rowsOf = (part, z) => pieces
     .filter(piece => piece.part === part)
-    .map(({ sprite, x, y, plants }) => PlantSway.addRow(sway, { sprite, x, y, baseAt: groundAt, plants }))
-  return { [PART.TALL]: rowsOf(PART.TALL), [PART.LOW]: rowsOf(PART.LOW) }
+    .map(({ sprite, x, y, plants }) => PlantSway.addRow(sway, { sprite, x, y, baseAt: groundAt, plants, z }))
+  return { [PART.TALL]: rowsOf(PART.TALL, MENU_ANT_Z), [PART.LOW]: rowsOf(PART.LOW, MENU_GRASS_Z) }
 }
 function createMenuGrass(k, pieces, layout) {
   const { ground, scale, isFree, groundAt } = layout
@@ -1675,12 +1678,14 @@ function createMenuGrass(k, pieces, layout) {
   return ForestGrass.create({ k, x1: ground.x1, x2: ground.x2, isSpotFree: isFree, footAt: x => forestMenuFoot(layout, stones, x), baseY: groundAt, scale })
 }
 //
-// The level's tiny ants on the backdrop's ground, trees, stump, stones, stalk-eyes and
+// The level's tiny ants on the backdrop's ground, trees, stump, stones, plants, grass, stalk-eyes and
 // flower, and in their anthill.
 //
-function createMenuAnts({ k, forestLayout, forestPieces, earTrees, forestEyes }, flower, anthill) {
+function createMenuAnts({ k, forestLayout, forestPieces, earTrees, forestEyes, plantSway, grass }, flower, anthill) {
   const stones = forestPieces.flatMap(piece => piece.stones ?? [])
   const lived = [
+    ...AntPlace.onPlants(plantSway, MENU_ANT_OVER),
+    ...ForestGrass.antPlaces(grass, MENU_GRASS_Z + MENU_ANT_OVER),
     ...Anthill.antPlaces(anthill, MENU_ANT_OVER),
     ...ChainBuoy.antPlaces(forestEyes, MENU_ANT_Z),
     WaterFlower.antPlace(flower, MENU_WATER_FLOWER_Z + MENU_ANT_OVER)
@@ -1768,7 +1773,10 @@ function createMenuForestLife(inst) {
   const hangs = leftTreeApples({ x: appleTreeX, y: groundY }, scale)
   const orchard = { k, treeFruitSpots: [], treeApples: TreeFruit.createForestTreeApples(hangs, leftTreeApplePicture(k)) }
   TreeFruit.restoreForestTreeApples(orchard, MENU_TREE_APPLES)
-  const midges = createForestMidges(k, groundY, k.width(), { lakeX1: lake.x1, lakeX2: lake.x2, trampX: branchTrampX, caveX, lakeOnly: true, z: MENU_MIDGE_Z })
+  const midges = createForestMidges(k, groundY, { lakeX1: lake.x1, lakeX2: lake.x2, caveX, z: MENU_MIDGE_Z })
+  const rightEye = inst.forestEyes.buoys.reduce((far, buoy) => (buoy.x > far.x ? buoy : far))
+  gatherForestMidges(midges, 'eye', ChainBuoy.getChainBuoyEyePos(rightEye), scale)
+  gatherForestMidges(midges, 'stump', { x: forestLayout.stumpX, y: groundY - Stump.STUMP_H * scale }, scale)
   const flower = WaterFlower.create({
     k,
     x: forestLayout.flowerX,

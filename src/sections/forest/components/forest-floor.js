@@ -164,10 +164,10 @@ export function create(cfg) {
   const lowItems = items.filter(item => item.front && isSmall(item))
   inst.items = [...backItems, ...frontItems, ...lowItems]
   inst.ground = bakeChunks(inst, backItems.filter(isGround), 'ground', SEED_GROUND)
-  inst.back = rowsOf(inst, bakeChunks(inst, backItems.filter(item => !isGround(item)), 'back', SEED_BACK))
+  inst.back = rowsOf(inst, bakeChunks(inst, backItems.filter(item => !isGround(item)), 'back', SEED_BACK), backZ)
   inst.front = [
-    ...rowsOf(inst, bakeChunks(inst, frontItems, 'front', SEED_FRONT)),
-    ...rowsOf(inst, bakeChunks(inst, lowItems, 'low', SEED_LOW))
+    ...rowsOf(inst, bakeChunks(inst, frontItems, 'front', SEED_FRONT), frontZ),
+    ...rowsOf(inst, bakeChunks(inst, lowItems, 'low', SEED_LOW), frontZ)
   ]
   k.add([k.z(backZ), { draw() { onDraw(inst, 'back') } }])
   k.add([k.z(groundZ), { draw() { drawGround(inst) } }])
@@ -349,10 +349,10 @@ function isGround(item) {
 //
 // Chunks of plants as rows that sway over the ground line.
 //
-function rowsOf(inst, chunks) {
+function rowsOf(inst, chunks, z) {
   return chunks.map(({ baked, group }) => ({
     baked,
-    row: PlantSway.addRow(inst.sway, { sprite: baked.sprite, x: baked.x, y: baked.y, baseAt: x => groundYAt(inst, x), plants: group.map(plantOf).filter(Boolean) })
+    row: PlantSway.addRow(inst.sway, { sprite: baked.sprite, x: baked.x, y: baked.y, baseAt: x => groundYAt(inst, x), plants: group.map(plantOf).filter(Boolean), z })
   }))
 }
 //

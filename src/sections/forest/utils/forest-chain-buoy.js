@@ -42,6 +42,7 @@ const BUOY_STALK_TIP_FRAC = 0.6
 //
 const BUOY_STALK_W = 1.6
 const ANTS = 2
+const ANTS_UP = 0.9
 const BUOY_STALK_LIGHT_FRAC = RootNet.THICK.look.light
 const BUOY_STALK_LIFT = RootNet.THICK.look.lift
 const BUOY_CONTOUR_PAD = 2
@@ -445,7 +446,7 @@ export function undergroundLayers(inst) {
 export function antPlaces(inst, z, isShown) {
   return inst.buoys.map(buoy => {
     const half = buoy.segmentWidth * BUOY_STALK_W / 2
-    return AntPlace.onLine({ line: buildBuoyChainPoints(buoy, inst.time), half: [half, half * BUOY_STALK_TIP_FRAC], z, ants: ANTS, isShown })
+    return AntPlace.onLine({ line: buildBuoyChainPoints(buoy, inst.time), half: [half, half * BUOY_STALK_TIP_FRAC], z, ants: ANTS, isShown, top: ANTS_UP })
   })
 }
 

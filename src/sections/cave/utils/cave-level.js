@@ -680,6 +680,7 @@ const HERO_COIL_R = 16.5
 const HERO_COIL_SHAKE = 1.5
 const THROW_BACK = 170
 const PIT_THROW_SIDE = -1
+const PIT_THROW_ON = 80
 //
 // The pit's eye bars the way this far to either side of its foot (px):
 // short of the pit's mouth (where the hero stands to shut it) and of where
@@ -1445,9 +1446,11 @@ function build(k) {
     shows: key => shows(inst, key),
     way: () => inst.way,
     isOnLake: () => ridesPads(inst) || Boolean(ridesStrider(inst)),
-    isGuardBlind: () => inst.guardBlind
+    isGuardBlind: () => inst.guardBlind,
+    areShootersDry: () => inst.shooters.every(ThornShooter.isWithered),
+    fliesInSightOf: spot => fliesInSightOf(inst, spot)
   })
-  inst.eco.beginStir = louse => HaloThings.beginStir(inst.haloThings, HaloThings.NAME.LOUSE, louse)
+  inst.eco.beginStir = louse => HaloThings.beginLouseStir(inst.haloThings, louse)
   inst.halo = Halo.create({ k, section: SECTION, isOnce: true, onWink: (x, y) => onThingWinks(inst, x, y), things: inst.haloThings.list })
   const keptAt = keptPose(inst)
   spawnHero(inst, keptAt ?? entryPose())
@@ -1601,7 +1604,7 @@ function updateHero(inst, char) {
   trackLanding(inst, char)
   Lantern.onUpdate(inst.lantern, shows(inst, Layers.LAYER.MUSHROOM) ? inst.heroInst : null) && lanternBounce(inst)
   trackSafeSpot(inst, char)
-  Halo.onUpdate(inst.halo, inst.k.dt(), heroPos(inst), Hero.canLook(inst.heroInst))
+  watchThings(inst)
   LookSpots.onUpdate(inst.lookSpots, inst.heroInst, inst.k.dt(), !inst.thrown && !inst.underLake, Halo.lookAt(inst.halo))
   Hero.setGaze(inst.heroInst, Halo.lookAt(inst.halo) ?? LookSpots.glancedAt(inst.lookSpots))
   const { x, y } = char.pos
@@ -1912,6 +1915,14 @@ function holdInLift(inst, char) {
   inst.mudX = at.x
   inst.mudY = at.y
   Hero.setLook(inst.heroInst, Mud.lookOf(inst.mud, at.y))
+  watchThings(inst)
+  Hero.setGaze(inst.heroInst, Halo.lookAt(inst.halo))
+}
+//
+// What winks at him (cave-halo-things.js), on his feet and in the air.
+//
+function watchThings(inst) {
+  Halo.onUpdate(inst.halo, inst.k.dt(), heroPos(inst), Hero.canLook(inst.heroInst))
 }
 //
 // The flies carry him on a frame as he steers them (see FLY_WIPE): his
@@ -1960,6 +1971,13 @@ function dropOnGuard(inst) {
   inst.guardDrop = true
   inst.guardPinUntil = inst.k.time() + GUARD_PIN
   StalkEye.touchedBy(eye, COIL_HERO)
+}
+//
+// Whether the flies carry him now with nothing solid between him and a spot.
+//
+function fliesInSightOf(inst, { x, y }) {
+  const hero = FlyLift.isOn(inst.lift) ? heroPos(inst) : null
+  return Boolean(hero) && clearBetween(hero.x, hero.y, x, y)
 }
 //
 // Where he steers the flies (see FLY_WIPE): -1 … 1 across (right +) and
@@ -2802,7 +2820,8 @@ function onCoilLetGo(inst, prey, i) {
 // away from its foot) — not against his last step: a step back as it lunged
 // had him thrown on past it. One that guards a way
 // throws him to the side it keeps him to, whatever way he last went (the
-// guarding one's `guard`; the pit's: left, the only way into the depths).
+// guarding one's `guard`; the pit's: left, the only way into the depths — no farther than out of its
+// way: THROW_BACK px from its foot, PIT_THROW_ON at the least from where it held him).
 // On from where it held him (see
 // THROW_BACK), facing it, no control till he lands. Held past its foot
 // (the guarding one's, on the far side of its mound), he is thrown from
@@ -2815,13 +2834,13 @@ function flingHero(inst, held, i) {
   const side = spot.guard || (spot.pit ? PIT_THROW_SIDE : inst.heroSides[i] || Math.sign(held.x - eye.x) || 1)
   const floor = Layout.PLATFORMS.find(p => p.id === spot.on)
   const from = side > 0 ? Math.max(eye.x, held.x) : Math.min(eye.x, held.x)
-  const to = spotBefore(floor, from, side, THROW_BACK)
+  const to = spot.pit ? Math.min(eye.x - THROW_BACK, held.x - PIT_THROW_ON) : spotBefore(floor, from, side, THROW_BACK)
   const start = (held.x - eye.x) * side < 0 ? Ground.standPoseOn(floor, eye.x) : held
   inst.dead = false
   inst.respawnAt = 0
   spawnHero(inst, start)
   const hero = inst.heroInst
-  const v = throwTo(start, to, THROW_ARC)
+  const v = throwTo(start, to, THROW_ARC, Ground.standPoseOn(floor, to).y)
   hero.direction = -side
   hero.controlsDisabled = true
   hero.character.vel.x = v.x
@@ -3074,14 +3093,15 @@ function onShooterWither(inst, spot) {
 // the hero's, a grasshopper's in its flight —, how far, what it is and
 // whether it is the hero): the hero
 // (not while he is safe after a respawn), the newts and the woodlice out
-// in the cave (not one dead or dying), the runners — never an aphid; how
+// in the cave (not one dead or dying, nor of a pen between the shooters they let be: Layout.LOUSE_PENS
+// `spared`), the runners — never an aphid; how
 // many.
 //
 function shooterAround(inst, x, y, r, out) {
   if (!shows(inst, Layers.LAYER.STALK_EYE)) return 0
   let n = 0
   const beings = Eco.beings(inst.eco)
-  for (let i = 0; i < beings.length; i++) beings[i].at && !isDying(beings[i].prey.animal) && (n = keepNearest(out, n, x, y, r, beings[i].at, 0, beings[i].prey.animal))
+  for (let i = 0; i < beings.length; i++) beings[i].at && !isDying(beings[i].prey.animal) && !beings[i].prey.animal.pen?.spared && (n = keepNearest(out, n, x, y, r, beings[i].at, 0, beings[i].prey.animal))
   for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && (n = keepNearest(out, n, x, y, r, inst.runners[i].pos, 0, inst.runners[i]))
   for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) isLiveHopper(inst.hoppers[i]) && (n = keepNearest(out, n, x, y, r, inst.hoppers[i], Hopper.paceInAir(inst.hoppers[i]), inst.hoppers[i]))
   const hero = shooterHero(inst)
@@ -5157,16 +5177,19 @@ function spitHero(inst, at) {
 }
 //
 // The throw from `at` that lands his feet on the ground at x, over an arc
-// `arc` px high.
+// `arc` px high — with his middle at `y` there, if the floor is known (the highest
+// ground about lay over the depths' ceiling: the pit's eye had him thrown up there).
 //
-function throwTo(at, x, arc) {
-  const hit = Ground.walkUnder(x, at.y - LAND_SEARCH, at.y + LAND_SEARCH)
-  const y = (hit ? hit.y : at.y) - Layout.HERO_FEET_DY
+function throwTo(at, x, arc, y = landingY(at, x)) {
   const g = CFG.game.gravity
   const apex = Math.min(at.y, y) - arc
   const up = Math.sqrt(2 * g * (at.y - apex))
   const time = up / g + Math.sqrt(2 * (y - apex) / g)
   return { x: (x - at.x) / time, y: -up }
+}
+function landingY(at, x) {
+  const hit = Ground.walkUnder(x, at.y - LAND_SEARCH, at.y + LAND_SEARCH)
+  return (hit ? hit.y : at.y) - Layout.HERO_FEET_DY
 }
 //
 // Landed after a throw (spat out, flung off): his slide stopped, his

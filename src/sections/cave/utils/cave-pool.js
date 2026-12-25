@@ -72,6 +72,12 @@ const HALO_ALPHA = 0.24
 const BREATH = 0.3
 const BREATH_HZ = 0.25
 const HALF = 0.5
+//
+// Its outline (outlineOf): its surface and its lower edge every OUTLINE_STEP px, the lower
+// edge's torn line smoothed over OUTLINE_SMOOTH px either way.
+//
+const OUTLINE_STEP = 4
+const OUTLINE_SMOOTH = 5
 const TAU = Math.PI * 2
 const bakedFor = new WeakMap()
 
@@ -99,7 +105,7 @@ export function create(k) {
   const sand = bakedFor.get(k) ?? bakeSand(k, { sprite: SAND_SPRITE, seed: SAND_SEED, grainSeed: SAND_GRAIN_SEED, look, bedAt, x1: water.x1, x2: water.x2 - 1, level: spec.level })
   bakedFor.set(k, sand)
   const algae = Lake.createAlgaeField(k, { paint: COLORS.paint, x1: water.x1, x2: water.x2, surfaceY: spec.level, rimAt: x => Sand.topAt(look, bedAt, x), bedAt, tufts: ALGAE })
-  return { k, water, x1: water.x1, x2: water.x2, level: spec.level, floor, sand, algae, bank: bankUnder(k, water.x1, water.x2, spec.level), under: { pos: k.vec2(water.x1, spec.level), width: water.x2 - water.x1, height: BED_LOOK }, halo: getRGB(k, COLORS.glowHalo), glow: CaveGlow.create(k) }
+  return { k, water, x1: water.x1, x2: water.x2, level: spec.level, floor, sand, algae, columns, bank: bankUnder(k, water.x1, water.x2, spec.level), under: { pos: k.vec2(water.x1, spec.level), width: water.x2 - water.x1, height: BED_LOOK }, halo: getRGB(k, COLORS.glowHalo), glow: CaveGlow.create(k) }
 }
 
 /**
@@ -266,12 +272,41 @@ export function onDrawBed(inst, view) {
 }
 
 /**
+ * Its outline now: along its surface as it waves, back along its banks and floor.
+ * @param {Object} inst - Pool instance
+ * @returns {Array<Object>} World points, closed (the same array every time)
+ */
+export function outlineOf(inst) {
+  inst.outline ??= newOutline(inst)
+  const { pts, surface } = inst.outline
+  for (let i = 0; i < surface; i++) pts[i].y = Water.surfaceAt(inst.water, pts[i].x)
+  return pts
+}
+
+/**
  * Draws the water (its band and body), then the surface's highlights.
  * @param {Object} inst - Pool instance
  * @param {{left: number, right: number}} view - Visible world rect
  */
 export function onDraw(inst, view) {
   Water.onDraw(inst.water, view) && Water.onDrawHighlights(inst.water)
+}
+//
+// The outline's points: `surface` of them along its surface from its left end, then its lower edge
+// from its right end back.
+//
+function newOutline({ k, x1, x2, level, columns }) {
+  const pts = []
+  for (let x = x1; x < x2 - 1; x += OUTLINE_STEP) pts.push(k.vec2(x, level))
+  pts.push(k.vec2(x2 - 1, level))
+  const surface = pts.length
+  for (let i = columns.length - 1; i >= 0; i -= OUTLINE_STEP) pts.push(k.vec2(columns[i].x, lowerEdge(columns, i)))
+  pts.push(pts[0])
+  return { pts, surface }
+}
+function lowerEdge(columns, i) {
+  const near = columns.slice(Math.max(0, i - OUTLINE_SMOOTH), i + OUTLINE_SMOOTH + 1)
+  return near.reduce((sum, { y }) => sum + y, 0) / near.length
 }
 //
 // Pebbles over a pool's sand (bakeSand's `pebbles`): each sunk PEBBLE_SINK

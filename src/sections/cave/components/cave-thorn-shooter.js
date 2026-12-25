@@ -238,11 +238,13 @@ const LODGE_CHORD = 0.75
 const LODGE_OFF = 0.35
 const LODGE_OUT = 8
 //
-// One gone into another plant: as deep as into a body; across a neck or a cup
+// One gone into another plant: PLANT_IN of its length, however slim it is there (what is
+// in it is not seen); across a neck or a cup
 // it is read as coming at LODGE_SLANT at the least (one flying along it),
 // into the cup within CUP_SOLID of its width, into an eye no farther than
 // EYE_OFF of its bulb's radius off its middle. A plant keeps FANGS_MOST.
 //
+const PLANT_IN = 0.58
 const LODGE_SLANT = 0.35
 const CUP_SOLID = 0.8
 const EYE_OFF = 0.6
@@ -434,7 +436,7 @@ export function create(cfg) {
     dryIn: -1,
     onWither: cfg.onWither ?? null,
     onLodge: cfg.onLodge ?? null,
-    fangs: (cfg.fangs ?? []).map(kept => Object.fromEntries(KEPT.map((key, i) => [key, kept[i]]))),
+    fangs: (cfg.fangs ?? []).map(keptFang),
     base: { x: 0, y: 0, a: 0, shrink: 1 },
     dryTo: getRGB(k, CAVE_CFG.creature.dry),
     wound: { rim: getRGB(k, CAVE_CFG.jumpers.woundRim), core: getRGB(k, CAVE_CFG.jumpers.woundCore) },
@@ -1198,19 +1200,27 @@ function lodgeInPlant(inst, plant, thorn) {
   const along = dx * Math.cos(base.a) + dy * Math.sin(base.a)
   const aside = dy * Math.cos(base.a) - dx * Math.sin(base.a)
   const way = part === PART.EYE ? intoEye(plant.eyes[i].ball.r, along, aside, c, s) : intoStem(plant, part, i, along, aside, c, s)
-  plant.fangs.push({ part, i, along: way.along, aside: way.aside, turn, depth: Math.min(len * BODY_IN, way.chord * LODGE_CHORD), len })
+  plant.fangs.push({ part, i, along: way.along, aside: way.aside, turn, depth: len * PLANT_IN, len })
   plant.fangs.length > FANGS_MOST && plant.fangs.shift()
   inst.onStick?.(thorn.x, thorn.y)
   plant.onLodge?.()
 }
 //
-// Where a fang's line goes into an eye's bulb `r` px round (by its middle), and
-// how far through it.
+// A fang given back as it was kept (fangsOf) — as deep as they go in now: those kept
+// before lay shallower.
+//
+function keptFang(kept) {
+  const fang = Object.fromEntries(KEPT.map((key, i) => [key, kept[i]]))
+  fang.depth = fang.len * PLANT_IN
+  return fang
+}
+//
+// Where a fang's line goes into an eye's bulb `r` px round (by its middle).
 //
 function intoEye(r, along, aside, c, s) {
   const off = Math.max(-r * EYE_OFF, Math.min(r * EYE_OFF, aside * c - along * s))
   const back = Math.sqrt(r * r - off * off)
-  return { along: -c * back - s * off, aside: -s * back + c * off, chord: back * 2 }
+  return { along: -c * back - s * off, aside: -s * back + c * off }
 }
 //
 // The same for a neck or a cup: a strip as wide as it is there, gone into by
@@ -1223,7 +1233,7 @@ function intoStem(plant, part, i, along, aside, c, s) {
   const edge = across > 0 ? -half : half
   const least = isNeck ? -plant.segLen : 0
   const most = isNeck ? plant.segLen : CUP_LEN * plant.scale
-  return { along: Math.max(least, Math.min(most, along + (edge - aside) / across * c)), aside: edge, chord: half * 2 / Math.abs(across) }
+  return { along: Math.max(least, Math.min(most, along + (edge - aside) / across * c)), aside: edge }
 }
 //
 // Which part of a plant a point lies deepest in, or nearest to: a joint of its

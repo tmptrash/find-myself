@@ -31,6 +31,14 @@ const LIP_STEP = 3
 //
 const LIP_CORE_INSET = 2
 //
+// The hole's right side is a chain of rigid pieces of ragged edge: where it
+// bends over its lip one of them stood out into the hole as a horn. The soil is
+// cut back to this line there (world px, top to bottom), all that is left of
+// it down to HORN_ROOM_X.
+//
+const HORN_CUT = [[369, 400], [372, 408], [375, 417], [372, 428], [373, 438], [378, 448], [376, 459], [377, 468], [382, 477], [381, 486], [386, 495], [393, 503], [396, 511]]
+const HORN_ROOM_X = 300
+//
 // Under the lake: everything painted under its water down to
 // SUBMERSION_INTO_BED px into the bowl's soil sinks into the water tint
 // (the bed, its stones), more so the deeper — only in the columns where
@@ -315,7 +323,7 @@ function paintCeiling(ctx, rect) {
 function ceilingMasses() {
   return [
     { body: ceilingBody(-ART_PAD, 1), opts: { key: 'ceilingL', seed: CEILING_SEED, plain: true, under: true } },
-    { body: withUpperLake(ceilingBody(Layout.WORLD_W + ART_PAD, -1)), opts: { key: 'ceilingR', seed: CEILING_SEED + 1, plain: true, under: true } }
+    { body: withoutHorn(withUpperLake(ceilingBody(Layout.WORLD_W + ART_PAD, -1))), opts: { key: 'ceilingR', seed: CEILING_SEED + 1, plain: true, under: true } }
   ]
 }
 //
@@ -351,6 +359,14 @@ function withUpperLake(body) {
   bed.push({ x: lake.x2, y: Layout.upperBedAt(lake.x2) })
   const room = [{ x: lake.x1, y: -ART_PAD }, ...bed, { x: lake.x2, y: -ART_PAD }]
   return { ...body, holes: [{ first: room, last: room }], edges: [...body.edges, { name: 'edgeT', pts: bed }] }
+}
+//
+// The horn over the hole's lip cut off the right ceiling mass (HORN_CUT).
+//
+function withoutHorn(body) {
+  const line = HORN_CUT.map(([x, y]) => ({ x, y }))
+  const cut = [{ x: HORN_ROOM_X, y: line[0].y }, ...line, { x: HORN_ROOM_X, y: line[line.length - 1].y }]
+  return { ...body, holes: [...body.holes, { first: cut, last: cut }] }
 }
 function hexAlpha(hex, alpha) {
   return hex + Math.round(alpha * BYTE_MAX).toString(HEX_RADIX).padStart(2, '0')

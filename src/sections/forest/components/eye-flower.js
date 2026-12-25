@@ -399,21 +399,35 @@ const GRAB_FRONT_Z = ISLAND_Z + 0.18
 //
 // The hero is dragged under, the plant stays where it grows, bent over the
 // hole: its vines alone go down the cut after him, paid out as he sinks —
-// from its foot up over the turf (HOLE_HUMP px), over the cut's lip and down
-// between its walls, each in its own lane (HOLE_LANE of the way to them), a
-// slow ripple running down them (HOLE_WAVE); held out by the hole's own way
-// within HOLE_IN px under the lip. At every tug on him the plant heaves (TUG).
+// from its foot up over the turf (HOLE_HUMP px and up to HUMP_RANGE more), over
+// the cut's lip and down between its walls (HOLE_LANE of the way to them at the
+// most), a slow ripple running down them (HOLE_WAVE); held out by the hole's own
+// way within HOLE_IN px under the lip. At every tug on him the plant heaves (TUG).
+// No two go down side by side: from its lane at the lip each strays by two long
+// bends of its own (STRAY: how far, in shares of the lane's room; rad a px down;
+// rad/s they slide), over WAY_IN px coming to all of that, now by one wall, now by
+// the other, across its neighbours; it comes to the hero from its own HOLE_TIP_EASE
+// to TIP_EASE_RANGE px more over him.
 // He dropped, each vine opens where it held him and draws itself back up out
 // of the hole after a pause of its own (VINE_BACK: s, px/s², px/s at the most,
 // by spells of PULSE rad/s), its loose end trailing by links no longer than
 // TAIL_LINK px, curling (TAIL_CURL rad a link), and coils up in the bush again.
 //
-const HOLE_HUMP = 20
-const HOLE_LANE = 0.55
+const HOLE_HUMP = 14
+const HUMP_RANGE = 14
+const HOLE_LANE = 0.56
 const HOLE_IN = 34
 const HOLE_WAVE = { px: 2.4, turn: 0.055, hz: 5 }
-const HOLE_TIP_EASE = 30
+const HOLE_TIP_EASE = 26
+const TIP_EASE_RANGE = 34
 const HOLE_SLACK = 1.03
+const STRAY = [
+  { far: 0.62, farRange: 0.3, turn: 0.022, turnRange: 0.012, slide: 0.35 },
+  { far: 0.2, farRange: 0.16, turn: 0.044, turnRange: 0.014, slide: -0.6 }
+]
+const STRAY_APART = 0.382
+const STRAY_CHANCE = 0.12
+const WAY_IN = 46
 const TUG = { tilt: 2.1, stretch: 1.5 }
 const VINE_BACK = { wait: 0.12, waitRange: 0.45, speedUp: 520, most: 300, pulse: 9, pulseShare: 0.45 }
 const TAIL_LINK = 3.4
@@ -607,7 +621,7 @@ export function startGrab(inst, prey, clipY, way) {
     tilt: { v: 0, vel: 0 },
     stretch: { v: 1, vel: 0 },
     aim: { x: inst.leanHero.x, y: inst.leanHero.y, vx: 0, vy: 0 },
-    vines: GRAB_VINES.map(spec => createVine(inst, spec, side))
+    vines: GRAB_VINES.map((spec, n) => createVine(inst, spec, side, n))
   }
 }
 
@@ -992,7 +1006,7 @@ function updateBlade(inst, blade, t, dt) {
 // Vine state: it starts curled in the bush at its rest pose, its reach
 // chain on that pose so it uncurls from there.
 //
-function createVine(inst, spec, side) {
+function createVine(inst, spec, side, n) {
   const rootX = inst.baseX + spec.dx
   const rootY = inst.baseY - GRAB_VINE_LIFT
   const angle = spec.angle * (side > 0 ? 1 : -1) - (side > 0 ? 0 : Math.PI)
@@ -1015,6 +1029,9 @@ function createVine(inst, spec, side) {
     tip: { x: tip.x, y: tip.y, vx: 0, vy: 0 },
     home: { x: tip.x, y: tip.y },
     lane: Math.max(-1, Math.min(1, spec.dx / VINE_LANE_DX)),
+    strays: STRAY.map((bend, i) => strayOf(bend, n * (i + 1))),
+    hump: HOLE_HUMP + Math.random() * HUMP_RANGE,
+    tipEase: HOLE_TIP_EASE + Math.random() * TIP_EASE_RANGE,
     hold: null,
     backIn: VINE_BACK.wait + Math.random() * VINE_BACK.waitRange,
     backV: 0,
@@ -1024,6 +1041,19 @@ function createVine(inst, spec, side) {
     caught: false,
     released: false,
     wrap: 0
+  }
+}
+//
+// One of a vine's long bends down the hole (STRAY): the vines' own are set
+// STRAY_APART of a turn from each other, give or take STRAY_CHANCE, so that they
+// never fall together.
+//
+function strayOf({ far, farRange, turn, turnRange, slide }, n) {
+  return {
+    far: far + Math.random() * farRange,
+    turn: turn + Math.random() * turnRange,
+    slide,
+    from: (n * STRAY_APART + (Math.random() - HALF) * STRAY_CHANCE) * TAU
   }
 }
 //
@@ -1072,11 +1102,15 @@ function stepGrab(inst, h) {
   grab.vines.forEach(tent => stepVine(inst, tent, h))
 }
 //
-// The middle of a vine's lane in the cut at a world Y.
+// Where a vine goes down the cut at a world Y: its lane at the lip, then
+// straying from it (STRAY), never past the lane's room.
 //
 function laneX(inst, tent, y) {
-  const { way } = inst.grab
-  return way.xAt(y) + tent.lane * way.halfAt(y) * HOLE_LANE
+  const { way, clipY, time } = inst.grab
+  const down = Math.max(0, y - clipY)
+  const strayed = tent.strays.reduce((sum, bend) => sum + bend.far * Math.sin(down * bend.turn + time * bend.slide + bend.from), 0)
+  const at = tent.lane + (strayed - tent.lane) * smoothstep(0, WAY_IN, down)
+  return way.xAt(y) + Math.max(-1, Math.min(1, at)) * way.halfAt(y) * HOLE_LANE
 }
 //
 // How long a vine's way is from the plant's foot over the cut's lip down to its
@@ -1084,7 +1118,7 @@ function laneX(inst, tent, y) {
 //
 function overTurf(inst, tent) {
   const { clipY } = inst.grab
-  return Math.hypot(laneX(inst, tent, clipY) - tent.rootX, clipY - tent.rootY) + HOLE_HUMP
+  return Math.hypot(laneX(inst, tent, clipY) - tent.rootX, clipY - tent.rootY) + tent.hump
 }
 function depthOf(inst, tent) {
   return inst.grab.isPulled ? Math.max(0, tent.tip.y - inst.grab.clipY) : 0
@@ -1099,13 +1133,13 @@ function wayPointInto(out, inst, tent, at, over, t) {
   if (at <= over) {
     const u = at / over
     const v = 1 - u
-    const topY = Math.min(tent.rootY, clipY) - HOLE_HUMP
+    const topY = Math.min(tent.rootY, clipY) - tent.hump
     out.x = tent.rootX * (v * v * v + 3 * v * v * u) + lipX * (3 * v * u * u + u * u * u)
     out.y = tent.rootY * v * v * v + topY * 3 * v * u + clipY * u * u * u
     return
   }
   const y = clipY + at - over
-  const near = smoothstep(HOLE_TIP_EASE, 0, tent.tip.y - y)
+  const near = smoothstep(tent.tipEase, 0, tent.tip.y - y)
   const wave = HOLE_WAVE.px * Math.sin(y * HOLE_WAVE.turn - t * HOLE_WAVE.hz + tent.delay * TAU)
   out.x = laneX(inst, tent, y) + wave
   out.x += (tent.tip.x - out.x) * near

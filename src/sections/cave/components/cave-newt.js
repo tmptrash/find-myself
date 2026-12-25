@@ -87,8 +87,9 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 //   its back or a worm lying out (told.easy), hungry or not, it rushes at (RUSH px/s, no
 //   pauses between its dashes) to have it before it rights itself —
 //   leaving off for it a fight, or its way into a burrow to hide in; from one
-//   on its back near by (told.sure) nothing turns it: no danger, no fang, no
-//   stalk-eye it shuns, no rival — it eats it up first; a
+//   on its back (told.sure) nothing turns it: no danger, no fang, no
+//   stalk-eye it shuns, no rival, not the hero, a bite at him begun —
+//   it eats it up first; a
 //   pen's newt out of its pen too, back in once it has done;
 // - its prey lost: it goes to where it last knew it and waits there
 //   (WATCH..+RANGE s; knowing only a spot the ground shook at, it walks
@@ -913,6 +914,7 @@ export function create(cfg) {
     jaw: 0,
     lunge: 0,
     snapFor: 0,
+    sure: false,
     snapped: true,
     snapNow: false,
     hinge: { x: 0, y: 0, angle: 0, turn: 0, long: 1, mirrored: false },
@@ -976,7 +978,7 @@ export function create(cfg) {
  * it — fear first.
  * @param {Object} inst - Newt
  * @param {number} dt - Seconds since it last thought
- * @param {Object} told - What its senses give it (cave-eco.js): danger (the climber or the hero is known to be near) at dangerX; contact (the hero is on its body and it is hungry, or — a pen's newt — in its pen: no fear, it turns on him); call (a pen's newt: the hero has come into its pen — lying in its burrow, it comes out at once at callX's side); flipX (lying in a burrow: a woodlouse on its back near by, or a worm lying out — NaN: none — out at once at its side); rival (another newt it knows of near by, null: none); prey (what it knows it could eat, null: nothing) of preyKind at preyX — sure (a woodlouse on its back near by: nothing turns it from that), easy (a woodlouse on its back, a worm lying out: it rushes at it hungry or not, and fears no more) —, whether its mouth has reached it (touch), whether it is only a spot something stirred at (quiet: it goes there at a walk and waits)
+ * @param {Object} told - What its senses give it (cave-eco.js): danger (the climber or the hero is known to be near) at dangerX; contact (the hero is on its body and it is hungry, or — a pen's newt — in its pen: no fear, it turns on him); call (a pen's newt: the hero has come into its pen — lying in its burrow, it comes out at once at callX's side); flipX (lying in a burrow: a woodlouse on its back on its floor, or a worm lying out — NaN: none — out at once at its side); rival (another newt it knows of near by, null: none); prey (what it knows it could eat, null: nothing) of preyKind at preyX — sure (a woodlouse on its back: nothing turns it from that), easy (a woodlouse on its back, a worm lying out: it rushes at it hungry or not, and fears no more) —, whether its mouth has reached it (touch), whether it is only a spot something stirred at (quiet: it goes there at a walk and waits)
  * @param {Object} eco - The burrows' world (its time, floors)
  */
 export function think(inst, dt, told, eco) {
@@ -984,6 +986,7 @@ export function think(inst, dt, told, eco) {
   inst.bite = null
   inst.shunFor = Math.max(0, inst.shunFor - dt)
   const sure = Boolean(told.sure)
+  inst.sure = sure
   const prey = Boolean(told.prey) && (sure || !isShunned(inst, told.preyX))
   const easy = told.easy && prey
   inst.hissUp += ((inst.hissFor > 0 ? 1 : 0) - inst.hissUp) * Math.min(1, dt * HISS_EASE)
@@ -999,6 +1002,7 @@ export function think(inst, dt, told, eco) {
   if (inst.fall.on || inst.coiled) return
   if (sure) {
     inst.startleFor = 0
+    inst.snapFor = 0
     inst.hissFor > 0 && endFaceOff(inst)
   }
   if (inst.startleFor > 0) return startled(inst, dt, eco)
@@ -1441,18 +1445,20 @@ export function scare(inst, fromX, eco, reach, runFrom = fromX) {
 
 /**
  * The hero has come down on its body (see STARTLE): it twitches at once
- * and holds still, then — by its temper — turns on him or runs.
+ * and holds still, then — by its temper — turns on him or runs; one after
+ * a woodlouse on its back (told.sure) only twitches.
  * @param {Object} inst - Newt
  * @param {number} fromX - World X where he came down
  * @param {boolean} canBite - He may be bitten (it may turn on him; else it runs)
  */
 export function startle(inst, fromX, canBite) {
   if (inst.den >= 0 || inst.coiled || inst.run >= 0 || inst.fall.on || inst.startleFor > 0) return
+  inst.twitchT = 0
+  if (inst.sure) return
   const react = REACT[inst.temper]
   inst.startleFor = react.freeze[0] + Math.random() * (react.freeze[1] - react.freeze[0])
   inst.startleX = fromX
   inst.startleBite = canBite && Math.random() < react.bite
-  inst.twitchT = 0
   inst.goal = inst.x
   inst.pause = inst.startleFor
   endFaceOff(inst)
@@ -2116,6 +2122,7 @@ function onStrip(inst, part, u, v, out) {
 // with no wall to climb, dashes back past the danger.
 //
 function flee(inst, dangerX, floor) {
+  if (inst.sure) return
   endFaceOff(inst)
   let away = awayFrom(inst, dangerX)
   let hole = nearestHole(inst, floor, away)

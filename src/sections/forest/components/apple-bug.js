@@ -6,6 +6,7 @@ import * as TunnelPicture from '../utils/forest-bug-tunnel-picture.js'
 import * as Way from '../utils/forest-bug-way.js'
 import * as WalkLine from '../utils/forest-walk-line.js'
 import * as WaterFlower from './water-flower.js'
+import * as Predator from './predator.js'
 import * as PredatorFeast from './predator-fruit-feast.js'
 import * as TreeFruit from '../utils/forest-tree-fruit.js'
 import * as Atmosphere from '../utils/forest-level-atmosphere.js'
@@ -138,6 +139,12 @@ const HERO_LAND_SCARE = 160
 const HERO_DODGE_DIST = 120
 const DODGE_ROOM = 60
 const DODGE_WAIT = 1.4
+//
+// The centipede running to the lake from a burst comes right over its burrow:
+// from LAKE_RUN_FEAR px off, seen or only heard, it bolts for the burrow at
+// once (PARAMS.bolt), and down there does not come out till that run is well gone.
+//
+const LAKE_RUN_FEAR = 760
 //
 // The states it keeps watch in out in the open (a crawler it sees there
 // makes it freeze, crouch or run), and the stages of that wariness.
@@ -809,6 +816,7 @@ function onUpdate(inst) {
 }
 function updateBehaviour(inst, dt) {
   if ((inst.wary || inst.bombCowerLeft > 0) && WATCHFUL.has(inst.state)) return tickWary(inst, dt)
+  UNDERGROUND.has(inst.state) && crawlerRunsOver(inst) && hideFromRun(inst)
   TUNNEL_ALERT.has(inst.state) && inst.hushLeft <= 0 && !inst.rushingOut && findApple(inst) && rushOutOfTunnel(inst)
   switch (inst.state) {
     case STATES.REST: return tickRest(inst)
@@ -1254,7 +1262,7 @@ function tickCarry(inst, dt) {
   goToDoor(inst, dt, PARAMS.run, randomIn(PARAMS.appleHideMin, PARAMS.appleHideMax))
 }
 function tickFlee(inst, dt) {
-  goToDoor(inst, dt, PARAMS.flee, inst.nextHide)
+  goToDoor(inst, dt, crawlerRunsOver(inst) ? PARAMS.bolt : PARAMS.flee, inst.nextHide)
 }
 //
 // Asked to bite the flower's drop and one hangs full: off to it.
@@ -1533,8 +1541,8 @@ function nearBody(inst, water) {
 // A crawler it can see (in front of it only; one behind its back does not
 // exist for it) coming closer: it stops, then presses itself to the ground,
 // then runs into the burrow; at once if it is close, closing in fast or just
-// came into sight near. One eating near it sends it home too, an apple in
-// its mouth it keeps (it is going home anyway).
+// came into sight near, or is running to the lake past it. One eating near it
+// sends it home too, an apple in its mouth it keeps (it is going home anyway).
 //
 function checkCrawler(inst, dt) {
   if (!WATCHFUL.has(inst.state)) {
@@ -1550,7 +1558,7 @@ function checkCrawler(inst, dt) {
   const eatingNear = mealX !== null && isInFront(inst, mealX) && Math.abs(mealX - inst.x) <= PARAMS.crawlerFearReach
   const sudden = dist !== null && dist <= PARAMS.crawlerCrouchReach &&
     (prev === null || (prev - dist) / dt > PARAMS.crawlerSuddenSpeed)
-  if (eatingNear || sudden || crawlerAround(inst, CRAWLER_NEAR_FEAR)) return fleeFromCrawler(inst)
+  if (eatingNear || sudden || crawlerRunsOver(inst) || crawlerAround(inst, CRAWLER_NEAR_FEAR)) return fleeFromCrawler(inst)
   if (dist === null || dist > PARAMS.crawlerFreezeReach) {
     inst.wary && newPose(inst)
     inst.wary = null
@@ -1654,6 +1662,25 @@ function seenCrawlerDist(inst) {
     best = best === null ? d : Math.min(best, d)
   }
   return best
+}
+//
+// Whether the crawler runs to the lake and has yet to go by it, or by its
+// burrow while it is down there (see LAKE_RUN_FEAR).
+//
+function crawlerRunsOver(inst) {
+  const head = Predator.isRunningToLake(inst.predator) ? crawlerHead(inst) : null
+  if (!head) return false
+  const left = head.x - (UNDERGROUND.has(inst.state) ? inst.mouthX : inst.x)
+  return left > 0 && left < LAKE_RUN_FEAR
+}
+//
+// Down in the burrow as the crawler comes running over it: it gets deeper in and
+// stays there a while after, then looks out before it comes.
+//
+function hideFromRun(inst) {
+  inst.hideLeft = Math.max(inst.hideLeft, PARAMS.hideMin)
+  inst.fled = true
+  DISTURBED.has(inst.state) && goDeeper(inst)
 }
 //
 // A crawler eating anywhere it goes out to (shore stand to the far apples,

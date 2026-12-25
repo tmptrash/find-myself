@@ -6,14 +6,14 @@ import * as StalkRoot from '../../../utils/stalk-root.js'
 import { createSeededRandom, nextSeed } from '../../../utils/seeded-random.js'
 import { forestFloorPainterColors } from '../components/forest-floor.js'
 import { addLiddedEyeBerry, addTaperedPass } from './forest-eye-berry.js'
-import { FOREST_PAL, forestRgb } from './forest-palette.js'
+import { FOREST_PAL } from './forest-palette.js'
 import {
-  cssRgb,
   drawStaticDecorSprite,
   ensureStaticDecorSprite,
   staticBakeHolder,
   isWorldSpanInView
 } from './forest-static-bake.js'
+import * as EyeFlowerPicture from './forest-eye-flower-picture.js'
 import { drawForestPlant, forestPlantBounds, measureForestPlant } from './forest-plants.js'
 import * as PlantSway from './forest-plant-sway.js'
 import * as EarthMerge from './forest-earth-merge.js'
@@ -207,9 +207,12 @@ const CLEAR_KEY = '|clear-cave'
 const RGBA = 4
 const ALPHA_AT = 3
 //
-// Ferns and long leaves at the stalk's foot — baked once like the root fan,
+// Ferns and broad leaves at the stalk's foot — baked once like the root fan,
 // each of them swaying by itself as someone brushes past (forest-plant-sway.js);
-// a leaf counts as LEAF_HALF_MIN px wide to either side at the least.
+// a leaf counts as LEAF_HALF_MIN px wide to either side at the least. The
+// leaves are those of the island's flower of many eyes (its painted tiles,
+// bent), a kin of the stalk: they rise and arch over to either side, the outer
+// ones the lower and the more bent, their tips drooping.
 //
 const LEAF_HALF_MIN = 8
 const BUOY_GREENERY_BACK_BAKE_SLOT = 'buoyGreeneryBack'
@@ -220,33 +223,33 @@ const BUOY_FERN_COUNT_MIN = 2
 const BUOY_FERN_COUNT_RANGE = 2
 const BUOY_FERN_SIZE_MIN = 26
 const BUOY_FERN_SIZE_RANGE = 14
-const BUOY_LEAF_COUNT_MIN = 4
-const BUOY_LEAF_COUNT_RANGE = 3
-const BUOY_LEAF_LEN_MIN = 34
-const BUOY_LEAF_LEN_RANGE = 30
-const BUOY_LEAF_W_MIN = 6
+const BUOY_LEAF_COUNT_MIN = 5
+const BUOY_LEAF_COUNT_RANGE = 2
+const BUOY_LEAF_LEN_MIN = 42
+const BUOY_LEAF_LEN_RANGE = 20
+const BUOY_LEAF_W_MIN = 11
 const BUOY_LEAF_W_RANGE = 4
-const BUOY_LEAF_SEGMENTS = 9
-const BUOY_LEAF_CONTOUR_PAD = 2
-const BUOY_LEAF_ROOT_PHASE = 0.15
-const BUOY_LEAF_TIP_PHASE = 0.98
-const BUOY_LEAF_MIDRIB_FRAC = 0.35
-const BUOY_LEAF_BEND_MIN = 0.22
-const BUOY_LEAF_BEND_RANGE = 0.28
+const BUOY_LEAF_SEGMENTS = 12
+const BUOY_LEAF_LAP = 0.6
+const BUOY_LEAF_BEND_MIN = 0.35
+const BUOY_LEAF_BEND_RANGE = 0.35
+const BUOY_LEAF_BEND_OUTER = 0.75
+const BUOY_LEAF_BEND_POW = 1.4
 //
 // Every leaf and fern shares the stalk anchor; only angle and lean spread them.
 //
-const BUOY_LEAF_FAN_SPREAD = 0.92
-const BUOY_LEAF_ANGLE_JITTER = 0.12
+const BUOY_LEAF_FAN_SPREAD = 0.8
+const BUOY_LEAF_ANGLE_JITTER = 0.2
 //
 // Side-view read: blades leaning right cross the stalk and draw over it.
 //
 const BUOY_LEAF_FRONT_MIN_ANGLE = -Math.PI / 2 + 0.1
-const BUOY_GREENERY_BAKE_VARIANT = 'center-v2-front'
+const BUOY_GREENERY_BAKE_VARIANT = 'painted-v3'
 //
 // Sway, side arms and the eye ring reach past the anchor X (culling pad).
 //
 const BUOY_CULL_PAD = 60
+const leafTilesByK = new WeakMap()
 /**
  * Creates the chain-buoy decor inst for a set of ground-anchored spots.
  * @param {Object} cfg - Configuration
@@ -468,7 +471,7 @@ export function onDraw(inst, colors, view = null) {
 function ensureBuoyBakes(inst, buoy) {
   const { k } = inst
   if (buoy._bakeK === k) return
-  const greeneryColors = buoyGreeneryPainterColors()
+  const greeneryColors = forestFloorPainterColors().fern
   const { ferns, leavesBack, leavesFront } = buoy.baseGreenery
   const fernPlants = ferns.map(({ size, paintSeed }) => measureForestPlant({ x: buoy.x, size, rng: createSeededRandom(paintSeed) })).filter(Boolean)
   buoy._bakeK = k
@@ -724,7 +727,7 @@ function bakeBuoyBaseGreeneryBack(k, buoy, colors) {
   const key = `${buoyGreeneryColorKey(colors)}|back`
   return ensureStaticDecorSprite(k, buoyBakeHolder(k, buoy), BUOY_GREENERY_BACK_BAKE_SLOT, key,
     buoyGreeneryBackBounds(buoy),
-    ctx => paintBuoyBaseGreeneryBack(ctx, buoy, colors),
+    ctx => paintBuoyBaseGreeneryBack(ctx, buoy, leafTilesOf(k)),
     buoy.x * BUOY_GREENERY_GRAIN_SEED)
 }
 function bakeBuoyBaseGreeneryFront(k, buoy, colors) {
@@ -733,7 +736,7 @@ function bakeBuoyBaseGreeneryFront(k, buoy, colors) {
   const key = `${buoyGreeneryColorKey(colors)}|front`
   return ensureStaticDecorSprite(k, buoyBakeHolder(k, buoy), BUOY_GREENERY_FRONT_BAKE_SLOT, key,
     buoyGreeneryFrontBounds(buoy),
-    ctx => paintBuoyBaseGreeneryFront(ctx, buoy, colors),
+    ctx => paintBuoyBaseGreeneryFront(ctx, buoy, leafTilesOf(k)),
     buoy.x * BUOY_GREENERY_GRAIN_SEED + 17)
 }
 function buildBuoyBaseGreenery(x, groundY, seed) {
@@ -754,7 +757,9 @@ function buildBuoyBaseGreenery(x, groundY, seed) {
     const side = fan === 0 ? (rng() > 0.5 ? 1 : -1) : Math.sign(fan)
     const leaf = {
       angle,
-      bend: side * (BUOY_LEAF_BEND_MIN + rng() * BUOY_LEAF_BEND_RANGE),
+      bend: side * (BUOY_LEAF_BEND_MIN + rng() * BUOY_LEAF_BEND_RANGE + Math.abs(fan) * BUOY_LEAF_BEND_OUTER),
+      side,
+      kind: i,
       len: BUOY_LEAF_LEN_MIN + rng() * BUOY_LEAF_LEN_RANGE,
       w: BUOY_LEAF_W_MIN + rng() * BUOY_LEAF_W_RANGE,
       pts: Array.from({ length: BUOY_LEAF_SEGMENTS + 1 }, () => ({ x: 0, y: 0 }))
@@ -775,16 +780,16 @@ function buoyGreeneryBackBounds(buoy) {
   const { x, groundY, baseGreenery: g } = buoy
   const bounds = { x1: x - 44, y1: groundY - 52, x2: x + 44, y2: groundY + 6 }
   g.ferns.forEach(f => mergeBounds(bounds, forestPlantBounds(x, groundY, f.size)))
-  g.leavesBack.forEach(leaf => mergeBounds(bounds, leafBounds(leaf.pts, leaf.w + BUOY_LEAF_CONTOUR_PAD)))
+  g.leavesBack.forEach(leaf => mergeBounds(bounds, leafBounds(leaf.pts, leaf.w)))
   return bounds
 }
 function buoyGreeneryFrontBounds(buoy) {
   const { baseGreenery: g } = buoy
   const bounds = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity }
-  g.leavesFront.forEach(leaf => mergeBounds(bounds, leafBounds(leaf.pts, leaf.w + BUOY_LEAF_CONTOUR_PAD)))
+  g.leavesFront.forEach(leaf => mergeBounds(bounds, leafBounds(leaf.pts, leaf.w)))
   return bounds
 }
-function paintBuoyBaseGreeneryBack(ctx, buoy, colors) {
+function paintBuoyBaseGreeneryBack(ctx, buoy, tiles) {
   const { x, groundY, baseGreenery: g } = buoy
   g.ferns.forEach(f => drawForestPlant(ctx, {
     x,
@@ -792,51 +797,40 @@ function paintBuoyBaseGreeneryBack(ctx, buoy, colors) {
     size: f.size,
     rng: createSeededRandom(f.paintSeed)
   }))
-  g.leavesBack.forEach(leaf => drawBuoyBaseLeafToCanvas(ctx, leaf.pts, leaf.w, colors.leaf))
+  g.leavesBack.forEach(leaf => paintBaseLeaf(ctx, leaf, tiles))
 }
-function paintBuoyBaseGreeneryFront(ctx, buoy, colors) {
+function paintBuoyBaseGreeneryFront(ctx, buoy, tiles) {
   const { baseGreenery: g } = buoy
-  g.leavesFront.forEach(leaf => drawBuoyBaseLeafToCanvas(ctx, leaf.pts, leaf.w, colors.leaf))
-}
-function buoyGreeneryPainterColors() {
-  const pal = FOREST_PAL.forestEyeFlower
-  const toCss = hex => cssRgb(forestRgb(hex))
-  return {
-    fern: forestFloorPainterColors().fern,
-    leaf: {
-      contour: toCss(pal.contour),
-      body: toCss(pal.leaf),
-      light: toCss(pal.leafLight)
-    }
-  }
+  g.leavesFront.forEach(leaf => paintBaseLeaf(ctx, leaf, tiles))
 }
 function buoyGreeneryColorKey(colors) {
-  const l = colors.leaf
-  const f = colors.fern
-  return `${BUOY_GREENERY_BAKE_VARIANT}|${l.contour}|${l.body}|${l.light}|${f.contour}|${f.dark}|${f.mid}|${f.light}`
+  return `${BUOY_GREENERY_BAKE_VARIANT}|${colors.contour}|${colors.dark}|${colors.mid}|${colors.light}`
 }
-function drawBuoyBaseLeafToCanvas(ctx, pts, wMax, colors) {
-  drawBuoyLeafPass(ctx, pts, wMax + BUOY_LEAF_CONTOUR_PAD, colors.contour)
-  drawBuoyLeafPass(ctx, pts, wMax, colors.body)
-  drawBuoyLeafPass(ctx, pts, wMax * BUOY_LEAF_MIDRIB_FRAC, colors.light)
+//
+// The painted leaves the stalks' own are bent of, once a live k.
+//
+function leafTilesOf(k) {
+  const tiles = leafTilesByK.get(k) ?? EyeFlowerPicture.paintLeaves()
+  leafTilesByK.set(k, tiles)
+  return tiles
 }
-function drawBuoyLeafPass(ctx, pts, wMax, color) {
-  ctx.strokeStyle = color
-  ctx.fillStyle = color
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
+//
+// A leaf: its painted tile laid along its line in cuts across it, each lapping
+// over its neighbour by BUOY_LEAF_LAP px, its lit half up whichever way it leans.
+//
+function paintBaseLeaf(ctx, { pts, w, side, kind }, tiles) {
+  const tile = tiles[kind % tiles.length]
   const last = pts.length - 1
+  const cut = tile.width / last
   for (let i = 0; i < last; i++) {
-    const u = (i + 0.5) / last
-    const w = wMax * Math.sin(Math.PI * (BUOY_LEAF_ROOT_PHASE + (BUOY_LEAF_TIP_PHASE - BUOY_LEAF_ROOT_PHASE) * u))
-    ctx.lineWidth = w
-    ctx.beginPath()
-    ctx.moveTo(pts[i].x, pts[i].y)
-    ctx.lineTo(pts[i + 1].x, pts[i + 1].y)
-    ctx.stroke()
-    ctx.beginPath()
-    ctx.arc(pts[i + 1].x, pts[i + 1].y, w * 0.5, 0, Math.PI * 2)
-    ctx.fill()
+    const a = pts[i]
+    const b = pts[i + 1]
+    ctx.save()
+    ctx.translate(a.x, a.y)
+    ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x))
+    ctx.scale(1, side)
+    ctx.drawImage(tile, i * cut, 0, cut, tile.height, 0, -w / 2, Math.hypot(b.x - a.x, b.y - a.y) + BUOY_LEAF_LAP, w)
+    ctx.restore()
   }
 }
 function fillBuoyLeafArc(out, x, y, angle, bend, segLen) {
@@ -844,7 +838,7 @@ function fillBuoyLeafArc(out, x, y, angle, bend, segLen) {
   out[0].x = x
   out[0].y = y
   for (let i = 1; i <= last; i++) {
-    const a = angle + bend * Math.pow((i - 0.5) / last, 1)
+    const a = angle + bend * Math.pow((i - 0.5) / last, BUOY_LEAF_BEND_POW)
     out[i].x = out[i - 1].x + Math.cos(a) * segLen
     out[i].y = out[i - 1].y + Math.sin(a) * segLen
   }

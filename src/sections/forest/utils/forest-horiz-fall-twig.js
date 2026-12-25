@@ -1,7 +1,7 @@
 import { CFG } from '../../../cfg.js'
 import { predatorBackCatchPoint } from '../components/predator.js'
 import * as EyeFlower from '../components/eye-flower.js'
-import { beginIslandShoreRetreat, FLEE_RUN_SPEED, isWaitingAtIsland } from '../components/predator-move.js'
+import { beginIslandShoreRetreat, FLEE_RUN_SPEED, isWaitingAtIsland, RIDE_WALK_SPEED } from '../components/predator-move.js'
 import { DEPTH_TILT, rideTurnShare, samplePredatorSpineHitPoints } from '../components/predator-body.js'
 
 //
@@ -129,8 +129,22 @@ const FACE_LEAST = 0.3
 // it.
 //
 const NO_TURN_STATES = ['feast']
-const TWIG_RIDE_TURN_DURATION = 0.9
-const TWIG_SCARED_TURN_DURATION = 0.6
+const TWIG_RIDE_TURN_DURATION = 1.7
+const TWIG_SCARED_TURN_DURATION = 0.75
+//
+// Not frightened it does not stop to turn: it walks round in a bend, its pace
+// eased to its walk with a rider (TURN_PACE_EASE per second), slower across as
+// it comes round to the viewer and faster again the other way. Stopped dead and
+// turned on the spot in half the time, it moved like a wooden one. Out of a
+// chase it comes into the bend at TURN_PACE_MOST px/s at the most.
+//
+const TURN_PACE_EASE = 3
+const TURN_PACE_MOST = 150
+//
+// The rider turns to the new way once the stick has gone this much of its
+// turn: with it, not before it.
+//
+const RIDER_TURNS_AT = 0.25
 //
 // Running from a burst it does not wait for the turn: it runs as it turns, at
 // its full speed SCARED_RUN_IN s after the burst.
@@ -140,14 +154,13 @@ const SCARED_RUN_IN = 0.1
 // From the island the shore lies to the right.
 //
 const SHORE_DIR = 1
-const TWIG_ISLAND_DISBARK_TURN_DURATION = 0.95
+const TWIG_ISLAND_DISBARK_TURN_DURATION = 1.7
 const HALF = 0.5
 const TWIG_RIDE_EDGE_SLACK = 12
 const TWIG_RIDE_EDGE_INSET = 2
 const TWIG_RIDE_EDGE_NEAR = 0.5
 const TWIG_RIDE_SHIELD_BELOW = 6
 const TWIG_RIDE_JUMP_VEL_Y = -220
-const TWIG_RIDE_TURN_MIN_SPEED = 40
 const TWIG_FALL_SUBSTEPS = 5
 const TWIG_RIDE_PLAT_H = 8
 const TWIG_RIDE_PLAT_HALF_W = (TWIG_TOP_TO - TWIG_TOP_FROM) * 0.5
@@ -543,14 +556,15 @@ export function turnRideAround(inst) {
 
 /**
  * Which way the centipede carries the hero on its stick (turning round: the way
- * it will go then).
+ * it will go then, once it is some of the way there).
  * @param {Object} inst - Twig inst
  * @param {Object} char - Hero character
  * @returns {number} -1 left, 1 right; 0: he does not ride it
  */
 export function rideWay(inst, char) {
   if (!isHeroRidingPredator(inst, char)) return 0
-  return (inst.rideTurnPending && inst.rideTurnTargetDir) || inst.predator.dir
+  const isRound = inst.rideTurnPending && rideTurnShare(rideTurnProgress(inst)) >= RIDER_TURNS_AT
+  return isRound ? inst.rideTurnTargetDir : inst.predator.dir
 }
 
 /**
@@ -827,7 +841,8 @@ function beginTurn(inst, pred, next) {
   pred.rideTurnPivot = { at, nearAt, farAt: nearAt + TWIG_MAIN_LEN, x, run: 0 }
   pred.rideTurnPoseDir = next
   pred.rideTurnBlend = 0
-  pred.vx = 0
+  inst.rideTurnPace = Math.min(TURN_PACE_MOST, Math.abs(pred.vx))
+  isPredatorScared(pred) && (pred.vx = 0)
   pred.holdFacing = true
 }
 //
@@ -909,16 +924,34 @@ function tickRideTurn(inst, dt) {
 
 //
 // How far on it runs in this frame of the turn: from a burst its head comes
-// round no further than its ground goes; any other turn it stands.
+// round no further than its ground goes; any other turn it walks (walkRound).
 //
 function runInTurn(inst, pred, dt) {
+  if (!isPredatorScared(pred)) return walkRound(inst, pred, dt)
   const { rideTurnPivot: pivot, rideTurnPoseDir: dir } = pred
-  const speed = isPredatorScared(pred) ? FLEE_RUN_SPEED * Math.min(1, inst.rideTurnElapsed / SCARED_RUN_IN) : 0
+  const speed = FLEE_RUN_SPEED * Math.min(1, inst.rideTurnElapsed / SCARED_RUN_IN)
   const headX = pivot.x + dir * pivot.at
   const room = Math.max(0, dir > 0 ? pred.maxX - headX : headX - pred.minX)
   const run = Math.min(room, Math.abs(pivot.run) + speed * dt)
   pred.vx = run > Math.abs(pivot.run) ? dir * speed : 0
   pivot.run = dir * run
+}
+
+//
+// Its way round the bend (see TURN_PACE_EASE): as fast across as it is turned
+// that way, its head kept on its ground. Afloat it only goes the new way: the
+// old one ends at the island.
+//
+function walkRound(inst, pred, dt) {
+  const mounted = mountedTwig(inst)
+  if (!mounted) return
+  inst.rideTurnPace += (RIDE_WALK_SPEED - inst.rideTurnPace) * Math.min(1, dt * TURN_PACE_EASE)
+  const headX = pred.segments[0].x
+  const isBack = pred.swimming && mounted.face * pred.rideTurnPoseDir > 0
+  const go = isBack ? 0 : -mounted.face * inst.rideTurnPace * dt
+  const isOut = !pred.swimming && (go > 0 ? headX + go > pred.maxX : headX + go < pred.minX)
+  pred.vx = isOut || dt <= 0 ? 0 : go / dt
+  pred.rideTurnPivot.run += pred.vx * dt
 }
 
 function completeRideTurn(inst, pred) {
@@ -937,7 +970,7 @@ function completeRideTurn(inst, pred) {
   if (pred) {
     pred.dir = next
     pred.holdFacing = !isPredatorSteeringItself(pred)
-    pred.vx = pred.dir * (isPredatorScared(pred) ? FLEE_RUN_SPEED : TWIG_RIDE_TURN_MIN_SPEED)
+    isPredatorScared(pred) && (pred.vx = pred.dir * FLEE_RUN_SPEED)
   }
   clearRideTurnPose(inst, pred)
 }

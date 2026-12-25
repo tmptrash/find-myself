@@ -8,8 +8,8 @@ import { PLAN } from './forest-loader-branch.js'
 // The forest look of the Yes / No dialog (components/confirm-dialog.js), put
 // together of the level's own painting: planks (assets/forest/dialog.png) in a
 // frame of living branches with their bark, moss, leaves and blossom (the
-// pieces of the loader's branch: forest-loader-branch.js), hung on two more of
-// them; its answers are bits of plank, its cross two twigs. All sizes are the
+// pieces of the loader's branch: forest-loader-branch.js), hung on two ropes
+// laid of thinner ones; its answers are bits of plank, its cross two twigs. All sizes are the
 // dialog's design px: the caller scales the context.
 //
 const PLANKS_URL = 'forest/compact/dialog.webp'
@@ -77,36 +77,26 @@ const GROWTH = [
   { side: BOTTOM, at: 0.945, piece: 'flower3', off: 0 }
 ]
 //
-// A hanging branch is tied round the frame's top one by hand: TIES.turns turns of
-// a thin shoot (one more or less by chance), `apart` px from each other, more or less, each
-// of its own thickness and its own slant, `bow`ed its own way; then one drawn across them all,
-// and its loose ends, TIE_ENDS (`at` where along the turns, `long`, curling by `curl`).
+// A rope is tied round the frame's top branch: TIES.turns snug turns of a shoot side
+// by side, `apart` px from each other, all leaning the same way by `lean`, each only a little its
+// own (`vary` px), and its end left hanging under them (TIE_END).
 //
-const TIES = { turns: 4, apart: 5.4, apartVary: 3, w: 4.6, wVary: 1.9, lean: 3, leanVary: 8, bow: 3.4, out: 2, outVary: 2.6, across: 11 }
-const TIE_ENDS = [
-  { at: 1, down: 1, long: 17, curl: 9 },
-  { at: -1, down: -1, long: 11, curl: -6 }
-]
-const TIE_END_W = 2.6
+const TIES = { turns: 4, apart: 6, w: 5.6, lean: 2.6, bow: 1.4, out: 2.4, vary: 0.9 }
+const TIE_END = { w: 4, long: 20, curl: 6 }
 //
-// A hanging branch (paintVine): VINE_W px thick; a leaf every LEAF_GAP px or
-// so, to either side in turn, each piece VINE_GROWN times the sheet's size, a
-// tuft of moss or a flower instead of every ODD_ONE-th.
+// A rope the board hangs on (paintVine): ROPE.strands thin shoots laid round each
+// other as in any rope, each ROPE.w px thick, going round ROPE.out px off its middle, once
+// every ROPE.lay px of it (sooner or later by up to ROPE.vary of that, slowly).
+// The board's weight keeps it all but straight: it strays ROPE.stray px at the most in one
+// long bend. No two are alike: each has a lay, a bend and leaves of its own.
+// A leaf every LEAF_GAP px or so, to either side in turn, each piece VINE_GROWN
+// times the sheet's size, a tuft of moss or a flower instead of every ODD_ONE-th.
 //
-const VINE_W = 11
-const LEAF_GAP = 46
-const LEAF_GAP_VARY = 14
+const ROPE = { strands: 3, w: 6.6, out: 3.7, lay: 66, vary: 0.16, wave: 210, stray: 1.2, bend: 420, rim: 1.4 }
+const LEAF_GAP = 74
+const LEAF_GAP_VARY = 34
 const VINE_GROWN = 0.34
-const VINE_WANDER = 5
-const VINE_WAVE = 120
-const VINE_RIPPLE = 2.1
-const VINE_W_VARY = 0.4
-//
-// A thinner shoot winds up it: from side to side of it at uneven steps, `out` px off its
-// middle, one step over it and the next behind it.
-//
-const CLIMBER = { w: 4.2, step: 26, stepVary: 26, out: 6.5, outVary: 5 }
-const VINE_OFF = 11
+const VINE_OFF = 8
 const LEAVES_LEFT = ['leaf0', 'leaf3', 'leaf5', 'leaf10', 'leaf2']
 const LEAVES_RIGHT = ['leaf9', 'leaf1', 'leaf4']
 const ODD_ONE = 4
@@ -178,19 +168,16 @@ export function paintBoard(ctx, w, h, hangsAt, seed) {
 }
 
 /**
- * Paints a branch the board hangs on, down the middle of its picture.
+ * Paints a rope of living shoots the board hangs on, down the middle of its picture.
  * @param {CanvasRenderingContext2D} ctx - Context
  * @param {number} w - The picture's width
- * @param {number} h - Its height: the branch's length
+ * @param {number} h - Its height: the rope's length
  * @param {number} seed - Seed of its way and leaves
  */
 export function paintVine(ctx, w, h, seed) {
   const rng = createSeededRandom(seed)
-  const line = lineOf(w * HALF, 0, w * HALF, h, VINE_WANDER, rng, VINE_WAVE * (1 + rng()), VINE_RIPPLE + rng())
-  const climber = climberOf(line, rng)
-  climber.behind.forEach(piece => paintBranch(ctx, piece, CLIMBER.w, rng() * PLAN.bark.long, false))
-  paintBranch(ctx, line, VINE_W * (1 + (rng() - HALF) * VINE_W_VARY), rng() * PLAN.bark.long, false)
-  climber.over.forEach(piece => paintBranch(ctx, piece, CLIMBER.w, rng() * PLAN.bark.long, false))
+  const line = lineOf(w * HALF, 0, w * HALF, h, ROPE.stray, rng, ROPE.bend * (1 + rng()))
+  strandsOf(line, rng).forEach(({ piece, bark }) => paintBranch(ctx, piece, ROPE.w, bark, false, ROPE.rim))
   let n = Math.floor(rng() * ODD_ONES.length)
   for (let y = LEAF_GAP * HALF; y < h - LEAF_GAP; y += LEAF_GAP + (rng() - HALF) * LEAF_GAP_VARY) {
     const left = n % 2 === 0
@@ -283,12 +270,12 @@ function paintShade(ctx, sides, w, h) {
   ctx.restore()
 }
 //
-// A branch along its line: its dark contour, plain wood, its bark over it;
+// A branch along its line: its dark contour (`rim` px), plain wood, its bark over it;
 // sawn: both its ends show their rings.
 //
-function paintBranch(ctx, line, w, from, sawn) {
+function paintBranch(ctx, line, w, from, sawn, rim = CONTOUR) {
   const wood = sawn ? line.slice(END_TRIM, -END_TRIM) : line
-  Ink.band(ctx, wood, w + CONTOUR * 2, w + CONTOUR * 2, COLORS.contour)
+  Ink.band(ctx, wood, w + rim * 2, w + rim * 2, COLORS.contour)
   Ink.band(ctx, wood, w, w, COLORS.bark)
   kit && Branch.layBark(PLAN, kit, ctx, wood, w / BARK_TALL, from)
   if (!sawn) return
@@ -296,27 +283,36 @@ function paintBranch(ctx, line, w, from, sawn) {
   paintEnd(ctx, line[line.length - 1], w)
 }
 //
-// The thin shoot winding up a hanging branch (see CLIMBER): its pieces over the branch and
-// behind it.
+// The shoots of a rope (see ROPE) in the order they are painted: first what of them goes
+// behind it, then what comes over it, from the top down, each lying over the
+// one before it.
 //
-function climberOf(line, rng) {
-  const long = (line.length - 1) * Ink.STEP
-  const points = []
-  let side = rng() < HALF ? -1 : 1
-  for (let s = 0; s < long; s += CLIMBER.step + rng() * CLIMBER.stepVary) {
-    const { x, y, nx, ny } = Ink.pointOn(line, s)
-    const out = side * (CLIMBER.out + (rng() - HALF) * CLIMBER.outVary)
-    points.push([x + nx * out, y + ny * out])
-    side = -side
+function strandsOf(line, rng) {
+  const from = rng() * TAU
+  const drift = rng() * TAU
+  const lay = ROPE.lay * (1 + (rng() - HALF) * ROPE.vary)
+  const turnAt = s => s / lay * TAU + Math.sin(s / ROPE.wave * TAU + drift) * ROPE.vary * TAU
+  const pieces = []
+  for (let n = 0; n < ROPE.strands; n++) {
+    const bark = rng() * PLAN.bark.long
+    let points = []
+    let wasOver = null
+    line.forEach((p, i) => {
+      const turn = turnAt(i * Ink.STEP) + from + n * TAU / ROPE.strands
+      const isOver = Math.cos(turn) > 0
+      const out = Math.sin(turn) * ROPE.out
+      const at = { x: p.x + p.nx * out, y: p.y + p.ny * out }
+      points.push(at)
+      if ((wasOver === null || isOver === wasOver) && i < line.length - 1) {
+        wasOver = isOver
+        return
+      }
+      points.length > 1 && pieces.push({ isOver: wasOver, y: points[0].y, bark: bark + points[0].y, piece: laid(points) })
+      points = [at]
+      wasOver = isOver
+    })
   }
-  const way = { over: [], behind: [] }
-  for (let i = 0; i < points.length - 1; i++) {
-    const piece = throughPoints([points[i - 1] ?? points[i], points[i], points[i + 1], points[i + 2] ?? points[i + 1]])
-    const first = piece.findIndex(p => p.y >= points[i][1])
-    const last = piece.findLastIndex(p => p.y <= points[i + 1][1])
-    way[i % 2 ? 'over' : 'behind'].push(piece.slice(Math.max(0, first - 1), last + 2))
-  }
-  return way
+  return pieces.sort((a, b) => a.isOver - b.isOver || a.y - b.y)
 }
 //
 // A branch's sawn end: its contour, the pale wood, its rings.
@@ -348,33 +344,22 @@ function traceOval(ctx, r, rim) {
   ctx.ellipse(0, 0, (r - rim) * END_SQUASH + rim, r, 0, 0, TAU)
 }
 //
-// The turns of a hanging branch round the frame's top one (see TIES), its loose ends
-// under them.
+// The turns of a rope's end round the frame's top branch (see TIES), what is left
+// of it hanging from under the last one.
 //
 function paintTies(ctx, { x, y }, rng) {
-  const vary = most => (rng() - HALF) * most
+  const vary = () => (rng() - HALF) * 2 * TIES.vary
   const reach = FRAME_W * HALF + TIES.out
-  const turns = TIES.turns + Math.round(vary(2))
-  const half = (turns - 1) * HALF * TIES.apart
-  const mirror = rng() < HALF ? -1 : 1
-  TIE_ENDS.forEach(({ at, down, long, curl }) => {
-    const x0 = x + at * mirror * (half + TIES.apart * HALF)
-    const y0 = y + down * reach * HALF
-    const far = long * (1 + vary(1))
-    paintBranch(ctx, throughPoints([[x0 - at * mirror * TIES.apart, y0 - down * TIES.apart], [x0, y0], [x0 + curl * mirror * HALF, y0 + down * far * HALF], [x0 + curl * mirror * vary(2), y0 + down * far]]), TIE_END_W, 0, false)
-  })
-  for (let i = 0; i < turns; i++) {
-    const at = x - half + i * TIES.apart + vary(TIES.apartVary)
-    paintTurn(ctx, at, y, TIES.lean + vary(TIES.leanVary), reach + vary(TIES.outVary), vary(TIES.bow * 2), TIES.w + vary(TIES.wVary), rng)
+  const way = rng() < HALF ? -1 : 1
+  const left = x - (TIES.turns - 1) * HALF * TIES.apart
+  const endX = x + way * (TIES.turns - 1) * HALF * TIES.apart
+  const far = y + reach * HALF + TIE_END.long * (1 + rng() * HALF)
+  paintBranch(ctx, throughPoints([[endX, y], [endX + way * TIE_END.curl * HALF, (y + far) * HALF], [endX + way * TIE_END.curl * rng(), far]]), TIE_END.w, rng() * PLAN.bark.long, false, ROPE.rim)
+  for (let i = 0; i < TIES.turns; i++) {
+    const at = left + i * TIES.apart + vary()
+    const lean = TIES.lean * way
+    paintBranch(ctx, throughPoints([[at - lean, y - reach + vary()], [at + way * TIES.bow, y], [at + lean, y + reach + vary()]]), TIES.w + vary() * HALF, rng() * PLAN.bark.long, false, ROPE.rim)
   }
-  paintTurn(ctx, x + vary(TIES.apartVary), y, -mirror * TIES.across * (1 + vary(HALF)), reach, vary(TIES.bow * 2), TIES.w - TIES.wVary * HALF, rng)
-}
-//
-// One turn of the shoot over the frame at x: slanting `lean` px either way, its middle
-// `bow` px aside.
-//
-function paintTurn(ctx, x, y, lean, reach, bow, w, rng) {
-  paintBranch(ctx, throughPoints([[x - lean, y - reach], [x + bow * HALF, y - reach * HALF * rng()], [x + bow, y + reach * HALF * rng()], [x + lean, y + reach]]), w, rng() * PLAN.bark.long, false)
 }
 function grow(ctx, at, piece, size, off = 0, spin = 0) {
   kit && Branch.setPiece(PLAN, kit, ctx, at, piece, size, off, spin)

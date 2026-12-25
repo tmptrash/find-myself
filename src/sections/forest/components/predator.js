@@ -370,6 +370,16 @@ export function isFleeing(inst) {
   return Boolean(inst) && (inst.state === 'flee' || inst.islandRetreatX != null)
 }
 
+/**
+ * Whether it is running to the lake now, a burst behind it, not yet in the
+ * water.
+ * @param {Object|null} inst - Predator inst
+ * @returns {boolean}
+ */
+export function isRunningToLake(inst) {
+  return Boolean(inst) && inst.state === 'flee' && !inst.swimming && Boolean(inst.fleePath?.some(point => point.swim))
+}
+
 //
 // The way it runs: `away`, or the other one where there is no room that way
 // (to the left there is always the lake to swim across).

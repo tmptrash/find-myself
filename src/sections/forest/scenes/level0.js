@@ -5027,6 +5027,12 @@ function shouldDrownInWater(inst, heroX, footY) {
   //
   if (inst.trampBounceAir || inst.branchTrampBounceAir) return false
   //
+  // Riding the centipede he is held on its stick, whatever his feet read: they
+  // are read before he is pinned to it, and a longer frame's fall took them
+  // under the water's line — he drowned halfway over the lake.
+  //
+  if (HorizFallTwig.isHeroRidingPredator(inst.shoreFallTwigs, inst.heroInst?.character)) return false
+  //
   // Only the painted cap counts — isHeroAtTrampolineCap's foot band reaches the
   // lake floor under a docked mushroom, which used to block drowning there.
   //

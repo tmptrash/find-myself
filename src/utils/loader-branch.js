@@ -291,8 +291,21 @@ function standAt(ctx, { x, y, tx, ty }, size) {
 function drawPiece(kit, ctx, [x, y, w, h, midX, midY]) {
   drawCut(kit, ctx, x, y, w, h, -midX, -midY)
 }
+//
+// A cut of the sheet, only as much of it as is in the picture: the compact copy is
+// cropped, and of a cut that reaches past an ImageBitmap's edge, by half a px even,
+// Safari draws nothing (the page's loader is drawn from one, loader-worker.js:
+// half of the cave's root was missing on an iPhone).
+//
 function drawCut({ img, x: cropX, y: cropY, share }, ctx, x, y, w, h, toX, toY, toW = w, toH = h) {
-  ctx.drawImage(img, (x - cropX) * share, (y - cropY) * share, w * share, h * share, toX, toY, toW, toH)
+  const left = Math.max(0, (x - cropX) * share)
+  const top = Math.max(0, (y - cropY) * share)
+  const wide = Math.min(img.width, (x - cropX + w) * share) - left
+  const high = Math.min(img.height, (y - cropY + h) * share) - top
+  if (wide <= 0 || high <= 0) return
+  const kx = toW / w
+  const ky = toH / h
+  ctx.drawImage(img, left, top, wide, high, toX + (left / share + cropX - x) * kx, toY + (top / share + cropY - y) * ky, wide / share * kx, high / share * ky)
 }
 function shareOf(past, { from, over }) {
   return Math.max(0, Math.min(1, (past - from) / over))

@@ -39,8 +39,8 @@ import { loadForestBombTrees, releaseForestBombTrees } from './forest-bomb-tree.
 // the tree-side bank is baked by the menu from forest-stones.js), mossy
 // stones, ferns and mushrooms on the ground and the picture stones buried in
 // the soil, and at the right end the level's hill with the open cave under
-// it. The left third stays calm for the menu column. Layout values are
-// design px at REF_HEIGHT and scale with the screen height. The lake water,
+// it. The left third stays calm for the menu column. Everything is as large
+// as in the level (SCENE_SCALE). The lake water,
 // grass, bomb trees, stalk eyes, clouds, the crawler, the apple tree's
 // apples, the water flower, the apple bug with its burrow and cave and the
 // midges over the lake are live (see forestMenuLayout); the ferns, tufts and
@@ -50,18 +50,23 @@ import { loadForestBombTrees, releaseForestBombTrees } from './forest-bomb-tree.
 // (loadForestMenuBackdropArt).
 //
 const LAYOUT_SEED = 61027
-const REF_HEIGHT = 1080
+//
+// The backdrop's scale to the level: its own size on every screen. Squeezed at the
+// screen's height, the trees, Valera, the plants and the stones came out at half
+// to four fifths of it, beside stalk-eyes, a centipede and a flower that kept
+// theirs.
+//
+const SCENE_SCALE = 1
 //
 // The backdrop is the level's opening view: everything stands where it
 // stands in the level (world X, as laid out by forest level0), mapped to the
-// screen at the layout scale with world X MENU_WORLD_X0 on the screen's left
-// edge; the ground line sits where the level's camera shows it. The scene
-// is squeezed at the screen's height, but the apple bug's burrow keeps the
-// level's size and its place right of the apple tree, so everything east of
-// the lake moves right until the tree stands TREE_LAKE_GAP px clear of it.
+// screen px for px with world X MENU_WORLD_X0 on the screen's left
+// edge; the ground line sits where the level's camera shows it. Everything
+// east of the lake moves right until the apple tree stands TREE_LAKE_GAP px
+// clear of it.
 //
 const GROUND_Y_FRAC = 0.755
-const MENU_WORLD_X0 = 430
+const MENU_WORLD_X0 = 515
 //
 // Held upright the screen shows far less of the world across, nearly all of
 // it lake: the left edge moves east (never west of MENU_WORLD_X0) so the lake
@@ -250,7 +255,7 @@ const PLANTS_GRAIN_SEED = 7743
 const FLAT_HALF = { leftTree: 50, rightTree: 30, tramp: 40, bombTree: 26 }
 //
 // The water flower stands this far off the point its heart is over the apple
-// tree's trunk from (design px, left as in the level).
+// tree's trunk from (level px, left as in the level).
 //
 const WATER_FLOWER_SHIFT = -15
 //
@@ -260,11 +265,11 @@ const WATER_FLOWER_SHIFT = -15
 export const PART = { FAR: 'far', GROUND: 'ground', TALL: 'tall', LOW: 'low' }
 //
 // The level's two trampoline mushrooms, where they stand in the level and
-// at its size (design px) — the warm accents of the ground plane.
+// at its size (level px) — the warm accents of the ground plane.
 //
 const TRAMP_MUSHROOM_W = 53
 //
-// Their feet sink this far (design px) into the soil, as in the level.
+// Their feet sink this far (level px) into the soil, as in the level.
 //
 const TRAMP_MUSHROOM_SINK = 2
 const CONTACT_SHADOW_RY = 4.5
@@ -329,7 +334,7 @@ export function forestMenuLayout(width, height) {
   const toX = menuWorldToScreenX(width, height)
   const x1 = toX(LEVEL_LAKE_X1)
   const x2Core = toX(LEVEL_LAKE_X2_CORE)
-  const scale = height / REF_HEIGHT
+  const scale = SCENE_SCALE
   const lakeEnd = x2Core + Lake.LAKE_SHORE_EXTEND_PX
   const flowerX = WaterFlower.footXUnderHeart(toX(LEVEL_LEFT_TREE_X)) + Math.round(WATER_FLOWER_SHIFT * scale)
   const flats = groundFlats(toX, scale, flowerX)
@@ -389,7 +394,7 @@ export function generateForestMenuBackdrop(cfg) {
   const { width, height } = cfg
   const layout = forestMenuLayout(width, height)
   const { groundY } = layout
-  const scale = height / REF_HEIGHT
+  const scale = SCENE_SCALE
   const skyH = groundY + SKY_GROUND_OVERLAP
   const skyCanvas = paintSkyCanvas(width, skyH)
   applyParallaxPostFxToContext(skyCanvas.getContext('2d'), width, skyH, { grade: FOREST_LAYER_GRADE.far, grainSeedOffset: PARALLAX_GRAIN_SEED })
@@ -671,7 +676,7 @@ function menuTrampSpots(toX, groundY, scale) {
 // shifted for the apple tree to stand clear of the lake.
 //
 function menuWorldToScreenX(width, height) {
-  const s = height / REF_HEIGHT
+  const s = SCENE_SCALE
   const x0 = height > width ? Math.max(MENU_WORLD_X0, LEVEL_LAKE_X2_CORE - width / s * UPRIGHT_LAKE_SHARE) : MENU_WORLD_X0
   const scaled = wx => (wx - x0) * s
   const lakeEnd = scaled(LEVEL_LAKE_X2_CORE) + Lake.LAKE_SHORE_EXTEND_PX

@@ -105,7 +105,12 @@ const ISLAND_RIDER_WAIT = 5
 //
 // With the hero standing on the stick the crawler keeps one steady walk.
 //
-const RIDE_WALK_SPEED = PATROL_DRIFT_SPEED
+export const RIDE_WALK_SPEED = PATROL_DRIFT_SPEED
+//
+// It begins to turn round with him this far (px) before the end of its ground: it
+// walks round in a bend, not up to the end and back.
+//
+const RIDE_TURN_ROOM = 14
 const RIDE_SPEED_EASE = 4
 
 /**
@@ -253,19 +258,13 @@ export function isWaitingAtIsland(inst) {
 
 /**
  * Starts the flight away from a burst. Left runs to the lake shore, swims to
- * the far left edge and back; right sprints to the cave mouth.
+ * the far left edge and back; right sprints to the cave mouth. Frightened in
+ * the water it goes on (or back) swimming from where it is.
  * @param {Object} inst - Predator inst
  * @param {number} dir - Flight direction, -1 left, 1 right
  */
 export function startFleeMove(inst, dir) {
-  const left = dir < 0
-  inst.fleePath = left && inst.water
-    ? [
-        { x: inst.minX, swim: false },
-        { x: inst.fleeLeftX, swim: true },
-        { x: inst.minX + FLEE_SHORE_INLAND_PX, swim: true }
-      ]
-    : [{ x: left ? inst.minX : inst.maxX, swim: false }]
+  inst.fleePath = fleeWay(inst, dir < 0)
   inst.dir = dir
   inst.islandRiderWait = 0
   inst.vx = dir * FLEE_JERK_SPEED
@@ -275,6 +274,17 @@ export function startFleeMove(inst, dir) {
   inst.orientKick = true
 }
 
+//
+// The points it goes by, one after another. Already afloat, it has no shore to
+// run to first: a burst seen from the middle of the lake sent it running back
+// over the water.
+//
+function fleeWay(inst, left) {
+  const ashore = { x: inst.minX + FLEE_SHORE_INLAND_PX, swim: true }
+  if (!left) return [...(inst.swimming ? [ashore] : []), { x: inst.maxX, swim: false }]
+  if (!inst.water) return [{ x: inst.minX, swim: false }]
+  return [...(inst.swimming ? [] : [{ x: inst.minX, swim: false }]), { x: inst.fleeLeftX, swim: true }, ashore]
+}
 function tickFlee(inst, dt) {
   const wp = inst.fleePath?.[0]
   if (!wp) {
@@ -566,16 +576,17 @@ function clampPredatorClearOfIsland(inst) {
 //
 // Keeps it within its ground. Facing held (the hero riding its stick), it
 // stops at either end — the map's end on the right, the lake's shore on
-// the left — and, walking into it with him on its back, turns round there
+// the left — and, walking up to it with him on its back, turns round there
 // (turnRideAround) instead of standing pressed against it.
 //
 function keepInside(inst) {
   clampPredatorClearOfIsland(inst)
   if (inst.holdFacing) {
-    const edge = inst.x < inst.minX ? -1 : inst.x > inst.maxX ? 1 : 0
+    const room = inst.dir > 0 ? inst.maxX - inst.x : inst.x - inst.minX
+    room <= RIDE_TURN_ROOM && rideFacingLocked(inst) && turnRideAround(inst.levelInst.shoreFallTwigs)
+    const isPast = inst.x < inst.minX || inst.x > inst.maxX
     inst.x = clamp(inst.x, inst.minX, inst.maxX)
-    edge && (inst.vx = 0)
-    edge && edge === inst.dir && rideFacingLocked(inst) && turnRideAround(inst.levelInst.shoreFallTwigs)
+    isPast && (inst.vx = 0)
     applyRideFacingLock(inst)
     return
   }

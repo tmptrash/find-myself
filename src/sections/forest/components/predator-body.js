@@ -378,14 +378,18 @@ function ride(inst, index) {
 // link on from the one in front. So the body bends and is never longer than
 // it was or will be. The whole of it is then moved so that the point under
 // the stick's middle (`pivot.at` px of the body behind the head) goes its
-// even way to `pivot.x` and keeps to its lane. Running as it turns, all of it
-// is `pivot.run` px further on by now, over the ground that is there.
+// even way to `pivot.x` and keeps to its lane. Going on as it turns, all of it
+// is `pivot.run` px further on by now, over the ground that is there, still
+// heaving with its steps.
 //
 function applyBlendedRideTurn(inst, dt) {
   const from = inst.rideTurnFromSegs
   const blend = inst.rideTurnBlend
   const pivot = inst.rideTurnPivot
   if (!from?.length || blend == null || !pivot) return false
+  tickGait(inst, dt)
+  tickSpeedStretch(inst, dt)
+  const stretch = totalStretch(inst)
   const dir = inst.rideTurnPoseDir ?? inst.dir
   const nextYaw = dir > 0 ? 0 : Math.PI
   const headX = pivot.x + pivot.run + dir * pivot.at
@@ -397,14 +401,14 @@ function applyBlendedRideTurn(inst, dt) {
     const src = from[i]
     const front = from[i - 1] ?? src
     const u = rideTurnShareAt(blend, bodyAt, pivot)
-    const x = headX - dir * inst.stretch * OFFSETS[i]
-    const y = inst.groundAt(x) - ride(inst, i) - inst.liftNow * (1 - i / last)
+    const x = headX - dir * stretch * OFFSETS[i]
+    const y = inst.groundAt(x) - ride(inst, i) - inst.liftNow * (1 - i / last) - gaitLift(inst, i)
     const hill = inst.groundAt(src.x + pivot.run) - inst.groundAt(src.x)
     const fromY = src.y - src.lane + hill
     const slack = i ? src.x - front.x + Math.cos(src.yaw) * src.link : 0
     seg.vx = seg.x
     seg.yaw = src.yaw + (nextYaw - src.yaw) * u
-    seg.link = src.link + (GAPS[i] * inst.stretch - src.link) * u
+    seg.link = src.link + (GAPS[i] * stretch - src.link) * u
     i && (near -= Math.sin(seg.yaw) * seg.link)
     seg.x = i ? segments[i - 1].x - Math.cos(seg.yaw) * seg.link + slack * (1 - u) : 0
     seg.y = fromY + (y - fromY) * u

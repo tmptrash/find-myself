@@ -9,7 +9,7 @@ import { applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-pa
 import * as ForestArt from '../sections/forest/utils/forest-dialog-art.js'
 //
 // Global Yes / No confirm dialog, usable from any scene, drawn as a forest
-// signboard: planks in a frame of living branches hang on two more of them
+// signboard: planks in a frame of living branches hang on two laid ropes
 // from the top of the screen (forest-dialog-art.js: all of it painted with the
 // level's own bark, leaves, moss and blossom), over a vignette that darkens
 // the scene's edges. The answers are bits of plank on the board (the selected
@@ -143,7 +143,7 @@ const TAG_SPROUT_SECOND_SCALE = 0.8
 const TAG_CHAMFER_SCALE = 0.6
 const TAG_EDGE_STEP_SCALE = 0.5
 //
-// The two branches (forest look) or roots (cave look) it hangs on: how far
+// The two ropes (forest look) or roots (cave look) it hangs on: how far
 // from the board's middle they come to it, and how far under the forest
 // board's top edge — on its frame's branch.
 //
@@ -164,7 +164,7 @@ const VINE_KINK_AMP = 1.5
 const VINE_KINK_COUNT = 7
 const VINE_WRITHE_SPEED = 0.6
 //
-// A forest branch: its picture is VINE_PICTURE_W px wide, leaves and all, and as
+// A forest rope: its picture is VINE_PICTURE_W px wide, leaves and all, and as
 // long as its way at rest from VINE_TOP px over the screen's top.
 //
 const VINE_PICTURE_W = 120
@@ -184,7 +184,7 @@ const VINE_SEED = 4243
 // none where it is inside the board (its picture painted as long as that
 // way is at rest, ROOT_BAKE times finer, grained: ROOT_SEED on; told
 // where on it the board's edges are, for its bindings). Neither a root's
-// picture nor a branch's is longer than HANGING_MOST px, a texture's most.
+// picture nor a rope's is longer than HANGING_MOST px, a texture's most.
 //
 const ROOT_W = 110
 const ROOT_TOP = -60
@@ -598,8 +598,8 @@ function tagUnderPointer(inst) {
   return index < 0 ? null : index
 }
 //
-// Veil, the branches it hangs on, then the board, tags and cross over them (the
-// branches are tied round its frame). The cave's roots come down over its
+// Veil, the ropes it hangs on, then the board, tags and cross over them (the
+// ropes are tied round its frame). The cave's roots come down over its
 // plate instead.
 //
 function onDraw(inst) {
@@ -618,9 +618,9 @@ function onDraw(inst) {
   hanging && sprites.rootShares && drawRoots(inst)
 }
 //
-// The two branches it hangs on, each from over the screen to its tie on the
+// The two ropes it hangs on, each from over the screen to its tie on the
 // board's frame. Its picture lies from the tie up, as long as at rest: while
-// the board comes down, the branch comes down with it, never squeezed.
+// the board comes down, the rope comes down with it, never squeezed.
 //
 function drawVines(inst) {
   const { k, s, sprites } = inst
@@ -879,7 +879,7 @@ function loadRoot(k, name, paint, s, shares, i) {
   return loadHanging(k, name, paint(ROOT_W * s * fine, shares.long * fine, ROOT_SEED + i, shares), ROOT_SEED + i)
 }
 //
-// A branch it hangs on (see VINE_PICTURE_W), painted and loaded so too.
+// A rope it hangs on (see VINE_PICTURE_W), painted and loaded so too.
 //
 function loadVine(k, name, s, long, i) {
   if (k.getSprite(name)) return name

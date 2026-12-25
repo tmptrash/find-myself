@@ -196,7 +196,7 @@ export function undergroundLayers(inst) {
  * @returns {{sprite: string, anchorX: number, anchorY: number}|null}
  */
 export function fallTwigLook(inst, stickLen) {
-  return sheet ? bakeFallTwig(inst.k, stickLen) : null
+  return bakeFallTwig(inst.k, stickLen)
 }
 
 /**
@@ -263,9 +263,9 @@ export function onDraw(inst, opacity = 1, view = null) {
 // material; once per live k (null until the picture has loaded).
 //
 function bakeSprites(inst) {
-  if (!sheet) return null
   const cached = bakedByK.get(inst.k)
   if (cached) return cached
+  if (!sheet) return null
   const s = inst.scale
   const crown = bakePart(inst.k, CROWN, s, 'crown')
   const out = {
@@ -312,6 +312,7 @@ function bakeFootPlants(k, half) {
 function bakeFallTwig(k, stickLen) {
   const baked = bakedByK.get(k)
   if (baked?.twig) return baked.twig
+  if (!sheet) return null
   const ax = FALL_TWIG_AXIS_END.x - FALL_TWIG_CUT.x
   const ay = FALL_TWIG_AXIS_END.y - FALL_TWIG_CUT.y
   const s = stickLen / Math.hypot(ax, ay)

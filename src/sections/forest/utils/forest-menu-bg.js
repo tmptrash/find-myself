@@ -295,7 +295,8 @@ export async function loadForestMenuBackdropArt() {
  * flower and Valera): sheets drawn back to their originals' size,
  * kept by their modules for good. Called as a level other than the forest
  * starts — it never draws them, and on a phone they stood in memory all
- * through the cave's bakes; the menu and the forest load them again.
+ * through the cave's bakes — and once the forest has baked all it draws of
+ * them; the menu and a forest on a new engine load them again.
  */
 export function releaseForestArt() {
   releaseForestPictureTrees()

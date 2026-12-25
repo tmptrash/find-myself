@@ -268,7 +268,6 @@ export function create(cfg) {
     waterColor: forestRgb(FOREST_PAL.waterPaint.depthDark),
     dropColor: forestRgb(pal.splash)
   })
-  CavePeek.prewarm(k)
   k.add([
     k.z(HERO_Z),
     {

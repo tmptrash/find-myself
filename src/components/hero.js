@@ -739,9 +739,10 @@ export function drawHero(inst) {
  * squats — squatting he is in front of every blade.
  * @param {Object} inst - Hero instance
  * @param {function(): void} draw - Draws the plants (the same function every frame)
+ * @param {function(): boolean} [touches] - Whether any of them may be where he is (true if not told): with none there he need not be cut out of them
  */
-export function drawPlantsOver(inst, draw) {
-  if (seatedShare(inst) === 0) {
+export function drawPlantsOver(inst, draw, touches) {
+  if (seatedShare(inst) === 0 || touches?.() === false) {
     draw()
     return
   }

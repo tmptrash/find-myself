@@ -180,7 +180,7 @@ export async function load(k, length, lift) {
   const unit = Pose.unitFor(length)
   const rects = [CREATURE, ...LEG_PIECES.near, ...LEG_PIECES.far, { ...STRAND, x: BULB.x, w: STRAND.x + STRAND.w - BULB.x }]
   const [creature, ...cuts] = cutSheetPieces(img, rects)
-  const atlas = createCanvasAtlasBuilder(ATLAS, { filter: 'linear' })
+  const atlas = createCanvasAtlasBuilder(ATLAS, { filter: 'linear', singular: true })
   const pose = Pose.create(unit, lift)
   Pose.solve(pose, { raise: 1, curl: 1 })
   const along = Pose.skinPlaces(pose)

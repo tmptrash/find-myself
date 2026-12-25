@@ -93,14 +93,16 @@ const RGBA = 4
 const pictures = new Map()
 
 /**
- * Loads and keys a bubble picture (once per page and URL).
+ * Loads and keys a bubble picture (once per page and URL), and keeps it no
+ * larger than its bubble needs.
  * @param {string} url - Picture URL
+ * @param {number} width - Width in world px of its bubble at its full size
  * @returns {Promise<void>}
  */
-export async function load(url) {
+export async function load(url, width) {
   if (pictures.get(url)) return
   const img = await loadPictureImage(url)
-  img && !pictures.get(url) && pictures.set(url, keyBackground(img))
+  img && !pictures.get(url) && pictures.set(url, shrunk(keyBackground(img), width * BAKE_RES))
 }
 
 /**
@@ -333,7 +335,7 @@ function bake(k, picture, name, width, grainSeed) {
   const ctx = canvas.getContext('2d')
   picture.paint ? paintDrawing(ctx, picture) : drawPicture(ctx, picture)
   applyForestFilmGrainToCanvas(canvas, grainSeed)
-  k.loadSprite(name, canvas, { filter: 'linear' })
+  k.loadSprite(name, canvas, { filter: 'linear', singular: true })
   canvas.width = 0
   canvas.height = 0
   return name
@@ -345,14 +347,24 @@ function paintDrawing(ctx, drawing) {
   ctx.restore()
 }
 //
-// Halved step by step, so the downscale stays smooth.
+// The picture drawn over a canvas (shrunk to under twice its size by load()).
 //
 function drawPicture(ctx, picture) {
-  const { width, height } = ctx.canvas
-  let src = picture
-  while (src.width / 2 >= width) src = halve(src)
   ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(src, 0, 0, width, height)
+  ctx.drawImage(picture, 0, 0, ctx.canvas.width, ctx.canvas.height)
+}
+//
+// A picture halved step by step, so the downscale stays smooth, down to less than
+// twice a width; what it was halved from is given back.
+//
+function shrunk(picture, width) {
+  let src = picture
+  while (src.width / 2 >= width) {
+    const half = halve(src)
+    src.width = 0
+    src = half
+  }
+  return src
 }
 //
 // A picture at half its size.

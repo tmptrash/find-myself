@@ -388,7 +388,7 @@ export function onHeroPassing(inst, hero, dt) {
  */
 export function pierce(inst) {
   if (!isRipe(inst)) return false
-  Stem.touchBell(inst.stem, 1, PIERCE_SEC)
+  Stem.jerkBell(inst.stem, 1, PIERCE_SEC)
   detach(inst)
   return true
 }
@@ -476,7 +476,7 @@ function onDrawRoot(inst) {
 // drift; the wobble is the drop's squash, breathing a little at rest.
 //
 function stepSprings(inst, h) {
-  isRipe(inst) || Stem.touchBell(inst.stem, (inst.stir?.turn ?? 0) * STIR_PUSH, h)
+  isRipe(inst) || Stem.jerkBell(inst.stem, (inst.stir?.turn ?? 0) * STIR_PUSH, h)
   const t = inst.time
   const hanging = inst.state === STATES.GROWING || inst.state === STATES.RIPE
   const swayTarget = hanging ? PARAMS.swayAmplitude * OrganicMotion.drift(t, SWAY_SEED, PARAMS.swaySpeed) : 0

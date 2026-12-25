@@ -104,11 +104,30 @@ export function onDraw(inst, x, y, reach) {
 }
 
 /**
- * Gives a trial bake's textures back.
+ * Whether onDraw would draw any moss there.
+ * @param {Object} inst - Front moss inst
+ * @param {number} x - World X
+ * @param {number} y - World Y it is drawn from
+ * @param {number} reach - World px
+ * @returns {boolean}
+ */
+export function isAt(inst, x, y, reach) {
+  const right = Math.floor((x + reach) / CELL)
+  const bottom = Math.floor((y + reach) / CELL)
+  for (let row = Math.floor(y / CELL); row <= bottom; row++) {
+    for (let col = Math.max(0, Math.floor((x - reach) / CELL)); col <= right && col < COLS; col++) {
+      if (inst.cells.has(row * COLS + col)) return true
+    }
+  }
+  return false
+}
+
+/**
+ * Gives its textures back.
  * @param {Object} inst - Front moss inst
  */
 export function release(inst) {
-  inst.isTrial && inst.names.forEach(name => unloadSprite(inst.k, name))
+  inst.names.forEach(name => unloadSprite(inst.k, name))
 }
 function nameOf(inst, page) {
   return `${inst.tag}${SPRITE_PREFIX}${page}`

@@ -288,9 +288,9 @@ function footPlants(k, tree, index) {
 // loaded).
 //
 function bakeSprites(k) {
-  if (!sheet) return null
   const cached = bakedByK.get(k)
   if (cached) return cached
+  if (!sheet) return null
   const out = TREES.map((look, i) => {
     const crown = bakePart(k, look.crown, TREE_SCALE, `${i}-crown`)
     const bomb = bakePart(k, look.bomb, BOMB_SCALE, `${i}-bomb`)

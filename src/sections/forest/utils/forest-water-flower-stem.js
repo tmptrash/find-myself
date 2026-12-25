@@ -15,7 +15,7 @@ import * as OrganicMotion from './forest-organic-motion.js'
 //
 const JOINTS = 14
 const STIFF = { low: 5200, high: 1900 }
-const AIR = 1.5
+const AIR = 2.2
 const RUB = 9
 const BELL_WEIGHT = 2.6
 const MOST = 0.13
@@ -23,14 +23,18 @@ const ALL = 0.75
 //
 // The bell follows the stem's end on a softer spring, thrown on by its jerks.
 //
-const BELL = { stiff: 70, damp: 3.2, most: 0.6, push: 2.4 }
+const BELL = { stiff: 70, damp: 3.8, most: 0.6, push: 2.4 }
 //
 // A touch: PUSH rad/s² on the piece touched for something at full speed, as much
 // as it stands upright (a push along it does not turn it), and on all below it,
 // less and less (REACH_DOWN pieces).
 //
-const PUSH = 115
+const PUSH = 32
 const REACH_DOWN = 5
+//
+// The bell jerked with no one touching it: JERK rad/s².
+//
+const JERK = 48
 //
 // A blow on the ground by its foot runs up it: KICK rad/s, in WAVES half waves
 // from the foot to the end.
@@ -84,6 +88,16 @@ export function touch(inst, at, push, upright, dt) {
  */
 export function touchBell(inst, push, dt) {
   inst.swing.velocity -= push * PUSH / BELL.push * dt
+}
+
+/**
+ * The bell jerks by itself (a bite off it, its wink): harder than from a touch.
+ * @param {Object} inst - Stem inst
+ * @param {number} push - How hard, and which way: -1 … 1
+ * @param {number} dt - Frame delta (s)
+ */
+export function jerkBell(inst, push, dt) {
+  inst.swing.velocity -= push * JERK * dt
 }
 
 /**

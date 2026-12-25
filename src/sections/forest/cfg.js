@@ -31,7 +31,7 @@ const WATER_FLOWER = {
   // Something running past pushes each leaf it goes through (rad/s2); a spring
   // takes it back. How the stem bends: utils/forest-water-flower-stem.js.
   //
-  leafPush: 34,
+  leafPush: 12,
   leafStiffness: 62,
   leafDamping: 3.4,
   landingWobbleKick: 2.2,           // Squash speed a landing adds (share/s)

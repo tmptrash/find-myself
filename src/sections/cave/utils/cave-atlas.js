@@ -1198,6 +1198,7 @@ const HOLE_TONE = 'burrow'
 const pictures = new Map()
 let soilOwn = null
 let loading = null
+let soilLoading = null
 //
 // The stones of ground_stones.png and of stones_all.png (the soil's), the
 // top strips. Plants are named by how they grow: up from the ground
@@ -1228,10 +1229,23 @@ export function pieceNames(prefix) {
  * page).
  * @returns {Promise<void>}
  */
-export function load() {
+export async function load() {
+  await soilLoading
   const keys = Object.keys(SHEETS)
-  loading ??= Promise.all([...keys.map(key => isSheetLoaded(key) || loadSheet(key)), loadPicture(PICTURE.BLOCK, BLOCK_URL), loadPicture(PICTURE.FLOWERS, FLOWERS_URL), ...Object.entries(HOLE_URLS).map(([name, url]) => loadPicture(name, url, HOLE_TONE)), loadForestGroundElements()])
-  return loading
+  loading ??= Promise.all([...keys.map(key => isSheetLoaded(key) || loadSheet(key)), pictures.has(PICTURE.BLOCK) || loadPicture(PICTURE.BLOCK, BLOCK_URL), loadPicture(PICTURE.FLOWERS, FLOWERS_URL), ...Object.entries(HOLE_URLS).map(([name, url]) => loadPicture(name, url, HOLE_TONE)), loadForestGroundElements()])
+  await loading
+}
+
+/**
+ * Loads only what the soil is painted with — its stones, its block, what lies
+ * buried in it — for a level that shows nothing else of the cave (the forest:
+ * all of it was half of what its first visit downloaded). load() takes them as
+ * they are.
+ * @returns {Promise<void>}
+ */
+export async function loadSoil() {
+  soilLoading ??= loading ?? Promise.all([isSheetLoaded(SHEET.SOIL_STONES) || loadSheet(SHEET.SOIL_STONES), pictures.has(PICTURE.BLOCK) || loadPicture(PICTURE.BLOCK, BLOCK_URL), loadForestGroundElements()])
+  await soilLoading
 }
 
 /**

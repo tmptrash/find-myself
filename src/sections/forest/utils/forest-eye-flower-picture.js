@@ -14,7 +14,7 @@ import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-para
 // running up over it, and its pupil. DENSE px of a tile to a world px.
 //
 const DENSE = 4
-const ATLAS = { filter: 'linear' }
+const ATLAS = { filter: 'linear', singular: true }
 const HALF = 0.5
 const GRAIN_SEED = 7411
 const SOFT_PX = 1.1

@@ -24,7 +24,9 @@ import {
   forestDepthBlurRadiusPx
 } from '../utils/forest-focus-depth.js'
 import * as StartBubble from '../components/start-bubble.js'
+import { unloadSprite } from '../../../utils/sprite-unload.js'
 import * as CavePeek from '../../cave/components/cave-peek.js'
+import { releaseForestArt } from '../utils/forest-menu-bg.js'
 import * as CaveAtlas from '../../cave/utils/cave-atlas.js'
 import * as DreamBubble from '../../../components/dream-bubble.js'
 import { bindPointerActivate } from '../../../utils/pointer-activate.js'
@@ -815,6 +817,22 @@ const WATER_STEPS_VOLUME = 0.42
 //
 const CAVE_BAKE_INPUTS_HOLD = 2
 //
+// The engines whose forest is baked whole: entered again, it needs none of the
+// sheets it was baked from.
+//
+const settledFor = new WeakSet()
+//
+// Where its bomb trees and stalk-eyes stand is drawn by lot once an engine, not at
+// every entry: the forest the hero comes back to after a death is the one he died
+// in, and nothing round them is baked again (their pictures stayed on the GPU,
+// some 4 MB more a death).
+//
+const spotsByK = new WeakMap()
+//
+// The loaded tiles of the backdrop's rows, by engine (releaseForestBackdrop).
+//
+const parallaxTilesByK = new WeakMap()
+//
 // The hero falling into the lake breaks its surface this hard
 // (Lake.disturb, 1: a full splash).
 //
@@ -1359,6 +1377,21 @@ export function cancelForestLevel0Prewarm() {
   forestPrewarmSerial++
   forestLevel0BootstrapPromise || clearForestLevel0BootstrapReporter()
 }
+/**
+ * Gives the backdrop's rows of trees, the plain earth and the glimpse of the
+ * cave back to the GPU, most of what the forest holds there: called as another
+ * level starts (a phone's GPU held both levels whole once the hero had been pulled
+ * down into the cave). The next entry bakes them anew.
+ * @param {Object} k - Kaplay instance
+ */
+export function releaseForestBackdrop(k) {
+  const tiles = parallaxTilesByK.get(k)
+  if (!tiles) return
+  tiles.forEach(name => unloadSprite(k, name))
+  unloadSprite(k, BG_STATIC_COLOR)
+  parallaxTilesByK.delete(k)
+  CavePeek.release(k)
+}
 //
 // The level's later pictures (FOREST_LATER_PICTURES) on their way.
 //
@@ -1382,7 +1415,7 @@ export async function prewarmForestLevel0HeavyAssets(k, onProgress) {
   onProgress?.(5)
   await yieldForGpu(1)
   if (forestPrewarmStale(k, serial)) return false
-  await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), CaveAtlas.load(), CavePeek.load(), WaterFlower.load(k), AppleBug.load(k), Valera.load(k)])
+  await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Valera.load(k)])
   if (forestPrewarmStale(k, serial)) return false
   await bakeForestLeftTree(k)
   if (forestPrewarmStale(k, serial)) return false
@@ -1462,7 +1495,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     // The left big tree is a picture (forest-left-tree.js); its start branch
     // and the hangs its watered apples grow on sit at fixed places on it.
     //
-    await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), CaveAtlas.load(), CavePeek.load(), WaterFlower.load(k), AppleBug.load(k), Valera.load(k)])
+    await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Valera.load(k)])
     if (forestInitStale(session)) return
     const leftTree = await bakeForestLeftTree(k)
     if (forestInitStale(session)) return
@@ -1511,7 +1544,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     const branchTrampX = TREE_X + TRUNK_EXCLUDE_HALF + BRANCH_TRAMP_OFFSET_X
     const rightZoneBaseXEarly = TREE_X + RIGHT_PLAT_OFFSET_X + RIGHT_ZONE_SHIFT_X
     const trampXEarly = rightZoneBaseXEarly + LOG_W + TRAMP_OFFSET_FROM_L_PLAT
-    const earTreeSpots = buildForestEarTreeSpots({ branchTrampX, trampX: trampXEarly })
+    const earTreeSpots = keptSpots(k, 'bombTrees', () => buildForestEarTreeSpots({ branchTrampX, trampX: trampXEarly }))
     //
     // Right mushroom trampoline's X — computed early (same reason as
     // rightZoneBaseX above) so the spawn-clearance check right after can see
@@ -1868,7 +1901,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     tagGroundPlatform(inst.eyeFlower.collider, sound)
     createGroundDecorAtlasLayers(k, inst, rockObjs, mushObjs)
     createForestHorizFallTwigLayer(k, inst)
-    await Clouds.loadForestClouds()
+    settledFor.has(k) || await Clouds.loadForestClouds()
     if (forestInitStale(session)) return
     createForestCloudLayer(k, inst, Clouds.create({ k, x1: LEFT_MARGIN, x2: WORLD_W - RIGHT_MARGIN, topY: TOP_MARGIN + FOREST_CLOUD_TOP_GAP }))
     if (await forestBootstrapPause(bootstrap, 87, session)) return
@@ -1902,14 +1935,14 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     const chainBuoyWoodBands = buildForestChainBuoyWoodBands({
       horizBranch: treeData.horizBranch
     })
-    const chainBuoySpots = buildForestChainBuoySpots(
+    const chainBuoySpots = keptSpots(k, 'stalkEyes', () => buildForestChainBuoySpots(
       inst.lakeX1,
       inst.lakeX2,
       chainBuoyWoodBands,
       earTreeSpots,
       trampX,
       branchTrampX
-    )
+    ))
     inst.chainBuoys = ChainBuoy.create({
       k,
       spots: chainBuoySpots,
@@ -1922,7 +1955,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     })
     ChainBuoy.prewarm(inst.chainBuoys)
     const shoreTreeLayout = ShoreTree.buildForestShoreTreeLayout(chainBuoySpots, FLOOR_Y)
-    await ShoreTree.loadForestShoreTree()
+    settledFor.has(k) || await ShoreTree.loadForestShoreTree()
     if (forestInitStale(session)) return
     inst.shoreTree = shoreTreeLayout ? ShoreTree.create({ k, layout: shoreTreeLayout, sway: plantSway }) : null
     const shoreBranch = inst.shoreTree?.treeData?.horizBranch
@@ -1956,7 +1989,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       ...ChainEyeTramp.createChainEyeTrampStates()
     }
     inst.chainEyeBounceAir = null
-    await BombTree.loadForestBombTrees()
+    settledFor.has(k) || await BombTree.loadForestBombTrees()
     if (forestInitStale(session)) return
     inst.earTrees = BombTree.create({
       k,
@@ -2046,10 +2079,12 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       stopForestLoopAudio()
     })
     const backToMenuCancel = bindBackToMenuKeys(k, () => {
+      inst.settling?.cancel()
       goToMenuAfterAssets(k)
     })
     k.onSceneLeave(() => {
       backToMenuCancel.cancel()
+      inst.settling?.cancel()
       closeForestLayers(inst)
       inst.cancelIntroInput?.()
       inst.touchDeathRespawnWait?.cancel?.()
@@ -2116,11 +2151,28 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     //
     TouchControls.setVisible(true)
     //
-    // The level bakes one picture from the cave's art (its glimpse of the
-    // cave under the pit); once its first frames are through, what that
-    // art is baked from goes.
+    // Once its first frames are through, what the level was baked from goes (not
+    // if the menu, which paints with it too, is being got ready by then), and what
+    // comes next is loaded while he plays: the glimpse of the cave under the pit,
+    // the cave's pictures.
     //
-    k.wait(CAVE_BAKE_INPUTS_HOLD, CaveScene.releaseBakeInputs)
+    inst.settling = k.wait(CAVE_BAKE_INPUTS_HOLD, () => settleForest(k))
+}
+//
+// The spots `draw` chose the first time on this engine (spotsByK), as copies.
+//
+function keptSpots(k, kind, draw) {
+  spotsByK.has(k) || spotsByK.set(k, {})
+  const kept = spotsByK.get(k)
+  kept[kind] ??= draw()
+  return kept[kind].map(spot => ({ ...spot }))
+}
+function settleForest(k) {
+  CaveScene.releaseBakeInputs()
+  releaseForestArt()
+  settledFor.add(k)
+  CavePeek.load(k)
+  CaveAtlas.load()
 }
 //
 // Fixed overlay drawn on top of every world layer so nothing bleeds into the
@@ -3067,6 +3119,7 @@ function loadParallaxTiles(k, name, canvas) {
     ctx.drawImage(canvas, i * PAR_TILE_W, 0, w, canvas.height, PAR_TILE_PAD, PAR_TILE_PAD, w, canvas.height)
     extrudeTileEdges(ctx, tile.width, tile.height)
     k.loadSprite(parallaxTileName(name, i), tile)
+    parallaxTilesOf(k).push(parallaxTileName(name, i))
     tile.width = 0
     tile.height = 0
   }
@@ -3084,6 +3137,10 @@ function extrudeTileEdges(ctx, w, h) {
 }
 function parallaxTileName(name, index) {
   return `${name}-${index}`
+}
+function parallaxTilesOf(k) {
+  parallaxTilesByK.has(k) || parallaxTilesByK.set(k, [])
+  return parallaxTilesByK.get(k)
 }
 //
 // Column bounds registry for the live Kaplay instance (created on demand).

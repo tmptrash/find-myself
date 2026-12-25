@@ -10,7 +10,8 @@ description: How a commit of this project is made - the message with the list of
 
 1. `git status --short` and `git diff --stat`: every changed file belongs to the work; nothing left over from a test.
 2. The checks of the `game-test` skill have run on the last state of the code (at least `smoke.mjs`) and `npx vite build` passes (into the scratchpad with `--outDir`).
-3. No zip or other archive, no `.env`, no test handles, no personal data. Archives are in `.gitignore`; keep them there.
+3. If the look or the shape of the cave's start changed: `npm run cave-peek` (the forest shows a ready picture of it), its files go in too.
+4. No zip or other archive, no `.env`, no test handles, no personal data. Archives are in `.gitignore`; keep them there.
 
 ## The message
 

@@ -230,6 +230,20 @@ const TEX_POLY_ZE_NEW =
 const ZE_VIEW_OLD = 'p=_zB.subarray(0,_zN),g=0;'
 const ZE_VIEW_NEW = 'p=(_zB._v||(_zB._v=new Map)).get(_zN)||(_zB._v.set(_zN,_zB.subarray(0,_zN)),_zB._v.get(_zN)),g=0;'
 //
+// The same path for a textured polygon with a colour or an opacity of its own
+// at every vertex (a round body's shaded skin, a tail wound round a branch):
+// Valera's tail alone took it four times a frame, a thousand vertices each,
+// and made half of the forest's garbage.
+//
+const TINTED_SE_OLD =
+  't.uv&&t.indices&&!t.colors&&!t.opacities&&!t.triangulate&&t.uv.length>=t.pts.length)ze({tfast:1,pts:t.pts,uv:t.uv,c:t.color??F.WHITE,op:t.opacity??1},'
+const TINTED_SE_NEW =
+  't.uv&&t.indices&&!t.triangulate&&t.uv.length>=t.pts.length&&!(t.colors&&t.colors.length<t.pts.length)&&!(t.opacities&&t.opacities.length<t.pts.length))ze({tfast:1,pts:t.pts,uv:t.uv,c:t.color??F.WHITE,cs:t.colors,ops:t.opacities,op:t.opacity??1},'
+const TINTED_ZE_OLD =
+  'K=t.c,cr=K.r/255,cg=K.g/255,cb=K.b/255,U=t.uv;for(let x=0;x<f;x++){let P=t.pts[x],Q=U[x],X=P.x,V=P.y;p[g++]=A*X+C*V+E,p[g++]=B*X+D*V+H,p[g++]=Q.x,p[g++]=Q.y,p[g++]=cr,p[g++]=cg,p[g++]=cb,p[g++]=O}}'
+const TINTED_ZE_NEW =
+  'K=t.c,cr=K.r/255,cg=K.g/255,cb=K.b/255,U=t.uv,Cs=t.cs,Os=t.ops;for(let x=0;x<f;x++){let P=t.pts[x],Q=U[x],X=P.x,V=P.y;if(Cs){let Kx=Cs[x];cr=Kx.r/255,cg=Kx.g/255,cb=Kx.b/255}p[g++]=A*X+C*V+E,p[g++]=B*X+D*V+H,p[g++]=Q.x,p[g++]=Q.y,p[g++]=cr,p[g++]=cg,p[g++]=cb,p[g++]=Os?Os[x]:O}}'
+//
 // go(): the scene's own event handlers (every k.onUpdate, k.onKeyPress,
 // k.onSceneLeave … made at scene level) were cancelled on leaving it but
 // never taken off game.sceneEvents — the list only grew, and through the
@@ -280,6 +294,7 @@ const PATCHES = [
     markers: ['ze({tfast:1,'],
     pairs: [[TEX_POLY_SE_OLD, TEX_POLY_SE_NEW], [TEX_POLY_COUNT_OLD, TEX_POLY_COUNT_NEW], [TEX_POLY_ZE_OLD, TEX_POLY_ZE_NEW], [ZE_VIEW_OLD, ZE_VIEW_NEW]]
   },
+  { markers: ['cs:t.colors'], pairs: [[TINTED_SE_OLD, TINTED_SE_NEW], [TINTED_ZE_OLD, TINTED_ZE_NEW]] },
   { markers: ['l.game.sceneEvents.length=0'], pairs: [[SCENE_EVENTS_OLD, SCENE_EVENTS_NEW]] },
   { markers: ['events.on("hide",v)'], pairs: [[TAB_HIDE_OLD, TAB_HIDE_NEW]] },
   {

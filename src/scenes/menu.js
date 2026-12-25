@@ -14,6 +14,7 @@ import { unloadSprite } from '../utils/sprite-unload.js'
 import { registerEngineTeardown, unregisterEngineTeardown } from '../utils/engine-teardown.js'
 import { PART, generateForestMenuBackdrop, forestMenuLayout, forestMenuFoot, loadForestMenuBackdropArt, releaseForestArt } from '../sections/forest/utils/forest-menu-bg.js'
 import * as Clouds from '../sections/forest/utils/forest-clouds.js'
+import { releaseForestBackdrop } from '../sections/forest/scenes/level0.js'
 import * as ChainBuoy from '../sections/forest/utils/forest-chain-buoy.js'
 import { forestEyeBerryColors } from '../sections/forest/utils/forest-eye-berry.js'
 import { FOREST_PAL, forestRgb } from '../sections/forest/utils/forest-palette.js'
@@ -36,6 +37,7 @@ import * as CaveLayout from '../sections/cave/utils/cave-layout.js'
 import * as CaveBakes from '../sections/cave/utils/cave-bakes.js'
 import * as CaveScene from '../sections/cave/utils/cave-scene.js'
 import * as CaveSound from '../sections/cave/utils/cave-sound.js'
+import * as CaveTerrain from '../sections/cave/utils/cave-terrain.js'
 import { paintPlate, FACE_DROP as PLATE_FACE_DROP } from '../sections/cave/utils/cave-plate.js'
 import * as CaveDialogRoot from '../sections/cave/utils/cave-dialog-root.js'
 import * as Locale from '../utils/locale.js'
@@ -581,7 +583,8 @@ export function loadMenuArt(k) {
  * memory all through it). The menu is no longer prewarmed after this:
  * going back to it paints and loads them again under the loader
  * (goToMenuAfterAssets). Unless the forest runs, the forest's pictures
- * the menu loaded go too (releaseForestArt).
+ * the menu loaded go too (releaseForestArt): it gives them back itself, once
+ * it is built. So does the biggest of the other level's own.
  * @param {Object} k - Kaplay inst
  * @param {boolean} forestRuns - The level started is the forest (it draws those pictures)
  */
@@ -592,9 +595,13 @@ export function releaseMenuAssets(k, forestRuns) {
   menuForestBackdropCache.clear()
   CaveMenuBg.release(k)
   menuPrewarmedSize.delete(k)
-  if (forestRuns) return
-  releaseForestArt()
   menuArtLoads.delete(k)
+  if (forestRuns) {
+    CaveTerrain.release(k)
+    return
+  }
+  releaseForestArt()
+  releaseForestBackdrop(k)
 }
 
 /**

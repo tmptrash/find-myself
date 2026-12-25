@@ -94,7 +94,7 @@ export function create(k) {
   atlas ??= bakeAtlas()
   loadedFor.has(k) || k.loadSprite(SPRITE, atlas.canvas)
   loadedFor.add(k)
-  return { k, cells: atlas.cells, pos: k.vec2(0, 0), plants: true, springs: atlas.cells.map(BentPlant.createSpring), moving: new Set(), mesh: BentPlant.createMesh(k, SPRITE) }
+  return { k, cells: atlas.cells, standing: standingCells(atlas.cells), behind: atlas.cells.flatMap((cell, i) => (isBehind(cell) ? [i] : [])), pos: k.vec2(0, 0), plants: true, springs: atlas.cells.map(BentPlant.createSpring), moving: new Set(), mesh: BentPlant.createMesh(k, SPRITE) }
 }
 
 /**
@@ -123,7 +123,30 @@ export function onUpdate(inst, brushers, dt) {
  */
 export function onDraw(inst, view, part) {
   if (part === FRONT_PART.PLANTS && !inst.plants) return
-  for (let i = 0; i < inst.cells.length; i++) inst.cells[i].part === part && !isBehind(inst.cells[i]) && drawCell(inst, i, view)
+  const list = inst.standing[part]
+  for (let n = 0; n < list.length; n++) drawCell(inst, list[n], view)
+}
+
+/**
+ * Whether anything of a part (as onDraw draws it) reaches into a rect.
+ * @param {Object} inst - Front stones instance
+ * @param {{left: number, top: number, right: number, bottom: number}} rect - World rect
+ * @param {string} part - One of FRONT_PART
+ * @returns {boolean}
+ */
+export function reaches(inst, rect, part) {
+  return anyIn(inst, inst.standing[part], rect)
+}
+
+/**
+ * Whether any of the sedge before the big stones (onDrawBeforeStones) reaches
+ * into a rect.
+ * @param {Object} inst - Front stones instance
+ * @param {{left: number, top: number, right: number, bottom: number}} rect - World rect
+ * @returns {boolean}
+ */
+export function sedgeReaches(inst, rect) {
+  return anyIn(inst, atlas.beforeStones, rect)
 }
 
 /**
@@ -134,9 +157,9 @@ export function onDraw(inst, view, part) {
  * @param {boolean} [rock=true] - The plants of the rock too, not the low ones alone (those go by inst.plants)
  */
 export function onDrawBehind(inst, view, rock = true) {
-  for (let i = 0; i < inst.cells.length; i++) {
-    const cell = inst.cells[i]
-    isBehind(cell) && (cell.part === FRONT_PART.PLANTS ? inst.plants : rock) && drawCell(inst, i, view)
+  for (let n = 0; n < inst.behind.length; n++) {
+    const i = inst.behind[n]
+    ;(inst.cells[i].part === FRONT_PART.PLANTS ? inst.plants : rock) && drawCell(inst, i, view)
   }
 }
 
@@ -216,9 +239,24 @@ export function stoneLayers() {
 //
 function drawCell(inst, i, view) {
   const cell = inst.cells[i]
-  if (cell.x >= view.right || cell.x + cell.w <= view.left || cell.y >= view.bottom || cell.y + cell.h <= view.top) return
+  if (!isIn(cell, view)) return
   if (inst.springs[i].bend && BentPlant.draw(inst.mesh, cell, inst.springs[i].bend)) return
   inst.k.drawSprite({ sprite: SPRITE, quad: cell.quad, width: cell.w, height: cell.h, pos: inst.pos.set(cell.x, cell.y) })
+}
+function isIn(cell, view) {
+  return cell.x < view.right && cell.x + cell.w > view.left && cell.y < view.bottom && cell.y + cell.h > view.top
+}
+function anyIn({ cells }, list, rect) {
+  for (let n = 0; n < list.length; n++) {
+    if (isIn(cells[list[n]], rect)) return true
+  }
+  return false
+}
+//
+// The cells of every part but those behind the hero, by their numbers.
+//
+function standingCells(cells) {
+  return Object.fromEntries(Object.values(FRONT_PART).map(part => [part, cells.flatMap((cell, i) => (cell.part === part && !isBehind(cell) ? [i] : []))]))
 }
 //
 // Every swaying plant a brusher is in set swinging.

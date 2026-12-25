@@ -40,7 +40,7 @@ const SHOW_DELAY_SEC = 0.2
  * @returns {Promise<void>}
  */
 export function load(url) {
-  return ThoughtBubble.load(url)
+  return ThoughtBubble.load(url, BUBBLE_W)
 }
 
 /**

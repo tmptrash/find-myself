@@ -16,7 +16,7 @@ const SEED = 41827
  * @returns {Promise<void>}
  */
 export function load() {
-  return Atlas.load()
+  return Atlas.loadSoil()
 }
 
 /**

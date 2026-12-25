@@ -312,6 +312,11 @@ const Z_STONES_OVER_HERO = CFG.visual.zIndex.player + 0.001
 const MOSS_REACH = 75
 const MOSS_UP = 24
 //
+// All that is drawn only where it reaches into HERO_ROOM px round his middle: in his
+// shape he is drawn once more for each, and with nothing there it is for nothing.
+//
+const HERO_ROOM = 90
+//
 // The stalk-eyes' roots run through the soil just over its picture (a
 // trace in it), behind everything that lives in the cave.
 //
@@ -1299,6 +1304,7 @@ function build(k) {
     heroWasX: 0,
     heroWasY: 0,
     drawView: { left: 0, top: 0, right: 0, bottom: 0 },
+    room: { at: { x: 0, y: 0 }, left: 0, top: 0, right: 0, bottom: 0 },
     lakeBox: lakeBoxOf(),
     lakeSeen: true,
     lakeSkip: 0,
@@ -4316,7 +4322,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_NEWTS), { draw: () => Eco.onDrawNewts(inst.eco, inst.drawView, false) }])
   k.add([k.z(Z_NEWTS_BURROW), { draw: () => Eco.onDrawNewts(inst.eco, inst.drawView, true) }])
   const rockPlants = () => Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.ROCK_PLANTS)
-  k.add([k.z(Z_ROCK_PLANTS), { draw: () => shows(inst, Layers.LAYER.ROCK_PLANTS) && Hero.drawPlantsOver(inst.heroInst, rockPlants) }])
+  k.add([k.z(Z_ROCK_PLANTS), { draw: () => shows(inst, Layers.LAYER.ROCK_PLANTS) && Hero.drawPlantsOver(inst.heroInst, rockPlants, () => Front.reaches(inst.front, heroRoom(inst), Front.FRONT_PART.ROCK_PLANTS)) }])
   k.add([k.z(Z_HELD), { draw: () => Eco.onDrawCoiled(inst.eco, inst.drawView) }])
   k.add([k.z(Z_HELD), { draw: () => drawCoiledRunners(inst) }])
   k.add([k.z(Z_HELD), { draw: () => Eco.onDrawBiter(inst.eco, inst.drawView) }])
@@ -4325,7 +4331,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_LIGHTS), { draw: () => drawLights(inst) }])
   k.add([k.z(Z_PLANTS_BEHIND), { draw: () => Front.onDrawBehind(inst.front, inst.drawView, shows(inst, Layers.LAYER.ROCK_PLANTS)) }])
   const frontPlants = () => Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.PLANTS)
-  k.add([k.z(Z_FRONT_PLANTS), { draw: () => Hero.drawPlantsOver(inst.heroInst, frontPlants) }])
+  k.add([k.z(Z_FRONT_PLANTS), { draw: () => Hero.drawPlantsOver(inst.heroInst, frontPlants, () => Front.reaches(inst.front, heroRoom(inst), Front.FRONT_PART.PLANTS)) }])
   const stones = () => Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.STONES)
   const over = { all: () => drawOverHero(inst), greens: () => drawGreensOverHero(inst), stones: () => drawStonesOverHero(inst) }
   const heroShape = () => Hero.drawShape(inst.heroInst)
@@ -4354,10 +4360,10 @@ function drawMossOverHero(inst) {
   pos && Terrain.onDrawMoss(inst.terrain, pos.x, pos.y + Layout.HERO_FEET_DY - MOSS_UP, MOSS_REACH)
 }
 function drawStonesOverHero(inst) {
-  Front.onDraw(inst.front, inst.drawView, Front.FRONT_PART.STONES_OVER)
+  Front.onDraw(inst.front, heroRoom(inst), Front.FRONT_PART.STONES_OVER)
 }
 function drawSedgeOverHero(inst) {
-  shows(inst, Layers.LAYER.ALGAE) && Front.onDrawBeforeStones(inst.front, inst.drawView)
+  shows(inst, Layers.LAYER.ALGAE) && Front.onDrawBeforeStones(inst.front, heroRoom(inst))
 }
 function drawGreensOverHero(inst) {
   drawMossOverHero(inst)
@@ -4368,16 +4374,33 @@ function drawGreensOverHero(inst) {
 // still behind the stones.
 //
 function drawBeforeHero(inst, over, heroShape) {
+  const pos = inst.heroInst.character?.pos
+  if (!pos) return
   const seated = Hero.seatedShare(inst.heroInst)
+  const room = heroRoom(inst)
+  const isStony = Front.reaches(inst.front, room, Front.FRONT_PART.STONES_OVER)
+  const isGreen = seated < 1 && (Terrain.hasMoss(inst.terrain, pos.x, pos.y + Layout.HERO_FEET_DY - MOSS_UP, MOSS_REACH) || Front.sedgeReaches(inst.front, room))
   if (seated === 0) {
-    inst.k.drawMasked(over.all, heroShape)
+    ;(isStony || isGreen) && inst.k.drawMasked(over.all, heroShape)
     return
   }
-  if (seated < 1) {
+  if (isGreen) {
     inst.k.drawMasked(over.greens, heroShape)
     Hero.drawSeated(inst.heroInst)
   }
-  inst.k.drawMasked(over.stones, heroShape)
+  isStony && inst.k.drawMasked(over.stones, heroShape)
+}
+//
+// The room the hero takes, whatever he does (HERO_ROOM).
+//
+function heroRoom(inst) {
+  const { room } = inst
+  const pos = inst.heroInst.character?.pos ?? room.at
+  room.left = pos.x - HERO_ROOM
+  room.right = pos.x + HERO_ROOM
+  room.top = pos.y - HERO_ROOM
+  room.bottom = pos.y + HERO_ROOM
+  return room
 }
 function drawTerrain(inst) {
   const view = inst.drawView

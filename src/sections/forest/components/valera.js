@@ -347,7 +347,10 @@ function onUpdate(inst) {
   inst.pose.x = inst.x
   inst.pose.y = inst.y
   inst.pose.time += dt
-  Body.onUpdate(inst.body, inst.pose, dt)
+  //
+  // Sitting where nobody sees it, its body is not worked out.
+  //
+  if (inst.state !== STATES.SIT || isInView(inst)) Body.onUpdate(inst.body, inst.pose, dt)
   updateSap(inst, dt)
   updateHum(inst, inst.getEarPos())
 }

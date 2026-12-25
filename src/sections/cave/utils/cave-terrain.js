@@ -84,10 +84,24 @@ export async function rebake(inst) {
   }
   Scene.releaseBakeInputs()
   const old = inst.tiles
-  MossFront.release(inst.moss)
+  inst.moss.isTrial && MossFront.release(inst.moss)
   inst.moss = step.value
   inst.tiles = tiles
   old.forEach(tile => tile.isTrial && unloadSprite(k, tile.name))
+}
+
+/**
+ * Gives the tiles and their moss back to the GPU, half of what the level holds
+ * there: called as a level that shows no cave starts. The next entry takes them
+ * from the store.
+ * @param {Object} k - Kaplay instance
+ */
+export function release(k) {
+  if (!bakedFor.has(k)) return
+  layTiles().forEach(tile => unloadSprite(k, tile.name))
+  MossFront.release(mossFor.get(k))
+  mossFor.delete(k)
+  bakedFor.delete(k)
 }
 
 /**
@@ -118,6 +132,18 @@ export function onDraw(inst, view) {
  */
 export function onDrawMoss(inst, x, y, reach) {
   MossFront.onDraw(inst.moss, x, y, reach)
+}
+
+/**
+ * Whether there is any moss for onDrawMoss to draw.
+ * @param {Object} inst - Terrain instance
+ * @param {number} x - World X
+ * @param {number} y - World Y it is drawn from
+ * @param {number} reach - How far off the point, to the sides and down (world px)
+ * @returns {boolean}
+ */
+export function hasMoss(inst, x, y, reach) {
+  return MossFront.isAt(inst.moss, x, y, reach)
 }
 //
 // The tiles the world is cut into.

@@ -133,9 +133,9 @@ export function onDraw(inst, opacity = 1) {
 // so all visible clouds submit in a single GPU batch.
 //
 function bakeSprites(k) {
-  if (!sheet) return null
   const cached = bakedByK.get(k)
   if (cached) return cached
+  if (!sheet) return null
   const atlas = createCanvasAtlasBuilder()
   const out = CLOUDS.map((rect, i) => {
     const canvas = cutPicture(sheet, rect, 1)

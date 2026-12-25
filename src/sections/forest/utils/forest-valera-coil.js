@@ -1,6 +1,7 @@
 import { SIZE } from './forest-valera-picture.js'
 import * as Unwind from './forest-valera-unwind.js'
 import { along, measured, mix, pointAt } from '../../../utils/measured-way.js'
+import * as MeshSink from '../../../utils/mesh-sink.js'
 
 //
 // Valera's tail wound round a branch (components/valera.js), as a snake or a
@@ -58,6 +59,11 @@ const TWIST = { from: 0.45, to: 1.05 }
 const TURN_BACK = { from: 0.45, to: 0.9 }
 const DARK = { under: 0.42, behind: 0.38 }
 const SHADE = { x: 0.16, y: 0.12, wide: 1.15, opacity: 0.34 }
+//
+// What is drawn of it: past the wood's upper and lower edge what is behind it, its
+// shade, the tail before the wood.
+//
+const SHOWS = { OVER: 'over', UNDER: 'under', SHADE: 'shade', FACE: 'face' }
 /**
  * The two branches it sits on, as painted round its spot there: every STEP px
  * from it toward the trunk (`side`: 1 to the right) the wood's upper and lower
@@ -87,15 +93,11 @@ export function create(k, body) {
     long: 0,
     unwind: Unwind.create(),
     line: Array.from({ length: STATIONS }, () => ({ x: 0, y: 0, z: 0, turn: 0, slant: 0, out: 0, held: 0, w: 0, full: 1, back: 0 })),
-    front: row(() => k.vec2(0, 0)),
-    above: row(() => k.vec2(0, 0)),
-    below: row(() => k.vec2(0, 0)),
-    shade: row(() => k.vec2(0, 0)),
-    colors: row(() => k.rgb(0, 0, 0)),
-    dark: k.rgb(0, 0, 0),
-    clear: new Array(STATIONS * ROWS).fill(0),
-    side: { uv: row(() => k.vec2(0, 0)), front: [], behind: [] },
-    back: { uv: row(() => k.vec2(0, 0)), front: [], behind: [] },
+    skin: { x: new Float64Array(STATIONS * ROWS), y: new Float64Array(STATIONS * ROWS), across: new Float64Array(STATIONS), light: new Float64Array(STATIONS) },
+    behind: MeshSink.create(k),
+    front: MeshSink.create(k),
+    side: { uv: row(() => k.vec2(0, 0)) },
+    back: { uv: row(() => k.vec2(0, 0)) },
     frame: null
   }
 }
@@ -181,9 +183,7 @@ export function leave(inst, cfg) {
  * @param {Object} inst - Coil inst
  */
 export function onDrawBehind(inst) {
-  if (!fitPicture(inst)) return
-  drawMesh(inst, inst.above, 'behind')
-  drawMesh(inst, inst.below, 'behind')
+  inst.frame && MeshSink.onDraw(inst.behind, inst.frame.tex)
 }
 
 /**
@@ -191,10 +191,7 @@ export function onDrawBehind(inst) {
  * @param {Object} inst - Coil inst
  */
 export function onDraw(inst) {
-  const { k, back, shade, dark, frame } = inst
-  if (!fitPicture(inst)) return
-  back.front.length && k.drawPolygon({ pts: shade, uv: back.uv, indices: back.front, tex: frame.tex, color: dark, opacity: SHADE.opacity })
-  drawMesh(inst, inst.front, 'front')
+  inst.frame && MeshSink.onDraw(inst.front, inst.frame.tex)
 }
 
 /**
@@ -251,9 +248,9 @@ function layLine(inst, { hold, time }, hips, loose) {
   const { line, way, near, long, wood } = inst
   const held = smooth(hold)
   const wound = held * (long - TIP)
-  const free = measured(loose)
-  const total = mix(free.at(-1).s, long, held)
   const early = smooth(hold / EARLY)
+  const free = early < 1 ? measured(loose) : null
+  const total = free ? mix(free.at(-1).s, long, held) : long
   const step = total / (STATIONS - 1)
   const from = wayAt(inst, hips, wound)
   const bend = endBend(from.round, time)
@@ -270,12 +267,13 @@ function layLine(inst, { hold, time }, hips, loose) {
       z -= Math.sin(turn) * ds
       last = s
     }
-    const at = s <= wound ? wayAt(inst, hips, s) : { x, y, z, turn, slant: from.slant, out: from.out }
-    const hung = pointAt(free, u * free.at(-1).s)
-    p.x = mix(hung.x, at.x, early)
-    p.y = mix(hung.y, at.y, early)
-    p.z = mix(way[0].z, at.z, early)
-    p.turn = at.turn * early
+    const isWound = s <= wound
+    const at = isWound ? wayAt(inst, hips, s) : from
+    const hung = free ? pointAt(free, u * free.at(-1).s) : at
+    p.x = mix(hung.x, isWound ? at.x : x, early)
+    p.y = mix(hung.y, isWound ? at.y : y, early)
+    p.z = mix(way[0].z, isWound ? at.z : z, early)
+    p.turn = (isWound ? at.turn : turn) * early
     p.slant = at.slant
     p.out = at.out
     p.held = early * (1 - smooth((s - wound) / GRIP)) * smooth((s - near) / GRIP + 1)
@@ -306,65 +304,102 @@ function wayAt({ way, near }, hips, s) {
   return way[Math.min(way.length - 1, Math.round((s - near) / WAY_STEP))]
 }
 //
-// The tail's skin round that line, ROWS points across it at each station, for
-// each of the pictures: as it is, kept over or under the wood for what is behind
-// it, and shifted for the shade.
+// The tail's skin round that line, ROWS points across it at each station, put
+// together of what shows: what is behind the wood as far as it stands out over it
+// and under it, then, before the wood, its shade on the bark and the tail itself —
+// each the side's picture (where the back's does not cover it yet), then the
+// back's.
 //
 function layMesh(inst, pose, side) {
-  const { line, front, above, below, shade, wood, colors, clear } = inst
-  line.forEach((p, i) => {
+  const { behind, front } = inst
+  MeshSink.clear(behind)
+  MeshSink.clear(front)
+  if (!fitPicture(inst)) return
+  laySkin(inst, side)
+  addPass(inst, behind, pose, SHOWS.OVER, false)
+  addPass(inst, behind, pose, SHOWS.OVER, true)
+  addPass(inst, behind, pose, SHOWS.UNDER, false)
+  addPass(inst, behind, pose, SHOWS.UNDER, true)
+  addPass(inst, front, pose, SHOWS.SHADE, true)
+  addPass(inst, front, pose, SHOWS.FACE, false)
+  addPass(inst, front, pose, SHOWS.FACE, true)
+}
+//
+// Every point of the skin (px from the spot), and how lit each station is.
+//
+function laySkin({ line, wood, skin }, side) {
+  for (let i = 0; i < STATIONS; i++) {
+    const p = line[i]
     const a = line[Math.max(0, i - 1)]
     const b = line[Math.min(STATIONS - 1, i + 1)]
     const long = Math.max(Number.EPSILON, Math.hypot(b.x - a.x, b.y - a.y))
     const half = p.w * HALF
-    const thick = p.w * p.full
     const acrossX = mix((b.y - a.y) / long, Math.cos(p.slant), p.held) * half * side
     const acrossY = mix((a.x - b.x) / long, -Math.sin(p.slant) * wood.side * Math.cos(p.turn), p.held) * half * side
-    const sunk = 1 - DARK.under * Math.max(0, Math.sin(p.turn))
-    const light = 255 * sunk * (p.z < 0 ? 1 - DARK.behind : 1)
+    skin.across[i] = acrossX
+    skin.light[i] = 255 * (1 - DARK.under * Math.max(0, Math.sin(p.turn))) * (p.z < 0 ? 1 - DARK.behind : 1)
     for (let n = 0; n < ROWS; n++) {
-      const j = i * ROWS + n
-      const v = 1 - n / (ROWS - 1) * 2
-      const skin = Math.min(1, Math.abs(v) / p.full)
-      const x = p.x + acrossX * v
-      const y = p.y + acrossY * v - p.held * p.out * (1 - Math.sqrt(1 - skin * skin)) * Math.sin(p.turn)
+      const v = shareAcross(n)
+      const flat = Math.min(1, Math.abs(v) / p.full)
+      skin.x[i * ROWS + n] = p.x + acrossX * v
+      skin.y[i * ROWS + n] = p.y + acrossY * v - p.held * p.out * (1 - Math.sqrt(1 - flat * flat)) * Math.sin(p.turn)
+    }
+  }
+}
+function shareAcross(n) {
+  return 1 - n / (ROWS - 1) * 2
+}
+//
+// The stretches of one kind (SHOWS), with the back's picture or the side's.
+//
+function addPass(inst, mesh, pose, kind, isBack) {
+  const { line } = inst
+  const isBehind = kind === SHOWS.OVER || kind === SHOWS.UNDER
+  let last = -1
+  for (let i = 1; i < STATIONS; i++) {
+    const a = line[i - 1]
+    const b = line[i]
+    if (a.z + b.z < 0 !== isBehind || (isBack ? b.back <= 0 : a.back >= 1)) continue
+    if (isBehind && !standsOut(inst, i - 1, kind) && !standsOut(inst, i, kind)) continue
+    last === i - 1 || addRow(inst, mesh, pose, kind, isBack, i - 1)
+    addRow(inst, mesh, pose, kind, isBack, i)
+    MeshSink.joinRows(mesh, ROWS)
+    last = i
+  }
+}
+//
+// Whether a station behind the wood shows past its edge at all.
+//
+function standsOut({ skin, wood }, i, kind) {
+  for (let j = i * ROWS; j < (i + 1) * ROWS; j++) {
+    const x = skin.x[j] * wood.side
+    if (kind === SHOWS.OVER ? skin.y[j] < topAt(wood, x) : skin.y[j] > bottomAt(wood, x)) return true
+  }
+  return false
+}
+function addRow({ line, skin, wood, back, side }, mesh, pose, kind, isBack, i) {
+  const { uv } = isBack ? back : side
+  const p = line[i]
+  const isShade = kind === SHOWS.SHADE
+  const light = isShade ? 0 : skin.light[i]
+  const opacity = isShade ? SHADE.opacity : isBack ? p.back : 1
+  const thick = p.w * p.full
+  for (let n = 0; n < ROWS; n++) {
+    const j = i * ROWS + n
+    let x = skin.x[j]
+    let y = skin.y[j]
+    if (kind !== SHOWS.FACE) {
       const top = topAt(wood, x * wood.side)
       const bottom = bottomAt(wood, x * wood.side)
-      front[j].set(pose.x + x, pose.y + y)
-      above[j].set(pose.x + x, pose.y + Math.min(y, top))
-      below[j].set(pose.x + x, pose.y + Math.max(y, bottom))
-      shade[j].set(pose.x + p.x + acrossX * v * SHADE.wide + SHADE.x * thick * wood.side, pose.y + Math.max(top, Math.min(bottom, y + SHADE.y * thick)))
-      colors[j].r = colors[j].g = colors[j].b = light
-      clear[j] = p.back
+      if (kind === SHOWS.OVER) y = Math.min(y, top)
+      else if (kind === SHOWS.UNDER) y = Math.max(y, bottom)
+      else {
+        x = p.x + skin.across[i] * shareAcross(n) * SHADE.wide + SHADE.x * thick * wood.side
+        y = Math.max(top, Math.min(bottom, y + SHADE.y * thick))
+      }
     }
-  })
-  sortSegments(inst)
-}
-//
-// Which stretches are before the wood and which behind it, for the side's
-// picture (where the back's does not cover it yet) and for the back's.
-//
-function sortSegments({ line, side, back }) {
-  ;[side, back].forEach(mesh => {
-    mesh.front.length = 0
-    mesh.behind.length = 0
-  })
-  for (let i = 1; i < STATIONS; i++) {
-    const where = line[i - 1].z + line[i].z >= 0 ? 'front' : 'behind'
-    line[i - 1].back < 1 && pushStretch(side[where], i)
-    line[i].back > 0 && pushStretch(back[where], i)
+    MeshSink.addPoint(mesh, pose.x + x, pose.y + y, uv[j], light, opacity)
   }
-}
-function pushStretch(indices, i) {
-  for (let n = 1; n < ROWS; n++) {
-    const b = i * ROWS + n
-    const a = b - ROWS
-    indices.push(a - 1, a, b - 1, a, b, b - 1)
-  }
-}
-function drawMesh({ k, side, back, colors, clear, frame }, pts, where) {
-  side[where].length && k.drawPolygon({ pts, uv: side.uv, colors, indices: side[where], tex: frame.tex })
-  back[where].length && k.drawPolygon({ pts, uv: back.uv, colors, opacities: clear, indices: back[where], tex: frame.tex })
 }
 //
 // Where on the texture every point's picture lies, once it is there.

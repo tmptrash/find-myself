@@ -159,6 +159,10 @@ const AIR_KNEE_SHARE = 0.12
 const STEP_LIFT = 2.6
 const STEP_DIP = 0.8
 //
+// A leg he shakes: its foot goes up and out to its side by so much at the most.
+//
+const SHAKEN = { lift: 5.5, out: 3 }
+//
 // Squatting he lets his body down till its bottom is CROUCH_OVER px over the
 // ground under it (its mean height CROUCH_AT px off his middle; CROUCH_FLAT px
 // down with none there), CROUCH_MOST px at the most, both feet staying on it
@@ -403,6 +407,7 @@ export function feetNow(inst, x, y, facing) {
  * @param {number} [cfg.lean=0] - Deg the body leans round its join with the legs
  * @param {number} [cfg.crouch=0] - Squatting: how far down (0 … 1)
  * @param {{share: number, facing: number, feet: Array<number>, steps: Array<{share: number, lift: number}>, body: Object|null}|null} [cfg.turn] - Turned side on: how far (0 … 1), which way, how far ahead of their hips the feet stand then, how far round each foot has stepped and how high it is (the one on the side he turns to first), the body picture's sampleBodyTones()
+ * @param {{leg: number, lift: number, out: number}|null} [cfg.shake] - The leg he shakes: how high its foot is and how far out (0 … 1)
  */
 export function poseStand(inst, cfg) {
   const { x, y, groundAt, dt } = cfg
@@ -450,7 +455,8 @@ export function poseStand(inst, cfg) {
     leg.hx = x + hipDx(hip, i, cfg.turn)
     leg.hy = y + hip.y - HALF - HIP_TUCK + inst.bodyDy
     const ground = inst.ground[i] ?? groundOver(groundAt, leg.fx, y + hip.y - HALF)
-    const lift = (stepOf(cfg.turn, i)?.lift ?? 0) * STEP_LIFT
+    const shake = cfg.shake?.leg === i ? cfg.shake : null
+    const lift = (stepOf(cfg.turn, i)?.lift ?? 0) * STEP_LIFT + (shake?.lift ?? 0) * SHAKEN.lift
     const footY = ground === null ? leg.hy + REACH : Math.max(leg.hy, ground - legR(inst, i) - lift)
     const out = side * splayOf(footY + lift - leg.hy)
     if (crouch > 0) {
@@ -459,12 +465,28 @@ export function poseStand(inst, cfg) {
       const seatY = spot.ground === null ? footY : Math.max(leg.hy, spot.ground - legR(inst, i) - lift)
       solveKnee(leg, leg.fx, seatY, side, STAND_KNEE_SHARE + (CROUCH_KNEE - STAND_KNEE_SHARE) * crouch)
     } else {
-      leg.fx += out
+      leg.fx += out + side * (shake?.out ?? 0) * SHAKEN.out
       const way = cfg.turn ? side + (cfg.turn.facing - side) * cfg.turn.share : side
       solveKnee(leg, leg.fx, footY, Math.sign(way) || side, STAND_KNEE_SHARE * Math.abs(way))
     }
     layJoin(leg)
   })
+}
+
+/**
+ * A place up a standing leg from its sole.
+ * @param {Object} inst - Legs inst (standing)
+ * @param {number} i - Which leg
+ * @param {number} up - 0 its sole … 1 its knee
+ * @param {{x: number, y: number}} out - Written: world px
+ * @returns {{x: number, y: number}} `out`
+ */
+export function spotUpLeg(inst, i, up, out) {
+  const { fx, fy, kx, ky } = inst.legs[i]
+  const sole = fy + legR(inst, i)
+  out.x = fx + (kx - fx) * up
+  out.y = sole + (ky - sole) * up
+  return out
 }
 
 /**

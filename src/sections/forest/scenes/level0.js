@@ -56,8 +56,12 @@ import {
   restoreFallenAnchorFruit,
   tickForestTreeFruits
 } from '../utils/forest-tree-fruit.js'
-import { bakeLeftTree, leftTreeBranch, leftTreeApples } from '../utils/forest-left-tree.js'
+import { antPlaces as leftTreeAntPlaces, bakeLeftTree, leftTreeBranch, leftTreeApples } from '../utils/forest-left-tree.js'
+import * as AntPlace from '../utils/forest-ant-place.js'
 import * as WaterFlower from '../components/water-flower.js'
+import * as Anthill from '../components/anthill.js'
+import * as AntTickle from '../components/ant-tickle.js'
+import * as Ants from '../components/ants.js'
 import * as AppleBug from '../components/apple-bug.js'
 import * as DropHint from '../utils/forest-drop-hint.js'
 import * as HeroGaze from '../utils/forest-hero-gaze.js'
@@ -262,6 +266,13 @@ const BUG_HOLE_HERO_HALF_W = 24
 const BUG_HOLE_HERO_TRUNK_GAP = 44
 const BUG_HOLE_HERO_FRONT_X1 = LEFT_TREE_FOOT.x + BUG_HOLE_HERO_TRUNK_GAP
 const BUG_HOLE_HERO_FRONT_X2 = BUG_HOLE_CLEAR_SPAN.x2 + BUG_HOLE_HERO_HALF_W
+//
+// The anthill's mound stands between the right trampoline mushroom and the prize eye, this
+// far right of the mushroom; its nest runs under it to the left, in the soil's gap between a
+// bomb tree's roots and the eye's, drawn as the burrow is; the mound just behind the ground's stones.
+//
+const ANTHILL_FROM_TRAMP = 90
+const ANTHILL_NEST_Z = BUG_TUNNEL_Z
 const LEFT_TREE_CLEAR_SPANS = [WATER_FLOWER_CLEAR_SPAN, BUG_HOLE_CLEAR_SPAN]
 //
 // Water spilt within this distance of the left tree's foot reaches its
@@ -289,13 +300,13 @@ const PREDATOR_LEFT_TREE_FRONT_Z = BUG_HOLE_FRONT_Z
 const PREDATOR_STICK_DZ = 0
 //
 // The hero's dream bubble (components/dream-bubble.js: its picture
-// DREAM_BUBBLE_URL, its dreams counted under DREAM_SECTION) is not drawn
+// DREAM_BUBBLE_URL, its dreams counted under SECTION) is not drawn
 // while he touches a big tree's trunk (his body reaches DREAM_HERO_HALF_W
 // either side of his middle), nor when it would not fit the screen: it
 // reaches this far right of him (and up, left).
 //
 const DREAM_BUBBLE_URL = 'forest/compact/level_end.webp'
-const DREAM_SECTION = 'forest'
+const SECTION = 'forest'
 const DREAM_HERO_HALF_W = 15
 const DREAM_BUBBLE_REACH_RIGHT = 206
 const DREAM_BUBBLE_REACH_LEFT = 0
@@ -761,10 +772,6 @@ const INTRO_ADVANCE_KEY_NAMES = ['space', 'enter']
 // After the opening camera settles, wait this long before showing the controls bubble.
 //
 const CAMERA_INTRO_BUBBLE_DELAY = 1
-//
-// A trampoline mushroom's idle plop is heard this far from the hero.
-//
-const TRAMP_SNAP_HEAR = CFG.audio.hear.splash
 const WINK_HEAR = CFG.audio.hear.splash
 //
 // Drowning — land on the lake floor, then sink under the fill. The water
@@ -853,6 +860,13 @@ const PIT_CAVE_FRONT_STONES_Z = PIT_CAVE_HERO_FOREGROUND_Z + 1
 const FOREST_FLOOR_BACK_Z = 6.5
 const FOREST_FLOOR_GROUND_Z = 7.5
 const FOREST_PLANT_ROOTS_Z = FOREST_FLOOR_GROUND_Z + 0.1
+//
+// The ants: this much over what they crawl on.
+//
+const FOREST_ANT_Z = FOREST_PLANT_ROOTS_Z + 0.05
+const FOREST_ANT_OVER = 0.01
+const ANTHILL_MOUND_Z = GROUND_STONE_Z - 0.1
+const ANT_ON_HERO_Z = CFG.visual.zIndex.player + 0.05
 const FOREST_FLOOR_FRONT_Z = GROUND_FRONT_Z - 1
 const GROUND_STONE_FRONT_Z = FOREST_FLOOR_FRONT_Z - 0.5
 const FOREST_FLOOR_STALK_EYE_CLEAR_HALF = 22
@@ -938,7 +952,7 @@ const MUSHROOM_Z = 7
 //
 // Mushroom trampolines — mushroom pictures (forest-tramp-mushroom.js), one
 // per trampoline (by the branch, on the ground to the right, in the cave),
-// all baked to the same cap height and squashed as the hero lands on them.
+// all baked to the same cap height.
 //
 const TRAMP_SIZE_SCALE = 0.7
 const TRAMP_CAP_W = Math.round(56 * TRAMP_SIZE_SCALE)
@@ -1010,11 +1024,6 @@ const TRAMP_NEAR_X = TRAMP_RADIUS + 80
 // Anti-tunnel band below the cap when jumping onto the mushroom
 //
 const TRAMP_SNAP_BELOW = 48
-const TRAMP_SQUASH_MAX = TrampMushroom.SQUASH_MAX
-//
-// Share of its height the picture loses at full squash.
-//
-const TRAMP_SQUASH_DRAW = TrampMushroom.SQUASH_DRAW
 const TRAMP_OFFSET_FROM_L_PLAT = 50
 //
 // Static branch trampoline — right of the main tree (jump onto the start
@@ -1541,12 +1550,11 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     const branchPlatHome = branchPlatBundle.homes[0]
     const branchPlatY = branchPlatHome.y
     const branchTrampX = TREE_X + TRUNK_EXCLUDE_HALF + BRANCH_TRAMP_OFFSET_X
-    const rightZoneBaseXEarly = TREE_X + RIGHT_PLAT_OFFSET_X + RIGHT_ZONE_SHIFT_X
-    const trampXEarly = rightZoneBaseXEarly + LOG_W + TRAMP_OFFSET_FROM_L_PLAT
+    const trampXEarly = rightTrampX()
     const earTreeSpots = keptSpots(k, 'bombTrees', () => buildForestEarTreeSpots({ branchTrampX, trampX: trampXEarly }))
     //
     // Right mushroom trampoline's X — computed early (same reason as
-    // rightZoneBaseX above) so the spawn-clearance check right after can see
+    // anthillX) so the spawn-clearance check right after can see
     // it; createMushroomTrampoline() reuses this same value further below.
     //
     const trampX = trampXEarly
@@ -1811,7 +1819,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       // Thought bubble with the controls (introLock: it is on screen).
       //
       startBubble: StartBubble.create({ k, heroInst, z: DREAM_BUBBLE_Z }),
-      dreamBubble: DreamBubble.create({ k, heroInst, z: DREAM_BUBBLE_Z, url: DREAM_BUBBLE_URL, section: DREAM_SECTION }),
+      dreamBubble: DreamBubble.create({ k, heroInst, z: DREAM_BUBBLE_Z, url: DREAM_BUBBLE_URL, section: SECTION }),
       pendingForestIntro: false,
       introBubbleDelay: 0,
       introLock: false,
@@ -1997,8 +2005,8 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       onExplode: (x, y) => onForestTomatoExplode(inst, x, y)
     })
     inst.heroGaze = createForestHeroGaze(inst)
-    inst.lookSpots = ForestLookSpots.create({ branches: forestBranchGoals(inst), lakeX2, worldW: WORLD_W, floorY: FLOOR_Y })
-    inst.halo = Halo.create({ k, onWink: (x, y, way) => playForestWink(inst, x, y, way), things: forestHaloThings(inst) })
+    inst.lookSpots = ForestLookSpots.create({ branches: forestBranchGoals(inst), lakeX2, worldW: WORLD_W, floorY: FLOOR_Y, next: at => Halo.nextTo(inst.halo, at) })
+    inst.halo = Halo.create({ k, section: SECTION, onWink: (x, y) => playForestWink(inst, x, y), things: forestHaloThings(inst) })
     inst.valera = createForestValera(inst)
     inst.valeraCine = inst.valera ? ValeraCine.create({ valera: inst.valera }) : null
     createForestChainBuoyLayer(k, zones)
@@ -2038,8 +2046,12 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       baseY: x => ForestGroundLine.surfaceY(groundLine, x, FLOOR_Y)
     })
     createForestGrassLayer(k, inst)
-    ChainBuoy.clearRoots(inst.chainBuoys, forestTreeRootLayers(inst, leftTree), soilFrontsByK.get(k))
+    inst.anthill = Anthill.create({ k, x: anthillX(), groundY: FLOOR_Y, z: ANTHILL_NEST_Z, moundZ: ANTHILL_MOUND_Z })
+    ChainBuoy.clearRoots(inst.chainBuoys, [...forestTreeRootLayers(inst, leftTree), Anthill.nestLayer(inst.anthill)], soilFrontsByK.get(k))
     inst.earth = mergeForestEarth(inst, leftTree)
+    inst.ants = createForestAnts(inst)
+    AppleBug.setAnts(inst.appleBug, inst.ants)
+    inst.antTickle = AntTickle.create(inst.ants)
     createForestPlantRootsLayer(k, inst)
     leftTree && !inst.earth?.merged.has(leftTree.roots.sprite) && k.add([
       k.sprite(leftTree.roots.sprite),
@@ -2845,7 +2857,7 @@ function buildForestFloorBlockers(trampX, branchTrampX, buoySpots, shoreTreeLayo
     ...(earTreeSpots ?? []).map(s => ({ x: s.x, half: EAR_TREE_TRUNK_CLEAR_HALF }))
   ]
   treeFruitAnchorCfg && blockers.push(forestAnchorFruitForestFloorBlocker(treeFruitAnchorCfg))
-  LEFT_TREE_CLEAR_SPANS.forEach(span => blockers.push(spanBlocker(span)))
+  ;[...LEFT_TREE_CLEAR_SPANS, Anthill.clearSpan(anthillX())].forEach(span => blockers.push(spanBlocker(span)))
   shoreTreeLayout && blockers.push({ x: shoreTreeLayout.x, half: FOREST_FLOOR_SHORE_TRUNK_CLEAR_HALF })
   return blockers
 }
@@ -2860,7 +2872,8 @@ function createForestRelief(lakeX2, trampX, branchTrampX, earTreeSpots) {
     { x: branchTrampX, half: TRAMP_CAP_HALF },
     { x: STUMP_X, half: STUMP_CLEAR_HALF },
     ...earTreeSpots.map(spot => ({ x: spot.x, half: EAR_TREE_TRUNK_CLEAR_HALF })),
-    ...LEFT_TREE_CLEAR_SPANS.map(spanBlocker)
+    ...LEFT_TREE_CLEAR_SPANS.map(spanBlocker),
+    spanBlocker(Anthill.clearSpan(anthillX()))
   ]
   const shoreX = forestShoreTreeTrunkXFromTramp(trampX)
   shoreX != null && flats.push({ x: shoreX, half: FOREST_FLOOR_SHORE_TRUNK_CLEAR_HALF })
@@ -3655,8 +3668,8 @@ function syncForestEar(inst) {
 //
 // What winks at the hero (halo.js) is heard, from where it is.
 //
-function playForestWink({ sound }, x, y, way) {
-  Sound.playWink(sound, Sound.heard(sound, x, y, WINK_HEAR), x, way)
+function playForestWink({ sound }, x, y) {
+  Sound.playWink(sound, Sound.heard(sound, x, y, WINK_HEAR), x)
 }
 //
 // Plays ground/wood land SFX a few pixels before isGrounded flips — Kaplay
@@ -3997,6 +4010,15 @@ function planGroundStone(x, stone, bounds, front, appleSpan) {
   return placeGroundStonePlan(canvas, x, bounds, front, appleSpan, seat)
 }
 //
+// Where the right mushroom trampoline and the anthill by it stand.
+//
+function rightTrampX() {
+  return TREE_X + RIGHT_PLAT_OFFSET_X + RIGHT_ZONE_SHIFT_X + LOG_W + TRAMP_OFFSET_FROM_L_PLAT
+}
+function anthillX() {
+  return rightTrampX() + ANTHILL_FROM_TRAMP
+}
+//
 // A baked stone's place on the ground line round x, sunk sink px, or null
 // where it may not lie.
 //
@@ -4006,7 +4028,7 @@ function placeGroundStonePlan(canvas, x, bounds, front, appleSpan, sink) {
   const onAppleStrip = worldX + half >= appleSpan.x1 && worldX - half <= appleSpan.x2
   if (onAppleStrip && canvas.width >= GROUND_STONE_SMALL_W) return null
   if (Math.abs(worldX - STUMP_X) < STUMP_CLEAR_HALF + half && canvas.width >= GROUND_STONE_SMALL_W) return null
-  if (LEFT_TREE_CLEAR_SPANS.some(span => worldX + half >= span.x1 && worldX - half <= span.x2)) return null
+  if ([...LEFT_TREE_CLEAR_SPANS, Anthill.clearSpan(anthillX())].some(span => worldX + half >= span.x1 && worldX - half <= span.x2)) return null
   return {
     canvas,
     front,
@@ -4051,6 +4073,7 @@ function placeGroundStone(k, plan, decorAtlas, groundLine, relief) {
     }
   }
   ForestGroundLine.addPiece(groundLine, canvas, posX, posY, z, obj)
+  obj._antRows = AntPlace.stoneRows(canvas, posX, posY, FLOOR_Y)
   return obj
 }
 //
@@ -4200,14 +4223,12 @@ function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, decorA
 //
 // Mushroom trampoline — a mushroom picture (opts.mushroom, one of
 // TrampMushroom.TRAMP_MUSHROOM) with its cap TRAMP_CAP_TOP_H over its foot.
-// It squashes down as the hero lands on it (state.squash).
 //
 function createMushroomTrampoline(k, trampX, floorY, zones, opts = {}) {
   const pitCaveTramp = Boolean(opts.pitCaveTramp)
   const mushroom = opts.mushroom ?? TrampMushroom.TRAMP_MUSHROOM.BRANCH
   const sprite = TrampMushroom.bake(k, mushroom, TrampMushroom.widthForCapHeight(mushroom, TRAMP_CAP_TOP_H))
   const state = {
-    squash: 0,
     cooldown: 0,
     x: trampX,
     homeX: trampX,
@@ -4225,40 +4246,26 @@ function createMushroomTrampoline(k, trampX, floorY, zones, opts = {}) {
   return { state, sprite, drawLayer, homeZ: drawLayer.z }
 }
 //
-// The mushroom picture standing on its foot, squashed down while the
-// landing presses it.
+// The mushroom picture standing on its foot.
 //
 function drawTrampoline(k, zones, state, sprite, paint = null) {
   if (!sprite) return
   if (zones.trampsHidden && !state.pitCaveTramp) return
   const view = forestCameraViewXRange(k, zones._sceneRef, TRAMP_CAP_W)
   if (view && (state.x < view.x1 || state.x > view.x2)) return
-  const look = TrampMushroom.squeezeLook(sprite, state, state._lookScratch ?? (state._lookScratch = { sprite, frame: 0 }))
   const pos = state._posScratch ?? (state._posScratch = k.vec2(0, 0))
   const scaleVec = state._scaleScratch ?? (state._scaleScratch = k.vec2(1, 1))
   pos.x = state.x
   pos.y = state.floorY + TRAMP_SINK_Y
   scaleVec.x = state.stir?.wide ?? 1
-  scaleVec.y = (state.squash > 0.01 ? 1 - state.squash * TRAMP_SQUASH_DRAW : 1) * (state.stir?.tall ?? 1)
+  scaleVec.y = state.stir?.tall ?? 1
   k.drawSprite({
-    sprite: look.sprite,
-    frame: look.frame,
+    sprite,
     pos,
     anchor: 'bot',
     scale: scaleVec,
     ...paint
   })
-}
-//
-// A trampoline's idle squeeze; its snap back is heard only while it shows
-// on screen, quieter the farther it is from the hero (TRAMP_SNAP_HEAR px:
-// gone).
-//
-function tickTrampIdleSqueeze(k, inst, state, visible) {
-  if (!TrampMushroom.tickIdleSqueeze(state, k.dt()) || !visible) return
-  const view = forestCameraViewXRange(k, inst, 0)
-  const onScreen = !view || (state.x > view.x1 && state.x < view.x2)
-  onScreen && Sound.playTrampMushroomSnap(inst.sound, Sound.heard(inst.sound, state.x, state.floorY, TRAMP_SNAP_HEAR), state.x)
 }
 //
 // Water — see-through fill bounded by the wave polygon, over the bed layer
@@ -4853,6 +4860,40 @@ function mergeForestEarth(inst, leftTree) {
   return earth
 }
 //
+// The tiny ants on the ground from the lake to the cave, on either side of the
+// burrow, on the trees, the stump, the stones that show and the soil's face.
+//
+function createForestAnts(inst) {
+  const { k, lakeX2, groundLine, shoreTree, stumpSurface, earTrees, rockObjs, chainBuoys, waterFlower, anthill } = inst
+  const caveX = ForestCave.mouthLeftX(WORLD_W)
+  const stones = z => AntPlace.onStones(rockObjs.filter(stone => stone.z === z && stone._cullX2 < caveX).map(stone => stone._antRows), z + FOREST_ANT_OVER)
+  return Ants.create({
+    k,
+    grounds: [{ x1: lakeX2, x2: BUG_HOLE_CLEAR_SPAN.x1 }, { x1: BUG_HOLE_CLEAR_SPAN.x2, x2: caveX }],
+    groundAt: x => ForestGroundLine.surfaceY(groundLine, x, FLOOR_Y),
+    groundZ: FOREST_ANT_Z,
+    carriedZ: ANT_ON_HERO_Z,
+    places: [
+      ...leftTreeAntPlaces(LEFT_TREE_FOOT, CFG.visual.zIndex.platforms - 2 + FOREST_ANT_OVER),
+      ...(shoreTree ? ShoreTree.antPlaces({ x: shoreTree.x, y: shoreTree.groundY }, shoreTree.scale, FOREST_EAR_TREE_TRUNK_OVERLAY_Z + FOREST_ANT_OVER) : []),
+      ...(earTrees ? BombTree.antPlaces(earTrees, FOREST_EAR_TREE_Z + FOREST_ANT_OVER, () => shows(inst, Layers.LAYER.BOMBS)) : []),
+      ...(stumpSurface ? Stump.antPlaces(stumpSurface, FLOOR_Y, FOREST_STUMP_Z + FOREST_ANT_OVER) : []),
+      ...stones(GROUND_STONE_Z),
+      ...stones(GROUND_STONE_FRONT_Z),
+      ...ChainBuoy.antPlaces(chainBuoys, FOREST_CHAIN_BUOY_Z + FOREST_ANT_OVER, () => shows(inst, Layers.LAYER.STALK_EYES)),
+      WaterFlower.antPlace(waterFlower, WATER_FLOWER_Z + FOREST_ANT_OVER),
+      ForestCave.antPlace(WORLD_W, FLOOR_Y, GROUND_STONE_Z + FOREST_ANT_OVER),
+      ...Anthill.antPlaces(anthill, FOREST_ANT_OVER)
+    ]
+  })
+}
+function updateForestAnts(inst, dt) {
+  if (!inst.ants) return
+  Ants.onUpdate(inst.ants, dt, forestCameraViewXRange(inst.k, inst, 0))
+  Anthill.onUpdate(inst.anthill, dt)
+  AntTickle.onUpdate(inst.antTickle, isForestHeroUnseen(inst) ? null : inst.heroInst, dt)
+}
+//
 // The left tree, its roots clear of the lake.
 //
 function bakeForestLeftTree(k) {
@@ -5016,7 +5057,6 @@ function updatePlayfieldBorderColors(inst) {
 // Midge fill: warm gold.
 //
 function syncForestMidgeDrawColor(inst) {
-  inst.midges && (inst.midges.midgeRgb = forestRgb('forestLight'))
 }
 //
 // True when hero should drown — anywhere in the lake band at floor level.
@@ -5123,7 +5163,6 @@ function tryMushroomTrampBounce(inst, state, boostMult, hero, char, heroX, after
   else char.vel.y = -launch
   char.vel.x = 0
   state.cooldown = TRAMP_COOLDOWN
-  state.squash = TRAMP_SQUASH_MAX
   inst[bounceAirKey] = true
   hero.wasJumping = true
   hero.jumpPhase = 'jumping'
@@ -5733,6 +5772,7 @@ function tickForestWithoutHero(inst, dt) {
   inst.earTrees && BombTree.onUpdate(inst.earTrees, dt)
   inst.dreamBubble && DreamBubble.onUpdate(inst.dreamBubble, dt, false)
   updateForestMidges(inst.midges, dt, 1)
+  updateForestAnts(inst, dt)
 }
 function drawForestBittenHero(inst) {
   const hero = inst.heroInst
@@ -6166,14 +6206,6 @@ function onUpdate(inst) {
     (inst.branchTrampState.cooldown = Math.max(0, inst.branchTrampState.cooldown - k.dt()))
   inst.pitCaveTrampState?.cooldown > 0 &&
     (inst.pitCaveTrampState.cooldown = Math.max(0, inst.pitCaveTrampState.cooldown - k.dt()))
-  tickTrampIdleSqueeze(k, inst, inst.trampState, !inst.zones.trampsHidden)
-  tickTrampIdleSqueeze(k, inst, inst.branchTrampState, !inst.zones.trampsHidden)
-  tickTrampIdleSqueeze(k, inst, inst.pitCaveTrampState, true)
-  inst.trampState.squash > 0 && (inst.trampState.squash = Math.max(0, inst.trampState.squash - k.dt() * TrampMushroom.SQUASH_RELAX))
-  inst.branchTrampState?.squash > 0 &&
-    (inst.branchTrampState.squash = Math.max(0, inst.branchTrampState.squash - k.dt() * TrampMushroom.SQUASH_RELAX))
-  inst.pitCaveTrampState?.squash > 0 &&
-    (inst.pitCaveTrampState.squash = Math.max(0, inst.pitCaveTrampState.squash - k.dt() * TrampMushroom.SQUASH_RELAX))
   const hero = inst.heroInst
   const char = hero?.character
   if (!char?.pos) return
@@ -6292,9 +6324,10 @@ function onUpdate(inst) {
   updateForestDropHint(inst, char, grounded)
   inst.heroGaze && HeroGaze.onUpdate(inst.heroGaze, hero, isForestHeroStill(inst, char, grounded))
   noteForestBranches(inst, char)
-  Halo.onUpdate(inst.halo, k.dt(), isForestHeroUnseen(inst) ? null : char.pos)
+  Halo.onUpdate(inst.halo, k.dt(), isForestHeroUnseen(inst) ? null : char.pos, Hero.canLook(hero))
   updateForestHeroLook(inst, hero, char)
   updateForestMidges(inst.midges, k.dt(), 1)
+  updateForestAnts(inst, k.dt())
   inst.pit && ForestCave.onUpdate(inst.pit, hero)
   refreshForestPitFloorJumpState(inst, char, grounded, footY)
   inst.footParticles && ForestFootParticles.onUpdate(inst.footParticles, k.dt())
@@ -6514,7 +6547,7 @@ function forestHaloThings(inst) {
     haloThing(THING.DROP, WATER_FLOWER_Z, () => isLeft() || getForestTreeAppleCount(inst) > 0, () => dropHaloAt(inst), Halo.WAY.HANGS, move => WaterFlower.stir(inst.waterFlower, move), paint => WaterFlower.onDrawLight(inst.waterFlower, paint)),
     haloThing(THING.BRANCH_TRAMP, BRANCH_TRAMP_Z, isLeft, () => trampHaloAt(inst, branchTrampBundle), Halo.WAY.STANDS, move => (branchTrampBundle.state.stir = move), paint => drawTrampLight(inst, branchTrampBundle, paint)),
     haloThing(THING.RIGHT_TRAMP, RIGHT_TRAMP_Z, isRight, () => trampHaloAt(inst, trampBundle), Halo.WAY.STANDS, move => (trampBundle.state.stir = move), paint => drawTrampLight(inst, trampBundle, paint)),
-    haloThing(THING.STICK, FOREST_FALL_TWIG_FRONT_Z, () => HorizFallTwig.isTwigOnPredator(inst.shoreFallTwigs), () => stickHaloAt(inst), Halo.WAY.HANGS, move => HorizFallTwig.stir(inst.shoreFallTwigs, move), paint => HorizFallTwig.onDrawLight(inst.shoreFallTwigs, paint)),
+    { ...haloThing(THING.STICK, FOREST_FALL_TWIG_FRONT_Z, () => HorizFallTwig.isTwigOnPredator(inst.shoreFallTwigs), () => stickHaloAt(inst), Halo.WAY.HANGS, move => HorizFallTwig.stir(inst.shoreFallTwigs, move), paint => HorizFallTwig.onDrawLight(inst.shoreFallTwigs, paint)), where: () => stickMiddle(inst) },
     ...(spikyTomatoes?.tomatoes ?? []).map(({ index }) => haloThing(THING.BOMB, FOREST_SPIKY_TOMATO_Z, () => Predator.isFleeing(inst.predator), () => bombHaloAt(inst, index), Halo.WAY.HANGS, move => SpikyTomato.stir(spikyTomatoes, index, move), paint => SpikyTomato.onDrawLight(spikyTomatoes, index, paint)))
   ]
 }
@@ -6542,7 +6575,10 @@ function dropHaloAt(inst) {
   return { x, y, r, stage: DROP_STAGE.RIPE }
 }
 function stickHaloAt(inst) {
-  const stick = isHeroUpShoreTree(inst) ? HorizFallTwig.hangingAt(inst.shoreFallTwigs) : null
+  return isHeroUpShoreTree(inst) ? stickMiddle(inst) : null
+}
+function stickMiddle(inst) {
+  const stick = HorizFallTwig.hangingAt(inst.shoreFallTwigs)
   if (!stick) return null
   const along = HorizFallTwig.HORIZ_FALL_TWIG_STICK_LEN * STICK_MIDDLE
   return { x: stick.x + Math.cos(stick.rot) * along, y: stick.y + Math.sin(stick.rot) * along, r: STICK_WINK_R }
@@ -6569,13 +6605,14 @@ function onForestSoilWatered(inst) {
 }
 //
 // What the hero stands turned to and looks at: carried on the centipede's back,
-// the way it goes; else the places by him. What winks at him he looks right at.
+// the way it goes; else the places by him. What winks at him he looks right at, and an ant
+// on his leg.
 //
 function updateForestHeroLook(inst, hero, char) {
   const winked = Halo.lookAt(inst.halo)
   const way = HorizFallTwig.rideWay(inst.shoreFallTwigs, char)
-  way ? Hero.setSideLook(hero, { dir: way, ahead: true }) : LookSpots.onUpdate(inst.lookSpots, hero, inst.k.dt(), true, winked)
-  Hero.setGaze(hero, winked ?? (way ? Hero.aheadOf(hero, way) : null))
+  way ? Hero.setSideLook(hero, { dir: way, ahead: true }) : LookSpots.onUpdate(inst.lookSpots, hero, inst.k.dt(), !AntTickle.isOn(inst.antTickle), winked)
+  Hero.setGaze(hero, winked ?? AntTickle.lookAt(inst.antTickle) ?? (way ? Hero.aheadOf(hero, way) : LookSpots.glancedAt(inst.lookSpots)))
 }
 //
 // The idle hero's gaze guide: the nearest stalk-eye, then the player.
@@ -7649,7 +7686,6 @@ function tryPitCaveTrampTeleport(inst, state, char) {
   if ((char.vel?.y ?? 0) < -40) return false
   launchHeroFromPitCaveMushroom(inst)
   state.cooldown = TRAMP_COOLDOWN
-  state.squash = TRAMP_SQUASH_MAX
   inst.pitCaveTrampBounceAir = true
   return true
 }

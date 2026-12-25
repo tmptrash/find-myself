@@ -902,11 +902,10 @@ export function muffled(ear, x, y) {
  * @param {Object} inst - Cave sound inst
  * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)
  * @param {number} x - World X it sounds from
- * @param {string} way - Whether it hangs or stands (Halo.WAY)
  */
-export function playWink(inst, near, x, way) {
+export function playWink(inst, near, x) {
   if (inst.stopped || near <= 0) return
-  WinkSound.play(inst.ctx, Side.at(inst.sides, x).out, near, way)
+  WinkSound.play(inst.ctx, Side.at(inst.sides, x).out, near)
 }
 
 /**

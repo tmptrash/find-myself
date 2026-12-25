@@ -268,15 +268,6 @@ export function capSpots(inst) {
 }
 
 /**
- * Its middle.
- * @param {Object} inst - Lantern instance
- * @returns {{x: number, y: number, r: number}}
- */
-export function middle(inst) {
-  return { x: inst.x, y: inst.y - LANTERN_H / 2, r: inst.capHalfW }
-}
-
-/**
  * Its big holes in the world: where each opens, its middle, its cap's top
  * and its foot.
  * @param {Object} inst - Lantern instance
@@ -356,38 +347,19 @@ export function onDrawGlow(inst, view) {
  */
 export function onDraw(inst, view = null) {
   if (view && isOutOf(inst, view)) return
-  drawPicture(inst, { opacity: 1 })
+  drawPicture(inst)
   inst.chips.forEach(chip => drawChip(inst, chip))
   inst.dust.forEach(mote => drawMote(inst, mote))
 }
-
-/**
- * The mushroom stirs as it winks (halo.js).
- * @param {Object} inst - Lantern instance
- * @param {{turn: number, wide: number, tall: number}} move - How, from now on: shares of its size
- */
-export function stir(inst, move) {
-  inst.stir = move
-}
-
-/**
- * Draws the mushroom once more as it winks (halo.js).
- * @param {Object} inst - Lantern instance
- * @param {Object} paint - What it is drawn with: opacity, colour, shader, blend
- */
-export function onDrawLight(inst, paint) {
-  drawPicture(inst, paint)
-}
-function drawPicture(inst, paint) {
+function drawPicture(inst) {
   const k = inst.k
   k.drawSprite({
     sprite: SPRITE,
     pos: k.vec2(inst.x, inst.y),
     anchor: 'bot',
-    width: inst.w * (1 + inst.squash.v * SQUASH_X) * (inst.stir?.wide ?? 1),
-    height: LANTERN_H * (1 - inst.squash.v * SQUASH_Y) * (inst.stir?.tall ?? 1),
-    color: inst.tintRgb,
-    ...paint
+    width: inst.w * (1 + inst.squash.v * SQUASH_X),
+    height: LANTERN_H * (1 - inst.squash.v * SQUASH_Y),
+    color: inst.tintRgb
   })
 }
 function isOutOf(inst, view) {

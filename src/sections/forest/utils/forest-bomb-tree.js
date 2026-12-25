@@ -7,6 +7,7 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as TreeJolt from './forest-tree-jolt.js'
 import * as EarthMerge from './forest-earth-merge.js'
 import * as TreeRoots from './forest-tree-roots.js'
+import * as AntPlace from './forest-ant-place.js'
 //
 // The bomb trees of forest level 0, cut from assets/forest/bombs.png (its
 // stray backdrop fringe wiped): two pale-trunked trees with red blossoms,
@@ -21,11 +22,14 @@ import * as TreeRoots from './forest-tree-roots.js'
 //
 const URL = 'forest/compact/bombs.webp'
 const SPRITE_PREFIX = 'forest0-bomb-tree-v1'
+const ANTS = { stem: 4, branch: 1 }
+const CROWN_BOTTOM = 527
 const GRAIN_SEED = 7400
 //
 // Per picture (px): the tree above ground and the middle of its trunk's
 // foot, which roots it has, where the bomb sits (fork of
-// the trunk) and the bomb flower.
+// the trunk), the bomb flower, and its wood, for the ants: the trunk up to the bomb's
+// fork, then its branches, each a line from its foot on with half its breadth at both ends.
 //
 const TREES = [
   {
@@ -34,7 +38,16 @@ const TREES = [
     footHalfW: 43.5,
     roots: TreeRoots.TREE.BOMB_SLIM,
     seat: { x: 380, y: 95 },
-    bomb: { x: 300, y: 868, w: 171, h: 182 }
+    bomb: { x: 300, y: 868, w: 171, h: 182 },
+    wood: [
+      { line: [[370, 520], [371, 430], [377, 350], [382, 270], [379, 190], [382, 110]], half: [36, 7] },
+      { line: [[366, 405], [335, 368], [295, 348], [260, 328], [232, 292], [200, 268], [168, 250]], half: [15, 4] },
+      { line: [[378, 268], [350, 238], [318, 218], [285, 205]], half: [11, 4] },
+      { line: [[378, 190], [348, 160], [312, 128], [292, 90]], half: [9, 3] },
+      { line: [[380, 390], [412, 354], [460, 336], [520, 324], [575, 302]], half: [14, 4] },
+      { line: [[388, 312], [418, 282], [465, 262], [505, 235], [535, 205], [550, 170]], half: [12, 4] },
+      { line: [[384, 186], [420, 150], [452, 122], [468, 88]], half: [8, 3] }
+    ]
   },
   {
     crown: { x: 724, y: 9, w: 635, h: 518 },
@@ -42,7 +55,15 @@ const TREES = [
     footHalfW: 66,
     roots: TreeRoots.TREE.BOMB_WIDE,
     seat: { x: 1020, y: 100 },
-    bomb: { x: 933, y: 871, w: 170, h: 182 }
+    bomb: { x: 933, y: 871, w: 170, h: 182 },
+    wood: [
+      { line: [[964, 520], [978, 450], [1010, 395], [1036, 345], [1025, 290], [988, 240], [986, 180], [1008, 140], [1022, 92]], half: [50, 32, 24, 12, 5] },
+      { line: [[1012, 284], [960, 278], [905, 266], [850, 252], [805, 234]], half: [11, 4] },
+      { line: [[978, 196], [935, 181], [888, 163], [858, 132]], half: [9, 3] },
+      { line: [[996, 160], [986, 115], [958, 72]], half: [7, 3] },
+      { line: [[1040, 368], [1092, 353], [1150, 344], [1194, 316], [1240, 292], [1285, 262]], half: [14, 4] },
+      { line: [[1030, 282], [1058, 246], [1108, 214], [1158, 178]], half: [11, 4] }
+    ]
   }
 ]
 //
@@ -126,6 +147,32 @@ export function create(cfg) {
   const inst = { k, trees, sway, shut }
   ensureSprites(inst)
   return inst
+}
+
+/**
+ * What of them the forest's ants crawl over: each one's trunk and branches, rocking with it.
+ * @param {Object} inst - Bomb tree inst
+ * @param {number} z - The trees' draw z
+ * @param {() => boolean} [isShown] - Whether they show now
+ * @returns {Array<Object>} Places (forest-ant-place.js)
+ */
+export function antPlaces(inst, z, isShown) {
+  return inst.trees.flatMap(tree => {
+    const at = { x: tree.x, y: tree.groundY + GROUND_TUCK }
+    const turn = { at, angle: () => shakeAngle(tree) }
+    const [stem, ...branches] = tree.look.wood.map(({ line, half }, i) => AntPlace.onLine({
+      line: line.map(([x, y]) => ({ x: (x - tree.look.footX) * TREE_SCALE, y: (y - CROWN_BOTTOM) * TREE_SCALE })),
+      half: half.map(px => px * TREE_SCALE),
+      from: at,
+      z,
+      ants: i ? ANTS.branch : ANTS.stem,
+      isAloft: i > 0,
+      turn,
+      isShown
+    }))
+    branches.forEach(branch => AntPlace.graft(stem, branch))
+    return [stem, ...branches]
+  })
 }
 
 /**

@@ -165,6 +165,7 @@ const NO_SHAKE = { x: 0, y: 0 }
 const GLANCE_LOOKS = [0.66, 0.33, 0].map(x => ({ x, y: 0 }))
 //
 // Told to look at something (setGaze: what winks at him), he looks right at it
+// and, turned to it, on at it till he has turned back (gazedAt),
 // whatever he does — standing, running, in the air: a live eye, its white and
 // its pupil (EYE_SPRITES), is laid over each eye of the picture he is in, its pupil the
 // very way the thing lies from his eyes. The pupil goes there from where the picture has it
@@ -177,7 +178,7 @@ const EYE_SPRITES = { white: `${HERO_SPRITE_PREFIX}-eye-white`, pupil: `${HERO_S
 const AHEAD = { x: 0.95, y: 0.05 }
 const GAZE_RATE = 12
 const GAZE_NEAR = 0.12
-const GAZE_NARROW = 0.75
+const GAZE_NARROW = 0.35
 const FAR_AHEAD = 1000
 //
 // A hero drawn less than whole (his opacity under 1: the blink after a
@@ -420,7 +421,7 @@ export function create(config) {
     // running still uses the normal run cycle (celebration / calm idle look)
     //
     lookAtPos: null,
-    gaze: { at: null, isOn: false, x: 0, y: 0 }, // What he looks right at (setGaze), his pupils on their way there
+    gaze: { at: null, last: null, isOn: false, x: 0, y: 0 }, // What he looks right at (setGaze), his pupils on their way there
     isUpright: false, // Hangs upright, no jump frames (setUpright)
     gesture: HeroGesture.create(), // What he does of his own accord standing still, or dizzy
     fall: { top: y, y, landedFor: 0 }, // The highest he has been since he last stood (trackFall)
@@ -638,6 +639,26 @@ export function setLookAtPos(inst, pos) {
  */
 export function setGaze(inst, pos) {
   inst.gaze.at = pos
+  pos && (inst.gaze.last = pos)
+}
+
+/**
+ * Whether he can look at a thing now: his eyes open, not in a panic nor dizzy.
+ * @param {Object} inst - Hero instance
+ * @returns {boolean}
+ */
+export function canLook({ eyesClosed, panic, gesture }) {
+  return !eyesClosed && !panic && !HeroGesture.isDizzy(gesture)
+}
+
+/**
+ * How steeply a place lies from his eyes.
+ * @param {Object} inst - Hero instance
+ * @param {{x: number, y: number}} pos - World position
+ * @returns {number} -1 right over them … 0 level with them … 1 right under
+ */
+export function pitchTo(inst, pos) {
+  return wayTo(pos, eyesMiddle(inst)).y
 }
 
 /**
@@ -666,7 +687,7 @@ export function standsStill(inst) {
  * he stands still (null: no more). Turned the other way already, he first turns back
  * to the player, then to it.
  * @param {Object} inst - Hero instance
- * @param {{dir: number, up?: boolean, ahead?: boolean}|null} look - The side it is on (-1 left, 1 right), whether it is up or just ahead
+ * @param {{dir: number, up?: boolean, ahead?: boolean, pitch?: number}|null} look - The side it is on (-1 left, 1 right), whether it is up or just ahead, or how steeply it lies (pitchTo)
  */
 export function setSideLook(inst, look) {
   const isOtherWay = look && look.dir !== inst.direction && HeroGesture.turnShare(inst.gesture) > 0
@@ -681,6 +702,37 @@ export function setSideLook(inst, look) {
  */
 export function sitDizzy(inst) {
   HeroGesture.dizzy(inst.gesture)
+}
+
+/**
+ * Whether he stands still on his feet and does nothing.
+ * @param {Object} inst - Hero instance
+ * @returns {boolean}
+ */
+export function isAtEase(inst) {
+  return inst.standLegsOn && HeroGesture.isAtEase(inst.gesture)
+}
+
+/**
+ * A place up one of his legs as he stands.
+ * @param {Object} inst - Hero instance
+ * @param {number} leg - Which: 0 or 1
+ * @param {number} up - 0 its sole … 1 its knee
+ * @param {{x: number, y: number}} out - Written: world px
+ * @returns {{x: number, y: number}} `out`
+ */
+export function spotUpLeg(inst, leg, up, out) {
+  return HeroLegs.spotUpLeg(inst.standLegs, leg, up, out)
+}
+
+/**
+ * Has him shake a leg something has crawled up, if he does nothing else.
+ * @param {Object} inst - Hero instance
+ * @param {number} leg - Which: 0 or 1
+ * @returns {boolean} Whether he does
+ */
+export function shakeLeg(inst, leg) {
+  return HeroGesture.shakeLeg(inst.gesture, leg)
 }
 
 /**
@@ -1851,8 +1903,15 @@ function poseHero(inst, pass) {
 //
 // Whether he looks right at something now.
 //
-function isGazing({ gaze, eyesClosed, panic, gesture }) {
-  return Boolean(gaze.at) && !eyesClosed && !panic && !HeroGesture.isDizzy(gesture)
+function isGazing(inst) {
+  return Boolean(gazedAt(inst)) && canLook(inst)
+}
+//
+// What he looks right at: what he is told to; told no more, he still does while
+// he turns back from it, else his eyes fell to the ground on the way.
+//
+function gazedAt({ gaze, gesture }) {
+  return gaze.at ?? (HeroGesture.isTurningBack(gesture) ? gaze.last : null)
 }
 //
 // His pupils on their way to what he looks at, or back to where his picture
@@ -1861,6 +1920,7 @@ function isGazing({ gaze, eyesClosed, panic, gesture }) {
 function turnGaze(inst) {
   const { gaze } = inst
   const isOn = isGazing(inst)
+  isOn || (gaze.last = null)
   const own = ownLook(inst)
   if (!gaze.isOn) {
     gaze.x = own.x
@@ -1868,10 +1928,14 @@ function turnGaze(inst) {
     gaze.isOn = isOn
   }
   if (!gaze.isOn) return
-  const to = isOn ? wayTo(gaze.at, eyesMiddle(inst)) : own
+  const to = isOn ? wayTo(gazedAt(inst), eyesMiddle(inst)) : own
   const share = 1 - Math.exp(-GAZE_RATE * inst.k.dt())
   gaze.x += (to.x - gaze.x) * share
   gaze.y += (to.y - gaze.y) * share
+  if (isOn) {
+    inst.eyeOffsetX = gaze.x
+    inst.eyeOffsetY = gaze.y
+  }
   if (!isOn) gaze.isOn = Math.hypot(to.x - gaze.x, to.y - gaze.y) > GAZE_NEAR
 }
 function wayTo(at, from) {
@@ -1981,7 +2045,7 @@ function poseIdle(inst, landed) {
   inst.standLegsOn || (inst.standLegs.shift = inst.standDy)
   inst.standLegsOn = true
   inst.surfaceCandidates = inst.k.get(CFG.game.platformName)
-  HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt(), facing: ch.flipX ? -1 : 1, crouch: HeroGesture.crouchShare(inst.gesture), lean: inst.gesture.lean * inst.direction, turn: turnOf(inst.k, inst.gesture, inst.direction, inst.currentEyeSprite) })
+  HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt(), facing: ch.flipX ? -1 : 1, crouch: HeroGesture.crouchShare(inst.gesture), shake: HeroGesture.legShake(inst.gesture), lean: inst.gesture.lean * inst.direction, turn: turnOf(inst.k, inst.gesture, inst.direction, inst.currentEyeSprite) })
   inst.standDy = inst.standLegs.bodyDy
 }
 //
@@ -2705,10 +2769,10 @@ function tickGesture(inst, isMoving, isGrounded) {
 }
 //
 // Counts how long he has stood still so; anything else wakes him, and
-// neither a look at something nor a squat lets him doze off.
+// neither a look at something, a squat nor a shaken leg lets him doze off.
 //
 function tickDoze(inst) {
-  const awake = !inst.dozeStill || isGazing(inst) || HeroGesture.isDizzy(inst.gesture) || HeroGesture.isCrouching(inst.gesture) || HeroGesture.isLooking(inst.gesture)
+  const awake = !inst.dozeStill || isGazing(inst) || HeroGesture.legShake(inst.gesture) !== null || HeroGesture.isDizzy(inst.gesture) || HeroGesture.isCrouching(inst.gesture) || HeroGesture.isLooking(inst.gesture)
   inst.dozeT = awake ? 0 : inst.dozeT + inst.k.dt()
 }
 //

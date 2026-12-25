@@ -1,5 +1,4 @@
-import * as PolyBatch from '../../../utils/poly-batch.js'
-import { forestRgb } from './forest-palette.js'
+import * as FireflyPicture from './forest-firefly-picture.js'
 import * as CavePicture from './forest-cave-picture.js'
 //
 // Midges of the forest level, and the band at its right end that the layout of
@@ -27,7 +26,21 @@ const MIDGE_FREQ_WANDER_Y_BASE = 2.4
 const MIDGE_FREQ_VARIANCE = 0.4
 const MIDGE_Z = 14
 //
-// Skip midge circles that sit well outside the current camera window.
+// They are fireflies: each flashes in a rhythm of its own, dark for DARK s, then lighting
+// up over FLASH.up s and dying away over FLASH.down; between its flashes its lamp glimmers (GLIMMER of
+// it). As it flashes it rises (at LIFT px/s) and sinks back in the dark, so the light draws a little
+// hook in the air, as the real ones do. It faces the way it flies (turning at TURN_RATE per s, once it goes faster
+// than TURN_FROM px/s), its body hanging with the tail down, its lamp there.
+//
+const DARK = { least: 1.1, range: 3.4 }
+const FLASH = { up: 0.16, down: 0.85 }
+const GLIMMER = 0.34
+const LIFT = 17
+const SINK = 5
+const TURN_RATE = 6
+const TURN_FROM = 3
+//
+// Skip midges that sit well outside the current camera window.
 //
 const MIDGE_DRAW_CULL_PAD = 48
 //
@@ -64,6 +77,7 @@ const MIDGE_LAKE_REGROW_SEC = 3
 // How fast a midge's drift dies away (1/s), the same at any frame rate.
 //
 const MIDGE_DRIFT_DECAY = 1.2
+const MIDGE_LEAST_DT = 0.001
 const LEFT_MARGIN = 100
 const RIGHT_MARGIN = 100
 /**
@@ -152,7 +166,8 @@ export function createForestMidges(k, floorY, screenW, opts = {}) {
       minY,
       maxY
     },
-    midgeBatch: PolyBatch.create()
+    k,
+    look: FireflyPicture.create(k)
   }
   k.add([
     k.z(opts.z ?? MIDGE_Z),
@@ -209,6 +224,10 @@ export function updateForestMidges(ctrl, dt, worldLife = 0) {
     const sp = m.speed * dt * move
     m.x += m.driftVx * dt * move + Math.sin(t * m.freqWanderX + m.phase) * sp
     m.y += m.driftVy * dt * move + Math.cos(t * m.freqWanderY + m.phaseY) * sp * 0.7
+    flashMidge(m, dt, bounds)
+    const pace = (m.x - m.lastX) / Math.max(dt, MIDGE_LEAST_DT)
+    m.lastX = m.x
+    Math.abs(pace) > TURN_FROM && (m.facing += (Math.sign(pace) - m.facing) * Math.min(1, dt * TURN_RATE))
     if (m.x < bounds.minX) { m.x = bounds.minX; m.driftVx = Math.abs(m.driftVx) }
     if (m.x > bounds.maxX) { m.x = bounds.maxX; m.driftVx = -Math.abs(m.driftVx) }
     if (m.y < bounds.minY) { m.y = bounds.minY; m.driftVy = Math.abs(m.driftVy) }
@@ -239,13 +258,24 @@ export function findForestMidgeNear(ctrl, x, y, reach, dir, minAhead) {
 }
 
 /**
- * The midges' fill, for a midge drawn elsewhere (one on a hunter's tongue).
- * @param {Object} k - Kaplay instance
+ * Draws a midge somewhere else (on a hunter's tongue), its lamp going out.
  * @param {Object} ctrl - Midges controller
+ * @param {Object} m - Midge
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ */
+export function drawForestMidgeAt(ctrl, m, x, y) {
+  FireflyPicture.drawGlow(ctrl.look, x, y, m.radius, GLIMMER)
+  FireflyPicture.drawBody(ctrl.look, x, y, m.radius, m.facing, 0, GLIMMER)
+}
+
+/**
+ * The colour of a chewed midge.
+ * @param {Object} k - Kaplay instance
  * @returns {Object} Kaplay colour
  */
-export function forestMidgeColor(k, ctrl) {
-  return midgeDrawColor(k, ctrl, ctrl.midgeRgb || forestRgb('void'))
+export function forestMidgeColor(k) {
+  return FireflyPicture.lampColor(k)
 }
 
 /**
@@ -275,6 +305,11 @@ function makeMidge(x, y, role) {
     driftVx: (Math.random() - 0.5) * 14,
     driftVy: (Math.random() - 0.5) * 10,
     grow: 1,
+    flashIn: Math.random() * (DARK.least + DARK.range),
+    lit: 0,
+    facing: Math.random() < 0.5 ? -1 : 1,
+    lastX: x,
+    beat: Math.random(),
     caught: false,
     respawnLeft: 0
   }
@@ -297,35 +332,40 @@ function boundsForRole(ctrl, role) {
   if (role === 'tramp') return ctrl.tramp
   return ctrl.field
 }
+//
+// Its lamp and what it does to its flight: `flashIn` runs down in the dark and on below 0
+// through the flash.
+//
+function flashMidge(m, dt, { minY }) {
+  m.flashIn -= dt
+  const t = -m.flashIn
+  if (t > FLASH.up + FLASH.down) {
+    m.flashIn = DARK.least + Math.random() * DARK.range
+    m.lit = 0
+    return
+  }
+  const fade = 1 - Math.max(0, t - FLASH.up) / FLASH.down
+  m.lit = t <= 0 ? 0 : Math.min(t / FLASH.up, fade * fade)
+  m.y += (t > 0 && m.y > minY ? -LIFT * m.lit : SINK) * dt
+}
+//
+// All the glows, then all the bodies: a batch each.
+//
 function drawForestMidges(k, ctrl) {
   const life = ctrl.worldLife ?? 0
   if (life < 0.02 || ctrl.hidden) return
-  const voidRgb = forestRgb('void')
-  const base = ctrl.midgeRgb || voidRgb
   const camX = k.getCamPos().x
   const camScale = k.getCamScale()
   const zoom = (typeof camScale === 'object' ? camScale.x : camScale) || 1
   const half = k.width() / (2 * zoom) + MIDGE_DRAW_CULL_PAD
-  const minX = camX - half
-  const maxX = camX + half
-  const batch = ctrl.midgeBatch
-  if (!batch) return
-  PolyBatch.reset(batch)
-  const color = midgeDrawColor(k, ctrl, base)
+  const time = k.time()
   for (const m of ctrl.midges) {
-    if (m.caught) continue
-    if (m.x < minX || m.x > maxX) continue
-    PolyBatch.addDisc(batch, m.x, m.y, m.radius * m.grow, color)
+    isMidgeSeen(m, camX, half) && FireflyPicture.drawGlow(ctrl.look, m.x, m.y, m.radius * m.grow, (GLIMMER + (1 - GLIMMER) * m.lit) * life)
   }
-  PolyBatch.flush(batch, k, life)
+  for (const m of ctrl.midges) {
+    isMidgeSeen(m, camX, half) && FireflyPicture.drawBody(ctrl.look, m.x, m.y, m.radius * m.grow, m.facing, time + m.beat, GLIMMER + (1 - GLIMMER) * m.lit, life)
+  }
 }
-//
-// One saturated fill per midge — no per-frame pulse or shade ladder.
-//
-function midgeDrawColor(k, ctrl, base) {
-  if (ctrl._midgeColorKey !== base) {
-    ctrl._midgeColorKey = base
-    ctrl._midgeColor = k.rgb(base.r, base.g, base.b)
-  }
-  return ctrl._midgeColor
+function isMidgeSeen(m, camX, half) {
+  return !m.caught && Math.abs(m.x - camX) < half
 }

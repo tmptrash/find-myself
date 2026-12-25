@@ -13,8 +13,8 @@ import { renderBushStrip } from './forest-bush-strip.js'
 import { TREE_SHEET, loadForestPictureTrees, drawForestPictureTrees, releaseForestPictureTrees } from './forest-picture-trees.js'
 import { BUSH_SHEET, loadForestPictureBushes, drawForestPictureBushes, releaseForestPictureBushes } from './forest-picture-bushes.js'
 import { loadForestStones, forestGroundStones, forestBareStones, forestGroundStoneScale, bakeForestGroundStone } from './forest-stones.js'
-import { loadForestLeftTreePicture, drawLeftTreeToCanvas, leftTreeBranch, releaseForestLeftTreePicture } from './forest-left-tree.js'
-import { loadForestShoreTree, drawShoreTreeToCanvas, shoreTreeBranchOnCanvas, releaseForestShoreTree } from './forest-shore-tree.js'
+import * as LeftTree from './forest-left-tree.js'
+import * as ShoreTree from './forest-shore-tree.js'
 import { drawGroundRimToCanvas } from '../../../utils/draw-ground-rim.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as PlantRoots from './forest-plant-roots.js'
@@ -29,7 +29,8 @@ import * as AppleBugPicture from './forest-apple-bug-picture.js'
 import * as WaterFlowerPicture from './forest-water-flower-picture.js'
 import * as ValeraPicture from './forest-valera-picture.js'
 import { releaseForestClouds } from './forest-clouds.js'
-import { loadForestBombTrees, releaseForestBombTrees } from './forest-bomb-tree.js'
+import * as BombTree from './forest-bomb-tree.js'
+import * as AntPlace from './forest-ant-place.js'
 //
 // Menu backdrop for the forest level, composed from the level's own pieces
 // like one still of the level: the bright day sky and three hazy parallax
@@ -86,6 +87,8 @@ const TREE_LAKE_GAP = 24
 const LEFT_TREE_HALF_W = 60
 const LEVEL_BRANCH_TRAMP_X = 1110
 const LEVEL_RIGHT_TRAMP_X = 2300
+const LEVEL_ANTHILL_X = LEVEL_RIGHT_TRAMP_X + 90
+const LEVEL_ANTHILL_CLEAR_HALF = 52
 const LEVEL_TRAMPS = [
   { x: LEVEL_BRANCH_TRAMP_X, mushroom: TrampMushroom.TRAMP_MUSHROOM.BRANCH },
   { x: LEVEL_RIGHT_TRAMP_X, mushroom: TrampMushroom.TRAMP_MUSHROOM.RIGHT }
@@ -222,6 +225,7 @@ const STONE_CLEAR = [
   { x: LEVEL_RIGHT_TREE_X, half: 40 },
   { x: LEVEL_BRANCH_TRAMP_X, half: 35 },
   { x: LEVEL_RIGHT_TRAMP_X, half: 35 },
+  { x: LEVEL_ANTHILL_X, half: LEVEL_ANTHILL_CLEAR_HALF },
   { x: LEVEL_STUMP_X, half: LEVEL_STUMP_CLEAR_HALF }
 ]
 //
@@ -291,7 +295,7 @@ const FRONT_GRAIN_SEED = 7741
  * @returns {Promise<void>}
  */
 export async function loadForestMenuBackdropArt() {
-  await Promise.all([loadForestPictureTrees(), loadForestPictureBushes(), loadForestPlants(), loadForestMushrooms(), loadForestStones(), loadForestLeftTreePicture(), loadForestShoreTree(), loadForestFloorHill(), TrampMushroom.load(), Soil.load(), loadForestBombTrees()])
+  await Promise.all([loadForestPictureTrees(), loadForestPictureBushes(), loadForestPlants(), loadForestMushrooms(), loadForestStones(), LeftTree.loadForestLeftTreePicture(), ShoreTree.loadForestShoreTree(), loadForestFloorHill(), TrampMushroom.load(), Soil.load(), BombTree.loadForestBombTrees()])
 }
 
 /**
@@ -306,15 +310,15 @@ export async function loadForestMenuBackdropArt() {
 export function releaseForestArt() {
   releaseForestPictureTrees()
   releaseForestPictureBushes()
-  releaseForestLeftTreePicture()
-  releaseForestShoreTree()
+  LeftTree.releaseForestLeftTreePicture()
+  ShoreTree.releaseForestShoreTree()
   releaseForestFloorHill()
   TunnelPicture.release()
   AppleBugPicture.release()
   WaterFlowerPicture.release()
   ValeraPicture.release()
   releaseForestClouds()
-  releaseForestBombTrees()
+  BombTree.releaseForestBombTrees()
 }
 
 /**
@@ -326,7 +330,7 @@ export function releaseForestArt() {
  *   eyeSpots, earTreeSpots [{x}] (the bomb trees), crawler {minX, maxX}, appleTreeX (its trunk),
  *   tramps [{x, footY, kind, width}] (the ground trampolines, drawn live), bugHoleX (the apple bug's burrow), branchTrampX (the left trampoline mushroom), leftBranch {x1 (leafy tip), x2, y} and rightBranch
  *   {x1 (trunk), x2, y}: the flat tops of the two big trees' branches, flowerX (the water flower's foot),
- *   ground {x1, x2} (the uneven stretch from the lake to the cave), groundAt (x) => the ground's top there,
+ *   rightTreeX, stumpX (their trunks), ground {x1, x2} (the uneven stretch from the lake to the cave), groundAt (x) => the ground's top there,
  *   isFree (x) => nothing stands there that plants keep clear of
  */
 export function forestMenuLayout(width, height) {
@@ -348,16 +352,45 @@ export function forestMenuLayout(width, height) {
     flowerX,
     groundAt: x => groundY - GroundRelief.riseAt(relief, x / scale) * scale,
     isFree: x => flats.every(flat => Math.abs(x / scale - flat.x) > flat.half),
-    leftBranch: leftTreeBranch({ x: toX(LEVEL_LEFT_TREE_X), y: groundY }, scale),
-    rightBranch: shoreTreeBranchOnCanvas({ x: toX(LEVEL_RIGHT_TREE_X), y: groundY }, LEVEL_RIGHT_TREE_SCALE * scale),
+    leftBranch: LeftTree.leftTreeBranch({ x: toX(LEVEL_LEFT_TREE_X), y: groundY }, scale),
+    rightBranch: ShoreTree.shoreTreeBranchOnCanvas({ x: toX(LEVEL_RIGHT_TREE_X), y: groundY }, LEVEL_RIGHT_TREE_SCALE * scale),
     appleTreeX: toX(LEVEL_LEFT_TREE_X),
+    rightTreeX: toX(LEVEL_RIGHT_TREE_X),
+    stumpX: toX(LEVEL_STUMP_X),
     bugHoleX: toX(LEVEL_BUG_HOLE_X),
+    anthillX: toX(LEVEL_ANTHILL_X),
     branchTrampX: toX(LEVEL_BRANCH_TRAMP_X),
     lake: { x1, x2Core, x2: lakeEnd, surfaceY: groundY + LAKE_SURFACE_DROP },
     eyeSpots: LEVEL_EYES.map(eye => ({ ...eye, x: toX(eye.x), groundY })),
     earTreeSpots: LEVEL_BOMB_TREE_XS.map(x => ({ x: toX(x) })),
     tramps: menuTrampSpots(toX, groundY, scale),
     crawler: { minX: lakeEnd + CRAWLER_LAKE_PAD, maxX: Math.min(width, toX(LEVEL_CRAWLER_MAX_X)) }
+  }
+}
+
+/**
+ * What the ants crawl over in the backdrop, as in the level: the stretches of the
+ * ground either side of the burrow, and its places.
+ * @param {Object} layout - forestMenuLayout()
+ * @param {Array<{rows: Array<Object>|null}>} stones - The stones on its ground
+ * @param {Object} earTrees - Its bomb trees (forest-bomb-tree.js)
+ * @param {{ground: number, trees: number}} z - The draw z of the ants on the ground with all painted into it, and of those on the bomb trees
+ * @param {Array<Object>} lived - The places of what lives in it: the anthill, the stalk-eyes, the water flower
+ * @returns {{grounds: Array<{x1: number, x2: number}>, places: Array<Object>}}
+ */
+export function forestMenuAntWays({ ground, groundY, scale, appleTreeX, rightTreeX, stumpX, bugHoleX }, stones, earTrees, z, lived) {
+  const hole = AppleBug.holeClearSpan(bugHoleX)
+  const cut = Stump.cutOnCanvas(stumpX, scale)
+  return {
+    grounds: [{ x1: ground.x1, x2: hole.x1 }, { x1: hole.x2, x2: ground.x2 }],
+    places: [
+      ...LeftTree.antPlaces({ x: appleTreeX, y: groundY }, z.ground, scale),
+      ...ShoreTree.antPlaces({ x: rightTreeX, y: groundY }, LEVEL_RIGHT_TREE_SCALE * scale, z.ground),
+      ...BombTree.antPlaces(earTrees, z.trees),
+      ...(cut ? Stump.antPlaces(cut, groundY, z.ground, scale) : []),
+      ...AntPlace.onStones(stones.map(({ rows }) => rows), z.ground),
+      ...lived
+    ]
   }
 }
 
@@ -438,8 +471,8 @@ function paintFrontScene(ctx, rows, width, height, layout, scale) {
   GroundRelief.paint(ctx, relief, ground.x1 / scale, ground.x2 / scale, 0)
   drawGroundRimToCanvas(ctx, { x1: ground.x1 / scale, x2: ground.x2 / scale, floorY: 0, riseAt: x => GroundRelief.riseAt(relief, x), rng, colors: rimColors })
   ctx.restore()
-  drawLeftTreeToCanvas(ctx, { x: toX(LEVEL_LEFT_TREE_X), y: groundY }, scale, { shut: [{ x1: lake.x1, y1: groundY, x2: lake.x2, y2: groundY + LAKE_ROOTS_UNDER * scale }] })
-  drawShoreTreeToCanvas(ctx, { x: toX(LEVEL_RIGHT_TREE_X), y: groundY }, LEVEL_RIGHT_TREE_SCALE * scale, scale)
+  LeftTree.drawLeftTreeToCanvas(ctx, { x: toX(LEVEL_LEFT_TREE_X), y: groundY }, scale, { shut: [{ x1: lake.x1, y1: groundY, x2: lake.x2, y2: groundY + LAKE_ROOTS_UNDER * scale }] })
+  ShoreTree.drawShoreTreeToCanvas(ctx, { x: toX(LEVEL_RIGHT_TREE_X), y: groundY }, LEVEL_RIGHT_TREE_SCALE * scale, scale)
   rows.low.plants.push(...Stump.paintOnCanvas(ctx, { x: toX(LEVEL_STUMP_X), y: groundY }, scale, rows.low.ctx))
   paintGroundPlants(ctx, rows, rng, width, layout, stones, toX, scale)
   return stones
@@ -452,6 +485,7 @@ function groundFlats(toX, scale, flowerX) {
   const at = (x, half) => ({ x: toX(x) / scale, half })
   return [
     at(LEVEL_LEFT_TREE_X, FLAT_HALF.leftTree),
+    at(LEVEL_ANTHILL_X, LEVEL_ANTHILL_CLEAR_HALF),
     at(LEVEL_RIGHT_TREE_X, FLAT_HALF.rightTree),
     at(LEVEL_STUMP_X, LEVEL_STUMP_CLEAR_HALF),
     ...LEVEL_TRAMPS.map(tramp => at(tramp.x, FLAT_HALF.tramp)),
@@ -598,10 +632,12 @@ function paintGroundStone(ctx, spot, rng, toX, { groundY, relief }, scale) {
   const h = canvas.height * scale
   const x = toX(spot.x) - w / 2
   const rise = GroundRelief.leastRise(relief, x / scale, (x + w) / scale)
-  ctx.drawImage(canvas, x, groundY + (spot.sink - rise) * scale - h, w, h)
+  const y = groundY + (spot.sink - rise) * scale - h
+  ctx.drawImage(canvas, x, y, w, h)
+  const rows = AntPlace.stoneRows(canvas, x, y, groundY, scale)
   canvas.width = 0
   canvas.height = 0
-  return { x1: x, x2: x + w }
+  return { x1: x, x2: x + w, rows }
 }
 //
 // Plants and mushrooms at their spots, then small plants thickening toward

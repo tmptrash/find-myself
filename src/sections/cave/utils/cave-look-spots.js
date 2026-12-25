@@ -26,15 +26,17 @@ const TIP_Y = { y1: 480, y2: 620 }
 
 /**
  * Creates the cave's places.
+ * @param {Function} next - Where the thing he needs next is (LookSpots.create)
  * @returns {Object} Look-spots inst
  */
-export function create() {
+export function create(next) {
   const hall = { y2: HALL_LOW }
   const pool = Layout.POCKET_POOL
   const tongue = Layout.lakeFloor()
   const { PIT, GLOW_POOL, CORRIDOR_LEFT_END: shaft } = Layout
   const depths = { y1: Layout.PASSAGE_TOP_Y }
   return LookSpots.create({
+    next,
     spots: [
       { ...hall, x1: Layout.BANK_TIP_X - BANK, x2: Layout.BANK_TIP_X + WADES, at: Layout.BANK_TIP_X + INTO },
       { ...hall, x1: Layout.BANK_TIP_X2 - WADES, x2: Layout.BANK_TIP_X2 + BANK, at: Layout.BANK_TIP_X2 - INTO },

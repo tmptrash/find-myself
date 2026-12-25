@@ -82,6 +82,7 @@ import * as Layers from './cave-layers.js'
 import * as CaveLookSpots from './cave-look-spots.js'
 import * as LookSpots from '../../../utils/look-spots.js'
 import * as Halo from '../../../utils/halo.js'
+import * as HaloThings from './cave-halo-things.js'
 //
 // Cave lesson 0 — the hero drops in from the forest down the tunnel the
 // forest eye-flower's roots tore through the ceiling, onto the lake's left
@@ -109,6 +110,7 @@ const KEY_REACHED = 'cave.reached'           // Menu shows the cave's icon once 
 const KEY_SHOOTERS_DRY = 'cave.shootersSpent' // The thorn shooters have shot each other at the hero and withered
 const KEY_SHOOTER_FANGS = 'cave.shooterFangs' // The fangs they have shot into each other, in them next time too
 const KEY_GUARD_BLIND = 'cave.guardBlind'    // The slug has blinded the guarding stalk-eye: the way past it is open
+const KEY_WAY = 'cave.way'                  // How far through the cave the hero has ever come (cave-halo-things.js)
 const KEY_PIT_BITES = 'cave.pitBites'        // The bites they took out of it, to be in it next time too
 const KEY_PIT_DRY = 'cave.pitDry'            // The woodlice in the pit have gnawed its stalk-eye's roots through
 //
@@ -553,17 +555,6 @@ const HOP_LAND_LEAST = 0.35
 const LAKE_SKY_TOP = 140
 const LAKE_SKY_LOW = 30
 const Z_LIGHTS = 9
-//
-// What the hero needs now winks at him (halo.js): the dry mushroom till he has
-// bounced off it or is nearer the pad plant than it, the pad plant till he has been over the lake (out
-// in the water, it winks at him on the bank already: PADS_WINK_NEAR px). Its
-// light lies this far under its layer and over it; the pad plant's glow is measured
-// by this radius, px.
-//
-const HALO_GAP = 0.004
-const PADS_WINK_NEAR = 460
-const PADS_WINK_R = 34
-const THING = { MUSHROOM: 'mushroom', PADS: 'pads' }
 const Z_FRONT = CFG.visual.zIndex.player + 1
 const Z_FRONT_PLANTS = CFG.visual.zIndex.player + 0.25
 //
@@ -615,7 +606,7 @@ const Z_GLOW = Z_FRONT + 0.75
 // way on, as the forest has its own: standing still he dozes off, and a
 // thought bubble with the cave's picture (DREAM_URL) swells up by his head
 // — over the glows and all that stands before him (Z_DREAM); counted under
-// the cave's section of the saved progress (DREAM_SECTION). Not while he
+// the cave's section of the saved progress (SECTION). Not while he
 // is dead, drowning, in the trumpet or carried by the flies, nor where
 // the bubble would not fit the view: it reaches DREAM_REACH px right of
 // his middle and up over it; and only by the lake (DREAM_ZONE: the hall
@@ -624,7 +615,7 @@ const Z_GLOW = Z_FRONT + 0.75
 // has crossed it (crossedLake): past it the hint tells him nothing new.
 //
 const DREAM_URL = 'cave0/compact/level_start.webp'
-const DREAM_SECTION = 'cave'
+const SECTION = 'cave'
 const DREAM_REACH = { right: 206, up: 240 }
 const DREAM_BANK = 450
 const DREAM_ZONE = { x1: 0, x2: Layout.LAKE_X2 + DREAM_BANK, y2: Layout.PASSAGE_TOP_Y }
@@ -1432,7 +1423,7 @@ function build(k) {
   inst.stink = Stink.create({ k })
   inst.poolFumes = PoolFumes.create({ k, pool: inst.pool, onPop: (x, r) => onMudPop(inst, x, r) })
   inst.poolBank = () => Pool.drawBank(inst.pool)
-  inst.dreamBubble = DreamBubble.create({ k, heroInst: inst.heroInst, z: Z_DREAM, url: DREAM_URL, section: DREAM_SECTION })
+  inst.dreamBubble = DreamBubble.create({ k, heroInst: inst.heroInst, z: Z_DREAM, url: DREAM_URL, section: SECTION })
   inst.upperLake = UpperLake.create(k)
   inst.glowPool = GlowPool.create({ k })
   inst.glowBank = () => GlowPool.drawBank(inst.glowPool)
@@ -1448,15 +1439,16 @@ function build(k) {
   createJumpers(inst)
   BootLoader.setLoaderBarPct(BUILD_BAR.world)
   setMovingLines(inst)
-  inst.lookSpots = CaveLookSpots.create()
-  inst.halo = Halo.create({
-    k,
-    onWink: (x, y, way) => CaveSound.playWink(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR), x, way),
-    things: [
-      { name: THING.MUSHROOM, under: Z_TERRAIN - HALO_GAP, over: Z_TERRAIN + HALO_GAP, isDone: () => isPastMushroom(inst), at: () => (shows(inst, Layers.LAYER.MUSHROOM) ? Lantern.middle(inst.lantern) : null), way: Halo.WAY.STANDS, stir: move => Lantern.stir(inst.lantern, move), draw: paint => Lantern.onDrawLight(inst.lantern, paint) },
-      { name: THING.PADS, under: Z_LURKER - HALO_GAP, over: Z_LAKE_SURFACE + HALO_GAP, isDone: () => inst.crossedLake, at: () => padsHaloAt(inst), way: Halo.WAY.STANDS, stir: move => Pads.stir(inst.pads, move), draw: paint => Pads.onDrawCrownLight(inst.pads, paint), near: PADS_WINK_NEAR }
-    ]
+  inst.lookSpots = CaveLookSpots.create(at => Halo.nextTo(inst.halo, at))
+  inst.way = get(KEY_WAY, HaloThings.WAY.START)
+  inst.haloThings = HaloThings.create(inst, { runner: Z_RUNNERS, padsUnder: Z_LURKER, pads: Z_LAKE_SURFACE, strider: Z_LAKE_SURFACE, trumpet: Z_LURKER, pool: Z_POOL, slug: Z_SLUG, louse: Z_ECO, burrow: Z_NEWTS_BURROW }, {
+    shows: key => shows(inst, key),
+    way: () => inst.way,
+    isOnLake: () => ridesPads(inst) || Boolean(ridesStrider(inst)),
+    isGuardBlind: () => inst.guardBlind
   })
+  inst.eco.beginStir = louse => HaloThings.beginStir(inst.haloThings, HaloThings.NAME.LOUSE, louse)
+  inst.halo = Halo.create({ k, section: SECTION, isOnce: true, onWink: (x, y) => onThingWinks(inst, x, y), things: inst.haloThings.list })
   const keptAt = keptPose(inst)
   spawnHero(inst, keptAt ?? entryPose())
   //
@@ -1609,9 +1601,9 @@ function updateHero(inst, char) {
   trackLanding(inst, char)
   Lantern.onUpdate(inst.lantern, shows(inst, Layers.LAYER.MUSHROOM) ? inst.heroInst : null) && lanternBounce(inst)
   trackSafeSpot(inst, char)
-  Halo.onUpdate(inst.halo, inst.k.dt(), heroPos(inst))
+  Halo.onUpdate(inst.halo, inst.k.dt(), heroPos(inst), Hero.canLook(inst.heroInst))
   LookSpots.onUpdate(inst.lookSpots, inst.heroInst, inst.k.dt(), !inst.thrown && !inst.underLake, Halo.lookAt(inst.halo))
-  Hero.setGaze(inst.heroInst, Halo.lookAt(inst.halo))
+  Hero.setGaze(inst.heroInst, Halo.lookAt(inst.halo) ?? LookSpots.glancedAt(inst.lookSpots))
   const { x, y } = char.pos
   const feet = y + Layout.HERO_FEET_DY
   const prevFeet = inst.lastFeet ?? feet
@@ -2272,7 +2264,6 @@ function startleRunners(inst, at) {
 function lanternBounce(inst) {
   shows(inst, Layers.LAYER.MUSHROOM) && CaveSound.playLanternBounce(inst.caveSound)
   inst.swarmIn = SWARM_DELAY
-  Halo.use(inst.halo, THING.MUSHROOM)
 }
 //
 // Once the wait after a bounce is over the mushroom's fireflies come out
@@ -2355,13 +2346,27 @@ function driveSwarm(inst) {
 //
 function trackSafeSpot(inst, char, step = SAFE_STEP) {
   if (!char.isGrounded?.()) return
+  ridesPads(inst) && noteWay(inst, HaloThings.WAY.PADS)
+  ridesStrider(inst) && noteWay(inst, HaloThings.WAY.STRIDERS)
   const platform = inst.platformByBody.get(char.curPlatform?.())
   if (!platform || platform.moving) return
+  noteWay(inst, HaloThings.wayAt(platform.id, char.pos.x))
   trackBank(inst, char.pos.x)
   if (inHazard(inst, platform, char.pos.x) || inPool(platform, char.pos.x)) return
   if (inst.safe?.id === platform.id && Math.abs(inst.safe.x - char.pos.x) < step) return
   inst.safe = { id: platform.id, x: Math.round(char.pos.x) }
   set(KEY_SAFE_SPOT, inst.safe)
+}
+//
+// He has come so far through the cave: farther than ever, it is kept.
+//
+function noteWay(inst, way) {
+  if (way <= inst.way) return
+  inst.way = way
+  set(KEY_WAY, way)
+}
+function onThingWinks(inst, x, y) {
+  CaveSound.playWink(inst.caveSound, CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR), x)
 }
 //
 // The i-th stalk-eye on its spot (Layout.STALK_EYES).
@@ -2863,6 +2868,7 @@ function blindGuard(inst, atOnce) {
   StalkEye.blind(eye, atOnce)
   Eco.openWay(inst.eco)
   atOnce || set(KEY_GUARD_BLIND, true)
+  inst.guardBlind = true
 }
 //
 // The pit under the depths' stalk-eye this frame: the eye and its roots
@@ -4274,7 +4280,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_BLOOD), { draw: () => Eco.onDrawBlood(inst.eco, inst.drawView) }])
   k.add([k.z(Z_HAGGY_BACK), { draw: () => drawHaggyBehind(inst) }])
   k.add([k.z(Z_TERRAIN), { draw: () => drawTerrain(inst) }])
-  k.add([k.z(Z_SLUG), { draw: () => shows(inst, Layers.LAYER.SLUG) && Slug.onDraw(inst.slug, inst.drawView) }])
+  k.add([k.z(Z_SLUG), { draw: () => shows(inst, Layers.LAYER.SLUG) && drawStirring(inst, HaloThings.NAME.SLUG, inst.slug, Slug.onDraw) }])
   k.add([k.z(Z_RUNNERS), { draw: () => drawRunners(inst) }])
   k.add([k.z(Z_HOPPERS), { draw: () => drawHoppers(inst, HOPPER_PASS.GROUND) }])
   k.add([k.z(Z_FLOWERS + Z_ON_FLOWER), { draw: () => drawHoppers(inst, HOPPER_PASS.FLOWERS) }])
@@ -4430,7 +4436,15 @@ function drawPads(inst) {
   inst.lakeSeen && shows(inst, Layers.LAYER.PADS) && Pads.onDraw(inst.pads, inst.drawView)
 }
 function drawTrumpet(inst) {
-  inst.lakeSeen && shows(inst, Layers.LAYER.TRUMPET) && Trumpet.onDraw(inst.trumpet, inst.drawView, inst.trumpetDraw)
+  inst.lakeSeen && shows(inst, Layers.LAYER.TRUMPET) && drawStirring(inst, HaloThings.NAME.TRUMPET, inst.trumpet, Trumpet.onDraw, inst.trumpetDraw)
+}
+//
+// An animal in its layer, stirring if it is the one that winks (halo.js).
+//
+function drawStirring(inst, name, body, draw, more) {
+  const stirs = HaloThings.beginStir(inst.haloThings, name, body)
+  draw(body, inst.drawView, more)
+  stirs && inst.k.popTransform()
 }
 function drawRosette(inst) {
   inst.lakeSeen && shows(inst, Layers.LAYER.LURKER) && Lurker.onDrawRosette(inst.lurker, inst.drawView)
@@ -4444,24 +4458,6 @@ function drawLights(inst) {
   shows(inst, Layers.LAYER.MUSHROOM) && Lantern.onDrawGlow(inst.lantern, view)
   shows(inst, Layers.LAYER.FIREFLIES) && Fireflies.onDrawNest(inst.fireflies, view.top, view.bottom)
   shows(inst, Layers.LAYER.SWARM) && Swarm.onDraw(inst.swarm)
-}
-//
-// Whether the dry mushroom is behind him: he is over the lake, or nearer the
-// pad plant than it.
-//
-function isPastMushroom(inst) {
-  const x = inst.heroInst?.character?.pos?.x ?? Layout.ENTRY_X
-  const { x1, x2 } = Pads.crownSpan(inst.pads)
-  return inst.crossedLake || Math.abs((x1 + x2) / 2 - x) < Math.abs(Layout.LANTERN.x - x)
-}
-//
-// The pad plant's crown on the water, where its halo is.
-//
-function padsHaloAt(inst) {
-  const { x1, x2 } = Pads.crownSpan(inst.pads)
-  const x = (x1 + x2) / 2
-  const y = Pads.crownLine(inst.pads).at(x)
-  return shows(inst, Layers.LAYER.PADS) && y !== null ? { x, y, r: PADS_WINK_R } : null
 }
 //
 // The runners: afraid of the hero, of the climber or the newt out in the
@@ -5189,8 +5185,7 @@ function settleThrow(inst, char) {
 }
 function drawRunners(inst) {
   if (!shows(inst, Layers.LAYER.RUNNERS)) return
-  const view = inst.drawView
-  inst.runners.forEach(runner => runner.coiled || Runner.onDraw(runner, view))
+  inst.runners.forEach(runner => runner.coiled || drawStirring(inst, HaloThings.NAME.RUNNER, runner, Runner.onDraw))
 }
 //
 // The runners held in a stalk-eye's coil, drawn between its loops' far
@@ -5332,7 +5327,7 @@ function drawLakeSurface(inst) {
 // The striders on the water, or those down in it (`under`).
 //
 function drawStriders(inst, under) {
-  shows(inst, Layers.LAYER.STRIDERS) && inst.striders.forEach(strider => Strider.isUnder(strider) === under && Strider.onDraw(strider, inst.drawView))
+  shows(inst, Layers.LAYER.STRIDERS) && inst.striders.forEach(strider => Strider.isUnder(strider) === under && drawStirring(inst, HaloThings.NAME.STRIDERS, strider, Strider.onDraw))
 }
 function drawFireflies(inst) {
   const view = inst.drawView

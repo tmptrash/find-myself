@@ -746,6 +746,16 @@ export const CFG = {
         //
         stumpCut: { wood: '#eec395', ring: '#b06b42', rim: '#c4855a', rimLine: '#965a3c' },
         //
+        // The forest's tiny ants: their body, the thin legs and feelers, the
+        // glint on the back; what they carry.
+        //
+        ant: { body: '#5a2f1c', leg: '#4a2a1c', shine: '#b57a50', egg: '#efe3c6', seed: '#c99a52', needle: '#a8743c' },
+        //
+        // The forest's fireflies: the glow round the lamp, the lamp lit and dark, the body,
+        // the red shield behind its head, the wings.
+        //
+        firefly: { glow: '#e9ee74', lamp: '#fdffcf', lampDark: '#e3dd86', body: '#5b4030', shield: '#b5694a', wing: '#e6ecd6' },
+        //
         // Menu key hint: the key names in a warm gold, their meaning in the
         // cream text tone.
         //

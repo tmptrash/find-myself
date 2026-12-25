@@ -3,6 +3,7 @@ import { bakeForestFootPlants } from './forest-foot-plants.js'
 import { clearPictureRect, forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
 import { FOREST_PAL, forestRgb } from './forest-palette.js'
 import * as TreeRoots from './forest-tree-roots.js'
+import * as AntPlace from './forest-ant-place.js'
 
 //
 // The left big tree of forest level 0, cut from assets/forest/left_tree.png
@@ -80,6 +81,13 @@ const FOOT_SEED = 6040
 // where it leaves the leafy tip on into the trunk, up to the trunk's middle.
 //
 const BRANCH = { x1: 284, x2: 590, y: 673 }
+//
+// Its trunk where it is bare, and that branch from the trunk to the leaves, for the
+// ants: [y, x1, x2] on the picture, top to bottom.
+//
+const TRUNK_ROWS = [[650, 582, 628], [730, 547, 630], [810, 545, 633], [890, 545, 645], [1000, 531, 659]]
+const BRANCH_ROWS = [[677, 330, 575], [694, 345, 575]]
+const ANTS = { trunk: 9, branch: 4 }
 //
 // The branch's platform sits this much lower (world px) than its top on the
 // picture, so the hero's feet rest in the bark, not on its lit edge.
@@ -217,6 +225,21 @@ export function leftTreeBranch(foot, scale = 1) {
   const x2 = Math.round(b.x)
   const y = Math.round(a.y + BRANCH_DROP * scale)
   return { x1, x2, y, physY: y, platSegs: [{ x1, x2, y }] }
+}
+
+/**
+ * What of it the forest's ants crawl over: its trunk and that branch.
+ * @param {{x: number, y: number}} foot - World point where the trunk meets the ground
+ * @param {number} z - The tree's draw z
+ * @param {number} [scale=1] - Size of the tree relative to the level's
+ * @returns {Array<Object>} Places (forest-ant-place.js)
+ */
+export function antPlaces(foot, z, scale = 1) {
+  const from = { x: TRUNK_X, y: CROWN.y + CROWN.h }
+  const trunk = AntPlace.create({ rows: AntPlace.rowsOf(TRUNK_ROWS, from, foot, SCALE * scale), z, ants: ANTS.trunk })
+  const branch = AntPlace.create({ rows: AntPlace.rowsOf(BRANCH_ROWS, from, foot, SCALE * scale), z, ants: ANTS.branch, isAloft: true })
+  AntPlace.join(trunk, branch)
+  return [trunk, branch]
 }
 
 /**

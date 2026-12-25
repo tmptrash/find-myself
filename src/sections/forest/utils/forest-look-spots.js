@@ -23,14 +23,16 @@ const IN_CAVE = 100
  * @param {number} cfg.lakeX2 - The lake's right end
  * @param {number} cfg.worldW - The level's width
  * @param {number} cfg.floorY - Its ground line's Y
+ * @param {Function} cfg.next - Where the thing he needs next is (LookSpots.create)
  * @returns {Object} Look-spots inst
  */
-export function create({ branches, lakeX2, worldW, floorY }) {
+export function create({ branches, lakeX2, worldW, floorY, next }) {
   const ground = { y1: floorY - ON_GROUND, y2: floorY + ON_GROUND }
   const lipX = ForestCave.mouthLeftX(worldW)
   const mouthX = (lipX + ForestCave.rockX(worldW)) / 2
   const goalsX2 = Math.min(lipX - LIP, Math.max(...branches.map(branch => branch.at)) + TREE_REACH)
   return LookSpots.create({
+    next,
     goals: branches.map(branch => ({ ...branch, ...ground, x1: lakeX2, x2: goalsX2, up: true })),
     spots: [
       { ...ground, x1: lakeX2 - SHORE.from, x2: lakeX2 + SHORE.to, at: lakeX2 - SHORE.into },

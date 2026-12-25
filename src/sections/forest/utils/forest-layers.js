@@ -1,5 +1,6 @@
 import * as Panel from '../../../utils/layers-panel.js'
 import { FOREST_CFG } from '../cfg.js'
+import * as Ants from '../components/ants.js'
 import * as AppleBug from '../components/apple-bug.js'
 import * as ForestCave from '../components/forest-cave.js'
 import * as WaterFlower from '../components/water-flower.js'
@@ -40,6 +41,7 @@ export const LAYER = {
   APPLE_BUG: 'appleBug',
   VALERA: 'valera',
   MIDGES: 'midges',
+  ANTS: 'ants',
   GRASS: 'grass',
   GROUND_PLANTS: 'groundPlants',
   MUSHROOMS: 'mushrooms',
@@ -61,7 +63,8 @@ const GROUPS = [
       { key: LAYER.CENTIPEDE, label: 'centipede' },
       { key: LAYER.APPLE_BUG, label: 'apple eater' },
       { key: LAYER.VALERA, label: 'Valera' },
-      { key: LAYER.MIDGES, label: 'fireflies', count: true }
+      { key: LAYER.MIDGES, label: 'fireflies', count: true },
+      { key: LAYER.ANTS, label: 'ants', count: true }
     ]
   },
   {
@@ -113,11 +116,7 @@ const SPEC = {
   types: TYPES,
   needs: NEEDS,
   onShow,
-  counts: {
-    of: inst => inst.level.midges.midges.length,
-    set: (inst, key, n) => Atmosphere.setForestMidgeCount(inst.level.midges, n),
-    usual: () => Atmosphere.FOREST_MIDGE_COUNT
-  },
+  counts: { of: countOf, set: setCount, usual: usualCount },
   entriesOf,
   onDraw: drawGroundLine,
   drawBones
@@ -156,6 +155,7 @@ function onShow(inst, key, on) {
   const { level } = inst
   key === LAYER.APPLE_BUG && AppleBug.setHidden(level.appleBug, !on)
   key === LAYER.MIDGES && (level.midges.hidden = !on)
+  key === LAYER.ANTS && Ants.setHidden(level.ants, !on)
   key === LAYER.GROUND_PLANTS && (level.plantSway.hidden = !on)
   key === LAYER.WATER_FLOWER && WaterFlower.setHidden(level.waterFlower, !on)
 }
@@ -172,6 +172,18 @@ function entriesOf(inst) {
   ]
   inst.watched?.type === TYPE.HERO && level.heroInst && (inst.watched.animal = level.heroInst)
   return entries.filter(entry => entry.animal && (!entry.key || Panel.shows(inst, entry.key)))
+}
+//
+// How many fireflies or ants there are, a new number of them, the number as designed.
+//
+function countOf({ level }, key) {
+  return key === LAYER.ANTS ? level.ants.ants.length : level.midges.midges.length
+}
+function setCount({ level }, key, n) {
+  key === LAYER.ANTS ? Ants.setCount(level.ants, n) : Atmosphere.setForestMidgeCount(level.midges, n)
+}
+function usualCount({ level }, key) {
+  return key === LAYER.ANTS ? level.ants.usual : Atmosphere.FOREST_MIDGE_COUNT
 }
 //
 // The ground line over the view, while its box is ticked: to the cave's

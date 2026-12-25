@@ -5,7 +5,7 @@
 // LOOK: he looks down or up at something (setLook, given by the level:
 // look-spots.js): his eyes go there first (EYES_SEC), then he turns side on
 // after them over TURN_SEC (by TURN_FRAMES pictures, the last one all side on), his body leaning
-// by LEAN deg down, up just as far as he has turned — his eye, on his body, goes round with
+// by LEAN deg at the most, down or up as steeply as it lies (`pitch`), as far as he has turned — his eye, on his body, goes round with
 // it, and his feet follow by small steps in turn (STEPS); asked no more, he
 // turns back to the player likewise (as he does come to a stop side on: turnBack).
 // Asked to look the other way up
@@ -19,11 +19,13 @@
 // by then, dream-bubble.js), over CROUCH.down s, narrows his eyes and peers to
 // one side and the other (GLANCES: which way, how long), then stands up over
 // CROUCH.up s; he breathes meanwhile, going down and up by CROUCH.breath of it.
+// SHAKE: something has crawled up his leg (shakeLeg): he jerks that foot up, kicks it out
+// to its side SHAKE.kicks times and puts it down, all in SHAKE.sec s.
 //
 // Any of them ends the moment he is told to run or jump: he does it at once.
 //
-const KIND = { LOOK: 'look', DIZZY: 'dizzy', CROUCH: 'crouch' }
-const LEAN = { down: 9, up: -9 }
+const KIND = { LOOK: 'look', DIZZY: 'dizzy', CROUCH: 'crouch', SHAKE: 'shake' }
+const LEAN = 9
 const TILT_RATE = 5
 const EYES_SEC = 0.3
 const TURN_SEC = 0.8
@@ -60,6 +62,7 @@ const CROUCHED_SEC = CROUCH.down + GLANCES.reduce((sum, { sec }) => sum + sec, 0
 const SQUINT_FROM = 0.5
 const DIZZY = { down: 0.16, sit: 2.9, eyeTurns: 1.15 }
 const DIZZY_SEC = DIZZY.down + DIZZY.sit + CROUCH.up
+const SHAKE = { sec: 0.8, up: 0.13, down: 0.2, kicks: 3 }
 const TAU = Math.PI * 2
 
 /**
@@ -74,14 +77,15 @@ export function create() {
     crouchIn: crouchWait(),
     side: 1,
     isUp: false,
-    isAhead: false,
+    pitch: 0,
     isAsked: false,
     turn: 0,
     tilt: 0,
     lean: 0,
     feet: STAND_AHEAD,
     steps: STEPS.map(() => ({ share: 0, lift: 0 })),
-    eyes: { x: 0, y: 0 }
+    eyes: { x: 0, y: 0 },
+    shaken: { leg: 0, lift: 0, out: 0 }
   }
 }
 
@@ -105,25 +109,26 @@ export function onUpdate(inst, still, told, dt) {
   }
   inst.kind === null && waitCrouch(inst, dt)
   isCrouching(inst) && inst.t >= CROUCHED_SEC && end(inst)
+  inst.kind === KIND.SHAKE && inst.t >= SHAKE.sec && end(inst)
   inst.kind === KIND.LOOK && turn(inst, dt)
 }
 
 /**
  * Has the hero look side on up, down or ahead while he stands still, or turn back.
  * @param {Object} inst - Gesture inst
- * @param {{up?: boolean, ahead?: boolean}|null} look - Null: no more
+ * @param {{up?: boolean, ahead?: boolean, pitch?: number}|null} look - `pitch`: how steeply it lies, -1 right over him … 1 right under (none: all the way `up` or down; `ahead`: level). Null: no more
  */
 export function setLook(inst, look) {
-  if (isDizzy(inst) || isCrouching(inst)) return
+  if (isDizzy(inst) || isCrouching(inst) || inst.kind === KIND.SHAKE) return
   inst.isAsked = Boolean(look)
   if (!look) return
   const isOn = inst.kind === KIND.LOOK
   isOn || begin(inst, KIND.LOOK)
-  inst.isUp = Boolean(look.up)
-  inst.isAhead = Boolean(look.ahead)
+  inst.pitch = look.pitch ?? (look.ahead ? 0 : look.up ? -1 : 1)
+  inst.isUp = inst.pitch < 0
   if (isOn) return
-  inst.tilt = tiltOf(inst)
-  inst.isAhead && (inst.t = EYES_SEC)
+  inst.tilt = inst.pitch * LEAN
+  look.ahead && (inst.t = EYES_SEC)
 }
 
 /**
@@ -146,6 +151,40 @@ export function turnBack(inst) {
  */
 export function dizzy(inst) {
   begin(inst, KIND.DIZZY)
+}
+
+/**
+ * Has him shake a leg, if he does nothing else.
+ * @param {Object} inst - Gesture inst
+ * @param {number} leg - Which of his legs
+ * @returns {boolean} Whether he does
+ */
+export function shakeLeg(inst, leg) {
+  if (!isAtEase(inst)) return false
+  begin(inst, KIND.SHAKE)
+  inst.shaken.leg = leg
+  return true
+}
+
+/**
+ * How he holds the leg he shakes now.
+ * @param {Object} inst - Gesture inst
+ * @returns {{leg: number, lift: number, out: number}|null} Which leg, how high (0 … 1), how far out to its side (0 … 1); null: he shakes none
+ */
+export function legShake({ kind, t, shaken }) {
+  if (kind !== KIND.SHAKE) return null
+  shaken.lift = ease(Math.min(t / SHAKE.up, (SHAKE.sec - t) / SHAKE.down))
+  shaken.out = shaken.lift * (1 - Math.cos(t / SHAKE.sec * SHAKE.kicks * TAU)) / 2
+  return shaken
+}
+
+/**
+ * Whether he stands still and does nothing.
+ * @param {Object} inst - Gesture inst
+ * @returns {boolean}
+ */
+export function isAtEase(inst) {
+  return inst.still && inst.kind === null
 }
 
 /**
@@ -203,6 +242,15 @@ export function isLooking(inst) {
 }
 
 /**
+ * Whether he turns back to the player from what he looked at.
+ * @param {Object} inst - Gesture inst
+ * @returns {boolean}
+ */
+export function isTurningBack(inst) {
+  return isLooking(inst) && !inst.isAsked
+}
+
+/**
  * How far round he is from facing the player to side on.
  * @param {Object} inst - Gesture inst
  * @returns {number} 0 … 1, eased
@@ -226,7 +274,7 @@ export function turnFrame(inst) {
 function turn(inst, dt) {
   const way = inst.isAsked ? 1 : -1
   if (way < 0 || inst.t >= EYES_SEC) inst.turn = Math.max(0, Math.min(1, inst.turn + way * dt / TURN_SEC))
-  inst.isAsked && (inst.tilt += (tiltOf(inst) - inst.tilt) * Math.min(1, dt * TILT_RATE))
+  inst.isAsked && (inst.tilt += (inst.pitch * LEAN - inst.tilt) * Math.min(1, dt * TILT_RATE))
   inst.lean = turnShare(inst) * inst.tilt
   STEPS.forEach((steps, i) => setStep(inst.steps[i], steps, inst.turn))
   !inst.isAsked && inst.turn === 0 && end(inst)
@@ -273,10 +321,6 @@ function reel(inst) {
   inst.eyes.x = Math.cos(inst.t * DIZZY.eyeTurns * TAU)
   inst.eyes.y = Math.sin(inst.t * DIZZY.eyeTurns * TAU)
   inst.t >= DIZZY_SEC && end(inst)
-}
-function tiltOf(inst) {
-  if (inst.isAhead) return 0
-  return inst.isUp ? LEAN.up : LEAN.down
 }
 function ease(share) {
   const u = Math.max(0, Math.min(1, share))

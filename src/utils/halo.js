@@ -10,8 +10,9 @@ import { parseHex } from './helper.js'
 // GLEAM), one that stands gives and springs back up on its foot (SPRING). How it stirs is
 // told to the thing by its `move` (turn: radians, wide and tall: of its size), which it
 // draws itself by, so its light goes along with it. Nothing flies off it. It winks once
-// from the game's start on (`winked`: not again as he comes up to it anew, after a death or
-// on another entry of the level), and once more as it comes to its next `stage` — START s
+// from the game's start on (`winked`, by the level's section: not again as he comes up to it
+// anew, after a death or on another entry of the level; all of the level's do so again once
+// it is started over from the menu: forget), and once more as it comes to its next `stage` — START s
 // after a level's entry or a comeback at the soonest (restart). He looks at it for
 // LOOK s (lookAt), while it is there. The things are given in the order he needs them: only the
 // first he is not past (`isDone`) nor has made use of since the level started
@@ -21,7 +22,8 @@ import { parseHex } from './helper.js'
 // grown) winks whatever he needs now, after what is winking. Each
 // has a layer right under its own and one right over it. The level hears
 // of a thing once, as it begins to wink (onWink), and lets its sound be heard
-// there (wink-sound.js: one for what hangs, one for what stands), soundIn s later.
+// there (wink-sound.js), SOUND_IN s later: with its light. Nothing winks while he cannot
+// look (his eyes shut, dizzy after a fall).
 //
 export const WAY = { HANGS: 'hangs', STANDS: 'stands' }
 const WINK = 1.7
@@ -32,6 +34,7 @@ const START = 1.6
 // The sketch's beats, each [from, how long] in s from DELAY s after the wink's start.
 //
 const DELAY = 0.08
+export const SOUND_IN = DELAY
 const LIGHT = { rise: [-0.09, 0.32], fall: [0.58, 0.86] }
 const SWELL = { rise: [0.03, 0.19], fall: [0.27, 0.49], glow: 0.17 }
 const DIM = { rise: [-DELAY, 0.48], fall: [0.82, 0.76] }
@@ -86,23 +89,26 @@ vec4 frag(vec2 pos, vec2 uv, vec4 color, sampler2D tex) {
 }
 `
 const loadedFor = new WeakSet()
-const winked = new Set()
+const winked = {}
 
 /**
  * Creates a level's winking things.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
- * @param {(x: number, y: number, way: string) => void} cfg.onWink - A thing at (x, y) begins to wink, in one of the ways (WAY)
- * @param {Array<{name: string, under: number, over: number, isDone: () => boolean, at: () => ({x: number, y: number, r: number, stage?: number}|null), way: string, stir: (move: {turn: number, wide: number, tall: number}) => void, draw: (paint: {opacity: number, color?: Object, shader?: string, blend?: number}) => void, near?: number, isAside?: boolean}>} cfg.things - Each
+ * @param {string} cfg.section - The level's section (its things' winks are remembered under it)
+ * @param {(x: number, y: number) => void} cfg.onWink - A thing at (x, y) begins to wink
+ * @param {Array<{name: string, under: number, over: number, isDone: () => boolean, at: () => ({x: number, y: number, r: number, stage?: number}|null), way: string, stir: (move: {turn: number, wide: number, tall: number}) => void, draw: (paint: {opacity: number, color?: Object, shader?: string, blend?: number}) => void, prepare?: () => void, near?: number, isAside?: boolean, where?: () => ({x: number, y: number}|null)}>} cfg.things - Each
  *   one's name (several may share one), the layers under it and over it, whether he is past needing it; where its
  *   middle is and its radius (world px; null: not there now), its stage; whether it hangs or stands (WAY); takes the move it
- *   draws itself by from its wink's start on; how it is drawn as it is now with a paint of ours; how near he
- *   comes (px); whether it winks out of the order
+ *   draws itself by from its wink's start on; how it is drawn as it is now with a paint of ours, and what must be done before that each time; how near he
+ *   comes (px); whether it winks out of the order; where he glances at it as he needs it next (none: `at`)
+ * @param {boolean} [cfg.isOnce=false] - A thing that has winked is done with: the next one's turn has come
  * @returns {Object} Halo inst
  */
-export function create({ k, onWink, things }) {
+export function create({ k, section, onWink, things, isOnce = false }) {
   loadedFor.has(k) || loadLook(k)
-  const inst = { k, onWink, used: {}, lights: things.map(newLight), shown: null, t: 0, waitFor: START, v: k.vec2(0, 0), at: k.vec2(0, 0), colors: colorsOf(k) }
+  winked[section] ??= new Set()
+  const inst = { k, onWink, isOnce, winked: winked[section], used: {}, lights: things.map(newLight), shown: null, t: 0, waitFor: START, canLook: true, v: k.vec2(0, 0), at: k.vec2(0, 0), colors: colorsOf(k) }
   inst.lights.forEach(light => {
     k.add([k.z(light.under), { draw: () => drawHalo(inst, light) }])
     k.add([k.z(light.over), { draw: () => drawOver(inst, light) }])
@@ -116,16 +122,32 @@ export function create({ k, onWink, things }) {
  * @param {Object} inst - Halo inst
  * @param {number} dt - Frame delta
  * @param {{x: number, y: number}|null} hero - The hero's middle (null: none now)
+ * @param {boolean} [canLook=true] - Whether he can look at a thing now
  */
-export function onUpdate(inst, dt, hero) {
+export function onUpdate(inst, dt, hero, canLook = true) {
   inst.t += dt
   inst.shown && inst.t >= LOOK && (inst.shown = null)
   hero && (inst.waitFor -= dt)
-  const next = inst.lights.find(light => !light.isAside && !inst.used[light.name] && !light.isDone())
+  inst.canLook = canLook
+  const next = nextLight(inst)
   inst.lights.forEach(light => {
-    updateLight(inst, light, light.isAside || light.name === next?.name ? hero : null)
+    updateLight(inst, light, light.isAside || light.name === next?.name || light.name === inst.shown?.name ? hero : null)
     moveLight(light, momentOf(inst, light))
   })
+}
+
+/**
+ * Where the thing he needs next is, whether it has winked already or not: of
+ * several of its name the one nearest him.
+ * @param {Object} inst - Halo inst
+ * @param {{x: number, y: number}} hero - Where he is
+ * @returns {{x: number, y: number}|null} Null: he needs none, or it is not there now
+ */
+export function nextTo(inst, hero) {
+  const next = nextLight(inst)
+  if (!next) return null
+  const spots = inst.lights.filter(({ name }) => name === next.name).map(({ where, at }) => (where ?? at)()).filter(Boolean)
+  return spots.reduce((best, spot) => (best && far(best, hero) <= far(spot, hero) ? best : spot), null)
 }
 
 /**
@@ -140,12 +162,30 @@ export function restart(inst) {
 }
 
 /**
+ * A level is started over from its beginning: all of its things wink again.
+ * @param {string} section - The level's section
+ */
+export function forget(section) {
+  winked[section]?.clear()
+}
+
+/**
  * The hero has made use of a thing: it winks no more till the level starts anew.
  * @param {Object} inst - Halo inst
  * @param {string} name - The thing's name
  */
 export function use(inst, name) {
   inst.used[name] = true
+}
+
+/**
+ * Whether a thing is the one winking now, or just looked at after it has.
+ * @param {Object} inst - Halo inst
+ * @param {string} name - The thing's name
+ * @returns {boolean}
+ */
+export function isWinking(inst, name) {
+  return inst.shown?.name === name
 }
 
 /**
@@ -157,14 +197,14 @@ export function lookAt(inst) {
   return inst.shown?.isThere ? inst.shown : null
 }
 
-/**
- * How long after a thing begins to wink its sound comes (s): with its light, or, of
- * one that stands, as it springs up.
- * @param {string} way - Whether it hangs or stands (WAY)
- * @returns {number}
- */
-export function soundIn(way) {
-  return way === WAY.STANDS ? DELAY + SPRING.up.rise[0] : DELAY
+//
+// The first of the things in order he still needs.
+//
+function nextLight({ lights, used, isOnce, winked }) {
+  return lights.find(light => !light.isAside && !used[light.name] && !(isOnce && winked.has(winkOf(light))) && !light.isDone())
+}
+function far(spot, hero) {
+  return Math.hypot(spot.x - hero.x, spot.y - hero.y)
 }
 function newLight(thing) {
   return { near: NEAR, ...thing, x: 0, y: 0, r: 0, stage: 0, isThere: false, move: { turn: 0, wide: 1, tall: 1 } }
@@ -181,13 +221,13 @@ function updateLight(inst, light, hero) {
   light.y = spot.y
   light.r = spot.r
   light.stage = spot.stage ?? 0
-  if (inst.shown || inst.waitFor > 0 || winked.has(winkOf(light))) return
+  if (inst.shown || !inst.canLook || inst.waitFor > 0 || inst.winked.has(winkOf(light))) return
   if (Math.hypot(light.x - hero.x, light.y - hero.y) > light.near) return
-  winked.add(winkOf(light))
+  inst.winked.add(winkOf(light))
   inst.shown = light
   inst.t = 0
   inst.lights.forEach(one => one.name === light.name && one.stir(one.move))
-  inst.onWink(light.x, light.y, light.way)
+  inst.onWink(light.x, light.y)
 }
 //
 // A thing's wink at the stage it is at: one for all of its name.
@@ -240,6 +280,7 @@ function drawHalo(inst, light) {
   const { k, v, colors } = inst
   const size = (GLOW.base + GLOW.more * light.r) * (1 + SWELL.glow * swellAt(u)) * 2
   k.drawSprite({ sprite: GLOW.sprite, pos: v.set(light.x, light.y), anchor: 'center', width: size, height: size, color: colors.glow, opacity: GLOW.strong * bright, blend: k.BlendMode.Screen })
+  light.prepare?.()
   const paint = { opacity: bright * EDGE.strong, color: colors.edge, shader: SILHOUETTE }
   OFFSETS.forEach(({ x, y }) => {
     k.pushTransform()
@@ -260,6 +301,7 @@ function drawOver(inst, light) {
   const along = (beat(u, GLEAM.run) * 2 - 1) * GLEAM.reach
   const zoom = placeOnScreen(inst, light.x + along * light.r, light.y - GLEAM.up * light.r)
   const uniform = { u_at: inst.at, u_r: GLEAM.r * light.r * zoom, u_gleam: isGleaming ? GLEAM.strong * swellAt(u) : 0, u_pale: colors.gleam }
+  light.prepare?.()
   light.draw({ opacity: bright * TINT, color: colors.tint, shader: WARMTH, uniform, blend: k.BlendMode.Screen })
 }
 //

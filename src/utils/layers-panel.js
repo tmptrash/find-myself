@@ -111,7 +111,7 @@ const GONE = 'none'
  * @param {string} spec.touchKey - localStorage key of "opened by touch"
  * @param {{text: string, panel: string, panelAlpha: number, marker: string, joint: string}} spec.colors - Its colours
  * @param {Array<{title: string, rows: Array<{key: string, label: string, count?: boolean, off?: boolean}>}>} spec.groups - The boxes (`count`: with a field of how many; `off`: unticked at first)
- * @param {Array<Object>} spec.apart - Boxes last of all, left alone by the two buttons
+ * @param {Array<Object>} spec.apart - Boxes last of all in the last group, left alone by the two buttons
  * @param {Array<{key: string, label: string}>} spec.spots - The places the hero's boxes put him at
  * @param {Array<{label: string, onPress: (inst: Object) => void}>} [spec.buttons] - Buttons of the section's own under those
  * @param {Array<{name: string, group: string, one?: boolean}>} spec.types - The watch list's kinds in their order (`one`: there is only one, not numbered)
@@ -119,7 +119,7 @@ const GONE = 'none'
  * @param {(inst: Object) => Array<{type: number, animal: Object}>} spec.entriesOf - The animals now shown (`type`: index in types)
  * @param {(inst: Object, key: string, on: boolean) => void} spec.onShow - A layer shown or hidden
  * @param {(inst: Object, row: Object, kept: boolean|undefined) => boolean} [spec.tickOf] - Whether a box starts ticked
- * @param {{of: Function, set: Function, usual: Function}} [spec.counts] - The count fields: how many now (inst, key), a new number (inst, key, n), the number as designed (key)
+ * @param {{of: Function, set: Function, usual: Function}} [spec.counts] - The count fields: how many now (inst, key), a new number (inst, key, n), the number as designed (inst, key)
  * @param {{values: Array<{value: string, label: string}>, isFor: Function, set: Function}} [spec.mood] - A mood list: its moods, whether the animal has it (inst, animal), a new one picked (inst, value)
  * @param {(inst: Object) => void} [spec.addMore] - Adds the section's own parts under the groups (addPart)
  * @param {(inst: Object) => void} [spec.onDraw] - Draws the section's own lines in the world
@@ -491,7 +491,7 @@ function countField(inst, key) {
 function defaultOf(inst, key) {
   const label = document.createElement('span')
   label.style.cssText = DEFAULT_STYLE
-  label.textContent = String(inst.spec.counts.usual(key))
+  label.textContent = String(inst.spec.counts.usual(inst, key))
   return label
 }
 //
@@ -537,7 +537,7 @@ function addHero(inst, list) {
   })
 }
 //
-// The section's own buttons, under the hero's boxes.
+// The section's own buttons, last of all in the last group.
 //
 function addButtons(inst, list) {
   const bar = document.createElement('div')
@@ -785,8 +785,8 @@ function open(spec, cfg) {
   addAll(inst)
   const debug = spec.groups.map(group => addGroup(inst, group)).at(-1)
   addHero(inst, debug)
-  addButtons(inst, debug)
   spec.apart.forEach(row => addRow(inst, row, debug))
+  addButtons(inst, debug)
   spec.addMore?.(inst)
   addPart(inst, 'Watch', inst.watch, FOLD_KEY.WATCH)
   addWatch(inst)

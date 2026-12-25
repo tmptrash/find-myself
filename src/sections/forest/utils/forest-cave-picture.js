@@ -57,8 +57,8 @@ const LIP_KEEP = 12
 // wandering by STEP_WARP and nicked by STEP_NICK; an edge has a thin lit line,
 // here and there, and throws a shade SHADE px wide on the layer behind it.
 //
-const STEPS = [0, 13, 31, 55]
-const STEP_WARP = [7, 12, 17, 22]
+const STEPS = [0, 28, 62, 98]
+const STEP_WARP = [7, 13, 15, 16]
 const STEP_LEN = 41
 const STEP_LINE = { w: 1.8, lit: 0.55, len: 23 }
 const STEP_NICK = { px: 5, len: 9 }

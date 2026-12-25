@@ -6,6 +6,7 @@ import { freeCanvas } from '../../../utils/bake-cache.js'
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
 import * as ShoreTree from './forest-shore-tree.js'
 import * as TreeRoots from './forest-tree-roots.js'
+import * as AntPlace from './forest-ant-place.js'
 //
 // A felled tree's stump: the foot of the shore tree's trunk (the same
 // painting as the trees round it), a flat sawn cut on top in the bark's own
@@ -36,6 +37,8 @@ const RINGS = [0.8, 0.6, 0.4, 0.2]
 const RING_SHIFT = 2.5
 const RING_W = 1.1
 const HEART_SHARE = 0.08
+const ANTS = 7
+const ANT_CUT_IN = 7
 const CONTOUR_W = 1.4
 const PAD_TOP = 14
 const SOLID_ALPHA = 128
@@ -82,6 +85,40 @@ export function create(cfg) {
   const greens = PlantSway.addFootPlants(sway, look.plants, x, floorY)
   k.add([k.z(z + PLANTS_DZ), { draw() { PlantSway.drawRow(greens) } }])
   return { x1: Math.round(x + look.cutX1), x2: Math.round(x + look.cutX2), y: floorY - STUMP_H }
+}
+
+/**
+ * What of it the forest's ants crawl over: its cut and its side as one.
+ * @param {{x1: number, x2: number}} cut - Its cut's ends (world px)
+ * @param {number} floorY - Ground line Y
+ * @param {number} z - Its draw layer
+ * @param {number} [scale=1] - Its size over the level's
+ * @returns {Array<Object>} Places (forest-ant-place.js)
+ */
+export function antPlaces({ x1, x2 }, floorY, z, scale = 1) {
+  const cutY = floorY - STUMP_H * scale
+  const inside = ANT_CUT_IN * scale
+  return [AntPlace.create({
+    rows: [
+      { y: cutY - CUT_RY / 2 * scale, x1: x1 + inside * 2, x2: x2 - inside * 2 },
+      { y: cutY, x1: x1 + inside, x2: x2 - inside },
+      { y: cutY + CUT_RY * scale, x1, x2 },
+      { y: floorY, x1, x2 }
+    ],
+    z,
+    ants: ANTS
+  })]
+}
+
+/**
+ * The cut's ends of a stump painted on a canvas (paintOnCanvas()).
+ * @param {number} x - Its trunk's middle there
+ * @param {number} scale - Canvas px per level px
+ * @returns {{x1: number, x2: number}|null} Null before the shore tree's picture is loaded
+ */
+export function cutOnCanvas(x, scale) {
+  const ends = ShoreTree.cutEnds(TRUNK_H)
+  return ends && { x1: x + ends.x1 * scale, x2: x + ends.x2 * scale }
 }
 
 /**

@@ -1,5 +1,6 @@
 import { CFG } from '../../../cfg.js'
 import * as Hero from '../../../components/hero.js'
+import * as AntPlace from '../utils/forest-ant-place.js'
 import * as CavePicture from '../utils/forest-cave-picture.js'
 import * as PlantSway from '../utils/forest-plant-sway.js'
 import { drawStaticDecorSprite, ensureStaticDecorSprite, staticBakeHolder } from '../utils/forest-static-bake.js'
@@ -32,13 +33,19 @@ const WALL = { x1: -386, x2: -364, y1: 50 }
 //
 const TRAMP_X = -296
 const BAKE_ID = 'forest-cave'
-const BAKE_KEY = 'v9'
+const BAKE_KEY = 'v11'
 const LAYERS = {
   back: { paint: CavePicture.paint, seed: 0.71 },
   plants: { paint: CavePicture.paintPlants, seed: 0.63, up: 78 },
   front: { paint: CavePicture.paintFront, seed: 0.57, up: 34 },
   low: { paint: CavePicture.paintLow, seed: 0.49, up: 50 }
 }
+//
+// The big rock over the ground, for the ants: how far it reaches at some heights over the
+// ground's line, from the level's edge ([y, x1, x2], top to bottom).
+//
+const ROCK_ROWS = [[-146, -76, 20], [-125, -84, 74], [-98, -76, 56], [-78, -82, 96], [-48, -86, 98], [-9, -54, 76]]
+const ROCK_ANTS = 9
 const EDGE_OVER = 24
 const FLOOR_DOWN = 16
 const VIEW_PAD = 80
@@ -117,6 +124,18 @@ export function mouthX(inst) {
  */
 export function rockX(worldW) {
   return worldW - EDGE_MARGIN + CavePicture.MOUTH.x2 - ROCK_OVER
+}
+
+/**
+ * What of it the forest's ants crawl over: the big rock over the ground.
+ * @param {number} worldW - The level's width
+ * @param {number} floorY - Its ground line's Y
+ * @param {number} z - The rock's draw z
+ * @returns {Object} Place (utils/forest-ant-place.js)
+ */
+export function antPlace(worldW, floorY, z) {
+  const edgeX = worldW - EDGE_MARGIN
+  return AntPlace.create({ rows: ROCK_ROWS.map(([y, x1, x2]) => ({ y: floorY + y, x1: edgeX + x1, x2: edgeX + x2 })), z, ants: ROCK_ANTS, isAloft: true })
 }
 
 /**

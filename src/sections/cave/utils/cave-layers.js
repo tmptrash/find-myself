@@ -218,7 +218,7 @@ function tickOf(inst, row, kept) {
 //
 // How many of a kind there are as designed.
 //
-function defaultCount(key) {
+function defaultCount(inst, key) {
   if (key === LAYER.RUNNERS) return Runner.DEFAULT_COUNT
   if (key === LAYER.HOPPERS) return Layout.HOPPER_COUNT
   if (key === LAYER.FIREFLIES) return Layout.FIREFLY_COUNT

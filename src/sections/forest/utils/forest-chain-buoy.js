@@ -4,6 +4,7 @@ import * as Growth from '../../../utils/root-growth.js'
 import * as Path from '../../../utils/root-path.js'
 import * as StalkRoot from '../../../utils/stalk-root.js'
 import { createSeededRandom, nextSeed } from '../../../utils/seeded-random.js'
+import * as AntPlace from './forest-ant-place.js'
 import { forestFloorPainterColors } from '../components/forest-floor.js'
 import { addLiddedEyeBerry, addTaperedPass } from './forest-eye-berry.js'
 import { FOREST_PAL } from './forest-palette.js'
@@ -40,6 +41,7 @@ const BUOY_STALK_TIP_FRAC = 0.6
 // to the root's (ROOT_INKS).
 //
 const BUOY_STALK_W = 1.6
+const ANTS = 2
 const BUOY_STALK_LIGHT_FRAC = RootNet.THICK.look.light
 const BUOY_STALK_LIFT = RootNet.THICK.look.lift
 const BUOY_CONTOUR_PAD = 2
@@ -344,7 +346,7 @@ export function create(cfg) {
  * tiles are first baked (undergroundLayers); unasked, they are laid
  * heeding none of it.
  * @param {Object} inst - Chain-buoy inst
- * @param {Array<{sprite: string, x: number, y: number}>} layers - The trees' roots' sprites with their world top-left
+ * @param {Array<{sprite: string, x: number, y: number, density?: number}>} layers - The sprites of the trees' roots and of the anthill with their world top-left (`density`: px of the picture to a world px)
  * @param {Array<Object>|null} [buried=null] - The earth band's front stones (Earth.pickFronts)
  */
 export function clearRoots(inst, layers, buried = null) {
@@ -431,6 +433,20 @@ export function prewarm(inst) {
  */
 export function undergroundLayers(inst) {
   return rootTilesOf(inst).map(baked => ({ sprite: baked.sprite, x: baked.x, y: baked.y }))
+}
+
+/**
+ * What of them the forest's ants crawl over: every stalk up to its eye, wherever it sways.
+ * @param {Object} inst - Chain-buoy inst
+ * @param {number} z - Their draw z
+ * @param {() => boolean} isShown - Whether they show now
+ * @returns {Array<Object>} Places (forest-ant-place.js)
+ */
+export function antPlaces(inst, z, isShown) {
+  return inst.buoys.map(buoy => {
+    const half = buoy.segmentWidth * BUOY_STALK_W / 2
+    return AntPlace.onLine({ line: buildBuoyChainPoints(buoy, inst.time), half: [half, half * BUOY_STALK_TIP_FRAC], z, ants: ANTS, isShown })
+  })
 }
 
 /**
@@ -629,13 +645,14 @@ function inkMaskOf(k, layers) {
 function inkCellsOf(k, layer) {
   const read = EarthMerge.readSpritePixels(k, layer.sprite)
   if (!read) return null
+  const cell = CLEAR_CELL * (layer.density ?? 1)
   const grow = Math.ceil(CLEAR_GAP / CLEAR_CELL)
-  const cols = Math.ceil(read.w / CLEAR_CELL) + grow * 2
-  const rows = Math.ceil(read.h / CLEAR_CELL) + grow * 2
+  const cols = Math.ceil(read.w / cell) + grow * 2
+  const rows = Math.ceil(read.h / cell) + grow * 2
   const ink = new Uint8Array(cols * rows)
   for (let y = 0; y < read.h; y++) {
-    const row = (Math.floor(y / CLEAR_CELL) + grow) * cols + grow
-    for (let x = 0; x < read.w; x++) read.pixels[(y * read.w + x) * RGBA + ALPHA_AT] >= CLEAR_ALPHA && (ink[row + Math.floor(x / CLEAR_CELL)] = 1)
+    const row = (Math.floor(y / cell) + grow) * cols + grow
+    for (let x = 0; x < read.w; x++) read.pixels[(y * read.w + x) * RGBA + ALPHA_AT] >= CLEAR_ALPHA && (ink[row + Math.floor(x / cell)] = 1)
   }
   const cells = new Uint8Array(cols * rows)
   for (let i = 0; i < ink.length; i++) ink[i] && growCell(cells, cols, rows, i, grow)

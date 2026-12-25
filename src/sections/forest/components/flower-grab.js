@@ -61,7 +61,7 @@ const HERO_CENTER_DY = 12
 const HERO_FOOT_DY = 38
 //
 // Hero squash: the coils squeeze him thin, the pull stretches him tall,
-// the narrowing tunnel keeps him squeezed.
+// the vines keep him squeezed all the way down.
 //
 const SQUEEZE_SQUASH = 0.08
 const PULL_SQUASH = 0.14

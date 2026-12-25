@@ -6,6 +6,7 @@ import * as PlantSway from './forest-plant-sway.js'
 import { STONE_KIND, forestGroundStones } from './forest-stones.js'
 import * as EarthMerge from './forest-earth-merge.js'
 import * as TreeRoots from './forest-tree-roots.js'
+import * as AntPlace from './forest-ant-place.js'
 //
 // The right big tree (shore accent left of the chain-buoy eyes), cut from
 // assets/forest/right_tree.png: the tree above ground stands on the ground line, its
@@ -43,6 +44,12 @@ const BARK = { x: 312, y: 862, w: 160, h: 132 }
 //
 const BRANCH = { x1: 440, x2: 605, y: 254 }
 const BRANCH_HALF_W = 4
+//
+// Its trunk between two clumps of leaves, for the ants: [y, x1, x2] on the picture, top to
+// bottom.
+//
+const TRUNK_ROWS = [[838, 338, 441], [880, 335, 447], [920, 332, 452], [960, 328, 456], [996, 326, 460]]
+const ANTS = 7
 //
 // The broken branch on the picture: its rect, the point on its stick's
 // middle line under the cut stump and the stick's end at the leaves (the
@@ -157,6 +164,17 @@ export function create(cfg) {
 }
 
 /**
+ * What of it the forest's ants crawl over: its trunk up to the leaves.
+ * @param {{x: number, y: number}} foot - World point where the trunk meets the ground
+ * @param {number} scale - World px per picture px
+ * @param {number} z - The tree's draw z
+ * @returns {Array<Object>} Places (forest-ant-place.js)
+ */
+export function antPlaces(foot, scale, z) {
+  return [AntPlace.create({ rows: AntPlace.rowsOf(TRUNK_ROWS, { x: FOOT_X, y: FOOT_Y }, foot, scale), z, ants: ANTS })]
+}
+
+/**
  * The foot of the tree's trunk on its own canvas, cut off level a given
  * height over the ground line (waits for loadForestShoreTree()).
  * @param {number} height - World px from the ground line up to the cut
@@ -174,6 +192,17 @@ export function cutTrunkFoot(height) {
     cutX2: (STUMP_CUT.x2 - STUMP.x) * scale,
     sunk: GROUND_TUCK
   }
+}
+
+/**
+ * How far that cut reaches left and right of the trunk's middle.
+ * @param {number} height - World px from the ground line up to the cut
+ * @returns {{x1: number, x2: number}|null} Null before the picture is loaded
+ */
+export function cutEnds(height) {
+  if (!sheet) return null
+  const scale = (height + GROUND_TUCK) / (FOOT_Y - STUMP.y)
+  return { x1: (STUMP_CUT.x1 - FOOT_X) * scale, x2: (STUMP_CUT.x2 - FOOT_X) * scale }
 }
 
 /**

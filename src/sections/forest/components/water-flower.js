@@ -1,4 +1,5 @@
 import * as FlowerPicture from '../utils/forest-water-flower-picture.js'
+import * as AntPlace from '../utils/forest-ant-place.js'
 import * as Shape from '../utils/forest-water-flower-shape.js'
 import * as Stem from '../utils/forest-water-flower-stem.js'
 import * as WaterDrop from '../utils/forest-water-drop.js'
@@ -64,6 +65,11 @@ const LEAF_SEED = 41.7
 // run but another place. A bite off the bell is a push PIERCE_SEC s long.
 //
 const BRUSH_REACH_MORE = 6
+//
+// The forest's ants on its stem: how many, and how far off its middle they go (px, foot and neck).
+//
+const ANTS = 3
+const ANT_HALF = [3, 2]
 const HERO_FULL_SPEED = 320
 const BRUSH_MAX_DT = 0.033
 const BELL_HALF_W = 24
@@ -391,6 +397,17 @@ export function pierce(inst) {
   Stem.jerkBell(inst.stem, 1, PIERCE_SEC)
   detach(inst)
   return true
+}
+
+/**
+ * What of it the forest's ants crawl over: its stem, wherever that sways, up to the bell.
+ * @param {Object} inst - Water flower inst
+ * @param {number} z - The flower's draw z
+ * @returns {Object} Place (forest-ant-place.js)
+ */
+export function antPlace(inst, z) {
+  const { shape: { line }, x, groundY } = inst
+  return AntPlace.onLine({ line, half: ANT_HALF, from: { x, y: groundY }, z, ants: ANTS, isShown: () => !inst.obj.hidden })
 }
 
 /**

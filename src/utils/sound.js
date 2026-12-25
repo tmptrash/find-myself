@@ -236,19 +236,9 @@ const VINE_RUSTLE_BAND = 2600
 const VINE_RUSTLE_Q = 0.9
 const VINE_RUSTLE_GAIN = 0.05
 //
-// A trampoline mushroom snapping back wide after an idle squeeze: a soft,
-// low rubbery "plop" (a sine gliding TRAMP_SNAP_TONE_START→END Hz) over a
-// barely heard muffled puff of noise. Both swell in over TRAMP_SNAP_ATTACK_SEC
-// so the plop has no click at its start.
+// A soft sound swells in over this (s), so it has no click at its start.
 //
-const TRAMP_SNAP_SEC = 0.18
-const TRAMP_SNAP_ATTACK_SEC = 0.03
-const TRAMP_SNAP_TONE_START = 95
-const TRAMP_SNAP_TONE_END = 170
-const TRAMP_SNAP_TONE_GAIN = 0.04
-const TRAMP_SNAP_TICK_SEC = 0.07
-const TRAMP_SNAP_TICK_LP = 450
-const TRAMP_SNAP_TICK_GAIN = 0.012
+const SOFT_ATTACK_SEC = 0.03
 //
 // Valera's cry before it flies off: a small creature's one squeak (how long,
 // its pitch at its start, its top — `peakAt` of the way — and its end), a thin buzz through a mouth that opens
@@ -798,11 +788,10 @@ export function playForestAppleSoftFall(instance, near = 1, x) {
  * @param {Object} instance - Sound instance from create()
  * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)
  * @param {number} x - World X it sounds from
- * @param {string} way - Whether it hangs or stands (Halo.WAY)
  */
-export function playWink(instance, near, x, way) {
+export function playWink(instance, near, x) {
   if (!instance?.audioContext || near <= 0 || globalMuteProceduralSounds) return
-  WinkSound.play(instance.audioContext, Side.at(instance.sides, x).out, near, way)
+  WinkSound.play(instance.audioContext, Side.at(instance.sides, x).out, near)
 }
 
 /**
@@ -1387,39 +1376,6 @@ export function playValeraCry(instance, near, x) {
   playSqueak(ctx, out, near)
 }
 /**
- * A trampoline mushroom snaps back wide after an idle squeeze: a small plop.
- * @param {Object} instance - Sound instance from create()
- * @param {number} [near=1] - How loud it is heard: 0 (far) … 1 (right by the hero)
- * @param {number} [x] - World X it sounds from (none: the middle)
- */
-export function playTrampMushroomSnap(instance, near = 1, x) {
-  const ctx = runningProceduralContext(instance)
-  if (!ctx || near <= 0) return
-  const { out } = Side.at(instance.sides, x)
-  const now = ctx.currentTime
-  const end = now + TRAMP_SNAP_SEC
-  const tone = ctx.createOscillator()
-  tone.type = 'sine'
-  tone.frequency.setValueAtTime(TRAMP_SNAP_TONE_START, now)
-  tone.frequency.exponentialRampToValueAtTime(TRAMP_SNAP_TONE_END, end)
-  const toneEnv = createSoftEnvelope(ctx, now, TRAMP_SNAP_TONE_GAIN * near, TRAMP_SNAP_SEC)
-  tone.connect(toneEnv)
-  toneEnv.connect(out)
-  const tick = ctx.createBufferSource()
-  tick.buffer = createReadyTvNoiseBuffer(ctx, TRAMP_SNAP_TICK_SEC)
-  const lp = ctx.createBiquadFilter()
-  lp.type = 'lowpass'
-  lp.frequency.value = TRAMP_SNAP_TICK_LP
-  const tickEnv = createSoftEnvelope(ctx, now, TRAMP_SNAP_TICK_GAIN * near, TRAMP_SNAP_TICK_SEC)
-  tick.connect(lp)
-  lp.connect(tickEnv)
-  tickEnv.connect(out)
-  tone.start(now)
-  tick.start(now)
-  tone.stop(end)
-  tick.stop(now + TRAMP_SNAP_TICK_SEC)
-}
-/**
  * The apple bug's tongue shot out: like a rope thrown and pulled taut
  * (rope-sound.js).
  * @param {Object} instance - Sound instance from create()
@@ -1788,12 +1744,12 @@ function createFlowerEnvelope(ctx, at, peak, duration) {
 }
 //
 // The trampoline plop's envelope: like createFlowerEnvelope, but swelling in
-// over TRAMP_SNAP_ATTACK_SEC so the start is soft.
+// over SOFT_ATTACK_SEC so the start is soft.
 //
 function createSoftEnvelope(ctx, at, peak, duration) {
   const env = ctx.createGain()
   env.gain.setValueAtTime(FLOWER_SFX_FLOOR, at)
-  env.gain.linearRampToValueAtTime(peak, at + TRAMP_SNAP_ATTACK_SEC)
+  env.gain.linearRampToValueAtTime(peak, at + SOFT_ATTACK_SEC)
   env.gain.exponentialRampToValueAtTime(FLOWER_SFX_FLOOR, at + duration)
   return env
 }

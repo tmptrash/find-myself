@@ -9,7 +9,7 @@ import { applyForestFilmGrainToCanvas } from '../utils/forest-parallax-grain.js'
 // Tunnel the eye-flower's vines tear through the island while they drag the
 // hero under. Nothing of it exists before the pull: a narrow ragged crack
 // splits the turf, then the cut runs down through the soil and past the
-// bottom of the playfield, winding a little, narrowing and darkening.
+// bottom of the playfield, winding a little, widening and darkening.
 // The walls are the edge of the cave level's grounds (forest-soil-edge.js):
 // torn soil with moss on it and ledges. No roots in it: the flower's vines alone hold
 // the hero and go down with him (eye-flower.js drawPulled).
@@ -25,8 +25,13 @@ const TAU = Math.PI * 2
 const SPINE_STEP = 4
 const SURFACE_OVERLAP = 6
 const HW_TOP = 32
-const HW_BOTTOM = 20
+const HW_BOTTOM = 50
 const HW_MIN = 11
+//
+// It widens as it goes down, and over its last FLARE.px it opens out into the
+// cave, each side by up to its own px more: no neck where he drops out of it.
+//
+const FLARE = { px: 80, left: 2, right: 26 }
 const LEAN_PX = 30
 const LEAN_POW = 1.3
 const WIGGLE_AMP = 8
@@ -51,9 +56,10 @@ const WALL_THIN = 0.55
 const WALL_FULL = 60
 const WALL_END = 80
 //
-// The cut opens into the cave with no edge of its own: gone clear over its last END_FADE px.
+// The cut opens into the cave with no edge of its own: it goes clear over END_FADE.px,
+// all of it gone the last END_FADE.bare px, where the cave's own ceiling shows.
 //
-const END_FADE = 48
+const END_FADE = { px: 14, bare: 15 }
 const LEDGE_COUNT = 7
 const LEDGE_DEPTH_MIN = 4
 const LEDGE_DEPTH_RANGE = 6
@@ -336,10 +342,11 @@ function buildSpine(inst, rng) {
     const wiggle = WIGGLE_AMP * Math.sin(y / WIGGLE_LEN + phase) + WIGGLE_NOISE_AMP * noiseAt(noise.wig, WIGGLE_NOISE_STEP, d)
     const x = inst.x + inst.leanDir * inst.leanPx * Math.pow(t, LEAN_POW) + wiggle * wigIn
     const hw = HW_TOP + (HW_BOTTOM - HW_TOP) * t
+    const flare = clamp01(1 - (inst.bottomY - y) / FLARE.px) ** 2
     const hwL = Math.max(HW_MIN, hw * (1 + EDGE_NOISE_AMP * noiseAt(noise.left, EDGE_NOISE_STEP, d)) +
-      EDGE_JAG_PX * noiseAt(noise.jagL, EDGE_JAG_STEP, d) - ledgeBite(ledges, -1, y) + mouth2 * MOUTH_OPEN_PX)
+      EDGE_JAG_PX * noiseAt(noise.jagL, EDGE_JAG_STEP, d) - ledgeBite(ledges, -1, y) + mouth2 * MOUTH_OPEN_PX + flare * FLARE.left)
     const hwR = Math.max(HW_MIN, hw * (1 + EDGE_NOISE_AMP * noiseAt(noise.right, EDGE_NOISE_STEP, d)) +
-      EDGE_JAG_PX * noiseAt(noise.jagR, EDGE_JAG_STEP, d) - ledgeBite(ledges, 1, y) + mouth2 * MOUTH_OPEN_PX)
+      EDGE_JAG_PX * noiseAt(noise.jagR, EDGE_JAG_STEP, d) - ledgeBite(ledges, 1, y) + mouth2 * MOUTH_OPEN_PX + flare * FLARE.right)
     inst.spine.push({ y, x, t, l: x - hwL, r: x + hwR })
   }
 }
@@ -423,13 +430,15 @@ function paintTunnel(inst, ctx, rng, box) {
 // The cut's bottom thinning out to nothing (see END_FADE).
 //
 function fadeEnd(inst, ctx, box) {
-  const fade = ctx.createLinearGradient(0, inst.bottomY - END_FADE, 0, inst.bottomY)
+  const gone = inst.bottomY - END_FADE.bare
+  const from = gone - END_FADE.px
+  const fade = ctx.createLinearGradient(0, from, 0, gone)
   fade.addColorStop(0, 'rgba(0, 0, 0, 0)')
   fade.addColorStop(1, 'rgba(0, 0, 0, 1)')
   ctx.save()
   ctx.globalCompositeOperation = 'destination-out'
   ctx.fillStyle = fade
-  ctx.fillRect(box.x1, inst.bottomY - END_FADE, box.w, box.y2 - inst.bottomY + END_FADE)
+  ctx.fillRect(box.x1, from, box.w, box.y2 - from)
   ctx.restore()
 }
 //

@@ -19,6 +19,7 @@
 //
 const layers = new WeakMap()
 const smoothLayers = new WeakMap()
+const keptLayers = new WeakMap()
 const BYTE_MAX = 255
 const OPAQUE = 1
 
@@ -35,19 +36,28 @@ const OPAQUE = 1
  * @param {boolean} [smooth=false] - Laid back through the smoothly sampled layer (for a caller that lays it back scaled)
  */
 export function drawFaded(k, rect, opacity, draw, fixed = false, tint = null, smooth = false) {
-  const cam = fixed ? new k.Mat23() : k.getCamTransform()
-  const layer = layerOf(k, smooth ? smoothLayers : layers, rect.w * cam.a, rect.h * cam.a)
-  const corner = cam.transform(k.vec2(rect.x, rect.y))
-  corner.x = Math.floor(corner.x * layer.density) / layer.density
-  corner.y = Math.floor(corner.y * layer.density) / layer.density
-  layer.matrix = layerMatrix(k, cam, corner, layer)
-  layer.draw = draw
-  layer.canvas.draw(layer.paint)
-  layer.draw = null
-  const at = cam.inverse.transform(corner)
-  const w = layer.w / cam.a
-  const h = layer.h / cam.a
-  k.drawCanvas({ canvas: layer.canvas, pos: k.vec2(at.x, at.y + h - k.height()), width: w, height: h, opacity, color: tint ?? undefined })
+  layBack(k, drawInto(k, smooth ? smoothLayers : layers, rect, draw, fixed), { opacity, color: tint ?? undefined })
+}
+
+/**
+ * Draws what `draw` draws, within a world rect, into a layer kept for that, to be
+ * laid back as often as wanted (layKept) till the next one is kept.
+ * @param {Object} k - Kaplay instance
+ * @param {{x: number, y: number, w: number, h: number}} rect - World rect all of the draw lies in
+ * @param {() => void} draw - Draws it (in the world, as ever)
+ */
+export function keep(k, rect, draw) {
+  drawInto(k, keptLayers, rect, draw, false)
+}
+
+/**
+ * Lays back what was last kept.
+ * @param {Object} k - Kaplay instance
+ * @param {Object} paint - What it is laid with: opacity, colour, shader, blend
+ */
+export function layKept(k, paint) {
+  const layer = keptLayers.get(k)
+  layer && layBack(k, layer, paint)
 }
 
 /**
@@ -64,6 +74,26 @@ export function sampleSmoothly(k, canvas) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
   tex.unbind()
+}
+//
+// The draw, whole, in a layer of a kind; the world rect the layer covers is left on it (`at`).
+//
+function drawInto(k, kept, rect, draw, fixed) {
+  const cam = fixed ? new k.Mat23() : k.getCamTransform()
+  const layer = layerOf(k, kept, rect.w * cam.a, rect.h * cam.a)
+  const corner = cam.transform(k.vec2(rect.x, rect.y))
+  corner.x = Math.floor(corner.x * layer.density) / layer.density
+  corner.y = Math.floor(corner.y * layer.density) / layer.density
+  layer.matrix = layerMatrix(k, cam, corner, layer)
+  layer.draw = draw
+  layer.canvas.draw(layer.paint)
+  layer.draw = null
+  const at = cam.inverse.transform(corner)
+  layer.at = { x: at.x, y: at.y, w: layer.w / cam.a, h: layer.h / cam.a }
+  return layer
+}
+function layBack(k, { canvas, at }, paint) {
+  k.drawCanvas({ canvas, pos: k.vec2(at.x, at.y + at.h - k.height()), width: at.w, height: at.h, ...paint })
 }
 //
 // The layer cleared to nothing (the engine clears to its background:
@@ -95,7 +125,7 @@ function layerMatrix(k, cam, corner, layer) {
   return cam.inverse.mul(fit).mul(cam)
 }
 //
-// This k's layer of a kind (`kept`: layers or smoothLayers), `w` x `h`
+// This k's layer of a kind (`kept`: layers, smoothLayers or keptLayers), `w` x `h`
 // screen px at least: its size in screen px, the buffer px per screen px,
 // the engine's GL context.
 //

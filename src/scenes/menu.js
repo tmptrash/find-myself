@@ -2,6 +2,7 @@ import * as Sound from "../utils/sound.js"
 import { CFG } from "../cfg.js"
 import { getRGB, bindBackToMenuKeys, bindStartGameKeys, onPhysicalKeyPress } from "../utils/helper.js"
 import * as Hero from "../components/hero.js"
+import * as Halo from "../utils/halo.js"
 import { showTransitionToLevel } from "../utils/transition.js"
 import { goAfterPreparingAssets } from "../utils/lesson-assets.js"
 import { getProgress, get, set, normalizeSceneName } from "../utils/progress.js"
@@ -12,16 +13,18 @@ import { bindPointerActivate } from '../utils/pointer-activate.js'
 import * as NoMouse from '../utils/no-mouse.js'
 import { unloadSprite } from '../utils/sprite-unload.js'
 import { registerEngineTeardown, unregisterEngineTeardown } from '../utils/engine-teardown.js'
-import { PART, generateForestMenuBackdrop, forestMenuLayout, forestMenuFoot, loadForestMenuBackdropArt, releaseForestArt } from '../sections/forest/utils/forest-menu-bg.js'
+import { PART, generateForestMenuBackdrop, forestMenuLayout, forestMenuFoot, forestMenuAntWays, loadForestMenuBackdropArt, releaseForestArt } from '../sections/forest/utils/forest-menu-bg.js'
 import * as Clouds from '../sections/forest/utils/forest-clouds.js'
 import { releaseForestBackdrop } from '../sections/forest/scenes/level0.js'
 import * as ChainBuoy from '../sections/forest/utils/forest-chain-buoy.js'
 import { forestEyeBerryColors } from '../sections/forest/utils/forest-eye-berry.js'
-import { FOREST_PAL, forestRgb } from '../sections/forest/utils/forest-palette.js'
+import { FOREST_PAL } from '../sections/forest/utils/forest-palette.js'
 import * as Lake from '../components/lake.js'
 import * as PlantSway from '../sections/forest/utils/forest-plant-sway.js'
 import * as ForestGrass from '../sections/forest/utils/forest-grass.js'
 import * as BombTree from '../sections/forest/utils/forest-bomb-tree.js'
+import * as Anthill from '../sections/forest/components/anthill.js'
+import * as Ants from '../sections/forest/components/ants.js'
 import * as Predator from '../sections/forest/components/predator.js'
 import * as SpikyTomato from '../sections/forest/components/spiky-tomato.js'
 import * as TrampMushroom from '../sections/forest/utils/forest-tramp-mushroom.js'
@@ -199,6 +202,12 @@ const MENU_APPLE_FALL_AFTER = 7
 const MENU_APPLE_RETRY = 2
 const MENU_BUG_TUNNEL_Z = 1
 const MENU_WATER_FLOWER_Z = 2.5
+//
+// The ants, just over all that is painted into the backdrop.
+//
+const MENU_ANT_Z = 0.5
+const MENU_ANT_OVER = 0.01
+const MENU_ANTHILL_Z = 0.4
 const MENU_FRUIT_Z = 3
 const MENU_FEAST_OVER_FRUIT = 0.1
 const MENU_BUG_Z = 3.5
@@ -494,6 +503,7 @@ export function sceneMenu(k) {
         spots: forestLayout.earTreeSpots.map(spot => ({ x: spot.x, groundY: forestLayout.groundY }))
       }),
       clouds: Clouds.create({ k, x1: 0, x2: k.width(), topY: MENU_CLOUD_TOP }),
+      ants: null,
       crawlerT: 0,
       forestLife: null,
       closed: false,
@@ -988,7 +998,8 @@ function isRepeatedKeyPress(inst, key) {
 // (its completed mark stays) and it starts from its first lesson. Every
 // level after it is forgotten whole, so it is a "?" again until reached —
 // a level, not a cell with none yet (no section: saving under no name
-// threw, and "Restart" ended on the engine's error screen).
+// threw, and "Restart" ended on the engine's error screen). What winks at
+// the hero in them (halo.js) winks again.
 //
 function restartLevel(inst) {
   const level = inst.levels[inst.selected]
@@ -999,7 +1010,9 @@ function restartLevel(inst) {
   //
   level.section === 'forest' && (fresh.flowerSeen = true)
   set(level.section, fresh)
-  inst.levels.slice(level.index + 1).filter(later => later.section).forEach(later => set(later.section, { completed: false }))
+  const later = inst.levels.slice(level.index + 1).filter(({ section }) => section)
+  later.forEach(({ section }) => set(section, { completed: false }))
+  ;[level, ...later].forEach(({ section }) => Halo.forget(section))
   set('lastLesson', level.firstLesson)
   leaveForLevel(inst, level.section, level.firstLesson)
 }
@@ -1089,7 +1102,8 @@ function showForestLife(inst, dt) {
   inst.grassLayer.hidden = hidden
   const life = inst.forestLife
   if (!life) return
-  inst.menuTramps.forEach(t => updateMenuTramp(inst, t, dt, hidden))
+  Ants.setHidden(life.ants, hidden)
+  Anthill.setHidden(life.anthill, hidden)
   AppleBug.setHidden(life.bug, hidden)
   WaterFlower.setHidden(life.flower, hidden)
   life.fruitLayer.hidden = hidden
@@ -1103,6 +1117,8 @@ function updateMenuForestLife(inst, dt) {
   inst.lake && Lake.onUpdate(inst.lake)
   const life = inst.forestLife
   if (!life) return
+  Ants.onUpdate(life.ants, dt)
+  Anthill.onUpdate(life.anthill, dt)
   //
   // An apple falls with the level's soft thud, heard with the forest only.
   //
@@ -1659,6 +1675,20 @@ function createMenuGrass(k, pieces, layout) {
   return ForestGrass.create({ k, x1: ground.x1, x2: ground.x2, isSpotFree: isFree, footAt: x => forestMenuFoot(layout, stones, x), baseY: groundAt, scale })
 }
 //
+// The level's tiny ants on the backdrop's ground, trees, stump, stones, stalk-eyes and
+// flower, and in their anthill.
+//
+function createMenuAnts({ k, forestLayout, forestPieces, earTrees, forestEyes }, flower, anthill) {
+  const stones = forestPieces.flatMap(piece => piece.stones ?? [])
+  const lived = [
+    ...Anthill.antPlaces(anthill, MENU_ANT_OVER),
+    ...ChainBuoy.antPlaces(forestEyes, MENU_ANT_Z),
+    WaterFlower.antPlace(flower, MENU_WATER_FLOWER_Z + MENU_ANT_OVER)
+  ]
+  const ways = forestMenuAntWays(forestLayout, stones, earTrees, { ground: MENU_ANT_Z, trees: MENU_ANT_Z }, lived)
+  return Ants.create({ k, ...ways, groundAt: forestLayout.groundAt, groundZ: MENU_ANT_Z, scale: forestLayout.scale })
+}
+//
 // The level's lake for the menu layout (sprites keyed by window size, since
 // the layout follows it).
 //
@@ -1699,24 +1729,14 @@ function createMenuCrawler(inst) {
   return crawler
 }
 //
-// The two ground trampolines, live like the level's: swaying now and
-// then on their own (their contact shadows are baked into the backdrop).
+// The two ground trampolines (their contact shadows are baked into the backdrop).
 //
 function createMenuTramps(k, forestLayout) {
-  return forestLayout.tramps.map(t => {
-    const sprite = TrampMushroom.bake(k, t.kind, t.width)
-    return { ...t, sprite, squash: 0, pos: k.vec2(t.x, t.footY), scale: k.vec2(1, 1), look: { sprite, frame: 0 } }
-  })
-}
-function updateMenuTramp(inst, tramp, dt, hidden) {
-  tramp.squash > 0 && (tramp.squash = Math.max(0, tramp.squash - dt * TrampMushroom.SQUASH_RELAX))
-  TrampMushroom.tickIdleSqueeze(tramp, dt) && !hidden && Sound.playTrampMushroomSnap(inst.sound)
+  return forestLayout.tramps.map(t => ({ sprite: TrampMushroom.bake(k, t.kind, t.width), pos: k.vec2(t.x, t.footY) }))
 }
 function drawMenuTramp(k, tramp, opacity) {
   if (!tramp.sprite) return
-  const look = TrampMushroom.squeezeLook(tramp.sprite, tramp, tramp.look)
-  tramp.scale.y = 1 - tramp.squash * TrampMushroom.SQUASH_DRAW
-  k.drawSprite({ sprite: look.sprite, frame: look.frame, pos: tramp.pos, anchor: 'bot', scale: tramp.scale, opacity })
+  k.drawSprite({ sprite: tramp.sprite, pos: tramp.pos, anchor: 'bot', opacity })
 }
 //
 // The forest's live life is created once its pictures are baked on this k
@@ -1749,10 +1769,6 @@ function createMenuForestLife(inst) {
   const orchard = { k, treeFruitSpots: [], treeApples: TreeFruit.createForestTreeApples(hangs, leftTreeApplePicture(k)) }
   TreeFruit.restoreForestTreeApples(orchard, MENU_TREE_APPLES)
   const midges = createForestMidges(k, groundY, k.width(), { lakeX2: lake.x2, trampX: branchTrampX, lakeOnly: true, z: MENU_MIDGE_Z })
-  //
-  // The level's warm gold (left unset, midges fall back to the void green).
-  //
-  midges.midgeRgb = forestRgb('forestLight')
   const flower = WaterFlower.create({
     k,
     x: forestLayout.flowerX,
@@ -1764,11 +1780,15 @@ function createMenuForestLife(inst) {
     sfx: inst.sound,
     onSoilWatered: () => onMenuDropLanded(inst)
   })
+  const anthill = Anthill.create({ k, x: forestLayout.anthillX, groundY, z: MENU_ANTHILL_Z, moundZ: MENU_ANTHILL_Z })
+  const ants = createMenuAnts(inst, flower, anthill)
   inst.crawler.levelInst = orchard
   inst.forestLife = {
     orchard,
     midges,
     flower,
+    anthill,
+    ants,
     fruitLayer: TreeFruit.mountForestTreeFruitLayer(k, orchard, MENU_FRUIT_Z),
     bug: AppleBug.create({
       k,
@@ -1778,6 +1798,7 @@ function createMenuForestLife(inst) {
       treeX: appleTreeX,
       levelInst: orchard,
       midges,
+      ants,
       flower,
       predator: inst.crawler,
       fieldTrampX: branchTrampX,

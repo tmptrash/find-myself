@@ -721,9 +721,19 @@ export function onDraw(inst, view) {
   const k = inst.k
   const shown = inst.shown
   for (let i = 0; i < inst.worms.length && shown.worm; i++) Worm.onDraw(inst.worms[i], k, inst.parts, view)
-  for (let i = 0; i < inst.lice.length && shown.louse; i++) inst.lice[i].coiled || isAmongStakes(inst, inst.lice[i]) || Woodlouse.onDraw(inst.lice[i], k, inst.parts, view)
+  for (let i = 0; i < inst.lice.length && shown.louse; i++) inst.lice[i].coiled || isAmongStakes(inst, inst.lice[i]) || drawStirring(inst, inst.lice[i], view)
   for (let i = 0; i < inst.newts.length && shown.blindNewt && shown.louse; i++) Newt.drawPaw(inst.newts[i], k, inst.parts)
   for (let i = 0; i < inst.aphids.length && shown.glowAphid; i++) Aphid.onDraw(inst.aphids[i], k, inst.parts, view, inst.time)
+}
+
+/**
+ * Draws one woodlouse once more, as it winks (halo.js).
+ * @param {Object} inst - The world
+ * @param {Object} louse - Woodlouse
+ * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
+ */
+export function drawLouse(inst, louse, view) {
+  inst.parts && Woodlouse.onDraw(louse, inst.k, inst.parts, view)
 }
 
 /**
@@ -3690,6 +3700,14 @@ function forgetPrey(told) {
 function drawNewt(inst, newt, view) {
   Newt.onDraw(newt, inst.k, inst.parts, view)
   Newt.drawStripe(newt, inst.k, inst.parts, inst.stripe, view)
+}
+//
+// A woodlouse in its layer, stirring if it is the one that winks (`beginStir`, given by the level).
+//
+function drawStirring(inst, louse, view) {
+  const stirs = inst.beginStir?.(louse)
+  drawLouse(inst, louse, view)
+  stirs && inst.k.popTransform()
 }
 //
 // A woodlouse is among the stakes (drawn behind them) once any of it is in

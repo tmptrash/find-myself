@@ -5,6 +5,7 @@ import * as TubeMesh from '../../../utils/tube-mesh.js'
 import * as TunnelPicture from '../utils/forest-bug-tunnel-picture.js'
 import * as Way from '../utils/forest-bug-way.js'
 import * as WalkLine from '../utils/forest-walk-line.js'
+import * as Ants from './ants.js'
 import * as WaterFlower from './water-flower.js'
 import * as Predator from './predator.js'
 import * as PredatorFeast from './predator-fruit-feast.js'
@@ -186,6 +187,11 @@ const TONGUE = {
   BACK: 'back'
 }
 const PARAMS = FOREST_CFG.appleBug
+//
+// Before the left tree's trunk (so far either side of its middle, softly `out` px farther) it stands on
+// the ground the trunk's foot is painted on: `down` px under the ground line.
+//
+const TRUNK_FOOT = { half: 32, out: 16, down: 3.5 }
 const COLORS = FOREST_PAL.appleBug
 const RAD_TO_DEG = 180 / Math.PI
 const MAX_FRAME_DT = 0.1
@@ -344,6 +350,11 @@ const TONGUE_SAG_MAX = 13
 const TONGUE_RIPPLE = 0.9
 const TONGUE_WAVE = 11
 const TONGUE_SLACK_AT_ONCE = 0.2
+//
+// It takes an ant on the ground at least this far ahead instead of a midge so often as it
+// hunts, and tasting the air by the tree; one it chews is so big (px).
+//
+const ANT = { ahead: 34, share: 0.35, shareWander: 0.5, r: 1.8 }
 const TONGUE_MIN_AHEAD = 6
 //
 // No foot steps nearer to the lake's edge than this: the ground ends there.
@@ -516,13 +527,14 @@ const pictureByK = new WeakMap()
  * @param {Object} [cfg.midges] - Midges controller (prey over the lake)
  * @param {Object} [cfg.flower] - Water flower inst (its falling water scares the bug)
  * @param {Object} [cfg.predator] - Crawler inst (the bug leaves an apple it eats)
+ * @param {Object} [cfg.ants] - The forest's ants (ants.js): it eats one now and then (see setAnts)
  * @param {Object} [cfg.sound] - Sound instance (its tongue and its jaws are heard)
  * @param {number} cfg.tunnelZ - Draw layer of the burrow (and the apples in its cave)
  * @param {number} cfg.z - Draw layer of the bug
  * @returns {Object|null} Bug inst (null if its pictures are not baked)
  */
 export function create(cfg) {
-  const { k, holeX, groundY, groundLine, lakeX2, treeX, levelInst, midges = null, flower = null, predator = null, fieldTrampX = null, sound = null } = cfg
+  const { k, holeX, groundY, groundLine, lakeX2, treeX, levelInst, midges = null, ants = null, flower = null, predator = null, fieldTrampX = null, sound = null } = cfg
   const baked = pictureByK.get(k)
   if (!baked) return null
   const { bug, tunnel } = baked
@@ -537,6 +549,8 @@ export function create(cfg) {
     holeX,
     groundY,
     groundLine,
+    treeX,
+    ants,
     surfaceY: groundY,
     mouthX,
     tunnelPos: k.vec2(Math.round(tunnelX + tunnel.dx), Math.round(tunnelTopY + tunnel.dy)),
@@ -639,9 +653,10 @@ export function create(cfg) {
     flanks: [TubeMesh.create(k, bug.along, TUBE_ROWS), TubeMesh.create(k, bug.along, TUBE_ROWS)],
     strand: StripMesh.create(k, Array.from({ length: TONGUE_STATIONS }, (_, i) => i / (TONGUE_STATIONS - 1))),
     legs: [],
-    tongue: { phase: TONGUE.IDLE, t: 0, out: 0, back: 0, shot: false, prey: null, caught: null, tipX: 0, tipY: 0, waitLeft: 0 },
+    tongue: { phase: TONGUE.IDLE, t: 0, out: 0, back: 0, shot: false, prey: null, isAnt: false, caught: null, tipX: 0, tipY: 0, waitLeft: 0 },
     chewLeft: 0,
     chewed: null,
+    antColor: getRGB(k, CFG.visual.colors.palette.ant.body),
     flickLeft: randomIn(FLICK_WAIT_MIN, FLICK_WAIT_MAX),
     fruit: null,
     appleFrom: 0,
@@ -749,6 +764,15 @@ export async function load(k) {
 export function holeClearSpan(holeX) {
   const { lip } = TunnelPicture.layout(PARAMS.tunnelWidth, PARAMS.tunnelDepthShare)
   return { x1: holeX + lip.x1 - HOLE_CLEAR_PAD, x2: holeX + lip.x2 + HOLE_CLEAR_PAD }
+}
+
+/**
+ * Gives it the forest's ants to hunt, made after it.
+ * @param {Object} inst - Apple bug inst
+ * @param {Object} ants - Ants inst (ants.js)
+ */
+export function setAnts(inst, ants) {
+  inst.ants = ants
 }
 
 /**
@@ -961,7 +985,9 @@ function tickWander(inst, dt) {
   if (inst.stateLeft <= 0) return startOuting(inst)
   walk(inst, dt, PARAMS.stroll) && (inst.goalX = wanderGoal(inst))
   inst.flickLeft -= dt
-  inst.flickLeft <= 0 && inst.chewLeft <= 0 && inst.tongue.phase === TONGUE.IDLE && flickTongue(inst)
+  if (inst.flickLeft > 0 || inst.chewLeft > 0 || inst.tongue.phase !== TONGUE.IDLE) return
+  const ant = antNear(inst, ANT.shareWander)
+  ant ? shootAt(inst, ant, true) : flickTongue(inst)
 }
 //
 // The run from the doorway to the lip; an apple in its mouth goes in with
@@ -1911,10 +1937,12 @@ function updateFloor(inst, dt) {
 }
 //
 // The ground line's surface under a world X (raycast), flat where it has
-// nothing.
+// nothing; before the left tree's trunk, whose foot is painted lower than that line, as low.
 //
 function surfaceAt(inst, x) {
-  return inst.groundLine ? GroundLine.surfaceY(inst.groundLine, x, inst.surfaceY) : inst.surfaceY
+  const line = inst.groundLine ? GroundLine.surfaceY(inst.groundLine, x, inst.surfaceY) : inst.surfaceY
+  const near = Math.max(0, Math.min(1, 1 - (Math.abs(x - inst.treeX) / inst.zoom - TRUNK_FOOT.half) / TRUNK_FOOT.out))
+  return line + (inst.surfaceY + TRUNK_FOOT.down * inst.zoom - line) * near * near * (3 - 2 * near)
 }
 //
 // Height of a walking line (points left to right) at x, flat past its ends.
@@ -2355,13 +2383,25 @@ function stepLeg(inst, leg, share, lead) {
 //
 function shootTongue(inst) {
   const mouth = mouthWorld(inst)
-  const prey = Atmosphere.findForestMidgeNear(inst.midges, mouth.x, mouth.y, PARAMS.tongueReach,
+  const ant = antNear(inst, ANT.share)
+  const prey = ant ?? Atmosphere.findForestMidgeNear(inst.midges, mouth.x, mouth.y, PARAMS.tongueReach,
     inst.facing, TONGUE_MIN_AHEAD)
   inst.tongue.waitLeft = randomIn(PARAMS.tongueWaitMin, PARAMS.tongueWaitMax)
-  if (!prey) return
+  prey && shootAt(inst, prey, Boolean(ant))
+}
+function shootAt(inst, prey, isAnt) {
+  inst.flickLeft = randomIn(FLICK_WAIT_MIN, FLICK_WAIT_MAX)
   Object.assign(inst.tongue, {
-    phase: TONGUE.AIM, t: 0, shot: true, prey, caught: null, out: PARAMS.tongueOut, back: PARAMS.tongueBack
+    phase: TONGUE.AIM, t: 0, shot: true, prey, isAnt, caught: null, out: PARAMS.tongueOut, back: PARAMS.tongueBack
   })
+}
+//
+// An ant before it within its tongue's reach, that so often; else null.
+//
+function antNear(inst, share) {
+  if (!inst.ants || Math.random() >= share) return null
+  const mouth = mouthWorld(inst)
+  return Ants.findNear(inst.ants, mouth.x, mouth.y, PARAMS.tongueReach, inst.facing, ANT.ahead * inst.zoom)
 }
 function flickTongue(inst) {
   inst.flickLeft = randomIn(FLICK_WAIT_MIN, FLICK_WAIT_MAX)
@@ -2448,8 +2488,8 @@ function restHead(inst) {
 function catchPrey(inst) {
   const { tongue } = inst
   tongue.phase = TONGUE.BACK
-  if (!tongue.prey || tongue.prey.caught) return
-  Atmosphere.catchForestMidge(tongue.prey)
+  if (!tongue.prey || tongue.prey.caught || tongue.prey.isCaught) return
+  tongue.isAnt ? Ants.catchAnt(tongue.prey) : Atmosphere.catchForestMidge(tongue.prey)
   tongue.caught = tongue.prey
   tongue.prey = null
 }
@@ -2701,14 +2741,14 @@ function drawLegs(inst, legs, far, turned = true) {
     drawLeg(inst, inst.legs[i], solved, dimmed(inst, far ? inst.farShade : inst.tint, solved.spot)))
 }
 //
-// The midge it chews, between its lips (see CHEW_TIME).
+// The midge or the ant it chews, between its lips (see CHEW_TIME).
 //
 function drawChewed(inst, head) {
   const { k, bug: { lips, throat }, chewed } = inst
   const left = 1 - (1 - inst.chewLeft / CHEW_TIME) / CHEW_GONE
   if (left <= 0) return
   const at = headPoint(inst, { x: throat.x + (lips.x - throat.x) * CHEW_AT, y: throat.y + (lips.y - throat.y) * CHEW_AT })
-  k.drawCircle({ pos: vecOf(k, framePoint(inst, head, at)), radius: chewed.radius * left * Math.min(1, inst.jaw / CHEW_OPEN), color: Atmosphere.forestMidgeColor(k, inst.midges) })
+  k.drawCircle({ pos: vecOf(k, framePoint(inst, head, at)), radius: (chewed.radius ?? ANT.r) * left * Math.min(1, inst.jaw / CHEW_OPEN), color: chewed.radius ? Atmosphere.forestMidgeColor(k) : inst.antColor })
 }
 //
 // The pupil on one eye's white with its glint; seen from its side it is
@@ -2833,7 +2873,7 @@ function showsTongue(inst) {
 //
 // The tongue from its throat to its tip (as far out as it is): straight on
 // the way out, hanging slack and rippling as it is reeled in, the sticky bulb
-// at its end with a caught midge on it.
+// at its end with a caught midge or ant on it.
 //
 function drawTongue(inst, head) {
   const { k, tongue, strand, bug: { bulb } } = inst
@@ -2872,11 +2912,8 @@ function drawTongue(inst, head) {
     angle: (Math.atan2(dy, dx) - bulb.axis) * RAD_TO_DEG,
     scale: k.vec2(bulb.shrink * size, bulb.shrink * size)
   })
-  tongue.caught && k.drawCircle({
-    pos: k.vec2(tip.x, tip.y),
-    radius: tongue.caught.radius,
-    color: Atmosphere.forestMidgeColor(k, inst.midges)
-  })
+  if (!tongue.caught) return
+  tongue.isAnt ? Ants.drawAt(inst.ants, tongue.caught, tip) : Atmosphere.drawForestMidgeAt(inst.midges, tongue.caught, tip.x, tip.y)
 }
 //
 // Out: the tip travels from the mouth to its target; back: it comes back

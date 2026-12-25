@@ -1,0 +1,142 @@
+import { CFG } from '../../../cfg.js'
+import { getRGB } from '../../../utils/helper.js'
+//
+// The look of the forest's fireflies (forest-level-atmosphere.js flies them), painted by code once per
+// live k: a small dark beetle seen from the side, its tail with the lamp hanging down, its wings
+// a blur (WINGS strokes of them), once with the lamp dark and once lit; and the soft glow of the lamp,
+// drawn over the scene as light. One sheet for the bodies, so all of them go in one batch.
+//
+const SPRITE = { body: 'forest-firefly-v1', glow: 'forest-firefly-glow-v1' }
+const DENSITY = 4
+const CELL = { w: 11, h: 11 }
+const WINGS = 2
+const WING_HZ = 14
+const LIT_FROM = 0.35
+//
+// A midge's radius (its size in the swarm) to its body's size and to its glow's (px): the faint light
+// close round the lamp, the more it flashes the wider.
+//
+const BODY = { base: 0.36, more: 0.17 }
+const GLOW = { size: 64, base: 8, more: 4.5, flash: 1.3, strong: 1, stops: [[0, 1], [0.12, 0.72], [0.35, 0.24], [0.7, 0.05], [1, 0]] }
+//
+// Where its lamp is, from the middle (px of its own size).
+//
+const LAMP = { x: -2.1, y: 1.9 }
+const HANG = 0.55
+const bakedFor = new WeakSet()
+
+/**
+ * Creates the look.
+ * @param {Object} k - Kaplay instance
+ * @returns {Object} Look inst
+ */
+export function create(k) {
+  bakedFor.has(k) || bake(k)
+  return { k, pos: k.vec2(0, 0), white: k.rgb(255, 255, 255), glow: getRGB(k, CFG.visual.colors.palette.firefly.glow) }
+}
+
+/**
+ * Draws the light round one's lamp.
+ * @param {Object} inst - Look inst
+ * @param {number} x - World X of its middle
+ * @param {number} y - World Y
+ * @param {number} radius - Its size
+ * @param {number} lit - How bright its lamp is: 0 … 1
+ */
+export function drawGlow({ k, pos, glow }, x, y, radius, lit) {
+  const size = (GLOW.base + GLOW.more * radius) * (1 + GLOW.flash * lit)
+  pos.x = x
+  pos.y = y + LAMP.y * scaleOf(radius)
+  k.drawSprite({ sprite: SPRITE.glow, pos, anchor: 'center', width: size, height: size, color: glow, opacity: GLOW.strong * lit, blend: k.BlendMode.Add })
+}
+
+/**
+ * Draws one.
+ * @param {Object} inst - Look inst
+ * @param {number} x - World X of its middle
+ * @param {number} y - World Y
+ * @param {number} radius - Its size
+ * @param {number} facing - Which way it is turned: -1 left … 1 right
+ * @param {number} time - Its wings' clock (s)
+ * @param {number} lit - How bright its lamp is: 0 … 1
+ * @param {number} [opacity=1] - Opacity
+ */
+export function drawBody({ k, pos, white }, x, y, radius, facing, time, lit, opacity = 1) {
+  const scale = scaleOf(radius)
+  const wide = Math.max(HANG, Math.abs(facing)) * CELL.w * scale
+  pos.x = x
+  pos.y = y
+  k.drawSprite({ sprite: SPRITE.body, frame: (lit > LIT_FROM ? WINGS : 0) + Math.floor(time * WING_HZ) % WINGS, pos, anchor: 'center', width: wide, height: CELL.h * scale, flipX: facing < 0, color: white, opacity })
+}
+
+/**
+ * The lamp's colour.
+ * @param {Object} k - Kaplay instance
+ * @returns {Object} Kaplay colour
+ */
+export function lampColor(k) {
+  return getRGB(k, CFG.visual.colors.palette.firefly.glow)
+}
+function scaleOf(radius) {
+  return BODY.base * Math.min(1, radius) + BODY.more * radius
+}
+function bake(k) {
+  bakedFor.add(k)
+  const canvas = document.createElement('canvas')
+  canvas.width = CELL.w * DENSITY * WINGS * 2
+  canvas.height = CELL.h * DENSITY
+  const ctx = canvas.getContext('2d')
+  ctx.scale(DENSITY, DENSITY)
+  for (let i = 0; i < WINGS * 2; i++) {
+    ctx.save()
+    ctx.translate(CELL.w * (i + 0.5), CELL.h / 2)
+    paintBody(ctx, i % WINGS, i >= WINGS)
+    ctx.restore()
+  }
+  k.loadSprite(SPRITE.body, canvas, { sliceX: WINGS * 2, singular: true, filter: 'linear' })
+  k.loadSprite(SPRITE.glow, paintGlow(), { singular: true, filter: 'linear' })
+}
+//
+// Headed right, its body aslant with the tail down on the left: the wings behind, the lamp, the
+// dark back, the shield and the head with its feelers.
+//
+function paintBody(ctx, stroke, isLit) {
+  const colors = CFG.visual.colors.palette.firefly
+  ctx.rotate(-HANG)
+  ctx.globalAlpha = 0.55
+  ;[[-0.35, 1], [-1.05, 0.8]].forEach(([turn, share]) => part(ctx, colors.wing, -0.4, -1.9, 2.9 * share, 0.95, turn - stroke * 0.75))
+  ctx.globalAlpha = 1
+  part(ctx, isLit ? colors.lamp : colors.lampDark, -2.6, 0.35, 1.25, 0.95, 0)
+  part(ctx, colors.body, -0.5, 0, 2.2, 0.95, 0)
+  part(ctx, colors.shield, 1.7, 0, 0.85, 0.85, 0)
+  part(ctx, colors.body, 2.6, 0.1, 0.6, 0.6, 0)
+  ctx.strokeStyle = colors.body
+  ctx.lineWidth = 0.28
+  ctx.beginPath()
+  ;[-0.35, 0.35].forEach(turn => {
+    ctx.moveTo(2.9, 0)
+    ctx.quadraticCurveTo(3.6, -0.6 + turn, 4.4, -0.7 + turn * 2.2)
+  })
+  ;[-0.9, 0.2, 1.2].forEach(x => {
+    ctx.moveTo(x, 0.7)
+    ctx.lineTo(x - 0.5, 1.9)
+  })
+  ctx.stroke()
+}
+function part(ctx, color, x, y, rx, ry, turn) {
+  ctx.fillStyle = color
+  ctx.beginPath()
+  ctx.ellipse(x, y, rx, ry, turn, 0, Math.PI * 2)
+  ctx.fill()
+}
+function paintGlow() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = GLOW.size
+  const ctx = canvas.getContext('2d')
+  const half = GLOW.size / 2
+  const disc = ctx.createRadialGradient(half, half, 0, half, half, half)
+  GLOW.stops.forEach(([at, alpha]) => disc.addColorStop(at, `rgba(255, 255, 255, ${alpha})`))
+  ctx.fillStyle = disc
+  ctx.fillRect(0, 0, GLOW.size, GLOW.size)
+  return canvas
+}

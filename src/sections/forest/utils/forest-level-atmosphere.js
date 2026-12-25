@@ -60,6 +60,19 @@ const MIDGE_LAKE_COUNT = 9
 const MIDGE_TRAMP_COUNT = 6
 const MIDGE_TRAMP_FROM = 60
 const MIDGE_TRAMP_TO = 190
+//
+// One over all the rest of the water, higher and wider, and one over the cave: its mouth
+// and the rock by it, up to MIDGE_CAVE_TOP px over the ground, as far as MIDGE_CAVE_SPAN
+// px from the mouth's left edge.
+//
+const MIDGE_WATER_COUNT = 15
+const MIDGE_WATER_TOP = 120
+const MIDGE_WATER_BOTTOM = 14
+const MIDGE_WATER_INSET = 10
+const MIDGE_CAVE_COUNT = 15
+const MIDGE_CAVE_TOP = 225
+const MIDGE_CAVE_BOTTOM = 16
+const MIDGE_CAVE_SPAN = 340
 const MIDGE_LAKE_SPAN = 100
 const MIDGE_LAKE_PAST_EDGE = 6
 const MIDGE_LAKE_TOP = 62
@@ -107,6 +120,8 @@ export function isCrackDecorExcluded(x, screenW) {
  * @param {number} floorY - Floor Y
  * @param {number} screenW - Screen width
  * @param {Object} [opts] - Options
+ * @param {number} [opts.lakeX1] - Lake's left edge (a swarm hangs over all the water)
+ * @param {number} [opts.caveX] - The cave mouth's left edge (a swarm hangs over the cave)
  * @param {number} [opts.lakeX2] - Lake's right edge (a small swarm hangs over that end)
  * @param {number} [opts.trampX] - Left trampoline mushroom's X (a small swarm hangs past it)
  * @param {boolean} [opts.lakeOnly=false] - Only the lake and trampoline swarms (no field midges)
@@ -159,8 +174,24 @@ export function createForestMidges(k, floorY, screenW, opts = {}) {
       'tramp'
     ))
   }
+  const water = opts.lakeX1 == null ? null : {
+    minX: opts.lakeX1 + MIDGE_WATER_INSET,
+    maxX: opts.lakeX2 - MIDGE_WATER_INSET,
+    minY: floorY - MIDGE_WATER_TOP,
+    maxY: floorY - MIDGE_WATER_BOTTOM
+  }
+  water && spreadMidges(midges, MIDGE_WATER_COUNT, water, 'water')
+  const cave = opts.caveX == null ? null : {
+    minX: opts.caveX,
+    maxX: opts.caveX + MIDGE_CAVE_SPAN,
+    minY: floorY - MIDGE_CAVE_TOP,
+    maxY: floorY - MIDGE_CAVE_BOTTOM
+  }
+  cave && spreadMidges(midges, MIDGE_CAVE_COUNT, cave, 'cave')
   const ctrl = {
     midges,
+    water,
+    cave,
     lake,
     tramp,
     field: {
@@ -185,7 +216,7 @@ export function createForestMidges(k, floorY, screenW, opts = {}) {
 /**
  * How many midges there are in all as designed.
  */
-export const FOREST_MIDGE_COUNT = MIDGE_FIELD_COUNT + MIDGE_LAKE_COUNT + MIDGE_TRAMP_COUNT
+export const FOREST_MIDGE_COUNT = MIDGE_FIELD_COUNT + MIDGE_LAKE_COUNT + MIDGE_TRAMP_COUNT + MIDGE_WATER_COUNT + MIDGE_CAVE_COUNT
 
 /**
  * Makes or takes away midges till there are n (new ones spread over the
@@ -291,6 +322,14 @@ export function catchForestMidge(m) {
   m.respawnLeft = MIDGE_RESPAWN_MIN_SEC + Math.random() * MIDGE_RESPAWN_RANGE_SEC
 }
 
+//
+// Midges spread evenly along a band, each at any height in it.
+//
+function spreadMidges(midges, count, { minX, maxX, minY, maxY }, role) {
+  for (let i = 0; i < count; i++) {
+    midges.push(makeMidge(minX + (i + Math.random()) / count * (maxX - minX), minY + Math.random() * (maxY - minY), role))
+  }
+}
 function makeMidge(x, y, role) {
   const freqMul = () => 1 + (Math.random() - 0.5) * 2 * MIDGE_FREQ_VARIANCE
   return {
@@ -333,6 +372,8 @@ function tickCaughtMidge(m, bounds, dt) {
 function boundsForRole(ctrl, role) {
   if (role === 'lake') return ctrl.lake
   if (role === 'tramp') return ctrl.tramp
+  if (role === 'water') return ctrl.water
+  if (role === 'cave') return ctrl.cave
   return ctrl.field
 }
 //

@@ -85,14 +85,15 @@ const WOOD_IMPACT_TAIL = 0.02
 // taps (WOOD_TAKES, sound-takes.js), picked at random, never the same
 // one twice running, each off its own pitch by up to WOOD_TAKE_JITTER either
 // way. They are muffled, a soft sole on the bark and not a knock: played as
-// WOOD_TOUCH says (lower than recorded, swelling in with no edge) through a
+// WOOD_TOUCH says (lower than recorded, swelling in with no edge, begun just
+// before the knock: the clips have up to 50 ms of hush first) through a
 // low-pass (WOOD_SOFT_HZ), a step WOOD_STEP_PEAK of the step volume, a landing
 // WOOD_LAND_PEAK, with the scuff of a step on the earth over it.
 //
 const WOOD_TAKES = ['./sounds/wood1.mp3', './sounds/wood2.mp3', './sounds/wood3.mp3']
 const WOOD_STEP_PEAK = 0.8
 const WOOD_LAND_PEAK = 1.2
-const WOOD_TOUCH = { pitch: 0.8, rise: 0.016 }
+const WOOD_TOUCH = { pitch: 0.8, rise: 0.008, lead: 0.011 }
 const WOOD_SOFT_HZ = 260
 const WOOD_SOFT_Q = 0.5
 const WOOD_TAKE_JITTER = 0.06

@@ -124,8 +124,21 @@ const OVER_ALPHA = 0.8
 // and going with the funnel — and the stalk's foot with it, less and less up to
 // STALK_OVER px over the face, so no edge shows where that ends.
 //
+// None of it lies over the soil: it ends along the bed's line, softly over FACE_EDGE px
+// (the line taken every FACE_STEP sheet px).
+//
 const BODY_OVER = 0.6
 const STALK_OVER = 60
+const FACE_EDGE = 3
+const FACE_STEP = 8
+//
+// Its leaves lie along the bed, up and down its slope: past LEAVES_FROM px off its
+// middle they are drawn as much higher or lower as the bed is there, coming into it
+// over LEAVES_EASE px (up the slope from its middle, so they lie on it, not in it).
+//
+const LEAVES_FROM = 26
+const LEAVES_EASE = 30
+const BED_EVEN = 7
 //
 // Rising and hiding: the stalk grows (lift 0..1) at LIFT_RATE per s till
 // the rim stands RIM_UP px out of the water, and hiding draws back in as
@@ -298,8 +311,8 @@ let atlas = null
  */
 export function create(cfg) {
   const { k, lake } = cfg
-  bake(k)
   const x = Layout.BANK_TIP_X2 - TRUMPET_DX
+  bake(k, lake, x)
   const foot = CaveLake.bedTopAt(lake, x) + FOOT_SINK
   const bodyTop = foot - (atlas ? atlas.h - BODY_ROW : 0) * SCALE
   const restRim = bodyTop - STALK_REST - (THROAT_ROWS - RIM_ROW) * SCALE
@@ -558,7 +571,7 @@ export function onDraw(inst, view, draw) {
   const lump = lumpY(inst, throatTop)
   const lean = leanOf(inst, throatTop)
   drawStalk(inst, parts.band, ext, lump, lean)
-  drawRows(inst, parts.body, inst.bodyTop, 1, 1, 0)
+  drawBody(inst, parts.body)
   for (let i = 0; i < THROAT_SLICES; i++) {
     const rows = (THROAT_ROWS - CUP_ROWS) / THROAT_SLICES
     const y = throatTop + i * rows * SCALE
@@ -623,7 +636,7 @@ function drawFace(inst, parts, opacity) {
   const ext = stalkLen(inst)
   const throatTop = inst.bodyTop - ext - (THROAT_ROWS - CUP_ROWS) * SCALE
   drawStalk(inst, parts.band, ext, lumpY(inst, throatTop), leanOf(inst, throatTop), up => opacity * Math.max(0, 1 - up / STALK_OVER))
-  drawRows(inst, parts.body, inst.bodyTop, 1, 1, 0, opacity)
+  drawBody(inst, parts.face, opacity)
 }
 //
 // How long its stalk is now; how it leans under a funnel whose throat's top is at a height.
@@ -943,16 +956,16 @@ function rowScale(cup, row) {
   return 1 + (cup.sx - 1) * (1 - row / CUP_ROWS)
 }
 //
-// A part's rows drawn from a world top, its middle on the trumpeter's
-// (shifted dx px across), sx / sy times its size, as much of it as `opacity`.
+// Its body and leaves (or what of them lies over the water, see BODY_OVER), as much of
+// them as `opacity`.
 //
-function drawRows(inst, part, top, sx, sy, dx, opacity = 1) {
+function drawBody(inst, part, opacity = 1) {
   inst.k.drawSprite({
     sprite: SPRITE,
     quad: part.quad,
-    width: part.w * sx,
-    height: part.h * sy,
-    pos: inst.v.set(inst.x + dx + (part.x1 - MID_X) * SCALE * sx, top),
+    width: part.w,
+    height: part.h,
+    pos: inst.v.set(inst.x + (part.x1 - MID_X) * SCALE, inst.bodyTop - part.up),
     color: inst.color,
     opacity
   })
@@ -1062,21 +1075,24 @@ function eyeRadius(open) {
 // loaded once per live k; per part its quad, drawn size, left column and
 // rows.
 //
-function bake(k) {
+function bake(k, lake, x) {
   if (bakedFor.has(k)) return
-  atlas ??= buildAtlas()
+  atlas ??= buildAtlas(lake, x)
   if (!atlas) return
   k.loadSprite(SPRITE, atlas.canvas, { singular: true, filter: 'linear' })
   bakedFor.set(k, atlas.parts)
 }
-function buildAtlas() {
+function buildAtlas(lake, x) {
   const src = Atlas.piece('trumpet')
   if (!src) return null
+  const lying = lieDown(src, lake, x)
+  const face = overWater(lying, lake, x)
   const items = [
     { name: 'cup', src, x1: CUP_X1, x2: CUP_X2, y1: 0, y2: CUP_ROWS },
     { name: 'throat', src, x1: CUP_X1, x2: CUP_X2, y1: CUP_ROWS, y2: THROAT_ROWS },
     { name: 'band', src: bandTile(src), x1: BAND_X1, x2: BAND_X2, y1: 0, y2: BAND_ROWS[1] - BAND_ROWS[0], own: true },
-    { name: 'body', src, x1: 0, x2: src.width, y1: BODY_ROW, y2: src.height }
+    { name: 'body', src: lying.canvas, x1: 0, x2: src.width, y1: 0, y2: lying.canvas.height },
+    { name: 'face', src: face, x1: 0, x2: src.width, y1: 0, y2: face.height }
   ]
   const s = SCALE * BAKE_OVER
   const w = Math.ceil(Math.max(...items.map(it => (it.x2 - it.x1) * s))) + ATLAS_GAP * 2
@@ -1092,11 +1108,68 @@ function buildAtlas() {
     const pw = Math.ceil((it.x2 - it.x1) * s)
     const ph = Math.ceil((it.y2 - it.y1) * s)
     ctx.drawImage(it.src, it.own ? 0 : it.x1, it.y1, it.x2 - it.x1, it.y2 - it.y1, ATLAS_GAP, y, pw, ph)
-    parts[it.name] = { quad: { x: ATLAS_GAP / w, y: y / h, w: pw / w, h: ph / h }, w: (it.x2 - it.x1) * SCALE, h: (it.y2 - it.y1) * SCALE, x1: it.x1, rows: it.y2 - it.y1 }
+    parts[it.name] = { quad: { x: ATLAS_GAP / w, y: y / h, w: pw / w, h: ph / h }, w: (it.x2 - it.x1) * SCALE, h: (it.y2 - it.y1) * SCALE, x1: it.x1, rows: it.y2 - it.y1, up: lying.up * SCALE }
     y += ph + ATLAS_GAP
   })
+  lying.canvas.width = 0
+  face.width = 0
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   return { canvas, parts, w: src.width, h: src.height }
+}
+//
+// Its body with the leaves laid along the bed (sheet px): each column as much higher or
+// lower as the bed is there. `up`: rows over the body's own top row.
+//
+function lieDown(src, lake, x) {
+  const drops = Array.from({ length: src.width }, (_, col) => leafDrop(lake, x, (col + HALF - MID_X) * SCALE) / SCALE)
+  const up = Math.ceil(Math.max(0, -Math.min(...drops)))
+  const canvas = document.createElement('canvas')
+  canvas.width = src.width
+  canvas.height = up + src.height - BODY_ROW + Math.ceil(Math.max(0, ...drops))
+  const ctx = canvas.getContext('2d')
+  drops.forEach((drop, col) => ctx.drawImage(src, col, BODY_ROW, 1, src.height - BODY_ROW, col, up + drop, 1, src.height - BODY_ROW))
+  return { canvas, up, foot: up + src.height - BODY_ROW }
+}
+//
+// How much lower than its foot the bed is `dx` px off its middle (see LEAVES_FROM).
+//
+function leafDrop(lake, x, dx) {
+  const past = Math.abs(dx) - LEAVES_FROM
+  if (past <= 0) return 0
+  const higher = Math.max(CaveLake.bedTopAt(lake, x), CaveLake.bedTopAt(lake, x + Math.sign(dx) * LEAVES_FROM))
+  return (evenBedAt(lake, x + dx) - higher) * Math.min(1, past / LEAVES_EASE)
+}
+//
+// The bed's height with its small steps evened out (over BED_EVEN px either side).
+//
+function evenBedAt(lake, x) {
+  let sum = 0
+  for (let i = -BED_EVEN; i <= BED_EVEN; i++) sum += CaveLake.bedTopAt(lake, x + i)
+  return sum / (BED_EVEN * 2 + 1)
+}
+//
+// What of the lying body is over the soil (see BODY_OVER): the rest rubbed out along the
+// bed's line, a little more with each px down.
+//
+function overWater({ canvas: lying, foot }, lake, x) {
+  const canvas = document.createElement('canvas')
+  canvas.width = lying.width
+  canvas.height = lying.height
+  const ctx = canvas.getContext('2d')
+  const bed = CaveLake.bedTopAt(lake, x) + FOOT_SINK
+  ctx.drawImage(lying, 0, 0)
+  ctx.globalCompositeOperation = 'destination-out'
+  for (let i = 0; i <= FACE_EDGE; i++) {
+    ctx.globalAlpha = 1 / (FACE_EDGE - i + 1)
+    ctx.beginPath()
+    ctx.moveTo(0, canvas.height)
+    for (let col = 0; col <= canvas.width; col += FACE_STEP) {
+      ctx.lineTo(col, foot + (CaveLake.bedTopAt(lake, x + (col - MID_X) * SCALE) - bed + i) / SCALE)
+    }
+    ctx.lineTo(canvas.width, canvas.height)
+    ctx.fill()
+  }
+  return canvas
 }
 //
 // The stalk's rows (BAND_ROWS) as a tile that repeats up without a seam,

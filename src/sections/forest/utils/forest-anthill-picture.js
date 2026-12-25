@@ -12,13 +12,13 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 // Painted DENSITY px to a world px: what lies in the chambers is tiny.
 //
 export const DENSITY = 2
-const SPRITE = { nest: 'forest0-anthill-nest-v1', mound: 'forest0-anthill-mound-v1', queen: 'forest0-anthill-queen-v1' }
+const SPRITE = { nest: 'forest0-anthill-nest-v2', mound: 'forest0-anthill-mound-v2', queen: 'forest0-anthill-queen-v1' }
 const GRAIN_SEED = 8311
 const SEED = { rough: 71, crumbs: 83, wall: 97, things: 5209 }
 //
 // The openings' edge wanders by these ([px, over how many px]).
 //
-const ROUGH = [[2.1, 11], [0.8, 4]]
+const ROUGH = [[1.7, 17], [0.55, 5]]
 //
 // The walls: crumbs RIM px deep (their depth wandering by RIM_WAVE), then a soft shade
 // SHADE px into the soil. In the open it darkens to the roof (ROOF px under it) and
@@ -37,10 +37,10 @@ const EDGE_SOFT = 0.7
 // half sizes of one, how much they vary, how it is turned at the most (rad).
 //
 const THINGS = {
-  [Plan.HOLDS.SEEDS]: { count: 74, wide: 0.78, high: 0.52, rx: 1.75, ry: 1.25, vary: 0.45, turn: 1.5 },
-  [Plan.HOLDS.COCOONS]: { count: 34, wide: 0.72, high: 0.46, rx: 2.9, ry: 1.45, vary: 0.2, turn: 0.7 },
-  [Plan.HOLDS.GRUBS]: { count: 26, wide: 0.7, high: 0.36, rx: 2.4, ry: 1.15, vary: 0.35, turn: 0.9, bend: 0.8 },
-  [Plan.HOLDS.EGGS]: { count: 86, wide: 0.66, high: 0.5, rx: 1.2, ry: 0.75, vary: 0.15, turn: 1.4 },
+  [Plan.HOLDS.SEEDS]: { count: 96, wide: 0.72, high: 0.52, rx: 1.75, ry: 1.25, vary: 0.45, turn: 1.5 },
+  [Plan.HOLDS.COCOONS]: { count: 44, wide: 0.68, high: 0.42, rx: 2.9, ry: 1.45, vary: 0.2, turn: 0.7 },
+  [Plan.HOLDS.GRUBS]: { count: 34, wide: 0.66, high: 0.34, rx: 2.4, ry: 1.15, vary: 0.35, turn: 0.9, bend: 0.8 },
+  [Plan.HOLDS.EGGS]: { count: 120, wide: 0.62, high: 0.5, rx: 1.2, ry: 0.75, vary: 0.15, turn: 1.4 },
   [Plan.HOLDS.QUEEN]: { count: 26, wide: 0.26, high: 0.26, off: 0.27, rx: 1.2, ry: 0.75, vary: 0.15, turn: 1.4, colors: Plan.HOLDS.EGGS },
   [Plan.HOLDS.RUBBISH]: { count: 40, wide: 0.8, high: 0.5, rx: 1.5, ry: 0.7, vary: 0.6, turn: 1.5 },
   [Plan.HOLDS.REST]: { count: 6, wide: 0.8, high: 0.08, rx: 1, ry: 0.7, vary: 0.5, turn: 1.5, colors: Plan.HOLDS.RUBBISH }

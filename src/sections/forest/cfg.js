@@ -256,9 +256,9 @@ const ANTHILL = {
   glint: '#fff3d84d',
   queen: { body: '#6b3420', belly: '#8a4a2a', band: '#d09a5c', leg: '#4a2a1c', shine: '#e0a878' },
   mound: {
-    needles: ['#3f281b', '#5a3a24', '#76502f', '#94683b', '#b0834b', '#c9a062'],
+    pellets: ['#4a2e22', '#64412d', '#80563a', '#9c6e48', '#b88a5c', '#d2a878'],
+    needles: ['#8a5f38', '#b0834b', '#d0a765'],
     base: '#4a2f20',
-    shade: '#2b1a12',
     line: '#2e1c14',
     crumbs: ['#5c3d2c', '#77513a', '#4a3024', '#8f6748'],
     hole: '#1c110d'

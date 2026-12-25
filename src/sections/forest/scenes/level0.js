@@ -1235,6 +1235,11 @@ const WOOD_FOOT_Y_PAD_BELOW = 34
 const WOOD_LAND_MIN_GAP = 0.25
 const WOOD_LAND_FX_COOLDOWN = 0.2
 //
+// A sound asked for is heard about WOOD_HEARD_AFTER s later (its own swell, the way to the
+// speakers), so the knock is asked for that long before the falling feet touch the wood.
+//
+const WOOD_HEARD_AFTER = 0.045
+//
 // Log platform snap: anti-tunnel correction ONLY. Landing and standing are
 // pure Kaplay physics — identical to the start branch, which never hovers.
 // The snap merely lifts a hero whose feet sank INTO the log body back to
@@ -1842,7 +1847,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       branchPlat,
       branchPlatHome,
       branchPlatSegs: branchPlatBundle,
-      midges: createForestMidges(k, FLOOR_Y, WORLD_W, { lakeX2, trampX: branchTrampX }),
+      midges: createForestMidges(k, FLOOR_Y, WORLD_W, { lakeX1, lakeX2, trampX: branchTrampX, caveX: ForestCave.mouthLeftX(WORLD_W) }),
       pit: null,
       woodSurfaces: [
         { x1: horizBranch.x1, x2: horizBranch.x2, y: branchPlatY, h: HORIZ_PLATFORM_H }
@@ -3713,14 +3718,14 @@ function maybePlayForestEarlyLandSfx(inst, char, hero, footY, grounded) {
   }
   if (inst._forestEarlyLandSfxDone) return
   const vy = char.vel?.y ?? 0
-  if (vy < 52 || !hero.wasJumping || (hero.landFxCooldown ?? 0) > 0) return
-  const onBranch = isHeroOnStartBranch(inst, char)
-  const overWood = isOverForestWoodSurface(inst, char.pos.x, footY)
-  if (onBranch && overWood) {
+  if (vy < 52) return
+  if (landsOnWoodSoon(inst, char, vy)) {
     inst._forestEarlyLandSfxDone = true
     playForestWoodLand(inst)
     return
   }
+  if (!hero.wasJumping || (hero.landFxCooldown ?? 0) > 0) return
+  const onBranch = isHeroOnStartBranch(inst, char)
   const nearGround = footY >= FLOOR_Y - FOREST_EARLY_LAND_FOOT_ABOVE && footY <= FLOOR_Y + 8
   if (!onBranch && nearGround && !isInWaterZone(inst, char.pos.x, footY)) {
     inst._forestEarlyLandSfxDone = true
@@ -3728,6 +3733,22 @@ function maybePlayForestEarlyLandSfx(inst, char, hero, footY, grounded) {
     inst.sound._forestSurface = 'ground'
     Sound.playStepSound(inst.sound, 'lesson-forest.0')
   }
+}
+//
+// True when the falling hero's feet are to touch a wooden perch within WOOD_HEARD_AFTER s.
+//
+function landsOnWoodSoon(inst, char, vy) {
+  const feet = char.pos.y + SURFACE_DETECT_Y - LOG_SNAP_EMBED
+  const down = vy * WOOD_HEARD_AFTER
+  return [inst.branchPlatSegs?.plats[0], inst.shoreBranchPlatSegs?.plats[0], inst.stumpPlats?.[0], inst.shoreFallTwigs?.ridePlat]
+    .some(plat => plat && isUnderFeet(plat, char.pos.x, feet, down))
+}
+//
+// True when a perch's top is at the feet or no more than `down` px under them.
+//
+function isUnderFeet({ pos, width, anchor }, x, feet, down) {
+  const left = anchor === 'top' ? pos.x - width / 2 : pos.x
+  return x >= left && x <= left + width && pos.y >= feet && pos.y - feet <= down
 }
 //
 // The knock of a landing on a wooden perch, once per landing (see

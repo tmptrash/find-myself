@@ -40,7 +40,7 @@ const TAKES = { [Plan.HOLDS.GRUBS]: Ants.LOAD.EGG, [Plan.HOLDS.EGGS]: Ants.LOAD.
 // The ants keep this far off a passage's walls, a chamber's walls and floor (px).
 //
 const WALL_GAP = 2
-const CHAMBER_GAP = { side: 7, floor: 1.5 }
+const CHAMBER_GAP = { side: 12, floor: 1.5 }
 const CHAMBER_UP = 0.5
 //
 // A new ant starts this far down the main shaft, under the mound.
@@ -49,7 +49,7 @@ const BIRTH_AT = 0.06
 //
 // The mound's rows, at these heights (px over the ground's line), inside its edge.
 //
-const MOUND_ROWS = [27, 18, 10, 2]
+const MOUND_ROWS = [44, 32, 21, 11, 2]
 const MOUND_INSET = 5
 //
 // Where the queen lies (px from her chamber's middle on its floor); she breathes by so much of

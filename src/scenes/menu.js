@@ -1764,11 +1764,11 @@ function loadMenuForestLife(k) {
 //
 function createMenuForestLife(inst) {
   const { k, forestLayout } = inst
-  const { groundY, lake, appleTreeX, bugHoleX, branchTrampX, scale } = forestLayout
+  const { groundY, lake, appleTreeX, bugHoleX, branchTrampX, caveX, scale } = forestLayout
   const hangs = leftTreeApples({ x: appleTreeX, y: groundY }, scale)
   const orchard = { k, treeFruitSpots: [], treeApples: TreeFruit.createForestTreeApples(hangs, leftTreeApplePicture(k)) }
   TreeFruit.restoreForestTreeApples(orchard, MENU_TREE_APPLES)
-  const midges = createForestMidges(k, groundY, k.width(), { lakeX2: lake.x2, trampX: branchTrampX, lakeOnly: true, z: MENU_MIDGE_Z })
+  const midges = createForestMidges(k, groundY, k.width(), { lakeX1: lake.x1, lakeX2: lake.x2, trampX: branchTrampX, caveX, lakeOnly: true, z: MENU_MIDGE_Z })
   const flower = WaterFlower.create({
     k,
     x: forestLayout.flowerX,

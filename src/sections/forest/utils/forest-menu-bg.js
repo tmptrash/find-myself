@@ -88,7 +88,7 @@ const LEFT_TREE_HALF_W = 60
 const LEVEL_BRANCH_TRAMP_X = 1110
 const LEVEL_RIGHT_TRAMP_X = 2300
 const LEVEL_ANTHILL_X = LEVEL_RIGHT_TRAMP_X + 440
-const LEVEL_ANTHILL_CLEAR_HALF = 78
+const LEVEL_ANTHILL_CLEAR_HALF = 108
 const LEVEL_TRAMPS = [
   { x: LEVEL_BRANCH_TRAMP_X, mushroom: TrampMushroom.TRAMP_MUSHROOM.BRANCH },
   { x: LEVEL_RIGHT_TRAMP_X, mushroom: TrampMushroom.TRAMP_MUSHROOM.RIGHT }
@@ -328,7 +328,7 @@ export function releaseForestArt() {
  * @param {number} height - Screen height
  * @returns {Object} groundY, scale (of the baked scene to the level), lake {x1, x2Core, x2, surfaceY},
  *   eyeSpots, earTreeSpots [{x}] (the bomb trees), crawler {minX, maxX}, appleTreeX (its trunk),
- *   tramps [{x, footY, kind, width}] (the ground trampolines, drawn live), bugHoleX (the apple bug's burrow), branchTrampX (the left trampoline mushroom), leftBranch {x1 (leafy tip), x2, y} and rightBranch
+ *   tramps [{x, footY, kind, width}] (the ground trampolines, drawn live), bugHoleX (the apple bug's burrow), branchTrampX (the left trampoline mushroom), caveX (the cave mouth's left edge), leftBranch {x1 (leafy tip), x2, y} and rightBranch
  *   {x1 (trunk), x2, y}: the flat tops of the two big trees' branches, flowerX (the water flower's foot),
  *   rightTreeX, stumpX (their trunks), ground {x1, x2} (the uneven stretch from the lake to the cave), groundAt (x) => the ground's top there,
  *   isFree (x) => nothing stands there that plants keep clear of
@@ -359,6 +359,7 @@ export function forestMenuLayout(width, height) {
     stumpX: toX(LEVEL_STUMP_X),
     bugHoleX: toX(LEVEL_BUG_HOLE_X),
     anthillX: toX(LEVEL_ANTHILL_X),
+    caveX: toX(ForestCave.mouthLeftX(LEVEL_WORLD_W)),
     branchTrampX: toX(LEVEL_BRANCH_TRAMP_X),
     lake: { x1, x2Core, x2: lakeEnd, surfaceY: groundY + LAKE_SURFACE_DROP },
     eyeSpots: LEVEL_EYES.map(eye => ({ ...eye, x: toX(eye.x), groundY })),

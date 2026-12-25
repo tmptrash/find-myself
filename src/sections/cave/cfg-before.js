@@ -84,7 +84,8 @@ export const CAVE_BEFORE = {
       aoH: 5,
       packed: 0.14,
       packedReach: 0.9,
-      contact: 0.2
+      contact: 0.2,
+      boulders: null
     },
     soil: {
       color: '#3A2A1F',

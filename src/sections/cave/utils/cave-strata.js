@@ -25,6 +25,11 @@ import * as Layout from './cave-layout.js'
 // (SEAM_TURN) and closer (SEAM_CLOSEST), in its patches only
 // (strata.seamPatch). A stone keeps a seed
 // of its own (its buried line's wavering).
+// Boulders (stones.boulders) are laid last, by draws of their own, where the
+// others have left room: those lie where they lay without them. They are
+// domes (as wide as DOME times their height at the most), all but level
+// (BOULDER_TURN), their pebbles by their foot (PEBBLE_FALL of the way round it
+// flattened).
 //
 const G = CAVE_CFG.earth.strata
 const S = CAVE_CFG.earth.stones
@@ -44,6 +49,10 @@ const GRID_REACH = 2
 const COPY_SPREAD = 60
 const SEED_RANGE = 1e9
 const HALF = 0.5
+const BOULDER_SEED = 4714
+const BOULDER_TURN = 0.14
+const DOME = 2
+const PEBBLE_FALL = 0.55
 let layers = null
 
 /**
@@ -93,7 +102,7 @@ export function depthCopies(rng, y) {
  * @param {(x: number, y: number, r: number) => boolean} inside - Whether a stone of radius r may lie at (x, y)
  * @param {Array<string>} names - Stone pieces to pick from
  * @param {number} seed - The box's seed
- * @returns {Array<{name: string, x: number, y: number, h: number, r: number, flip: boolean, angle: number, burial: number, tintAmount: number, size: number, seed: number}>} Its stones; `size` the index of its size (0: big), `tintAmount` how far it goes to the soil's colour
+ * @returns {Array<{name: string, x: number, y: number, h: number, r: number, flip: boolean, angle: number, burial: number, tintAmount: number, size: number, seed: number, boulder: (boolean|undefined)}>} Its stones; `size` the index of its size (0: big), `tintAmount` how far it goes to the soil's colour, `boulder` one of stones.boulders
  */
 export function placeStones(box, inside, names, seed) {
   const rng = createSeededRandom(seed)
@@ -111,7 +120,66 @@ export function placeStones(box, inside, names, seed) {
     out.push(stone)
     stone.size === S.middling && gather(rng, names, stone, grid, inside, out)
   })
+  S.boulders && layBoulders(createSeededRandom(seed + BOULDER_SEED), box, inside, names, grid, out)
   return out.sort((a, b) => b.size - a.size)
+}
+//
+// The boulders of a box (stones.boulders), a few pebbles by each.
+//
+function layBoulders(rng, box, inside, names, grid, out) {
+  const B = S.boulders
+  const laid = []
+  const tries = Math.round(box.w * box.h / AREA_UNIT * B.density)
+  for (let i = 0; i < tries; i++) {
+    const x = box.x1 + rng() * box.w
+    const y = box.y1 + rng() * box.h
+    const kind = B.kinds[pick(rng(), B.kinds.map((_, n) => n), B.kinds.map(k => k.share))]
+    const stone = boulder(rng, names, kind, x, y)
+    const apart = B.apart + rng() * B.apartRange
+    if (laid.some(o => Math.hypot(o.x - x, o.y - y) < apart) || !settle(grid, stone, inside)) continue
+    laid.push(stone)
+    out.push(stone)
+    const count = kind.pebbles[0] + Math.floor(rng() * (kind.pebbles[1] + 1))
+    for (let n = 0; n < count; n++) {
+      const a = rng() * Math.PI * 2
+      const d = stone.half * (1 + B.pebbleReach[0] + rng() * B.pebbleReach[1])
+      const pebble = boulder(rng, names, B.pebble, x + Math.cos(a) * d, y + stone.h * HALF + Math.sin(a) * d * PEBBLE_FALL)
+      settle(grid, pebble, inside) && out.push(pebble)
+    }
+  }
+}
+//
+// One of them: a dome out of the pictures large enough for it.
+//
+function boulder(rng, names, { h: [least, range], size }, x, y) {
+  const h = least + rng() * range
+  const domes = names.filter(name => Atlas.naturalHeight(name) >= h && Atlas.widthAt(name, h) <= h * DOME)
+  const name = domes[Math.floor(rng() * domes.length)]
+  const half = Atlas.widthAt(name, h) * HALF
+  const { burial, blend } = S.boulders
+  return {
+    name,
+    x,
+    y,
+    h,
+    half,
+    r: h * RADIUS_SHARE,
+    flip: rng() < HALF,
+    angle: (rng() * 2 - 1) * BOULDER_TURN,
+    burial: burial[0] + rng() * burial[1],
+    tintAmount: blend[0] + rng() * blend[1],
+    size,
+    seed: Math.floor(rng() * SEED_RANGE),
+    boulder: true
+  }
+}
+//
+// Kept if all of it lies in the soil, clear of every stone laid.
+//
+function settle(grid, stone, inside) {
+  if (!inside(stone.x, stone.y, stone.half) || crowds(grid, stone, S.sizes[S.sizes.length - 1].closest)) return false
+  add(grid, stone)
+  return true
 }
 //
 // How deep a world Y is for the stones (stones.depth): 0 down to `from`,

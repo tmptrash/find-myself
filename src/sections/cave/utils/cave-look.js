@@ -64,6 +64,7 @@ function apply(numbers, old) {
   earth.soil.macro = times('macro')
   earth.soil.medium = times('medium')
   earth.stones.density *= times('stones')
+  earth.stones.boulders && (earth.stones.boulders.density *= times('stones'))
   earth.stones.ao *= times('shadows')
   earth.stones.packed *= times('shadows')
   earth.stones.contact *= times('shadows')

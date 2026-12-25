@@ -295,7 +295,35 @@ export const CAVE_CFG = {
       aoH: 5,
       packed: 0.14,
       packedReach: 0.9,
-      contact: 0.2
+      contact: 0.2,
+      //
+      // Boulders lying about in the soil besides those, after the owner's
+      // painted reference: domes with their facets seen, hardly sunk in it, lit
+      // from above and dark at the foot (`shade` at the soil's line, `shadeAlpha`
+      // strong, gone `shadeReach` of the stone's height up). Each kind by its
+      // share, `h` px tall, `pebbles` (least, range) small stones by it,
+      // `pebbleReach` of its half width past its side. `density` spots are
+      // looked at per 100×100 px; they keep `apart` px and up to `apartRange`
+      // more from each other. `tint` is the warm brown they are drawn to.
+      //
+      boulders: {
+        tint: '#4A3627',
+        shade: '#2A1F19',
+        shadeAlpha: 0.62,
+        shadeReach: 0.62,
+        density: 9,
+        apart: 130,
+        apartRange: 130,
+        kinds: [
+          { share: 0.24, h: [40, 16], size: 1, pebbles: [1, 2] },
+          { share: 0.4, h: [25, 12], size: 2, pebbles: [1, 2] },
+          { share: 0.36, h: [14, 8], size: 2, pebbles: [0, 1] }
+        ],
+        pebble: { h: [7, 6], size: 3 },
+        pebbleReach: [0.75, 0.8],
+        burial: [0.06, 0.16],
+        blend: [0.24, 0.12]
+      }
     },
     //
     // The soil's own colour as it is to look, its fine texture's spread and

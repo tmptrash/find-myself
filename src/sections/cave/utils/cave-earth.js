@@ -130,7 +130,7 @@ const PERCENT = 100
 // stalk-eyes' roots running through it (they go behind them: hideBehind) —
 // of the stones buried in a world mass's core (soilLayer's `key`) and at
 // least FRONT_STONE px tall, FRONT_STONES of them (utils/root-front.js picks
-// them); only what of one shows over the soil's line (FRONT_LINE_IN px over
+// them; none of the boulders); only what of one shows over the soil's line (FRONT_LINE_IN px over
 // it). A root goes in behind such a stone and comes out past it; behind a
 // pebble, or a stone all but lost in the soil, it would only look cut: a
 // stone's middle (FRONT_CORE of its box), the left half of it and the right
@@ -590,9 +590,10 @@ function readyStone(s, cell) {
   Atlas.drawPiece(sc, stone.name, stone.x, stone.y + stone.h * HALF, stone.h, { flip: stone.flip, angle: stone.angle })
   sc.globalCompositeOperation = 'source-atop'
   sc.globalAlpha = stone.tintAmount
-  sc.fillStyle = stoneTint()
+  sc.fillStyle = stoneTint(stone.boulder ? STONES.boulders.tint : STONES.tint)
   sc.fillRect(sx, sy, size, size)
   sc.globalAlpha = 1
+  stone.boulder && shadeFoot(sc, stone, sx, sy, size, line)
   const g = sc.createLinearGradient(0, line - STONES.aoH, 0, line)
   g.addColorStop(0, hexAlpha(COLORS.shade, 0))
   g.addColorStop(1, hexAlpha(COLORS.shade, STONES.ao))
@@ -604,6 +605,19 @@ function readyStone(s, cell) {
   sc.globalAlpha = 1
   fillUnder(sc, stone, sx, size, line)
   sc.restore()
+}
+//
+// A boulder's lower facets going dark toward the soil's line (see
+// STONES.boulders).
+//
+function shadeFoot(sc, stone, sx, sy, size, line) {
+  const { shade, shadeAlpha, shadeReach } = STONES.boulders
+  const color = stoneTint(shade)
+  const g = sc.createLinearGradient(0, line - stone.h * shadeReach, 0, line)
+  g.addColorStop(0, hexAlpha(color, 0))
+  g.addColorStop(1, hexAlpha(color, shadeAlpha))
+  sc.fillStyle = g
+  sc.fillRect(sx, sy, size, size)
 }
 //
 // Packed soil round a big stone (a soft darker patch) and a narrow shade
@@ -656,11 +670,11 @@ function scratchOf() {
   return scratch
 }
 //
-// The warm brown the soil's stones are pulled to (STONES.tint as it is to
-// look), as it is painted before the ground's light is taken off.
+// A brown the soil's stones are pulled to (`hex` as it is to look, STONES.tint
+// and the like), as it is painted before the ground's light is taken off.
 //
-function stoneTint() {
-  return '#' + GroundDarkening.undarkened(STONES.tint).map(v => Math.round(v).toString(HEX_RADIX).padStart(HEX_PAIR, '0')).join('')
+function stoneTint(hex) {
+  return '#' + GroundDarkening.undarkened(hex).map(v => Math.round(v).toString(HEX_RADIX).padStart(HEX_PAIR, '0')).join('')
 }
 //
 // The soil's quiet changes over everything painted in the core (see
@@ -835,7 +849,7 @@ function frontStone(stone) {
 // world ox, oy; see FRONT_STONE).
 //
 function isPicked(stone) {
-  return stone.h >= FRONT_STONE && standsInFront(stone.x, stone.y, FRONT_STONES)
+  return !stone.boulder && stone.h >= FRONT_STONE && standsInFront(stone.x, stone.y, FRONT_STONES)
 }
 function standsOut({ data: px, width }, item, ox, oy) {
   const x1 = Math.round(item.x1 - ox)

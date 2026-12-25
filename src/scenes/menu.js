@@ -176,6 +176,10 @@ const MENU_CLOUD_TOP = 24
 const MENU_CRAWLER_RETARGET_MIN = 2.5
 const MENU_CRAWLER_RETARGET_RANGE = 4
 //
+// It goes for a fallen apple there and never hunts: this is the most it runs (px/s).
+//
+const MENU_CRAWLER_RUSH = 290
+//
 // The apple tree lives as in the level: apples hang in its crown
 // (MENU_TREE_APPLES at first). The water flower at the trunk
 // grows
@@ -1684,6 +1688,7 @@ function createMenuCrawler(inst) {
     groundAt: () => forestLayout.groundY,
     hero: inst.heroInst,
     canHuntHero: () => false,
+    rushPace: MENU_CRAWLER_RUSH,
     feastZ: MENU_FRUIT_Z + MENU_FEAST_OVER_FRUIT,
     sfx: inst.sound
   })

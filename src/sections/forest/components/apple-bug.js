@@ -146,6 +146,28 @@ const DODGE_WAIT = 1.4
 //
 const LAKE_RUN_FEAR = 760
 //
+// It is always down in its burrow, tail and all, before the centipede gets there:
+// at every moment out in the open it reckons how long it needs home (homeSec)
+// and how long the centipede would need to the burrow if it set off at the most
+// it can run. With less than HOME_MARGIN s to spare it runs home; with less
+// than STRAY_SPARE more it comes nearer to the burrow, to where STRAY_KEEP is
+// left. It goes for an apple with APPLE_SPARE to spare and comes out of the
+// burrow with OUT_SPARE. HOMEWARD: on its way in it goes at its plain pace
+// (HOME.CALM) while there is PANIC_SPARE s left over, else it bolts, as fast as
+// it takes (up to HOME.BOLT).
+// pace: px/s; turn, runIn: s; tail: px/s down the wall till its tail (TAIL_IN
+// px of its way) is in; FRAMES_LOST s go between one thing and the next.
+//
+const HOME_MARGIN = 0.08
+const STRAY_SPARE = 0.25
+const STRAY_KEEP = 0.5
+const APPLE_SPARE = 0.1
+const OUT_SPARE = 0.2
+const PANIC_SPARE = 0.3
+const TAIL_IN = 60
+const FRAMES_LOST = 0.07
+const HOMEWARD = new Set([STATES.FLEE, STATES.CARRY, STATES.SINK, STATES.DESCEND])
+//
 // The states it keeps watch in out in the open (a crawler it sees there
 // makes it freeze, crouch or run), and the stages of that wariness.
 //
@@ -412,6 +434,24 @@ const HURRIED = new Set([STATES.FLEE, STATES.DODGE, STATES.CARRY, STATES.DEEPER]
 //
 const DOOR_DX = 53
 const RUN_IN_DURATION = 0.2
+const BOLT_IN_DURATION = 0.12
+//
+// Its two ways home (see HOME_MARGIN).
+//
+const HOME = {
+  CALM: {
+    pace: PARAMS.flee.speed * DASH_PACE,
+    turn: PARAMS.turnHurried,
+    runIn: RUN_IN_DURATION,
+    tail: PARAMS.tunnel.speed * DASH_PACE
+  },
+  BOLT: {
+    pace: PARAMS.bolt.speedMost * DASH_PACE,
+    turn: PARAMS.turnBolt,
+    runIn: BOLT_IN_DURATION,
+    tail: PARAMS.dive.speed * DASH_PACE
+  }
+}
 const QUARTER_TURN = Math.PI / 2
 const WALL_DARK_DEPTH = 30
 const WAY_LEAVE = 0.16
@@ -554,6 +594,8 @@ export function create(cfg) {
     wary: null,
     bombCowerLeft: 0,
     crawlerDist: null,
+    panic: false,
+    bolt: { ...PARAMS.bolt },
     stateLeft: 0,
     dark: PARAMS.tunnelBugDark,
     zoom: 1,
@@ -816,7 +858,8 @@ function onUpdate(inst) {
 }
 function updateBehaviour(inst, dt) {
   if ((inst.wary || inst.bombCowerLeft > 0) && WATCHFUL.has(inst.state)) return tickWary(inst, dt)
-  UNDERGROUND.has(inst.state) && crawlerRunsOver(inst) && hideFromRun(inst)
+  updatePanic(inst)
+  UNDERGROUND.has(inst.state) && (crawlerRunsOver(inst) || comesOutLate(inst)) && hideFromRun(inst)
   TUNNEL_ALERT.has(inst.state) && inst.hushLeft <= 0 && !inst.rushingOut && findApple(inst) && rushOutOfTunnel(inst)
   switch (inst.state) {
     case STATES.REST: return tickRest(inst)
@@ -843,7 +886,8 @@ function updateBehaviour(inst, dt) {
 }
 //
 // Resting in the cave; an apple by the tree calls it out early unless it
-// is hiding scared. It stays in while a crawler eats round its grounds, and
+// is hiding scared. It stays in while a crawler eats round its grounds or is too
+// near for it to be back in time, and
 // picks what to do next before it goes up. The hero has just jumped at the
 // mouth: it gets deeper in, and stays there.
 //
@@ -854,7 +898,7 @@ function tickRest(inst) {
   }
   const apple = findApple(inst)
   apple && !inst.scared && (inst.hideLeft = Math.min(inst.hideLeft, APPLE_NOTICE_DELAY))
-  if (inst.hideLeft > 0 || crawlerOnGrounds(inst)) return
+  if (inst.hideLeft > 0 || crawlerOnGrounds(inst) || !isOutSafe(inst, OUT_SPARE)) return
   inst.scared = false
   inst.plan = findApple(inst) ? PLANS.APPLE : pickOutingPlan(inst)
   inst.rushingOut = inst.plan === PLANS.APPLE
@@ -935,7 +979,7 @@ function tickSink(inst, dt) {
 // far end, without one to rest.
 //
 function tickDescend(inst, dt) {
-  if (!walk(inst, dt, PARAMS.tunnel)) return
+  if (!walk(inst, dt, inst.panic ? PARAMS.dive : PARAMS.tunnel)) return
   leaveWall(inst)
   inst.state = inst.carrying ? STATES.TUNNEL : STATES.REST
 }
@@ -971,7 +1015,7 @@ function tickPeek(inst, dt) {
   const { peek, wall } = inst
   inst.vx = 0
   inst.dash.active = false
-  const danger = crawlerAround(inst, PARAMS.peekFearReach)
+  const danger = crawlerAround(inst, PARAMS.peekFearReach) || !isOutSafe(inst, 0)
   switch (peek.phase) {
     case PEEK_PHASE.LOOK:
       if (danger) {
@@ -1259,10 +1303,10 @@ function tickGrab(inst, dt) {
   inst.state = STATES.CARRY
 }
 function tickCarry(inst, dt) {
-  goToDoor(inst, dt, PARAMS.run, randomIn(PARAMS.appleHideMin, PARAMS.appleHideMax))
+  goToDoor(inst, dt, inst.panic ? inst.bolt : PARAMS.run, randomIn(PARAMS.appleHideMin, PARAMS.appleHideMax))
 }
 function tickFlee(inst, dt) {
-  goToDoor(inst, dt, crawlerRunsOver(inst) ? PARAMS.bolt : PARAMS.flee, inst.nextHide)
+  goToDoor(inst, dt, inst.panic ? inst.bolt : PARAMS.flee, inst.nextHide)
 }
 //
 // Asked to bite the flower's drop and one hangs full: off to it.
@@ -1331,7 +1375,7 @@ function startOuting(inst) {
 // is one), over the lake (lakeShare of the rest) or a stroll.
 //
 function pickOutingPlan(inst) {
-  if (inst.fieldTrampX !== null && Math.random() < FIELD_SHARE) return PLANS.FIELD
+  if (isFieldSafe(inst) && Math.random() < FIELD_SHARE) return PLANS.FIELD
   return Math.random() < PARAMS.lakeShare ? PLANS.LAKE : PLANS.WANDER
 }
 //
@@ -1340,7 +1384,7 @@ function pickOutingPlan(inst) {
 //
 function startHunt(inst) {
   const field = inst.plan === PLANS.FIELD
-  inst.huntX = field ? inst.fieldTrampX + randomIn(FIELD_STAND_MIN, FIELD_STAND_MAX) : inst.standX
+  inst.huntX = field ? nearHome(inst, inst.fieldTrampX + randomIn(FIELD_STAND_MIN, FIELD_STAND_MAX), STRAY_KEEP) : inst.standX
   inst.huntFacing = field ? 1 : -1
   inst.standLeft = randomIn(PARAMS.standMin, PARAMS.standMax)
   inst.stateLeft = randomIn(PARAMS.huntMin, PARAMS.huntMax)
@@ -1356,11 +1400,12 @@ function goToDoor(inst, dt, mode, hide) {
   inst.goalX = inst.mouthX + side * DOOR_DX
   const arrived = Math.abs(inst.goalX - inst.x) <= ARRIVE_DIST
   if (!arrived && !walk(inst, dt, mode)) return
+  inst.vx = 0
   if (inst.facing !== -side) return startTurn(inst, -side)
   if (inst.turnT < 1) return
   retractTongue(inst)
   inst.nextHide = hide
-  startRush(inst, side < 0 ? inst.mouthX1 : inst.mouthX2, RUN_IN_DURATION)
+  startRush(inst, side < 0 ? inst.mouthX1 : inst.mouthX2, inst.panic ? BOLT_IN_DURATION : RUN_IN_DURATION)
   inst.state = STATES.SINK
 }
 function startRush(inst, toX, dur) {
@@ -1417,13 +1462,13 @@ function startGrab(inst) {
   inst.state = STATES.GRAB
 }
 //
-// The first free apple falling or lying by the tree; none while a crawler
-// is eating (it does not go near one).
+// The first free apple falling or lying by the tree it can fetch in time; none
+// while a crawler is eating (it does not go near one).
 //
 function findApple(inst) {
   if (PredatorFeast.predatorMealX(inst.predator) !== null) return null
   return inst.levelInst.treeFruitSpots?.find(fruit => isAppleFree(inst, fruit) &&
-    fruit.x >= inst.appleX1 && fruit.x <= inst.appleX2) ?? null
+    fruit.x >= inst.appleX1 && fruit.x <= inst.appleX2 && isSafeAt(inst, fruit.x, APPLE_SPARE)) ?? null
 }
 function isAppleFree(inst, fruit) {
   return Boolean(fruit) && !fruit.attached && !fruit.removed && !fruit.carried &&
@@ -1541,7 +1586,8 @@ function nearBody(inst, water) {
 // A crawler it can see (in front of it only; one behind its back does not
 // exist for it) coming closer: it stops, then presses itself to the ground,
 // then runs into the burrow; at once if it is close, closing in fast or just
-// came into sight near, or is running to the lake past it. One eating near it
+// came into sight near, is running to the lake past it, or could be at its
+// burrow before it. One eating near it
 // sends it home too, an apple in its mouth it keeps (it is going home anyway).
 //
 function checkCrawler(inst, dt) {
@@ -1558,7 +1604,8 @@ function checkCrawler(inst, dt) {
   const eatingNear = mealX !== null && isInFront(inst, mealX) && Math.abs(mealX - inst.x) <= PARAMS.crawlerFearReach
   const sudden = dist !== null && dist <= PARAMS.crawlerCrouchReach &&
     (prev === null || (prev - dist) / dt > PARAMS.crawlerSuddenSpeed)
-  if (eatingNear || sudden || crawlerRunsOver(inst) || crawlerAround(inst, CRAWLER_NEAR_FEAR)) return fleeFromCrawler(inst)
+  if (eatingNear || sudden || crawlerRunsOver(inst) || crawlerAround(inst, CRAWLER_NEAR_FEAR) || !isSafeAt(inst, inst.x, 0)) return fleeFromCrawler(inst)
+  comeNearer(inst)
   if (dist === null || dist > PARAMS.crawlerFreezeReach) {
     inst.wary && newPose(inst)
     inst.wary = null
@@ -1674,6 +1721,107 @@ function crawlerRunsOver(inst) {
   return left > 0 && left < LAKE_RUN_FEAR
 }
 //
+// How long it needs from x, turned to `facing`, till all of it is in its burrow,
+// going by `way` (HOME): round towards the doorway, there, round to the mouth
+// if it came from the right, in, and its tail after it.
+//
+function homeSec(inst, x, facing, way) {
+  const gap = inst.mouthX - DOOR_DX - x
+  const dir = Math.abs(gap) > ARRIVE_DIST ? Math.sign(gap) : facing
+  const turns = (facing === dir ? 0 : 1) + (dir > 0 ? 0 : 1)
+  return turns * way.turn + Math.abs(gap) / way.pace + way.runIn + TAIL_IN / way.tail + FRAMES_LOST
+}
+//
+// The same from where it is now, a turn it is in the middle of finished first.
+//
+function homeSecNow(inst, way) {
+  return (1 - inst.turnT) * way.turn + homeSec(inst, inst.x, inst.facing, way)
+}
+//
+// How long till the crawler is over its burrow (its lips, and the doorway it
+// stands in before it runs in).
+//
+function crawlerSec(inst, atWorst) {
+  const doorX = inst.mouthX - DOOR_DX + inst.bug.box.x1 * inst.zoom
+  return Predator.secTo(inst.predator, doorX, inst.lipX2, atWorst)
+}
+//
+// The longest it may need home from x: about to turn away from its burrow, a
+// turn it has to finish first.
+//
+function homeSecMost(inst, x) {
+  const facing = Math.sign(x - inst.mouthX + DOOR_DX) || -1
+  return homeSec(inst, x, facing, HOME.BOLT) + HOME.BOLT.turn + HOME_MARGIN
+}
+//
+// Whether it could still be home in time from x, with `spare` s left.
+//
+function isSafeAt(inst, x, spare) {
+  return crawlerSec(inst, true) >= homeSecMost(inst, x) + spare
+}
+function isOutSafe(inst, spare) {
+  return isSafeAt(inst, inst.mouthX - DOOR_DX, spare)
+}
+function isFieldSafe(inst) {
+  return inst.fieldTrampX !== null && isSafeAt(inst, inst.fieldTrampX + FIELD_STAND_MIN, STRAY_KEEP)
+}
+//
+// On its way out with the crawler too near by now: back down (peeking, it ducks
+// by itself: tickPeek).
+//
+function comesOutLate(inst) {
+  return (inst.state === STATES.OUT || inst.state === STATES.ASCEND) && !isOutSafe(inst, 0)
+}
+//
+// The spot nearest to x it would be home in time from, with `spare` s left.
+//
+function nearHome(inst, x, spare) {
+  const doorX = inst.mouthX - DOOR_DX
+  const side = Math.sign(x - doorX) || -1
+  const rest = homeSecMost(inst, doorX + side) + spare
+  const reach = Math.max(0, crawlerSec(inst, true) - rest) * HOME.BOLT.pace
+  return doorX + side * Math.min(Math.abs(x - doorX), reach)
+}
+//
+// The crawler coming nearer, hunting or strolling too far off it draws nearer
+// to its burrow in good time, so that it need not run.
+//
+function comeNearer(inst) {
+  const isHunting = inst.state === STATES.HUNT
+  if (!isHunting && inst.state !== STATES.WANDER) return
+  const goal = isHunting ? inst.huntX : inst.goalX
+  if (isSafeAt(inst, goal, STRAY_SPARE)) return
+  const x = besideMouth(inst, nearHome(inst, goal, STRAY_KEEP))
+  if (Math.abs(x - goal) <= ARRIVE_DIST) return
+  isHunting ? inst.huntX = x : inst.goalX = x
+  retractTongue(inst)
+  inst.dash.pauseLeft = 0
+}
+//
+// On its way home: whether it has to bolt (then it does till it is in), and how
+// fast, so as to be in before the crawler is there.
+//
+function updatePanic(inst) {
+  if (!HOMEWARD.has(inst.state)) {
+    inst.panic = false
+    return
+  }
+  const left = crawlerSec(inst, false)
+  if (!inst.panic) {
+    if (!crawlerRunsOver(inst) && left > homeSecNow(inst, HOME.CALM) + PANIC_SPARE) return
+    inst.panic = true
+    inst.dash.active = false
+    inst.dash.pauseLeft = 0
+    inst.turnFor = Math.min(inst.turnFor, PARAMS.turnBolt)
+    inst.state === STATES.SINK && (inst.rush.dur = BOLT_IN_DURATION)
+  }
+  const { speed, speedMost } = PARAMS.bolt
+  const run = Math.abs(inst.mouthX - DOOR_DX - inst.x)
+  const rest = homeSecNow(inst, HOME.BOLT) - run / HOME.BOLT.pace
+  const spare = left - rest - PANIC_SPARE
+  inst.bolt.speed = spare > 0 ? Math.max(speed, Math.min(speedMost, run / spare / DASH_PACE)) : speedMost
+}
+//
 // Down in the burrow as the crawler comes running over it: it gets deeper in and
 // stays there a while after, then looks out before it comes.
 //
@@ -1697,7 +1845,7 @@ function crawlerOnGrounds(inst) {
 // is, out walking).
 //
 function wanderGoal(inst) {
-  const x = besideMouth(inst, randomIn(inst.wanderX1, inst.wanderX2))
+  const x = besideMouth(inst, nearHome(inst, randomIn(inst.wanderX1, inst.wanderX2), STRAY_KEEP))
   const mealX = PredatorFeast.predatorMealX(inst.predator)
   const head = crawlerHead(inst)
   const fearX = mealX ?? head?.x ?? null
@@ -1742,7 +1890,7 @@ function tickDodge(inst, dt) {
 function updateFloor(inst, dt) {
   const { wall, floor, way } = inst
   const toWay = floor || inst.state === STATES.SINK || inst.state === STATES.EMERGE
-  inst.onWay = floor ? 1 : Math.max(0, Math.min(1, inst.onWay + (toWay ? dt / RUN_IN_DURATION : -dt / WAY_LEAVE)))
+  inst.onWay = floor ? 1 : Math.max(0, Math.min(1, inst.onWay + (toWay ? dt / (inst.panic ? BOLT_IN_DURATION : RUN_IN_DURATION) : -dt / WAY_LEAVE)))
   inst.slopeCos = 1
   if (wall) {
     inst.u = wall.fromU + inst.x - wall.fromX
@@ -1834,13 +1982,17 @@ function newPose(inst) {
 //
 // Round to the other way; a turn it is in the middle of is finished first.
 //
-function startTurn(inst, dir, turnFor = HURRIED.has(inst.state) ? PARAMS.turnHurried : PARAMS.turnDuration) {
+function startTurn(inst, dir, turnFor = turnSec(inst)) {
   if (inst.turnT < 1) return
   inst.facing = dir
   inst.turnT = 0
   inst.turnFor = turnFor
   inst.bend.swapped = inst.pairs.map(() => false)
   inst.dash.active = false
+}
+function turnSec(inst) {
+  if (inst.panic) return PARAMS.turnBolt
+  return HURRIED.has(inst.state) ? PARAMS.turnHurried : PARAMS.turnDuration
 }
 function updateTurn(inst, dt) {
   if (inst.turnT >= 1) return

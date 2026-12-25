@@ -4,7 +4,7 @@ import * as PredatorDraw from './predator-draw.js'
 import { bodyGround, isOverLake, tickLegs } from './predator-ik.js'
 import { initEyes, tickEyes } from './predator-eyes.js'
 import * as Fright from './predator-fright.js'
-import { tickMove, startFleeMove } from './predator-move.js'
+import { RUSH_PACE, secToSpan, tickMove, startFleeMove } from './predator-move.js'
 import {
   cancelPredatorFeast,
   feastAim,
@@ -150,6 +150,7 @@ const SWIM_SHORE_RAMP_PX = 56
  * @param {number} [cfg.fleeLeftX] - Far-left swim target when fleeing left
  * @param {number} [cfg.homeX] - Roam-home X when the hero is off the ground line (the roam strip's right end)
  * @param {number} [cfg.roamLeftX] - Left end of the roam strip; set, the idle crawler walks random spots between it and homeX
+ * @param {number} [cfg.rushPace] - The most it ever runs (px/s): what the apple bug reckons with
  * @param {number} [cfg.feastZ] - Draw z while it goes for or eats an apple: in front of the fruit
  * @param {number} [cfg.lakeBehindZ] - Draw z while any body part is over the lake (or it swims): behind the water, its bed, its stones and rim
  * @param {{x1: number, x2: number, z: number}} [cfg.frontSpan] - While any body part is within x1..x2 it draws at z (in front of a big prop there)
@@ -171,6 +172,7 @@ export function create(cfg) {
     homeX: cfg.homeX ?? cfg.x,
     roamLeftX: cfg.roamLeftX ?? null,
     roamGoalX: null,
+    rushPace: cfg.rushPace ?? RUSH_PACE,
     frontSpan: cfg.frontSpan ?? null,
     lakeZ: cfg.lakeBehindZ ?? null,
     overLake: false,
@@ -378,6 +380,19 @@ export function isFleeing(inst) {
  */
 export function isRunningToLake(inst) {
   return Boolean(inst) && inst.state === 'flee' && !inst.swimming && Boolean(inst.fleePath?.some(point => point.swim))
+}
+
+/**
+ * How long it needs till any part of it is over a stretch of ground; never
+ * while it is not shown.
+ * @param {Object|null} inst - Predator inst
+ * @param {number} x1 - The stretch's left end
+ * @param {number} x2 - Its right end
+ * @param {boolean} atWorst - At the most it can run; else at its pace now
+ * @returns {number} Seconds
+ */
+export function secTo(inst, x1, x2, atWorst) {
+  return inst?.segments?.length && !inst.obj?.hidden ? secToSpan(inst, x1, x2, atWorst) : Infinity
 }
 
 //

@@ -29,6 +29,11 @@ const PURSUIT_SPEED = 560
 //
 const PURSUIT_LUNGE_SPEED = 640
 const PURSUIT_DURATION = 4.5
+//
+// What it runs on land at the very most, taken over a whole way (its lunges
+// are faster, but only for the last steps up to the hero).
+//
+export const RUSH_PACE = 600
 const PURSUIT_HEAD_LIFT = 7
 const PURSUIT_STRETCH = 1.22
 const PURSUIT_POSE_EASE = 6
@@ -257,6 +262,30 @@ export function isWaitingAtIsland(inst) {
 }
 
 /**
+ * How long it needs till any part of it is over a stretch of ground.
+ * @param {Object} inst - Predator inst
+ * @param {number} x1 - The stretch's left end
+ * @param {number} x2 - Its right end
+ * @param {boolean} atWorst - At the most it can run (it may set off any moment); else at its pace now
+ * @returns {number} Seconds, 0 once it is there
+ */
+export function secToSpan(inst, x1, x2, atWorst) {
+  const pace = atWorst ? inst.rushPace : paceNow(inst)
+  const shoreX = inst.levelInst?.lakeX2 ?? inst.minX
+  let best = Infinity
+  for (const seg of inst.segments) {
+    if (seg.x >= x1 && seg.x <= x2) return 0
+    if (seg.x > x2) {
+      best = Math.min(best, (seg.x - x2) / pace)
+      continue
+    }
+    const wet = Math.max(0, Math.min(shoreX, x1) - seg.x)
+    best = Math.min(best, wet / FLEE_SWIM_SPEED + (x1 - seg.x - wet) / pace)
+  }
+  return best
+}
+
+/**
  * Starts the flight away from a burst. Left runs to the lake shore, swims to
  * the far left edge and back; right sprints to the cave mouth. Frightened in
  * the water it goes on (or back) swimming from where it is.
@@ -274,6 +303,14 @@ export function startFleeMove(inst, dir) {
   inst.orientKick = true
 }
 
+//
+// Its pace on land as things stand: what it does, or what it is speeding up to.
+//
+function paceNow(inst) {
+  const chasing = inst.pursuitT > 0 || inst.state === 'lunge'
+  const meant = chasing ? inst.rushPace : inst.state === 'flee' ? FLEE_RUN_SPEED : HUNT_RUN_SPEED
+  return Math.max(Math.abs(inst.vx), meant)
+}
 //
 // The points it goes by, one after another. Already afloat, it has no shore to
 // run to first: a burst seen from the middle of the lake sent it running back

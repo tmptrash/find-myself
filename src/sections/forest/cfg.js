@@ -77,9 +77,15 @@ const APPLE_BUG = {
   dart: { speed: 340, dashMin: 0.45, dashMax: 0.55, pauseMin: 0, pauseMax: 0.02, dashStart: 0.5 },  // Past the flower's drop: for the apple at once
   run: { speed: 300, dashMin: 0.4, dashMax: 0.6, pauseMin: 0.01, pauseMax: 0.04, dashStart: 0.5 },  // Home with an apple: hurries to hide it
   flee: { speed: 300, dashMin: 0.45, dashMax: 0.7, pauseMin: 0, pauseMax: 0.02, dashStart: 0.5 },  // Scared of the water: no stops
-  bolt: { speed: 440, dashMin: 0.45, dashMax: 0.7, pauseMin: 0, pauseMax: 0.02, dashStart: 0.5 },  // The centipede runs at it on its way to the lake
+  //
+  // Home before the centipede: no pauses, no slowing down at a dash's end, as
+  // fast as it takes to be in first, from speed up to speedMost (330..600 px/s).
+  //
+  bolt: { speed: 440, speedMost: 800, dashMin: 3, dashMax: 3, pauseMin: 0, pauseMax: 0, dashStart: 0.5 },
+  dive: { speed: 620, dashMin: 3, dashMax: 3, pauseMin: 0, pauseMax: 0, dashStart: 0.5 },  // Then down the shaft's wall, its tail after it at once
   turnDuration: 0.56,               // Its head round towards the viewer, its body after it
   turnHurried: 0.32,                // The same turn when it runs from something
+  turnBolt: 0.16,                   // And with the centipede on its way to its burrow
   stepDuration: 0.085,
   stepLift: 4,
   //

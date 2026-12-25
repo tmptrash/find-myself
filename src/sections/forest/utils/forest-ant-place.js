@@ -69,7 +69,8 @@ export function onPlant(cfg) {
 
 /**
  * The places of the plants that sway: along their stems out to the tips of their leaves,
- * bent as they are. Of the rows whose draw z is known only.
+ * bent as they are. Of the rows whose draw z is known only. The ways up a plant come with it
+ * (`veins`) or are read off its `picture`.
  * @param {Object} sway - The swaying plants (forest-plant-sway.js)
  * @param {number} over - How far over a row its ants are drawn (z)
  * @returns {Array<Object>}
@@ -78,10 +79,10 @@ export function onPlants(sway, over) {
   const isShown = () => !sway.hidden
   const plants = sway.rows
     .filter(({ z }) => z !== null)
-    .flatMap(row => row.plants.filter(({ picture }) => picture).map(plant => ({ row, plant })))
-  PlantVein.read(plants.map(({ plant }) => plant.picture))
+    .flatMap(row => row.plants.filter(({ picture, veins }) => picture || veins).map(plant => ({ row, plant })))
+  PlantVein.read(plants.filter(({ plant }) => plant.picture).map(({ plant }) => plant.picture))
   return plants
-    .flatMap(({ row, plant }) => PlantVein.veinsOf(plant.picture).map(vein => ({ row, line: veinLine(row, plant, vein) })))
+    .flatMap(({ row, plant }) => (plant.veins ?? PlantVein.veinsOf(plant.picture)).map(vein => ({ row, line: veinLine(row, plant, vein) })))
     .filter(({ line }) => longOf(line) > PLANT.least)
     .map(({ row, line }) => onPlant({ line, z: row.z + over, shift: PlantSway.asideAt.bind(null, row), isShown }))
 }

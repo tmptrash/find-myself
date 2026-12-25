@@ -1753,11 +1753,12 @@ function startMenuForestLife(inst) {
 }
 //
 // The forest life's art is in: it is made (unless the menu is gone), and
-// the menu may show.
+// the menu may show — even if the making fails: waiting for it, the menu
+// stood under its cover till MENU_REVEAL_MAX, an empty screen for seconds.
 //
 function onMenuForestLifeLoaded(inst, ready) {
-  ready && !inst.closed && createMenuForestLife(inst)
   inst.lifeReady = true
+  ready && !inst.closed && createMenuForestLife(inst)
 }
 function loadMenuForestLife(k) {
   return Promise.all([AppleBug.load(k), WaterFlower.load(k), bakeLeftTreeApple(k), Valera.load(k)]).then(baked => baked.every(Boolean))

@@ -58,6 +58,20 @@ export function read(pictures) {
 export function veinsOf(picture) {
   return veinsByPicture.get(picture)
 }
+
+/**
+ * Plants with their ways up in place of their pictures: plain numbers, which the bake store
+ * keeps between visits (a picture came back from it as an empty object).
+ * @param {Array<Object>} plants - Plants as they stand, each with its `picture`
+ * @returns {Array<Object>} The same ones with `veins` (veinsOf's) and no `picture`
+ */
+export function withVeins(plants) {
+  read(plants.map(({ picture }) => picture))
+  return plants.map(({ picture, ...plant }) => ({ ...plant, veins: veinsOf(picture) }))
+}
+//
+// The ways up one plant of a grid (solidGrid).
+//
 function veinsIn(grid) {
   const foot = footOf(grid)
   if (foot < 0) return []
@@ -72,8 +86,8 @@ function veinsIn(grid) {
   return ways.map(way => evened(way.map(i => ({ x: ((i % grid.w) + 0.5 - grid.w / 2) / GRID, y: (Math.floor(i / grid.w) - 0.5) / GRID - 1 }))))
 }
 //
-// What is painted on `wide` px of the canvas from `left` on, and how far each px of it is from the nearest edge (0: nothing there), with
-// an empty px all round (`w`: its width with that).
+// What is painted on `wide` px of the canvas from `left` on, and how far each px of it is from
+// the nearest edge (0: nothing there), with an empty px all round (`w`: its width with that).
 //
 function solidGrid({ data, width }, left, wide) {
   const w = wide + 2

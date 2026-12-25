@@ -19,6 +19,7 @@ import { drawGroundRimToCanvas } from '../../../utils/draw-ground-rim.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as PlantRoots from './forest-plant-roots.js'
 import { SMALL_PLANT_MAX_H, drawForestPlant, loadForestPlants } from './forest-plants.js'
+import * as PlantVein from './forest-plant-vein.js'
 import { drawForestMushroom, loadForestMushrooms } from './forest-mushrooms.js'
 import * as TunnelPicture from './forest-bug-tunnel-picture.js'
 import * as Stump from './forest-stump.js'
@@ -510,7 +511,7 @@ function plantsPiece({ canvas, plants }, part, groundY, scale) {
   const piece = cropToContent(canvas)
   releaseCanvas(canvas)
   const onScreen = plants.map(plant => ({ ...plant, x: plant.x * scale, size: plant.size * scale, half: plant.half * scale }))
-  return { ...piece, y: piece.y + groundY - Math.round(PLANTS_UP * scale), part, plants: onScreen }
+  return { ...piece, y: piece.y + groundY - Math.round(PLANTS_UP * scale), part, plants: PlantVein.withVeins(onScreen) }
 }
 //
 // The level's open cave where the level has it, at the menu's scale, running

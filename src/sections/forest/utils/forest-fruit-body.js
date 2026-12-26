@@ -1,0 +1,255 @@
+//
+// An apple lying on the ground as a body: what the bites have left of it, where its weight
+// is, and how it rolls.
+//
+// Bites are round, like real ones, taken off the side facing the eater — wherever the apple is
+// turned to by then (its bites are kept in its own frame). Each moves the front of what is left there
+// toward its far end by an even share of the bites still to come, so the apple always shrinks from the
+// eater's side and is gone by the last bite, though it has turned between them or another eater goes on
+// with it. A bite takes up to PER_TURN round pieces (radius PIECE.r of the apple's, a little random)
+// out of the bands across it (BANDS: shares of its half-height) that still stick out past that line, the
+// most protruding first; past the line plus LINE_SLACK of the radius nothing is left (no slivers). The
+// apple is a grid of GRID x GRID points, squashed as it is drawn (SQUASH).
+//
+const PIECE = { r: 0.42, range: 0.12, alongVary: 0.08, acrossVary: 0.12 }
+const BANDS = [-0.6, 0, 0.6]
+const PER_TURN = 2
+const LINE_SLACK = 0.18
+const GRID = 24
+const SQUASH = 0.92
+const HALF = 0.5
+//
+// It rolls with no slip on the lowest of what is left of it, its weight (PULL px/s²) turning it over
+// that: whole it rolls on as a ball does, bitten it rocks and falls over on to a flat side. Where it
+// stands is read off the points within SOLE px of its lowest one; ROUND of its radius squared is how
+// hard it is to turn; the grass slows it by DRAG a second and GRIP rad/s², and as it comes down from
+// one edge on to another (its stand jumping by over KNOCK of its radius) it keeps KEPT of its spin. Slower
+// than STILL rad/s and standing within SOLE of under its weight it lies still. It comes down on
+// to the ground after a bite by SINK_RATE a second. No step is longer than STEP s, no spin over MOST rad/s.
+//
+const PULL = 1650
+const SOLE = 1.3
+const ROUND = 0.5
+const DRAG = 1.6
+const GRIP = 7
+const KNOCK = 0.35
+const KEPT = 0.45
+const STILL = 0.5
+const SINK_RATE = 22
+const STEP = 1 / 120
+const MOST = 16
+//
+// It lies this many px in the ground: nested in the grass, not hovering over it.
+//
+export const SINK = 5
+
+/**
+ * How far what is left of an apple reaches from its picture's middle toward a side (under 0 once the
+ * bites have gone past the middle).
+ * @param {Object} fruit - Tree fruit spot
+ * @param {number} angle - The way (rad, 0 right, PI left)
+ * @returns {number} Px
+ */
+export function reach(fruit, angle) {
+  const { x, y } = wayIn(fruit, angle)
+  return front(left(fruit).points, x, y, fruit.r)
+}
+
+/**
+ * How far it will reach toward the eater after its next bite: where the jaws meet.
+ * @param {Object} fruit - Tree fruit spot
+ * @param {number} angle - From the apple toward the eater (rad)
+ * @param {number} bitesLeft - Bites still to come in this meal, that one included
+ * @returns {number} Px from its picture's middle
+ */
+export function biteLine(fruit, angle, bitesLeft) {
+  const near = reach(fruit, angle)
+  return near - (near + reach(fruit, angle + Math.PI)) / Math.max(1, bitesLeft)
+}
+
+/**
+ * Takes one bite out of it on the side facing the eater.
+ * @param {Object} fruit - Tree fruit spot (written: biteMarks, biteLines, biteVersion)
+ * @param {number} angle - From the apple toward the eater (rad)
+ * @param {number} bitesLeft - Bites still to come in this meal, this one included
+ * @param {() => number} rng - Random in [0, 1)
+ */
+export function bite(fruit, angle, bitesLeft, rng) {
+  const { r } = fruit
+  const { x, y } = wayIn(fruit, angle)
+  const line = biteLine(fruit, angle, bitesLeft)
+  const { points } = left(fruit)
+  const half = r * SQUASH
+  const band = half / BANDS.length
+  const pieces = BANDS
+    .map(share => ({ across: share * half, front: front(points.filter(p => Math.abs(p.y * x - p.x * y - share * half) <= band), x, y, r) }))
+    .filter(one => one.front > line)
+    .sort((a, b) => b.front - a.front)
+    .slice(0, PER_TURN)
+    .map(one => {
+      const size = r * (PIECE.r + rng() * PIECE.range)
+      const along = line + size + (rng() * 2 - 1) * r * PIECE.alongVary
+      const across = one.across + (rng() * 2 - 1) * r * PIECE.acrossVary
+      return { x: x * along - y * across, y: y * along + x * across, r: size }
+    })
+  fruit.biteMarks = [...(fruit.biteMarks ?? []), ...pieces]
+  fruit.biteLines = [...(fruit.biteLines ?? []), { x, y, at: line + r * LINE_SLACK }]
+  fruit.biteVersion = (fruit.biteVersion ?? 0) + 1
+}
+
+/**
+ * Pushes it along the ground.
+ * @param {Object} fruit - Tree fruit spot, on the ground
+ * @param {number} pace - How fast it is to go then (px/s, right over 0)
+ */
+export function push(fruit, pace) {
+  fruit.spin = held(pace / stand(fruit).high)
+  fruit.isLoose = true
+}
+
+/**
+ * Rolls it on over the ground, till it lies still.
+ * @param {Object} fruit - Tree fruit spot, on the ground (written: x, y, angle, spin)
+ * @param {number} dt - Frame delta
+ * @param {{x1: number, x2: number}} span - Where its middle may be: it rolls back off either end
+ */
+export function roll(fruit, dt, span) {
+  if (!fruit.isLoose) return
+  const steps = Math.max(1, Math.ceil(dt / STEP))
+  for (let i = 0; i < steps && fruit.isLoose; i++) turnOn(fruit, dt / steps)
+  if (fruit.x < span.x1 || fruit.x > span.x2) {
+    fruit.x = Math.max(span.x1, Math.min(span.x2, fruit.x))
+    fruit.spin = Math.abs(fruit.spin) * (fruit.x > span.x1 ? -1 : 1) * KEPT
+  }
+  settle(fruit, Math.min(1, dt * SINK_RATE))
+}
+
+/**
+ * Has it lie still at once (it is picked up).
+ * @param {Object} fruit - Tree fruit spot
+ */
+export function halt(fruit) {
+  fruit.spin = 0
+  fruit.isLoose = false
+}
+
+/**
+ * How high the middle of what is left of it lies.
+ * @param {Object} fruit - Tree fruit spot
+ * @returns {number} World Y
+ */
+export function middleY(fruit) {
+  return fruit.y + stand(fruit).below
+}
+
+/**
+ * Whether a spot of it is still there, not bitten off.
+ * @param {Object} fruit - Tree fruit spot
+ * @param {number} x - Px from its picture's middle, in its own frame
+ * @param {number} y
+ * @returns {boolean}
+ */
+export function has({ biteMarks = [], biteLines = [] }, x, y) {
+  return !biteLines.some(line => x * line.x + y * line.y > line.at) && !biteMarks.some(mark => (x - mark.x) ** 2 + (y - mark.y) ** 2 < mark.r * mark.r)
+}
+
+/**
+ * Whether it rolls or rocks now.
+ * @param {Object} fruit - Tree fruit spot
+ * @returns {boolean}
+ */
+export function isRolling(fruit) {
+  return Boolean(fruit.isLoose)
+}
+
+/**
+ * Lays it on the ground as it is turned.
+ * @param {Object} fruit - Tree fruit spot (written: y)
+ * @param {number} [share=1] - How much of the way there
+ */
+export function settle(fruit, share = 1) {
+  const { high, below } = stand(fruit)
+  const y = fruit._restFloorY + SINK - fruit.r * (1 - SQUASH) - high - below
+  fruit.y += (y - fruit.y) * share
+}
+function turnOn(fruit, dt) {
+  const was = stand(fruit)
+  const heavy = fruit.r * fruit.r * ROUND + was.high * was.high
+  fruit.spin = held((fruit.spin ?? 0) - PULL * was.off / heavy * dt)
+  fruit.spin *= Math.exp(-DRAG * dt)
+  fruit.spin -= Math.sign(fruit.spin) * Math.min(Math.abs(fruit.spin), GRIP * dt)
+  if (Math.abs(fruit.spin) < STILL && Math.abs(was.off) < SOLE) {
+    halt(fruit)
+    return
+  }
+  const weightX = fruit.x + was.beside + fruit.spin * was.high * dt
+  fruit.angle = (fruit.angle ?? 0) + fruit.spin * dt
+  const now = stand(fruit)
+  fruit.x = weightX - now.beside
+  Math.abs(now.off - was.off) > fruit.r * KNOCK && (fruit.spin *= KEPT)
+}
+function held(spin) {
+  return Math.max(-MOST, Math.min(MOST, spin))
+}
+//
+// How it stands as it is turned: how high its weight is over the ground under it (`high`), how far to
+// the right of its weight it is propped (`off`), and where its weight is off its picture's middle (`beside`
+// to the right, `below`).
+//
+function stand(fruit) {
+  const { points, weight } = left(fruit)
+  const angle = fruit.angle ?? 0
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  let low = -Infinity
+  for (let i = 0; i < points.length; i++) low = Math.max(low, points[i].x * sin + points[i].y * cos)
+  let sum = 0
+  let n = 0
+  for (let i = 0; i < points.length; i++) {
+    const { x, y } = points[i]
+    if (x * sin + y * cos < low - SOLE) continue
+    sum += x * cos - y * sin
+    n++
+  }
+  const beside = weight.x * cos - weight.y * sin
+  const below = weight.x * sin + weight.y * cos
+  return { high: Math.max(1, low - below), off: sum / n - beside, beside, below }
+}
+//
+// What the bites have left of it: its points in its own frame and the middle of them, worked out once a
+// bite (one point at its middle once nothing is left).
+//
+function left(fruit) {
+  const version = fruit.biteVersion ?? 0
+  if (fruit._left?.version === version) return fruit._left
+  const { r } = fruit
+  const points = []
+  for (let i = 0; i <= GRID; i++) {
+    for (let j = 0; j <= GRID; j++) {
+      const u = i / GRID * 2 - 1
+      const v = j / GRID * 2 - 1
+      const x = u * r
+      const y = v * r * SQUASH
+      if (u * u + v * v > 1 || !has(fruit, x, y)) continue
+      points.push({ x, y })
+    }
+  }
+  points.length || points.push({ x: 0, y: 0 })
+  const weight = { x: points.reduce((sum, p) => sum + p.x, 0) / points.length, y: points.reduce((sum, p) => sum + p.y, 0) / points.length }
+  fruit._left = { version, points, weight }
+  return fruit._left
+}
+//
+// How far points reach along a way (-r: there are none).
+//
+function front(points, x, y, r) {
+  let far = -r
+  for (let i = 0; i < points.length; i++) far = Math.max(far, points[i].x * x + points[i].y * y)
+  return far
+}
+//
+// A way on the screen in the apple's own frame.
+//
+function wayIn({ angle: turned = 0 }, angle) {
+  return { x: Math.cos(angle - turned), y: Math.sin(angle - turned) }
+}

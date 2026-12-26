@@ -10,6 +10,7 @@ import * as WaterFlower from './water-flower.js'
 import * as Predator from './predator.js'
 import * as PredatorFeast from './predator-fruit-feast.js'
 import * as TreeFruit from '../utils/forest-tree-fruit.js'
+import * as FruitBody from '../utils/forest-fruit-body.js'
 import * as Atmosphere from '../utils/forest-level-atmosphere.js'
 import * as Sound from '../../../utils/sound.js'
 import { CFG } from '../../../cfg.js'
@@ -1175,7 +1176,7 @@ function startEat(inst, fruit, spot) {
 //
 function tickEat(inst, dt) {
   const { meal } = inst
-  const reach = TreeFruit.getForestFruitReach(meal.fruit, EATER_ON_LEFT)
+  const reach = FruitBody.reach(meal.fruit, EATER_ON_LEFT)
   const biteX = meal.x - reach * BITE_INTO - inst.bug.reach.low * inst.zoom
   inst.x += (biteX - inst.x) * Math.min(1, dt * EAT_CREEP)
   inst.vx = 0
@@ -1193,7 +1194,7 @@ function tickEat(inst, dt) {
 }
 function takeBite(inst) {
   const { fruit } = inst.meal
-  TreeFruit.biteForestFruit(fruit, EATER_ON_LEFT, inst.bitesLeft, Math.random)
+  FruitBody.bite(fruit, EATER_ON_LEFT, inst.bitesLeft, Math.random)
   inst.bitesLeft -= 1
   inst.squashLoud = 1
 }

@@ -62,6 +62,7 @@ import * as AntPlace from '../utils/forest-ant-place.js'
 import * as WaterFlower from '../components/water-flower.js'
 import * as Anthill from '../components/anthill.js'
 import * as AntTickle from '../components/ant-tickle.js'
+import * as AntSwarm from '../components/ant-swarm.js'
 import * as Ants from '../components/ants.js'
 import * as AppleBug from '../components/apple-bug.js'
 import * as DropHint from '../utils/forest-drop-hint.js'
@@ -383,6 +384,11 @@ const DEATH_FIREFLY_COUNT = DeathFireflies.HERO_COUNT
 const DEATH_FIREFLY_Z = CFG.visual.zIndex.platforms + 3
 const BITTEN_HERO_Z = CFG.visual.zIndex.player
 const DEATH_BITE_LOUD = 0.45
+//
+// Covered with the anthill's ants (ant-swarm.js) he is pressed in a little from both sides, with no bite.
+//
+const DEATH_BY_ANTS = 'ants'
+const ANTS_DENT = 0.12
 const HERO_TOUCH_DEATH_RESPAWN_SIDE_OFFSET = 80
 const FOREST_TOUCH_DEATH_RESPAWN_DELAY = 2.48
 const DEATH_CAMERA_GLIDE_SEC = 1.1
@@ -2074,6 +2080,16 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     inst.ants = createForestAnts(inst)
     AppleBug.setAnts(inst.appleBug, inst.ants)
     inst.antTickle = AntTickle.create(inst.ants)
+    inst.antSwarm = AntSwarm.create({
+      k,
+      ants: inst.ants,
+      anthill: inst.anthill,
+      z: ANTHILL_MOUND_Z + FOREST_ANT_OVER,
+      heroZ: ANT_ON_HERO_Z,
+      sound: inst.deathSound,
+      hold: BittenHero.SEC,
+      onCovered: () => triggerForestTouchDeath(inst, DEATH_BY_ANTS)
+    })
     createForestPlantRootsLayer(k, inst)
     leftTree && !inst.earth?.merged.has(leftTree.roots.sprite) && k.add([
       k.sprite(leftTree.roots.sprite),
@@ -4962,7 +4978,9 @@ function updateForestAnts(inst, dt) {
   if (!inst.ants) return
   Ants.onUpdate(inst.ants, dt, forestCameraViewXRange(inst.k, inst, 0))
   Anthill.onUpdate(inst.anthill, dt)
-  AntTickle.onUpdate(inst.antTickle, isForestHeroUnseen(inst) ? null : inst.heroInst, dt)
+  const hero = isForestHeroUnseen(inst) ? null : inst.heroInst
+  AntTickle.onUpdate(inst.antTickle, AntSwarm.isOut(inst.antSwarm) ? null : hero, dt)
+  AntSwarm.onUpdate(inst.antSwarm, isForestRespawnGrace(inst) || inst.deathHandled ? null : hero, dt)
 }
 //
 // The left tree, its roots clear of the lake.
@@ -5786,7 +5804,7 @@ function isForestRespawnGrace(inst) {
   return inst.k.time() < (inst.respawnGraceUntil ?? 0)
 }
 //
-// Touching the predator or falling on the spikes is fatal — the hero
+// Touching the predator, falling on the spikes or being covered with ants is fatal — the hero
 // shatters exactly like in any other level (Hero.death), but with the
 // level's own dusty ground-burst (bigger, and spread upward too) instead of
 // the generic body-square explosion.
@@ -5807,7 +5825,7 @@ function triggerForestTouchDeath(inst, cause) {
   Hero.destroy(hero)
   forestLevel0LiveHeroChar = null
   triggerForestCameraShake(inst)
-  biteForestHero(inst, deathX, deathY)
+  cause === DEATH_BY_ANTS ? BittenHero.start(inst.bittenHero, deathX, deathY, 0, 0, ANTS_DENT) : biteForestHero(inst, deathX, deathY)
   finishForestTouchDeath(inst, cause)
 }
 //

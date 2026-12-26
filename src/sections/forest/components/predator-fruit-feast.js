@@ -4,7 +4,8 @@
 
 import { HEAD_RIDE } from './predator-body.js'
 import { SNOUT_REACH, SNOUT_DROP } from './predator-draw.js'
-import { getForestFruitBiteLine, keepForestFruitRestingOnFloor, biteForestFruit, forgetForestFruitBites } from '../utils/forest-tree-fruit.js'
+import * as FruitBody from '../utils/forest-fruit-body.js'
+import { keepForestFruitRestingOnFloor, forgetForestFruitBites } from '../utils/forest-tree-fruit.js'
 
 const FEAST_APPROACH_BURST_MULT = 0.72
 const FEAST_APPROACH_SPEED = 280
@@ -65,6 +66,19 @@ const FEAST_LUNGE_THERE = 0.8
 const FEAST_JAWS_CLOSE_FROM = 0.6
 const FEAST_CHEW_TIMES = 4
 const FEAST_CHEW_OPEN = 0.2
+//
+// The apple is a body that rolls (forest-fruit-body.js). Running up to it, the crawler knocks it on
+// ahead with its snout, once for every FEAST_NUDGES (px/s it rolls off at), from FEAST_NUDGE_GAP px off it,
+// and goes after it; it starts to eat once the apple lies still. Each lunge shoves it
+// (FEAST_SHOVE px/s) as the jaws close, and the piece torn off jerks it: it is sent rolling FEAST_JERK px/s,
+// mostly away from the eater, back toward it once it has gone FEAST_DRIFT px on from where the meal began —
+// so it turns over and shifts, and the next bite comes on another side of it.
+//
+const FEAST_NUDGES = [125, 70]
+const FEAST_NUDGE_GAP = 6
+const FEAST_SHOVE = 26
+const FEAST_JERK = { least: 55, range: 50, away: 0.7 }
+const FEAST_DRIFT = 22
 const FEAST_CLUSTER_RADIUS = 52
 const FEAST_MAX_FRUIT_EQUIV = 2
 
@@ -212,7 +226,10 @@ function tickFeastApproach(pred, fruit, dt) {
     endFeast(pred)
     return
   }
-  if (!fruit.carried && (gap <= FEAST_APPROACH_SNAP_GAP || notice < FEAST_APPROACH_SNAP_DIST || pred.feastApproachT >= FEAST_APPROACH_MAX_SEC)) {
+  const isLate = pred.feastApproachT >= FEAST_APPROACH_MAX_SEC
+  const isAtIt = gap <= FEAST_APPROACH_SNAP_GAP || notice < FEAST_APPROACH_SNAP_DIST
+  isAtIt && !fruit.carried && nudgeFruit(pred, fruit, gap)
+  if (!fruit.carried && (isLate || (isAtIt && pred.feastNudged >= FEAST_NUDGES.length && !FruitBody.isRolling(fruit)))) {
     pred.vx = 0
     beginFeastEatingCycle(pred, fruit)
     return
@@ -227,6 +244,15 @@ function tickFeastApproach(pred, fruit, dt) {
   keepPredatorInside(pred)
   alignFeastApproachHeadLift(pred, fruit)
   pred.stretch += (1.08 - pred.stretch) * Math.min(1, dt * 5)
+}
+
+//
+// Its snout against the fruit: it knocks it on ahead (see FEAST_NUDGES).
+//
+function nudgeFruit(pred, fruit, gap) {
+  if (gap > FEAST_NUDGE_GAP || pred.feastNudged >= FEAST_NUDGES.length || FruitBody.isRolling(fruit)) return
+  FruitBody.push(fruit, pred.dir * FEAST_NUDGES[pred.feastNudged])
+  pred.feastNudged++
 }
 
 //
@@ -296,6 +322,7 @@ function beginFeastEatingCycle(pred, fruit) {
   fruit.eatProgress = 0
   keepForestFruitRestingOnFloor(fruit)
   facePredatorTowardFruit(pred, fruit)
+  pred.feastMealX = fruit.x
   aimFeastBite(pred, fruit)
   startFeastBitePhase(pred, FEAST_BITE.OPEN)
   pred.feastApproachT = 0
@@ -305,8 +332,15 @@ function tickFeastEating(pred, fruit, levelInst, dt) {
   pred.vx = 0
   pred.speedTarget = 0
   const phase = pred.feastBitePhase
+  const was = pred.feastBitePhaseT / FEAST_BITE_SEC[phase]
   pred.feastBitePhaseT += dt
   const t = Math.min(1, pred.feastBitePhaseT / FEAST_BITE_SEC[phase])
+  //
+  // The jaws open and shot forward go for the fruit where it is by now.
+  //
+  const isReaching = phase === FEAST_BITE.OPEN || phase === FEAST_BITE.LUNGE
+  isReaching && aimFeastBite(pred, fruit)
+  phase === FEAST_BITE.LUNGE && was < FEAST_JAWS_CLOSE_FROM && t >= FEAST_JAWS_CLOSE_FROM && FruitBody.push(fruit, pred.dir * FEAST_SHOVE)
   moveFeastHead(pred, phase, t)
   pred.stretch = 1.02 + (phase === FEAST_BITE.LUNGE ? 0.08 * (1 - t) : 0)
   if (t < 1) return
@@ -317,10 +351,6 @@ function tickFeastEating(pred, fruit, levelInst, dt) {
       return
     }
   }
-  //
-  // The piece chewed, it reaches anew to what is left of the fruit.
-  //
-  phase === FEAST_BITE.CHEW && aimFeastBite(pred, fruit)
   startFeastBitePhase(pred, FEAST_BITE_NEXT[phase])
 }
 //
@@ -337,7 +367,15 @@ function applyFeastBiteChunk(pred, fruit) {
   pred.feastBitesDone++
   fruit.eatProgress = Math.min(1, pred.feastBitesDone / pred.feastTotalBites)
   pushFruitBiteMark(fruit, facingAngle(pred), bitesLeft)
-  keepForestFruitRestingOnFloor(fruit)
+  jerkFruit(pred, fruit)
+}
+//
+// The piece torn off it, the fruit is jerked round (see FEAST_JERK).
+//
+function jerkFruit(pred, fruit) {
+  const drift = (fruit.x - pred.feastMealX) * pred.dir
+  const isAway = drift > FEAST_DRIFT ? false : drift < -FEAST_DRIFT || Math.random() < FEAST_JERK.away
+  FruitBody.push(fruit, (isAway ? 1 : -1) * pred.dir * (FEAST_JERK.least + Math.random() * FEAST_JERK.range))
 }
 //
 // Direction from the fruit toward the centipede (radians: PI = left).
@@ -359,8 +397,8 @@ function moveFeastHead(pred, phase, t) {
 // with its tips there, and pulled back.
 //
 function aimFeastBite(pred, fruit) {
-  const line = getForestFruitBiteLine(fruit, facingAngle(pred), pred.feastTotalBites - pred.feastBitesDone)
-  const spot = { x: fruit.x - pred.dir * line, y: fruit.y }
+  const line = FruitBody.biteLine(fruit, facingAngle(pred), pred.feastTotalBites - pred.feastBitesDone)
+  const spot = { x: fruit.x - pred.dir * line, y: FruitBody.middleY(fruit) }
   const reach = Math.hypot(pred.segments[0].radius + SNOUT_REACH, SNOUT_DROP)
   pred.feastBiteSpot = spot
   pred.feastBitePose = feastHeadPose(pred, spot, reach)
@@ -403,6 +441,7 @@ function beginFeast(pred, fruit, levelInst) {
   pred.feastBitesDone = 0
   pred.feastTotalBites = FEAST_BITE_COUNT * equiv
   pred.feastApproachT = 0
+  pred.feastNudged = 0
   dropFeastRound(pred)
   facePredatorTowardFruit(pred, fruit)
   pred.orientKick = true
@@ -535,7 +574,7 @@ function feastApproachHeadX(pred, fruit) {
 //
 function pushFruitBiteMark(fruit, facing, bitesLeft) {
   const rng = mulberry32((fruit.biteSeed ?? 0) + (fruit.biteMarks?.length ?? 0) * 41)
-  biteForestFruit(fruit, facing, bitesLeft, rng)
+  FruitBody.bite(fruit, facing, bitesLeft, rng)
 }
 
 function keepPredatorInside(pred) {

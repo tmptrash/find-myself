@@ -1,5 +1,6 @@
 import { CFG } from '../../../cfg.js'
 import * as Sound from '../../../utils/sound.js'
+import * as Body from './forest-fruit-body.js'
 import { FOREST_PAL, forestRgb } from './forest-palette.js'
 import { unloadSprite } from '../../../utils/sprite-unload.js'
 
@@ -16,32 +17,15 @@ import { unloadSprite } from '../../../utils/sprite-unload.js'
 const FRUIT_GROUND_LINGER_SEC = 10
 const FALL_HEAR = CFG.audio.hear.splash
 //
-// Bites on a picture fruit are round, like real bites, taken off the side
-// facing the eater. Each bite moves that side's front line toward the far
-// edge of what is left by an even share of the bites still to come, so the
-// fruit always shrinks from the eater's side and is gone by the last bite,
-// even when a meal is broken off and taken up again from the other side
-// (each side keeps its own line). A bite takes up to BITE_PER_TURN round
-// pieces (radius BITE_R of the fruit's, a little random) out of the bands of
-// the body (BITE_BANDS: heights, shares of its half-height) that still stick
-// out past that line, the most protruding first. The body is sampled on a
-// grid of BITE_GRID x BITE_GRID points (squashed like the drawn fruit); the
-// cut edge shows the pale flesh.
+// The cut edge of a bite (forest-fruit-body.js) shows the pale flesh, so wide (px of the picture).
 //
-const BITE_R = 0.42
-const BITE_R_RANGE = 0.12
-const BITE_BANDS = [-0.6, 0, 0.6]
-const BITE_PER_TURN = 2
-const BITE_JITTER_X = 0.08
-const BITE_JITTER_Y = 0.12
-//
-// Past the front line plus this share of the radius nothing of the fruit is
-// left (thin slivers between round bites are cut off too).
-//
-const BITE_LINE_SLACK = 0.18
-const BITE_GRID = 24
-const BITE_SQUASH_Y = 0.92
 const BITE_FLESH_W = 2
+//
+// Its stem and leaf stand on its top (all of the picture over its body) and bend: turned over, they lie
+// along the ground beside it, no deeper in it than `deep` px; the stem's tip leans `stemX` of the
+// apple's radius to its left. They are gone once their root is bitten off (`root` of the radius up from its middle).
+//
+const LEAF = { root: 0.85, deep: 2, stemX: -0.35, tries: 7 }
 const FRUIT_GROUND_FADE_SEC = 0.9
 //
 // A watering sprouts its apple this long after it. The apple swells from
@@ -80,17 +64,18 @@ const ANCHOR_DROP_RIGHT_PAD = 12
 const FRUIT_Z = CFG.visual.zIndex.platforms - 1
 const FRUIT_FALL_GRAVITY = 1650
 //
-// A landed apple settles a little INTO the ground (its bottom this many px
-// below the floor line) so it nests in the grass instead of hovering above it.
+// Once down it is a body that rolls (forest-fruit-body.js), never farther than ROLL_ROOM px either way
+// from where it came down, nor nearer than SHORE_ROOM px to the lake, STEM_ROOM px to the stem of the
+// trampoline mushroom under the branch.
 //
-const FRUIT_GROUND_SINK = 5
+const ROLL_ROOM = 48
+const SHORE_ROOM = 30
+const STEM_ROOM = 24
 const FRUIT_BOUNCE_RESTITUTION_FIRST = 0.36
 const FRUIT_BOUNCE_RESTITUTION_SECOND = 0.2
 const FRUIT_BOUNCE_MIN_VY = 95
 const FRUIT_BOUNCE_MAX_COUNT = 2
 const FRUIT_LAND_ROLL_SPEED = 46
-const FRUIT_ROLL_FRICTION = 720
-const FRUIT_SETTLE_VX = 5
 //
 // Keep fallen fruit in front of the right trampoline cap so the centipede's
 // feast stays visible (same cap scale as forest level0 TRAMP_RADIUS).
@@ -105,6 +90,7 @@ const FOREST_FRUIT_TRAMP_HIDE_X_MAX = 148
 // other's picture), and the bake it replaces is freed.
 //
 const bittenSerialByK = new WeakMap()
+const rollScratch = { span: { x1: 0, x2: 0 } }
 //
 // How many apples have come since the game started: each new one winks at the
 // hero once (halo.js), on whichever visit of the level it has grown.
@@ -295,7 +281,7 @@ export function restoreFallenAnchorFruit(levelInst, x, floorY) {
     fromAnchorDrop: true,
     attached: false,
     x,
-    y: floorY - r + FRUIT_GROUND_SINK,
+    y: floorY - r + Body.SINK,
     r,
     vy: 0,
     vx: 0,
@@ -326,6 +312,7 @@ export function tickForestTreeFruits(levelInst, dt, floorY) {
       stepFallingFruit(fruit, dt, floorY, levelInst)
       return
     }
+    rollFruit(fruit, dt, levelInst)
     fruit.settledAt == null && (fruit.settledAt = now)
     //
     // The knocked apple waits on the ground until the centipede eats it.
@@ -355,6 +342,7 @@ export function tickForestTreeFruits(levelInst, dt, floorY) {
  */
 export function carryForestFruit(fruit) {
   fruit.carried = true
+  Body.halt(fruit)
 }
 
 /**
@@ -375,6 +363,7 @@ export function dropForestCarriedFruit(fruit, x, y) {
     vy: 0,
     bounceCount: FRUIT_BOUNCE_MAX_COUNT,
     _restFloorY: null,
+    landX: null,
     settledAt: null
   })
 }
@@ -402,7 +391,7 @@ export function forgetForestFruitBites(k, fruit) {
 }
 
 /**
- * Draws a fallen fruit (bites and all) with its body's centre at a point,
+ * Draws a fallen fruit (bites and all, turned as it is) with its body's centre at a point,
  * for a creature carrying it.
  * @param {Object} k - Kaplay instance
  * @param {Object} fruit - Tree fruit spot with a picture
@@ -412,18 +401,22 @@ export function forgetForestFruitBites(k, fruit) {
  * @param {number} [look.zoom=1] - Size factor round its centre
  * @param {number} [look.opacity=1] - Opacity
  * @param {Object} [look.color] - Tint (Kaplay color), none by default
+ * @param {number} [look.groundY] - World Y its leaf does not hang under (its own lowest by default)
  */
-export function drawForestFruitAt(k, fruit, x, y, { zoom = 1, opacity = 1, color = null } = {}) {
+export function drawForestFruitAt(k, fruit, x, y, { zoom = 1, opacity = 1, color = null, groundY = y + fruit.r * zoom } = {}) {
   const pic = fruit.picture
   if (!pic) return
-  k.drawSprite({
-    sprite: bittenPicture(k, fruit),
-    pos: k.vec2(x + pic.dx * zoom, y + pic.dy * zoom),
-    width: pic.w * zoom,
-    height: pic.h * zoom,
-    opacity,
-    ...(color ? { color } : {})
-  })
+  const { r, angle = 0 } = fruit
+  const sprite = bittenPicture(k, fruit)
+  const paint = color ? { opacity, color } : { opacity }
+  const share = (-r - pic.dy) / pic.h
+  if (Body.has(fruit, 0, -r * LEAF.root)) {
+    const footX = x + Math.sin(angle) * r * zoom
+    const footY = y - Math.cos(angle) * r * zoom
+    const turn = leafAngle(pic, r, angle, (groundY - footY) / zoom)
+    drawPiece(k, sprite, { x: footX, y: footY, turn, zoom, pic, from: 0, share, top: pic.dy + r, paint })
+  }
+  drawPiece(k, sprite, { x, y, turn: angle, zoom, pic, from: share, share: 1 - share, top: -r, paint })
 }
 
 /**
@@ -470,94 +463,55 @@ function drawForestTreeFruits(inst) {
 }
 
 /**
- * How far what is left of the fruit still reaches from its centre toward
- * the eater's side (angle 0 = right, PI = left; negative once the bites
- * have eaten past the centre).
+ * Lays a fallen fruit on the ground as it is turned.
  * @param {Object} fruit - Tree fruit spot
- * @param {number} angle - Direction from the fruit's centre (radians)
- * @returns {number}
  */
-export function getForestFruitReach(fruit, angle) {
-  return sideReach(fruit, sideOf(angle))
-}
-
-/**
- * How far what is left of a fruit will reach toward the eater after its next
- * bite (see biteForestFruit): where the jaws meet.
- * @param {Object} fruit - Tree fruit spot (with a picture)
- * @param {number} angle - Direction from the fruit toward the eater (0 = right, PI = left)
- * @param {number} bitesLeft - Bites still to come in this meal, that one included
- * @returns {number} Px from the fruit's centre
- */
-export function getForestFruitBiteLine(fruit, angle, bitesLeft) {
-  const side = sideOf(angle)
-  const near = sideReach(fruit, side)
-  return near - (near + sideReach(fruit, -side)) / Math.max(1, bitesLeft)
-}
-
-/**
- * Takes one bite out of a picture fruit on the side facing the eater: its
- * front there moves toward the far edge of what is left by an even share of
- * the bites still to come, and the parts sticking out past it lose a round
- * piece each, so every bite makes it visibly smaller from that side.
- * @param {Object} fruit - Tree fruit spot (with a picture)
- * @param {number} angle - Direction from the fruit toward the eater (0 = right, PI = left)
- * @param {number} bitesLeft - Bites still to come in this meal, this one included
- * @param {() => number} rng - Random in [0, 1)
- */
-export function biteForestFruit(fruit, angle, bitesLeft, rng) {
-  const side = sideOf(angle)
-  const r = fruit.r
-  const line = getForestFruitBiteLine(fruit, angle, bitesLeft)
-  const lines = fruit.biteLines ?? {}
-  lines[side] = Math.min(lines[side] ?? Infinity, line + r * BITE_LINE_SLACK)
-  fruit.biteLines = lines
-  const half = r * BITE_SQUASH_Y
-  const band = half * 2 / BITE_BANDS.length
-  const bites = fruit.biteMarks ?? []
-  BITE_BANDS
-    .map(share => ({ y: share * half, front: fruitFront(fruit, side, share * half - band / 2, share * half + band / 2).front }))
-    .filter(b => b.front > line)
-    .sort((a, b) => b.front - a.front)
-    .slice(0, BITE_PER_TURN)
-    .forEach(b => {
-      const br = r * (BITE_R + rng() * BITE_R_RANGE)
-      bites.push({
-        x: side * (line + br + (rng() * 2 - 1) * r * BITE_JITTER_X),
-        y: b.y + (rng() * 2 - 1) * r * BITE_JITTER_Y,
-        r: br
-      })
-    })
-  fruit.biteMarks = bites
-  fruit.biteVersion = (fruit.biteVersion ?? 0) + 1
-}
-
-//
-// Keeps a fallen fruit's bottom on the ground.
-//
 export function keepForestFruitRestingOnFloor(fruit) {
   if (!fruit || fruit.attached || fruit.removed) return
-  const r = fruit.r
-  if (fruit._restFloorY == null) {
-    fruit._restFloorY = fruit.y + r - FRUIT_GROUND_SINK
-  }
-  fruit.y = fruit._restFloorY - r + FRUIT_GROUND_SINK
+  fruit._restFloorY == null && (fruit._restFloorY = fruit.y + fruit.r - Body.SINK)
+  Body.settle(fruit)
 }
-
 //
 // A fruit drawn from its picture: its body's centre on the fruit, at its
 // full size once off the tree; eating it only cuts bites out of it.
 //
 function drawFruitPicture(k, fruit, op) {
   if (fruit.attached) return drawTreeApple(k, fruit, op)
-  const pic = fruit.picture
+  drawForestFruitAt(k, fruit, fruit.x, fruit.y, { opacity: op, groundY: (fruit._restFloorY ?? Infinity) + LEAF.deep })
+}
+//
+// One of its picture's two parts, `share` of its height from `from` on, `top` px under the point it
+// is turned round.
+//
+function drawPiece(k, sprite, { x, y, turn, zoom, pic, from, share, top, paint }) {
+  const height = pic.h * share
   k.drawSprite({
-    sprite: bittenPicture(k, fruit),
-    pos: k.vec2(fruit.x + pic.dx, fruit.y + pic.dy),
-    width: pic.w,
-    height: pic.h,
-    opacity: op
+    sprite,
+    quad: k.quad(0, from, 1, share),
+    pos: k.vec2(x, y),
+    anchor: k.vec2(-2 * pic.dx / pic.w - 1, -2 * top / height - 1),
+    angle: turn * RAD_TO_DEG,
+    width: pic.w * zoom,
+    height: height * zoom,
+    ...paint
   })
+}
+//
+// How its leaf is turned: with the apple, but bent back as far as the ground, `room` px under its foot,
+// lets it (see LEAF).
+//
+function leafAngle({ w, dx, dy }, r, angle, room) {
+  const turned = Math.atan2(Math.sin(angle), Math.cos(angle))
+  const up = dy + r
+  const fits = a => Math.max((dx + w) * Math.sin(a) + up * Math.cos(a), LEAF.stemX * r * Math.sin(a) + up * Math.cos(a)) <= room
+  if (fits(turned)) return turned
+  let free = 0
+  let bad = 1
+  for (let i = 0; i < LEAF.tries; i++) {
+    const at = (free + bad) / 2
+    fits(turned * at) ? (free = at) : (bad = at)
+  }
+  return turned * free
 }
 //
 // An apple on the tree swells from its stem (the picture's top stays put)
@@ -662,7 +616,6 @@ function clamp01(v) {
 // is taken (a handful of times per apple).
 //
 function bittenPicture(k, fruit) {
-  const marks = fruit.biteMarks ?? []
   const version = fruit.biteVersion ?? 0
   if (!version) return fruit.picture.sprite
   if (fruit._bitten?.k === k && fruit._bitten.version === version) return fruit._bitten.sprite
@@ -675,8 +628,8 @@ function bittenPicture(k, fruit) {
   const scale = src.width / fruit.picture.w
   const cx = -fruit.picture.dx * scale
   const cy = -fruit.picture.dy * scale
-  Object.entries(fruit.biteLines ?? {}).forEach(([side, at]) => cutPastLine(ctx, cx, Number(side), at * scale, canvas.width))
-  marks.forEach(mark => cutBite(ctx, cx + mark.x * scale, cy + mark.y * scale, mark.r * scale))
+  fruit.biteLines.forEach(line => cutPastLine(ctx, cx, cy, line, line.at * scale))
+  fruit.biteMarks.forEach(mark => cutBite(ctx, cx + mark.x * scale, cy + mark.y * scale, mark.r * scale))
   const serial = (bittenSerialByK.get(k) ?? 0) + 1
   bittenSerialByK.set(k, serial)
   const sprite = `${fruit.picture.sprite}-bitten-${serial}`
@@ -686,24 +639,16 @@ function bittenPicture(k, fruit) {
   return sprite
 }
 //
-// Bite side of a direction: 1 = right, -1 = left.
+// Everything of the picture past a line across it: `at` px from its body's middle along the line's way.
 //
-function sideOf(angle) {
-  return Math.cos(angle) >= 0 ? 1 : -1
-}
-//
-// How far what is left of a picture fruit reaches toward a side: its body
-// past the bites, no further than that side's cut line.
-//
-function sideReach(fruit, side) {
-  return Math.min(fruitFront(fruit, side).front, fruit.biteLines?.[side] ?? Infinity)
-}
-//
-// Everything of the picture past the front line on the eater's side.
-//
-function cutPastLine(ctx, cx, side, at, width) {
-  const x = cx + side * at
-  ctx.clearRect(side > 0 ? x : 0, 0, side > 0 ? width - x : x, ctx.canvas.height)
+function cutPastLine(ctx, cx, cy, { x, y }, at) {
+  const far = ctx.canvas.width + ctx.canvas.height
+  ctx.save()
+  ctx.translate(cx, cy)
+  ctx.rotate(Math.atan2(y, x))
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.fillRect(at, -far, far, far * 2)
+  ctx.restore()
 }
 //
 // One round bite cut out of the picture, the pale flesh showing along its
@@ -724,38 +669,18 @@ function cutBite(ctx, x, y, r) {
   ctx.stroke()
   ctx.restore()
 }
-//
-// What is left of a picture fruit's body, sampled on a grid (offsets from
-// its centre): how far it reaches toward a side (along x), counting only
-// rows between y1 and y2 (all of it by default); -r once nothing is left.
-//
-function fruitFront(fruit, side, y1 = -Infinity, y2 = Infinity) {
-  const r = fruit.r
-  const bites = fruit.biteMarks ?? []
-  let front = -r
-  for (let i = 0; i <= BITE_GRID; i++) {
-    for (let j = 0; j <= BITE_GRID; j++) {
-      const x = (i / BITE_GRID * 2 - 1) * r
-      const y = (j / BITE_GRID * 2 - 1) * r * BITE_SQUASH_Y
-      if (y < y1 || y > y2 || x * side <= front) continue
-      if ((x / r) ** 2 + (y / (r * BITE_SQUASH_Y)) ** 2 > 1) continue
-      if (bites.some(b => (x - b.x) ** 2 + (y - b.y) ** 2 < b.r * b.r)) continue
-      front = x * side
-    }
-  }
-  return { front }
-}
-
 function stepFallingFruit(fruit, dt, floorY, levelInst) {
-  const restY = floorY - fruit.r + FRUIT_GROUND_SINK
+  const restY = floorY - fruit.r + Body.SINK
   fruit.vx = fruit.vx ?? 0
   if (fruit.airborne == null) fruit.airborne = true
   if (fruit.airborne) {
     fruit.vy = (fruit.vy ?? 0) + FRUIT_FALL_GRAVITY * dt
     fruit.y += fruit.vy * dt
+    fruit.x += fruit.vx * dt
+    fruit.angle = (fruit.angle ?? 0) + fruit.vx / fruit.r * dt
     if (fruit.y >= restY && fruit.vy >= 0) {
       fruit.y = restY
-      fruit._restFloorY = restY + fruit.r - FRUIT_GROUND_SINK
+      fruit._restFloorY = restY + fruit.r - Body.SINK
       fruit.fromAnchorDrop && !fruit._anchorFallSoundPlayed &&
         levelInst?.sound &&
         (fruit._anchorFallSoundPlayed = true, Sound.playForestAppleSoftFall(levelInst.sound, Sound.heard(levelInst.sound, fruit.x, fruit.y, FALL_HEAR), fruit.x))
@@ -765,16 +690,24 @@ function stepFallingFruit(fruit, dt, floorY, levelInst) {
     }
     return
   }
-  fruit.y = restY
-  fruit._restFloorY == null && (fruit._restFloorY = restY + fruit.r - FRUIT_GROUND_SINK)
+  fruit._restFloorY == null && (fruit._restFloorY = restY + fruit.r - Body.SINK)
   fruit.vy = 0
-  fruit.x += fruit.vx * dt
-  fruit.vx = decayFruitRollSpeed(fruit.vx, dt)
-  if (Math.abs(fruit.vx) < FRUIT_SETTLE_VX) {
-    fruit.vx = 0
-    fruit.settled = true
-    levelInst && nudgeForestFruitClearOfRightTramp(levelInst, fruit)
-  }
+  fruit.vx && Body.push(fruit, fruit.vx)
+  fruit.vx = 0
+  rollFruit(fruit, dt, levelInst)
+  if (Body.isRolling(fruit)) return
+  fruit.settled = true
+  levelInst && nudgeForestFruitClearOfRightTramp(levelInst, fruit)
+}
+//
+// Rolling on the ground, within its room there (see ROLL_ROOM).
+//
+function rollFruit(fruit, dt, levelInst) {
+  fruit.landX ??= fruit.x
+  const { span } = rollScratch
+  span.x1 = Math.max(fruit.landX - ROLL_ROOM, (levelInst?.lakeX2 ?? -Infinity) + SHORE_ROOM)
+  span.x2 = Math.max(fruit.landX, Math.min(fruit.landX + ROLL_ROOM, (levelInst?.branchTrampState?.x ?? Infinity) - STEM_ROOM))
+  Body.roll(fruit, dt, span)
 }
 
 function nudgeForestFruitClearOfRightTramp(levelInst, fruit) {
@@ -789,6 +722,7 @@ function nudgeForestFruitClearOfRightTramp(levelInst, fruit) {
   fruit.x = Math.max(lakeX1 + 52, trampX - capHalf - r - FOREST_FRUIT_TRAMP_ROLL_CLEAR)
   fruit.vx = -Math.max(Math.abs(fruit.vx ?? 0), FRUIT_LAND_ROLL_SPEED * 0.65)
   fruit.rollDir = -1
+  fruit.landX = fruit.x
   fruit.settled = false
   fruit.airborne = false
 }
@@ -807,13 +741,6 @@ function applyFruitGroundImpact(fruit, impactVy) {
   if (bounceN === 0 && Math.abs(fruit.vx ?? 0) < 8) {
     fruit.vx = (fruit.vx ?? 0) + (fruit.rollDir ?? 1) * FRUIT_LAND_ROLL_SPEED * 0.45
   }
-  return 0
-}
-
-function decayFruitRollSpeed(vx, dt) {
-  const fr = FRUIT_ROLL_FRICTION * dt
-  if (vx > 0) return Math.max(0, vx - fr)
-  if (vx < 0) return Math.min(0, vx + fr)
   return 0
 }
 

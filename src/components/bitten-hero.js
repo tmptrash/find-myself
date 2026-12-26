@@ -59,10 +59,11 @@ export function create(k) {
  * @param {number} x - World X of his middle
  * @param {number} y - World Y of his middle
  * @param {number} biteY - Where the jaws closed, px under his middle (over it: negative)
- * @param {number} side - The biter's side of him: -1 left, 1 right
+ * @param {number} side - The biter's side of him: -1 left, 1 right (0: from both)
+ * @param {number} [dent=BITE_DENT] - How deep he is dented at the end (share of his width)
  */
-export function start(inst, x, y, biteY, side) {
-  inst.bite = { x, y, bite: biteY, side, t: 0 }
+export function start(inst, x, y, biteY, side, dent = BITE_DENT) {
+  inst.bite = { x, y, bite: biteY, side, dent, t: 0 }
 }
 
 /**
@@ -114,7 +115,7 @@ export function onDraw(inst, sprite, look = null) {
   const at = Math.max(top + data.height * BITE_BODY[0], Math.min(top + data.height * BITE_BODY[1], bite.bite))
   k.pushTransform()
   k.pushTranslate(k.vec2(bite.x, bite.y))
-  drawDented(inst, sprite, at, BITE_DENT * u * (2 - u), bite.side, Hero.HERO_FEET_OFFSET_Y, false, look)
+  drawDented(inst, sprite, at, bite.dent * u * (2 - u), bite.side, Hero.HERO_FEET_OFFSET_Y, false, look)
   k.popTransform()
 }
 

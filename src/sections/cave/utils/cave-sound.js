@@ -791,7 +791,7 @@ export function create(sfx, volume = 1) {
 /**
  * Creates a bare bus for another level's use of this module's one-shot
  * sounds (the forest: the bite that kills the hero and his sparkle, the
- * same as here): the noise they are made of and an output of its own, as
+ * same as here, the patter of the ants' swarm): the noise they are made of and an output of its own, as
  * loud as the cave's — no echo (its send leads nowhere), no ambience.
  * @param {Object} sfx - Sound instance from Sound.create()
  * @returns {Object} Cave sound instance (stop() it with the level)
@@ -810,6 +810,8 @@ export function createDry(sfx) {
     loops: [],
     brown: noiseBuffer(ctx, true),
     white: noiseBuffer(ctx, false),
+    rustles: null,
+    rustleNext: 0,
     stopped: false
   }
 }

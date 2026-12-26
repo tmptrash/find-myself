@@ -830,13 +830,17 @@ function notePose(pose, n, value) {
 function shadeMesh(inst) {
   const mesh = inst.mesh
   const at = inst.at
-  inst.isSkinned ? spanSkin(inst) : spanMesh(mesh, inst.legs)
+  if (inst.isSkinned) {
+    shadeSkin(inst)
+    return
+  }
+  spanMesh(mesh, inst.legs)
   for (let j = 0; j < mesh.rows; j++) {
     at.y = mesh.y0 + j * mesh.cell
-    inst.isSkinned || clipRow(inst, at.y)
+    clipRow(inst, at.y)
     for (let i = 0; i < mesh.cols; i++) {
       at.x = mesh.x0 + i * mesh.cell
-      inst.isSkinned ? HeroSkin.shadePoint(inst.skin, at, inst.skinCfg, inst.px[FRONT]) : shadePoint(inst)
+      shadePoint(inst)
       keepPoint(mesh.layers[BEHIND], inst.px[BEHIND], j * mesh.cols + i)
       keepPoint(mesh.layers[FRONT], inst.px[FRONT], j * mesh.cols + i)
     }
@@ -844,6 +848,31 @@ function shadeMesh(inst) {
   const edge = inst.colors[NEAR_LEG].outline
   layShape(mesh, mesh.layers[FRONT], null, edge)
   layShape(mesh, mesh.layers[BEHIND], mesh.layers[FRONT], edge)
+}
+//
+// The same of the body's bottom and the legs as one (hero-skin.js): one layer, the points clear
+// of him passed over many at a time.
+//
+function shadeSkin(inst) {
+  const { mesh, at, skin } = inst
+  spanSkin(inst)
+  const layer = mesh.layers[FRONT]
+  const px = inst.px[FRONT]
+  const size = mesh.cols * mesh.rows
+  layer.r.fill(0, 0, size)
+  layer.g.fill(0, 0, size)
+  layer.b.fill(0, 0, size)
+  layer.a.fill(0, 0, size)
+  for (let j = 0; j < mesh.rows; j++) {
+    at.y = mesh.y0 + j * mesh.cell
+    for (let i = 0; i < mesh.cols; i++) {
+      at.x = mesh.x0 + i * mesh.cell
+      const clear = HeroSkin.shadePoint(skin, at, inst.skinCfg, px)
+      clear > 0 ? i += clear : keepPoint(layer, px, j * mesh.cols + i)
+    }
+  }
+  layShape(mesh, layer, null, inst.colors[NEAR_LEG].outline)
+  emptyShape(mesh.layers[BEHIND].shape)
 }
 //
 // A point of a layer taken from the point shaded, which is cleared for the
@@ -890,7 +919,7 @@ function spanMesh(mesh, legs) {
 function spanSkin(inst) {
   const { skin, legs } = inst
   HeroSkin.lay(skin, { body: inst.body, legs, bodyX: inst.bodyX, bodyTop: inst.bodyTop, facing: inst.facing, lean: inst.lean, near: inst.near, grey: inst.grey, legR: FOOT_R, farR: legR(inst, 1 - inst.near) })
-  inst.skinCfg ??= { legs, legR: FOOT_R, seam: SKIN_SEAM[inst.cells], toneAt: columnTone.bind(null, inst), line: inst.colors[NEAR_LEG].outline, farCore: hexRgb(CFG.visual.colors.hero.legFar.core) }
+  inst.skinCfg ??= { legs, legR: FOOT_R, seam: SKIN_SEAM[inst.cells], cell: SKIN_CELL[inst.cells], toneAt: columnTone.bind(null, inst), line: inst.colors[NEAR_LEG].outline, farCore: hexRgb(CFG.visual.colors.hero.legFar.core) }
   sizeMesh(inst.mesh, skin.x1, skin.y1, skin.x2, skin.y2, SKIN_CELL[inst.cells])
 }
 //
@@ -958,6 +987,17 @@ function layShape(mesh, layer, over, edge) {
     }
   }
   cut(idx, m)
+  cutVertices(shape)
+}
+//
+// A shape with nothing in it.
+//
+function emptyShape(shape) {
+  shape.n = 0
+  cut(shape.indices, 0)
+  cutVertices(shape)
+}
+function cutVertices(shape) {
   cut(shape.pts, shape.n)
   cut(shape.colors, shape.n)
   cut(shape.ops, shape.n)

@@ -30,8 +30,20 @@ export function create() {
   el.style.cssText = STYLE
   document.body.appendChild(el)
   const inst = { el, frames: 0, since: 0, shown: false, left: -1, top: -1 }
-  window.requestAnimationFrame(t => onFrame(inst, t))
+  lookIn(inst)
   return inst
+}
+//
+// With no panel open no frame is counted: only looked in on once a second.
+//
+function lookIn(inst) {
+  if (!document.querySelector(LEFT_PANEL)) {
+    window.setTimeout(lookIn, SECOND_MS, inst)
+    return
+  }
+  inst.frames = 0
+  inst.since = 0
+  window.requestAnimationFrame(t => onFrame(inst, t))
 }
 //
 // One frame counted; once a second the count written (or the readout
@@ -40,9 +52,13 @@ export function create() {
 function onFrame(inst, t) {
   inst.frames++
   inst.since || (inst.since = t)
-  t - inst.since >= SECOND_MS && show(inst, t)
+  const isSecond = t - inst.since >= SECOND_MS
+  if (isSecond && !show(inst, t)) return lookIn(inst)
   window.requestAnimationFrame(next => onFrame(inst, next))
 }
+//
+// Whether the panel is open still.
+//
 function show(inst, t) {
   const fps = Math.round(inst.frames * SECOND_MS / (t - inst.since))
   inst.frames = 0
@@ -51,9 +67,10 @@ function show(inst, t) {
   const on = Boolean(panel) && Boolean(getActiveSceneName()?.startsWith(LEVEL_PREFIX)) && !isLoaderVisible()
   on !== inst.shown && (inst.el.style.display = on ? '' : 'none')
   inst.shown = on
-  if (!on) return
+  if (!on) return Boolean(panel)
   inst.el.textContent = `${LABEL}${fps}`
   place(inst, panel)
+  return true
 }
 //
 // Its place: over the layers panel, at its left edge (PANEL_GAP over its

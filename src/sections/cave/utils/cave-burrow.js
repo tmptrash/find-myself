@@ -558,7 +558,7 @@ export function fallEnd(hole, s) {
  * @returns {Object|null} out — or null off its walls
  */
 export function climbAt(hole, s, up, out) {
-  const climb = hole.climbs.find(c => (c.whole ? s >= c.a && s <= c.b : up && s > c.a && s < c.b))
+  const climb = climbHolding(hole, s, up, true)
   if (!climb) return null
   const way = climb.way
   const at = Math.max(0, Math.min(way.xs.length - 1, (s - climb.a) / (climb.b - climb.a) * (way.xs.length - 1)))
@@ -584,7 +584,7 @@ export function climbAt(hole, s, up, out) {
  * @returns {number}
  */
 export function climbPace(hole, s) {
-  const climb = hole.climbs.find(c => !c.whole && s > c.a && s < c.b)
+  const climb = climbHolding(hole, s, true, false)
   return climb ? (climb.b - climb.a) / climb.way.len : 1
 }
 
@@ -690,6 +690,17 @@ function crawlLine(hole) {
   return line
 }
 //
+// The climb of a way over `s` px down it (null: none): a wall that is the whole way (`whole`:
+// looked at too), a fall only on the way up. A loop: asked for some hundreds of times a frame.
+//
+function climbHolding({ climbs }, s, up, whole) {
+  for (let i = 0; i < climbs.length; i++) {
+    const c = climbs[i]
+    if (c.whole ? whole && s >= c.a && s <= c.b : up && s > c.a && s < c.b) return c
+  }
+  return null
+}
+//
 // The crawl surface at `s` before it is eased (see LIP_BLEND): the wall
 // or floor of the painted way (the climb's wall wherever one covers `s`),
 // past the lip the floor's own line.
@@ -703,7 +714,7 @@ function rawSurface(hole, s, out) {
   // ends: the bore's middle out there, eased in, would draw the surface up off
   // the floor — and one resting at the end would hang in the air.
   //
-  const past = hole.climbs.some(c => c.whole) ? Math.max(0, s - hole.den.len) : 0
+  const past = hole.climbs[0]?.whole ? Math.max(0, s - hole.den.len) : 0
   if (climbAt(hole, s - past, true, WALL)) {
     out.x = WALL.x - WALL.tx * past
     out.y = WALL.y - WALL.ty * past

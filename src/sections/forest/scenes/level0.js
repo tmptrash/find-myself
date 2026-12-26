@@ -3128,7 +3128,7 @@ function bakeEdgeEarth(k) {
   ctx.translate(-x0, -PAR_STATIC_WORLD_Y)
   Soil.paint(ctx, { x1: x0, y1: FLOOR_Y, x2: LEFT_MARGIN, y2: PLAYFIELD_EARTH_BOTTOM_Y })
   applyForestFilmGrainToCanvas(canvas, EDGE_EARTH_GRAIN_SEED)
-  k.loadSprite(BG_EDGE_EARTH, canvas)
+  k.loadSprite(BG_EDGE_EARTH, canvas, { singular: true })
   canvas.width = 0
   canvas.height = 0
 }
@@ -3188,7 +3188,9 @@ function parallaxLayerW(speed, horizBleed) {
   return LEFT_MARGIN + VIEW_W + Math.ceil((GAME_W - VIEW_W) * speed) + horizBleed * 2
 }
 //
-// Loads a baked parallax canvas as PAR_TILE_W wide tile sprites.
+// Loads a baked parallax canvas as PAR_TILE_W wide tile sprites, each a texture of its own:
+// they are loaded anew at every entry, and a shared page never gives the place of an
+// unloaded picture out again — the narrow last ones took a new page (16 MB) every few visits.
 //
 function loadParallaxTiles(k, name, canvas) {
   for (let i = 0; i * PAR_TILE_W < canvas.width; i++) {
@@ -3199,7 +3201,7 @@ function loadParallaxTiles(k, name, canvas) {
     const ctx = tile.getContext('2d')
     ctx.drawImage(canvas, i * PAR_TILE_W, 0, w, canvas.height, PAR_TILE_PAD, PAR_TILE_PAD, w, canvas.height)
     extrudeTileEdges(ctx, tile.width, tile.height)
-    k.loadSprite(parallaxTileName(name, i), tile)
+    k.loadSprite(parallaxTileName(name, i), tile, { singular: true })
     parallaxTilesOf(k).push(parallaxTileName(name, i))
     tile.width = 0
     tile.height = 0

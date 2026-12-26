@@ -263,7 +263,9 @@ function standingCells(cells) {
 //
 function brush(inst, body) {
   for (let b = Math.floor(body.x1 / BUCKET_W); b <= Math.floor(body.x2 / BUCKET_W); b++) {
-    for (const i of atlas.sways.get(b) ?? []) inBrush(inst.cells[i].plant.box, body) && inst.moving.add(i)
+    const sways = atlas.sways.get(b)
+    if (!sways) continue
+    for (let n = 0; n < sways.length; n++) inBrush(inst.cells[sways[n]].plant.box, body) && inst.moving.add(sways[n])
   }
 }
 function inBrush(box, body) {

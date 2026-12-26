@@ -1088,7 +1088,6 @@ export const CAVE_CFG = {
     rootContour: '#2a1914',     // Its roots in the soil: their darker rim, a deep dull brown
     root: '#56362b',            // Root body, an old root's faded rust brown
     rootLight: '#7a5443',       // Root's lit top, muted
-    rootHole: '#120a07',        // The hole in the restart dialog's plate a root comes out of: near-black soil
     rootPulse: '#ff3d24',       // An alarm running up a root to the eye: hot blood-red glow
     rootPulseCore: '#ffd2a6',   // Its white-hot core
     dry: '#7a6446'              // A withered thorn shooter: every colour of it goes toward this dry, dead-grass brown

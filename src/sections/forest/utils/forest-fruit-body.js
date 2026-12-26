@@ -17,7 +17,6 @@ const PER_TURN = 2
 const LINE_SLACK = 0.18
 const GRID = 24
 const SQUASH = 0.92
-const HALF = 0.5
 //
 // It rolls with no slip on the lowest of what is left of it, its weight (PULL px/s²) turning it over
 // that: whole it rolls on as a ball does, bitten it rocks and falls over on to a flat side. Where it

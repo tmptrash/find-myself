@@ -94,13 +94,17 @@ let moving = []
  */
 export function raycast(x, fromY, depth, still = false, half = FOOT_SUPPORT_HALF) {
   const platforms = Layout.PLATFORMS
+  const from = Math.round(x) - half
+  const to = Math.round(x) + half
   let best = null
-  for (let c = Math.round(x) - half; c <= Math.round(x) + half; c++) {
-    for (let i = 0; i < platforms.length; i++) {
-      const line = lineOf(platforms[i])
-      best = higher(best, line.raw[c - line.x0], fromY, depth)
-    }
-    for (let i = 0; i < moving.length && !still; i++) best = higher(best, moving[i].at(c), fromY, depth)
+  for (let i = 0; i < platforms.length; i++) {
+    const line = lineOf(platforms[i])
+    for (let c = from; c <= to; c++) best = higher(best, line.raw[c - line.x0], fromY, depth)
+  }
+  for (let i = 0; i < moving.length && !still; i++) {
+    const span = moving[i].span()
+    if (!span || to < span.x1 || from > span.x2) continue
+    for (let c = from; c <= to; c++) best = higher(best, moving[i].at(c), fromY, depth)
   }
   return best
 }

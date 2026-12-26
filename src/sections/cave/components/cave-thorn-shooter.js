@@ -431,7 +431,7 @@ export function create(cfg) {
     leaflets: { ...LEAFLETS, step: LEAFLETS.step * scale, len: LEAFLETS.len * scale },
     target: { x: 0, y: 0, vx: 0, hero: false },
     aimBend: 0,
-    probe: { x: 0, y: 0, a: 0 },
+    scan: { lean: NaN, x: new Float64Array(AIM_SCAN + 1), y: new Float64Array(AIM_SCAN + 1), cos: new Float64Array(AIM_SCAN + 1), sin: new Float64Array(AIM_SCAN + 1) },
     cupEnd: { x: 0, y: 0 },
     rayEnd: { x: 0, y: 0 },
     dry: cfg.withered ? 1 : -1,
@@ -856,9 +856,12 @@ function bendAt(inst, x, y) {
   let least = Infinity
   let lastB = 0
   let lastE = NaN
+  const scan = scanOf(inst)
   for (let n = 0; n <= AIM_SCAN; n++) {
-    const b = -BEND_MOST + 2 * BEND_MOST * n / AIM_SCAN
-    const e = missOf(inst, b, x, y)
+    const b = triedAt(n)
+    const dx = x - inst.x - scan.x[n]
+    const dy = y - inst.y - scan.y[n]
+    const e = Math.atan2(dy * scan.cos[n] - dx * scan.sin[n], dx * scan.cos[n] + dy * scan.sin[n])
     Math.abs(e) < least && (least = Math.abs(e), closest = b)
     if (n > 0 && Math.sign(e) !== Math.sign(lastE) && Math.abs(e - lastE) < Math.PI) {
       const zero = lastB + (b - lastB) * lastE / (lastE - e)
@@ -869,33 +872,36 @@ function bendAt(inst, x, y) {
   }
   return Number.isNaN(best) ? closest : best
 }
-//
-// How far off a point its cup heads with a bend (rad, signed).
-//
-function missOf(inst, bend, x, y) {
-  const at = tipOf(inst, bend, inst.probe)
-  const to = Math.atan2(y - at.y, x - at.x)
-  return Math.atan2(Math.sin(to - at.a), Math.cos(to - at.a))
+function triedAt(n) {
+  return -BEND_MOST + 2 * BEND_MOST * n / AIM_SCAN
 }
 //
-// Where its top lies and heads with a bend, its pose unswayed and not
-// drawn back (as pose lays it; written to out).
+// Where its top lies off its foot and heads with each bend tried, its pose unswayed and
+// not drawn back (as pose lays it): laid anew only as its lean changes, for its aim is looked for
+// every frame.
 //
-function tipOf(inst, bend, out) {
+function scanOf(inst) {
+  const { scan } = inst
   const lean = leanOf(inst)
+  if (scan.lean === lean) return scan
+  scan.lean = lean
   const from = UP + lean * LEAN
-  let x = inst.x
-  let y = inst.y
-  let a = from
-  for (let i = 1; i <= SEGMENTS; i++) {
-    a = from - lean * S_BOW * NECK_BOW[i] + bend * NECK_CURL[i]
-    x += Math.cos(a) * inst.segLen
-    y += Math.sin(a) * inst.segLen
+  for (let n = 0; n <= AIM_SCAN; n++) {
+    const bend = triedAt(n)
+    let x = 0
+    let y = 0
+    let a = from
+    for (let i = 1; i <= SEGMENTS; i++) {
+      a = from - lean * S_BOW * NECK_BOW[i] + bend * NECK_CURL[i]
+      x += Math.cos(a) * inst.segLen
+      y += Math.sin(a) * inst.segLen
+    }
+    scan.x[n] = x
+    scan.y[n] = y
+    scan.cos[n] = Math.cos(a)
+    scan.sin[n] = Math.sin(a)
   }
-  out.x = x
-  out.y = y
-  out.a = a
-  return out
+  return scan
 }
 function restAim(inst) {
   return DOWN - inst.side * REST_AIM

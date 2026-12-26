@@ -66,9 +66,24 @@ const RGBA = 4
 const EPS = 1e-6
 const RAD = Math.PI / 180
 const MESH_PAD = 2
-const near = { gap: 0, x: 0, y: 0 }
-const far = { gap: 0, x: 0, y: 0 }
-const slope = { known: false, x: 0, y: 0, long: 0 }
+//
+// The most any of the distances grows a px (the field's, smooth between its pixels, a little
+// more than 1): so far on from a clear point the next ones are clear too.
+//
+const GROWTH_MOST = 1.45
+//
+// The point being shaded, in one numeric buffer: where it lies in the body's frame, how far
+// outside the body, and what gapAt read last. Fractions handed to a function or given back by it
+// are boxed by V8, and this runs for thousands of points a frame.
+//
+const AT_X = 0
+const AT_Y = 1
+const BODY_GAP = 2
+const READ = 3
+const POINT = new Float64Array(4)
+const near = { gap: 0.5, x: 0.5, y: 0.5, joined: 0.5 }
+const far = { gap: 0.5, x: 0.5, y: 0.5, joined: 0.5 }
+const slope = { known: false, x: 0.5, y: 0.5, long: 0.5 }
 
 /**
  * Keeps the opacities of a body frame's last rows, for its edge (fieldOf).
@@ -150,35 +165,43 @@ export function lay(inst, cfg) {
  * @param {function(number): {r: number, g: number, b: number}} cfg.toneAt - The body's tone in a column of its frame
  * @param {{r: number, g: number, b: number}} cfg.line - The contour's colour
  * @param {{r: number, g: number, b: number}} cfg.farCore - The far leg's grey
+ * @param {number} cfg.cell - How far apart the points shaded are (px)
  * @param {{r: number, g: number, b: number, a: number}} px - Written: its colour times its opacity, and that
+ * @returns {number} How many points on in the row are clear like this one, whatever way they lie: nothing to shade there
  */
 export function shadePoint(inst, at, cfg, px) {
   const dx = at.x - inst.x
   const dy = at.y - inst.y
   const bx = (inst.cos * dx + inst.sin * dy) * inst.facing + HALF
   const by = inst.cos * dy - inst.sin * dx + LEAN_PIVOT_Y + HALF
-  if (by < TOP_ROW - 1) return
-  const body = gapAt(inst.field, bx, by)
+  if (by < TOP_ROW - 1) return 0
+  POINT[AT_X] = bx
+  POINT[AT_Y] = by
+  gapAt(inst.field, 0, 0)
+  const body = POINT[BODY_GAP] = POINT[READ]
   legGap(inst, near, at, cfg.legs[inst.near], cfg.legR)
   legGap(inst, far, at, cfg.legs[1 - inst.near], inst.farR)
   //
   // Out of reach of all three, whatever a fillet adds (a quarter of its size at
   // the most): most of the mesh's points.
   //
-  if (Math.min(body, near.gap, far.gap) - FILLET_MOST > LINE_OUT) return
+  const clear = Math.min(body, near.gap, far.gap) - FILLET_MOST - LINE_OUT
+  if (clear > 0) return Math.floor(clear / GROWTH_MOST / cfg.cell)
   slope.known = false
-  const front = joined(inst, bx, by, body, near, inst.shelves[inst.near])
-  const behind = mixed(joined(inst, bx, by, body, far, inst.shelves[1 - inst.near]), far.gap, inst.grey)
+  joined(inst, near, inst.shelves[inst.near])
+  joined(inst, far, inst.shelves[1 - inst.near])
+  const front = near.joined
+  const behind = mixed(far.joined, far.gap, inst.grey)
   const gap = Math.min(front, behind)
-  if (gap > LINE_OUT) return
-  const tone = cfg.toneAt(bx)
+  if (gap > LINE_OUT) return 0
+  const tone = cfg.toneAt(Math.floor(bx))
   const come = Math.max(0, Math.min(1, (by - TOP_ROW) / (FADE_ROWS - cfg.seam)))
   const share = come < 1 ? come * clamp01((-gap - LINE_W.side) / INSIDE_SOFT) : lineShare(-gap)
   const lineW = mixed(LINE_W.front, LINE_W.side, inst.grey)
   const core = ownShare(-gap, lineW)
   if (share <= 0) {
     leave(px, cfg.line, tone, core)
-    return
+    return 0
   }
   //
   // Facing the player: each leg with its own line. Side on: the body and the
@@ -193,6 +216,7 @@ export function shadePoint(inst, at, cfg, px) {
   px.g = shaded(cfg.line.g, tone.g, mixed(tone.g, cfg.farCore.g, inst.grey), lit, grey) * share
   px.b = shaded(cfg.line.b, tone.b, mixed(tone.b, cfg.farCore.b, inst.grey), lit, grey) * share
   px.a = share
+  return 0
 }
 
 /**
@@ -250,29 +274,37 @@ function takeIn(inst, bx, by) {
   inst.y2 = Math.max(inst.y2, y)
 }
 //
-// How far a point is outside the body and a leg grown together: the nearer of
+// How far the point is outside the body and a leg grown together (leg.joined): the nearer of
 // the two, the fillet between them taken off (the smaller the more the two
 // edges face the same way, and the narrower the body's shelf on that side of the leg).
 // The body's own slope is worked out only where a fillet may be, once a point.
 //
-function joined(inst, bx, by, body, leg, shelf) {
+function joined(inst, leg, shelf) {
+  const body = POINT[BODY_GAP]
   const least = Math.min(body, leg.gap)
   const apart = Math.abs(body - leg.gap)
-  if (apart >= FILLET) return least
+  leg.joined = least
+  if (apart >= FILLET) return
   const toRight = (1 + (inst.cos * leg.x + inst.sin * leg.y) * inst.facing) / 2
   const most = Math.min(FILLET, Math.max(0, mixed(shelf.left, shelf.right, toRight) * FILLET_BY_SHELF))
-  if (apart >= most) return least
-  slope.known || findSlope(inst, bx, by)
+  if (apart >= most) return
+  slope.known || findSlope(inst)
   const same = ((inst.cos * slope.x - inst.sin * slope.y) * leg.x + (inst.sin * slope.x + inst.cos * slope.y) * leg.y) / slope.long
   const size = most * (1 - clamp01(same) ** 2)
-  return apart >= size ? least : least - (size - apart) ** 2 / (4 * size)
+  if (apart < size) leg.joined = least - (size - apart) ** 2 / (4 * size)
 }
 //
-// Which way the body's distance grows at a point of its frame.
+// Which way the body's distance grows at the point.
 //
-function findSlope(inst, bx, by) {
-  slope.x = (gapAt(inst.field, bx + SLOPE_STEP, by) - gapAt(inst.field, bx - SLOPE_STEP, by)) * inst.facing
-  slope.y = gapAt(inst.field, bx, by + SLOPE_STEP) - gapAt(inst.field, bx, by - SLOPE_STEP)
+function findSlope(inst) {
+  gapAt(inst.field, SLOPE_STEP, 0)
+  const right = POINT[READ]
+  gapAt(inst.field, -SLOPE_STEP, 0)
+  slope.x = (right - POINT[READ]) * inst.facing
+  gapAt(inst.field, 0, SLOPE_STEP)
+  const down = POINT[READ]
+  gapAt(inst.field, 0, -SLOPE_STEP)
+  slope.y = down - POINT[READ]
   slope.long = Math.max(EPS, Math.sqrt(slope.x * slope.x + slope.y * slope.y))
   slope.known = true
 }
@@ -325,28 +357,32 @@ function noteCell(field, alpha, x, y) {
   const b = alpha[at + 1] - EDGE_ALPHA
   const c = alpha[at + SIZE + 1] - EDGE_ALPHA
   const d = alpha[at + SIZE] - EDGE_ALPHA
+  if (a >= 0 === b >= 0 && b >= 0 === c >= 0 && c >= 0 === d >= 0) return
   const cuts = []
-  a >= 0 !== b >= 0 && cuts.push([x + a / (a - b), y])
-  b >= 0 !== c >= 0 && cuts.push([x + 1, y + b / (b - c)])
-  d >= 0 !== c >= 0 && cuts.push([x + d / (d - c), y + 1])
-  a >= 0 !== d >= 0 && cuts.push([x, y + a / (a - d)])
-  for (let i = 0; i + 1 < cuts.length; i += 2) notePiece(field, cuts[i], cuts[i + 1], x, y)
+  a >= 0 !== b >= 0 && cuts.push(x + a / (a - b), y)
+  b >= 0 !== c >= 0 && cuts.push(x + 1, y + b / (b - c))
+  d >= 0 !== c >= 0 && cuts.push(x + d / (d - c), y + 1)
+  a >= 0 !== d >= 0 && cuts.push(x, y + a / (a - d))
+  for (let i = 0; i + 3 < cuts.length; i += 4) notePiece(field, cuts[i], cuts[i + 1], cuts[i + 2], cuts[i + 3], x, y)
 }
-function notePiece(field, [ax, ay], [bx, by], x, y) {
+function notePiece(field, ax, ay, bx, by, x, y) {
+  const long2 = Math.max(EPS, (bx - ax) ** 2 + (by - ay) ** 2)
   for (let row = Math.max(0, y - FIELD_REACH); row <= Math.min(FIELD_ROWS - 1, y + FIELD_REACH + 1); row++) {
     for (let col = Math.max(0, x - FIELD_REACH); col <= Math.min(SIZE - 1, x + FIELD_REACH + 1); col++) {
-      const u = clamp01(((col - ax) * (bx - ax) + (row - ay) * (by - ay)) / Math.max(EPS, (bx - ax) ** 2 + (by - ay) ** 2))
-      const gap = Math.hypot(col - ax - (bx - ax) * u, row - ay - (by - ay) * u)
+      const u = clamp01(((col - ax) * (bx - ax) + (row - ay) * (by - ay)) / long2)
+      const gapX = col - ax - (bx - ax) * u
+      const gapY = row - ay - (by - ay) * u
+      const gap = Math.sqrt(gapX * gapX + gapY * gapY)
       gap < field[row * SIZE + col] && (field[row * SIZE + col] = gap)
     }
   }
 }
 //
-// The field at a point of the body's frame, smooth between its pixels.
+// The field (dx, dy) px off the point, smooth between its pixels, into POINT[READ].
 //
-function gapAt(field, bx, by) {
-  const x = Math.max(0, Math.min(SIZE - 1 - EPS, bx - PIXEL_CENTER))
-  const y = Math.max(0, Math.min(FIELD_ROWS - 1 - EPS, by - PIXEL_CENTER - FIELD_TOP))
+function gapAt(field, dx, dy) {
+  const x = Math.max(0, Math.min(SIZE - 1 - EPS, POINT[AT_X] + dx - PIXEL_CENTER))
+  const y = Math.max(0, Math.min(FIELD_ROWS - 1 - EPS, POINT[AT_Y] + dy - PIXEL_CENTER - FIELD_TOP))
   const col = Math.floor(x)
   const row = Math.floor(y)
   const at = row * SIZE + col
@@ -354,7 +390,7 @@ function gapAt(field, bx, by) {
   const down = row + 1 < FIELD_ROWS ? SIZE : 0
   const u = x - col
   const v = y - row
-  return mixed(mixed(field[at], field[at + right], u), mixed(field[at + down], field[at + down + right], u), v)
+  POINT[READ] = mixed(mixed(field[at], field[at + right], u), mixed(field[at + down], field[at + down + right], u), v)
 }
 function mixed(a, b, share) {
   return a + (b - a) * share

@@ -1650,7 +1650,8 @@ function keepForestLayers(layers, cacheKey) {
 //
 // Uploads the forest layers once per live k (keyed by k, so a fresh engine
 // after a resolution swap re-uploads instead of finding an empty registry).
-// Returns the draw list (under the lake).
+// Returns the draw list (under the lake). Each has a texture of its own, given back
+// whole as the menu is left (releaseMenuAssets).
 //
 const menuForestPiecesByK = new WeakMap()
 function loadMenuForestLayerSprites(k) {
@@ -1658,7 +1659,7 @@ function loadMenuForestLayerSprites(k) {
   if (loaded) return loaded
   const pieces = forestMenuBackdrop(k.width(), k.height()).map((piece, i) => {
     const sprite = `${MENU_FOREST_LAYER_SPRITE}-v3-${i}`
-    k.loadSprite(sprite, piece.canvas)
+    k.loadSprite(sprite, piece.canvas, { singular: true })
     return { ...piece, sprite }
   })
   menuForestPiecesByK.set(k, pieces)

@@ -45,7 +45,6 @@ const BARK = { x: 312, y: 862, w: 160, h: 132 }
 //
 const BRANCH = { x1: 440, x2: 605, y: 254 }
 const BRANCH_HALF_W = 4
-const HALF = 0.5
 //
 // Its trunk between two clumps of leaves, for the ants: [y, x1, x2] on the picture, top to
 // bottom.

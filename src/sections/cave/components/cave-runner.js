@@ -1496,6 +1496,8 @@ function createLegs() {
         hipX: HIPS[pair].x - ORIGIN.x + (far ? FAR_HIP.x : 0),
         hipY: HIPS[pair].y - ORIGIN.y + (far ? FAR_HIP.y : 0),
         restX: HIPS[pair].x - ORIGIN.x + REST_DX[pair] + (far ? FAR_HIP.x + Math.sign(REST_DX[pair]) * FAR_REST_DX : 0),
+        l1: boneLength(THIGHS[pair]) * LEG_SCALE,
+        l2: boneLength(SHINS[pair]) * LEG_SCALE,
         reach: (boneLength(THIGHS[pair]) + boneLength(SHINS[pair])) * LEG_SCALE,
         foot: { x: 0, y: 0 },
         from: { x: 0, y: 0 },
@@ -2019,13 +2021,12 @@ function poseLeg(inst, leg) {
   const toeX = leg.stoodX + (at.x - leg.stoodX) * come + Math.sin(kick) * KICK_PX * inst.kick
   const toeY = leg.stoodY + (at.y - leg.stoodY) * come + Math.cos(kick) * KICK_PX * KICK_UP * inst.kick
   const foot = FEET[leg.pair]
-  const l1 = boneLength(THIGHS[leg.pair]) * LEG_SCALE
-  const l2 = boneLength(SHINS[leg.pair]) * LEG_SCALE
+  const { l1, l2 } = leg
   const upX = (foot.ankle.x - foot.toe.x) * LEG_SCALE
   const upY = (foot.ankle.y - foot.toe.y) * LEG_SCALE
   const ax = toeX + upX - leg.hipX
   const ay = toeY + upY - leg.hipY
-  const dist = Math.max(Math.abs(l1 - l2) + KNEE_SLACK, Math.min(l1 + l2 - KNEE_SLACK, Math.hypot(ax, ay)))
+  const dist = Math.max(Math.abs(l1 - l2) + KNEE_SLACK, Math.min(l1 + l2 - KNEE_SLACK, Math.sqrt(ax * ax + ay * ay)))
   const base = Math.atan2(ay, ax)
   const bend = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist))))
   const kneeA = base - bend

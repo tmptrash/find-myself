@@ -293,6 +293,16 @@ export function stopIndex(inst) {
 }
 
 /**
+ * Whether it still sits on a big tree's branch.
+ * @param {Object} inst - Valera inst
+ * @param {string} wood - Which tree's (WOOD)
+ * @returns {boolean}
+ */
+export function isOnTree(inst, wood) {
+  return !isMoving(inst) && inst.goal.wood === wood
+}
+
+/**
  * True while it is on its way to another stop: letting go, flying, landing or
  * taking hold there (not while it sits, cries out or hovers over its own stop,
  * going up there and coming down).

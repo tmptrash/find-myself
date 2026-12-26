@@ -16,3 +16,12 @@
   font-display: swap;
 }
 
+/* M PLUS Rounded 1c (SIL Open Font License 1.1): the forest dialog's words */
+
+@font-face {
+  font-family: 'M PLUS Rounded 1c';
+  src: url('./MPLUSRounded1c_Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}

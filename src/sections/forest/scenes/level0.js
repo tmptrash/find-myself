@@ -3,6 +3,7 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as Hero from '../../../components/hero.js'
 import { forgetOncePerPage, set, get } from '../../../utils/progress.js'
 import * as Sound from '../../../utils/sound.js'
+import { TURN_LOUD } from '../../../utils/hero-foot-fx.js'
 import { initTouchInput, isTouchDevice } from '../../../utils/touch-input.js'
 import * as TouchControls from '../../../utils/touch-controls.js'
 import { goToMenuAfterAssets } from '../../../utils/lesson-assets.js'
@@ -1448,7 +1449,7 @@ export async function prewarmForestLevel0HeavyAssets(k, onProgress) {
   onProgress?.(5)
   await yieldForGpu(1)
   if (forestPrewarmStale(k, serial)) return false
-  await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Valera.load(k)])
+  await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Valera.load(k), Anthill.load(k)])
   if (forestPrewarmStale(k, serial)) return false
   await bakeForestLeftTree(k)
   if (forestPrewarmStale(k, serial)) return false
@@ -1528,7 +1529,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     // The left big tree is a picture (forest-left-tree.js); its start branch
     // and the hangs its watered apples grow on sit at fixed places on it.
     //
-    await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Valera.load(k)])
+    await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Valera.load(k), Anthill.load(k)])
     if (forestInitStale(session)) return
     const leftTree = await bakeForestLeftTree(k)
     if (forestInitStale(session)) return
@@ -2074,8 +2075,8 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       baseY: x => ForestGroundLine.surfaceY(groundLine, x, FLOOR_Y)
     })
     createForestGrassLayer(k, inst)
-    inst.anthill = Anthill.create({ k, x: anthillX(), groundY: FLOOR_Y, z: ANTHILL_NEST_Z, moundZ: ANTHILL_MOUND_Z })
-    ChainBuoy.clearRoots(inst.chainBuoys, [...forestTreeRootLayers(inst, leftTree), Anthill.nestLayer(inst.anthill)], soilFrontsByK.get(k))
+    inst.anthill = Anthill.create({ k, x: anthillX(), groundY: FLOOR_Y, z: ANTHILL_NEST_Z, moundZ: ANTHILL_MOUND_Z, floorY: HERO_FLOOR_Y })
+    ChainBuoy.clearRoots(inst.chainBuoys, [...forestTreeRootLayers(inst, leftTree), Anthill.nestLayer(inst.anthill)].filter(Boolean), soilFrontsByK.get(k))
     inst.earth = mergeForestEarth(inst, leftTree)
     inst.ants = createForestAnts(inst)
     AppleBug.setAnts(inst.appleBug, inst.ants)
@@ -2391,6 +2392,7 @@ function trackForestSafeHeroPose(inst, char, heroX, footY, grounded) {
   //
   if (HorizFallTwig.isHeroOnStick(inst.shoreFallTwigs, char)) return
   if (ChainEyeTramp.isHeroOnPad(inst.chainEyeTramp, char)) return
+  if (Anthill.isUpMound(inst.anthill, heroX)) return
   if (EyeFlower.isOnIsland(inst.eyeFlower, heroX, footY)) return
   if (inst.predator && Predator.overlapsHeroHitbox(inst.predator, heroX, footY)) return
   inst.safeHeroPose ??= { x: heroX, y: char.pos.y }
@@ -2409,11 +2411,13 @@ function isHeroInsideForestPitCave(footX, footY) {
 // there, else the ground line — looked for from HERO_RAY_UP px over the ray's
 // start: a swell of the ground may stand higher than his hip, and a ray
 // started inside it went through to the flat line, his foot sunk in the soil.
-// Riding the stick on the centipede's back, it is the stick's top.
+// Riding the stick on the centipede's back, it is the stick's top; on the anthill its slope.
 //
 function forestHeroRay(inst, x, fromY, depth) {
   const stickY = HorizFallTwig.surfaceBelow(inst.shoreFallTwigs, x, fromY - HERO_RAY_UP, depth + HERO_RAY_UP)
   if (stickY !== null) return stickY
+  const moundY = Anthill.raycast(inst.anthill, x, fromY - HERO_RAY_UP, depth + HERO_RAY_UP)
+  if (moundY !== null) return moundY
   const caveY = inst.pit ? ForestCave.raycast(inst.pit, x, fromY - HERO_RAY_UP, depth + HERO_RAY_UP) : null
   return caveY ?? ForestGroundLine.raycast(inst.groundLine, x, fromY - HERO_RAY_UP, depth + HERO_RAY_UP)
 }
@@ -2997,6 +3001,7 @@ function createForestStump(k, inst) {
   bundle.plats.forEach(plat => tagWoodPlatform(plat, inst.sound))
   inst.stumpPlats = bundle.plats
   inst.stumpSurface = { x1: cut.x1, x2: cut.x2, y: bundle.homes[0].y, h: HORIZ_PLATFORM_H }
+  inst.appleBug && AppleBug.setStump(inst.appleBug, inst.stumpSurface)
   inst.woodSurfaces.push(inst.stumpSurface)
   inst.shoreFallTwigs?.perches.push(inst.stumpSurface)
 }
@@ -4563,7 +4568,7 @@ function drawDrownHeroUnderWave(inst) {
   Hero.drawStandingHeroLegs(inst.drownHeroLegs, legs, true)
 }
 //
-// Detects which surface the hero stands on.
+// Detects which surface the hero stands on (the anthill, higher than the ground, is earth too).
 //
 function detectForestSurface(inst) {
   const hero = inst.heroInst?.character
@@ -4579,7 +4584,7 @@ function detectForestSurface(inst) {
   }
   if (isHeroOnForestWoodPerch(inst, hero)) return 'wood'
   if (EyeFlower.isOnIsland(inst.eyeFlower, x, footY)) return 'ground'
-  if (footY >= FLOOR_Y - 30) return 'ground'
+  if (footY >= FLOOR_Y - 30 || Anthill.isUpMound(inst.anthill, x)) return 'ground'
   return 'air'
 }
 //
@@ -4979,6 +4984,7 @@ function updateForestAnts(inst, dt) {
   Ants.onUpdate(inst.ants, dt, forestCameraViewXRange(inst.k, inst, 0))
   Anthill.onUpdate(inst.anthill, dt)
   const hero = isForestHeroUnseen(inst) ? null : inst.heroInst
+  Anthill.bear(inst.anthill, hero?.character)
   AntTickle.onUpdate(inst.antTickle, AntSwarm.isOut(inst.antSwarm) ? null : hero, dt)
   AntSwarm.onUpdate(inst.antSwarm, isForestRespawnGrace(inst) || inst.deathHandled ? null : hero, dt)
 }
@@ -5965,6 +5971,7 @@ function bindForestHeroFootSounds(heroInst) {
   heroInst.onPlayStepSound = (h) => {
     h.sfx && Sound.playStepSound(h.sfx, h.stepSoundScene)
   }
+  heroInst.onPlayTurnStepSound = h => Sound.playStepSound(h.sfx, h.stepSoundScene, TURN_LOUD)
   heroInst.onPlayLandSound = (h) => {
     h.sfx && Sound.playStepSound(h.sfx, h.stepSoundScene)
   }
@@ -5981,6 +5988,7 @@ function respawnForestHeroAfterTouchDeath(inst) {
   const pose = forestDeathSpawnPose(inst)
   const prev = inst.heroInst
   const stepSound = prev?.onPlayStepSound
+  const turnStepSound = prev?.onPlayTurnStepSound
   const landSound = prev?.onPlayLandSound
   destroyStrayForestHeroBody(k)
   Hero.destroy(prev)
@@ -5993,6 +6001,7 @@ function respawnForestHeroAfterTouchDeath(inst) {
   Hero.spawn(fresh)
   Hero.setSurfaceRay(fresh, forestHeroRay.bind(null, inst))
   fresh.onPlayStepSound = stepSound
+  fresh.onPlayTurnStepSound = turnStepSound
   fresh.onPlayLandSound = landSound
   inst.heroInst = fresh
   inst.isUpShoreTree = false
@@ -6664,7 +6673,14 @@ function dropHaloAt(inst) {
   return { x, y, r, stage: DROP_STAGE.RIPE }
 }
 function stickHaloAt(inst) {
-  return isHeroUpShoreTree(inst) ? stickMiddle(inst) : null
+  return isHeroUpShoreTree(inst) && !isValeraLeavingShoreTree(inst) ? stickMiddle(inst) : null
+}
+//
+// Whether Valera is on the right tree's branch still or the camera is away after it: it flies off
+// as he comes up there, and what is by him waits till the camera is back on him.
+//
+function isValeraLeavingShoreTree({ valera, valeraCine }) {
+  return ValeraCine.isHeroUnseen(valeraCine) || Boolean(valera) && Valera.isOnTree(valera, Valera.WOOD.RIGHT_TREE)
 }
 function stickMiddle(inst) {
   const stick = HorizFallTwig.hangingAt(inst.shoreFallTwigs)

@@ -1007,12 +1007,13 @@ export function playSparkBurst(inst) {
  * crunch of grit; a landing is the same footfall, a little louder.
  * @param {Object} inst - Cave sound instance
  * @param {boolean} land - Landing (a little louder and longer)
+ * @param {number} [loud=1] - How loud, of that
  */
-export function playStoneStep(inst, land) {
+export function playStoneStep(inst, land, loud = 1) {
   if (!ready(inst)) return
   const at = inst.ctx.currentTime
   const pitch = 1 + (Math.random() - HALF) * STONE_JITTER
-  const gain = STONE_THUD_GAIN * (land ? STONE_LAND_GAIN : 1)
+  const gain = STONE_THUD_GAIN * (land ? STONE_LAND_GAIN : 1) * loud
   const time = STONE_STEP_TIME * (land ? STONE_LAND_TIME : 1)
   const grit = time * STONE_GRIT_TIME
   const later = at + STONE_GRIT2_DELAY_MIN + Math.random() * STONE_GRIT2_DELAY_RANGE

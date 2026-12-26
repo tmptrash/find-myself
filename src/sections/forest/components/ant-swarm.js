@@ -1,29 +1,37 @@
 import * as Hero from '../../../components/hero.js'
 import * as CaveSound from '../../cave/utils/cave-sound.js'
-import * as Mound from '../utils/forest-anthill-mound.js'
 import * as Plan from '../utils/forest-anthill-plan.js'
+import * as Anthill from './anthill.js'
 import * as Ants from './ants.js'
 //
-// The anthill defends itself: the hero standing on its mound (components/anthill.js), ants pour out of
+// The anthill defends itself: the hero up on its mound (components/anthill.js: he climbs it), ants pour out of
 // all its holes, run at his feet and climb him, legs first, higher and higher, till he is covered
-// with them; then they have him (onCovered: the level kills him). He has time to get
-// away: running over the mound he takes only a few with him, and off it they drop off him one
-// after another, the quicker the more he moves, lie dazed a moment and run home into their holes.
+// with them; then they have him (onCovered: the level kills him). Till they cover half of him he can get
+// away: off the mound they drop off him one after another, the quicker the more he moves, lie dazed a
+// moment and run home into their holes. Running over the mound he takes only a few with him, jumping over it
+// next to none. With more than half of him covered they hold on wherever he runs, spread all over him and
+// have him all the same.
 // These are ants of their own, apart from the ones that go about the forest (components/ants.js,
 // which draws them).
 //
-// He stands on it within ON px of its middle, his feet within FEET px of the ground. Once they are
+// He stands on it well up its slope (Anthill.isUpMound), his feet within FEET px of it. They notice him
+// once his feet have been on it ALARM s: whoever jumps over it is gone by then. Once they are
 // out, jumping there helps him no more than standing.
 //
-const ON = 62
 const FEET = 14
+const ALARM = 0.3
 const PHASE = { RUSH: 0, CLIMB: 1, SIT: 2, FALL: 3, HOME: 4 }
 //
-// So many come a second, so many are out at the most, and so many on him are the end of him.
+// So many come a second, so many are out at the most, and so many on him are the end of him. Over HALF of
+// them on him he is rid of them no more: TAKEN s later it is the end of him, though no more come. The first
+// ones keep to the lowest LOW of his height.
 //
 const RATE = 58
 const MOST = 126
 const FULL = 80
+const HALF = FULL / 2
+const TAKEN = 1.6
+const LOW = 0.3
 //
 // How fast they run and climb (px/s, each by its own share of that), how near his feet they
 // start to climb, how far off the mound they still go after him.
@@ -77,7 +85,7 @@ const MAX_DT = 0.05
  * @returns {Object} Swarm inst
  */
 export function create({ k, ants, anthill, z, heroZ, sound, hold, onCovered }) {
-  const inst = { k, ants, anthill, sound, hold, onCovered, list: [], due: 0, patterIn: 0, body: { x: 0, y: 0, vx: 0 }, dead: 0, isScared: false }
+  const inst = { k, ants, anthill, sound, hold, onCovered, list: [], due: 0, patterIn: 0, body: { x: 0, y: 0, vx: 0 }, dead: 0, taken: 0, felt: 0, isScared: false }
   k.add([k.z(z), { draw: () => onDraw(inst, false) }])
   k.add([k.z(heroZ), { draw: () => onDraw(inst, true) }])
   return inst
@@ -96,7 +104,7 @@ export function onUpdate(inst, hero, dt) {
   if (step <= 0) return
   char && inst.dead <= 0 && follow(inst, hero, char, step)
   inst.dead > 0 && (inst.dead -= step) <= 0 && inst.list.forEach(ant => isOnHero(ant) && letGo(inst, ant))
-  const isOn = Boolean(char) && inst.dead <= 0 && isOnMound(inst, char)
+  const isOn = Boolean(char) && inst.dead <= 0 && isOnMound(inst, char, step)
   isOn && !inst.ants.isHidden && pourOut(inst, step)
   if (!inst.list.length) return
   const isThere = Boolean(char) || inst.dead > 0
@@ -105,7 +113,14 @@ export function onUpdate(inst, hero, dt) {
   const on = countOn(inst)
   scare(inst, hero, on)
   patter(inst, on, step)
-  if (!isOn || on < FULL) return
+  if (!char || inst.dead > 0) {
+    inst.taken = 0
+    return
+  }
+  inst.taken > 0 || on <= HALF || takeHim(inst)
+  inst.taken > 0 && (inst.taken += step)
+  if (on < FULL && inst.taken < TAKEN) return
+  inst.taken = 0
   inst.dead = inst.hold
   inst.isScared = false
   inst.onCovered()
@@ -129,9 +144,21 @@ function follow(inst, hero, char, dt) {
   body.x = char.pos.x
   body.y = y
 }
-function isOnMound({ anthill, list }, char) {
-  if (Math.abs(char.pos.x - anthill.x) >= ON) return false
-  return list.length > 0 || (char.isGrounded?.() && Math.abs(char.pos.y + BODY.sole - anthill.groundY) < FEET)
+//
+// Whether he is on the mound and they have noticed him.
+//
+function isOnMound(inst, char, dt) {
+  const { anthill } = inst
+  if (!Anthill.isUpMound(anthill, char.pos.x)) {
+    inst.felt = 0
+    return false
+  }
+  const isTouching = char.isGrounded?.() && Math.abs(char.pos.y + BODY.sole - surfaceAt(anthill, char.pos.x)) < FEET
+  isTouching && (inst.felt += dt)
+  return inst.felt >= ALARM
+}
+function surfaceAt({ x: middle, groundY }, x) {
+  return groundY - Plan.heightAt(x - middle)
 }
 function isOnHero({ phase }) {
   return phase === PHASE.CLIMB || phase === PHASE.SIT
@@ -140,6 +167,17 @@ function countOn({ list }) {
   let n = 0
   for (let i = 0; i < list.length; i++) list[i].phase === PHASE.SIT && n++
   return n
+}
+//
+// Too many on him to be rid of: those on his legs go on up, all over him.
+//
+function takeHim(inst) {
+  inst.taken = Number.EPSILON
+  inst.list.forEach(ant => {
+    if (!isOnHero(ant)) return
+    ant.up = Math.max(ant.up, Math.random() * BODY.high)
+    ant.phase = PHASE.CLIMB
+  })
 }
 //
 // More of them, each out of a hole, with its own place on him: the later, the higher.
@@ -154,9 +192,9 @@ function pourOut(inst, dt) {
 }
 function newAnt({ anthill, list }) {
   const hole = Plan.HOLES[Math.floor(Math.random() * Plan.HOLES.length)]
-  const share = -hole.y / Mound.heightAt(hole.x)
+  const share = -hole.y / Plan.heightAt(hole.x)
   const reached = Math.min(1, (list.length + 1) / FULL)
-  const up = Math.random() * BODY.high * (0.35 + 0.65 * reached)
+  const up = Math.random() * BODY.high * Math.max(LOW, reached)
   const side = Math.random() * 2 - 1
   return {
     phase: PHASE.RUSH,
@@ -176,6 +214,7 @@ function newAnt({ anthill, list }) {
     vx: 0,
     vy: 0,
     dazed: 0,
+    isDown: false,
     isGone: false
   }
 }
@@ -190,12 +229,12 @@ function live(inst, ant, dt, isThere, isOn) {
   ant.phase === PHASE.CLIMB && climb(ant, dt)
   sit(inst, ant, dt)
 }
-function letGoRate({ body, anthill }) {
-  if (Math.abs(body.x - anthill.x) < ON) return 0
+function letGoRate({ body, anthill, taken }) {
+  if (taken > 0 || Anthill.isUpMound(anthill, body.x)) return 0
   return LET_GO + (Math.abs(body.vx) > MOVING.from ? MOVING.more : 0)
 }
 //
-// At his feet, down the mound's slope and along the ground.
+// At his feet, up the mound's slope or down it and along the ground.
 //
 function rush(inst, ant, dt, isAfterHim) {
   const { body, anthill } = inst
@@ -204,11 +243,11 @@ function rush(inst, ant, dt, isAfterHim) {
     ant.phase = PHASE.HOME
     return
   }
-  if (Math.abs(dx) < AT_FEET && body.y + BODY.sole > anthill.groundY - FEET) {
+  if (Math.abs(dx) < AT_FEET && body.y + BODY.sole > surfaceAt(anthill, body.x) - FEET) {
     ant.phase = PHASE.CLIMB
     return
   }
-  ant.share = Math.max(0, ant.share - dt * 2)
+  ant.share = Math.min(1, ant.share + dt * 2)
   run(inst, ant, Math.abs(dx) < 1 ? 0 : Math.sign(dx), dt)
 }
 //
@@ -216,7 +255,7 @@ function rush(inst, ant, dt, isAfterHim) {
 //
 function goHome(inst, ant, dt) {
   const to = inst.anthill.x + ant.hole.x - ant.x
-  const want = -ant.hole.y / Mound.heightAt(ant.hole.x)
+  const want = -ant.hole.y / Plan.heightAt(ant.hole.x)
   const near = Math.max(0, 1 - Math.abs(to) / Plan.MOUND.half)
   ant.share += (want * near - ant.share) * Math.min(1, dt * 6)
   if (Math.abs(to) < 3) {
@@ -228,7 +267,7 @@ function goHome(inst, ant, dt) {
 function run({ anthill }, ant, way, dt) {
   const { x, y } = ant
   ant.x += way * RUN * ant.pace * dt
-  ant.y = anthill.groundY - Mound.heightAt(ant.x - anthill.x) * ant.share - 1
+  ant.y = anthill.groundY - Plan.heightAt(ant.x - anthill.x) * ant.share - 1
   walked(ant, x, y, dt)
 }
 function climb(ant, dt) {
@@ -267,7 +306,7 @@ function walked(ant, x, y, dt) {
   ant.heading += Math.atan2(Math.sin(off), Math.cos(off)) * Math.min(1, dt * TURN)
 }
 //
-// Off him it goes, down to the ground.
+// Off him it goes, down to the ground or the mound's slope.
 //
 function letGo({ body }, ant) {
   ant.phase = PHASE.FALL
@@ -276,18 +315,20 @@ function letGo({ body }, ant) {
   ant.dazed = DAZED.least + Math.random() * DAZED.range
 }
 function fall({ anthill }, ant, dt) {
-  const floor = anthill.groundY - 1
-  if (ant.y >= floor && ant.vy >= 0) {
-    ant.y = floor
-    ant.share = 0
+  if (ant.isDown) {
     ant.dazed -= dt
     ant.dazed <= 0 && (ant.phase = PHASE.HOME)
     return
   }
   ant.vy += FALL * dt
   ant.x += ant.vx * dt
-  ant.y = Math.min(floor, ant.y + ant.vy * dt)
+  ant.y += ant.vy * dt
   ant.heading += Math.sign(ant.vx || 1) * TUMBLE * dt
+  const floor = surfaceAt(anthill, ant.x) - 1
+  if (ant.vy < 0 || ant.y < floor) return
+  ant.y = floor
+  ant.share = 1
+  ant.isDown = true
 }
 //
 // His eyes dart and he trembles with so many on him.

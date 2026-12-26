@@ -2,6 +2,7 @@ import { CFG } from '../../../cfg.js'
 import { predatorBackCatchPoint } from '../components/predator.js'
 import * as EyeFlower from '../components/eye-flower.js'
 import { beginIslandShoreRetreat, FLEE_RUN_SPEED, isWaitingAtIsland, RIDE_WALK_SPEED } from '../components/predator-move.js'
+import { getRGB } from '../../../utils/helper.js'
 import { DEPTH_TILT, rideTurnShare, samplePredatorSpineHitPoints } from '../components/predator-body.js'
 
 //
@@ -98,13 +99,19 @@ const TWIG_TOP_TO = TWIG_TOP[TWIG_TOP.length - 1].at
 // from a burst in TWIG_SCARED_TURN_DURATION, off at full speed out of it; at the
 // island, letting him off, TWIG_ISLAND_DISBARK_TURN_DURATION). The stick's
 // thick end by the head comes round towards the viewer, its leaves away from
-// them; turned off its side (|face| under TWIG_SIDE_ON) it is drawn in its
-// parts (TWIG_PARTS, shares of its picture from the leaves to the stump):
-// each stands where the turn takes it and narrows with the turn, but to no
-// less than its own `least` share — the leaves are a round tuft and the
-// stump is as thick from its end —, the near end let down and the far one
-// lifted as the body under it is (DEPTH_TILT of its way to the viewer): every
-// part slants with it, so the stick stays one piece. The rider's place on the
+// them; turned off its side (|face| under TWIG_SIDE_ON) it is drawn as the
+// round thing it is: the leaves (LEAVES, a share of its picture) a tuft
+// narrowing to no less than `least` of it (the wood's end painted on them,
+// up to `whole`, fades out as they turn), over them the wood (WOOD): a row of
+// round slices from the leaves down to the stump and up its bend to the sawn
+// face. Each lies across the wood between two spots of its picture (px: its
+// upper edge, its lower one), as wide towards the viewer as it is high, and
+// wears the bark painted between them (WOOD_IN of the way to their edges),
+// darker to its sides (WOOD_SHADE) as they come to be seen, the nearer slices
+// over the farther ones; the last is the sawn face with its rim and rings
+// (CUT_RIM, CUT_RINGS of it). The near end is let down and the far one lifted
+// as the body under it is (DEPTH_TILT of its way to the viewer); across the
+// slices the eye looks a little from above (WOOD_TILT). The rider's place on the
 // stick turns over with it (his offset from its middle mirrored through
 // none), so he keeps his place on the centipede instead of ending up at the
 // stick's other end.
@@ -112,13 +119,31 @@ const TWIG_TOP_TO = TWIG_TOP[TWIG_TOP.length - 1].at
 const TWIG_REACH_GAIN = 1.12
 const TWIG_DRAWN_FACE = 0.7
 const TWIG_SIDE_ON = 0.97
-const TWIG_PARTS = [
-  { from: 0.66, to: 1, least: 0.6 },
-  { from: 0.2, to: 0.7, least: 0 },
-  { from: 0, to: 0.24, least: 0.55 }
+const LEAVES = { from: 0.62, whole: 0.78, to: 1, least: 0.88, turnsUnder: 0.25, fades: 1.6 }
+const WOOD = [
+  { top: [75, 47], low: [75, 59] },
+  { top: [62, 46.8], low: [62, 57.8] },
+  { top: [45, 47], low: [45, 57.6] },
+  { top: [30, 47], low: [30, 57.8] },
+  { top: [25, 46.4], low: [23, 58.4] },
+  { top: [23.4, 45], low: [16.5, 59.2] },
+  { top: [22.4, 43], low: [11, 57.6] },
+  { top: [21.6, 40.4], low: [7.4, 50.4] },
+  { top: [20.6, 37.6], low: [5.2, 43] }
 ]
-const TWIG_PART_LAP = 0.5
-const QUAD_INDICES = [0, 1, 2, 0, 2, 3]
+const WOOD_STEP = 1.2
+const WOOD_IN = 0.94
+const WOOD_RIM = 18
+const WOOD_SHADE = 0.45
+const WOOD_TILT = 0.3
+const CUT_RIM = 0.9
+const CUT_RINGS = [0.62, 0.3]
+const CUT_RING_WIDTH = 0.8
+const BYTE_MAX = 255
+const WOOD_ROUND = Array.from({ length: WOOD_RIM }, (_, i) => [Math.cos(Math.PI * 2 * i / WOOD_RIM), Math.sin(Math.PI * 2 * i / WOOD_RIM)])
+const WOOD_FAN = Array.from({ length: WOOD_RIM }, (_, i) => [0, i + 1, (i + 1) % WOOD_RIM + 1]).flat()
+const LEAVES_INDICES = [0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4]
+const LEAVES_CORNERS = [0, 1, 2, 3, 4, 5]
 //
 // Under this face a rider coming onto the turning stick keeps his offset as
 // it is: there is next to nothing of the stick to mirror it by.
@@ -1230,35 +1255,153 @@ function hangingTurn({ shake, stir: move }) {
   return shake.angle + (move?.turn ?? 0) * STIR_SHARE
 }
 //
-// A stick turning on the back, part by part from its far end to the stump
-// (see TWIG_PARTS).
+// A stick turning on the back, from its far end to the stump (see WOOD).
 //
 function drawTurningStick(k, look, twig, opacity) {
   const data = k.getSprite(look.sprite)?.data
   const frame = data?.frames[0]
   if (!frame) return
-  const { width: w, height: h } = data
-  const { q, tex } = frame
-  const side = Math.abs(twig.face)
-  const way = twig.face < 0 ? -1 : 1
-  const slant = Math.sqrt(1 - side * side) * DEPTH_TILT
-  const cutX = (look.anchorX + 1) * HALF * w
-  const top = twig.y - (look.anchorY + 1) * HALF * h
-  TWIG_PARTS.forEach(({ from, to, least }) => {
-    const x = twig.x + ((from + to) * HALF * w - cutX) * twig.face
-    const half = ((to - from) * w * Math.max(side, least) + TWIG_PART_LAP) * HALF * way
-    const y1 = top + (TWIG_MAIN_LEN * HALF + cutX - from * w) * slant
-    const y2 = top + (TWIG_MAIN_LEN * HALF + cutX - to * w) * slant
-    const u1 = q.x + from * q.w
-    const u2 = q.x + to * q.w
-    k.drawPolygon({
-      pts: [k.vec2(x - half, y1), k.vec2(x + half, y2), k.vec2(x + half, y2 + h), k.vec2(x - half, y1 + h)],
-      uv: [k.vec2(u1, q.y), k.vec2(u2, q.y), k.vec2(u2, q.y + q.h), k.vec2(u1, q.y + q.h)],
-      indices: QUAD_INDICES,
-      tex,
-      opacity
-    })
+  look.wood ??= layWood(k, frame.q, data)
+  const { wood } = look
+  const { at } = wood
+  const { face } = twig
+  at.face = face
+  at.deep = Math.sqrt(1 - face * face)
+  at.slant = at.deep * DEPTH_TILT
+  at.cutX = (look.anchorX + 1) * HALF * data.width
+  at.x = twig.x
+  at.y = twig.y - (look.anchorY + 1) * HALF * data.height
+  drawLeaves(k, frame, data, wood, opacity)
+  shadeWood(wood)
+  wood.slices.forEach(slice => {
+    layDisc(wood, slice, 1)
+    k.drawPolygon({ pts: wood.pts, uv: slice.uv, colors: wood.colors, indices: WOOD_FAN, tex: frame.tex, opacity })
   })
+  drawCut(k, wood, opacity)
+}
+//
+// The wood's slices (WOOD, WOOD_STEP px apart), where each one's bark lies on the
+// picture (`q`: its place on its texture), and the points they are laid out by: once
+// a look.
+//
+function layWood(k, q, { width: w, height: h }) {
+  const slices = []
+  for (let i = 1; i < WOOD.length; i++) {
+    const [a, b] = [WOOD[i - 1], WOOD[i]].map(newSlice)
+    const count = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / WOOD_STEP)
+    for (let n = 0; n < count; n++) slices.push(sliceBetween(a, b, n / count))
+  }
+  const cut = newSlice(WOOD[WOOD.length - 1])
+  slices.push(cut)
+  const uvAt = (x, y) => k.vec2(q.x + x / w * q.w, q.y + y / h * q.h)
+  slices.forEach(slice => (slice.uv = [uvAt(slice.x, slice.y), ...WOOD_ROUND.map(([, up]) => uvAt(slice.x + slice.hx * up * WOOD_IN, slice.y + slice.hy * up * WOOD_IN))]))
+  const pts = Array.from({ length: WOOD_RIM + 1 }, () => k.vec2(0, 0))
+  const tones = CFG.visual.colors.palette.brokenBranch
+  return {
+    slices,
+    cut,
+    pts,
+    ring: [...pts.slice(1), pts[1]],
+    colors: pts.map(() => k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)),
+    tones: { rim: getRGB(k, tones.rim), cut: getRGB(k, tones.cut), ring: getRGB(k, tones.ring) },
+    leaves: {
+      pts: LEAVES_CORNERS.map(() => k.vec2(0, 0)),
+      uv: LEAVES_CORNERS.map(i => uvAt([LEAVES.from, LEAVES.whole, LEAVES.to][i % 3] * w, i < 3 ? 0 : h)),
+      colors: LEAVES_CORNERS.map(() => k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)),
+      opacities: LEAVES_CORNERS.map(() => 1)
+    },
+    at: { x: 0, y: 0, face: 1, deep: 0, slant: 0, cutX: 0 }
+  }
+}
+//
+// A slice by its two spots: its middle, half its way up, its radius.
+//
+function newSlice({ top, low }) {
+  const hx = (top[0] - low[0]) * HALF
+  const hy = (top[1] - low[1]) * HALF
+  return { x: low[0] + hx, y: low[1] + hy, hx, hy, r: Math.hypot(hx, hy) }
+}
+//
+// The slice `share` of the way from one to another.
+//
+function sliceBetween(a, b, share) {
+  return Object.fromEntries(Object.keys(a).map(key => [key, a[key] + (b[key] - a[key]) * share]))
+}
+//
+// The leaves behind the wood; end on, their picture turns over into its mirrored
+// one softly.
+//
+function drawLeaves(k, { tex }, { width: w, height: h }, { at, leaves }, opacity) {
+  const { from, whole, to, least, turnsUnder, fades } = LEAVES
+  const mid = (from + to) * HALF * w
+  const x = at.x + (mid - at.cutX) * at.face
+  const y = at.y + (TWIG_MAIN_LEN * HALF + at.cutX - mid) * at.slant
+  const half = (to - from) * w * HALF * Math.max(Math.abs(at.face), least)
+  const over = Math.max(0, Math.min(1, at.face / turnsUnder * HALF + HALF))
+  const inner = half * ((whole - from) / (to - from) * 2 - 1)
+  layLeaves(leaves, x, y, h, -half, -inner)
+  over < 1 && drawLeavesOnce(k, leaves, tex, opacity, 1 - at.deep * fades)
+  layLeaves(leaves, x, y, h, half, inner)
+  over > 0 && drawLeavesOnce(k, leaves, tex, opacity * over, 1 - at.deep * fades)
+}
+//
+// The leaves' six corners; turned over, `half` and `inner` come negative.
+//
+function layLeaves({ pts }, x, y, h, half, inner) {
+  const xs = [x - half, x + inner, x + half]
+  LEAVES_CORNERS.forEach(i => {
+    pts[i].x = xs[i % 3]
+    pts[i].y = i < 3 ? y : y + h
+  })
+}
+//
+// The leaves one way round, their edge by the wood as strong as `edge`.
+//
+function drawLeavesOnce(k, { pts, uv, colors, opacities }, tex, opacity, edge) {
+  LEAVES_CORNERS.forEach(i => (opacities[i] = opacity * (i % 3 ? 1 : Math.max(0, edge))))
+  k.drawPolygon({ pts, uv, colors, opacities, indices: LEAVES_INDICES, tex })
+}
+//
+// The sawn face: its rim, its wood, its rings.
+//
+function drawCut(k, wood, opacity) {
+  const { cut, tones } = wood
+  layDisc(wood, cut, 1)
+  k.drawPolygon({ pts: wood.pts, indices: WOOD_FAN, color: tones.rim, opacity })
+  layDisc(wood, cut, CUT_RIM)
+  k.drawPolygon({ pts: wood.pts, indices: WOOD_FAN, color: tones.cut, opacity })
+  CUT_RINGS.forEach(share => {
+    layDisc(wood, cut, share)
+    k.drawLines({ pts: wood.ring, width: CUT_RING_WIDTH, color: tones.ring, opacity: opacity * wood.at.deep })
+  })
+}
+//
+// The points of a slice as the stick is turned now, `share` of its size: its middle, then
+// round its rim.
+//
+function layDisc({ at, pts }, { x, y, hx, hy, r }, share) {
+  place(at, pts[0], x, y, 0)
+  for (let i = 0; i < WOOD_RIM; i++) {
+    const [across, up] = WOOD_ROUND[i]
+    place(at, pts[i + 1], x + hx * up * share, y + hy * up * share, r * across * share)
+  }
+}
+//
+// Where a spot of its picture, `deep` px off it across the wood, stands on the world.
+//
+function place(at, out, x, y, deep) {
+  out.x = at.x + (x - at.cutX) * at.face + deep * at.deep
+  out.y = at.y + y + (TWIG_MAIN_LEN * HALF + at.cutX - x) * at.slant + deep * at.face * WOOD_TILT
+}
+//
+// The slices' sides darker, the more they are seen.
+//
+function shadeWood({ at, colors }) {
+  for (let i = 0; i < WOOD_RIM; i++) {
+    const lit = BYTE_MAX * (1 - WOOD_SHADE * at.deep * WOOD_ROUND[i][0] ** 2)
+    const color = colors[i + 1]
+    color.r = color.g = color.b = lit
+  }
 }
 //
 // face: +1 = stick runs to +X from its end by the head, -1 = to -X (see

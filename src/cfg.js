@@ -249,7 +249,8 @@ export const CFG = {
     },
     fonts: {
       regularFull: "'JetBrains Mono'",
-      boldFull: "'JetBrains Mono Bold'"
+      boldFull: "'JetBrains Mono Bold'",
+      dialog: "'M PLUS Rounded 1c', 'JetBrains Mono Bold'"    // The forest dialog's: rounded letters
     },
     colors: {
       outline: "#000000",
@@ -704,6 +705,14 @@ export const CFG = {
           redBark: { rootContour: '#281814', root: '#653b28', rootLight: '#8f5a3e' },    // The green trees' and the stump's: between their bark and the stalk-eyes' roots — dark edge, body, lit side
           paleBark: { rootContour: '#2a1f18', root: '#735947', rootLight: '#9b7d66' }    // The bomb trees'
         },
+        //
+        // The forest's broken branch from its end: its cut, and what shades and lights its round post.
+        //
+        brokenBranch: {
+          cut: '#DDB07E',
+          rim: '#8E3F2C',
+          ring: '#C08D5E'
+        },
         forestPlantRoots: {
           rootContour: '#4d372f',      // Small roots of grass and bushes: their rim, a little darker than the soil
           root: '#8a6654',             // Their body, the big trees' roots' pale brown
@@ -749,7 +758,7 @@ export const CFG = {
         // The forest's tiny ants: their body, the thin legs and feelers, the
         // glint on the back; what they carry.
         //
-        ant: { body: '#5a2f1c', leg: '#4a2a1c', shine: '#b57a50', egg: '#efe3c6', seed: '#c99a52', needle: '#a8743c' },
+        ant: { body: '#5a2f1c', leg: '#4a2a1c', shine: '#b57a50', egg: '#efe3c6', seed: '#c99a52', needle: '#a8743c', leaf: '#7fa83a' },
         //
         // The forest's fireflies: the glow round the lamp, the lamp lit and dark, the body,
         // the red shield behind its head, the wings.
@@ -768,16 +777,14 @@ export const CFG = {
         // close button is a twig cross.
         //
         confirmDialog: {
-          wood: '#4a2c22',              // What its planks are pulled to: the level's bark in the shade
-          woodLight: '#d0905f',         // The sawn ends of its branches, a tag's lit edge
-          bark: '#8f5038',              // A branch's wood under its bark
-          contour: '#23160f',           // Dark brown line round wood
-          text: PALETTE.gray7,
-          textShadow: '#23160f',
-          tag: '#2f1d17',
-          tagSelected: PALETTE.gold3,
-          tagSelectedText: '#2f1d17',
-          note: PALETTE.sand4,
+          wood: '#6b3426',              // Its board while its painting has not come in; so are the answers' next two
+          tag: '#3b4a24',               // An answer's green plank
+          tagSelected: '#d79c3c',       // The chosen one's golden plank, the cross lit under the cursor
+          text: '#f8e7c6',
+          textShadow: '#2a120c',
+          tagSelectedText: '#4c2510',
+          tagSelectedShadow: '#f6cf7c', // The lit edge under letters cut in the golden plank
+          note: '#ecd6ac',
           veil: '#0a120d'               // What its veil darkens the scene to: a deep green-black
         },
         //

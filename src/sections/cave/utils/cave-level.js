@@ -2,6 +2,7 @@ import { CFG } from '../../../cfg.js'
 import * as DreamBubble from '../../../components/dream-bubble.js'
 import * as Hero from '../../../components/hero.js'
 import * as Sound from '../../../utils/sound.js'
+import { TURN_LOUD } from '../../../utils/hero-foot-fx.js'
 import * as CanvasBackdrop from '../../../utils/canvas-backdrop.js'
 import * as TouchControls from '../../../utils/touch-controls.js'
 import { set, get } from '../../../utils/progress.js'
@@ -535,11 +536,13 @@ const WITHER_HEAR = CFG.audio.hear.splash
 const PIT_WITHER = 6
 //
 // Once the woodlice have gnawed the eye's root through, the red pool under
-// its other root clears into ordinary water over POOL_CLEAR s; only then
-// is it harmless. Till the root is gnawed through, red drops gather on that
+// its other root clears into ordinary water over POOL_CLEAR s; it is
+// harmless and dyes the hero no more from POOL_SAFE of that on (it looks like ordinary
+// water by then). Till the root is gnawed through, red drops gather on that
 // root every POOL_DRIP_GAP s (the least and how much more at random).
 //
 const POOL_CLEAR = 15
+const POOL_SAFE = 0.6
 const POOL_DRIP_GAP = [1.8, 3.6]
 const SLUG_HEAR = CFG.audio.hear.splash
 const BUZZ_HEAR = CFG.audio.hear.wings
@@ -2996,16 +2999,17 @@ function createPoolDrip(inst) {
 // the hero, had its poison just touched him, is rid of it.
 //
 function clearPool(inst) {
-  if (!inst.pitDry || isPoolSafe(inst)) return
+  if (!inst.pitDry || inst.poolClear >= 1) return
+  const wasSafe = isPoolSafe(inst)
   inst.poolClear = Math.min(1, inst.poolClear + inst.k.dt() / POOL_CLEAR)
   GlowPool.setClear(inst.glowPool, inst.poolClear)
-  if (!isPoolSafe(inst)) return
+  if (wasSafe || !isPoolSafe(inst)) return
   Eco.setPoolSafe(inst.eco, true)
   inst.glowFor > 0 && Hero.setPanic(inst.heroInst, false)
   clearGlow(inst)
 }
 function isPoolSafe(inst) {
-  return inst.poolClear >= 1
+  return inst.poolClear >= POOL_SAFE
 }
 //
 // The glow of the red drops (none while the stalk-eyes are hidden).
@@ -3692,6 +3696,7 @@ function spawnHero(inst, pose) {
     runDuringFlicker: true
   })
   hero.onPlayStepSound = h => playHeroStep(inst, h, false)
+  hero.onPlayTurnStepSound = h => playHeroTurnStep(inst, h)
   hero.character.onUpdate(() => afterHeroMove(inst, hero.character))
   //
   // The hero's own landing hooks stay silent: the level plays landings
@@ -3774,9 +3779,7 @@ function wadeGlowStep(inst, x, land) {
 function playHeroStep(inst, hero, land) {
   const now = inst.k.time()
   const pos = hero.character?.pos
-  const wet = Boolean(pos) && Pool.holds(inst.pool, pos.x, pos.y + Layout.HERO_FEET_DY)
-  const glowWet = Boolean(pos) && GlowPool.holds(inst.glowPool, pos.x, pos.y + Layout.HERO_FEET_DY - FOOT_IN)
-  const lakeWet = Boolean(pos) && inst.stepPlatform?.id === Layout.lakeFloor().id && Layout.isInLake(pos.x, pos.y)
+  const { wet, glowWet, lakeWet } = waterUnder(inst, pos)
   wet && wadeStep(inst, pos.x, land)
   lakeWet && wadeLakeStep(inst, pos.x, land)
   glowWet && wadeGlowStep(inst, pos.x, land)
@@ -3788,6 +3791,25 @@ function playHeroStep(inst, hero, land) {
   inst.stepsInRow = now - inst.stepAt <= HERO_STEP_ROW ? inst.stepsInRow + 1 : 1
   inst.stepAt = now
   land && (inst.landAt = now)
+}
+//
+// Which water his feet are in at `pos`: the pool, the glowing pool, the lake's edge.
+//
+function waterUnder(inst, pos) {
+  return {
+    wet: Boolean(pos) && Pool.holds(inst.pool, pos.x, pos.y + Layout.HERO_FEET_DY),
+    glowWet: Boolean(pos) && GlowPool.holds(inst.glowPool, pos.x, pos.y + Layout.HERO_FEET_DY - FOOT_IN),
+    lakeWet: Boolean(pos) && inst.stepPlatform?.id === Layout.lakeFloor().id && Layout.isInLake(pos.x, pos.y)
+  }
+}
+//
+// A small step on the spot as he turns side on or back: heard only — nobody feels it through the ground, it
+// comes in no row of his steps.
+//
+function playHeroTurnStep(inst, hero) {
+  const { wet, glowWet, lakeWet } = waterUnder(inst, hero.character?.pos)
+  if (wet || glowWet || lakeWet) CaveSound.playFishSplash(inst.caveSound, POOL_STEP_SPLASH * TURN_LOUD, 1)
+  else CaveSound.playStoneStep(inst.caveSound, false, TURN_LOUD)
 }
 //
 // Both walls, and the step that carries the hero along the platforms' top.

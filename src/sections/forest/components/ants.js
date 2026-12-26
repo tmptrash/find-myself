@@ -10,16 +10,17 @@ import * as AntPlace from '../utils/forest-ant-place.js'
 // and then for a moment, its feelers going, and picks the next: on the same place
 // mostly, else down to the ground, or on to a place it leads to. Along the ground it goes over its
 // line, and may climb whatever stands by the spot it has come to.
-// Now and then one finds a seed or a dry needle on the ground and takes it home: the needle on to
-// the mound, the seed down to the stores. In the nest they carry the eggs about.
+// Now and then one finds a seed, a bit of a leaf or a dry needle on the ground and takes it home: by the nearest hole
+// of the mound down to the stores, and does not come out with it again. In the nest they carry the eggs about.
 // Something may call one (visitorTo) and take it (take, leadTo, carry), throw it off (fling) or eat it (catchAnt):
 // another comes out of the nest instead.
 // Seen from above, the same at any turn: one little sheet of FRAMES steps, once with every
 // load, all of the ants in one batch a layer. Those out of sight stand still.
 //
-export const LOAD = { NONE: 'none', EGG: 'egg', SEED: 'seed', NEEDLE: 'needle' }
+export const LOAD = { NONE: 'none', EGG: 'egg', SEED: 'seed', NEEDLE: 'needle', LEAF: 'leaf' }
 const LOADS = Object.values(LOAD)
-const SPRITE = 'forest-ant-v2'
+const FINDS = [LOAD.SEED, LOAD.NEEDLE, LOAD.LEAF]
+const SPRITE = 'forest-ant-v3'
 const FRAMES = 4
 const DENSITY = 2
 const BODY = { w: 13, h: 7 }
@@ -33,7 +34,8 @@ const FEELER = { from: 2.1, to: 3.2, half: 0.8 }
 const LOAD_SHAPE = {
   [LOAD.EGG]: { x: 3.5, rx: 1.25, ry: 0.85, turn: 0 },
   [LOAD.SEED]: { x: 3.4, rx: 1.15, ry: 0.9, turn: 0.4 },
-  [LOAD.NEEDLE]: { x: 3, rx: 3, ry: 0.35, turn: 1.1 }
+  [LOAD.NEEDLE]: { x: 3, rx: 3, ry: 0.35, turn: 1.1 },
+  [LOAD.LEAF]: { x: 3.9, rx: 2.3, ry: 1.25, turn: 0.6 }
 }
 const SPEED = { least: 11, range: 13 }
 const STEPS_PER_PX = 0.9
@@ -64,11 +66,13 @@ const WALK = { least: 30, range: 190 }
 const CLIMB = 0.55
 const CLIMB_NEAR = 110
 //
-// Under the ground no more of them are than NEST_CROWD times those at first, and a place is not left
+// Under the ground no more of them are than NEST_CROWD times those at first — with ROOMY of these there, those
+// who carry nothing and do not live there go on and on till they are out — and a place is not left
 // by the last STAY of its own.
 //
 const CROWD = 1.6
 const NEST_CROWD = 1.25
+const ROOMY = 0.85
 const STAY = 0.6
 //
 // On a line it keeps to one side of it, goes for another one by CROSS as it picks a spot, over to it
@@ -82,6 +86,10 @@ const SETTLE_RATE = 5
 //
 const FIND = 0.14
 const PICK_UP = 0.4
+//
+// Going into a hole of the mound, or coming out of it, it is lost in its dark over so many px.
+//
+const HOLE_DEEP = 6
 const VIEW_PAD = 12
 //
 // One ant every GROUND_STEP px of the ground.
@@ -106,7 +114,7 @@ const bakedFor = new WeakSet()
  * Creates the ants on their places.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
- * @param {Array<Object>} cfg.places - What they crawl over (AntPlace); of a nest's own: `isNest` under the ground, `birth` where on it a new one starts, `dwellers` how many never leave it, `gives` and `takes` what is carried from there and to there (LOAD), `lead` how readily they go on from it
+ * @param {Array<Object>} cfg.places - What they crawl over (AntPlace); of a nest's own: `isNest` under the ground, `birth` where on it a new one starts, `dwellers` how many never leave it, `gives` what is carried from there and `takes` all that is brought there (LOAD), `lead` how readily they go on from it
  * @param {Array<{x1: number, x2: number}>} cfg.grounds - The stretches of the ground they go along, no gap in one
  * @param {(x: number) => number} cfg.groundAt - The ground's top at an X
  * @param {number} cfg.groundZ - The draw z of those on the ground
@@ -119,11 +127,12 @@ export function create({ k, places, grounds, groundAt, groundZ, scale = 1, carri
   const inst = { k, groundAt, scale, carriedZ, isHidden: false, view: null, ground: new Map(), groundAge: 0, ants: [], homes: [], usual: 0, v: k.vec2(0, 0), color: k.rgb(255, 255, 255), spot: {} }
   const homes = grounds.map(ground => ({ ...ground, isGround: true, z: groundZ, ants: Math.round((ground.x2 - ground.x1) / GROUND_STEP), doors: places.flatMap(({ doors }) => doors.filter(({ x }) => x > ground.x1 && x < ground.x2)) }))
   homes.forEach(ground => {
-    ground.nests = ground.doors.filter(({ to }) => to.takes === LOAD.NEEDLE)
+    ground.nests = ground.doors.flatMap(door => door.to.leads.filter(({ to }) => to.isNest).map(({ at }) => ({ ...door, way: Math.abs(at - door.at) * AntPlace.pointOn(door.to, at, 0, inst.spot).long })))
     ground.doors.forEach(({ to }) => (to.ground = ground))
   })
   inst.homes = [...homes, ...places]
   const crew = { n: 0, most: 0 }
+  homes.forEach(ground => (ground.stores = crew))
   places.filter(({ isNest }) => isNest).forEach(place => {
     place.crew = crew
     crew.most += place.ants * NEST_CROWD
@@ -182,26 +191,15 @@ export function setCount(inst, n) {
 }
 
 /**
- * The nearest ant out of the nest before a point and within reach (a hunter picks its prey), or null.
- * @param {Object} inst - Ants inst
+ * The ants out of the nest near a world X that go about their own business (a hunter picks its prey).
+ * @param {Object|null} inst - Ants inst
  * @param {number} x - World X
- * @param {number} y - World Y
- * @param {number} reach - Farthest distance
- * @param {number} [dir=0] - The side to look at: 1 right, -1 left, 0 both
- * @param {number} [minAhead=0] - Least distance ahead along that side
- * @param {number} [above=Infinity] - Farthest up over the point
- * @returns {Object|null} Ant
+ * @param {number} reach - Farthest to either side
+ * @returns {Array<Object>} Ants
  */
-export function findNear(inst, x, y, reach, dir = 0, minAhead = 0, above = Infinity) {
-  if (inst.isHidden) return null
-  let best = null
-  let least = reach
-  for (const ant of inst.ants) {
-    if (ant.home.isNest || !isFree(ant) || !isShown(ant) || ant.y < y - above || (dir && (ant.x - x) * dir < minAhead)) continue
-    const far = Math.hypot(ant.x - x, ant.y - y)
-    far < least && (least = far, best = ant)
-  }
-  return best
+export function freeNear(inst, x, reach) {
+  if (!inst || inst.isHidden) return []
+  return inst.ants.filter(ant => Math.abs(ant.x - x) < reach && !ant.home.isNest && isFree(ant) && isShown(ant))
 }
 
 /**
@@ -221,6 +219,8 @@ export function visitorTo(inst, x, y, reach) {
   if (!near.length) return null
   const [ant] = near
   ant.isTaken = true
+  ant.outAt = null
+  ant.shown = 1
   ant.load = LOAD.NONE
   ant.wait = 0
   return ant
@@ -336,7 +336,7 @@ function likelyHome({ homes }) {
 }
 function newAnt(inst, home, isDweller) {
   const ant = {
-    home, x: 0, y: 0, to: null, toX: 0, at: 0, side: 0, toAt: 0, toSide: 0, onAt: 0, offX: 0, offY: 0, from: null,
+    home, x: 0, y: 0, to: null, toX: 0, at: 0, side: 0, toAt: 0, toSide: 0, onAt: 0, offX: 0, offY: 0, from: null, outAt: null, shown: 1,
     wait: Math.random() * STOP.range, goneFor: 0, heading: Math.random() * Math.PI * 2, steps: Math.random() * FRAMES,
     pace: SPEED.least + Math.random() * SPEED.range, load: LOAD.NONE, isDweller, isCaught: false, rebornLeft: 0, isTaken: false, isCarried: false, isFlying: false, vx: 0, vy: 0
   }
@@ -390,8 +390,9 @@ function onDraw(inst, z) {
 // One of them where `v` is.
 //
 function drawAnt({ k, v, scale, color }, ant, angle) {
+  if (ant.shown <= 0) return
   const frame = LOADS.indexOf(ant.load) * FRAMES + Math.floor(ant.steps) % FRAMES
-  k.drawSprite({ sprite: SPRITE, frame, pos: v, width: BODY.w * scale, height: BODY.h * scale, anchor: 'center', angle: angle * 180 / Math.PI, color })
+  k.drawSprite({ sprite: SPRITE, frame, pos: v, width: BODY.w * scale, height: BODY.h * scale, anchor: 'center', angle: angle * 180 / Math.PI, color, opacity: ant.shown })
 }
 function rockAbout(v, at, angle) {
   const dx = v.x - at.x
@@ -432,6 +433,18 @@ function crawl(inst, ant, dt) {
 function walk(inst, ant, pace, dt) {
   if (ant.home.isGround) walkGround(inst, ant, pace, dt)
   else walkLine(inst, ant, pace, dt)
+  ant.shown = ant.home.isNest ? 1 : shownBy(inst, ant)
+}
+//
+// How much of it shows by a hole of the mound it goes into, or has come out of (see HOLE_DEEP).
+//
+function shownBy(inst, ant) {
+  const isGoingIn = Boolean(ant.to?.isNest)
+  if (!isGoingIn && ant.outAt === null) return 1
+  const far = isGoingIn ? farOff(inst, ant) - REACHED * inst.scale : Math.abs(ant.at - ant.outAt) * AntPlace.pointOn(ant.home, ant.at, 0, inst.spot).long
+  const share = Math.max(0, Math.min(1, far / HOLE_DEEP / inst.scale))
+  if (!isGoingIn && share === 1) ant.outAt = null
+  return share
 }
 function farOff({ spot }, ant) {
   if (ant.home.isGround) return Math.abs(ant.toX - ant.x)
@@ -516,6 +529,8 @@ function reborn(inst, ant, dt) {
 }
 function moveTo(ant, home) {
   ant.from = ant.home
+  ant.outAt = null
+  ant.shown = 1
   countIn(ant.home, -1)
   ant.home = home
   countIn(home, 1)
@@ -542,19 +557,26 @@ function arrive(inst, ant) {
 //
 function enter(inst, ant, to) {
   moveTo(ant, to)
-  to.takes === ant.load && (ant.load = LOAD.NONE)
+  if (to.takes?.includes(ant.load)) ant.load = LOAD.NONE
   if (!to.line) return
   ant.at = ant.onAt
+  if (ant.from.isNest && !to.isNest) {
+    ant.outAt = ant.at
+    ant.shown = 0
+  }
   ant.side = 0
   ant.toSide = 0
   const spot = AntPlace.pointOn(to, ant.at, 0, inst.spot)
   ant.offX = ant.x - spot.x
   ant.offY = ant.y - spot.y
 }
+//
+// It takes up what lies where it is — outside only while there is room in the nest for one more to bring it.
+//
 function findLoad(ant) {
   const { home } = ant
   if (home.gives && Math.random() < PICK_UP) ant.load = home.gives
-  if (home.nests?.length && Math.random() < FIND) ant.load = Math.random() < 0.5 ? LOAD.SEED : LOAD.NEEDLE
+  if (home.nests?.length && home.stores.n < home.stores.most && Math.random() < FIND) ant.load = FINDS[Math.floor(Math.random() * FINDS.length)]
 }
 function pickNext(inst, ant) {
   const { home } = ant
@@ -563,7 +585,8 @@ function pickNext(inst, ant) {
     return
   }
   const isLoaded = ant.load !== LOAD.NONE
-  const leads = isLoaded || Math.random() < (home.lead ?? LEAD) ? home.leads.filter(({ to }) => mayGo(ant, to)) : []
+  const isCrowded = home.isNest && !ant.isDweller && home.crew.n > home.crew.most * ROOMY
+  const leads = isLoaded || isCrowded || Math.random() < (home.lead ?? LEAD) ? home.leads.filter(({ to }) => mayGo(ant, to)) : []
   if (leads.length) {
     const onward = leads.filter(({ to }) => to !== ant.from)
     const ways = onward.length ? onward : leads
@@ -578,12 +601,12 @@ function pickNext(inst, ant) {
   pickSpot(ant, home, NEAR_BY * inst.scale)
 }
 //
-// Along the ground: home with what it carries, up something near, or just on.
+// Along the ground: home with what it carries, by the hole it has the least way to; up something near, or just on.
 //
 function pickOnGround(inst, ant) {
   const { home } = ant
   if (ant.load !== LOAD.NONE && home.nests.length) {
-    goUp(ant, home.nests.reduce((best, door) => (Math.abs(door.x - ant.x) < Math.abs(best.x - ant.x) ? door : best)))
+    goUp(ant, home.nests.reduce((best, door) => (Math.abs(door.x - ant.x) + door.way < Math.abs(best.x - ant.x) + best.way ? door : best)))
     return
   }
   const near = home.doors.filter(({ x, to }) => Math.abs(x - ant.x) < CLIMB_NEAR * inst.scale && mayGo(ant, to))
@@ -595,10 +618,13 @@ function pickOnGround(inst, ant) {
   ant.toX = Math.max(home.x1, Math.min(home.x2, ant.x + (Math.random() < 0.5 ? -1 : 1) * (WALK.least + Math.random() * WALK.range) * inst.scale))
 }
 //
-// Whether it goes on to a place: the nest's own keep to the nest, so do the eggs.
+// Whether it goes on to a place: the nest's own keep to the nest, so does all that is carried there; one that brings
+// something is let in, however many there are.
 //
 function mayGo(ant, place) {
-  if (!place.isNest && (ant.isDweller || ant.load === LOAD.EGG)) return false
+  const isLoaded = ant.load !== LOAD.NONE
+  if (!place.isNest && ant.home.isNest && (ant.isDweller || isLoaded)) return false
+  if (place.isNest && isLoaded) return true
   if (place.isNest && !ant.home.isNest && place.crew.n >= place.crew.most) return false
   return place.n < place.most
 }

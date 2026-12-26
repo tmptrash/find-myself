@@ -237,37 +237,8 @@ const LAYERS = {
   joint: '#ff5a5a'
 }
 
-//
-// The anthill (components/anthill.js). The nest in the soil: its back wall, darker to the
-// roof, its floor, the crumbs of its walls (as the apple bug's burrow has them) and the shade
-// round it. What is kept there, the line round each thing and the glint on it. The queen. The
-// mound: its needles from the shaded to the lit, the earth under them, the crumbs, the holes.
-//
-const ANTHILL = {
-  nest: { back: '#5a382c', deep: '#2b1915', floor: '#7a5140', crumb: '#7d5244', crumbLight: '#a5745f', crumbDark: '#4d2f27', shade: '#1a100d' },
-  things: {
-    seeds: ['#c99a52', '#a8743c', '#d9b26a', '#8a5a34', '#b9853f'],
-    cocoons: ['#dcc08c', '#cfae76', '#e6cf9f'],
-    grubs: ['#efe0bd', '#e6d2a6', '#f3e8cc'],
-    eggs: ['#f3ead2', '#eadcb9', '#f7f0de'],
-    rubbish: ['#4a3026', '#6b4a35', '#3a2620', '#83603f']
-  },
-  line: '#3a211a',
-  glint: '#fff3d84d',
-  queen: { body: '#6b3420', belly: '#8a4a2a', band: '#d09a5c', leg: '#4a2a1c', shine: '#e0a878' },
-  mound: {
-    pellets: ['#4a2e22', '#64412d', '#80563a', '#9c6e48', '#b88a5c', '#d2a878'],
-    needles: ['#8a5f38', '#b0834b', '#d0a765'],
-    base: '#4a2f20',
-    line: '#2e1c14',
-    crumbs: ['#5c3d2c', '#77513a', '#4a3024', '#8f6748'],
-    hole: '#1c110d'
-  }
-}
-
 export const FOREST_CFG = {
   layers: LAYERS,
-  anthill: ANTHILL,
   lakeWater: LAKE_WATER,
   waterFlower: WATER_FLOWER,
   appleBug: APPLE_BUG,

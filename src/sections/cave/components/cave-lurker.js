@@ -115,6 +115,13 @@ const NECK_PIECE = 'lurkerNeck'
 const COLLAR_H = 100
 const COLLAR_RING = { x: 78, y: 40 }
 const COLLAR_GIVE = 0.45
+//
+// The collar's hole (piece px: its middle and half sizes) is skinned over with a strip of the ring's own
+// front (COLLAR_SKIN), its throat pressed shut: widened round the hero it gaped as a dark slit by the closed
+// jaws and under him. He goes in behind the ring's front (`collarFront`: the collar from the hole's near edge down).
+//
+const COLLAR_HOLE = { x: 79.5, y: 26, rx: 49.5, ry: 12 }
+const COLLAR_SKIN = { x: 32, y: 40, w: 96, h: 12 }
 const NECK_INTO = 40
 const BAND = { x: 16, w: 122 }
 const BAND_FROM = 260
@@ -1951,20 +1958,20 @@ function stripIndices(count) {
 //
 // The head: the collar on the neck's end, the lower jaw, the eye on its
 // stalk with its pupil, the upper jaw over them; the hero between the jaws, and
-// what of him is down the throat behind the neck's skin and the collar drawn
+// what of him is down the throat behind the neck's skin and the collar's front drawn
 // over him (the neck from its point `from` on is what is drawn here).
 //
 function drawHead(inst, parts, drawHeld, from) {
   const { swallow } = inst
   const held = inst.state === STATE.CHEW && inst.prey
   const isGulping = swallow?.step === Swallow.STEP.GULP
-  isGulping || drawCollar(inst, parts)
+  drawCollar(inst, parts.collar)
   held && !swallow && drawHeldRunner(inst, drawHeld)
   drawPart(inst, parts.jawLow, inst.head, jawTurn(inst, false), false)
   swallow && swallow.step !== Swallow.STEP.DOWN && drawHeld(inst.prey, swallow.hero, swallow.turn * DEG, swallow.thin)
   if (isGulping) {
     drawNeck(inst, parts, Math.max(from, throatFrom(inst)))
-    drawCollar(inst, parts)
+    drawCollar(inst, parts.collarFront)
   }
   if (inst.eyeUp > 0 && (!held || swallow)) {
     drawPart(inst, parts.eye, inst.head, eyeAngle(inst), false, inst.eyeUp)
@@ -1975,9 +1982,9 @@ function drawHead(inst, parts, drawHeld, from) {
 //
 // The collar, as wide as the neck's end is made by what goes through it.
 //
-function drawCollar(inst, parts) {
+function drawCollar(inst, part) {
   const wide = neckHalf(inst, inst.len) / ownHalf(inst, inst.len)
-  drawPart(inst, parts.collar, inst.head, Math.atan2(inst.dir.x, -inst.dir.y), false, 1, 1 + (wide - 1) * COLLAR_GIVE)
+  drawPart(inst, part, inst.head, Math.atan2(inst.dir.x, -inst.dir.y), false, 1, 1 + (wide - 1) * COLLAR_GIVE)
 }
 //
 // The first point of the neck that he makes wider.
@@ -2064,7 +2071,8 @@ function buildAtlas() {
     { name: 'jawTop', src: jawTop, sx: 0, sy: 0, sw: jawTop.width, sh: jawTop.height, pivot: JAW_TOP.hinge },
     { name: 'jawLow', src: jawLow, sx: 0, sy: 0, sw: jawLow.width, sh: jawLow.height, pivot: JAW_LOW.hinge },
     { name: 'eye', src: eye, sx: 0, sy: 0, sw: eye.width, sh: eye.height, pivot: EYE.foot },
-    { name: 'collar', src: neck, sx: 0, sy: 0, sw: neck.width, sh: COLLAR_H, pivot: COLLAR_RING },
+    { name: 'collar', src: collarPiece(neck, false), sx: 0, sy: 0, sw: neck.width, sh: COLLAR_H, pivot: COLLAR_RING },
+    { name: 'collarFront', src: collarPiece(neck, true), sx: 0, sy: 0, sw: neck.width, sh: COLLAR_H, pivot: COLLAR_RING },
     { name: 'rosette', src: rosette, sx: 0, sy: 0, sw: rosette.width, sh: rosette.height, pivot: ROSETTE.foot },
     { name: 'band', src: neckTile(neck), sx: 0, sy: 0, sw: BAND.w, sh: BAND_LEN, pivot: { x: 0, y: 0 } },
     { name: 'leaf', src: leaf, sx: 0, sy: 0, sw: leaf.width, sh: leaf.height, pivot: LEAF.foot, size: LEAF.size }
@@ -2089,6 +2097,28 @@ function buildAtlas() {
   })
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   return { canvas, parts }
+}
+//
+// The collar, its hole skinned over; `isFront`: only what is before one going into it.
+//
+function collarPiece(neck, isFront) {
+  const canvas = document.createElement('canvas')
+  canvas.width = neck.width
+  canvas.height = COLLAR_H
+  const ctx = canvas.getContext('2d')
+  const { x, y, rx, ry } = COLLAR_HOLE
+  ctx.drawImage(neck, 0, 0, neck.width, COLLAR_H, 0, 0, neck.width, COLLAR_H)
+  ctx.beginPath()
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
+  if (isFront) {
+    ctx.rect(0, 0, neck.width, y)
+    ctx.globalCompositeOperation = 'destination-out'
+    ctx.fill()
+    return canvas
+  }
+  ctx.clip()
+  ctx.drawImage(neck, COLLAR_SKIN.x, COLLAR_SKIN.y, COLLAR_SKIN.w, COLLAR_SKIN.h, x - rx, y - ry, rx * 2, ry * 2)
+  return canvas
 }
 //
 // The neck's scales as a tile that repeats down without a seam: BAND_LEN

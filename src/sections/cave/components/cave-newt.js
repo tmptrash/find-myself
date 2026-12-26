@@ -450,10 +450,13 @@ const PULL_LIFT = 6
 // it pulls — its neck with it, the less down it over NECK_PULL points —
 // and comes forward to its prey again once the piece is off (eased at
 // PULL_EASE a second): its jaws go to the woodlouse, never the woodlouse
-// to them.
+// to them. As a tough piece gives at last its head flies back RECOIL px more
+// (recoil), RECOIL_BITS bits off it at once.
 //
 const PULL_BACK = 8
-const PULL_EASE = 10
+const PULL_EASE = 14
+const RECOIL = 9
+const RECOIL_BITS = 5
 const NECK_PULL = 6
 //
 // Tearing at a woodlouse it may shake its head up and down with it
@@ -571,6 +574,11 @@ const HISS_JOIN = 0.5
 //
 const STRIKE = { out: 0.1, hold: 0.14, back: 0.45, reach: 16, gape: 0.85 }
 const STRIKE_TIME = STRIKE.out + STRIKE.hold + STRIKE.back
+//
+// Hissing at another one over the same prey (snarl) it keeps its head up
+// SNARL s.
+//
+const SNARL = 0.9
 //
 // A grasshopper stirring near it (cave-eco.js tells it: flinch) makes it
 // jerk at it, the strike thrown toward it (a hiss's strike, without the
@@ -869,6 +877,7 @@ export function create(cfg) {
     hissUp: 0,
     hissed: false,
     strikeT: Infinity,
+    snarlFor: 0,
     strikeAmp: 0,
     flinchFor: 0,
     lunging: false,
@@ -983,7 +992,7 @@ export function create(cfg) {
  * it — fear first.
  * @param {Object} inst - Newt
  * @param {number} dt - Seconds since it last thought
- * @param {Object} told - What its senses give it (cave-eco.js): danger (the climber or the hero is known to be near) at dangerX; contact (the hero is on its body and it is hungry, or — a pen's newt — in its pen: no fear, it turns on him); call (a pen's newt: the hero has come into its pen — lying in its burrow, it comes out at once at callX's side); flipX (lying in a burrow: a woodlouse on its back on its floor, or a worm lying out — NaN: none — out at once at its side); rival (another newt it knows of near by, null: none); prey (what it knows it could eat, null: nothing) of preyKind at preyX — sure (a woodlouse on its back: nothing turns it from that), easy (a woodlouse on its back, a worm lying out: it rushes at it hungry or not, and fears no more) —, whether its mouth has reached it (touch), whether it is only a spot something stirred at (quiet: it goes there at a walk and waits)
+ * @param {Object} told - What its senses give it (cave-eco.js): danger (the climber or the hero is known to be near) at dangerX; contact (the hero is on its body and it is hungry, or — a pen's newt — in its pen: no fear, it turns on him); call (a pen's newt: the hero has come into its pen — lying in its burrow, it comes out at once at callX's side); flipX (lying in a burrow: a woodlouse on its back on its floor, or a worm lying out — NaN: none — out at once at its side); rival (another newt it knows of near by, null: none); prey (what it knows it could eat, null: nothing) of preyKind at preyX — sure (a woodlouse on its back: nothing turns it from that), easy (a woodlouse on its back, a worm lying out: it rushes at it hungry or not, and fears no more), waits (another newt tears at it: its turn comes after) —, whether its mouth has reached it (touch), whether it is only a spot something stirred at (quiet: it goes there at a walk and waits)
  * @param {Object} eco - The burrows' world (its time, floors)
  */
 export function think(inst, dt, told, eco) {
@@ -994,7 +1003,8 @@ export function think(inst, dt, told, eco) {
   inst.sure = sure
   const prey = Boolean(told.prey) && (sure || !isShunned(inst, told.preyX))
   const easy = told.easy && prey
-  inst.hissUp += ((inst.hissFor > 0 ? 1 : 0) - inst.hissUp) * Math.min(1, dt * HISS_EASE)
+  inst.snarlFor = Math.max(0, inst.snarlFor - dt)
+  inst.hissUp += ((inst.hissFor > 0 || inst.snarlFor > 0 ? 1 : 0) - inst.hissUp) * Math.min(1, dt * HISS_EASE)
   inst.shyFor = Math.max(0, inst.shyFor - dt)
   inst.flinchFor = Math.max(0, inst.flinchFor - dt)
   inst.angryFor = Math.max(0, inst.angryFor - dt)
@@ -1027,6 +1037,7 @@ export function think(inst, dt, told, eco) {
   if (told.rival && !easy && eco.time >= inst.peaceAt) return faceUp(inst, told.rival)
   inst.state === STATE.FIGHT && setState(inst, STATE.ROAM)
   if (inst.state === STATE.EAT && inst.t < inst.waitFor && !told.contact) return
+  if (sure && told.waits) return standBy(inst, told.preyX)
   const hungry = isHungry(inst)
   const keen = hungry || easy || told.contact
   if (keen && prey && told.touch) return snap(inst, told)
@@ -1675,6 +1686,31 @@ export function pullAt(inst, share) {
 }
 
 /**
+ * The piece it pulled at has given all at once (see RECOIL).
+ * @param {Object} inst - Newt
+ */
+export function recoil(inst) {
+  inst.headBack += RECOIL
+  for (let n = 0; n < RECOIL_BITS; n++) tearBit(inst)
+}
+
+/**
+ * It hisses at another newt over what both of them eat (see SNARL), its
+ * head up and struck out; not with its jaws busy, turning, falling, in a
+ * burrow or while its last strike is out.
+ * @param {Object} inst - Newt
+ * @returns {boolean} Whether it does
+ */
+export function snarl(inst) {
+  const busy = inst.mouthful.left > 0 || inst.turn.on || inst.fall.on || inst.coiled || inst.den >= 0 || inst.run >= 0
+  if (busy || inst.strikeT < STRIKE_TIME) return false
+  inst.snarlFor = SNARL
+  inst.strikeT = 0
+  inst.hissed = true
+  return true
+}
+
+/**
  * It shakes its head with what its jaws have closed on (see WRENCH); said
  * anew every frame.
  * @param {Object} inst - Newt
@@ -2272,6 +2308,17 @@ function hunt(inst, x, y, floor) {
   inst.into = -1
   inst.passing = false
   inst.state === STATE.HUNT || bolt(inst, STATE.HUNT)
+}
+//
+// By the prey at x another newt tears at: where it is, turned to face it.
+//
+function standBy(inst, x) {
+  const side = Math.sign(x - inst.x) || inst.dir
+  inst.aimTurns = 0
+  inst.runUp = null
+  inst.reachX = Infinity
+  inst.goal = inst.dir === side ? inst.x : inst.x + side * ARRIVE
+  inst.state === STATE.HUNT || setState(inst, STATE.HUNT)
 }
 //
 // Where it runs off to for coming up to its prey at x anew (see AIM_TURNS),
@@ -4528,10 +4575,20 @@ function dropOf(under, onFloor, legs) {
   if (under >= 0) return (under - PAIR[0][1] - legs.sole) / (legs.thigh + legs.shin)
   return onFloor ? undefined : (RUN_BODY_UP - PAIR[0][1] - legs.sole) / (legs.thigh + legs.shin)
 }
+//
+// A leg on its feet: its pieces, then their insides over them, so that no joint shows.
+//
 function drawLeg(inst, k, parts, legs, i, n, mirrored, far, hand, tint = undefined, long = 1) {
-  EcoAtlas.drawLimb(k, parts[`${inst.prefix}Thigh${n}`], legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], mirrored, far, 1, LEG_LONG, tint)
-  EcoAtlas.drawLimb(k, parts[`${inst.prefix}Shin${n}`], legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], mirrored, far, 1, LEG_LONG, tint)
-  EcoAtlas.drawPart(k, parts[`${inst.prefix}Hand${n}`], legs.fx[i], legs.fy[i], hand.angle, hand.mirrored, 1, LEG_LONG, far, long, tint)
+  const thigh = parts[`${inst.prefix}Thigh${n}`]
+  const shin = parts[`${inst.prefix}Shin${n}`]
+  const palm = parts[`${inst.prefix}Hand${n}`]
+  drawLegPieces(k, thigh, shin, palm, legs, i, mirrored, far, hand, tint, long)
+  drawLegPieces(k, thigh.inside, shin.inside, palm.inside, legs, i, mirrored, far, hand, tint, long)
+}
+function drawLegPieces(k, thigh, shin, palm, legs, i, mirrored, far, hand, tint, long) {
+  EcoAtlas.drawLimb(k, thigh, legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], mirrored, far, 1, LEG_LONG, tint)
+  EcoAtlas.drawLimb(k, shin, legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], mirrored, far, 1, LEG_LONG, tint)
+  EcoAtlas.drawPart(k, palm, legs.fx[i], legs.fy[i], hand.angle, hand.mirrored, 1, LEG_LONG, far, long, tint)
 }
 //
 // A pair of its hands, each laid flat on what its foot stands on: on a

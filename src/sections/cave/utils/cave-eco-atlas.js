@@ -1,5 +1,6 @@
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { getRGB } from '../../../utils/helper.js'
+import { insideOf } from '../../../utils/limb-inside.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
 //
@@ -75,6 +76,10 @@ const TORN_PALE_OUT = 0.8
 // length longer or shorter (jag, by the bite's seed).
 //
 const TORN_SHIFT = 0.16
+const STRANDS = [[-0.65, -0.4, 0.75], [-0.1, 0.15, 1], [0.6, 0.35, 0.9]]
+const STRAND_WIDE = 1.7
+const STRAND_DIM = 0.75
+const STRAND_THINS = 0.7
 const TORN_WIDE = 0.5
 const TORN_OUT = 0.6
 const TEETH = 6
@@ -165,6 +170,11 @@ const TURN_THIN = 0.3
 // How many legs, hands and gills a newt has.
 //
 const NEWT_LIMBS = 4
+//
+// Its legs' pieces have insides of their own, laid over the whole leg so that no joint shows (limb-inside.js; px of its sheet).
+//
+const INSIDE = 'Inside'
+const NEWT_INSIDE = { by: 3, soft: 26 }
 const PARTS = [
   { name: 'glowAphidBody', piece: 'glowAphidBody', size: SIZE.glow, pivot: [0.45, 0.6] },
   { name: 'glowAphidFeeler0', piece: 'glowAphidFeeler0', size: SIZE.glow, root: 'b' },
@@ -181,6 +191,8 @@ const PARTS = [
   ...limbs('louse', SIZE.louse, 5),
   ...limbs('blindNewt', SIZE.newtLeg, NEWT_LIMBS),
   ...rooted('blindNewtHand', SIZE.newtLeg, 'l'),
+  ...limbs('blindNewt', SIZE.newtLeg, NEWT_LIMBS).map(insideSpec),
+  ...rooted('blindNewtHand', SIZE.newtLeg, 'l').map(insideSpec),
   ...rooted('blindNewtGill', SIZE.newt, 'r')
 ]
 //
@@ -430,6 +442,7 @@ export function drawLooseLeg(k, thigh, shin, x, y, way, bend, mirrored, opacity 
   drawLimb(k, thigh, x, y, kx, ky, mirrored, false, opacity, scale, tint)
   drawLimb(k, shin, kx, ky, fx, fy, mirrored, false, opacity, scale, tint)
   hand && drawPart(k, hand, fx, fy, way + bend, mirrored, opacity, scale, false, 1, tint)
+  thigh.inside && drawLooseLeg(k, thigh.inside, shin.inside, x, y, way, bend, mirrored, opacity, scale, hand?.inside, tint)
 }
 
 /**
@@ -476,6 +489,34 @@ function tatter(k, torn, color, x, y, nx, ny, tx, ty, at, wide, out, lean, opaci
   c.x = x + nx * (at + lean) + tx * out
   c.y = y + ny * (at + lean) + ty * out
   k.drawTriangle({ p1: a, p2: b, p3: c, color, opacity })
+}
+
+/**
+ * Draws the strands of flesh drawn out between the two sides of a tear
+ * (STRANDS: each its place across it on either side and how far the tear
+ * goes till it snaps), the thinner the farther it has gone.
+ * @param {Object} k - Kaplay instance
+ * @param {number} x1 - World X of the middle of the one side
+ * @param {number} y1 - World Y of it
+ * @param {number} x2 - World X of the middle of the other side
+ * @param {number} y2 - World Y of it
+ * @param {number} half - Half the body's thickness there (px)
+ * @param {number} share - How far the tear has gone, 0 … 1
+ */
+export function drawStrands(k, x1, y1, x2, y2, half, share) {
+  const { torn } = bakedFor.get(k)
+  const len = Math.hypot(x2 - x1, y2 - y1) || 1
+  const nx = -(y2 - y1) / len * half
+  const ny = (x2 - x1) / len * half
+  const [p1, p2] = torn.p
+  for (const [from, to, till] of STRANDS) {
+    if (share >= till) continue
+    p1.x = x1 + nx * from
+    p1.y = y1 + ny * from
+    p2.x = x2 + nx * to
+    p2.y = y2 + ny * to
+    k.drawLine({ p1, p2, width: STRAND_WIDE * (1 - share / till * STRAND_THINS), color: torn.flesh, opacity: STRAND_DIM })
+  }
 }
 
 /**
@@ -1028,6 +1069,9 @@ function limbs(prefix, size, count) {
     { name: `${prefix}Shin${i}`, piece: `${prefix}Shin${i}`, size, kind: KIND.LIMB }
   ]).flat()
 }
+function insideSpec(spec) {
+  return { ...spec, name: spec.name + INSIDE, isInside: true }
+}
 function rooted(prefix, size, root) {
   return Array.from({ length: NEWT_LIMBS }, (_, i) => ({ name: `${prefix}${i}`, piece: `${prefix}${i}`, size, root }))
 }
@@ -1038,6 +1082,7 @@ function rooted(prefix, size, root) {
 function loadOn(k, baked, newtsOnly) {
   k.loadSprite(SPRITE, baked.canvas, { singular: true, filter: 'linear' })
   const parts = Object.fromEntries(Object.entries(baked.parts).map(([name, part]) => [name, { ...part, anchor: k.vec2(part.ax, part.ay), anchorMirrored: k.vec2(-part.ax, part.ay) }]))
+  Object.keys(parts).forEach(name => (parts[name].inside = parts[name + INSIDE] ?? null))
   bakedFor.set(k, { newtsOnly, parts, v: k.vec2(0, 0), far: getRGB(k, COLORS.farLeg), torn: { flesh: getRGB(k, COLORS.louseFlesh), rim: getRGB(k, COLORS.louseTorn), p: [k.vec2(0, 0), k.vec2(0, 0), k.vec2(0, 0)] }, pts: [], uv: [], idx: [], colors: [], uFrom: 0, cross: { x: 0, y: 0, nx: 0, ny: 0, full: 0, top: 0, bottom: 0, upFull: 0, downFull: 0, vTop: 0, vBot: 0, vMid: 0, fold: STRIP_FOLD }, way: { tx: 1, ty: 0 }, sx: new Float32Array(STRIP_MAX), sy: new Float32Array(STRIP_MAX), round: null, side: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), pool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), uvPool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), colorPool: Array.from({ length: STRIP_CORNERS }, () => k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)) })
   return parts
 }
@@ -1130,6 +1175,7 @@ function itemOf(spec) {
   bands && (item.tailFrom = bands.tailFrom)
   bands && (item.solid = bands.solid)
   spec.jaw && (item.jaw = spec.jaw)
+  spec.isInside && (item.src = insideOf(src, NEWT_INSIDE))
   return item
 }
 //

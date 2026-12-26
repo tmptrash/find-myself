@@ -1,6 +1,7 @@
 import { forgetPicture, lazyPicture, pictureOf, cutPicture, cutSheetPieces } from './forest-picture.js'
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
 import { createCanvasAtlasBuilder } from '../../../utils/helper.js'
+import { insideOf } from '../../../utils/limb-inside.js'
 import { FOREST_PAL } from './forest-palette.js'
 import * as TurnedView from './forest-turned-view.js'
 import * as Pose from './forest-apple-bug-pose.js'
@@ -116,6 +117,7 @@ const LEG_PIECES = {
     { x: 1077, y: 528, w: 130, h: 103, a: { x: 1105, y: 558 }, b: { x: 1105, y: 618 } }
   ]
 }
+const LEG_INSIDE = { by: 6, soft: 18 }
 //
 // Its four legs on the drawing: the hip, where its ankle rests, the step
 // group (the legs across from each other step together) and which way its
@@ -256,8 +258,11 @@ function axisPart(atlas, cut, piece, size, seed) {
     len: Math.hypot(b.x - a.x, b.y - a.y) * size
   }
 }
+//
+// A leg's piece, and its inside to lay over the joints (limb-inside.js).
+//
 function legPiece(atlas, cut, piece, size, seed) {
-  return axisPart(atlas, cut, piece, size, seed)
+  return { ...axisPart(atlas, cut, piece, size, seed), inside: axisPart(atlas, insideOf(cut, LEG_INSIDE), piece, size, seed) }
 }
 function legOf({ hip, ankle, far, group, knee }, pieces, pose) {
   return {
@@ -267,7 +272,8 @@ function legOf({ hip, ankle, far, group, knee }, pieces, pose) {
     far,
     group,
     knee,
-    pieces
+    pieces,
+    insides: pieces.map(({ inside }) => inside)
   }
 }
 //

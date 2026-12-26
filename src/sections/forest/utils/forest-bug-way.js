@@ -42,6 +42,23 @@ export function create({ surfaceY, wallX, floor, high }) {
 }
 
 /**
+ * Lays a way round corners of its own: the ground and up the side of something standing on it.
+ * @param {Object} cfg
+ * @param {Array<{x: number, y: number}>} cfg.corners - What the feet stand on, left to right; its ground at one end
+ * @param {boolean} cfg.isGroundLast - Whether the ground is its right end
+ * @param {number} cfg.ease - How far either side of a place its mean is taken (px)
+ * @param {number} cfg.high - How high over its feet the body's middle runs
+ * @returns {Object} Way inst: `u` is the world x on its ground
+ */
+export function createRound({ corners, isGroundLast, ease, high }) {
+  const raw = walkedLine(corners)
+  const sums = sumsOf(raw)
+  const eased = raw.map((_, i) => meanRound(sums, i, ease))
+  const spots = evenSpots(eased.map((_, i) => middleSpot(eased, i, high)))
+  return { from: isGroundLast ? corners[corners.length - 1].x - (spots.length - 1) * STEP : corners[0].x, high, spots }
+}
+
+/**
  * A place beside the way.
  * @param {Object} inst - Way inst
  * @param {number} u - Along it

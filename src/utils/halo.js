@@ -15,7 +15,8 @@ import { get, set } from './progress.js'
 // (`winked`, by the level's section, kept with its progress but for those out of the order: not again as he comes up to it
 // anew or after a death; all of the level's do so again once
 // it is started over from the menu: forget) — only the one he had come to as he left the level, the last that
-// has winked and he is not past, does so once again on his next entry (`again`) —, and once more as it comes to its next `stage` — START s
+// has winked and he is not past, does so once again on his next entry (`again`; `first`: that one, or the one he
+// needs next where he is past all that have, winks then however far off it is, as soon as it is on the screen) —, and once more as it comes to its next `stage` — START s
 // after a level's entry or a comeback at the soonest (restart). He looks at it for
 // LOOK s (lookAt), while it is there. The things are given in the order he needs them: only the
 // first he is not past (`isDone`) may wink —
@@ -143,7 +144,7 @@ const winked = {}
 export function create({ k, section, onWink, things, isOnce = false }) {
   loadedFor.has(k) || loadLook(k)
   winked[section] ??= new Set(get(`${section}.${KEPT}`, []))
-  const inst = { k, box: { x: 0, y: 0, w: 0, h: 0 }, section, onWink, isOnce, winked: winked[section], again: null, isBack: false, lights: things.map(newLight), shown: null, t: 0, waitFor: START, canLook: true, v: k.vec2(0, 0), at: k.vec2(0, 0), colors: colorsOf(k) }
+  const inst = { k, box: { x: 0, y: 0, w: 0, h: 0 }, section, onWink, isOnce, winked: winked[section], again: null, first: null, isBack: false, lights: things.map(newLight), shown: null, t: 0, waitFor: START, canLook: true, v: k.vec2(0, 0), at: k.vec2(0, 0), colors: colorsOf(k) }
   inst.lights.forEach(light => {
     k.add([k.z(light.under), { draw: () => drawHalo(inst, light) }])
     k.add([k.z(light.over), { draw: () => drawOver(inst, light) }])
@@ -165,7 +166,7 @@ export function onUpdate(inst, dt, hero, canLook = true) {
   hero && (inst.waitFor -= dt)
   inst.isBack || inst.waitFor > 0 || comeBack(inst)
   inst.canLook = canLook
-  const next = nextLight(inst)
+  const next = firstLight(inst) ?? nextLight(inst)
   inst.lights.forEach(light => {
     updateLight(inst, light, light.isAside || light.name === next?.name || light.name === inst.shown?.name ? hero : null)
     moveLight(light, momentOf(inst, light))
@@ -251,6 +252,20 @@ function isNeeded(inst, light) {
 function comeBack(inst) {
   inst.isBack = true
   inst.again = lastWinked(inst)
+  inst.first = inst.again ?? (inst.winked.size ? nextLight(inst)?.name ?? null : null)
+}
+//
+// The one to wink first on his entry, till it has or he is past it.
+//
+function firstLight(inst) {
+  return inst.first && inst.lights.find(light => light.name === inst.first && isNeeded(inst, light))
+}
+//
+// Whether a thing is on the screen, its middle.
+//
+function isOnScreen({ k, v }, { x, y }) {
+  const on = k.toScreen(v.set(x, y))
+  return on.x > 0 && on.x < k.width() && on.y > 0 && on.y < k.height()
 }
 //
 // The last that has winked and he is not past.
@@ -268,6 +283,7 @@ function hasWinked({ winked, again }, light) {
 function keepWink(inst, light) {
   const wink = winkOf(light)
   inst.again === light.name && (inst.again = null)
+  inst.first = null
   inst.winked.delete(wink)
   inst.winked.add(wink)
   light.isAside || set(`${inst.section}.${KEPT}`, [...inst.winked].filter(one => !inst.lights.some(({ name, isAside }) => isAside && one.startsWith(`${name} `))))
@@ -292,7 +308,8 @@ function updateLight(inst, light, hero) {
   light.half = spot.half ?? spot.r * HALF_IN_R
   light.stage = spot.stage ?? 0
   if (inst.shown || !inst.canLook || inst.waitFor > 0 || hasWinked(inst, light)) return
-  if (Math.hypot(light.x - hero.x, light.y - hero.y) > light.near) return
+  const isIn = light.name === inst.first ? isOnScreen(inst, light) : Math.hypot(light.x - hero.x, light.y - hero.y) <= light.near
+  if (!isIn) return
   keepWink(inst, light)
   inst.shown = light
   inst.t = 0

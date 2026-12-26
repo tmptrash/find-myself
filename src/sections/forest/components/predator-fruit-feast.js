@@ -40,6 +40,11 @@ const FEAST_BEND_SPEED = 120
 const FEAST_PACE_EASE = 7
 const FEAST_ROUND_YAW = 0.06
 const FEAST_PASS_LIFT = 9
+//
+// Running over the fruit so, it drags it a little its own way: with its snout as it comes to it, and once more
+// with its legs, its head FEAST_DRAG.at px past it (px/s it rolls off at).
+//
+const FEAST_DRAG = [{ at: -14, pace: 55 }, { at: 70, pace: 32 }]
 const FEAST_ROUND = { PASS: 'pass', TURN: 'turn', DONE: 'done' }
 //
 // A bite: the head shoots forward with its jaws wide (LUNGE), pulls back with
@@ -272,6 +277,7 @@ function goRoundFruit(pred, fruit, dt) {
     pred.orientKick = true
   }
   const isPassing = pred.feastRound === FEAST_ROUND.PASS
+  isPassing && dragFruit(pred, fruit)
   const brake = isPassing ? Math.min(1, ahead / FEAST_BRAKE) : 0
   easeFeastPace(pred, FEAST_BEND_SPEED + (FEAST_APPROACH_SPEED - FEAST_BEND_SPEED) * brake, dt)
   const { yaw } = pred.segments[0]
@@ -283,6 +289,15 @@ function goRoundFruit(pred, fruit, dt) {
   pred.stretch += (1 - pred.stretch) * Math.min(1, dt * 5)
   if (!isPassing && yaw < FEAST_ROUND_YAW) pred.feastRound = FEAST_ROUND.DONE
   return true
+}
+//
+// The fruit under it as it runs over it (see FEAST_DRAG).
+//
+function dragFruit(pred, fruit) {
+  const drag = FEAST_DRAG[pred.feastDragged]
+  if (!drag || fruit.x - pred.x < drag.at) return
+  FruitBody.push(fruit, pred.dir * drag.pace)
+  pred.feastDragged++
 }
 //
 // Which way it comes to its place: on over the fruit first, round on the spot
@@ -442,6 +457,7 @@ function beginFeast(pred, fruit, levelInst) {
   pred.feastTotalBites = FEAST_BITE_COUNT * equiv
   pred.feastApproachT = 0
   pred.feastNudged = 0
+  pred.feastDragged = 0
   dropFeastRound(pred)
   facePredatorTowardFruit(pred, fruit)
   pred.orientKick = true

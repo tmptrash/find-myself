@@ -3,7 +3,7 @@ import * as Growth from './root-growth.js'
 import * as Path from './root-path.js'
 //
 // Roots hanging in the air: what the levels' Yes / No dialogs hang on
-// (cave-dialog-root.js, forest-dialog-art.js). Each is one of the
+// (cave-dialog-root.js). Each is one of the
 // stalk-eyes' roots as they lie in the soil (root-growth.js), but running
 // down its picture's middle.
 //

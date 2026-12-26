@@ -99,40 +99,6 @@ export function onDraw(plan, kit, ctx, line, len, px, time) {
 }
 
 /**
- * Lays the plan's bark along any line, evenly thick, for a branch that is no
- * loader's (the forest's dialog).
- * @param {Object} plan - The level's plan
- * @param {Object} kit - Its pieces (kitOf)
- * @param {CanvasRenderingContext2D} ctx - Canvas context
- * @param {Array<Object>} line - The branch's line (loader-ink.js: points Ink.STEP apart)
- * @param {number} size - The context's px a px of the sheet
- * @param {number} from - Where on the strip of bark it begins (px of the sheet)
- */
-export function layBark(plan, kit, ctx, line, size, from) {
-  drawBark({ ...plan.bark, tip: 1 }, kit, ctx, line, (line.length - 1) * Ink.STEP / size, size, from)
-}
-
-/**
- * Sets one of the plan's pieces on a point of a line, as on a stalk.
- * @param {Object} plan - The level's plan
- * @param {Object} kit - Its pieces (kitOf)
- * @param {CanvasRenderingContext2D} ctx - Canvas context
- * @param {Object} at - The line's point
- * @param {string} name - The piece
- * @param {number} size - The context's px a px of the sheet
- * @param {number} [off=0] - How far out from the line (px of the sheet)
- * @param {number} [spin=0] - Turned by (rad)
- */
-export function setPiece(plan, kit, ctx, at, name, size, off = 0, spin = 0) {
-  ctx.save()
-  standAt(ctx, at, size)
-  ctx.translate(0, -off)
-  ctx.rotate(spin)
-  drawPiece(kit, ctx, plan.pieces[name])
-  ctx.restore()
-}
-
-/**
  * Draws the eye round the origin.
  * @param {Object} plan - The level's plan
  * @param {Object} kit - Its pieces (kitOf)
@@ -253,14 +219,13 @@ function sizeOf(px) {
   return RING_R / PAINTED_R / px
 }
 //
-// The strip begins `from` px along; a branch longer than it goes round to its
-// beginning.
+// A branch longer than the strip goes round to its beginning.
 //
-function drawBark({ rows, long: rowLong, tall, tip }, kit, ctx, line, long, size, from = 0) {
+function drawBark({ rows, long: rowLong, tall, tip }, kit, ctx, line, long, size) {
   const step = Ink.STEP / size
   for (let i = 0; i < line.length - 1; i++) {
     const past = i * step
-    const s = (from + past) % (rowLong * rows.length)
+    const s = past % (rowLong * rows.length)
     const row = Math.floor(s / rowLong)
     ctx.save()
     standAt(ctx, line[i], size)

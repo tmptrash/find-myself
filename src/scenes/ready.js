@@ -15,6 +15,7 @@ import { registerEngineTeardown } from '../utils/engine-teardown.js'
 import { getActiveSceneName } from '../utils/engine-switch.js'
 import { unloadSprite } from '../utils/sprite-unload.js'
 import * as HeroGesture from '../utils/hero-gesture.js'
+import { TURN_LOUD } from '../utils/hero-foot-fx.js'
 import { loadHeroSprites, loadHeroGlances, HERO_SPRITE_PREFIX, HERO_FEET_OFFSET_Y, heroLookSpriteName, heroWinkSpriteName, createRunLegs, drawRunningHero, createStandLegs, drawStandingHero } from '../components/hero.js'
 import * as Locale from '../utils/locale.js'
 import * as TextLine from '../utils/text-line.js'
@@ -1304,6 +1305,13 @@ function easedLeft(gone) {
   return 1 - gone * gone * (3 - 2 * gone)
 }
 //
+// He turns side on or back on the spot, heard as each foot comes down.
+//
+function turnHeroN({ heroGesture }, sound, dt) {
+  HeroGesture.onUpdate(heroGesture, true, false, dt)
+  HeroGesture.hasStepped(heroGesture) && Sound.playStepSound(sound, HERO_N_STEP_SOUND_LEVEL, TURN_LOUD)
+}
+//
 // Hero departure state machine: watch the eye → run bursts / pauses, with
 // a freeze in his step on any input while he walks and a closed-eyes idle on one
 // while he pauses, then a look-left beat at the right margin and a final walk off-screen.
@@ -1321,7 +1329,7 @@ function updateHeroN(spider, state, sound, dt) {
   const endingStarted = spider.heroPhase === 'lookLeft' || spider.heroPhase === 'finalWalk'
   if (!endingStarted) {
     state.mouseMoved && spider.heroPhase !== 'freeze' && stopHeroN(spider)
-    HeroGesture.isLooking(spider.heroGesture) && HeroGesture.onUpdate(spider.heroGesture, true, false, dt)
+    HeroGesture.isLooking(spider.heroGesture) && turnHeroN(spider, sound, dt)
   }
   if (spider.heroPhase === 'freeze') {
     spider.heroFreezeTimer += dt
@@ -1392,7 +1400,7 @@ function updateHeroN(spider, state, sound, dt) {
   if (spider.heroPhase === 'lookLeft') {
     spider.heroLookLeftTimer += dt
     spider.heroLookLeftTimer >= HERO_N_LOOK_LEFT_DURATION && HeroGesture.setLook(spider.heroGesture, null)
-    HeroGesture.onUpdate(spider.heroGesture, true, false, dt)
+    turnHeroN(spider, sound, dt)
     HeroGesture.isLooking(spider.heroGesture) || startHeroNFinalWalk(spider)
     return
   }

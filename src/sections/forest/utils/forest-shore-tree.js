@@ -1,3 +1,4 @@
+import { CFG } from '../../../cfg.js'
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
 import { cutPicture, forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
 import { isWorldSpanInView } from './forest-static-bake.js'
@@ -44,6 +45,7 @@ const BARK = { x: 312, y: 862, w: 160, h: 132 }
 //
 const BRANCH = { x1: 440, x2: 605, y: 254 }
 const BRANCH_HALF_W = 4
+const HALF = 0.5
 //
 // Its trunk between two clumps of leaves, for the ants: [y, x1, x2] on the picture, top to
 // bottom.

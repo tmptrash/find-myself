@@ -4,6 +4,7 @@ import * as StripMesh from '../../../utils/strip-mesh.js'
 import * as TubeMesh from '../../../utils/tube-mesh.js'
 import * as TunnelPicture from '../utils/forest-bug-tunnel-picture.js'
 import * as Way from '../utils/forest-bug-way.js'
+import * as Hunt from '../utils/forest-bug-hunt.js'
 import * as WalkLine from '../utils/forest-walk-line.js'
 import * as Ants from './ants.js'
 import * as WaterFlower from './water-flower.js'
@@ -333,11 +334,11 @@ const EYE_MIN_NARROW = 0.55
 // Tongue, a chameleon's: a fleshy strand out of its throat (half as wide as
 // TONGUE_ROOT_HALF — TONGUE_TIP of that where it starts, all of it a
 // TONGUE_ROUNDth on —, thinning to TONGUE_NECK_HALF) with a thick sticky bulb
-// at its end. It flies out dead straight to a midge at least TONGUE_MIN_AHEAD
-// ahead of the mouth; reeled in, it is slack: it hangs by TONGUE_SAG of its
+// at its end. It flies out dead straight to its prey (never right by its
+// mouth: STALK); reeled in, it is slack: it hangs by TONGUE_SAG of its
 // length (up to TONGUE_SAG_MAX) and ripples (TONGUE_RIPPLE px, a wave every
 // TONGUE_WAVE px). Aiming, the bug crouches by SHOT_CROUCH, lifts its nose
-// (SHOT_NOSE_UP) and turns its head to the midge, and stays so until
+// (SHOT_NOSE_UP) and turns its head to the prey, and stays so until
 // the catch is in its mouth. Now and then, away from the lake, it tastes the
 // air: a short flick.
 //
@@ -352,12 +353,22 @@ const TONGUE_RIPPLE = 0.9
 const TONGUE_WAVE = 11
 const TONGUE_SLACK_AT_ONCE = 0.2
 //
-// It takes an ant — on the ground, a stone, a blade of grass, a trunk — at least this far
-// ahead and no higher over its mouth than `above` instead of a midge so often as it
-// hunts, and tasting the air by the tree; one it chews is so big (px).
+// Out hunting, and now and then (STALK.stroll of the times it tastes the air) on its strolls, it goes for a firefly,
+// an ant or the flower's drop (forest-bug-hunt.js): it walks to where the prey is most of its tongue off, its head
+// turned to it as soon as it is before it, looks at it for STALK.look s and shoots; the prey gone too far by then,
+// it takes a new place for it, STALK.moves times at the most, and gives it up after STALK.most s. An ant it
+// chews is so big (px). The drop it has shot comes down: once it is DROP_SCARE px over the ground it frightens the
+// bug home, as the flower's water does.
 //
-const ANT = { ahead: 26, above: 50, share: 0.45, shareWander: 0.8, r: 1.8 }
-const TONGUE_MIN_AHEAD = 6
+const STALK = { stroll: 0.6, look: 0.35, moves: 2, most: 9 }
+const ANT_R = 1.8
+const DROP_SCARE = 60
+//
+// For the fireflies over the stump it puts its front feet up on the stump's side: its body goes over (REAR.sec s, down
+// again in REAR.down s) from the ground to a way of its own, from REAR.before px of the ground round the
+// corner and up the stump, which leans REAR.lean of its height in, all of it rounded by REAR.ease px.
+//
+const REAR = { sec: 0.45, down: 0.25, before: 160, tall: 90, lean: 0.12, ease: 26 }
 //
 // No foot steps nearer to the lake's edge than this: the ground ends there.
 //
@@ -563,6 +574,10 @@ export function create(cfg) {
     wall: null,
     way: null,
     onWay: 1,
+    stump: null,
+    stalk: null,
+    hasShotDrop: false,
+    rear: { share: 0, way: null, ways: null },
     ground: null,
     u: 0,
     pileX: tunnelX + tunnel.pileX,
@@ -655,7 +670,7 @@ export function create(cfg) {
     flanks: [TubeMesh.create(k, bug.along, TUBE_ROWS), TubeMesh.create(k, bug.along, TUBE_ROWS)],
     strand: StripMesh.create(k, Array.from({ length: TONGUE_STATIONS }, (_, i) => i / (TONGUE_STATIONS - 1))),
     legs: [],
-    tongue: { phase: TONGUE.IDLE, t: 0, out: 0, back: 0, shot: false, prey: null, isAnt: false, caught: null, tipX: 0, tipY: 0, waitLeft: 0 },
+    tongue: { phase: TONGUE.IDLE, t: 0, out: 0, back: 0, shot: false, prey: null, kind: null, caught: null, tipX: 0, tipY: 0, waitLeft: 0 },
     chewLeft: 0,
     chewed: null,
     antColor: getRGB(k, CFG.visual.colors.palette.ant.body),
@@ -778,6 +793,16 @@ export function setAnts(inst, ants) {
 }
 
 /**
+ * Gives it the stump, made after it, to put its front feet up on after the fireflies over it.
+ * @param {Object} inst - Apple bug inst
+ * @param {{x1: number, x2: number}} stump - The stump's sides (world X)
+ */
+export function setStump(inst, stump) {
+  inst.stump = stump
+  inst.rear.ways = { left: rearWay(inst, 1), right: rearWay(inst, -1) }
+}
+
+/**
  * Asks it (or stops asking it) to bite the flower's next full drop: out
  * in the open and with no apple to fetch, it walks up to the drop and
  * bites it off; the falling water scares it into the burrow as usual.
@@ -870,6 +895,8 @@ function onUpdate(inst) {
   IN_CAVE.has(inst.state) && (inst.hideLeft -= dt)
   inst.hushLeft = Math.max(0, inst.hushLeft - dt)
   updateBehaviour(inst, dt)
+  inst.state !== STATES.HUNT && inst.state !== STATES.WANDER && (inst.stalk = null)
+  updateRear(inst, dt)
   updateFloor(inst, dt)
   updateTurn(inst, dt)
   updatePose(inst, dt)
@@ -955,7 +982,8 @@ function tickEmerge(inst, dt) {
 function tickHunt(inst, dt) {
   if (claimApple(inst) || startToDrop(inst)) return
   inst.stateLeft -= dt
-  if (inst.stateLeft <= 0 && inst.tongue.phase === TONGUE.IDLE) return startOuting(inst)
+  if (inst.stateLeft <= 0 && !inst.stalk && inst.tongue.phase === TONGUE.IDLE) return startOuting(inst)
+  if (tickStalk(inst, dt)) return
   inst.goalX = inst.huntX
   if (!walk(inst, dt, PARAMS.stroll)) return
   if (inst.facing !== inst.huntFacing) return startTurn(inst, inst.huntFacing)
@@ -963,7 +991,9 @@ function tickHunt(inst, dt) {
   inst.standLeft -= dt
   if (inst.plan === PLANS.LAKE && inst.standLeft <= 0 && inst.chewLeft <= 0) return moveStand(inst)
   inst.tongue.waitLeft -= dt
-  inst.tongue.waitLeft <= 0 && inst.chewLeft <= 0 && shootTongue(inst)
+  if (inst.tongue.waitLeft > 0 || inst.chewLeft > 0) return
+  inst.tongue.waitLeft = randomIn(PARAMS.tongueWaitMin, PARAMS.tongueWaitMax)
+  startStalk(inst)
 }
 //
 // On to another spot by the lake: any one lakeStandApart px or more off this one.
@@ -971,7 +1001,7 @@ function tickHunt(inst, dt) {
 function moveStand(inst) {
   const from = inst.huntX - inst.lakeX2
   const { lakeStandMin: min, lakeStandMax: max, lakeStandApart: apart } = PARAMS
-  const below = Math.max(0, from - apart - min)
+  const below = Math.max(0, Math.min(from - apart, max) - min)
   const above = Math.max(0, max - from - apart)
   const at = Math.random() * (below + above)
   inst.huntX = inst.lakeX2 + (at < below ? min + at : from + apart + at - below)
@@ -984,12 +1014,112 @@ function moveStand(inst) {
 function tickWander(inst, dt) {
   if (claimApple(inst) || startToDrop(inst)) return
   inst.stateLeft -= dt
-  if (inst.stateLeft <= 0) return startOuting(inst)
+  if (inst.stateLeft <= 0 && !inst.stalk) return startOuting(inst)
+  if (tickStalk(inst, dt)) return
   walk(inst, dt, PARAMS.stroll) && (inst.goalX = wanderGoal(inst))
   inst.flickLeft -= dt
   if (inst.flickLeft > 0 || inst.chewLeft > 0 || inst.tongue.phase !== TONGUE.IDLE) return
-  const ant = antNear(inst, ANT.shareWander)
-  ant ? shootAt(inst, ant, true) : flickTongue(inst)
+  inst.flickLeft = randomIn(FLICK_WAIT_MIN, FLICK_WAIT_MAX)
+  if (Math.random() < STALK.stroll && startStalk(inst)) return
+  flickTongue(inst)
+}
+//
+// Off after something, if there is anything it can get at.
+//
+function startStalk(inst) {
+  const found = Hunt.pick(huntLook(inst))
+  if (!found) return false
+  inst.stalk = { ...found, left: STALK.most, moves: STALK.moves, lookLeft: STALK.look, isThere: false, isShot: false }
+  inst.dash.pauseLeft = 0
+  return true
+}
+function huntLook(inst) {
+  const { ants, midges, x, surfaceY, zoom, stump, bug, flower } = inst
+  const drop = WaterFlower.isRipe(flower) ? WaterFlower.ripeSpot(flower) : null
+  return { ants, midges, x, groundY: surfaceY, zoom, reach: PARAMS.tongueReach, ahead: bug.reach.raised * zoom, stump, drop, canStand: at => canStalkAt(inst, at) }
+}
+//
+// Whether it may go there: on its grounds, off its burrow's mouth, home in good time from there.
+//
+function canStalkAt(inst, x) {
+  return x >= inst.standX && x <= inst.wanderX2 && besideMouth(inst, x) === x && isSafeAt(inst, x, STRAY_KEEP)
+}
+//
+// Whether what it is after is there no more.
+//
+function isPreyGone({ flower }, { prey, kind }) {
+  if (kind !== Hunt.PREY.DROP) return Hunt.isGone(prey)
+  return !WaterFlower.isRipe(flower) || !WaterFlower.ripeSpot(flower)
+}
+//
+// After its prey (see STALK). Whether it is at it still.
+//
+function tickStalk(inst, dt) {
+  const { stalk } = inst
+  if (!stalk) return false
+  if (inst.tongue.phase !== TONGUE.IDLE) return true
+  if (stalk.isShot) {
+    inst.chewLeft <= 0 && endStalk(inst)
+    return true
+  }
+  stalk.left -= dt
+  if (stalk.left <= 0 || isPreyGone(inst, stalk) || !isSafeAt(inst, stalk.x, STRAY_SPARE)) {
+    endStalk(inst)
+    return true
+  }
+  const { prey } = stalk
+  inst.goalX = stalk.x
+  const isAtSpot = stalk.isThere || walk(inst, dt, PARAMS.stroll)
+  inst.turnT >= 1 && isInFront(inst, prey.x) ? aimHead(inst, prey) : restHead(inst)
+  if (!isAtSpot) return true
+  if (inst.facing !== stalk.facing) startTurn(inst, stalk.facing)
+  if (inst.turnT < 1) return true
+  stalk.isThere = true
+  if (stalk.isUp && inst.rear.share < 1) return true
+  stalk.lookLeft -= dt
+  if (stalk.lookLeft > 0) return true
+  isInReach(inst, prey) ? shootAt(inst, stalk) : moveStalk(inst)
+  return true
+}
+function isInReach(inst, prey) {
+  const mouth = mouthWorld(inst)
+  return isInFront(inst, prey.x) && Math.hypot(prey.x - mouth.x, prey.y - mouth.y) <= PARAMS.tongueReach
+}
+//
+// The prey is not where it was: to a new place for it, or it is given up.
+//
+function moveStalk(inst) {
+  const { stalk } = inst
+  const place = stalk.moves-- > 0 ? Hunt.placeFor(huntLook(inst), stalk.prey, stalk.kind) : null
+  if (!place) return endStalk(inst)
+  Object.assign(stalk, place, { lookLeft: STALK.look, isThere: false })
+}
+//
+// Done with it: it hunts on from where it is.
+//
+function endStalk(inst) {
+  inst.stalk = null
+  inst.huntX = inst.x
+  inst.huntFacing = inst.facing
+  restHead(inst)
+}
+//
+// Its front feet up on the stump, or down again (see REAR).
+//
+function updateRear(inst, dt) {
+  const { rear, stalk } = inst
+  const isUp = Boolean(stalk?.isUp && stalk.isThere)
+  isUp && rear.share === 0 && (rear.way = stalk.facing > 0 ? rear.ways.left : rear.ways.right)
+  rear.share = Math.max(0, Math.min(1, rear.share + (isUp ? dt / REAR.sec : -dt / REAR.down)))
+}
+function rearWay({ stump, surfaceY, zoom, bug }, side) {
+  const edge = side > 0 ? stump.x1 : stump.x2
+  const corners = [
+    { x: edge - side * REAR.before * zoom, y: surfaceY },
+    { x: edge, y: surfaceY },
+    { x: edge + side * REAR.tall * REAR.lean * zoom, y: surfaceY - REAR.tall * zoom }
+  ]
+  return Way.createRound({ corners: side > 0 ? corners : corners.reverse(), isGroundLast: side < 0, ease: REAR.ease * zoom, high: Pose.middleHigh(bug.unit) * zoom })
 }
 //
 // The run from the doorway to the lip; an apple in its mouth goes in with
@@ -1530,7 +1660,9 @@ function checkWater(inst) {
   const water = WaterFlower.fallingWater(inst.flower)
   if (!water) return
   const hit = hitsBody(inst, water)
-  if (!hit && !nearBody(inst, water)) return
+  const isShotDown = inst.hasShotDrop && water.y > inst.surfaceY - DROP_SCARE * inst.zoom
+  if (inst.hasShotDrop ? !isShotDown && !hit : !hit && !nearBody(inst, water)) return
+  inst.hasShotDrop = false
   hit && WaterFlower.burstFallingWater(inst.flower)
   inst.carrying && throwApple(inst)
   inst.fruit && releaseApple(inst)
@@ -2272,7 +2404,7 @@ function jawTarget(inst) {
 //
 function updateGaze(inst, dt) {
   const { gaze } = inst
-  const target = inst.tongue.prey ?? inst.fruit
+  const target = inst.tongue.prey ?? (inst.stalk?.isShot ? null : inst.stalk?.prey) ?? inst.fruit
   if (target) {
     const frame = headFrame(inst)
     const eye = framePoint(inst, frame, headPoint(inst, inst.bug.eye))
@@ -2383,32 +2515,18 @@ function stepLeg(inst, leg, share, lead) {
 // prey caught at its tip, and is reeled back into the mouth; a flick goes
 // out a little and back with nothing.
 //
-function shootTongue(inst) {
-  const mouth = mouthWorld(inst)
-  const ant = antNear(inst, ANT.share)
-  const prey = ant ?? Atmosphere.findForestMidgeNear(inst.midges, mouth.x, mouth.y, PARAMS.tongueReach,
-    inst.facing, TONGUE_MIN_AHEAD)
-  inst.tongue.waitLeft = randomIn(PARAMS.tongueWaitMin, PARAMS.tongueWaitMax)
-  prey && shootAt(inst, prey, Boolean(ant))
-}
-function shootAt(inst, prey, isAnt) {
+function shootAt(inst, stalk) {
+  const { prey, kind } = stalk
+  stalk.isShot = true
   inst.flickLeft = randomIn(FLICK_WAIT_MIN, FLICK_WAIT_MAX)
   Object.assign(inst.tongue, {
-    phase: TONGUE.AIM, t: 0, shot: true, prey, isAnt, caught: null, out: PARAMS.tongueOut, back: PARAMS.tongueBack
+    phase: TONGUE.AIM, t: 0, shot: true, prey, kind, caught: null, out: PARAMS.tongueOut, back: PARAMS.tongueBack
   })
-}
-//
-// An ant before it within its tongue's reach, that so often; else null.
-//
-function antNear(inst, share) {
-  if (!inst.ants || Math.random() >= share) return null
-  const mouth = mouthWorld(inst)
-  return Ants.findNear(inst.ants, mouth.x, mouth.y, PARAMS.tongueReach, inst.facing, ANT.ahead * inst.zoom, ANT.above * inst.zoom)
 }
 function flickTongue(inst) {
   inst.flickLeft = randomIn(FLICK_WAIT_MIN, FLICK_WAIT_MAX)
   Object.assign(inst.tongue, {
-    phase: TONGUE.OUT, t: 0, shot: false, prey: null, caught: null, out: FLICK_OUT, back: FLICK_BACK
+    phase: TONGUE.OUT, t: 0, shot: false, prey: null, kind: null, caught: null, out: FLICK_OUT, back: FLICK_BACK
   })
   soundTongue(inst, mouthWorld(inst), FLICK_LOUD)
 }
@@ -2422,6 +2540,7 @@ function squashFood(inst) {
 }
 function retractTongue(inst) {
   const { tongue } = inst
+  inst.stalk = null
   tongue.prey = null
   if (tongue.phase === TONGUE.AIM) return endTongue(inst)
   tongue.phase !== TONGUE.IDLE && (tongue.phase = TONGUE.BACK)
@@ -2490,8 +2609,13 @@ function restHead(inst) {
 function catchPrey(inst) {
   const { tongue } = inst
   tongue.phase = TONGUE.BACK
-  if (!tongue.prey || tongue.prey.caught || tongue.prey.isCaught) return
-  tongue.isAnt ? Ants.catchAnt(tongue.prey) : Atmosphere.catchForestMidge(tongue.prey)
+  if (tongue.kind === Hunt.PREY.DROP) {
+    inst.hasShotDrop = WaterFlower.pierce(inst.flower)
+    tongue.prey = null
+    return
+  }
+  if (!tongue.prey || Hunt.isGone(tongue.prey)) return
+  tongue.kind === Hunt.PREY.ANT ? Ants.catchAnt(tongue.prey) : Atmosphere.catchForestMidge(tongue.prey)
   tongue.caught = tongue.prey
   tongue.prey = null
 }
@@ -2511,7 +2635,7 @@ function placeOf(inst, along, y, out = { x: 0, y: 0, a: 0 }) {
 // the burrow's way, or on its way from one to the other.
 //
 function overWalked(inst, u, up, out) {
-  const { onWay, groundScratch } = inst
+  const { onWay, groundScratch, rear } = inst
   if (onWay >= 1) {
     Way.placeAt(inst.way, u, up, out)
     return out
@@ -2527,9 +2651,18 @@ function overWalked(inst, u, up, out) {
     out.a = groundScratch.a + (out.a - groundScratch.a) * share
     return out
   }
+  const { a } = groundScratch
+  if (rear.share > 0) {
+    const by = rear.share * rear.share * (3 - 2 * rear.share)
+    Way.placeAt(rear.way, u, up, out)
+    out.x = x + (out.x - x) * by
+    out.y = y + (out.y - y) * by
+    out.a = a + (out.a - a) * by
+    return out
+  }
   out.x = x
   out.y = y
-  out.a = groundScratch.a
+  out.a = a
   return out
 }
 //
@@ -2750,7 +2883,7 @@ function drawChewed(inst, head) {
   const left = 1 - (1 - inst.chewLeft / CHEW_TIME) / CHEW_GONE
   if (left <= 0) return
   const at = headPoint(inst, { x: throat.x + (lips.x - throat.x) * CHEW_AT, y: throat.y + (lips.y - throat.y) * CHEW_AT })
-  k.drawCircle({ pos: vecOf(k, framePoint(inst, head, at)), radius: (chewed.radius ?? ANT.r) * left * Math.min(1, inst.jaw / CHEW_OPEN), color: chewed.radius ? Atmosphere.forestMidgeColor(k) : inst.antColor })
+  k.drawCircle({ pos: vecOf(k, framePoint(inst, head, at)), radius: (chewed.radius ?? ANT_R) * left * Math.min(1, inst.jaw / CHEW_OPEN), color: chewed.radius ? Atmosphere.forestMidgeColor(k) : inst.antColor })
 }
 //
 // The pupil on one eye's white with its glint; seen from its side it is
@@ -2826,7 +2959,7 @@ function footPlace(inst, leg) {
   const place = overWalked(inst, leg.footU, 0, { x: 0, y: 0, a: 0 })
   if (inst.onWay < 1) {
     WalkLine.at(inst.ground, leg.footU, inst.groundScratch)
-    place.y += (surfaceAt(inst, leg.footU) - inst.groundScratch.y) * (1 - inst.onWay)
+    place.y += (surfaceAt(inst, leg.footU) - inst.groundScratch.y) * (1 - inst.onWay) * (1 - inst.rear.share)
   }
   return place
 }
@@ -2846,15 +2979,22 @@ function bendLeg(leg, hip, foot, side) {
   const ankle = { x: knee.x + Math.cos(shin) * tibia.len, y: knee.y + Math.sin(shin) * tibia.len }
   return [hip, knee, ankle]
 }
-function drawLeg(inst, leg, { frame, spot, joints, footA }, color) {
+//
+// A leg: its pieces, then their insides over them, so that no line runs across a joint.
+//
+function drawLeg(inst, leg, solved, color) {
+  drawLegPieces(inst, leg, leg.pieces, solved, color)
+  drawLegPieces(inst, leg, leg.insides, solved, color)
+}
+function drawLegPieces(inst, leg, pieces, { frame, spot, joints, footA }, color) {
   for (let i = 0; i < FOOT; i++) {
-    const piece = leg.pieces[i]
+    const piece = pieces[i]
     const from = joints[i]
     const to = joints[i + 1]
     drawPart(inst, frame, piece, from, Math.atan2(to.y - from.y, to.x - from.x) - piece.axis, color)
   }
   const flat = (footA - frame.a) * frame.side
-  drawPart(inst, frame, leg.pieces[FOOT], joints[FOOT], flat + leg.footLift * TOE_DROOP, color, Math.max(FOOT_MIN_NARROW, Math.abs(spot.c)))
+  drawPart(inst, frame, pieces[FOOT], joints[FOOT], flat + leg.footLift * TOE_DROOP, color, Math.max(FOOT_MIN_NARROW, Math.abs(spot.c)))
 }
 //
 // The apple in front of its mouth; while it puts one down, on its way from
@@ -2915,7 +3055,7 @@ function drawTongue(inst, head) {
     scale: k.vec2(bulb.shrink * size, bulb.shrink * size)
   })
   if (!tongue.caught) return
-  tongue.isAnt ? Ants.drawAt(inst.ants, tongue.caught, tip) : Atmosphere.drawForestMidgeAt(inst.midges, tongue.caught, tip.x, tip.y)
+  tongue.kind === Hunt.PREY.ANT ? Ants.drawAt(inst.ants, tongue.caught, tip) : Atmosphere.drawForestMidgeAt(inst.midges, tongue.caught, tip.x, tip.y)
 }
 //
 // Out: the tip travels from the mouth to its target; back: it comes back

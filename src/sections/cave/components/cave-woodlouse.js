@@ -221,6 +221,10 @@ const DEN_FIT = 26
 //   SHAKE_HZ) — then the piece tears off (bitten): it shakes on for
 //   SHAKE_TIME s; all the while it is being eaten it trembles (TREMBLE
 //   rad).
+// - Pulled hard (from RIP_FROM on) it comes apart where the piece is to
+//   tear off (rip, 0 … 1: never back again while the jaws hold it): the
+//   piece goes with the jaws, the rest up to RIP_GAP px behind it, both ragged there, strands of
+//   flesh drawn out between them till they snap (EcoAtlas.drawStrands).
 // - What is left of it lies where it lay (its tail where it was), its
 //   picture cut where the piece came off (the strip's picture from its
 //   tail as far as it is left) and ragged there — torn, not cut: teeth of
@@ -245,6 +249,10 @@ const SHAKE_TIME = 0.5
 const TREMBLE = 0.06
 const TORN_HALF = 6.5
 const TORN_DEPTH = 5
+const RIP_FROM = 0.3
+const RIP_LEAST = 0.01
+const RIP_OPEN = 4
+const RIP_GAP = 7
 const BITE_SEED = 997
 const MOUTH = { CLEAR: 0, BUSY: 1, FULL: 2 }
 const EXIT = { NONE: -1, WAIT: -2 }
@@ -708,6 +716,8 @@ export function create(cfg) {
     top: new Float32Array(TOP_HALF * 2 + 1).fill(Infinity),
     pull: 0,
     maw: { share: 0, x: 0, y: 0, way: 1, tail: 0, hangs: false },
+    rip: 0,
+    ripped: { xs: new Float32Array(SHELL), ys: new Float32Array(SHELL) },
     shake: 0,
     left: 1,
     goal: cfg.x,
@@ -1102,6 +1112,7 @@ export function gripped(inst, share, mouth, tail) {
   inst.maw.y = mouth.y
   inst.maw.tail = tail
   inst.maw.hangs = false
+  inst.rip = share > 0 && inst.left > PIECE + RIP_LEAST ? Math.max(inst.rip, ease(Math.max(0, inst.pull - RIP_FROM) / (1 - RIP_FROM))) : 0
   inst.laid = false
 }
 
@@ -1158,6 +1169,7 @@ export function bitten(inst) {
   inst.left = Math.max(0, Math.round((inst.left - PIECE) * PIECES) / PIECES)
   inst.flipFor = Math.max(inst.flipFor, inst.t + BITTEN_HOLD)
   inst.pull = 0
+  inst.rip = 0
   inst.shake = SHAKE_TIME
   return { from: inst.left, to, xs: new Float32Array(SHELL), ys: new Float32Array(SHELL), girth: new Float32Array(SHELL) }
 }
@@ -3404,7 +3416,7 @@ function drawOut(inst, k, parts) {
   const stepping = isUpright(inst) && !yaw
   const tint = inst.dry > 0 ? dryTint(inst, k) : undefined
   stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, side) : drawLooseLegs(k, parts, inst.sx, inst.sy, side, yaw ? YAW_FOLD : inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left, tint, inst.legPose, inst.dry)
-  drawShell(k, parts, inst.sx, inst.sy, side, inst.curl, yaw ? 1 - yaw.fade : 1, 0, inst.left, null, 0, 0, 0, tint)
+  inst.rip > 0 ? drawRipping(inst, k, parts, side, tint) : drawShell(k, parts, inst.sx, inst.sy, side, inst.curl, yaw ? 1 - yaw.fade : 1, 0, inst.left, null, 0, 0, 0, tint)
   inst.left < 1 && !(inst.maw.hangs && inst.maw.share > 0) && drawTornEnd(inst, k)
   yaw?.fade > 0 && drawOtherSide(inst, k, parts, -side)
   stepping && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false, side)
@@ -3438,16 +3450,70 @@ function layOut(inst) {
   return yaw
 }
 //
-// Its front end taken to the mouth that grips it (see gripped).
+// Coming apart (see RIP_FROM): what stays and the piece in the jaws, each
+// a strip of its own, the strands between them.
+//
+function drawRipping(inst, k, parts, side, tint) {
+  const { rip, left, ripped } = inst
+  const { xs, ys } = ripped
+  const cut = left - PIECE
+  const at = cut / left * (SHELL - 1)
+  const open = Math.min(1, rip * RIP_OPEN)
+  const seed = biteSeed(cut)
+  layRun(inst, ripped, 0, at, 0, Math.floor(at))
+  const x = xs[SHELL - 1]
+  const y = ys[SHELL - 1]
+  drawRag(k, xs, ys, SHELL - 1, SHELL - 2, open, seed)
+  drawShell(k, parts, xs, ys, side, inst.curl, 1, 0, cut, null, 0, TORN_DEPTH * open, seed, tint)
+  layRun(inst, ripped, at, SHELL - 1, Math.floor(at) + 1, SHELL - 1)
+  EcoAtlas.drawStrands(k, x, y, xs[0], ys[0], TORN_HALF, rip)
+  drawRag(k, xs, ys, 0, 1, open, seed)
+  drawShell(k, parts, xs, ys, side, inst.curl, 1, cut, left, null, TORN_DEPTH * open, 0, seed, tint)
+}
+//
+// A run of its laid shell (from … to of its points, which may lie between two), spread
+// over a whole strip's points: by the points lo … hi of its own side of the tear alone.
+//
+function layRun({ sx, sy }, { xs, ys }, from, to, lo, hi) {
+  for (let i = 0; i < SHELL; i++) {
+    const at = from + (to - from) * i / (SHELL - 1)
+    const n = Math.max(lo, Math.min(hi - 1, Math.floor(at)))
+    xs[i] = sx[n] + (sx[n + 1] - sx[n]) * (at - n)
+    ys[i] = sy[n] + (sy[n + 1] - sy[n]) * (at - n)
+  }
+}
+//
+// The rags at a strip's end `e` (`inner`: the point next to it).
+//
+function drawRag(k, xs, ys, e, inner, size, seed) {
+  const tx = xs[e] - xs[inner]
+  const ty = ys[e] - ys[inner]
+  const len = Math.hypot(tx, ty) || 1
+  EcoAtlas.drawTorn(k, xs[e], ys[e], tx / len, ty / len, TORN_HALF, size, 1, seed)
+}
+//
+// Its front end taken to the mouth that grips it (see gripped); as it comes
+// apart, the piece all the way, the rest at the tear RIP_GAP px less. Pushed back along
+// itself it goes as one: it is stiff, it never crumples.
 //
 function drawToMaw(inst) {
+  const { sx, sy, left, rip } = inst
   const { share, x, y, tail } = inst.maw
-  const dx = (x - inst.sx[SHELL - 1]) * share
-  const dy = (y - inst.sy[SHELL - 1]) * share
+  const last = SHELL - 1
+  const long = Math.hypot(sx[last] - sx[0], sy[last] - sy[0]) || 1
+  const ax = (sx[last] - sx[0]) / long
+  const ay = (sy[last] - sy[0]) / long
+  const pushed = Math.min(0, (x - sx[last]) * ax + (y - sy[last]) * ay)
+  const dx = x - sx[last] - ax * pushed
+  const dy = y - sy[last] - ay * pushed
+  const cut = Math.floor((left - PIECE) / left * last)
+  const held = Math.max(tail, 1 - RIP_GAP / Math.max(RIP_GAP, Math.hypot(dx, dy)))
   for (let i = 0; i < SHELL; i++) {
-    const goes = tail + (1 - tail) * i / (SHELL - 1)
-    inst.sx[i] += dx * goes
-    inst.sy[i] += dy * goes
+    const goes = tail + (1 - tail) * i / last
+    const apart = i > cut ? 1 : tail + (held - tail) * i / cut
+    const way = goes + (apart - goes) * rip
+    sx[i] += (ax * pushed + dx * way) * share
+    sy[i] += (ay * pushed + dy * way) * share
   }
 }
 //
@@ -3697,11 +3763,7 @@ function drawInDen(inst, k, parts) {
 // last point, standing out the way the strip ran there.
 //
 function drawTornEnd(inst, k) {
-  const e = SHELL - 1
-  const tx = inst.sx[e] - inst.sx[e - 1]
-  const ty = inst.sy[e] - inst.sy[e - 1]
-  const len = Math.hypot(tx, ty) || 1
-  EcoAtlas.drawTorn(k, inst.sx[e], inst.sy[e], tx / len, ty / len, TORN_HALF, 1, 1, biteSeed(inst.left))
+  drawRag(k, inst.sx, inst.sy, SHELL - 1, SHELL - 2, 1, biteSeed(inst.left))
 }
 //
 // The seed of the tear at a place along it (both sides of one tear alike:

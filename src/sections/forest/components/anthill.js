@@ -1,10 +1,11 @@
+import { CFG } from '../../../cfg.js'
+import * as Hero from '../../../components/hero.js'
 import * as Ants from './ants.js'
 import * as AntPlace from '../utils/forest-ant-place.js'
 import * as Picture from '../utils/forest-anthill-picture.js'
-import * as Mound from '../utils/forest-anthill-mound.js'
 import * as Plan from '../utils/forest-anthill-plan.js'
 //
-// The ants' home: a mound of dry needles on the ground and the nest under it, cut open in the
+// The ants' home: a mound of earth on the ground and the nest under it, cut open in the
 // soil (utils/forest-anthill-plan.js: its passages and chambers, -picture.js: its look). The ants go in
 // and out by the mound's holes, down its passages and about its chambers (antPlaces, for
 // components/ants.js), some of them never leaving it. The queen lies in the deepest chamber,
@@ -19,12 +20,12 @@ const ANTS = {
   mound: 3,
   passage: 1,
   [Plan.HOLDS.SEEDS]: 3,
-  [Plan.HOLDS.REST]: 3,
-  [Plan.HOLDS.COCOONS]: 3,
-  [Plan.HOLDS.GRUBS]: 4,
+  [Plan.HOLDS.FOOD]: 3,
+  [Plan.HOLDS.LEAVES]: 4,
+  [Plan.HOLDS.COCOONS]: 4,
   [Plan.HOLDS.EGGS]: 3,
   [Plan.HOLDS.QUEEN]: 5,
-  [Plan.HOLDS.RUBBISH]: 1
+  [Plan.HOLDS.NOTHING]: 1
 }
 const DWELL_SHARE = 0.7
 //
@@ -35,7 +36,7 @@ const LEAD = { mound: 0.4, passage: 0.85, chamber: 0.22 }
 // What is carried from chamber to chamber, and what is brought from outside.
 //
 const GIVES = { [Plan.HOLDS.EGGS]: Ants.LOAD.EGG, [Plan.HOLDS.QUEEN]: Ants.LOAD.EGG }
-const TAKES = { [Plan.HOLDS.GRUBS]: Ants.LOAD.EGG, [Plan.HOLDS.EGGS]: Ants.LOAD.EGG, [Plan.HOLDS.SEEDS]: Ants.LOAD.SEED }
+const TAKES = { [Plan.HOLDS.COCOONS]: [Ants.LOAD.EGG], [Plan.HOLDS.EGGS]: [Ants.LOAD.EGG], [Plan.HOLDS.SEEDS]: [Ants.LOAD.SEED], [Plan.HOLDS.LEAVES]: [Ants.LOAD.LEAF, Ants.LOAD.NEEDLE] }
 //
 // The ants keep this far off a passage's walls and a chamber's; they walk on its floor, up to so
 // far over it by its height.
@@ -57,10 +58,30 @@ const TRAIL = { step: 7, inset: 4, half: 1.6 }
 // Where the queen lies (px from her chamber's middle on its floor); she breathes by so much of
 // her length and stirs by so much (rad).
 //
-const QUEEN_AT = { x: -9, y: -7 }
+const QUEEN_AT = { x: -16, y: -6 }
 const BREATH = { by: 0.025, pace: 1.7 }
 const STIR = { by: 0.045, pace: 0.43 }
 const RAD_TO_DEG = 180 / Math.PI
+//
+// The hero climbs the mound. What he stands on is one unseen flat slab as wide as the mound, kept as high as the
+// mound is under his middle, SINK px into its crumbs; its feet's own places are on the slope (raycast).
+// Along the slope he goes as fast as on the flat, so less far across: that is worked out over SLOPE px either side of
+// him. A move of over LEAP px a frame is a comeback, no step. He is up on it where it is over CLIMBED px high.
+//
+const SLAB_TALL = 24
+const SINK = 2
+const SLOPE = 7
+const LEAP = 40
+const CLIMBED = 12
+
+/**
+ * Loads and bakes its pictures (create after it; without them it is there unseen).
+ * @param {Object} k - Kaplay instance
+ * @returns {Promise<Object|null>} Null if the picture failed to load
+ */
+export function load(k) {
+  return Picture.load(k)
+}
 
 /**
  * Creates the anthill.
@@ -70,10 +91,13 @@ const RAD_TO_DEG = 180 / Math.PI
  * @param {number} cfg.groundY - World Y of the ground's line
  * @param {number} cfg.z - Draw z of the nest in the soil
  * @param {number} cfg.moundZ - Draw z of the mound
+ * @param {number} [cfg.floorY] - World Y of what the hero stands on by it (none: no hero climbs it)
  * @returns {Object} Anthill inst
  */
-export function create({ k, x, groundY, z, moundZ }) {
-  const inst = { k, x, groundY, z, moundZ, time: 0, picture: Picture.load(k), queenAt: k.vec2(0, 0), queenScale: k.vec2(1, 1), objs: [] }
+export function create({ k, x, groundY, z, moundZ, floorY }) {
+  const picture = Picture.get(k)
+  const inst = { k, x, groundY, z, moundZ, floorY, slab: floorY == null ? null : addSlab(k, x, floorY), heroX: x, time: 0, picture, queenAt: k.vec2(0, 0), queenScale: k.vec2(1, 1), objs: [] }
+  if (!picture) return inst
   inst.objs = [
     k.add([k.z(z), { draw: () => onDrawNest(inst) }]),
     k.add([k.z(moundZ), { draw: () => drawPicture(inst, inst.picture.mound) }])
@@ -88,6 +112,52 @@ export function create({ k, x, groundY, z, moundZ }) {
  */
 export function onUpdate(inst, dt) {
   inst.time += dt
+}
+
+/**
+ * Bears the hero on the mound; before the frame's physics.
+ * @param {Object} inst - Anthill inst
+ * @param {Object|null} char - Hero character (null: none to bear)
+ */
+export function bear(inst, char) {
+  if (!inst?.slab || !char?.pos) return
+  const { slab, floorY } = inst
+  const moved = char.pos.x - inst.heroX
+  const isOn = heightUnder(inst, char.pos.x) > 0 && Math.abs(char.pos.y + Hero.HERO_FEET_OFFSET_Y - slab.pos.y) < SLOPE && char.isGrounded?.()
+  isOn && moved !== 0 && Math.abs(moved) < LEAP && char.moveBy(moved * (slopeShare(inst, char.pos.x) - 1), 0)
+  inst.heroX = char.pos.x
+  const high = heightUnder(inst, char.pos.x)
+  const y = floorY - high
+  slab.pos.y !== y && (slab.pos.y = y)
+  //
+  // Come down inside the mound (a jump into its side, a comeback in it), he is put up on it.
+  //
+  const deep = char.pos.y + Hero.HERO_FEET_OFFSET_Y - y
+  high > 0 && deep > SLOPE && deep <= Plan.MOUND.high && char.moveBy(0, -deep)
+}
+
+/**
+ * The mound's surface under a point, for the hero's feet.
+ * @param {Object|null} inst - Anthill inst
+ * @param {number} x - World X
+ * @param {number} fromY - From here
+ * @param {number} depth - So far down
+ * @returns {number|null} World Y, null: no mound there
+ */
+export function raycast(inst, x, fromY, depth) {
+  const high = inst ? heightUnder(inst, x) : 0
+  const y = high > 0 ? inst.floorY - high : null
+  return y === null || y < fromY || y > fromY + depth ? null : y
+}
+
+/**
+ * Whether a world X is well up the mound.
+ * @param {Object|null} inst - Anthill inst
+ * @param {number} x - World X
+ * @returns {boolean}
+ */
+export function isUpMound(inst, x) {
+  return Boolean(inst) && Plan.heightAt(x - inst.x) > CLIMBED
 }
 
 /**
@@ -111,10 +181,10 @@ export function clearSpan(x) {
 /**
  * The nest as a layer the stalk-eyes' roots keep clear of (forest-chain-buoy.js clearRoots).
  * @param {Object} inst - Anthill inst
- * @returns {{sprite: string, x: number, y: number, density: number}}
+ * @returns {{sprite: string, x: number, y: number, density: number}|null} Null: no picture
  */
-export function nestLayer({ x, groundY, picture: { nest } }) {
-  return { sprite: nest.sprite, x: x + nest.x, y: groundY + nest.y, density: Picture.DENSITY }
+export function nestLayer({ x, groundY, picture }) {
+  return picture && { sprite: picture.nest.sprite, x: x + picture.nest.x, y: groundY + picture.nest.y, density: Picture.DENSITY }
 }
 
 /**
@@ -136,6 +206,22 @@ export function antPlaces(inst, over) {
   passages[0].birth = BIRTH_AT
   return [...trails, ...passages, ...chambers]
 }
+function addSlab(k, x, floorY) {
+  const { half } = Plan.MOUND
+  const slab = k.add([k.rect(half * 2, SLAB_TALL), k.pos(x - half, floorY), k.anchor('topleft'), k.area(), k.body({ isStatic: true }), k.opacity(0), CFG.game.platformName])
+  slab.hidden = true
+  return slab
+}
+function heightUnder({ x: middle }, x) {
+  return Math.max(0, Plan.heightAt(x - middle) - SINK)
+}
+//
+// How far across a step on the slope goes, as a share of its length.
+//
+function slopeShare(inst, x) {
+  const rise = heightUnder(inst, x + SLOPE) - heightUnder(inst, x - SLOPE)
+  return SLOPE * 2 / Math.hypot(SLOPE * 2, rise)
+}
 //
 // A side passage starts on the main shaft, or in the chamber its first point lies in.
 //
@@ -148,10 +234,10 @@ function joinPassage(passage, passages, chambers, i) {
 // Over the mound by a hole: as the mound's own slope runs, as much lower as the hole lies.
 //
 function trailPlace({ x, groundY, moundZ }, hole, over) {
-  const share = -hole.y / Mound.heightAt(hole.x)
+  const share = -hole.y / Plan.heightAt(hole.x)
   const reach = Plan.MOUND.half - TRAIL.inset
-  const slope = Array.from({ length: reach * 2 + 1 }, (_, i) => ({ x: i - reach, y: -Mound.heightAt(i - reach) * share }))
-  return AntPlace.onLine({ line: AntPlace.evenly(slope, TRAIL.step), half: [TRAIL.half], from: { x, y: groundY }, z: moundZ + over, ants: ANTS.mound, isAcross: true, lead: LEAD.mound, takes: Ants.LOAD.NEEDLE })
+  const slope = Array.from({ length: reach * 2 + 1 }, (_, i) => ({ x: i - reach, y: -Plan.heightAt(i - reach) * share }))
+  return AntPlace.onLine({ line: AntPlace.evenly(slope, TRAIL.step), half: [TRAIL.half], from: { x, y: groundY }, z: moundZ + over, ants: ANTS.mound, isAcross: true, lead: LEAD.mound })
 }
 //
 // A passage's ants do not show while they are inside the mound.

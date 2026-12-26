@@ -1763,7 +1763,7 @@ function onMenuForestLifeLoaded(inst, ready) {
   ready && !inst.closed && createMenuForestLife(inst)
 }
 function loadMenuForestLife(k) {
-  return Promise.all([AppleBug.load(k), WaterFlower.load(k), bakeLeftTreeApple(k), Valera.load(k)]).then(baked => baked.every(Boolean))
+  return Promise.all([AppleBug.load(k), WaterFlower.load(k), bakeLeftTreeApple(k), Valera.load(k), Anthill.load(k)]).then(baked => baked.every(Boolean))
 }
 //
 // The level's apple tree crop on the menu's tree (its "level" for the

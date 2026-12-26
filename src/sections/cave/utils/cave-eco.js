@@ -319,6 +319,13 @@ const GAPE_FROM = 90
 const TOUCH_PAD = 3
 const TOUCH_EVERY = 3
 const RIVAL_FEEL = 90
+//
+// Newts that go for the same woodlouse on its back, their heads within
+// `near` px of each other, hiss at one another over it: the first time within
+// `first` s, then every `every`..+`range` s, answered in `answer` s; only one of
+// them tears at it at a time, the others stand by, facing it, till it chews.
+//
+const QUARREL = { near: 130, first: 0.5, every: 1.3, range: 1.4, answer: 0.45 }
 const FIGHT_REACH = 14
 const FIGHT_BLOOD = 7
 //
@@ -370,14 +377,22 @@ const TEAR = 0.45
 // first `lift` of it, the newt's head thrust `thrust` over it at each and
 // thrown back (`back`) at the end. `time`: s it takes. What the jaws hold is
 // MAW_DEEP px inside the mouth, taken there over the first MAW_TAKE of it.
+// SHAKE and PIN go as a real bite does (BITE, shares of the time): the
+// jaws gape and the head is thrust `lunge` into the prey till `gape`, snap
+// shut at `shut` (a crunch `crunch` hard, `drops` of sap), then hold it
+// `hold` open as it tears in `tugs` jerks, each harder than the last (up in
+// the first `quick` of it, slipping back by `slip`; the last one never lets
+// go; `hard`: how far the head goes back at the most), sap at each one, till the
+// piece gives and the head flies back (Newt.recoil).
 //
+const BITE = { gape: 0.1, shut: 0.15, lunge: 0.7, crunch: 0.7, drops: 2, hold: 0.3, tugs: 3, quick: 0.4, slip: 0.4, hard: 1.5 }
 const MAW_DEEP = 7
 const MAW_TAKE = 0.15
 const EAT_WAY = { SHAKE: 'shake', PIN: 'pin', WHOLE: 'whole' }
 const EAT_WAYS = Object.values(EAT_WAY)
 const EAT = {
-  [EAT_WAY.SHAKE]: { time: 0.95, tail: 0.35 },
-  [EAT_WAY.PIN]: { time: 0.95, near: 38, haul: 0.35, on: 0.25, up: 4, tail: 0 },
+  [EAT_WAY.SHAKE]: { time: 1.35, tail: 0.25 },
+  [EAT_WAY.PIN]: { time: 1.35, near: 38, haul: 0.35, on: 0.25, up: 4, tail: 0 },
   [EAT_WAY.WHOLE]: { time: 1.7, gulps: 4, lift: 0.2, thrust: 0.8, back: 0.9 }
 }
 //
@@ -619,7 +634,7 @@ export function create(cfg) {
     view: { left: 0, top: 0, right: 0, bottom: 0 },
     bodyPoint: { x: 0, y: 0, r: 0 },
     ballMiddle: { x: 0, y: 0 },
-    told: { threat: false, threatX: 0, threatD: 0, foodX: NaN, danger: false, dangerX: 0, rival: null, prey: null, preyKind: null, easy: false, sure: false, preyX: 0, preyY: 0, touch: false, contact: false, quiet: false, want: 0, call: false, callX: 0, flipX: NaN },
+    told: { threat: false, threatX: 0, threatD: 0, foodX: NaN, danger: false, dangerX: 0, rival: null, prey: null, preyKind: null, easy: false, sure: false, waits: false, preyX: 0, preyY: 0, touch: false, contact: false, quiet: false, want: 0, call: false, callX: 0, flipX: NaN },
     felt: { x: 0, y: 0, power: 0, src: 0 },
     spot: { x: 0, y: 0 },
     biteAt: { x: 0, y: 0 },
@@ -2637,6 +2652,7 @@ function runNewt(inst, newt, dt) {
   const move = stride(newt, dt, seen, since > 0)
   move > 0 && Newt.onUpdate(newt, move, inst, seen)
   newt.tear && tearOn(inst, newt, dt)
+  quarrel(inst, newt, dt)
   newt.jerkAt && Newt.lunged(newt) && settleLunge(inst, newt)
   Newt.clearStones(newt)
   Newt.isAbout(newt) && newt.run < 0 && layStones(inst, newt, dt)
@@ -2681,6 +2697,7 @@ function senseNewt(inst, newt) {
   told.prey = null
   told.easy = false
   told.sure = false
+  told.waits = false
   told.touch = false
   told.contact = false
   told.quiet = false
@@ -2915,6 +2932,7 @@ function feelFor(inst, newt, told) {
 function goForFlipped(inst, newt, told, louse) {
   spotLouse(inst, told, newt, louse, true)
   told.sure = told.prey === louse
+  told.waits = isTornAt(inst, louse) && Math.abs(Newt.noseOf(newt).x - louse.x) <= QUARREL.near
   newt.feltAt = inst.time
 }
 //
@@ -3085,7 +3103,7 @@ function settleBite(inst, newt) {
   if (kind === PREY.RUNNER) return biteRunner(inst, newt, prey)
   if (kind === PREY.HOPPER) return biteHopper(inst, newt, prey, diet.hopper)
   if (!prey.live || !isShownPrey(inst, kind) || !inst.shown.blindNewt || (kind === PREY.WORM && !Worm.isBare(prey)) || (kind === PREY.LOUSE && !Woodlouse.isHelpless(prey))) return
-  if (kind === PREY.LOUSE) return newt.tear || seizeLouse(inst, newt, prey, diet[kind])
+  if (kind === PREY.LOUSE) return newt.tear || isTornAt(inst, prey) || seizeLouse(inst, newt, prey, diet[kind])
   if (kind === PREY.WORM) return newt.tear || seizeWorm(newt, prey, diet[kind])
   const mouthful = MOUTHFUL[kind]
   Newt.takeMouthful(newt, mouthful.body, mouthful.bit, mouthful.scale, mouthful.bitScale)
@@ -3100,8 +3118,32 @@ function seizeLouse(inst, newt, louse, worth) {
   Woodlouse.seize(louse)
   newt.meal?.louse === louse || (newt.meal = { louse, way: eatWay(inst, newt, louse) })
   newt.meal.way === EAT_WAY.WHOLE && !isWholeFor(newt, louse) && (newt.meal.way = EAT_WAY.PIN)
-  newt.tear = { prey: louse, kind: PREY.LOUSE, way: newt.meal.way, worth, t: 0, gulps: 0 }
+  newt.tear = { prey: louse, kind: PREY.LOUSE, way: newt.meal.way, worth, t: 0, gulps: 0, jerks: 0 }
   Newt.feed(newt, 0)
+}
+//
+// Whether a newt is tearing at it now: another one waits for its turn, hissing (quarrel).
+//
+function isTornAt(inst, louse) {
+  for (const newt of inst.newts) if (newt.tear?.prey === louse) return true
+  return false
+}
+//
+// Newts at one woodlouse on its back hiss at each other over it (see
+// QUARREL), but for the one that tears at it or chews.
+//
+function quarrel(inst, newt, dt) {
+  const rival = newt.flipped && !newt.tear ? rivalAtMeal(inst, newt) : null
+  newt.snarlIn = rival ? (newt.snarlIn ?? Math.random() * QUARREL.first) - dt : null
+  if (!rival || newt.snarlIn > 0 || !Newt.snarl(newt)) return
+  newt.snarlIn = QUARREL.every + Math.random() * QUARREL.range
+  rival.snarlIn !== null && (rival.snarlIn = Math.min(rival.snarlIn, QUARREL.answer))
+}
+function rivalAtMeal(inst, newt) {
+  for (const other of inst.newts) {
+    if (other !== newt && other.flipped === newt.flipped && Newt.isAbout(other) && Math.abs(Newt.noseOf(other).x - Newt.noseOf(newt).x) <= QUARREL.near) return other
+  }
+  return null
 }
 //
 // The way it eats this one: any it can, but the last one.
@@ -3138,16 +3180,53 @@ function tearOn(inst, newt, dt) {
   const { isHeld, tug, tearOff } = TEARS[tear.kind]
   const share = isHeld(inst, tear.prey) && Newt.isFeeding(newt) ? Math.min(1, (tear.t += dt) / (EAT[tear.way]?.time ?? TEAR)) : -1
   if (tear.way === EAT_WAY.WHOLE) return swallowOn(inst, newt, share)
-  share >= 0 && tug(tear.prey, share, Newt.noseOf(newt))
-  Newt.pullAt(newt, Math.max(0, share))
-  tear.way && Woodlouse.gripped(tear.prey, share < 1 ? Math.max(0, Math.min(1, share / MAW_TAKE)) : 0, mawOf(inst, newt), EAT[tear.way].tail)
-  tear.way === EAT_WAY.SHAKE && share >= 0 && Newt.wrench(newt, Math.min(1, share * 2))
+  const pull = tear.way && share >= 0 ? jerkOf(share) : Math.max(0, share)
+  share >= 0 && tug(tear.prey, Math.max(0, pull), Newt.noseOf(newt))
+  Newt.pullAt(newt, tear.way ? pull * BITE.hard : pull)
+  tear.way && Woodlouse.gripped(tear.prey, share < 1 ? Math.max(0, Math.min(1, (share - BITE.shut) / MAW_TAKE)) : 0, mawOf(inst, newt), EAT[tear.way].tail)
+  tear.way && share >= 0 && closeJaws(inst, newt, share)
+  tear.way === EAT_WAY.SHAKE && share > BITE.shut && Newt.wrench(newt, Math.min(1, share * 2))
   tear.way === EAT_WAY.PIN && share >= 0 && pinLouse(inst, newt, tear.prey, share, dt)
   if (share >= 0 && share < 1) return
   newt.tear = null
   Newt.pullAt(newt, 0)
   tug(tear.prey, 0, Newt.noseOf(newt))
-  share >= 1 && tearOff(inst, newt, tear.prey, tear.worth)
+  if (share < 1) return
+  tearOff(inst, newt, tear.prey, tear.worth)
+  tear.way && Newt.recoil(newt)
+}
+//
+// How hard it pulls at a share of the bite (see BITE): under 0 its head is
+// thrust into the prey, then jerk after jerk up to 1.
+//
+function jerkOf(share) {
+  if (share < BITE.shut) return -BITE.lunge * Math.sin(Math.PI * HALF * share / BITE.shut)
+  const at = (share - BITE.shut) / (1 - BITE.shut) * BITE.tugs
+  const n = Math.min(BITE.tugs - 1, Math.floor(at))
+  const over = at - n
+  const from = n / BITE.tugs * (1 - BITE.slip)
+  const peak = (n + 1) / BITE.tugs
+  if (n === BITE.tugs - 1) return from + (peak - from) * smooth(over)
+  if (over < BITE.quick) return from + (peak - from) * smooth(over / BITE.quick)
+  return peak * (1 - BITE.slip * smooth((over - BITE.quick) / (1 - BITE.quick)))
+}
+function smooth(u) {
+  const v = Math.max(0, Math.min(1, u))
+  return v * v * (3 - 2 * v)
+}
+//
+// Its jaws at a share of the bite: gaping, snapping shut, then clenched on what
+// they hold; sap squeezed out as they shut and at every jerk (newt.tear.jerks: how
+// many of them there have been, the shutting the first).
+//
+function closeJaws(inst, newt, share) {
+  Newt.gapeAt(newt, share < BITE.gape ? 1 : share < BITE.shut ? 0 : BITE.hold)
+  const jerks = share < BITE.shut ? 0 : 1 + Math.floor((share - BITE.shut) / (1 - BITE.shut) * BITE.tugs)
+  if (jerks <= newt.tear.jerks || share >= 1) return
+  const mouth = Newt.noseOf(newt)
+  Blood.spill(inst.blood, mouth.x, mouth.y, jerks === 1 ? BITE.drops : 1, false, Blood.KIND.SAP)
+  inst.onCrunch?.(newt.x, newt.y, jerks === 1 ? BITE.crunch : BITE.crunch * HALF, true)
+  newt.tear.jerks = jerks
 }
 //
 // The woodlouse dragged under the newt and held down with a foot.

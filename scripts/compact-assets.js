@@ -80,7 +80,7 @@ const SOUNDS = [
 ]
 const SOUND_EXT = '.m4a'
 const AAC_MODE = ['-f', 'm4af', '-d', 'aac', '-q', '127', '-s', '2']
-const FONTS = ['fonts/JetBrainsMono_Regular.ttf', 'fonts/JetBrainsMono_Bold.ttf']
+const FONTS = ['fonts/JetBrainsMono_Regular.ttf', 'fonts/JetBrainsMono_Bold.ttf', 'fonts/MPLUSRounded1c_Bold.ttf']
 const FONT_EXT = '.woff2'
 const FONT_CSS = { src: 'fonts/jetbrains_mono.css', out: 'fonts/compact/jetbrains_mono_compact.css' }
 const FONT_CSS_URL = /url\('\.\/(\w+)\.ttf'\) format\('truetype'\)/g
@@ -141,6 +141,7 @@ const PICTURES = [
   { src: 'cave0/wilted_flowers.png', scale: 0.8 },
   { src: 'cave0/woodlouse.png', scale: 0.15, checker: true },
   { src: 'cave0/worm.png', scale: 0.1 },
+  { src: 'forest/anthill.png', scale: 0.85 },
   { src: 'forest/apple_bug.png', scale: 0.7 },
   { src: 'forest/big_mushrooms.png', scale: 0.85, checker: true, erase: [[1208, 580, 1412, 736], [516, 352, 704, 508], [68, 116, 236, 276], [752, 816, 940, 968], [1004, 824, 1160, 968], [528, 832, 692, 964], [760, 132, 940, 272], [524, 592, 704, 736], [768, 360, 940, 504], [292, 348, 460, 508], [288, 808, 456, 968], [764, 584, 932, 736], [308, 132, 452, 268], [68, 352, 224, 508], [528, 132, 684, 260], [1228, 808, 1380, 964], [1224, 368, 1376, 504], [1224, 124, 1368, 268], [1016, 368, 1140, 508], [1024, 576, 1136, 736], [68, 840, 208, 968]] },
   { src: 'forest/bombs.png', scale: 0.45 },

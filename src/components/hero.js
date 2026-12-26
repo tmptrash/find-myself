@@ -6,9 +6,10 @@ import * as HeroLegs from '../utils/hero-legs.js'
 import * as HeroAir from '../utils/hero-air.js'
 import * as HeroSkin from '../utils/hero-skin.js'
 import * as HeroGesture from '../utils/hero-gesture.js'
+import * as Sound from '../utils/sound.js'
 import * as FadeLayer from '../utils/fade-layer.js'
 import { applyForestGameplaySharpBake } from '../sections/forest/utils/forest-focus-depth.js'
-import { bindDefaultHeroFootFx, playHeroRunStepFx, playHeroLandFx } from '../utils/hero-foot-fx.js'
+import { bindDefaultHeroFootFx, playHeroRunStepFx, playHeroTurnStepFx, playHeroLandFx } from '../utils/hero-foot-fx.js'
 //
 // Hero frames are cut from the picture sheet (hero-picture.js) into 96 px
 // sprites drawn at scale 1, so one sprite pixel is one screen pixel.
@@ -2791,10 +2792,13 @@ function trackFall(inst, isGrounded) {
 // Runs his gestures on: he stands still while he is on the ground (spawned,
 // not jumping, eyes not shut by something else) and does nothing. Told to run
 // or jump, he drops what he was at, dizzy too. Carried along, he only turns side on.
+// Squatting down of his own accord he breathes out.
 //
 function tickGesture(inst, isMoving, isGrounded) {
   const still = inst.isSpawned && !isMoving && isGrounded && inst.jumpPhase === 'none' && !inst.isSquashing && !inst.eyesClosed
   HeroGesture.onUpdate(inst.gesture, still && !inst.panic && !inst.controlsDisabled && (!inst.carrierPinned || HeroGesture.isLooking(inst.gesture)), isMoving || inst.isSquashing, inst.k.dt())
+  HeroGesture.hasStepped(inst.gesture) && playHeroTurnStepFx(inst)
+  HeroGesture.hasSatDown(inst.gesture) && inst.sfx && Sound.playHeroExhale(inst.sfx)
   inst.dozeStill = still
 }
 //

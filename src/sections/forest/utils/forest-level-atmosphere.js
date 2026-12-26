@@ -92,13 +92,15 @@ const MIDGE_DRIFT_DECAY = 1.2
 // They shy off the hero: while he moves (faster than SHY.from px/s; a leap of over SHY.leap px in a
 // frame is a comeback, no move) every one whose own place lies within SHY.near px of his middle is
 // afraid of him — its fear up in SHY.rise s, gone in SHY.calm s once he stands or is far — and is
-// pushed out of that ring: off its place by as much as that lies in it, away from him and a little
-// up (SHY.lift), getting there at SHY.out per s and back home at SHY.back. Its own place — where its
+// to be out of that ring: off its place by as much as that lies in it, away from him and a little
+// up (SHY.lift). It has weight and gets there as on a soft spring with no swing past (SHY.out, back home
+// SHY.back: 1/s), never faster than SHY.pace px/s: sent there at once, they jerked round him as he
+// jumped among them. Its own place — where its
 // wander has it in its swarm's band — is not changed by him: with him standing they are all back
 // there, before him too.
 //
 const SHY_LEAST = 0.01
-const SHY = { near: 84, from: 40, leap: 120, rise: 0.1, calm: 1, out: 10, back: 2.4, lift: 0.4 }
+const SHY = { near: 96, from: 40, leap: 120, rise: 0.28, calm: 1, out: 5.5, back: 2.8, pace: 190, lift: 0.4 }
 const MIDGE_LEAST_DT = 0.001
 const RIGHT_MARGIN = 100
 /**
@@ -227,26 +229,15 @@ export function updateForestMidges(ctrl, dt, worldLife = 0, hero = null) {
   }
 }
 /**
- * The nearest grown midge in front of a point and within reach (a hunter
- * picks its prey), or null.
- * @param {Object} ctrl - Midges controller
- * @param {number} x - Hunter's mouth X
- * @param {number} y - Hunter's mouth Y
- * @param {number} reach - Farthest distance
- * @param {number} dir - Side to look at (1 = right, -1 = left)
- * @param {number} minAhead - Least distance ahead along that side
- * @returns {Object|null} Midge
+ * The grown midges near a world X (a hunter picks its prey).
+ * @param {Object|null} ctrl - Midges controller
+ * @param {number} x - World X
+ * @param {number} reach - Farthest to either side
+ * @returns {Array<Object>} Midges
  */
-export function findForestMidgeNear(ctrl, x, y, reach, dir, minAhead) {
-  let best = null
-  let bestDist = reach
-  for (const m of ctrl?.midges ?? []) {
-    if (m.caught || m.grow < 1) continue
-    if ((m.x - x) * dir < minAhead) continue
-    const d = Math.hypot(m.x - x, m.y - y)
-    d < bestDist && (bestDist = d, best = m)
-  }
-  return best
+export function freeForestMidges(ctrl, x, reach) {
+  if (!ctrl || ctrl.hidden) return []
+  return ctrl.midges.filter(m => !m.caught && m.grow >= 1 && Math.abs(m.x - x) < reach)
 }
 
 /**
@@ -306,6 +297,8 @@ function makeMidge(x, y, role) {
     ownY: y,
     offX: 0,
     offY: 0,
+    offVx: 0,
+    offVy: 0,
     fear: 0,
     role,
     radius: MIDGE_RADIUS_MIN + Math.random() * (MIDGE_RADIUS_MAX - MIDGE_RADIUS_MIN),
@@ -342,7 +335,7 @@ function tickCaughtMidge(m, bounds, dt) {
   m.ownY = bounds.minY + Math.random() * (bounds.maxY - bounds.minY)
   m.x = m.lastX = m.ownX
   m.y = m.ownY
-  m.offX = m.offY = m.fear = 0
+  m.offX = m.offY = m.offVx = m.offVy = m.fear = 0
 }
 //
 // Where the hero is and whether he moves (see SHY), from where he was a frame ago.
@@ -364,17 +357,23 @@ function shyOff(m, scare, dt) {
   const far = Math.hypot(dx, dy)
   const inRing = scare.isNear && far < SHY.near
   m.fear += ((inRing && scare.isMoving ? 1 : 0) - m.fear) * Math.min(1, dt / (inRing && scare.isMoving ? SHY.rise : SHY.calm))
-  if (m.fear < SHY_LEAST && Math.abs(m.offX) + Math.abs(m.offY) < SHY_LEAST) {
-    m.offX = m.offY = 0
+  if (m.fear < SHY_LEAST && Math.abs(m.offX) + Math.abs(m.offY) + Math.abs(m.offVx) + Math.abs(m.offVy) < SHY_LEAST) {
+    m.offX = m.offY = m.offVx = m.offVy = 0
     return
   }
   const push = inRing ? (SHY.near - far) * m.fear : 0
   const away = far > SHY_LEAST ? dx / far : m.facing
   const up = (far > SHY_LEAST ? dy / far : 0) - SHY.lift
   const long = Math.hypot(away, up) || 1
-  const rate = Math.min(1, dt * (push > Math.hypot(m.offX, m.offY) ? SHY.out : SHY.back))
-  m.offX += (away / long * push - m.offX) * rate
-  m.offY += (up / long * push - m.offY) * rate
+  const stiff = push > Math.hypot(m.offX, m.offY) ? SHY.out : SHY.back
+  const lost = 1 + 2 * stiff * dt
+  m.offVx = (m.offVx + (away / long * push - m.offX) * stiff * stiff * dt) / lost
+  m.offVy = (m.offVy + (up / long * push - m.offY) * stiff * stiff * dt) / lost
+  const over = Math.max(1, Math.hypot(m.offVx, m.offVy) / SHY.pace)
+  m.offVx /= over
+  m.offVy /= over
+  m.offX += m.offVx * dt
+  m.offY += m.offVy * dt
 }
 //
 // Its lamp and what it does to its flight: `dimIn` runs down as it burns and on below 0

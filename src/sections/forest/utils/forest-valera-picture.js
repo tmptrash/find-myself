@@ -3,6 +3,7 @@ import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, applyForestFilmGrain
 import { createCanvasAtlasBuilder, parseHex } from '../../../utils/helper.js'
 import { fbm2, perlin2 } from '../../../utils/gradient-noise.js'
 import { along } from '../../../utils/measured-way.js'
+import { insideOf } from '../../../utils/limb-inside.js'
 import * as Turn from './forest-valera-turn.js'
 
 //
@@ -90,7 +91,7 @@ const WING_ALPHA = 0.86
 // The legs: the near hind one, the near fore one, the far hind and the far fore
 // one, each a thigh, a shin and a paw (their boxes' corners), and in such a box
 // the joint a part hangs by and its other end. Each is baked without its outline
-// too (INNER sheet px in from its edge): laid over the whole leg, it hides the
+// too (INNER: limb-inside.js, sheet px): laid over the whole leg, it hides the
 // outlines inside the joints, and the leg has one round it all.
 //
 const LEGS = [
@@ -99,7 +100,7 @@ const LEGS = [
   [[789, 787], [918, 801], [1004, 815]],
   [[1172, 786], [1303, 801], [1389, 814]]
 ]
-const INNER = { by: 6.5, ways: 16 }
+const INNER = { by: 6.5, soft: 8 }
 const LEG_PARTS = [
   { w: 122, h: 116, from: { x: 91, y: 31 }, to: { x: 29, y: 93 } },
   { w: 81, h: 114, from: { x: 58, y: 21 }, to: { x: 19, y: 93 } },
@@ -335,7 +336,7 @@ function shutEye(ctx, { x, y, lid }, colors) {
   ctx.restore()
 }
 function legPart(bake, cut, { w, h, from, to }, scale) {
-  const fill = bake(scaled(withoutOutline(cut), scale))
+  const fill = bake(scaled(insideOf(cut, INNER), scale))
   return {
     tile: bake(scaled(cut, scale)),
     fill,
@@ -343,21 +344,6 @@ function legPart(bake, cut, { w, h, from, to }, scale) {
     turn: Math.atan2(to.y - from.y, to.x - from.x),
     long: Math.hypot(to.x - from.x, to.y - from.y) * scale
   }
-}
-//
-// A part's picture without its outline: only what is inside it however it is
-// shifted by the outline's width.
-//
-function withoutOutline(cut) {
-  const canvas = newCanvas(cut.width, cut.height)
-  const ctx = canvas.getContext('2d')
-  ctx.drawImage(cut, 0, 0)
-  ctx.globalCompositeOperation = 'destination-in'
-  for (let i = 0; i < INNER.ways; i++) {
-    const a = i / INNER.ways * Math.PI * 2
-    ctx.drawImage(cut, Math.cos(a) * INNER.by, Math.sin(a) * INNER.by)
-  }
-  return canvas
 }
 function newCanvas(w, h) {
   const canvas = document.createElement('canvas')

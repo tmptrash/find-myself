@@ -89,7 +89,8 @@ import * as Atlas from '../utils/cave-atlas.js'
 // second: ahead and down (GAZE_TILT) at what it looks at; pulled in to
 // RETRACT_EXT of their length at RETRACT_RATE when something comes at it
 // (the hero within FEAR_R px of its head moving faster than FEAR_SPEED
-// px/s, or its own fall), let out again at RECOVER_RATE once all has been
+// px/s, or its own fall), all the way into its head (SHOVED_EXT) as the hero shoves it,
+// let out again at RECOVER_RATE once all has been
 // calm CALM_TIME s.
 //
 // Its ways (none of them for a still one, cfg.still: it rests where it
@@ -187,6 +188,7 @@ const STALK_EXT = 0.06
 const STALK_EXT_HZ = 0.09
 const GAZE_TILT = 0.35
 const RETRACT_EXT = 0.3
+const SHOVED_EXT = 0.08
 const RETRACT_RATE = 14
 const RECOVER_RATE = 1.2
 const FEAR_R = 60
@@ -274,6 +276,7 @@ export function create(cfg) {
     tailX0: 0,
     landT: 0,
     calmFor: 0,
+    shoved: false,
     retracted: false,
     gaze: 0,
     t: 0,
@@ -313,15 +316,16 @@ export function onUpdate(inst, dt, hero = null) {
   if (dt <= 0) return
   inst.t += dt
   if (inst.state === STATE.CLING) return clingOn(inst, dt)
-  const threat = inst.state !== STATE.FALL && inst.state !== STATE.LAND && fears(inst, hero)
+  const isShoved = Boolean(hero) && inst.state !== STATE.FALL && inst.state !== STATE.TURN && pushedBy(inst, hero, dt)
+  const threat = inst.state !== STATE.FALL && inst.state !== STATE.LAND && (isShoved || fears(inst, hero))
   threat && inst.state !== STATE.RETRACT && inst.state !== STATE.TURN && setState(inst, STATE.RETRACT)
   inst.calmFor = threat ? CALM_TIME : Math.max(0, inst.calmFor - dt)
+  inst.shoved = inst.calmFor > 0 && (inst.shoved || isShoved)
   //
   // Frightened going round its U it creeps on round it, only its eyes
   // pulled in: cut off there, its body sprang straight back at once.
   //
   inst.state === STATE.TURN && (inst.retracted = inst.calmFor > 0)
-  hero && inst.state !== STATE.FALL && inst.state !== STATE.TURN && pushedBy(inst, hero, dt)
   STEPS[inst.state](inst, dt)
   const ground = inst.state === STATE.FALL ? null : inst.surface(inst.support, middleOf(inst))
   ground !== null && (inst.y = ground)
@@ -530,6 +534,7 @@ function setState(inst, state) {
 function clingOn(inst, dt) {
   inst.clingT = Math.min(CLING_WRAP, inst.clingT + dt)
   inst.retracted = inst.clingT < CLING_WRAP
+  inst.calmFor = Math.max(0, inst.calmFor - dt)
   inst.clingTo(inst.bulb)
   inst.waveK += -inst.waveK * Math.min(1, WAVE_EASE * dt)
   inst.tailK += -inst.tailK * Math.min(1, TAIL_EASE * dt)
@@ -567,17 +572,20 @@ function fears(inst, hero) {
 //
 // Shoved on before the hero walking into it, no farther than he steps
 // this frame (see HERO_HALF; not by him in the air; only its one way, if
-// it has one).
+// it has one). Whether he does.
 //
 function pushedBy(inst, hero, dt) {
   const mid = middleOf(inst)
   const sole = inst.surface(inst.support, mid)
-  if (!hero.grounded || sole === null || hero.feet < sole - inst.look.h - HERO_BAND || hero.feet > sole + HERO_BAND) return
+  if (!hero.grounded || sole === null || hero.feet < sole - inst.look.h - HERO_BAND || hero.feet > sole + HERO_BAND) return false
   const left = Math.min(inst.head, inst.head - inst.dir * inst.len)
   const right = left + inst.len
   const step = Math.abs(hero.vx) * dt
-  if (inst.push >= 0 && hero.x < mid && hero.vx > 0 && hero.x + HERO_HALF > left) inst.head += Math.min(step, hero.x + HERO_HALF - left)
-  else if (inst.push <= 0 && hero.x >= mid && hero.vx < 0 && hero.x - HERO_HALF < right) inst.head -= Math.min(step, right - (hero.x - HERO_HALF))
+  const isFromLeft = inst.push >= 0 && hero.x < mid && hero.vx > 0 && hero.x + HERO_HALF > left
+  const isFromRight = inst.push <= 0 && hero.x >= mid && hero.vx < 0 && hero.x - HERO_HALF < right
+  isFromLeft && (inst.head += Math.min(step, hero.x + HERO_HALF - left))
+  isFromRight && (inst.head -= Math.min(step, right - (hero.x - HERO_HALF)))
+  return isFromLeft || isFromRight
 }
 function middleOf(inst) {
   return inst.state === STATE.TURN ? inst.tailX0 + inst.dir * inst.len * HALF : inst.head - inst.dir * inst.len * HALF
@@ -593,7 +601,7 @@ function moveStalks(inst, dt) {
   inst.stalks.forEach(stalk => {
     const [a, b, c] = stalk.phases
     stalk.sway = (Math.sin(inst.t * STALK_HZ[0] * TAU + a) + Math.sin(inst.t * STALK_HZ[1] * TAU + b) * HALF) * STALK_SWAY * far
-    const want = inst.retracted ? RETRACT_EXT : 1 + Math.sin(inst.t * STALK_EXT_HZ * TAU + c) * STALK_EXT
+    const want = inst.retracted ? (inst.shoved ? SHOVED_EXT : RETRACT_EXT) : 1 + Math.sin(inst.t * STALK_EXT_HZ * TAU + c) * STALK_EXT
     const rate = want < stalk.ext ? (inst.retracted ? RETRACT_RATE : CFG.stalkReact) : (inst.calmFor > 0 ? 0 : RECOVER_RATE)
     stalk.ext += (want - stalk.ext) * Math.min(1, rate * dt)
   })

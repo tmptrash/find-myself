@@ -47,6 +47,10 @@ const STEPS = [
   [{ from: 0, to: 0.25, share: 0.45 }, { from: 0.5, to: 0.75, share: 1 }],
   [{ from: 0.25, to: 0.5, share: 0.55 }, { from: 0.75, to: 1, share: 1 }]
 ]
+//
+// They go one after another, all as long: a foot comes down at the end of each.
+//
+const STEPS_IN_TURN = STEPS.flat().length
 const CROUCH = { down: 0.4, up: 0.45, breath: 0.05, breathSec: 1.9 }
 const GLANCES = [
   { way: 0, sec: 0.35 },
@@ -85,6 +89,8 @@ export function create() {
     lean: 0,
     feet: STAND_AHEAD,
     steps: STEPS.map(() => ({ share: 0, lift: 0 })),
+    hasStepped: false,
+    hasSatDown: false,
     eyes: { x: 0, y: 0 },
     shaken: { leg: 0, lift: 0, out: 0 }
   }
@@ -99,6 +105,8 @@ export function create() {
  */
 export function onUpdate(inst, still, told, dt) {
   inst.still = still
+  inst.hasStepped = false
+  inst.hasSatDown = false
   inst.t += dt
   if (told || (!still && !isDizzy(inst))) {
     end(inst)
@@ -144,6 +152,24 @@ export function turnBack(inst) {
   inst.tilt = 0
   inst.turn = 1
   turn(inst, 0)
+}
+
+/**
+ * Whether a foot of his has come down this frame as he turns round.
+ * @param {Object} inst - Gesture inst
+ * @returns {boolean}
+ */
+export function hasStepped(inst) {
+  return inst.hasStepped
+}
+
+/**
+ * Whether he has begun to squat down of his own accord this frame.
+ * @param {Object} inst - Gesture inst
+ * @returns {boolean}
+ */
+export function hasSatDown(inst) {
+  return inst.hasSatDown
 }
 
 /**
@@ -282,11 +308,19 @@ export function turnFrame(inst) {
 //
 function turn(inst, dt) {
   const way = inst.isAsked ? 1 : -1
+  const was = stepsDone(inst.turn, way)
   if (way < 0 || inst.t >= EYES_SEC) inst.turn = Math.max(0, Math.min(1, inst.turn + way * dt / TURN_SEC))
+  inst.hasStepped = stepsDone(inst.turn, way) !== was
   inst.isAsked && (inst.tilt += (inst.pitch * LEAN - inst.tilt) * Math.min(1, dt * TILT_RATE))
   inst.lean = turnShare(inst) * inst.tilt
   STEPS.forEach((steps, i) => setStep(inst.steps[i], steps, inst.turn))
   !inst.isAsked && inst.turn === 0 && end(inst)
+}
+//
+// How many steps of the turn are behind him, turning side on (`way` 1) or back (-1: how many are left).
+//
+function stepsDone(turned, way) {
+  return way > 0 ? Math.floor(turned * STEPS_IN_TURN) : Math.ceil(turned * STEPS_IN_TURN)
 }
 //
 // Where a foot is at a moment of the turn: how far round it stands or is on its
@@ -321,7 +355,9 @@ function crouchWait() {
 }
 function waitCrouch(inst, dt) {
   inst.crouchIn -= dt
-  inst.crouchIn <= 0 && begin(inst, KIND.CROUCH)
+  if (inst.crouchIn > 0) return
+  begin(inst, KIND.CROUCH)
+  inst.hasSatDown = true
 }
 //
 // Dizzy, his eyes go round; then he has got up.

@@ -77,7 +77,6 @@ const ASLANT_MOST = 0.8
 //
 const SAG = [-0.1, -0.12, -0.16, -0.1, 0.18, 0.62, 1, 0.92, 0.4, -0.02, -0.16, -0.2]
 export const STATIONS = LAST * PIECES + 1
-export const TAIL_STATIONS = (TAIL.length - 1) * PIECES + 1
 
 /**
  * World px per px of the drawing for a bug of a length.

@@ -9,7 +9,10 @@ import * as Ants from './ants.js'
 const PHASE = { WAIT: 0, COME: 1, CLIMB: 2, SHAKE: 3 }
 //
 // How long he stands so, in all, before the first one and between two (s), and after one he has walked
-// away from; how soon it is tried again when none is near; how far it comes from (px).
+// away from; how soon it is tried again when none is near; how far it comes from (px). The time he stands
+// looking at a place he has come to (Hero.isLookingAbout: six seconds of it by a branch, the lake, the cave)
+// counts too — the ant sets off the moment he is at ease again: not counted, the first one came only
+// after eight to fourteen seconds of standing there.
 //
 const FIRST = { least: 1.5, range: 2 }
 const NEXT = { least: 7, range: 8 }
@@ -46,6 +49,10 @@ export function create(ants) {
 export function onUpdate(inst, hero, dt) {
   if (inst.phase === PHASE.SHAKE) {
     shake(inst, hero, dt)
+    return
+  }
+  if (inst.phase === PHASE.WAIT && hero && Hero.isLookingAbout(hero)) {
+    inst.waitLeft = Math.max(0, inst.waitLeft - dt)
     return
   }
   if (!hero || !Hero.isAtEase(hero)) {

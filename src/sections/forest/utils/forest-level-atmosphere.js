@@ -88,6 +88,17 @@ const MIDGE_LAKE_REGROW_SEC = 3
 // How fast a midge's drift dies away (1/s), the same at any frame rate.
 //
 const MIDGE_DRIFT_DECAY = 1.2
+//
+// They shy off the hero: while he moves (faster than SHY.from px/s; a leap of over SHY.leap px in a
+// frame is a comeback, no move) every one whose own place lies within SHY.near px of his middle is
+// afraid of him — its fear up in SHY.rise s, gone in SHY.calm s once he stands or is far — and is
+// pushed out of that ring: off its place by as much as that lies in it, away from him and a little
+// up (SHY.lift), getting there at SHY.out per s and back home at SHY.back. Its own place — where its
+// wander has it in its swarm's band — is not changed by him: with him standing they are all back
+// there, before him too.
+//
+const SHY_LEAST = 0.01
+const SHY = { near: 84, from: 40, leap: 120, rise: 0.1, calm: 1, out: 10, back: 2.4, lift: 0.4 }
 const MIDGE_LEAST_DT = 0.001
 const RIGHT_MARGIN = 100
 /**
@@ -121,7 +132,7 @@ export function isCrackDecorExcluded(x, screenW) {
  * @returns {Object} Midges controller (`usual`: how many there are at first)
  */
 export function createForestMidges(k, floorY, { lakeX1, lakeX2, caveX, z = MIDGE_Z }) {
-  const ctrl = { k, midges: [], bands: {}, usual: 0, look: FireflyPicture.create(k) }
+  const ctrl = { k, midges: [], bands: {}, usual: 0, look: FireflyPicture.create(k), scare: { x: 0, y: 0, isNear: false, isMoving: false } }
   addSwarm(ctrl, 'lake', MIDGE_LAKE_COUNT, {
     minX: lakeX2 - MIDGE_LAKE_SPAN,
     maxX: lakeX2 + MIDGE_LAKE_PAST_EDGE,
@@ -178,11 +189,13 @@ export function setForestMidgeCount(ctrl, n) {
  * @param {Object} ctrl - Midges controller
  * @param {number} dt - Delta time
  * @param {number} [worldLife=1] - Post-L meditation fade (0 = frozen/hidden)
+ * @param {{x: number, y: number}|null} [hero=null] - The hero's middle, if he is about: they shy off him (see SHY)
  */
-export function updateForestMidges(ctrl, dt, worldLife = 0) {
+export function updateForestMidges(ctrl, dt, worldLife = 0, hero = null) {
   if (!ctrl?.midges) return
   ctrl.worldLife = worldLife
   if (worldLife < 0.02) return
+  noteScare(ctrl.scare, hero, dt)
   const t = performance.now() * 0.001
   const move = worldLife
   const ease = Math.exp(-MIDGE_DRIFT_DECAY * dt)
@@ -198,16 +211,19 @@ export function updateForestMidges(ctrl, dt, worldLife = 0) {
     m.driftVx *= ease
     m.driftVy *= ease
     const sp = m.speed * dt * move
-    m.x += m.driftVx * dt * move + Math.sin(t * m.freqWanderX + m.phase) * sp
-    m.y += m.driftVy * dt * move + Math.cos(t * m.freqWanderY + m.phaseY) * sp * 0.7
+    m.ownX += m.driftVx * dt * move + Math.sin(t * m.freqWanderX + m.phase) * sp
+    m.ownY += m.driftVy * dt * move + Math.cos(t * m.freqWanderY + m.phaseY) * sp * 0.7
     burnMidge(m, dt, t, bounds)
+    if (m.ownX < bounds.minX) { m.ownX = bounds.minX; m.driftVx = Math.abs(m.driftVx) }
+    if (m.ownX > bounds.maxX) { m.ownX = bounds.maxX; m.driftVx = -Math.abs(m.driftVx) }
+    if (m.ownY < bounds.minY) { m.ownY = bounds.minY; m.driftVy = Math.abs(m.driftVy) }
+    if (m.ownY > bounds.maxY) { m.ownY = bounds.maxY; m.driftVy = -Math.abs(m.driftVy) }
+    shyOff(m, ctrl.scare, dt)
+    m.x = m.ownX + m.offX
+    m.y = m.ownY + m.offY
     const pace = (m.x - m.lastX) / Math.max(dt, MIDGE_LEAST_DT)
     m.lastX = m.x
     Math.abs(pace) > TURN_FROM && (m.facing += (Math.sign(pace) - m.facing) * Math.min(1, dt * TURN_RATE))
-    if (m.x < bounds.minX) { m.x = bounds.minX; m.driftVx = Math.abs(m.driftVx) }
-    if (m.x > bounds.maxX) { m.x = bounds.maxX; m.driftVx = -Math.abs(m.driftVx) }
-    if (m.y < bounds.minY) { m.y = bounds.minY; m.driftVy = Math.abs(m.driftVy) }
-    if (m.y > bounds.maxY) { m.y = bounds.maxY; m.driftVy = -Math.abs(m.driftVy) }
   }
 }
 /**
@@ -286,6 +302,11 @@ function makeMidge(x, y, role) {
   return {
     x,
     y,
+    ownX: x,
+    ownY: y,
+    offX: 0,
+    offY: 0,
+    fear: 0,
     role,
     radius: MIDGE_RADIUS_MIN + Math.random() * (MIDGE_RADIUS_MAX - MIDGE_RADIUS_MIN),
     speed: MIDGE_SPEED_MIN + Math.random() * (MIDGE_SPEED_MAX - MIDGE_SPEED_MIN),
@@ -317,8 +338,43 @@ function tickCaughtMidge(m, bounds, dt) {
   m.caught = false
   m.grow = 0
   const share = m.role === 'lake' ? MIDGE_LAKE_RESPAWN_SHARE : 1
-  m.x = bounds.maxX - Math.random() * (bounds.maxX - bounds.minX) * share
-  m.y = bounds.minY + Math.random() * (bounds.maxY - bounds.minY)
+  m.ownX = bounds.maxX - Math.random() * (bounds.maxX - bounds.minX) * share
+  m.ownY = bounds.minY + Math.random() * (bounds.maxY - bounds.minY)
+  m.x = m.lastX = m.ownX
+  m.y = m.ownY
+  m.offX = m.offY = m.fear = 0
+}
+//
+// Where the hero is and whether he moves (see SHY), from where he was a frame ago.
+//
+function noteScare(scare, hero, dt) {
+  const moved = hero && scare.isNear ? Math.hypot(hero.x - scare.x, hero.y - scare.y) : 0
+  scare.isMoving = moved > SHY.from * dt && moved < SHY.leap
+  scare.isNear = Boolean(hero)
+  if (!hero) return
+  scare.x = hero.x
+  scare.y = hero.y
+}
+//
+// A midge's fear of the hero and how far off its own place that has it (see SHY).
+//
+function shyOff(m, scare, dt) {
+  const dx = m.ownX - scare.x
+  const dy = m.ownY - scare.y
+  const far = Math.hypot(dx, dy)
+  const inRing = scare.isNear && far < SHY.near
+  m.fear += ((inRing && scare.isMoving ? 1 : 0) - m.fear) * Math.min(1, dt / (inRing && scare.isMoving ? SHY.rise : SHY.calm))
+  if (m.fear < SHY_LEAST && Math.abs(m.offX) + Math.abs(m.offY) < SHY_LEAST) {
+    m.offX = m.offY = 0
+    return
+  }
+  const push = inRing ? (SHY.near - far) * m.fear : 0
+  const away = far > SHY_LEAST ? dx / far : m.facing
+  const up = (far > SHY_LEAST ? dy / far : 0) - SHY.lift
+  const long = Math.hypot(away, up) || 1
+  const rate = Math.min(1, dt * (push > Math.hypot(m.offX, m.offY) ? SHY.out : SHY.back))
+  m.offX += (away / long * push - m.offX) * rate
+  m.offY += (up / long * push - m.offY) * rate
 }
 //
 // Its lamp and what it does to its flight: `dimIn` runs down as it burns and on below 0
@@ -331,7 +387,7 @@ function burnMidge(m, dt, t, { minY }) {
   rises > DIM.up && (m.dimIn = BURN.least + Math.random() * BURN.range)
   const lamp = past <= 0 || rises > DIM.up ? 1 : Math.max(0, 1 - past / DIM.down, rises / DIM.up)
   m.lit = lamp * (1 - BREATH.depth * HALF * (1 + Math.sin(t * BREATH.speed + m.phase)))
-  m.y += ((m.y > minY ? -LIFT * lamp : 0) + SINK * (1 - lamp)) * dt
+  m.ownY += ((m.ownY > minY ? -LIFT * lamp : 0) + SINK * (1 - lamp)) * dt
 }
 //
 // All the glows, then all the bodies: a batch each.

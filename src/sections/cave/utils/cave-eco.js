@@ -226,15 +226,17 @@ const WORM_REACH = 44
 // end (Woodlouse.seize), and it eats it one of three ways (EAT_WAY: tearing
 // at it with its head shaken, holding it down with a paw, swallowing it
 // whole) till the piece tears off (Woodlouse.bitten) — held in its jaws and chewed; each
-// worth its share of the woodlouse's energy. A ball in a newt's way it
-// pushes on with its nose (its snout's tip SNOUT_BACK px behind its nose's place, so the ball lies against the drawn tip, NUDGE_UP px up or down
-// of it — Woodlouse.nudge — the ball taken where it is drawn, Woodlouse.pictureOf), its head dipping to that from DIP_AHEAD px off;
-// its nose up to a ball's radius into the ball still pushes it (a
-// running newt's long steps carried its nose through) — or, as it first
-// comes up to one lying still (slower than BALL_STILL px/s), now and then
-// (CLIMB_CHANCE) it goes over it instead (Newt.climbOver: the ball held
-// still under it meanwhile). A newt's body, lying or standing, is in the
-// balls' way (as thick as it is drawn, round its body: ballsOffNewts): one rolling into
+// worth its share of the woodlouse's energy. A ball lying in a newt's way
+// (slower than BALL_STILL px/s) is a stone to it: it pushes none (asked for by
+// flatline: before, it pushed them on with its nose and went over one in a
+// few), it goes over every one — those under its body or within STONE_AHEAD
+// px of either end of it are told to it each frame (layStones: Newt.addStone,
+// the ball taken where it is drawn, Woodlouse.pictureOf) and held still
+// meanwhile; each grows into a stone over STONE_IN s from the frame it is
+// first one (a walker curled up at its side, a ball stopped against it would
+// throw its body up at once; one it comes up to is whole before its nose is
+// there). A newt's body, lying or standing, is in the
+// way of the balls that roll (as thick as it is drawn, round its body: ballsOffNewts): one rolling into
 // it stops against it, none rolls through it. A woodlouse lying
 // in a newt's burrow (a ball rolled in, or one that walked in) is left
 // be: a newt eats only out in the cave. Nothing else gives a newt energy.
@@ -269,11 +271,9 @@ const FLIP_LIE = 2
 const LOUSE_SEEN = 400
 const LOUSE_SPURN = 12
 const LOUSE_SPURN_BUSY = 30
-const SNOUT_BACK = 4
-const NUDGE_UP = 36
-const DIP_AHEAD = 70
 const BALL_STILL = 20
-const CLIMB_CHANCE = 0.4
+const STONE_AHEAD = 100
+const STONE_IN = 0.3
 const REACH_UP = 26
 const TOUCH = 34
 const NOSE_TOUCH = 8
@@ -1917,9 +1917,13 @@ function addNewt(inst, newcomer) {
 function placeNewt(inst, slot, at) {
   if (slot < 0) return false
   const floor = inst.floors[at.floor]
-  const newt = Newt.create({ floor, x: Math.max(floor.x1, Math.min(floor.x2, at.x)), parts: inst.parts, holes: inst.holes, way: inst.way })
+  //
+  // Its way is given as it is made: turned after that, its body lay the old way behind its head —
+  // folded, its back half hidden behind its front half till it had walked its own length.
+  //
+  const dir = at.dir ? Math.sign(at.dir) : undefined
+  const newt = Newt.create({ floor, x: Math.max(floor.x1, Math.min(floor.x2, at.x)), dir, parts: inst.parts, holes: inst.holes, way: inst.way })
   at.pen && Newt.keepWithin(newt, at.pen)
-  at.dir && (newt.dir = at.dir < 0 ? -1 : 1)
   at.den >= 0 && !inst.holes[at.den].lodge.who && inst.holes[at.den].kind === Burrow.HOLE_KIND.NEWT && Newt.comeUpAt(newt, inst, at.den, TEND)
   newt.thinkAt = inst.time + Math.random() * THINK.newt[1]
   newt.thoughtAt = inst.time
@@ -2634,7 +2638,8 @@ function runNewt(inst, newt, dt) {
   move > 0 && Newt.onUpdate(newt, move, inst, seen)
   newt.tear && tearOn(inst, newt, dt)
   newt.jerkAt && Newt.lunged(newt) && settleLunge(inst, newt)
-  Newt.isAbout(newt) && newt.run < 0 && nudgeBalls(inst, newt, dt)
+  Newt.clearStones(newt)
+  Newt.isAbout(newt) && newt.run < 0 && layStones(inst, newt, dt)
   const hunts = !flipped && Newt.isAbout(newt) && huntsHero(inst)
   hunts && gapeAtHero(inst, newt)
   hunts && newt.heroPrey && Newt.isHunting(newt) && noseOnHero(inst, newt) && Newt.startBite(newt)
@@ -3302,55 +3307,30 @@ function hearsFlip(newt, louse) {
   return louse.floor === newt.floor
 }
 //
-// The balls lying in a newt's way are pushed on by its nose (see SNOUT_BACK):
-// its head dips to one as it comes up to it — not by a newt the layers
-// panel hides.
+// The balls lying still under a newt or just before either end of it are
+// stones to it (see STONE_AHEAD): told to it where they are drawn, held
+// still while they are — not by a newt the layers panel hides, nor those it
+// hides.
 //
-function nudgeBalls(inst, newt, dt) {
-  const over = Newt.climbing(newt)
-  over && (Woodlouse.isBall(over) && inst.shown.louse ? (over.vx = 0) : Newt.climbOver(newt, null, 0))
-  if (newt.speed <= 0 || !inst.shown.louse || !inst.shown.blindNewt) return
-  const nose = Newt.noseOf(newt)
-  const front = nose.x - newt.dir * SNOUT_BACK
+function layStones(inst, newt, dt) {
+  if (!inst.shown.louse || !inst.shown.blindNewt) return
+  let from = Infinity
+  let to = -Infinity
+  for (let i = 0; i < newt.xs.length; i += TOUCH_EVERY) {
+    from = Math.min(from, newt.xs[i])
+    to = Math.max(to, newt.xs[i])
+  }
   const middle = inst.ballMiddle
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
-    const gap = (louse.x - front) * newt.dir
-    if (louse.floor !== newt.floor || gap <= -Woodlouse.BALL_R || gap >= DIP_AHEAD || !Woodlouse.isBall(louse)) continue
-    if (goesOver(newt, louse)) {
-      Newt.climbOver(newt, louse, Woodlouse.BALL_R)
-      continue
-    }
-    //
-    // The snout meets the ball as it is drawn (its picture's middle lies
-    // under the physical one): its head dips to that, not to a point
-    // higher up that left a gap under the snout.
-    //
+    if (louse.floor !== newt.floor || !Woodlouse.isBall(louse) || Math.abs(louse.vx) >= BALL_STILL) continue
     Woodlouse.pictureOf(louse, middle)
-    Newt.dipAt(newt, middle.x, middle.y)
-    //
-    // The ball lies against the snout's tip as a circle does: its centre
-    // sqrt(R² - dy²) px ahead of the tip, dy being how far the tip lies
-    // over or under the ball's middle (R ahead only when level with it).
-    //
-    const up = Math.min(Math.abs(middle.y - nose.y), Woodlouse.BALL_R)
-    const reach = Math.sqrt(Woodlouse.BALL_R * Woodlouse.BALL_R - up * up)
-    const shown = (middle.x - front) * newt.dir
-    shown < reach && Math.abs(middle.y - nose.y) < NUDGE_UP && Woodlouse.nudge(louse, front - newt.dir * (Woodlouse.BALL_R - reach) - louse.slip.x, newt.dir, newt.speed, (PART_SPEED + newt.speed) * dt)
+    if (middle.x < from - STONE_AHEAD || middle.x > to + STONE_AHEAD) continue
+    louse.stone = Number.isNaN(louse.stoneT) ? 0 : Math.min(1, louse.stone + dt / STONE_IN)
+    louse.stoneAt = inst.time
+    louse.vx = 0
+    Newt.addStone(newt, middle.x, middle.y, Woodlouse.BALL_R, louse.stone)
   }
-}
-//
-// Whether a newt goes over a ball in its way rather than push it on:
-// decided as it first comes up to it (one lying still only: CLIMB_CHANCE),
-// kept while it is the last ball it came up to — always over one on its way
-// to a flower's root: pushed on before a newt, it was rolled a thousand px
-// off its flower.
-//
-function goesOver(newt, louse) {
-  if (newt.met === louse) return newt.climbs
-  newt.met = louse
-  newt.climbs = Woodlouse.isOnErrand(louse) || (Math.abs(louse.vx) < BALL_STILL && Math.random() < CLIMB_CHANCE)
-  return newt.climbs
 }
 //
 // A newt's body in the balls' way (as thick as it is drawn there, round
@@ -3362,19 +3342,24 @@ function goesOver(newt, louse) {
 // part: partBalls) — rolling into it, it stops there, giving back
 // BALL_BOUNCE of a hard knock, and lies against it — by no more than
 // PART_SPEED allows in a frame: one curled up deep in a newt leapt a ball's
-// width out of it at once. Not the ball a newt goes over (Newt.climbing).
+// width out of it at once. Not the balls a newt goes over (layStones);
+// louse.stoneT tells the next frame whether it was one in this (NaN: not).
 //
 function ballsOffNewts(inst, dt) {
-  for (let i = 0; i < inst.lice.length; i++) inst.lice[i].byNewt = 0
+  for (let i = 0; i < inst.lice.length; i++) {
+    const louse = inst.lice[i]
+    louse.byNewt = 0
+    louse.stoneT = louse.stoneAt === inst.time ? inst.time : NaN
+  }
   if (!inst.shown.louse || !inst.shown.blindNewt) return
   for (let i = 0; i < inst.lice.length; i++) {
     const louse = inst.lice[i]
-    if (!Woodlouse.isBall(louse)) continue
+    if (!Woodlouse.isBall(louse) || louse.stoneAt === inst.time) continue
     for (let j = 0; j < inst.newts.length; j++) offNewt(inst, inst.newts[j], louse, PART_SPEED * dt)
   }
 }
 function offNewt(inst, newt, louse, most) {
-  if (!newt.live || newt.run >= 0 || newt.floor !== louse.floor || Newt.climbing(newt) === louse) return
+  if (!newt.live || newt.run >= 0 || newt.floor !== louse.floor) return
   let side = 0
   let to = louse.x
   const last = newt.xs.length - 1

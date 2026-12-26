@@ -88,7 +88,12 @@ import * as Surface from '../utils/cave-surface.js'
 // where it was going, a landing on its spot, a hover or a sit runs down —
 // with no fear, no flight and no legs worked out; it is not drawn.
 // In the air its body leans with its pull (PITCH rad at most) and turns
-// to face the way it goes (once faster than FACE_SPEED that way); its
+// to face the way it goes (once faster than FACE_SPEED that way) — round, as
+// a thing with a width does (TURN: seen end on its round body is still
+// TURN.least of its length wide, and what it carries on its two sides — a
+// wing, three legs and a feeler each — stands TURN.spread px to either side
+// of it there, the near ones toward its tail, the far ones toward its head:
+// narrowed as one flat picture it showed a paper fly edge on); its
 // legs hang under it (HANG), swinging a little; its wings buzz — each
 // one's tip aimed at a point swung round its root BUZZ_HZ times a second
 // up and back (WING_UP rad off its body's line, BUZZ_AMP either way) —
@@ -176,6 +181,7 @@ const LURE_TURN = 0.45
 const LURE_TURN_RANGE = 0.5
 const PITCH = 0.35
 const FACE_SPEED = 30
+const TURN = { least: 0.62, spread: 3.2 }
 const BUZZ_HZ = 13
 const BUZZ_AMP = 0.85
 const WING_UP = -2.05
@@ -434,20 +440,34 @@ export function onDraw(inst, view) {
   const mirror = inst.hx * inst.gy - inst.hy * inst.gx < 0 ? -1 : 1
   const jitter = inst.mode === MODE.SIT ? 0 : Math.sin(inst.t * JITTER_HZ * TAU) * JITTER
   Parts.tint(inst.parts, inst.nearColor, inst.farColor)
-  Parts.turnRound(inst.turned, k, inst)
+  Parts.turnRound(inst.turned, k, inst, TURN.least)
+  const aside = inst.mode === MODE.SIT ? 0 : TURN.spread * inst.turned.side / (UNIT * Math.abs(inst.turned.wide))
   k.pushTransform()
   k.pushTranslate(inst.parts.v.set(inst.x, inst.y + jitter))
   k.pushRotate((Math.atan2(inst.hy, inst.hx) + inst.turned.off) * DEG)
   k.pushScale(inst.parts.s.set(UNIT * inst.turned.wide, UNIT * mirror))
-  drawFeeler(inst, FEELERS[0])
-  drawWings(inst, true)
-  for (let i = 0; i < LEGS.length; i++) drawLeg(inst, i * 2 + 1)
+  drawSide(inst, true, aside)
   Parts.drawPart(inst.parts, BODY.piece, 0, 0, BODY.origin, 0, 1)
-  for (let i = 0; i < LEGS.length; i++) drawLeg(inst, i * 2)
-  drawWings(inst, false)
-  drawFeeler(inst, FEELERS[1])
+  drawSide(inst, false, -aside)
   k.popTransform()
   Parts.tint(inst.parts, null, null)
+}
+//
+// What it carries on one of its sides — the far one behind its body, the
+// near one over it —, `aside` sheet px along its own line off where it is
+// drawn side on (see TURN).
+//
+function drawSide(inst, far, aside) {
+  const { k } = inst
+  const side = far ? 1 : 0
+  aside && k.pushTransform()
+  aside && k.pushTranslate(inst.parts.v.set(aside, 0))
+  far && drawFeeler(inst, FEELERS[0])
+  far && drawWings(inst, true)
+  for (let i = 0; i < LEGS.length; i++) drawLeg(inst, i * 2 + side)
+  far || drawWings(inst, false)
+  far || drawFeeler(inst, FEELERS[1])
+  aside && k.popTransform()
 }
 //
 // Whether anything it fears is within its reach of it: the way away from

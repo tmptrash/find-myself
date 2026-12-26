@@ -18,8 +18,7 @@ import { get, set } from './progress.js'
 // has winked and he is not past, does so once again on his next entry (`again`) —, and once more as it comes to its next `stage` — START s
 // after a level's entry or a comeback at the soonest (restart). He looks at it for
 // LOOK s (lookAt), while it is there. The things are given in the order he needs them: only the
-// first he is not past (`isDone`) nor has made use of since the level started
-// anew (use) may wink —
+// first he is not past (`isDone`) may wink —
 // with all of its name together (the bombs in their trees), as he comes near
 // any of them. One that stands aside of that order (`isAside`: an apple just
 // grown) winks whatever he needs now, after what is winking. Each
@@ -144,7 +143,7 @@ const winked = {}
 export function create({ k, section, onWink, things, isOnce = false }) {
   loadedFor.has(k) || loadLook(k)
   winked[section] ??= new Set(get(`${section}.${KEPT}`, []))
-  const inst = { k, box: { x: 0, y: 0, w: 0, h: 0 }, section, onWink, isOnce, winked: winked[section], again: null, isBack: false, used: {}, lights: things.map(newLight), shown: null, t: 0, waitFor: START, canLook: true, v: k.vec2(0, 0), at: k.vec2(0, 0), colors: colorsOf(k) }
+  const inst = { k, box: { x: 0, y: 0, w: 0, h: 0 }, section, onWink, isOnce, winked: winked[section], again: null, isBack: false, lights: things.map(newLight), shown: null, t: 0, waitFor: START, canLook: true, v: k.vec2(0, 0), at: k.vec2(0, 0), colors: colorsOf(k) }
   inst.lights.forEach(light => {
     k.add([k.z(light.under), { draw: () => drawHalo(inst, light) }])
     k.add([k.z(light.over), { draw: () => drawOver(inst, light) }])
@@ -201,13 +200,12 @@ export function turnOf(inst) {
 }
 
 /**
- * The level starts anew for the hero (he has come back after a death): he needs
- * again what he has made use of.
+ * The level starts anew for the hero (he has come back after a death): nothing
+ * winks for START s.
  * @param {Object} inst - Halo inst
  */
 export function restart(inst) {
   inst.shown = null
-  inst.used = {}
   inst.waitFor = START
 }
 
@@ -217,15 +215,6 @@ export function restart(inst) {
  */
 export function forget(section) {
   winked[section]?.clear()
-}
-
-/**
- * The hero has made use of a thing: it winks no more till the level starts anew.
- * @param {Object} inst - Halo inst
- * @param {string} name - The thing's name
- */
-export function use(inst, name) {
-  inst.used[name] = true
 }
 
 /**
@@ -254,7 +243,7 @@ function nextLight(inst) {
   return inst.lights.find(light => isNeeded(inst, light))
 }
 function isNeeded(inst, light) {
-  return !light.isAside && !inst.used[light.name] && !(inst.isOnce && hasWinked(inst, light)) && !light.isDone()
+  return !light.isAside && !(inst.isOnce && hasWinked(inst, light)) && !light.isDone()
 }
 //
 // The level entered (its saved state is back by then): the one he had come to last is to wink again.

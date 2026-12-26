@@ -196,15 +196,16 @@ const FAR_LIFT = 0.1
 const FAR_DARK = 0.004
 const FAR_DARKEST = 0.2
 //
-// It carries its tail over its back as it turns: raised by up to TAIL_ALOFT
-// px at its tip, from TAIL_ROOT of its length on back, the more the nearer
-// the turn is to its middle — behind its body, lying as high as that, all of
-// its back half was out of sight and it looked cut off at the bend. Down a
-// burrow only TAIL_LOW of that: its roof is near.
+// It swings its tail round over its rump as it turns (the tail turns after
+// its trunk, nearly as one: cave-turn-shape.js TAIL): raised by up to
+// TAIL_ALOFT px at its tip, evenly from its root on, as much as it points
+// at the viewer just then — lying flat the old way or the new one it is not
+// raised at all: raised by how far the whole turn had come, its tip stood
+// out over its own head as a horn while it still lay behind its body. Down
+// a burrow only TAIL_LOW of that: its roof is near.
 //
-const TAIL_ALOFT = 26
+const TAIL_ALOFT = 16
 const TAIL_LOW = 0.3
-const TAIL_ROOT = 0.45
 //
 // Its legs as it turns: hips and feet to either side of its body's middle
 // (px), a hand seen end on HAND_THIN of its length at the least; a leg is
@@ -259,12 +260,19 @@ const RAY_EVERY = 5
 const BEND_MOST = 0.12
 const FOLD_BEND = 2
 //
-// A ball it goes over lifts its body from OVER_WIDE of the ball's radii
-// either side of its middle on, along an even slope: laid on the bare
-// circle, its body came to an upright step at the ball's edge, folded there
-// and threw its whole tail 100 px up for a frame.
+// The balls lying under it or just before it (woodlice curled up: cave-eco.js
+// tells it of them every frame, addStone) are stones to it: its ground rises
+// over each as over a round hump — the ball's top at its middle (STONE.lie of
+// it: its belly lies on the stone, its legs find no hold under it), falling
+// away evenly to the floor STONE.wide of the ball's radii either side; of
+// several in a row the highest at every point: one long hump. It bends over
+// them as it goes, and never stops for a rest between two dashes with any of
+// it on one. Laid on the bare circle its body came to an upright step at the
+// ball's edge, folded there and threw its whole tail 100 px up for a frame;
+// over a hump as narrow as 2.4 radii it reared up before the ball and stood
+// on it hunched as a tent. No more than STONE.most of them at once.
 //
-const OVER_WIDE = 2.4
+const STONE = { wide: 3.6, lie: 0.86, most: 10 }
 //
 // Lying down on a floor its body behind its neck relaxes into one long
 // curve: LIE_SMOOTH.passes passes, each pulling every point LIE_SMOOTH.pull
@@ -792,6 +800,7 @@ const STEP_GAP = 0.06
  * @param {Object} cfg
  * @param {Object} cfg.floor - The floor it stands on (Habitat)
  * @param {number} cfg.x - World X of its head
+ * @param {number} [cfg.dir] - The way it heads (1 right, -1 left; none: either) — its body lies behind its head that way
  * @param {Object} cfg.parts - The animals' parts (EcoAtlas.bake)
  * @param {Array<Object>} cfg.holes - Every burrow (Burrow.get().holes)
  * @param {{open: boolean}} [cfg.way] - The way past the guarding stalk-eye (cave-eco.js; none: nothing bars it)
@@ -800,7 +809,7 @@ const STEP_GAP = 0.06
  */
 export function create(cfg) {
   const prefix = PREFIX
-  const dir = Math.random() < HALF ? -1 : 1
+  const dir = cfg.dir ?? (Math.random() < HALF ? -1 : 1)
   const inst = {
     live: true,
     coiled: false,
@@ -908,7 +917,6 @@ export function create(cfg) {
     mouth: { x: 0, y: 0, angle: 0 },
     hold: { held: null, chewed: 0, left: 0, x: 0, y: 0, angle: 0 },
     aim: { on: false, x: 0, y: 0 },
-    dip: { on: false, x: 0, y: 0 },
     aimLift: 0,
     bits: Array.from({ length: BITS_MOST }, () => ({ life: 0, x: 0, y: 0, vx: 0, vy: 0, rot: 0, spin: 0, down: false, part: '', scale: 1 })),
     jaw: 0,
@@ -958,13 +966,10 @@ export function create(cfg) {
     seen: false,
     thinkAt: 0,
     heardAt: 0,
-    met: null,
-    climbs: false,
     wade: false,
-    over: null,
-    overR: 0,
-    overOn: false,
-    overAhead: false,
+    stones: Array.from({ length: STONE.most }, () => ({ x: 0, y: 0, r: 0, share: 0 })),
+    stoneN: 0,
+    onStones: false,
     lag: 0
   }
   Object.assign(inst.round, { xs: inst.xs, ys: inst.ys, c: inst.turn.shape.c, s: inst.turn.shape.s, shade: inst.shade })
@@ -1633,43 +1638,29 @@ export function takeMouthful(inst, body, bit, scale, bitScale, held = null) {
 }
 
 /**
- * Something lies in its way just ahead (a woodlouse's ball it is about to
- * push on: cave-eco.js): out on a floor its head dips toward it till the
- * next frame, so its nose comes onto it (as onto prey it hunts).
+ * Forgets the stones it was told of (addStone): said anew every frame.
  * @param {Object} inst - Newt
- * @param {number} x - World X of it
+ */
+export function clearStones(inst) {
+  inst.stoneN = 0
+}
+
+/**
+ * A ball lying under it or just before it (a woodlouse's: cave-eco.js), a
+ * stone to it (see STONE): its body is laid over it where it lies over it.
+ * @param {Object} inst - Newt
+ * @param {number} x - World X of the ball's middle
  * @param {number} y - World Y of it
- */
-export function dipAt(inst, x, y) {
-  inst.dip.on = true
-  inst.dip.x = x
-  inst.dip.y = y
-}
-
-/**
- * A ball in its way it goes over rather than push on (a woodlouse's:
- * cave-eco.js), told every frame while it lies just ahead: its body laid
- * over the ball's top where any of it lies over the ball (its legs step
- * onto it by their own rays), till all of it has passed it — or, the ball
- * no longer told nor under it, at once. Null: it goes over none now.
- * @param {Object} inst - Newt
- * @param {{x: number, y: number}|null} ball - The ball (its middle)
  * @param {number} r - Its radius (px)
+ * @param {number} share - How much of a stone it is to it by now (0 … 1: one that has come to lie under it grows into one)
  */
-export function climbOver(inst, ball, r) {
-  inst.overOn = inst.overOn && ball === inst.over
-  inst.over = ball
-  inst.overR = r
-  inst.overAhead = Boolean(ball)
-}
-
-/**
- * The ball it goes over now (climbOver; null: none).
- * @param {Object} inst - Newt
- * @returns {Object|null}
- */
-export function climbing(inst) {
-  return inst.over
+export function addStone(inst, x, y, r, share) {
+  if (inst.stoneN >= STONE.most) return
+  const stone = inst.stones[inst.stoneN++]
+  stone.x = x
+  stone.y = y
+  stone.r = r
+  stone.share = share
 }
 
 /**
@@ -2302,14 +2293,12 @@ function canStandAt(inst, floor, x) {
   return x > floor.x1 && x < floor.x2 && canGo(inst, floor, x) && Habitat.dryGoal(floor, inst.x, x, POOL_SHORE) === x
 }
 //
-// Its head lifted or dipped, so its nose comes onto what lies just ahead
-// in its way (dipAt) — else onto the prey it hunts once within AIM_NEAR
-// px of it —; else eased back level.
+// Its head lifted or dipped, so its nose comes onto the prey it hunts once
+// within AIM_NEAR px of it; else eased back level.
 //
 function aimHead(inst, dt) {
   const hunt = inst.aim.on && inst.state === STATE.HUNT && Math.abs(inst.aim.x - inst.x) < AIM_NEAR
-  const at = inst.dip.on ? inst.dip : hunt ? inst.aim : null
-  inst.dip.on = false
+  const at = hunt ? inst.aim : null
   if (!at) {
     inst.aimLift -= inst.aimLift * Math.min(1, REACH_RATE * dt)
     return
@@ -2529,11 +2518,13 @@ function run(inst, dt, eco, floor) {
 }
 //
 // Its dashes and the pauses between them (hardly any while it hunts,
-// fights or flees; none while it rushes at a woodlouse on its back).
+// fights or flees; none while it rushes at a woodlouse on its back, nor
+// with any of it on a stone: see STONE).
 //
 function dashes(inst, dt) {
   inst.pause -= dt
   inst.dash -= dt
+  inst.onStones && inst.dash <= 0 && (inst.pause = 0)
   if (inst.dash > 0 || inst.pause > 0) return
   inst.dash = DASH + Math.random() * DASH_RANGE
   inst.pause = inst.dash + restAfterDash(inst)
@@ -3751,7 +3742,7 @@ function smoothBack(inst) {
 // and darker (FAR_DARK), its tail carried high (TAIL_ALOFT).
 //
 function layTurn(inst, floor, seen, dt, look) {
-  const { shape, pivot, u } = inst.turn
+  const { shape, pivot } = inst.turn
   const neck = SPINE - 1 - HEAD_PTS
   let mouth = null
   for (let i = 0; i < SPINE; i++) {
@@ -3769,12 +3760,12 @@ function layTurn(inst, floor, seen, dt, look) {
     inst.xs[i] = inst.xs[neck] + (inst.xs[SPINE - 1] - inst.xs[neck]) * share
     inst.ys[i] = inst.ys[neck] + (inst.ys[SPINE - 1] - inst.ys[neck]) * share
   }
-  const aloft = (inst.den >= 0 ? TAIL_ALOFT * TAIL_LOW : TAIL_ALOFT) * Math.pow(Math.sin(Math.PI * u), 2)
+  const aloft = inst.den >= 0 ? TAIL_ALOFT * TAIL_LOW : TAIL_ALOFT
   let nearest = -Infinity
   for (let i = 0; i < SPINE; i++) nearest = Math.max(nearest, shape.z[i])
   for (let i = 0; i < SPINE; i++) {
     const far = nearest - shape.z[i]
-    const up = far * FAR_LIFT + aloft * Math.pow(Math.max(0, 1 - i / (SPINE - 1) / TAIL_ROOT), 2)
+    const up = far * FAR_LIFT + aloft * shape.s[i] * shape.s[i] * Math.max(0, 1 - i / (SPINE - 1) / TurnShape.TAIL)
     inst.xs[i] += inst.pnx[i] * up
     inst.ys[i] += inst.pny[i] * up
     inst.shade[i] = Math.min(FAR_DARKEST, far * FAR_DARK)
@@ -4363,39 +4354,39 @@ function feelGround(inst, floor, rays, mouth) {
     for (let j = from + 1; j < i && from >= 0; j++) inst.ground[j] = inst.ground[from] + (inst.ground[i] - inst.ground[from]) * (j - from) / (i - from)
     from = i
   }
-  inst.over && overBall(inst)
+  inst.onStones = inst.stoneN > 0 && overStones(inst)
 }
 //
-// The ball it goes over (climbOver) as its ground where any of it lies
-// over it: the ball's top there, and a slope up to it (see OVER_WIDE). Once all of it has passed the ball (or
-// the ball is neither under it nor told to lie ahead any more), it is
-// done with it.
+// The stones it was told of (addStone) as its ground where any of it lies
+// over one: at every point out on the floor the highest of their humps (see
+// STONE). Whether any of it does.
 //
-function overBall(inst) {
-  const ball = inst.over
-  const r = inst.overR
-  const wide = r * OVER_WIDE
+function overStones(inst) {
   let on = false
   for (let i = 0; i < SPINE; i++) {
-    const dx = inst.xs[i] - ball.x
-    if (Math.abs(dx) >= wide || inst.pden[i] >= 0) continue
+    if (inst.pden[i] >= 0) continue
+    let lift = 0
+    for (let n = 0; n < inst.stoneN; n++) {
+      const stone = inst.stones[n]
+      const wide = stone.r * STONE.wide
+      const dx = Math.abs(inst.xs[i] - stone.x)
+      if (dx >= wide) continue
+      const tall = (inst.ground[i] - stone.y + stone.r) * STONE.lie * stone.share
+      lift = Math.max(lift, tall * (1 + Math.cos(Math.PI * dx / wide)) * HALF)
+    }
+    if (lift <= 0) continue
     on = true
-    const rise = (1 + Math.cos(Math.PI * dx / wide)) * HALF
-    const slope = inst.ground[i] + Math.min(0, ball.y - r - inst.ground[i]) * rise
-    const top = Math.abs(dx) < r ? ball.y - Math.sqrt(r * r - dx * dx) : slope
-    inst.ground[i] = Math.min(slope, top)
+    inst.ground[i] -= lift
   }
-  !on && (inst.overOn || !inst.overAhead) && (inst.over = null)
-  inst.overOn = on
-  inst.overAhead = false
+  return on
 }
 //
 // The ground at x: felt by a ray (`ray`), but by a burrow's mouth (within
 // MOUTH_RAY px of it) and wherever it finds nothing, the floor's line —
 // the ground alone, past what moves on it (a woodlouse's ball lying
 // against its head lifted its head onto the ball's top and off again as
-// the ball rocked: its face jerked; a ball it goes over it is told of:
-// climbOver).
+// the ball rocked: its face jerked; the balls it goes over it is told of:
+// addStone).
 //
 function groundAt(floor, x, ray, mouth) {
   const line = Habitat.walkY(floor, x)

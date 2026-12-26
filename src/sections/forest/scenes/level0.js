@@ -1849,6 +1849,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       branchPlatHome,
       branchPlatSegs: branchPlatBundle,
       midges: createForestMidges(k, FLOOR_Y, { lakeX1, lakeX2, caveX: ForestCave.mouthLeftX(WORLD_W) }),
+      valeraOverGround: { x: 0, up: 0, beat: 0 },
       pit: null,
       woodSurfaces: [
         { x1: horizBranch.x1, x2: horizBranch.x2, y: branchPlatY, h: HORIZ_PLATFORM_H }
@@ -2760,8 +2761,8 @@ function createForestLeftTreeGreens(k, sway, plants) {
   ])
 }
 //
-// Reports the hero, the apple bug and the centipede's segments that are on
-// the ground to the grass (in a fixed order, so it can tell their speeds),
+// Reports the hero, the apple bug, the centipede's segments that are on
+// the ground and Valera by it to the grass (in a fixed order, so it can tell their speeds),
 // then lets it and every other plant on the ground swing.
 //
 function tickForestGrass(inst, dt) {
@@ -2773,6 +2774,7 @@ function tickForestGrass(inst, dt) {
   const heroOnFloor = char?.pos && !isHeroInsideForestPitCave(char.pos.x, footY) && (footY >= FLOOR_Y - GRASS_FOOT_TOL || EyeFlower.isOnIsland(inst.eyeFlower, char.pos.x, footY))
   ForestGrass.addMover(grass, char?.pos?.x ?? 0, heroOnFloor ? GRASS_HERO_REACH : 0)
   ForestGrass.addAnimals(grass, inst.appleBug, AppleBug.isOnSurface(inst.appleBug) && shows(inst, Layers.LAYER.APPLE_BUG), inst.predator)
+  ForestGrass.addFlyer(grass, Valera.overGround(inst.valera, inst.valeraOverGround), grass.k.time())
   const view = forestCameraViewXRange(grass.k, inst, FOREST_DECOR_CULL_MARGIN)
   ForestGrass.onUpdate(grass, dt, view)
   PlantSway.onUpdate(inst.plantSway, grass.movers, grass.moverCount, dt, view)
@@ -6395,7 +6397,7 @@ function onUpdate(inst) {
   noteForestBranches(inst, char)
   Halo.onUpdate(inst.halo, k.dt(), isForestHeroUnseen(inst) ? null : char.pos, Hero.canLook(hero))
   updateForestHeroLook(inst, hero, char)
-  updateForestMidges(inst.midges, k.dt(), 1)
+  updateForestMidges(inst.midges, k.dt(), 1, isForestHeroUnseen(inst) ? null : char.pos)
   updateForestAnts(inst, k.dt())
   inst.pit && ForestCave.onUpdate(inst.pit, hero)
   refreshForestPitFloorJumpState(inst, char, grounded, footY)

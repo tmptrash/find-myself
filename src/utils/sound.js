@@ -159,6 +159,23 @@ const FOOT_RUN_PITCH = 46
 const FOOT_RUN_SHORT = 0.3
 const FOOT_RUN_LOUD = 0.7
 //
+// A tap is FOOT.time s of noise (FOOT.noise of the step's loudness, through
+// a low-pass closing from FOOT.lp[0] to FOOT.lp[1] Hz, up in FOOT.attack s
+// and dying away to FOOT.fade of nothing: the noise itself fell off so) and a
+// sine falling from FOOT.thump[0] to FOOT.thump[1] Hz (up in FOOT.thumpAttack
+// s). It has many legs — seven taps a second while it is heard —, so a tap
+// makes as little as it can: its noise is a piece of one kept buffer
+// (FOOT.kept s, once an audio context), its filter and gains one of
+// FOOT_VOICES kept chains taken in turn (made at the first tap: no source
+// runs in them between taps); only the two sources are new. Made whole for
+// every tap — a buffer filled with noise, a source, a filter, an oscillator
+// and two gains — it was the forest's audio garbage, 35 nodes a second.
+//
+const FOOT = { time: 0.052, noise: 0.55, lp: [220, 128], q: 0.2, attack: 0.01, fade: 0.15, thump: [92, 58], thumpAttack: 0.008, kept: 0.5 }
+const FOOT_VOICES = 3
+const TAP_FROM = 0.001
+const footNoiseBy = new WeakMap()
+//
 // Forest spiky tomato burst: noise blast, sub thump and a short shard rattle.
 //
 const TOMATO_BLAST_DURATION = 0.7
@@ -719,45 +736,27 @@ export function stopForestPredatorHiss(instance) {
  * @param {number} [run=0] - 0 (creeping) … 1 (running flat out)
  */
 export function playForestPredatorFootstep(instance, run = 0) {
-  const footGain = instance.predatorFootGain ?? instance.stepGain
-  const now = instance.audioContext.currentTime
-  const duration = 0.052 * (1 - FOOT_RUN_SHORT * run)
+  const ctx = instance.audioContext
+  const now = ctx.currentTime
+  const duration = FOOT.time * (1 - FOOT_RUN_SHORT * run)
   const loud = 1 + FOOT_RUN_LOUD * run
-  const bufferSize = instance.audioContext.sampleRate * duration
-  const noiseBuffer = instance.audioContext.createBuffer(1, bufferSize, instance.audioContext.sampleRate)
-  const noiseData = noiseBuffer.getChannelData(0)
-  for (let i = 0; i < bufferSize; i++) {
-    const t = i / bufferSize
-    noiseData[i] = (Math.random() * 2 - 1) * (1 - t * 0.85) * 0.55
-  }
-  const noiseSource = instance.audioContext.createBufferSource()
-  noiseSource.buffer = noiseBuffer
-  const filter = instance.audioContext.createBiquadFilter()
-  filter.type = 'lowpass'
-  filter.frequency.setValueAtTime(220 + FOOT_RUN_BRIGHT * run, now)
-  filter.frequency.linearRampToValueAtTime(128 + FOOT_RUN_BRIGHT * HALF * run, now + duration)
-  filter.Q.value = 0.2
-  const envelope = instance.audioContext.createGain()
-  envelope.gain.setValueAtTime(0.001, now)
-  envelope.gain.linearRampToValueAtTime(CFG.audio.sfx.step * CFG.audio.sfx.predatorFootNoise * loud, now + 0.01)
-  envelope.gain.exponentialRampToValueAtTime(0.001, now + duration)
-  const thump = instance.audioContext.createOscillator()
+  const voice = footVoice(instance)
+  const noise = ctx.createBufferSource()
+  noise.buffer = footNoise(ctx)
+  voice.filter.frequency.cancelScheduledValues(now)
+  voice.filter.frequency.setValueAtTime(FOOT.lp[0] + FOOT_RUN_BRIGHT * run, now)
+  voice.filter.frequency.linearRampToValueAtTime(FOOT.lp[1] + FOOT_RUN_BRIGHT * HALF * run, now + duration)
+  tap(voice.envelope, now, CFG.audio.sfx.step * CFG.audio.sfx.predatorFootNoise * loud * FOOT.noise, FOOT.attack, duration, FOOT.fade)
+  const thump = ctx.createOscillator()
   thump.type = 'sine'
-  thump.frequency.setValueAtTime(92 + FOOT_RUN_PITCH * run, now)
-  thump.frequency.exponentialRampToValueAtTime(58 + FOOT_RUN_PITCH * run, now + duration)
-  const thumpGain = instance.audioContext.createGain()
-  thumpGain.gain.setValueAtTime(0.001, now)
-  thumpGain.gain.linearRampToValueAtTime(CFG.audio.sfx.step * CFG.audio.sfx.predatorFootThump * loud, now + 0.008)
-  thumpGain.gain.exponentialRampToValueAtTime(0.001, now + duration)
-  noiseSource.connect(filter)
-  filter.connect(envelope)
-  envelope.connect(footGain)
-  thump.connect(thumpGain)
-  thumpGain.connect(footGain)
-  freeOnEnd(noiseSource, filter, envelope)
-  freeOnEnd(thump, thumpGain)
-  noiseSource.start(now)
-  noiseSource.stop(now + duration)
+  thump.frequency.setValueAtTime(FOOT.thump[0] + FOOT_RUN_PITCH * run, now)
+  thump.frequency.exponentialRampToValueAtTime(FOOT.thump[1] + FOOT_RUN_PITCH * run, now + duration)
+  tap(voice.thumpGain, now, CFG.audio.sfx.step * CFG.audio.sfx.predatorFootThump * loud, FOOT.thumpAttack, duration, 1)
+  noise.connect(voice.filter)
+  thump.connect(voice.thumpGain)
+  freeOnEnd(noise)
+  freeOnEnd(thump)
+  noise.start(now, Math.random() * (FOOT.kept - duration), duration)
   thump.start(now)
   thump.stop(now + duration)
 }
@@ -1800,6 +1799,54 @@ function brownBuffer(ctx, time) {
     data[i] = brown * BROWN_GAIN
   }
   return buffer
+}
+//
+// The next of the centipede's footfall chains in turn (see FOOT): a low-pass
+// into a gain for the noise, a gain for the thump, both into its footfalls'
+// own gain.
+//
+function footVoice(instance) {
+  instance.footVoices ??= Array.from({ length: FOOT_VOICES }, () => createFootVoice(instance))
+  instance.footNext = ((instance.footNext ?? 0) + 1) % FOOT_VOICES
+  return instance.footVoices[instance.footNext]
+}
+function createFootVoice(instance) {
+  const ctx = instance.audioContext
+  const out = instance.predatorFootGain ?? instance.stepGain
+  const filter = ctx.createBiquadFilter()
+  filter.type = 'lowpass'
+  filter.Q.value = FOOT.q
+  const envelope = ctx.createGain()
+  envelope.gain.value = 0
+  const thumpGain = ctx.createGain()
+  thumpGain.gain.value = 0
+  filter.connect(envelope)
+  envelope.connect(out)
+  thumpGain.connect(out)
+  return { filter, envelope, thumpGain }
+}
+//
+// The footfalls' noise, once an audio context (see FOOT.kept).
+//
+function footNoise(ctx) {
+  if (footNoiseBy.has(ctx)) return footNoiseBy.get(ctx)
+  const buffer = ctx.createBuffer(1, Math.round(ctx.sampleRate * FOOT.kept), ctx.sampleRate)
+  const data = buffer.getChannelData(0)
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+  footNoiseBy.set(ctx, buffer)
+  return buffer
+}
+//
+// A kept gain opened for a tap at `now`: up to `peak` in `attack` s, dying
+// away to `fade` of nothing by `time` s, shut then.
+//
+function tap(gain, now, peak, attack, time, fade) {
+  const level = gain.gain
+  level.cancelScheduledValues(now)
+  level.setValueAtTime(TAP_FROM, now)
+  level.linearRampToValueAtTime(peak, now + attack)
+  level.exponentialRampToValueAtTime(TAP_FROM * fade, now + time)
+  level.setValueAtTime(0, now + time)
 }
 //
 // One tick of the shell cracking at `at`: a band of white noise, its own

@@ -1,3 +1,4 @@
+import * as BakeCache from '../../../utils/bake-cache.js'
 import * as FadeLayer from '../../../utils/fade-layer.js'
 import * as Halo from '../../../utils/halo.js'
 import * as Pads from '../components/cave-pads.js'
@@ -8,6 +9,7 @@ import * as Strider from '../components/cave-strider.js'
 import * as Woodlouse from '../components/cave-woodlouse.js'
 import * as Eco from './cave-eco.js'
 import * as Burrow from './cave-burrow.js'
+import * as Habitat from './cave-habitat.js'
 import * as Pool from './cave-pool.js'
 import * as Layers from './cave-layers.js'
 import * as Layout from './cave-layout.js'
@@ -16,8 +18,8 @@ import * as Layout from './cave-layout.js'
 // flatline has laid it down: the runners by the way in, on its walls and on the ground left of the lake, all together, which may run up to the lurker's jaws; the pad
 // plant's leaves on the lake; the striders, all together; the trumpeter, while he stands on those leaves (or already rides a strider); the muddy
 // pool; the slug on its prong, while the flies carry him in sight of it; the woodlice between the thorn
-// shooters all together, once he has had those shoot each other; those at the corridor's left end all together, before the way down; the mouth of the
-// burrow right of the red eye. What he is past already is done with: WAY is how far he has ever come (kept with
+// shooters all together, once he has had those shoot each other; those at the corridor's left end all together, before the way down; the whole
+// burrow right of the red eye (its hollow as painted: a mask of its outline, baked once a live k). What he is past already is done with: WAY is how far he has ever come (kept with
 // the game's progress, gone as the level is started over). It may wink but once he has come NEAR px to it and sees it.
 //
 // The animals are drawn of many parts, each with its own turn: as one winks, its picture is kept in a
@@ -38,9 +40,11 @@ const CORRIDOR_LOW = 2100
 const PACK = { runner: 10, striders: 3, herd: 10, louse: 10 }
 const POOL_IN = 78
 const POOL_LINE = 1.5
-const MOUTH_LIT = { full: 10, none: 46 }
 const TRUMPET_UP = 30
 const MOUTH_DOWN = 16
+const HOLLOW = 'cave0-pit-hollow-v1'
+const HOLLOW_STEP = 2
+const hollowFor = new WeakSet()
 
 /**
  * Creates the things.
@@ -56,7 +60,8 @@ const MOUTH_DOWN = 16
  * @returns {Object} Things inst: `list` for Halo.create
  */
 export function create(level, z, on) {
-  const inst = { level, k: level.k, on, picked: {}, mouthPts: null, mouthShown: null, moves: {}, spots: {}, packs: {}, box: { x: 0, y: 0, w: 0, h: 0 } }
+  const inst = { level, k: level.k, on, picked: {}, mouth: null, hollow: null, moves: {}, spots: {}, packs: {}, box: { x: 0, y: 0, w: 0, h: 0 } }
+  inst.hollow = bakeHollow(inst.k, pitMouth(inst))
   const until = way => () => on.way() >= way
   const { LAYER } = Layers
   inst.list = [
@@ -68,7 +73,7 @@ export function create(level, z, on) {
     thing(inst, NAME.SLUG, z.slug, () => on.way() >= WAY.CORRIDOR || on.isGuardBlind(), { at: () => on.shows(LAYER.SLUG) && (isPicked(inst, NAME.SLUG) || on.fliesInSightOf(slugSpot(level.slug))) && spotOf(level.slug, NAME.SLUG, slugSpot), draw: slug => Slug.onDraw(slug, level.drawView) }),
     ...pack(inst, NAME.HERD, z.louse, () => on.way() >= WAY.DEPTHS || !level.eco.lice.some(isHerdLouse), { list: () => on.areShootersDry() && on.shows(LAYER.LOUSE) && level.eco.lice, isFit: isHerdLouse, at: inPlace, draw: louse => Eco.drawLouse(level.eco, louse, level.drawView) }),
     ...pack(inst, NAME.LOUSE, z.louse, until(WAY.DEPTHS), { list: () => on.shows(LAYER.LOUSE) && level.eco.lice, isFit: isLouseByShaft, at: inPlace, draw: louse => Eco.drawLouse(level.eco, louse, level.drawView) }),
-    { ...thing(inst, NAME.BURROW, z.burrow, until(WAY.PIT), { at: () => spotOf(pitMouth(inst), NAME.BURROW, burrowSpot) }), prepare: () => keepShape(inst, mouthShape(inst), inst.mouthShown), draw: drawNothing, isHollow: true }
+    { ...thing(inst, NAME.BURROW, z.burrow, until(WAY.PIT), { at: () => spotOf(pitMouth(inst), NAME.BURROW, burrowSpot) }), prepare: () => keepHollow(inst), draw: drawNothing, isHollow: true }
   ]
   return inst
 }
@@ -163,15 +168,15 @@ function keepPicture(inst, key, draw) {
 }
 //
 // The picture of a hollow in the soil: its outline (world points: one side of it on, the other back)
-// filled (`opacities`: how much at each, all of it if none) by a strip between its sides (the engine's own triangulate now and then gives none).
+// filled by a strip between its sides (the engine's own triangulate now and then gives none).
 //
-function keepShape({ k, box }, pts, opacities) {
+function keepShape({ k, box }, pts) {
   const xs = pts.map(({ x }) => x)
   const ys = pts.map(({ y }) => y)
   const x = Math.min(...xs) - PAD
   const y = Math.min(...ys) - PAD
   Object.assign(box, { x, y, w: Math.max(...xs) + PAD - x, h: Math.max(...ys) + PAD - y })
-  FadeLayer.keep(k, box, () => k.drawPolygon({ pts, opacities, indices: stripOf(pts.length) }))
+  FadeLayer.keep(k, box, () => k.drawPolygon({ pts, indices: stripOf(pts.length) }))
 }
 function stripOf(count) {
   return Array.from({ length: Math.floor(count / 2) - 1 }, (_, i) => [i, i + 1, count - 1 - i, i + 1, count - 2 - i, count - 1 - i]).flat()
@@ -249,21 +254,49 @@ function pitMouth(inst) {
   return (inst.mouth ??= Burrow.get().holes.find(hole => hole.x === Layout.PIT.mouth))
 }
 //
-// The outline of the burrow's mouth: its bore's walls down to their point MOUTH_LIT.none, lit
-// the less past the point MOUTH_LIT.full.
+// The picture of the whole burrow: its hollow's mask, where it lies.
 //
-function mouthShape(inst) {
-  return inst.mouthPts ?? layMouth(inst, pitMouth(inst).bore)
-}
-function layMouth(inst, { lx, ly, rx, ry }) {
-  const { full, none } = MOUTH_LIT
-  const wall = (xs, ys) => Array.from({ length: none }, (_, i) => inst.k.vec2(xs[i], ys[i]))
-  const shown = Array.from({ length: none }, (_, i) => Math.min(1, (none - 1 - i) / (none - 1 - full)))
-  inst.mouthShown = [...shown, ...[...shown].reverse()]
-  return (inst.mouthPts = [...wall(lx, ly), ...wall(rx, ry).reverse()])
+function keepHollow({ k, box, hollow }) {
+  Object.assign(box, { x: hollow.x - PAD, y: hollow.y - PAD, w: hollow.w + PAD * 2, h: hollow.h + PAD * 2 })
+  FadeLayer.keep(k, box, () => k.drawSprite({ sprite: HOLLOW, pos: hollow.pos }))
 }
 //
-// The burrow's mouth is painted in the soil: only the light comes up round it.
+// The burrow's hollow as a mask: its painted outline (world points, closed: all its ways and its
+// chamber) filled (only its alpha is looked at: the canvas's own ink does) and cut off at its floor's
+// top (the outline stands a little over the ground at the mouth: its light came up as a notch in the
+// air), a sprite of its own, once a live k. Where it lies is given back.
+//
+function bakeHollow(k, { art, floor }) {
+  const xs = art.ring.map(({ x }) => x)
+  const ys = art.ring.map(({ y }) => y)
+  const x = Math.floor(Math.min(...xs))
+  const y = Math.floor(Math.min(...ys))
+  const at = { x, y, w: Math.ceil(Math.max(...xs)) - x, h: Math.ceil(Math.max(...ys)) - y, pos: k.vec2(x, y) }
+  if (hollowFor.has(k)) return at
+  const canvas = document.createElement('canvas')
+  canvas.width = at.w
+  canvas.height = at.h
+  const ctx = canvas.getContext('2d')
+  ctx.translate(-x, -y)
+  ctx.beginPath()
+  art.ring.forEach(point => ctx.lineTo(point.x, point.y))
+  ctx.closePath()
+  ctx.fill()
+  const ground = Habitat.get()[floor]
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.beginPath()
+  ctx.moveTo(x, y)
+  for (let px = x; px <= x + at.w + HOLLOW_STEP; px += HOLLOW_STEP) ctx.lineTo(px, Habitat.topY(ground, px))
+  ctx.lineTo(x + at.w + HOLLOW_STEP, y)
+  ctx.closePath()
+  ctx.fill()
+  k.loadSprite(HOLLOW, canvas, { singular: true })
+  BakeCache.freeCanvas(canvas)
+  hollowFor.add(k)
+  return at
+}
+//
+// The burrow is painted in the soil: only the light comes up round it.
 //
 function drawNothing() {}
 //

@@ -511,6 +511,7 @@ export function sceneMenu(k) {
       forestLife: null,
       closed: false,
       lifeReady: false,
+      valeraOverGround: { x: 0, up: 0, beat: 0 },
       revealIn: MENU_REVEAL_FRAMES,
       revealWait: 0,
       cover: 1
@@ -1130,13 +1131,14 @@ function updateMenuForestLife(inst, dt) {
   updateMenuWaterCycle(life, dt)
 }
 //
-// The crawler and the bug bend the plants, the grass and the flower they
-// brush past, as in the level.
+// The crawler, the bug and Valera by the ground bend the plants, the grass
+// and the flower they brush past, as in the level.
 //
 function updateMenuGrass(inst, dt) {
   const { grass, forestLife } = inst
   ForestGrass.beginMovers(grass)
   ForestGrass.addAnimals(grass, forestLife?.bug, AppleBug.isOnSurface(forestLife?.bug), inst.crawler)
+  ForestGrass.addFlyer(grass, Valera.overGround(forestLife?.valera, inst.valeraOverGround), inst.k.time())
   ForestGrass.onUpdate(grass, dt, null)
   PlantSway.onUpdate(inst.plantSway, grass.movers, grass.moverCount, dt, null)
   for (let i = 0; forestLife && i < grass.moverCount; i++) WaterFlower.onBrushed(forestLife.flower, grass.movers[i], dt)

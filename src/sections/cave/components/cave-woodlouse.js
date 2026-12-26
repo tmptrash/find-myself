@@ -35,8 +35,9 @@ import { parseHex } from '../../../utils/helper.js'
 // off, it falls (FALL_G) and lands on whatever is under it — a floor, or
 // a stone hanging in the air (read off the ground itself) — with a bounce
 // of BOUNCE from falls faster than BOUNCE_FROM, and a tremor. The hero
-// walking into it pushes it before him (PUSH of his speed), as a newt
-// does with its nose (nudge); he may stand
+// walking into it pushes it before him (PUSH of his speed); a newt goes
+// over it as over a stone (cave-eco.js layStones: `stone`, how much of one
+// it is to a newt by now, `stoneAt` and `stoneT`, when it last was); he may stand
 // on it (it gives the level a line along its top) — it does not roll or
 // open while he does (its time to open counts again once he is off). Over a
 // burrow's mouth it rolls on while the running hero pushes it (`rushed`:
@@ -52,9 +53,11 @@ import { parseHex } from '../../../utils/helper.js'
 // back for FLIP..+RANGE s; a landing a little farther off makes a walking
 // one curl up — each after its own start (up to STARTLE_LAG s).
 // It opens after OPEN..+RANGE s without a threat (drawn anew each time it
-// curls up), at rest, and walks off. Each woodlouse has its own pace
-// (drawn once, see paceOf): it curls in and out over CURL_TIME times its
-// CURL_PACE, stands up from its back OPEN_TIME times its OPEN_PACE after
+// curls up; in a burrow's chamber DEN_OPEN..+RANGE s: the pit's woodlice
+// keep their time there), lying still — rolling, it counts anew —, and
+// walks off at once (it thinks as it stands up). Each woodlouse has its own pace
+// (drawn once, see paceOf): it curls in over CURL_TIME times its
+// CURL_PACE and out UNCURL of that, stands up from its back OPEN_TIME times its OPEN_PACE after
 // opening, and waits SHY times longer or shorter to open — so a crowd
 // startled together never curls nor opens as one. A stalk-eye may coil round it as it
 // goes by, or as its ball rolls by (coil): it curls up at once (a rolling
@@ -333,14 +336,17 @@ const SNOUT = 2
 const WAIT_TURN = 2
 const CURL_TIME = 0.4
 const CURL_R = 66
-const OPEN = 5
-const OPEN_RANGE = 15
+const OPEN = 2
+const OPEN_RANGE = 5
+const DEN_OPEN = 5
+const DEN_OPEN_RANGE = 15
+const UNCURL = 0.7
 const FLING_X = 240
 const FLING_UP = 160
 const FLING_SPIN = 0.25
-const OPEN_TIME = 0.6
+const OPEN_TIME = 0.4
 const CURL_PACE = [0.6, 1.7]
-const OPEN_PACE = [0.6, 1.8]
+const OPEN_PACE = [0.6, 1.4]
 const SHY = [0.6, 1.5]
 const STARTLE_LAG = 0.35
 const FLIP = 8
@@ -714,6 +720,9 @@ export function create(cfg) {
     parted: 0,
     byHero: 0,
     byNewt: 0,
+    stone: 0,
+    stoneAt: NaN,
+    stoneT: NaN,
     atWall: 0,
     stuckL: false,
     stuckR: false,
@@ -794,7 +803,7 @@ export function create(cfg) {
 export function think(inst, dt, told, eco) {
   inst.energy = Math.max(0, inst.energy - BURN * dt)
   inst.stood = eco.hero.ride === inst.id
-  inst.calm = told.threat || inst.stood ? 0 : inst.calm + dt
+  inst.calm = told.threat || inst.stood || inst.state === STATE.ROLLING ? 0 : inst.calm + dt
   inst.wetFor = Math.max(0, inst.wetFor - dt)
   inst.shunFor = inPen(inst, inst.x) ? Math.max(0, inst.shunFor - dt) : inst.shunFor
   if (inst.coiled || inst.den >= 0 || inst.dying) return
@@ -1151,26 +1160,6 @@ export function bitten(inst) {
   inst.pull = 0
   inst.shake = SHAKE_TIME
   return { from: inst.left, to, xs: new Float32Array(SHELL), ys: new Float32Array(SHELL), girth: new Float32Array(SHELL) }
-}
-
-/**
- * Something going along its floor (a newt's nose) has come up against the
- * ball from `fromX`, heading `way` (1 / -1) at `speed` px/s: the ball is
- * pushed on before it (PUSH of that), as by the hero, by `most` px at the
- * most (one lying deep in it leapt out at once) — not one held, plugged nor
- * stood on.
- * @param {Object} inst - Woodlouse
- * @param {number} fromX - World X of what pushes it (its front)
- * @param {number} way - The way it heads
- * @param {number} speed - Its pace (px/s)
- * @param {number} most - The farthest it is moved now (px)
- */
-export function nudge(inst, fromX, way, speed, most) {
-  const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING
-  if (!ball || inst.coiled || inst.plug || inst.stood || !inst.grounded || inst.den >= 0) return
-  inst.vx = way * Math.max(Math.abs(inst.vx), speed * PUSH)
-  inst.x += Math.max(-most, Math.min(most, fromX + way * BALL_R - inst.x))
-  setState(inst, STATE.ROLLING)
 }
 
 /**
@@ -1645,6 +1634,8 @@ function standUp(inst) {
   inst.y += inst.flipFor > 0 ? 0 : BALL_R - BODY_UP
   inst.flipFor = 0
   inst.goal = inst.x
+  inst.wait = 0
+  inst.thinkAt = 0
   setState(inst, STATE.WALK)
 }
 //
@@ -2413,7 +2404,7 @@ function landInDen(inst, eco, hole) {
   inst.stage = DEN.REST
   inst.vx = 0
   inst.calm = 0
-  inst.openAfter = openDelay(inst)
+  inst.openAfter = openDelay(inst, true)
   setState(inst, STATE.CURLED)
   Sense.shake(eco.tremors, eco.time, hole.x, hole.y, hole.floor, LAND_TREMOR, Sense.SRC.LOUSE)
 }
@@ -3853,7 +3844,7 @@ function move(inst, dt, eco, seen) {
   startleOn(inst, dt)
   inst.dying && dryOn(inst, dt)
   const ball = inst.state === STATE.CURLED || inst.state === STATE.ROLLING || (inst.den >= 0 && inst.stage === DEN.REST && !inst.gnaw && !inst.wasGnaw && !inst.leaving)
-  inst.curl = Math.max(0, Math.min(1, inst.curl + (ball ? dt : -dt) / (CURL_TIME * inst.pace.curl)))
+  inst.curl = Math.max(0, Math.min(1, inst.curl + (ball ? dt : -dt / UNCURL) / (CURL_TIME * inst.pace.curl)))
   inst.placed = inst.placed && !inst.coiled
   inst.errand && (inst.coiled || inst.den >= 0 || inst.climb >= 0 || inst.driven > 0) && endErrand(inst)
   if (inst.coiled) return
@@ -3910,9 +3901,10 @@ function randomIn([from, to]) {
   return from + Math.random() * (to - from)
 }
 //
-// How long it waits to open this time (see OPEN, SHY).
+// How long it waits to open this time (see OPEN, SHY; `inDen`: come to rest in a burrow's chamber).
 //
-function openDelay(inst) {
+function openDelay(inst, inDen = false) {
+  if (inDen) return (DEN_OPEN + Math.random() * DEN_OPEN_RANGE) * inst.pace.shy
   return (OPEN + (inst.errand ? 0 : Math.random() * OPEN_RANGE)) * inst.pace.shy
 }
 //

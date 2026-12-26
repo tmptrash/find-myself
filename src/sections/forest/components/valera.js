@@ -47,6 +47,7 @@ const COLORS = FOREST_PAL.valera
 const TAU = Math.PI * 2
 const MAX_FRAME_DT = 0.1
 const VIEW_MARGIN = 160
+const GROUND_NEAR = 140
 //
 // It turns to face its flight once it goes sideways faster than FACE_MIN_V
 // px/s, but not while it hovers; else it turns to a hero
@@ -262,6 +263,24 @@ export function create(cfg) {
   settle(inst, home)
   Body.onUpdate(inst.body, inst.pose)
   return inst
+}
+
+/**
+ * Where it is by the ground of one of its ground stops (within GROUND_NEAR
+ * px of it across), for what grows there (forest-grass.js addFlyer).
+ * @param {Object|null} inst - Valera inst
+ * @param {{x: number, up: number, beat: number}} out - Filled: where it is (world X), how high over that ground its feet are (px), how hard its wings beat (0 … 1)
+ * @returns {Object|null} out; null: no such stop near, or it is hidden
+ */
+export function overGround(inst, out) {
+  if (!inst?.isVisible()) return null
+  const { pose, stops, scale } = inst
+  const stop = stops.find(one => one.perch === PERCH.GROUND && Math.abs(one.x - pose.x) <= GROUND_NEAR)
+  if (!stop) return null
+  out.x = pose.x * scale
+  out.up = Math.max(0, stop.y - pose.y) * scale
+  out.beat = pose.beat
+  return out
 }
 
 /**

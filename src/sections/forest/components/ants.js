@@ -43,6 +43,7 @@ const REACHED = 3
 // It walks with its middle so far over the ground's line (px).
 //
 const GROUND_LIFT = 1.8
+const GROUND_KEPT = 1
 //
 // How long it goes for one spot at the most (s), how often it stops once there and for
 // how long; its feelers go FIDGET rad either way meanwhile.
@@ -115,7 +116,7 @@ const bakedFor = new WeakSet()
  */
 export function create({ k, places, grounds, groundAt, groundZ, scale = 1, carriedZ = null }) {
   bakedFor.has(k) || bake(k)
-  const inst = { k, groundAt, scale, carriedZ, isHidden: false, view: null, ants: [], homes: [], usual: 0, v: k.vec2(0, 0), color: k.rgb(255, 255, 255), spot: {} }
+  const inst = { k, groundAt, scale, carriedZ, isHidden: false, view: null, ground: new Map(), groundAge: 0, ants: [], homes: [], usual: 0, v: k.vec2(0, 0), color: k.rgb(255, 255, 255), spot: {} }
   const homes = grounds.map(ground => ({ ...ground, isGround: true, z: groundZ, ants: Math.round((ground.x2 - ground.x1) / GROUND_STEP), doors: places.flatMap(({ doors }) => doors.filter(({ x }) => x > ground.x1 && x < ground.x2)) }))
   homes.forEach(ground => {
     ground.nests = ground.doors.filter(({ to }) => to.takes === LOAD.NEEDLE)
@@ -146,7 +147,13 @@ export function create({ k, places, grounds, groundAt, groundZ, scale = 1, carri
  */
 export function onUpdate(inst, dt, view = null) {
   inst.view = view
-  inst.isHidden || inst.ants.forEach(ant => live(inst, ant, dt))
+  inst.groundAge += dt
+  if (inst.groundAge > GROUND_KEPT) {
+    inst.ground.clear()
+    inst.groundAge = 0
+  }
+  if (inst.isHidden) return
+  for (let i = 0; i < inst.ants.length; i++) live(inst, inst.ants[i], dt)
 }
 
 /**
@@ -352,8 +359,17 @@ function settle(inst, ant) {
     ant.y = overGround(inst, ant.x)
   }
 }
-function overGround({ groundAt, scale }, x) {
-  return groundAt(x) - GROUND_LIFT * scale
+//
+// How high an ant stands on the ground at x: the ground there, kept by the px
+// for GROUND_KEPT s (see onUpdate) — a walking ant asks for the same px frame
+// after frame, and the level answers each time with a ray down through all
+// that lies there.
+//
+function overGround(inst, x) {
+  const col = Math.round(x)
+  let y = inst.ground.get(col)
+  y === undefined && inst.ground.set(col, (y = inst.groundAt(col)))
+  return y - GROUND_LIFT * inst.scale
 }
 function onDraw(inst, z) {
   const { ants, view, v, carriedZ, isHidden } = inst
@@ -430,8 +446,8 @@ function walkGround(inst, ant, pace, dt) {
   const steep = Math.atan2(y - ant.y, way * REACHED * inst.scale)
   turnTo(ant, steep, dt)
   ant.x += way * pace * Math.max(Math.abs(Math.cos(steep)), 1 / REACHED)
-  ant.y += (overGround(inst, ant.x) - ant.y) * Math.min(1, dt * TURN_RATE * 2)
-  ant.y = Math.min(ant.y, overGround(inst, ant.x))
+  const ground = overGround(inst, ant.x)
+  ant.y = Math.min(ground, ant.y + (ground - ant.y) * Math.min(1, dt * TURN_RATE * 2))
 }
 //
 // Along a line, over to one side of it and the other.

@@ -84,7 +84,8 @@ const MAX_DT = 0.05
 const RAD_TO_DEG = 180 / Math.PI
 const VIEW_PAD = 40
 //
-// How the forest's animals bend what they pass: the bug by BUG_POINTS along
+// How the forest's animals bend what they pass (each of them: the hero, the
+// apple bug, the centipede, Valera): the bug by BUG_POINTS along
 // its body, the centipede by every segment, one after another past the same
 // plant, so each of them only PREDATOR.force as hard as the hero. Both are
 // heavy and walk slowly: each has a full speed of its own, the centipede's no
@@ -99,6 +100,16 @@ const PREDATOR = { reach: 20, fullSpeed: 55, force: 0.2 }
 const GAIT = 0.9
 const STRIDE = 46
 const ANIMAL_TALL = 32
+//
+// Valera by the ground (addFlyer): down on it, or its feet within FLYER.low px
+// of it, it holds the blades under it apart and bends them as it comes and
+// goes, as any animal; its wings beating within FLYER.high px over the ground
+// blow on the grass to either side of it — the lower, the harder: two gusts,
+// each FLYER.off px from it and FLYER.swing px to and fro FLYER.hz times a
+// second (out together and in together), reaching FLYER.wash px.
+//
+const FLYER = { reach: 16, fullSpeed: 120, low: 24, high: 120, off: 30, swing: 10, hz: 3, wash: 34, washSpeed: 160, force: 1.4 }
+const TAU = Math.PI * 2
 //
 // The ants go up the tallest blade of a tuft when it is at least so high (world px at the
 // level's size), nearly to its tip.
@@ -185,6 +196,22 @@ export function addAnimals(inst, bug, isBugOut, predator) {
   if (!predator || predator.obj?.hidden) return
   const force = PREDATOR.force * (1 + GAIT * Math.sin(predator.x / STRIDE * Math.PI * 2))
   predator.segments.forEach(seg => addMover(inst, seg.x, PREDATOR.reach, PREDATOR.fullSpeed, force))
+}
+
+/**
+ * Reports Valera (after addAnimals: the list keeps its order): itself, and
+ * its wings' wind to its left and to its right (see FLYER).
+ * @param {Object} inst - Grass inst
+ * @param {{x: number, up: number, beat: number}|null} flyer - Where it is (world X), how high over the ground there its feet are (px) and how hard its wings beat (0 … 1); null: nowhere near the ground
+ * @param {number} time - The scene's time (s)
+ */
+export function addFlyer(inst, flyer, time) {
+  const x = flyer?.x ?? 0
+  const blow = flyer ? Math.max(0, 1 - flyer.up / FLYER.high) * flyer.beat : 0
+  const swing = FLYER.off + FLYER.swing * Math.sin(time * FLYER.hz * TAU)
+  addMover(inst, x, flyer && flyer.up <= FLYER.low ? FLYER.reach : 0, FLYER.fullSpeed)
+  addMover(inst, x - swing, blow > 0 ? FLYER.wash : 0, FLYER.washSpeed, FLYER.force * blow)
+  addMover(inst, x + swing, blow > 0 ? FLYER.wash : 0, FLYER.washSpeed, FLYER.force * blow)
 }
 
 /**

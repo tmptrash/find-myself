@@ -22,7 +22,9 @@ import * as EcoAtlas from './cave-eco-atlas.js'
 // A jumper turned the other way is drawn mirrored as a whole (its own
 // transform), never part by part — and comes round to that way over
 // TURN_TIME s (turnRound: narrowed along its own line to TURN_LEAST of its
-// length as it swings toward the eye), as it does to a new lie: a body
+// length as it swings toward the eye — or to a least of its own: a round
+// body is as wide as that seen end on; `side` tells how much of its front
+// it shows meanwhile, for what stands to either side of it), as it does to a new lie: a body
 // whose frame springs by more than TILT_SPRING rad in a frame (onto a wall,
 // off a ceiling) is drawn turning there as long. One not drawn for
 // TURN_GAP s is drawn as it is.
@@ -180,21 +182,23 @@ export function drawFolded(inst, name, root, tip, x, y, angle, long, across, far
 
 /**
  * How a jumper's turning round and over is drawn, none yet (turnRound).
- * @returns {{at: number, handed: number, turn: number, up: number, off: number, wide: number}}
+ * @returns {{at: number, handed: number, turn: number, up: number, off: number, wide: number, side: number}}
  */
 export function createTurn() {
-  return { at: -Infinity, handed: 1, turn: 1, up: 0, off: 0, wide: 1 }
+  return { at: -Infinity, handed: 1, turn: 1, up: 0, off: 0, wide: 1, side: 0 }
 }
 
 /**
  * Follows a jumper's frame from draw to draw (see TURN_TIME): how wide it
  * is drawn along its own line (`wide`, below 0: still the way it faced)
- * and how far its picture is turned from where its frame lies (`off`, rad).
+ * and how far its picture is turned from where its frame lies (`off`, rad);
+ * how much it is seen end on meanwhile (`side`, 0 … 1 at the turn's middle).
  * @param {Object} turn - From createTurn, kept by the jumper
  * @param {Object} k - Kaplay instance
  * @param {Object} body - The jumper: its frame (hx, hy along it, gx, gy down into the soil)
+ * @param {number} [least=TURN_LEAST] - The least it is narrowed to, of its length
  */
-export function turnRound(turn, k, body) {
+export function turnRound(turn, k, body, least = TURN_LEAST) {
   const now = k.time()
   const gap = now - turn.at
   const handed = body.hx * body.gy - body.hy * body.gx < 0 ? -1 : 1
@@ -205,7 +209,8 @@ export function turnRound(turn, k, body) {
   turn.turn = fresh ? 1 : handed === turn.handed ? Math.min(1, turn.turn + share) : 0
   turn.off = fresh ? 0 : turn.off * (1 - share)
   !fresh && Math.abs(sprung) > TILT_SPRING && (turn.off = wrap(turn.off + sprung))
-  turn.wide = EcoAtlas.turnWidth(turn.turn, TURN_LEAST)
+  turn.wide = EcoAtlas.turnWidth(turn.turn, least)
+  turn.side = Math.sin(turn.turn * Math.PI)
   turn.at = now
   turn.handed = handed
   turn.up = up

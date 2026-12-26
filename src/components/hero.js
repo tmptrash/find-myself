@@ -725,6 +725,15 @@ export function isAtEase(inst) {
 }
 
 /**
+ * Whether he stands on his feet looking at something of his own accord (a place he has come to).
+ * @param {Object} inst - Hero instance
+ * @returns {boolean}
+ */
+export function isLookingAbout(inst) {
+  return inst.standLegsOn && HeroGesture.isLooking(inst.gesture)
+}
+
+/**
  * Has him go on standing at ease: he does not squat of his own accord meanwhile (call it every frame).
  * @param {Object} inst - Hero instance
  */

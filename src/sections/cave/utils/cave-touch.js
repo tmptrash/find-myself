@@ -10,6 +10,8 @@ import { CFG } from '../../../cfg.js'
 // no rattle); a small body's softer (its weight, LEAST at the least). His
 // middle and not his side: a step away and back is a touch again. One thing
 // sounds no oftener than every GAP s: a row of balls rolling by is no rattle.
+// Only a body within REACH px of a thing across is asked whether it is on it
+// (a stalk-eye's stalk leans no farther off its eye).
 //
 const AGAIN = 0.05
 const AGAIN_STILL = 0.5
@@ -17,6 +19,7 @@ const STILL_PACE = 30
 const GAP = 0.12
 const LEAST = 0.3
 const HEAR = CFG.audio.hear.hop
+const REACH = 360
 
 /**
  * Creates the record of who is on what.
@@ -39,8 +42,14 @@ export function create(eyes, flowers, sound) {
  */
 export function onUpdate(inst, bodies, ear, dt, shown) {
   inst.time += dt
-  shown.eyes && inst.eyes.forEach((eye, i) => listenAt(inst, inst.onEyes[i], bodies, ear, dt, eye.eye, body => StalkEye.meets(eye, body), CaveSound.playEyeTouch))
-  shown.flowers && inst.flowers.flowers.forEach((flower, i) => listenAt(inst, inst.onFlowers[i], bodies, ear, dt, flower.foot, body => DryFlowers.meets(inst.flowers, i, body), CaveSound.playDryTouch))
+  for (let i = 0; i < inst.eyes.length && shown.eyes; i++) listenAt(inst, inst.onEyes[i], bodies, ear, dt, inst.eyes[i].eye, meetsEye, inst.eyes[i], CaveSound.playEyeTouch)
+  for (let i = 0; i < inst.flowers.flowers.length && shown.flowers; i++) listenAt(inst, inst.onFlowers[i], bodies, ear, dt, inst.flowers.flowers[i].foot, meetsFlower, i, CaveSound.playDryTouch)
+}
+function meetsEye(inst, eye, body) {
+  return StalkEye.meets(eye, body)
+}
+function meetsFlower(inst, i, body) {
+  return DryFlowers.meets(inst.flowers, i, body)
 }
 //
 // Who was last on a thing (`last`: each body's moment), and when it was last
@@ -50,12 +59,16 @@ function createMark() {
   return { last: new WeakMap(), heardAt: -Infinity }
 }
 //
-// One thing at `at`, if the hero could hear it: who is on it now.
+// One thing at `at`, if the hero could hear it: who is on it now (`isOn`
+// asked of it by `which`, the thing itself or its number).
 //
-function listenAt(inst, mark, bodies, ear, dt, at, isOn, play) {
+function listenAt(inst, mark, bodies, ear, dt, at, isOn, which, play) {
   const near = CaveSound.nearOf(ear, at.x, at.y, HEAR)
   if (near <= 0) return
-  for (let i = 0; i < bodies.length; i++) isOn(middleOf(inst, bodies[i], dt)) && note(inst, mark, bodies[i], near, at.x, play)
+  for (let i = 0; i < bodies.length; i++) {
+    if (Math.abs(bodies[i].x - at.x) > REACH) continue
+    isOn(inst, which, middleOf(inst, bodies[i], dt)) && note(inst, mark, bodies[i], near, at.x, play)
+  }
 }
 //
 // A body's middle, top to bottom, with the way it has come this frame: a

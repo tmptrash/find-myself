@@ -69,12 +69,12 @@ export function onUpdate(inst, dt, neck, way, floor) {
   if (dt <= 0) return
   const steps = Math.max(1, Math.round(dt / STEP))
   const tick = dt / steps
-  const from = { ...inst.neck }
+  const { x, y, z } = inst.neck
   for (let i = 1; i <= steps; i++) {
     const u = i / steps
-    inst.neck.x = mix(from.x, neck.x, u)
-    inst.neck.y = mix(from.y, neck.y, u)
-    inst.neck.z = mix(from.z, neck.z, u)
+    inst.neck.x = mix(x, neck.x, u)
+    inst.neck.y = mix(y, neck.y, u)
+    inst.neck.z = mix(z, neck.z, u)
     fall(inst, tick)
     pull(inst, way)
     for (let n = 0; n < HOLDS; n++) hold(inst, floor)

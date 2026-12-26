@@ -375,6 +375,7 @@ function brushPlants(inst) {
   Brushers.begin(brushers)
   Brushers.addRunners(brushers, inst.runners, dt)
   Brushers.addFish(brushers, inst.fish, dt)
+  inst.lake && Brushers.addLake(brushers, inst.striders, inst.lurker, inst.trumpet, dt)
   inst.haggy && Brushers.addClimber(brushers, inst.haggy, dt)
   inst.eyes.forEach(eye => StalkEye.brush(eye, brushers.bodies, dt))
   inst.front && Front.onUpdate(inst.front, brushers.bodies, dt)

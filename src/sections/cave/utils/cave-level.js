@@ -3943,7 +3943,7 @@ function brushersOf(inst) {
   const dt = inst.k.dt()
   const out = inst.brushers
   const { BRUSH } = Brushers
-  Brushers.begin(out)
+  Brushers.begin(out, inst.drawView)
   const char = inst.heroInst?.character
   const at = heroPos(inst) ?? (inst.underLake && !heroHidden(inst) && char?.exists?.() ? char.pos : null)
   at && Brushers.add(out, inst.heroInst, BRUSH.hero, at.x, at.y, dt)
@@ -3953,6 +3953,7 @@ function brushersOf(inst) {
   shows(inst, Layers.LAYER.RUNNERS) && Brushers.addRunners(out, inst.runners, dt)
   shows(inst, Layers.LAYER.SLUG) && Brushers.add(out, inst.slug, BRUSH.slug, inst.slug.head, inst.slug.y, dt)
   inst.lakeSeen && shows(inst, Layers.LAYER.FISH) && Brushers.addFish(out, inst.fish, dt)
+  inst.lakeSeen && Brushers.addLake(out, shows(inst, Layers.LAYER.STRIDERS) ? inst.striders : null, shows(inst, Layers.LAYER.LURKER) ? inst.lurker : null, shows(inst, Layers.LAYER.TRUMPET) ? inst.trumpet : null, dt)
   shows(inst, Layers.LAYER.HAGGY) && Brushers.addClimber(out, inst.haggy, dt)
   return out.bodies
 }

@@ -171,10 +171,11 @@ export function create(cfg) {
  * @param {{x: number, y: number}} foot - World point where the trunk meets the ground
  * @param {number} scale - World px per picture px
  * @param {number} z - The tree's draw z
+ * @param {() => boolean} [isShown] - Whether it shows now
  * @returns {Array<Object>} Places (forest-ant-place.js)
  */
-export function antPlaces(foot, scale, z) {
-  return AntPlace.onBark({ rows: TRUNK_ROWS, shares: BARK_SHARES, at: { x: FOOT_X, y: FOOT_Y }, foot, scale, z, ants: ANTS })
+export function antPlaces(foot, scale, z, isShown) {
+  return AntPlace.onBark({ rows: TRUNK_ROWS, shares: BARK_SHARES, at: { x: FOOT_X, y: FOOT_Y }, foot, scale, z, ants: ANTS, isShown })
 }
 
 /**

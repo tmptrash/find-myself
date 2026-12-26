@@ -5,9 +5,9 @@ import * as MeshSink from '../../../utils/mesh-sink.js'
 
 //
 // Valera's tail wound round a branch (components/valera.js), as a snake or a
-// chameleon holds on: a true screw round the wood, worked out in space. From the
-// hips it comes down over the wood's face, goes under it, up behind it, over its
-// top and down its face again, TURNS times round, coil by coil toward the trunk,
+// chameleon holds on: a true screw round the wood, worked out in space, always behind it, away
+// from its feet. From the hips it goes back and down over the wood's face BACK px behind them, goes under it, up behind it, over its
+// top and down its face again, TURNS times round, coil by coil on away from the feet,
 // each thinner than the last and GAP px from it; its last TIP px hang and stir.
 //
 // x goes along the branch, y down, z toward the viewer; `turn` is the angle round
@@ -26,7 +26,7 @@ const GAP = 3
 const OUT = 0.13
 const GRIP = 9
 const TIP = 17
-const FROM = 1
+const BACK = 9
 const SLIM = 0.6
 const SLIM_AT = 0.14
 const STATIONS = 150
@@ -52,12 +52,13 @@ const LEAST = 0.05
 // bark: the one goes over into the other between these shares of the way from
 // the hips to the wood's face. Drawn off the wood it shows its side again: over these
 // shares (TURN_BACK) of its length gone from there. It is darker by DARK.under where it turns under
-// the wood, by DARK.behind behind it, and casts a shade on the bark, moved off it by SHADE
+// the wood, by DARK.behind behind it (what hangs loose there, off the bark in the open light, DARK.loose of
+// that), and casts a shade on the bark, moved off it by SHADE
 // of its breadth there and SHADE.wide times as wide.
 //
 const TWIST = { from: 0.45, to: 1.05 }
 const TURN_BACK = { from: 0.45, to: 0.9 }
-const DARK = { under: 0.42, behind: 0.38 }
+const DARK = { under: 0.42, behind: 0.38, loose: 0.3 }
 const SHADE = { x: 0.16, y: 0.12, wide: 1.15, opacity: 0.34 }
 //
 // What is drawn of it: past the wood's upper and lower edge what is behind it, its
@@ -65,14 +66,20 @@ const SHADE = { x: 0.16, y: 0.12, wide: 1.15, opacity: 0.34 }
 //
 const SHOWS = { OVER: 'over', UNDER: 'under', SHADE: 'shade', FACE: 'face' }
 /**
- * The two branches it sits on, as painted round its spot there: every STEP px
- * from it toward the trunk (`side`: 1 to the right) the wood's upper and lower
+ * The two branches it sits on, as painted to either side of its spot there: every
+ * WOOD_STEP px from it (`side`: 1 to the right) the wood's upper and lower
  * edge, px from the spot. Read (topAt, bottomAt) in the body's own px, SIZE of
  * a world px each.
  */
 export const WOOD = {
-  LEFT_TREE: { side: 1, top: [-1, -1, -1, -1, -1, -0.5, 0, 0], bottom: [8, 8.7, 9.6, 10.2, 11.2, 12.6, 13.7, 14.2] },
-  RIGHT_TREE: { side: -1, top: [3, 3, 2, 0, -1, -1, 1, 2], bottom: [14, 15, 15.6, 15, 13.4, 14, 16, 18] }
+  LEFT_TREE: {
+    left: { side: -1, top: [-1, -1, -1, -0.5, 0.5, 1, 1, 0], bottom: [8, 8, 8, 8.5, 8.7, 8.5, 6, 4] },
+    right: { side: 1, top: [-1, -1, -1, -1, -1, -0.5, 0, 0], bottom: [8, 8.7, 9.6, 10.2, 11.2, 12.6, 13.7, 14.2] }
+  },
+  RIGHT_TREE: {
+    left: { side: -1, top: [3, 3, 2, 0, -1, -1, 1, 2], bottom: [14, 15, 15.6, 15, 13.4, 14, 16, 18] },
+    right: { side: 1, top: [3, 2.5, 2.5, 2.8, 3, 3, 3.2, 4], bottom: [14, 13.2, 12.8, 12.5, 11, 10.8, 9.8, 8.5] }
+  }
 }
 const WOOD_STEP = 8
 
@@ -103,16 +110,25 @@ export function create(k, body) {
 }
 
 /**
+ * The part of a branch behind it, that its tail goes round.
+ * @param {Object} branch - One of WOOD
+ * @param {number} facing - Which way it faces: -1 left, 1 right
+ * @returns {{side: number, top: number[], bottom: number[]}}
+ */
+export function behind(branch, facing) {
+  return facing > 0 ? branch.left : branch.right
+}
+
+/**
  * Works out the way round a branch.
  * @param {Object} inst - Coil inst
- * @param {Object|null} wood - One of WOOD (null: it is not on a branch)
+ * @param {Object|null} wood - The part of a branch it goes round (behind; null: it is not on a branch)
  * @param {number} hipsY - How high the hips are as it stands, px from the spot (up is less)
  */
 export function settle(inst, wood, hipsY) {
   inst.wood = wood
   if (!wood) return
-  const middle = middleAt(wood, FROM)
-  inst.near = middle - hipsY
+  inst.near = Math.hypot(middleAt(wood, BACK) - hipsY, BACK)
   inst.long = FIRST_LONG
   for (let i = 0; i < FITS; i++) {
     inst.way = windingWay(inst)
@@ -196,8 +212,8 @@ export function onDraw(inst) {
 
 /**
  * The branch's upper edge.
- * @param {Object} wood - One of WOOD
- * @param {number} x - Px from the spot toward the trunk
+ * @param {Object} wood - The part of a branch it goes round (behind)
+ * @param {number} x - Px from the spot along it
  * @returns {number} Px from the spot, down
  */
 export function topAt(wood, x) {
@@ -226,7 +242,7 @@ function thickAt({ body }, u) {
 function windingWay(inst) {
   const { wood, near, long } = inst
   const way = []
-  let x = FROM
+  let x = BACK
   let turn = 0
   for (let s = near; turn < TURNS * TAU - TAU * HALF * HALF; s += WAY_STEP) {
     const thick = thickAt(inst, s / long)
@@ -295,12 +311,12 @@ function fullAt({ body }, u) {
   return Math.max(LEAST, along(body.taper, 1 - u) / body.thick)
 }
 //
-// Where the wound tail is `s` px from the hips: on its way down to the wood's
+// Where the wound tail is `s` px from the hips: on its way back and down to the wood's
 // face, or round the wood.
 //
 function wayAt({ way, near }, hips, s) {
   const first = way[0]
-  if (s < near) return { x: mix(hips.x, first.x, s / near), y: mix(hips.y, first.y, s / near), z: first.z, turn: 0, slant: first.slant, out: first.out, round: first.round }
+  if (s < near) return { x: mix(hips.x, first.x, smooth(s / near)), y: mix(hips.y, first.y, s / near), z: first.z, turn: 0, slant: first.slant, out: first.out, round: first.round }
   return way[Math.min(way.length - 1, Math.round((s - near) / WAY_STEP))]
 }
 //
@@ -337,7 +353,8 @@ function laySkin({ line, wood, skin }, side) {
     const acrossX = mix((b.y - a.y) / long, Math.cos(p.slant), p.held) * half * side
     const acrossY = mix((a.x - b.x) / long, -Math.sin(p.slant) * wood.side * Math.cos(p.turn), p.held) * half * side
     skin.across[i] = acrossX
-    skin.light[i] = 255 * (1 - DARK.under * Math.max(0, Math.sin(p.turn))) * (p.z < 0 ? 1 - DARK.behind : 1)
+    const dark = mix(DARK.loose, 1, p.held)
+    skin.light[i] = 255 * (1 - DARK.under * dark * Math.max(0, Math.sin(p.turn))) * (p.z < 0 ? 1 - DARK.behind * dark : 1)
     for (let n = 0; n < ROWS; n++) {
       const v = shareAcross(n)
       const flat = Math.min(1, Math.abs(v) / p.full)

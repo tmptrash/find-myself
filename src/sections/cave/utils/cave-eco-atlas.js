@@ -114,6 +114,12 @@ const BYTE_MAX = 255
 const DEG = 180 / Math.PI
 const STRIP_MAX = 64
 //
+// What a limb is drawn with (drawJoined), the same one refilled each time, and how fine a
+// newt's bends (the small animals' legs: a cut of the ribbon a cut of their pictures).
+//
+const JOINED = { pieces: [], joints: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }], how: {} }
+const HANDED_FINE = 2
+//
 // A strip's picture drawn whole as a part (a newt's mouthful of worm) has
 // no pivot of its own: it is drawn about its middle.
 //
@@ -184,7 +190,7 @@ const PARTS = [
   { name: 'hopperBit3', piece: 'hopperTibia', size: SIZE.hopper },
   ...limbs('glowAphid', SIZE.glow, 3),
   ...limbs('louse', SIZE.louse, 5),
-  ...limbs('blindNewt', SIZE.newtLeg, NEWT_LIMBS).map(spec => ({ ...spec, joined: true })),
+  ...limbs('blindNewt', SIZE.newtLeg, NEWT_LIMBS).map(spec => ({ ...spec, handed: true })),
   ...rooted('blindNewtHand', SIZE.newtLeg, 'l'),
   ...rooted('blindNewtGill', SIZE.newt, 'r')
 ]
@@ -368,27 +374,8 @@ export function frameOf(k) {
 }
 
 /**
- * Draws a limb's part from one joint to the next (its own length is the
- * limb's: an animal's legs are solved to it).
- * @param {Object} k - Kaplay instance
- * @param {Object} part - A limb part
- * @param {number} x1 - World X of its upper joint
- * @param {number} y1 - World Y of its upper joint
- * @param {number} x2 - World X of its lower joint
- * @param {number} y2 - World Y of its lower joint
- * @param {boolean} mirrored - Mirrored left to right
- * @param {boolean} far - Tinted as a limb on the far side
- * @param {number} [opacity=1]
- * @param {number} [scale=1] - Its size, of its own
- * @param {Object} [tint] - A colour its picture is multiplied by (see drawPart)
- */
-export function drawLimb(k, part, x1, y1, x2, y2, mirrored, far, opacity = 1, scale = 1, tint = undefined) {
-  const way = Math.atan2(y2 - y1, x2 - x1)
-  drawPart(k, part, x1, y1, way - (mirrored ? Math.PI - part.axis : part.axis), mirrored, opacity, scale, far, 1, tint)
-}
-
-/**
- * Draws a thigh and a shin as one limb that bends (joined-limb.js: a newt's).
+ * Draws a thigh and a shin as one limb that bends (joined-limb.js): a newt's melts into its
+ * hand, any other ends in its painted claw.
  * @param {Object} k - Kaplay instance
  * @param {Object} thigh - The thigh's limb part
  * @param {Object} shin - The shin's limb part
@@ -405,7 +392,23 @@ export function drawLimb(k, part, x1, y1, x2, y2, mirrored, far, opacity = 1, sc
  * @param {number} [opacity=1]
  */
 export function drawJoined(k, thigh, shin, hx, hy, kx, ky, fx, fy, mirrored, far, scale = 1, tint = undefined, opacity = 1) {
-  JoinedLimb.onDraw(k, frameOf(k), thigh, shin, { x1: hx, y1: hy, x2: kx, y2: ky, x3: fx, y3: fy, size: thigh.size * scale, mirrored, color: tint ?? (far ? bakedFor.get(k).far : undefined), opacity })
+  const { pieces, joints, how } = JOINED
+  const [hip, knee, foot] = joints
+  pieces[0] = thigh
+  pieces[1] = shin
+  hip.x = hx
+  hip.y = hy
+  knee.x = kx
+  knee.y = ky
+  foot.x = fx
+  foot.y = fy
+  how.size = thigh.size * scale
+  how.mirrored = mirrored
+  how.isOpen = shin.isOpen
+  how.fine = shin.isOpen ? 1 : HANDED_FINE
+  how.color = tint ?? (far ? bakedFor.get(k).far : undefined)
+  how.opacity = opacity
+  JoinedLimb.onDraw(k, frameOf(k), pieces, joints, how)
 }
 
 /**
@@ -432,9 +435,7 @@ export function drawLooseLeg(k, thigh, shin, x, y, way, bend, mirrored, opacity 
   const fx = kx + Math.cos(way + bend) * shin.len * scale
   const fy = ky + Math.sin(way + bend) * shin.len * scale
   hand && drawPart(k, hand, fx, fy, way + bend, mirrored, opacity, scale, false, 1, tint)
-  if (thigh.band) return drawJoined(k, thigh, shin, x, y, kx, ky, fx, fy, mirrored, false, scale, tint, opacity)
-  drawLimb(k, thigh, x, y, kx, ky, mirrored, false, opacity, scale, tint)
-  drawLimb(k, shin, kx, ky, fx, fy, mirrored, false, opacity, scale, tint)
+  drawJoined(k, thigh, shin, x, y, kx, ky, fx, fy, mirrored, false, scale, tint, opacity)
 }
 
 /**
@@ -1128,6 +1129,7 @@ function build(specs, spots) {
       len: item.len ?? 0,
       size: item.size,
       band: item.band ?? null,
+      isOpen: item.isOpen ?? false,
       mids: item.mids ?? null,
       backs: item.backs ?? null,
       tailFrom: item.tailFrom ?? 0,
@@ -1155,7 +1157,8 @@ function itemOf(spec) {
     item.pivot = [top.x / src.width, top.y / src.height]
     item.axis = Math.atan2(low.y - top.y, low.x - top.x)
     item.len = Math.hypot(low.x - top.x, low.y - top.y) * spec.size
-    spec.joined && (item.band = JoinedLimb.bandOf(copyOf(src), top, low))
+    item.band = JoinedLimb.bandOf(src, top, low)
+    item.isOpen = !spec.handed
   }
   if (spec.root) {
     const at = middleOf(src, spec.root, ROOT_END)

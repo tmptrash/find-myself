@@ -14,6 +14,7 @@ import * as AntPlace from '../utils/forest-ant-place.js'
 // of the mound down to the stores, and does not come out with it again. In the nest they carry the eggs about.
 // Something may call one (visitorTo) and take it (take, leadTo, carry), throw it off (fling) or eat it (catchAnt):
 // another comes out of the nest instead.
+// On a branch in the crown one is lost to sight where leaves lie over it.
 // Seen from above, the same at any turn: one little sheet of FRAMES steps, once with every
 // load, all of the ants in one batch a layer. Those out of sight stand still.
 //
@@ -122,10 +123,10 @@ const bakedFor = new WeakSet()
  * @param {number|null} [cfg.carriedZ=null] - The draw z of one carried (carry)
  * @returns {Object} Ants inst
  */
-export function create({ k, places, grounds, groundAt, groundZ, scale = 1, carriedZ = null }) {
+export function create({ k, places, grounds, groundAt, groundZ, scale = 1, carriedZ = null, groundStep = GROUND_STEP }) {
   bakedFor.has(k) || bake(k)
-  const inst = { k, groundAt, scale, carriedZ, isHidden: false, view: null, ground: new Map(), groundAge: 0, ants: [], homes: [], usual: 0, v: k.vec2(0, 0), color: k.rgb(255, 255, 255), spot: {} }
-  const homes = grounds.map(ground => ({ ...ground, isGround: true, z: groundZ, ants: Math.round((ground.x2 - ground.x1) / GROUND_STEP), doors: places.flatMap(({ doors }) => doors.filter(({ x }) => x > ground.x1 && x < ground.x2)) }))
+  const inst = { k, groundAt, scale, carriedZ, isHidden: false, fade: 1, view: null, ground: new Map(), groundAge: 0, ants: [], homes: [], usual: 0, v: k.vec2(0, 0), color: k.rgb(255, 255, 255), spot: {} }
+  const homes = grounds.map(ground => ({ ...ground, isGround: true, z: groundZ, ants: Math.round((ground.x2 - ground.x1) / groundStep), doors: places.flatMap(({ doors }) => doors.filter(({ x }) => x > ground.x1 && x < ground.x2)) }))
   homes.forEach(ground => {
     ground.nests = ground.doors.flatMap(door => door.to.leads.filter(({ to }) => to.isNest).map(({ at }) => ({ ...door, way: Math.abs(at - door.at) * AntPlace.pointOn(door.to, at, 0, inst.spot).long })))
     ground.doors.forEach(({ to }) => (to.ground = ground))
@@ -173,6 +174,15 @@ export function onUpdate(inst, dt, view = null) {
 export function setHidden(inst, hidden) {
   inst.isHidden = hidden
   inst.layers.forEach(layer => (layer.hidden = hidden))
+}
+
+/**
+ * How much of them shows as their scene fades.
+ * @param {Object} inst - Ants inst
+ * @param {number} fade - 0 … 1
+ */
+export function setFade(inst, fade) {
+  inst.fade = fade
 }
 
 /**
@@ -345,6 +355,7 @@ function newAnt(inst, home, isDweller) {
   ant.at = ant.toAt
   ant.side = ant.toSide
   settle(inst, ant)
+  ant.shown = leafShare(ant)
   return ant
 }
 //
@@ -389,10 +400,10 @@ function onDraw(inst, z) {
 //
 // One of them where `v` is.
 //
-function drawAnt({ k, v, scale, color }, ant, angle) {
+function drawAnt({ k, v, scale, color, fade }, ant, angle) {
   if (ant.shown <= 0) return
   const frame = LOADS.indexOf(ant.load) * FRAMES + Math.floor(ant.steps) % FRAMES
-  k.drawSprite({ sprite: SPRITE, frame, pos: v, width: BODY.w * scale, height: BODY.h * scale, anchor: 'center', angle: angle * 180 / Math.PI, color, opacity: ant.shown })
+  k.drawSprite({ sprite: SPRITE, frame, pos: v, width: BODY.w * scale, height: BODY.h * scale, anchor: 'center', angle: angle * 180 / Math.PI, color, opacity: ant.shown * fade })
 }
 function rockAbout(v, at, angle) {
   const dx = v.x - at.x
@@ -433,7 +444,7 @@ function crawl(inst, ant, dt) {
 function walk(inst, ant, pace, dt) {
   if (ant.home.isGround) walkGround(inst, ant, pace, dt)
   else walkLine(inst, ant, pace, dt)
-  ant.shown = ant.home.isNest ? 1 : shownBy(inst, ant)
+  ant.shown = ant.home.isNest ? 1 : shownBy(inst, ant) * leafShare(ant)
 }
 //
 // How much of it shows by a hole of the mound it goes into, or has come out of (see HOLE_DEEP).
@@ -445,6 +456,12 @@ function shownBy(inst, ant) {
   const share = Math.max(0, Math.min(1, far / HOLE_DEEP / inst.scale))
   if (!isGoingIn && share === 1) ant.outAt = null
   return share
+}
+//
+// Leaves lie over some branches here and there.
+//
+function leafShare({ home, at }) {
+  return home.line ? AntPlace.seenAt(home, at) : 1
 }
 function farOff({ spot }, ant) {
   if (ant.home.isGround) return Math.abs(ant.toX - ant.x)

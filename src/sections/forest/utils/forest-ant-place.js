@@ -49,6 +49,7 @@ const scratch = {}
  * @param {((x: number, y: number) => number)|null} [cfg.shift=null] - How far aside a point of it is bent now (px)
  * @param {() => boolean} [cfg.isShown] - Whether what is painted there shows now
  * @param {number} [cfg.top=1] - The part of it the ants go no farther than
+ * @param {Array<number>} [cfg.seen] - How much of an ant shows at each of its points: 0 under leaves … 1 (underLeaves)
  * @returns {Object} The place
  */
 export function onLine({ line, half, z, ants, from = { x: 0, y: 0 }, isAloft = false, isAcross = false, turn = null, shift = null, top = 1, ...own }) {
@@ -177,10 +178,11 @@ export function stoneLine(canvas, left, top, groundY, scale = 1) {
  * The places of the stones that are big enough.
  * @param {Array<Array<Object>|null>} stones - Their edges (stoneLine)
  * @param {number} z - Their draw z
+ * @param {() => boolean} [isShown] - Whether they show now
  * @returns {Array<Object>}
  */
-export function onStones(stones, z) {
-  return stones.filter(Boolean).map(line => onLine({ line, half: [PLANT.half], z, ants: STONE.ants, isAcross: true }))
+export function onStones(stones, z, isShown) {
+  return stones.filter(Boolean).map(line => onLine({ line, half: [PLANT.half], z, ants: STONE.ants, isAcross: true, isShown }))
 }
 
 /**
@@ -206,6 +208,34 @@ export function evenly(way, step) {
     points.push({ x: way[i].x + (way[i + 1].x - way[i].x) * u, y: way[i].y + (way[i + 1].y - way[i].y) * u })
   }
   return points
+}
+
+/**
+ * The line of a branch that goes under leaves here and there.
+ * @param {Array<{x: number, y: number, isUnder: boolean}>} way - Its points: from one that lies under leaves to the next such it is hidden
+ * @param {number} step - Px from one point of the line to the next, about
+ * @returns {{line: Array<{x: number, y: number}>, seen: Array<number>}} For onLine
+ */
+export function underLeaves(way, step) {
+  const line = []
+  const seen = []
+  for (let i = 0; i < way.length - 1; i++) {
+    const [a, b] = [way[i], way[i + 1]]
+    const leg = evenly([a, b], step).slice(i ? 1 : 0)
+    line.push(...leg)
+    seen.push(...leg.map(() => (a.isUnder && b.isUnder ? 0 : 1)))
+  }
+  return { line, seen }
+}
+
+/**
+ * How much of an ant shows at a part of a line.
+ * @param {Object} place - A place
+ * @param {number} at - 0 its foot … 1 its end
+ * @returns {number} 0 (leaves lie over it) … 1
+ */
+export function seenAt({ seen }, at) {
+  return seen ? halfAt(seen, at) : 1
 }
 
 /**

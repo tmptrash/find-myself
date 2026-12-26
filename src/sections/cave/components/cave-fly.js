@@ -220,8 +220,7 @@ const LEGS = [
   { hip: { x: 255, y: 222 }, rest: 5, bend: 1, shin: 'flyShin1' },
   { hip: { x: 305, y: 212 }, rest: 60, bend: -1, shin: 'flyShin0' }
 ]
-const THIGH = { piece: 'flyThigh', p: { x: 103, y: 17 }, q: { x: 14, y: 140 } }
-const SHIN = { p: { x: 76, y: 9 }, q: { x: 17, y: 142 } }
+const THIGH = 'flyThigh'
 const LEG_SCALE = 0.6
 const FAR_HIP = { x: -12, y: -14 }
 const FAR_LIFT = 10
@@ -285,6 +284,7 @@ export function create(cfg) {
     overY: 0,
     k: cfg.k,
     parts: cfg.parts,
+    legs: LEGS.map(({ shin }) => Parts.legOf(cfg.parts, [THIGH, shin])),
     home: { x: cfg.x, y: cfg.y },
     runs: Surface.crawlRuns(),
     perches: cfg.perches,
@@ -496,7 +496,7 @@ function drawTurnedSides(inst, before) {
 function drawTurnedLeg(inst, n, side) {
   const { round } = inst.turned
   const at = RoundTurn.layLeg(round, side, (n + (side > 0 ? 0 : 1)) % 2, inst.feet[n * 2].joints, inst.feet[n * 2 + 1].joints, LEG_OUT, inst.mode === MODE.SIT ? TURN_LIFT : 0, inst.joints)
-  layLeg(inst, LEGS[n], at, round.c < 0 ? -1 : 1, false)
+  layLeg(inst, n, at, round.c < 0, false)
 }
 function drawTurnedWings(inst, side, share) {
   Parts.tint(inst.parts, inst.wingColor, inst.wingFarColor)
@@ -1088,7 +1088,7 @@ function hangLegs(inst) {
   }
 }
 function drawLeg(inst, i) {
-  layLeg(inst, LEGS[i >> 1], poseLeg(inst, i), 1, inst.feet[i].far)
+  layLeg(inst, i >> 1, poseLeg(inst, i), false, inst.feet[i].far)
 }
 //
 // A leg's joints in its frame: its hip, its knee solved from hip and foot, its
@@ -1101,7 +1101,7 @@ function poseLeg(inst, i) {
   const fx = toLocalX(inst, inst.feet[i].x, inst.feet[i].y) + rub
   const fy = toLocalY(inst, inst.feet[i].x, inst.feet[i].y) - Math.abs(rub)
   const a = boneLen(THIGH) * LEG_SCALE
-  const b = boneLen(SHIN) * LEG_SCALE
+  const b = boneLen(leg.shin) * LEG_SCALE
   const knee = solveTwoBone(hip.x, hip.y, fx, fy, a, b, leg.bend, IK_MARGIN, inst.knee)
   const reach = Math.hypot(fx - knee.x, fy - knee.y) || 1
   const on = Math.min(1, b / reach)
@@ -1114,9 +1114,8 @@ function poseLeg(inst, i) {
   end.y = knee.y + (fy - knee.y) * on
   return inst.feet[i].joints
 }
-function layLeg(inst, leg, [hip, knee, foot], hand, far) {
-  Parts.drawBone(inst.parts, THIGH.piece, THIGH.p, THIGH.q, hip.x, hip.y, knee.x, knee.y, LEG_SCALE * hand, far)
-  Parts.drawBone(inst.parts, leg.shin, SHIN.p, SHIN.q, knee.x, knee.y, foot.x, foot.y, LEG_SCALE * hand, far)
+function layLeg(inst, n, joints, isMirrored, far) {
+  Parts.drawLeg(inst.parts, inst.legs[n], joints, LEG_SCALE, isMirrored, far)
 }
 //
 // Its wings (the near pair over its body, or the far one behind it), in
@@ -1149,7 +1148,8 @@ function hipOf(inst, i) {
   inst.q.y = hip.y + (far ? FAR_HIP.y : 0)
   return inst.q
 }
-function boneLen(bone) {
+function boneLen(name) {
+  const bone = Parts.BONES[name]
   return Math.hypot(bone.q.x - bone.p.x, bone.q.y - bone.p.y)
 }
 //

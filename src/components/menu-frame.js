@@ -18,6 +18,11 @@ import { CFG } from '../cfg.js'
 // picture off its top and foot (narrower there than what stands in it). A
 // cell's mask (onDrawMask: what is drawn in a cell alone is drawn through
 // it) is that outline.
+// A level closed yet has its cell dark inside, with a "?" in its middle
+// (onDrawClosed): the insides stand on a picture of their own
+// (menu_closed.png, on the same px as the frame's), cut out along the ring's
+// painted inner edge, so what reaches in from the ring — roots, moss,
+// stones — stays before the dark. A new menu.png needs a new one of it.
 // A dark halo round the frame's outer silhouette sets it off the backdrop
 // (HALO_WIDTH view px wide, dark at the frame's edge, fading to nothing):
 // baked once per size from the picture's alpha — the silhouette is every
@@ -37,7 +42,10 @@ import { CFG } from '../cfg.js'
 // cells), within the painted part's width.
 //
 const URL = 'compact/menu.webp'
+const CLOSED_URL = 'compact/menu_closed.webp'
 const SPRITE = 'menu-frame'
+const CLOSED_SPRITE = 'menu-frame-closed'
+const CLOSED_PAD = 14
 const ART = { x1: 374, y1: 9, x2: 704, y2: 1441 }
 const CELLS = [
   { edge: [[547, 78], [575, 81], [597, 87], [614, 102], [618, 125], [628, 132], [639, 148], [649, 167], [654, 192], [652, 212], [648, 232], [648, 252], [639, 268], [629, 286], [613, 299], [592, 313], [572, 327], [554, 335], [541, 332], [524, 321], [510, 311], [503, 303], [485, 289], [465, 275], [449, 258], [442, 242], [438, 222], [435, 202], [437, 185], [442, 165], [449, 145], [459, 128], [472, 115], [490, 97], [510, 91], [527, 82]] },
@@ -48,6 +56,7 @@ const CELLS = [
 const HALF = 0.5
 const CELL_MARGIN = 20
 const CELL_MIDDLE = 0.43
+const MARK_MIDDLE = 0.49
 const HALO_SPRITE = 'menu-frame-halo'
 const HALO_BAKE = 'halo'
 const HALO_WIDTH = 42
@@ -97,7 +106,8 @@ export function create(cfg) {
     heroX: across(place, CELLS.reduce((sum, cell) => sum + (leftOf(cell) + rightOf(cell)) * HALF, 0) / CELLS.length),
     cells: CELLS.map((cell, i) => layCell(k, place, cell, i)),
     draw: { sprite: SPRITE, pos: k.vec2(across(place, crop.x), down(place, crop.y)), width: crop.cw * scale, height: crop.ch * scale, opacity: 1 },
-    halo: haloDraw(k, place, crop)
+    halo: haloDraw(k, place, crop),
+    closed: CELLS.map(cell => closedDraw(k, place, cell, loads.get(k).closed))
   }
 }
 
@@ -131,8 +141,8 @@ export function heightFor(room) {
  */
 export function load(k) {
   if (loads.has(k)) return loads.get(k).promise
-  const entry = { crop: null, copy: null, promise: null }
-  entry.promise = loadPictureCopy(URL).then(copy => onLoaded(k, entry, copy))
+  const entry = { crop: null, copy: null, closed: null, promise: null }
+  entry.promise = Promise.all([loadPictureCopy(URL), loadPictureCopy(CLOSED_URL)]).then(copies => onLoaded(k, entry, ...copies))
   loads.set(k, entry)
   return entry.promise
 }
@@ -162,6 +172,21 @@ export function onDraw(inst, halo) {
   inst.halo.opacity = HALO_OPACITY * halo
   halo > 0 && inst.k.drawSprite(inst.halo)
   inst.k.drawSprite(inst.draw)
+}
+
+/**
+ * Draws the dark inside of a level closed yet and the "?" in its middle.
+ * @param {Object} inst - Frame inst
+ * @param {number} i - The cell (0: the top one)
+ * @param {string} mark - The "?" glyph's sprite
+ * @param {number} opacity - How much of the "?" shows (0 … 1)
+ */
+export function onDrawClosed(inst, i, mark, opacity) {
+  const closed = inst.closed[i]
+  inst.k.drawSprite(closed.dark)
+  closed.mark.sprite = mark
+  closed.mark.opacity = opacity
+  opacity > 0 && inst.k.drawSprite(closed.mark)
 }
 
 /**
@@ -214,6 +239,30 @@ function haloDraw(k, place, crop) {
     width: haloSize(crop.cw * place.scale),
     height: haloSize(crop.ch * place.scale),
     opacity: HALO_OPACITY
+  }
+}
+//
+// The dark inside of a cell and the place of its "?".
+//
+function closedDraw(k, place, cell, crop) {
+  const x = leftOf(cell) - CLOSED_PAD
+  const y = topOf(cell) - CLOSED_PAD
+  const w = rightOf(cell) + CLOSED_PAD - x
+  const h = bottomOf(cell) + CLOSED_PAD - y
+  return {
+    dark: {
+      sprite: CLOSED_SPRITE,
+      quad: { x: (x - crop.x) / crop.cw, y: (y - crop.y) / crop.ch, w: w / crop.cw, h: h / crop.ch },
+      pos: k.vec2(across(place, x), down(place, y)),
+      width: w * place.scale,
+      height: h * place.scale
+    },
+    mark: {
+      sprite: null,
+      pos: k.vec2(across(place, (leftOf(cell) + rightOf(cell)) * HALF), down(place, topOf(cell) + (bottomOf(cell) - topOf(cell)) * MARK_MIDDLE)),
+      anchor: 'center',
+      opacity: 1
+    }
   }
 }
 function haloName(h) {
@@ -423,9 +472,11 @@ function down(place, py) {
 // The picture is in: its sprite loaded, its crop kept (a picture that
 // failed to load is an error the scene shows, never a missing frame).
 //
-function onLoaded(k, entry, copy) {
-  if (!copy) throw new Error(`Menu frame picture failed to load: ${URL}`)
+function onLoaded(k, entry, copy, closed) {
+  if (!copy || !closed) throw new Error(`Menu frame picture failed to load: ${copy ? CLOSED_URL : URL}`)
   entry.crop = copy.compact
   entry.copy = copy
+  entry.closed = closed.compact
   k.loadSprite(SPRITE, copy.img, { singular: true, filter: 'linear' })
+  k.loadSprite(CLOSED_SPRITE, closed.img, { singular: true, filter: 'linear' })
 }

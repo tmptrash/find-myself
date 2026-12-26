@@ -31,13 +31,8 @@ import { releaseForestArt } from '../utils/forest-menu-bg.js'
 import * as CaveAtlas from '../../cave/utils/cave-atlas.js'
 import * as DreamBubble from '../../../components/dream-bubble.js'
 import { bindPointerActivate } from '../../../utils/pointer-activate.js'
-import {
-  createForestMidges,
-  gatherForestMidges,
-  updateForestMidges,
-  isCrackDecorExcluded,
-  getCrackZone
-} from '../utils/forest-level-atmosphere.js'
+import { createForestMidges, gatherForestMidges, updateForestMidges } from '../utils/forest-fireflies.js'
+import { isCrackDecorExcluded, getCrackZone } from '../utils/forest-level-atmosphere.js'
 import * as ForestCave from '../components/forest-cave.js'
 import {
   createForestTreeApples,
@@ -75,6 +70,7 @@ import { TREE_SHEET, loadForestPictureTrees, drawForestPictureTrees } from '../u
 import { loadForestPlants } from '../utils/forest-plants.js'
 import { loadForestMushrooms, drawForestMushroom, forestMushroomBounds } from '../utils/forest-mushrooms.js'
 import * as Clouds from '../utils/forest-clouds.js'
+import * as FarBirds from '../components/far-birds.js'
 import { BUSH_SHEET, loadForestPictureBushes, drawForestPictureBushes } from '../utils/forest-picture-bushes.js'
 import { loadForestStones, forestGroundStones, forestBareStones, forestGroundStoneScale, bakeForestGroundStone, forestLakeBedStones } from '../utils/forest-stones.js'
 import * as ForestFootParticles from '../utils/forest-foot-particles.js'
@@ -1556,7 +1552,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     // the seam at its foot (none if the picture failed to load). Its roots
     // go into the merged earth sprite (mergeForestEarth).
     //
-    leftTree && k.add([
+    const leftCrown = leftTree && k.add([
       k.sprite(leftTree.crown.sprite),
       k.pos(leftTree.crown.x, leftTree.crown.y),
       k.z(CFG.visual.zIndex.platforms - 2)
@@ -1853,8 +1849,10 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       cancelIntroInput: null,
       startBranch: branchPlatBundle.startBranch,
       branchPlat,
+      leftCrown,
       branchPlatHome,
       branchPlatSegs: branchPlatBundle,
+      standing: { x: 0, y: 0, side: 0 },
       midges: createForestMidges(k, FLOOR_Y, { lakeX1, lakeX2, caveX: ForestCave.mouthLeftX(WORLD_W) }),
       valeraOverGround: { x: 0, up: 0, beat: 0 },
       pit: null,
@@ -1929,7 +1927,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     createForestHorizFallTwigLayer(k, inst)
     settledFor.has(k) || await Clouds.loadForestClouds()
     if (forestInitStale(session)) return
-    createForestCloudLayer(k, inst, Clouds.create({ k, x1: LEFT_MARGIN, x2: WORLD_W - RIGHT_MARGIN, topY: TOP_MARGIN + FOREST_CLOUD_TOP_GAP }))
+    createForestCloudLayer(k, inst, Clouds.create({ k, x1: LEFT_MARGIN, x2: WORLD_W - RIGHT_MARGIN, topY: TOP_MARGIN + FOREST_CLOUD_TOP_GAP }), FarBirds.create({ k, width: k.width() / (k.getCamScale().x || 1) }))
     if (await forestBootstrapPause(bootstrap, 87, session)) return
     if (await forestBootstrapPause(bootstrap, 89, session)) return
     applyLayerVisibility(inst)
@@ -2079,6 +2077,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     ChainBuoy.clearRoots(inst.chainBuoys, [...forestTreeRootLayers(inst, leftTree), Anthill.nestLayer(inst.anthill)].filter(Boolean), soilFrontsByK.get(k))
     inst.earth = mergeForestEarth(inst, leftTree)
     inst.ants = createForestAnts(inst)
+    letGoOfHiddenBranches(inst)
     AppleBug.setAnts(inst.appleBug, inst.ants)
     inst.antTickle = AntTickle.create(inst.ants)
     inst.antSwarm = AntSwarm.create({
@@ -2676,7 +2675,8 @@ function applyLayerVisibility(inst) {
   const caveX = ForestCave.mouthLeftX(WORLD_W)
   inst.trampBundle.drawLayer.hidden = inst.zones.trampsHidden
   inst.branchTrampBundle.drawLayer.hidden = inst.zones.trampsHidden
-  inst.rockObjs.forEach(o => setDecorObjVisible(o, o._decorWorldX < caveX))
+  const showsStones = shows(inst, Layers.LAYER.STONES)
+  inst.rockObjs.forEach(o => setDecorObjVisible(o, showsStones && o._decorWorldX < caveX))
   inst.mushObjs.forEach(o => {
     const inLake = o._decorWorldX >= inst.lakeX1 && o._decorWorldX <= inst.lakeX2
     setDecorObjVisible(o, showsMushrooms && o._decorWorldX < caveX && !inLake)
@@ -2756,10 +2756,15 @@ function syncShoreBranchPlatform(inst) {
 //
 //
 // Clouds drift over the parallax forest (drawn in the scene's onDraw, before
-// every object) and behind the level's big trees.
+// every object) and behind the level's big trees; the far birds soar behind them.
 //
-function createForestCloudLayer(k, inst, clouds) {
-  k.add([k.z(FOREST_CLOUD_Z), { draw() { shows(inst, Layers.LAYER.BACKDROP) && Clouds.onDraw(clouds) } }])
+function createForestCloudLayer(k, inst, clouds, birds) {
+  k.add([k.z(FOREST_CLOUD_Z), { draw: () => drawForestSky(inst, clouds, birds) }])
+}
+function drawForestSky(inst, clouds, birds) {
+  if (!shows(inst, Layers.LAYER.BACKDROP)) return
+  FarBirds.onDraw(birds)
+  Clouds.onDraw(clouds)
 }
 function createForestGrassLayer(k, inst) {
   const draw = () => drawForestGrass(k, inst)
@@ -2839,7 +2844,7 @@ function createForestHorizFallTwigLayer(k, inst) {
     k.z(HorizFallTwig.HORIZ_FALL_TWIG_DRAW_Z),
     {
       draw() {
-        inst.shoreFallTwigs && HorizFallTwig.onDraw(inst.shoreFallTwigs, forestCameraViewXRange(k, inst, FOREST_DECOR_CULL_MARGIN), true)
+        showsStick(inst) && HorizFallTwig.onDraw(inst.shoreFallTwigs, forestCameraViewXRange(k, inst, FOREST_DECOR_CULL_MARGIN), true)
       }
     }
   ])
@@ -2847,7 +2852,7 @@ function createForestHorizFallTwigLayer(k, inst) {
     k.z(FOREST_FALL_TWIG_FRONT_Z),
     {
       draw() {
-        inst.shoreFallTwigs && HorizFallTwig.onDraw(inst.shoreFallTwigs, forestCameraViewXRange(k, inst, FOREST_DECOR_CULL_MARGIN))
+        showsStick(inst) && HorizFallTwig.onDraw(inst.shoreFallTwigs, forestCameraViewXRange(k, inst, FOREST_DECOR_CULL_MARGIN))
       }
     }
   ])
@@ -2880,7 +2885,7 @@ function tickForestShoreBranchTwigs(inst, char, hero, grounded, justLanded) {
 //
 function isHeroOnShoreBranch(inst, char) {
   const home = inst.shoreBranchPlatHome
-  if (!home || !char?.pos) return false
+  if (!home || !char?.pos || !shows(inst, Layers.LAYER.BIG_TREES)) return false
   const bundle = inst.shoreBranchPlatSegs
   const plats = bundle?.plats ?? (inst.shoreBranchPlat ? [inst.shoreBranchPlat] : [])
   const cur = char.curPlatform?.()
@@ -2976,7 +2981,7 @@ function createForestShoreTreeLayer(k, inst) {
     k.z(FOREST_EAR_TREE_TRUNK_OVERLAY_Z),
     {
       draw() {
-        inst.shoreTree && ShoreTree.onDraw(inst.shoreTree, 1, forestCameraViewXRange(k, inst, FOREST_DECOR_CULL_MARGIN))
+        inst.shoreTree && shows(inst, Layers.LAYER.BIG_TREES) && ShoreTree.onDraw(inst.shoreTree, 1, forestCameraViewXRange(k, inst, FOREST_DECOR_CULL_MARGIN))
       }
     }
   ])
@@ -3018,7 +3023,7 @@ function createForestEarTreeLayer(k, inst) {
     k.z(FOREST_EAR_TREE_Z),
     {
       draw() {
-        inst.earTrees && BombTree.onDrawTrees(inst.earTrees, 1, forestCameraViewXRange(k, inst, FOREST_DECOR_CULL_MARGIN))
+        inst.earTrees && shows(inst, Layers.LAYER.BOMB_TREES) && BombTree.onDrawTrees(inst.earTrees, 1, forestCameraViewXRange(k, inst, FOREST_DECOR_CULL_MARGIN))
       }
     }
   ])
@@ -3029,10 +3034,17 @@ function createForestEarTreeLayer(k, inst) {
     k.z(FOREST_SPIKY_TOMATO_Z),
     {
       draw() {
-        inst.spikyTomatoes && shows(inst, Layers.LAYER.BOMBS) && SpikyTomato.onDraw(inst.spikyTomatoes, 1)
+        inst.spikyTomatoes && showsBombs(inst) && SpikyTomato.onDraw(inst.spikyTomatoes, 1)
       }
     }
   ])
+}
+//
+// The big trees' branches carry nobody while the trees are hidden (the layers panel).
+//
+function letGoOfHiddenBranches(inst) {
+  const plats = [...(inst.branchPlatSegs?.plats ?? [inst.branchPlat]), ...(inst.shoreBranchPlatSegs?.plats ?? [])]
+  plats.forEach(plat => plat.onBeforePhysicsResolve(collision => shows(inst, Layers.LAYER.BIG_TREES) || collision.preventResolution()))
 }
 //
 // Rebuilds wood-surface list for footstep/dust detection.
@@ -4958,7 +4970,8 @@ function mergeForestEarth(inst, leftTree) {
 function createForestAnts(inst) {
   const { k, lakeX2, groundLine, shoreTree, stumpSurface, earTrees, rockObjs, chainBuoys, waterFlower, anthill, plantSway, grass } = inst
   const caveX = ForestCave.mouthLeftX(WORLD_W)
-  const stones = z => AntPlace.onStones(rockObjs.filter(stone => stone.z === z && stone._cullX2 < caveX).map(stone => stone._antLine), z + FOREST_ANT_OVER)
+  const stones = z => AntPlace.onStones(rockObjs.filter(stone => stone.z === z && stone._cullX2 < caveX).map(stone => stone._antLine), z + FOREST_ANT_OVER, () => shows(inst, Layers.LAYER.STONES))
+  const isTreeShown = () => shows(inst, Layers.LAYER.BIG_TREES)
   return Ants.create({
     k,
     grounds: [{ x1: lakeX2, x2: BUG_HOLE_CLEAR_SPAN.x1 }, { x1: BUG_HOLE_CLEAR_SPAN.x2, x2: caveX }],
@@ -4966,9 +4979,9 @@ function createForestAnts(inst) {
     groundZ: FOREST_ANT_Z,
     carriedZ: ANT_ON_HERO_Z,
     places: [
-      ...leftTreeAntPlaces(LEFT_TREE_FOOT, CFG.visual.zIndex.platforms - 2 + FOREST_ANT_OVER),
-      ...(shoreTree ? ShoreTree.antPlaces({ x: shoreTree.x, y: shoreTree.groundY }, shoreTree.scale, FOREST_EAR_TREE_TRUNK_OVERLAY_Z + FOREST_ANT_OVER) : []),
-      ...(earTrees ? BombTree.antPlaces(earTrees, FOREST_EAR_TREE_Z + FOREST_ANT_OVER, () => shows(inst, Layers.LAYER.BOMBS)) : []),
+      ...leftTreeAntPlaces(LEFT_TREE_FOOT, CFG.visual.zIndex.platforms - 2 + FOREST_ANT_OVER, 1, isTreeShown),
+      ...(shoreTree ? ShoreTree.antPlaces({ x: shoreTree.x, y: shoreTree.groundY }, shoreTree.scale, FOREST_EAR_TREE_TRUNK_OVERLAY_Z + FOREST_ANT_OVER, isTreeShown) : []),
+      ...(earTrees ? BombTree.antPlaces(earTrees, FOREST_EAR_TREE_Z + FOREST_ANT_OVER, () => shows(inst, Layers.LAYER.BOMB_TREES)) : []),
       ...(stumpSurface ? Stump.antPlaces(stumpSurface, FLOOR_Y, FOREST_STUMP_Z + FOREST_ANT_OVER) : []),
       ...stones(GROUND_STONE_Z),
       ...stones(GROUND_STONE_FRONT_Z),
@@ -6282,7 +6295,7 @@ function onUpdate(inst) {
   inst.predator && !inst.predator.obj?.hidden && Predator.update(inst.predator, k.dt())
   syncPredatorStickDrawOrder(inst)
   syncTrampsBehindPredator(inst)
-  inst.spikyTomatoes && shows(inst, Layers.LAYER.BOMBS) && inst.predator && !inst.predator.obj?.hidden &&
+  inst.spikyTomatoes && showsBombs(inst) && inst.predator && !inst.predator.obj?.hidden &&
     SpikyTomato.onPredatorPass(inst.spikyTomatoes, inst.predator.x, HorizFallTwig.isHeroRidingPredator(inst.shoreFallTwigs, inst.heroInst?.character))
   tickForestGrass(inst, k.dt())
   inst.shoreFallTwigs && HorizFallTwig.onUpdate(
@@ -6426,7 +6439,7 @@ function onUpdate(inst) {
   noteForestBranches(inst, char)
   Halo.onUpdate(inst.halo, k.dt(), isForestHeroUnseen(inst) ? null : char.pos, Hero.canLook(hero))
   updateForestHeroLook(inst, hero, char)
-  updateForestMidges(inst.midges, k.dt(), 1, isForestHeroUnseen(inst) ? null : char.pos)
+  updateForestMidges(inst.midges, k.dt(), 1, isForestHeroUnseen(inst) ? null : char.pos, standingForestHero(inst, hero, char))
   updateForestAnts(inst, k.dt())
   inst.pit && ForestCave.onUpdate(inst.pit, hero)
   refreshForestPitFloorJumpState(inst, char, grounded, footY)
@@ -6613,7 +6626,7 @@ function triggerForestBranchLandingShake(inst) {
 // Ground landings near a lip-tree jolt it; the third jolt drops its tomato.
 //
 function tickForestTomatoTreeLanding(inst, char, grounded, justLanded) {
-  if (!justLanded || !grounded || !inst.spikyTomatoes || !shows(inst, Layers.LAYER.BOMBS)) return
+  if (!justLanded || !grounded || !inst.spikyTomatoes || !showsBombs(inst)) return
   if (isForestRespawnGrace(inst)) return
   if (!isOnForestMainGroundFoot(char.pos.y + SURFACE_DETECT_Y)) return
   SpikyTomato.onHeroLanded(inst.spikyTomatoes, char.pos.x)
@@ -6643,7 +6656,7 @@ function forestHaloThings(inst) {
   const isRight = () => HorizFallTwig.isTwigOnPredator(inst.shoreFallTwigs) || isForestBranchReached(inst, KEY_RIGHT_BRANCH_REACHED)
   const isLeft = () => isRight() || isForestBranchReached(inst, KEY_LEFT_BRANCH_REACHED)
   return [
-    { ...haloThing(THING.APPLE, FOREST_FRUIT_Z, () => false, () => (shows(inst, Layers.LAYER.APPLES) ? freshForestTreeApple(inst) : null), Halo.WAY.HANGS, move => stirFreshApple(inst, move), paint => onDrawFreshAppleLight(inst, paint)), near: APPLE_WINK_NEAR, isAside: true },
+    { ...haloThing(THING.APPLE, FOREST_FRUIT_Z, () => false, () => (showsApples(inst) ? freshForestTreeApple(inst) : null), Halo.WAY.HANGS, move => stirFreshApple(inst, move), paint => onDrawFreshAppleLight(inst, paint)), near: APPLE_WINK_NEAR, isAside: true },
     haloThing(THING.DROP, WATER_FLOWER_Z, () => isLeft() || getForestTreeAppleCount(inst) > 0, () => dropHaloAt(inst), Halo.WAY.HANGS, move => WaterFlower.stir(inst.waterFlower, move), paint => WaterFlower.onDrawLight(inst.waterFlower, paint)),
     haloThing(THING.BRANCH_TRAMP, BRANCH_TRAMP_Z, isLeft, () => trampHaloAt(inst, branchTrampBundle), Halo.WAY.STANDS, move => (branchTrampBundle.state.stir = move), paint => drawTrampLight(inst, branchTrampBundle, paint)),
     haloThing(THING.RIGHT_TRAMP, RIGHT_TRAMP_Z, isRight, () => trampHaloAt(inst, trampBundle), Halo.WAY.STANDS, move => (trampBundle.state.stir = move), paint => drawTrampLight(inst, trampBundle, paint)),
@@ -6700,7 +6713,7 @@ function isHeroUpShoreTree(inst) {
   return Boolean(inst.isUpShoreTree)
 }
 function bombHaloAt(inst, index) {
-  if (!shows(inst, Layers.LAYER.BOMBS)) return null
+  if (!showsBombs(inst)) return null
   const bomb = SpikyTomato.hangingAt(inst.spikyTomatoes, index)
   return bomb
 }
@@ -6830,6 +6843,17 @@ function isForestHeroStill(inst, char, grounded) {
   return grounded && Math.abs(char.pos.x - inst.lastHeroX) <= HERO_STILL_EPS
 }
 //
+// His body's middle while he stands still: the fireflies settle on him then.
+//
+function standingForestHero(inst, hero, char) {
+  if (isForestHeroUnseen(inst) || !Hero.standsStill(hero)) return null
+  const { standing } = inst
+  standing.x = char.pos.x
+  standing.y = char.pos.y + Hero.bodyDy(hero)
+  standing.side = Hero.sideShare(hero)
+  return standing
+}
+//
 // Tomato burst on the ground — camera jolt, and a nearby centipede bolts away.
 //
 function onForestTomatoExplode(inst, x, y) {
@@ -6956,7 +6980,7 @@ function forestBubbleView(k, inst) {
 // True when the hero's feet stand on the invisible start-branch collider
 //
 function isHeroOnStartBranch(inst, char) {
-  if (!char?.pos) return false
+  if (!char?.pos || !shows(inst, Layers.LAYER.BIG_TREES)) return false
   const bundle = inst.branchPlatSegs
   const plats = bundle?.plats ?? (inst.branchPlat ? [inst.branchPlat] : [])
   const cur = char.curPlatform?.()
@@ -7272,7 +7296,7 @@ function snapHeroToShoreBranch(inst, char, heroX, footY) {
   const prevFootY = inst._shoreBranchPrevFootY ?? footY
   inst._shoreBranchPrevFootY = footY
   const home = inst.shoreBranchPlatHome
-  if (!home || inst.drowning) return
+  if (!home || inst.drowning || !shows(inst, Layers.LAYER.BIG_TREES)) return
   const x2 = home.x2 ?? home.x
   if (heroX < home.x || heroX > x2) {
     inst._shoreBranchTunnelArmed = true
@@ -7308,7 +7332,7 @@ function snapHeroToStartBranch(inst, char, heroX, footY) {
   //
   const prevFootY = inst._startBranchPrevFootY ?? footY
   inst._startBranchPrevFootY = footY
-  if (!inst.startBranch || inst.drowning) return
+  if (!inst.startBranch || inst.drowning || !shows(inst, Layers.LAYER.BIG_TREES)) return
   if (!isHeroOverStartBranchX(inst, heroX)) {
     inst._startBranchTunnelArmed = true
     return
@@ -7559,12 +7583,25 @@ function shows(inst, key) {
   return Layers.shows(inst?.layers ?? null, key)
 }
 //
+// What hangs on a tree goes with it.
+//
+function showsApples(inst) {
+  return shows(inst, Layers.LAYER.APPLES) && shows(inst, Layers.LAYER.BIG_TREES)
+}
+function showsBombs(inst) {
+  return shows(inst, Layers.LAYER.BOMBS) && shows(inst, Layers.LAYER.BOMB_TREES)
+}
+function showsStick(inst) {
+  return Boolean(inst.shoreFallTwigs) && (shows(inst, Layers.LAYER.BIG_TREES) || !HorizFallTwig.hangingAt(inst.shoreFallTwigs))
+}
+//
 // What is shown by the level's own switches, as the panel's boxes have it.
 //
 function showForestLayers(inst) {
   inst.zones.trampsHidden = !shows(inst, Layers.LAYER.TRAMPOLINES)
   inst.chainBuoys && (inst.chainBuoys.hidden = !shows(inst, Layers.LAYER.STALK_EYES))
-  inst.fruitLayer.hidden = !shows(inst, Layers.LAYER.APPLES)
+  inst.fruitLayer.hidden = !showsApples(inst)
+  inst.leftCrown && (inst.leftCrown.hidden = !shows(inst, Layers.LAYER.BIG_TREES))
   applyLayerVisibility(inst)
 }
 //

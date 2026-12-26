@@ -202,7 +202,7 @@ export function create(k, look) {
 /**
  * It is about to hold on to a place: the wood or the ground its tail takes.
  * @param {Object} inst - Body inst
- * @param {Object|null} wood - The branch under it (one of the coil's WOOD; null: the ground)
+ * @param {Object|null} wood - The branch under it (the part of it behind it: forest-valera-coil.js behind; null: the ground)
  * @param {boolean} [isBehind=false] - Its root goes down behind what it stands on
  */
 export function settle(inst, wood, isBehind = false) {

@@ -721,6 +721,7 @@ export const CFG = {
           root: '#8a6654',             // Their body, the big trees' roots' pale brown
           rootLight: '#a88470'         // Their lit top
         },
+        farBird: '#2B585B',             // The birds far away in the sky
         forestGrass: {
           shade: PALETTE.green0,       // Dark blade body
           base: PALETTE.green1,        // Main blade body

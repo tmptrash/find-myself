@@ -1,3 +1,4 @@
+import * as JoinedLimb from '../../../utils/joined-limb.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
@@ -9,9 +10,8 @@ import * as RoundTurn from './cave-round-turn.js'
 // at, on a phone too), pulled toward the cave's dark (CAVE_CFG.jumpers:
 // shade, shadeAmount), grained, and loaded once per live k. Every part is
 // drawn from it (one texture: all the jumpers in one batch), each turned
-// and sized about a pivot of its own (drawPart), laid along a bone from
-// one point to another (drawBone: a leg's thigh or shin, from its joint
-// at the body's end to the one at its far end), or folded about a hinge
+// and sized about a pivot of its own (drawPart), a leg's pieces as one limb
+// that bends (drawLeg), or folded about a hinge
 // (drawFolded: a wing, its width drawn in across its own length). A far
 // part (the far side's legs, wing and feeler) is drawn farShade as light;
 // a creature of its own colours sets them for its own draw (tint).
@@ -34,6 +34,26 @@ const ROPES = {
   flyFeeler0: { x: 136, y: 183 },
   flyFeeler1: { x: 12, y: 186 }
 }
+//
+// Their legs' pieces, with their joints (sheet px in the piece): p at the body's end, q at the far
+// one (`from`: its picture is drawn from there on: over it a big bead is painted,
+// that read as a joint); and how far past its solid px a piece is drawn (px of the atlas: its soft edge).
+//
+export const BONES = {
+  hopperFemur: { p: { x: 38, y: 32 }, q: { x: 172, y: 146 } },
+  hopperTibia: { p: { x: 92, y: 8 }, q: { x: 17, y: 210 } },
+  hopperHindFoot: { p: { x: 61, y: 10 }, q: { x: 5, y: 32 } },
+  hopperThigh0: { p: { x: 57, y: 10 }, q: { x: 10, y: 67 } },
+  hopperShin0: { p: { x: 15, y: 5 }, q: { x: 19, y: 51 } },
+  hopperFoot0: { p: { x: 68, y: 10 }, q: { x: 4, y: 39 } },
+  hopperThigh1: { p: { x: 43, y: 8 }, q: { x: 9, y: 55 } },
+  hopperShin1: { p: { x: 15, y: 5 }, q: { x: 19, y: 49 } },
+  hopperFoot1: { p: { x: 66, y: 9 }, q: { x: 4, y: 35 } },
+  flyThigh: { p: { x: 103, y: 17 }, from: { x: 58, y: 78 }, q: { x: 14, y: 140 } },
+  flyShin0: { p: { x: 76, y: 9 }, q: { x: 17, y: 142 } },
+  flyShin1: { p: { x: 76, y: 9 }, q: { x: 17, y: 142 } }
+}
+const SOFT_EDGE = 0.75
 const TILT_SPRING = 0.5
 const TURN_GAP = 0.2
 const SPRITE = 'cave0-jumpers'
@@ -46,7 +66,6 @@ const DEG = 180 / Math.PI
 const COLOR = CAVE_CFG.jumpers
 const NAMES = [
   'hopperBody', 'hopperWing0', 'hopperWing1', 'hopperFeeler0', 'hopperFeeler1', 'hopperFemur', 'hopperTibia', 'hopperHindFoot',
-  'hopperBall0', 'hopperBall1', 'hopperBall2', 'hopperBall3', 'hopperBall4', 'hopperBall5',
   'hopperThigh0', 'hopperThigh1', 'hopperShin0', 'hopperShin1', 'hopperFoot0', 'hopperFoot1',
   'flyBody', 'flyWing', 'flyFeeler0', 'flyFeeler1', 'flyThigh', 'flyShin0', 'flyShin1'
 ]
@@ -60,7 +79,7 @@ const loadedFor = new WeakSet()
  * The parts on this k (their atlas baked once per page, loaded once per
  * live k).
  * @param {Object} k - Kaplay instance
- * @returns {Object} Parts inst: what drawPart, drawBone and drawFolded draw with
+ * @returns {Object} Parts inst: what drawPart, drawLeg and drawFolded draw with
  */
 export function create(k) {
   atlas ??= bakeAtlas()
@@ -73,7 +92,7 @@ export function create(k) {
   // no allocation: a creature draws dozens of parts a frame.
   //
   const sprite = { sprite: SPRITE, quad: null, width: 0, height: 0, pos: null, anchor: null, angle: 0, color: null, opacity: 1 }
-  return { k, parts: atlas.parts, anchors: new Map(), v: k.vec2(0, 0), s: k.vec2(1, 1), sprite, near: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), far: k.rgb(far, far, far), tintNear: null, tintFar: null, mixed: null, between: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), seen: 1 }
+  return { k, parts: atlas.parts, anchors: new Map(), v: k.vec2(0, 0), s: k.vec2(1, 1), sprite, limb: { size: 1, mirrored: false, isOpen: true, fine: 2, color: null, opacity: 1 }, near: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), far: k.rgb(far, far, far), tintNear: null, tintFar: null, mixed: null, between: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), seen: 1 }
 }
 
 /**
@@ -139,39 +158,37 @@ export function drawPart(inst, name, x, y, pivot, angle, sx, sy = sx, far = fals
   draw.pos = inst.v.set(x, y)
   draw.anchor = anchorOf(inst, part, pivot)
   draw.angle = angle
-  draw.color = inst.mixed ?? (far ? inst.tintFar ?? inst.far : inst.tintNear ?? inst.near)
+  draw.color = tintOf(inst, far)
   draw.opacity = opacity * inst.seen
   inst.k.drawSprite(draw)
 }
 
 /**
- * Draws a part laid along a bone: its joint `p` (sheet px in its piece)
- * on the world point a, its joint `q` on b — turned and drawn out along
- * its own line to meet both, `thick` world px per sheet px across it.
+ * A leg's pieces as drawLeg takes them.
  * @param {Object} inst - Parts inst
- * @param {string} name - Piece name
- * @param {{x: number, y: number}} p - Its joint at the bone's first end (sheet px)
- * @param {{x: number, y: number}} q - Its joint at the far end
- * @param {number} ax - World X of the bone's first end
- * @param {number} ay - World Y of it
- * @param {number} bx - World X of its far end
- * @param {number} by - World Y of it
- * @param {number} thick - World px per sheet px across the bone (below 0: its picture mirrored)
- * @param {boolean} [far=false] - A far side's part (darker)
+ * @param {string[]} names - Its pieces from the body out (BONES)
+ * @returns {Array<{quad: Object, band: Array<Object>}>}
  */
-export function drawBone(inst, name, p, q, ax, ay, bx, by, thick, far = false) {
-  const k = inst.k
-  const vx = q.x - p.x
-  const vy = q.y - p.y
-  const own = Math.hypot(vx, vy) || 1
-  const reach = Math.hypot(bx - ax, by - ay)
-  k.pushTransform()
-  k.pushTranslate(inst.v.set(ax, ay))
-  k.pushRotate(Math.atan2(by - ay, bx - ax) * DEG)
-  k.pushScale(inst.s.set(reach / own, thick))
-  k.pushRotate(-Math.atan2(vy, vx) * DEG)
-  drawPart(inst, name, 0, 0, p, 0, 1, 1, far)
-  k.popTransform()
+export function legOf(inst, names) {
+  return names.map(name => inst.parts.get(name))
+}
+
+/**
+ * Draws a leg, its pieces one limb that bends at every joint (joined-limb.js).
+ * @param {Object} inst - Parts inst
+ * @param {Array<Object>} pieces - Its pieces (legOf)
+ * @param {Array<{x: number, y: number}>} joints - Where its joints are, one more than its pieces
+ * @param {number} size - World px per sheet px across it
+ * @param {boolean} isMirrored - Its pictures mirrored
+ * @param {boolean} far - A far side's leg (darker)
+ */
+export function drawLeg(inst, pieces, joints, size, isMirrored, far) {
+  const { limb } = inst
+  limb.size = size
+  limb.mirrored = isMirrored
+  limb.color = tintOf(inst, far)
+  limb.opacity = inst.seen
+  JoinedLimb.onDraw(inst.k, frameOf(inst), pieces, joints, limb)
 }
 
 /**
@@ -248,6 +265,9 @@ export function turnRound(turn, k, body, time) {
 export function frameOf(inst) {
   return inst.k.getSprite(SPRITE)?.data?.frames?.[0]
 }
+function tintOf(inst, far) {
+  return inst.mixed ?? (far ? inst.tintFar ?? inst.far : inst.tintNear ?? inst.near)
+}
 //
 // A pivot as Kaplay's anchor (each axis -1 … 1 over the part), made once
 // per part and pivot — kept by the part and the pivot's coordinates, not
@@ -316,6 +336,7 @@ function bakeAtlas() {
     quad: { x: p.x / canvas.width, y: p.y / canvas.height, w: p.w / canvas.width, h: p.h / canvas.height },
     w: p.src.width,
     h: p.src.height,
+    band: BONES[p.name] ? JoinedLimb.bandOf(p.src, BONES[p.name].from ?? BONES[p.name].p, BONES[p.name].q, SOFT_EDGE / BAKE_SCALE) : null,
     solid: ROUND.has(p.name) ? RoundTurn.profileOf(ctx, p.x, p.y, p.w, p.h) : null,
     rope: ROPES[p.name] ? RoundTurn.ropeOf(ctx, p.x, p.y, p.w, p.h, ROPES[p.name].x / p.src.width, ROPES[p.name].y / p.src.height) : null
   }))

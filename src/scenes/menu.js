@@ -13,8 +13,9 @@ import { bindPointerActivate } from '../utils/pointer-activate.js'
 import * as NoMouse from '../utils/no-mouse.js'
 import { unloadSprite } from '../utils/sprite-unload.js'
 import { registerEngineTeardown, unregisterEngineTeardown } from '../utils/engine-teardown.js'
-import { PART, generateForestMenuBackdrop, forestMenuLayout, forestMenuFoot, forestMenuAntWays, loadForestMenuBackdropArt, releaseForestArt } from '../sections/forest/utils/forest-menu-bg.js'
+import { PART, generateForestMenuBackdrop, forestMenuLayout, forestMenuAntWays, loadForestMenuBackdropArt, releaseForestArt } from '../sections/forest/utils/forest-menu-bg.js'
 import * as Clouds from '../sections/forest/utils/forest-clouds.js'
+import * as FarBirds from '../sections/forest/components/far-birds.js'
 import { releaseForestBackdrop } from '../sections/forest/scenes/level0.js'
 import * as ChainBuoy from '../sections/forest/utils/forest-chain-buoy.js'
 import { forestEyeBerryColors } from '../sections/forest/utils/forest-eye-berry.js'
@@ -35,7 +36,7 @@ import * as WaterFlower from '../sections/forest/components/water-flower.js'
 import * as Valera from '../sections/forest/components/valera.js'
 import * as TreeFruit from '../sections/forest/utils/forest-tree-fruit.js'
 import { bakeLeftTreeApple, leftTreeApplePicture, leftTreeApples } from '../sections/forest/utils/forest-left-tree.js'
-import { createForestMidges, gatherForestMidges, updateForestMidges } from '../sections/forest/utils/forest-level-atmosphere.js'
+import { createForestMidges, gatherForestMidges, updateForestMidges } from '../sections/forest/utils/forest-fireflies.js'
 import * as CaveAtlas from '../sections/cave/utils/cave-atlas.js'
 import * as CaveMenuBg from '../sections/cave/utils/cave-menu-bg.js'
 import * as CaveLayout from '../sections/cave/utils/cave-layout.js'
@@ -217,6 +218,7 @@ const MENU_MIDGE_Z = 4
 // level.
 //
 const MENU_GRASS_Z = 9.4
+const MENU_GRASS_DENSE = 2.6
 //
 // Valera flies to and fro between the two big trees'
 // branches, resting MENU_VALERA_REST seconds on each: on the left one
@@ -269,7 +271,8 @@ const MENU_CRUMBLE_LOUD = 0.45
 const MENU_LEAVE_COVER_Z = CFG.visual.zIndex.ui + 1000
 //
 // "?" glyph over the wondering hero: baked into a canvas sized to its ink
-// box, so its centre is the glyph's (MENU_QUESTION_MARK_SIZE design px).
+// box, so its centre is the glyph's (MENU_QUESTION_MARK_SIZE design px). The one in a closed
+// cell of the frame is MENU_CLOSED_MARK of the least cell's room.
 //
 const MENU_QUESTION_MARK_TEXT = '?'
 const MENU_QUESTION_MARK_SIZE = 72
@@ -277,6 +280,7 @@ const MENU_QUESTION_MARK_HEX = FOREST_PAL.lightGray
 const MENU_QUESTION_MARK_SPRITE = 'menu-question-mark'
 const MENU_QUESTION_MARK_SHADOW_OFFSET = 3
 const MENU_QUESTION_MARK_PAD = 4
+const MENU_CLOSED_MARK = 0.62
 //
 // Baked texts: the key hint (centred), in the regular font with a dark drop
 // shadow.
@@ -462,6 +466,7 @@ export function sceneMenu(k) {
       heroInst,
       lastMouse: { x: k.mousePos().x, y: k.mousePos().y },
       cell: { i: 0, focus: 0, rect: { x: 0, y: 0, w: 0, h: 0 } },
+      closedMark: questionMarkSpriteName(closedMarkScale(layout)),
       heroX,
       heroAtY: levels[selected].heroY,
       cellDraws: null,
@@ -494,7 +499,7 @@ export function sceneMenu(k) {
       lake: createMenuLake(k, forestLayout),
       plantSway,
       plantRows: createMenuPlantRows(plantSway, forestPieces, forestLayout),
-      grass: createMenuGrass(k, forestPieces, forestLayout),
+      grass: createMenuGrass(k, forestLayout),
       grassLayer: null,
       earTrees: BombTree.create({
         k,
@@ -503,6 +508,7 @@ export function sceneMenu(k) {
         spots: forestLayout.earTreeSpots.map(spot => ({ x: spot.x, groundY: forestLayout.groundY }))
       }),
       clouds: Clouds.create({ k, x1: 0, x2: k.width(), topY: MENU_CLOUD_TOP }),
+      farBirds: FarBirds.create({ k, width: k.width() }),
       ants: null,
       crawlerT: 0,
       forestLife: null,
@@ -1263,7 +1269,7 @@ function drawBackdropVeil(inst) {
 }
 //
 // The forest goes back to front like the level: baked sky and parallax
-// rows, the drifting clouds, the baked front scene, the lake (bed, algae,
+// rows, the far birds and the drifting clouds, the baked front scene, the lake (bed, algae,
 // water), the bomb trees' roots and trees with their bombs, then the stalk
 // eyes — all of it opaque (the veil fades it).
 //
@@ -1271,6 +1277,7 @@ function drawForestBackdrop(inst) {
   const { k } = inst
   const pieces = inst.forestPieces
   drawForestPieces(k, pieces, PART.FAR, OPAQUE)
+  FarBirds.onDraw(inst.farBirds)
   Clouds.onDraw(inst.clouds, OPAQUE)
   drawForestPieces(k, pieces, PART.GROUND, OPAQUE)
   inst.plantRows[PART.TALL].forEach(row => PlantSway.drawRow(row))
@@ -1328,11 +1335,14 @@ function createCellDraws(inst) {
 //
 // The frame with its painted cells, over the backdrop: its dark halo only as
 // far as a painted backdrop shows (on the plain near-black one it was a
-// stain round the frame).
+// stain round the frame). The cells of the levels closed yet are dark, a "?" in each, but
+// for the one the hero stands in.
 //
 function drawFrame(inst) {
   const painted = Math.max(inst.bgOpacity[BACKDROP_FOREST], inst.bgOpacity[BACKDROP_CAVE])
-  inst.isLeavingScene || MenuFrame.onDraw(inst.frame, painted)
+  if (inst.isLeavingScene) return
+  MenuFrame.onDraw(inst.frame, painted)
+  for (const level of inst.levels) level.playable || MenuFrame.onDrawClosed(inst.frame, level.index, inst.closedMark, OPAQUE - level.focus)
 }
 //
 // The key hint centred at the bottom.
@@ -1528,6 +1538,7 @@ function loadMenuAssets(k) {
 function loadMenuTextSprites(k) {
   const layout = computeMenuLayout(k)
   loadQuestionMarkSprite(k, layout.s)
+  loadQuestionMarkSprite(k, closedMarkScale(layout))
   loadMenuHintSprite(k, layout.s)
 }
 //
@@ -1585,8 +1596,7 @@ function menuHintSpriteName(s, touch) {
 }
 //
 // "?" baked into a canvas sized to the glyph's ink box (measured, not the
-// font's line box), with its drop shadow — drawn centred it sits in the
-// middle of the prohibition ring.
+// font's line box), with its drop shadow.
 //
 function loadQuestionMarkSprite(k, s) {
   const name = questionMarkSpriteName(s)
@@ -1616,6 +1626,12 @@ function loadQuestionMarkSprite(k, s) {
   ctx.fillStyle = MENU_QUESTION_MARK_HEX
   ctx.fillText(MENU_QUESTION_MARK_TEXT, x, y)
   k.loadSprite(name, canvas)
+}
+//
+// The "?" of a closed cell: its scale to the wondering hero's.
+//
+function closedMarkScale({ frameH }) {
+  return MenuFrame.leastRoom(frameH) * MENU_CLOSED_MARK / MENU_QUESTION_MARK_SIZE
 }
 function questionMarkSpriteName(s) {
   return `${MENU_QUESTION_MARK_SPRITE}-v2-${Math.round(MENU_QUESTION_MARK_SIZE * s)}`
@@ -1674,10 +1690,12 @@ function createMenuPlantRows(sway, pieces, { groundAt }) {
     .map(({ sprite, x, y, plants }) => PlantSway.addRow(sway, { sprite, x, y, baseAt: groundAt, plants, z }))
   return { [PART.TALL]: rowsOf(PART.TALL, MENU_ANT_Z), [PART.LOW]: rowsOf(PART.LOW, MENU_GRASS_Z) }
 }
-function createMenuGrass(k, pieces, layout) {
-  const { ground, scale, isFree, groundAt } = layout
-  const stones = pieces.flatMap(piece => piece.stones ?? [])
-  return ForestGrass.create({ k, x1: ground.x1, x2: ground.x2, isSpotFree: isFree, footAt: x => forestMenuFoot(layout, stones, x), baseY: groundAt, scale })
+//
+// The grass along the whole ground, thicker than the level's: nobody plays on it, and thin it
+// left the ground bare. It stands before the stones, the trunks and the mushrooms too.
+//
+function createMenuGrass(k, { ground, scale, isGrassy, groundAt }) {
+  return ForestGrass.create({ k, x1: ground.x1, x2: ground.x2, isSpotFree: isGrassy, footAt: x => (isGrassy(x) ? x : null), baseY: groundAt, scale, dense: MENU_GRASS_DENSE })
 }
 //
 // The level's tiny ants on the backdrop's ground, trees, stump, stones, plants, grass, stalk-eyes and

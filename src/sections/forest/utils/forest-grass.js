@@ -128,10 +128,11 @@ const bakedByK = new WeakMap()
  * @param {function(number, Array<{x: number}>): (number|null)} cfg.footAt - Where a tuft meant for an X stands, those planted already given: there, by a stone lying there, or nowhere (null)
  * @param {function(number): number} cfg.baseY - World Y of the ground under an X
  * @param {number} [cfg.scale=1] - The blades' and clumps' size over the level's
+ * @param {number} [cfg.dense=1] - How many times closer its clumps stand than the level's
  * @returns {Object} Grass inst (`tufts`: every tuft's foot, world X, its height and its tallest blade)
  */
 export function create(cfg) {
-  const { k, x1, x2, isSpotFree, footAt, baseY, scale = 1 } = cfg
+  const { k, x1, x2, isSpotFree, footAt, baseY, scale = 1, dense = 1 } = cfg
   const atlas = bakeAtlas(k)
   const rng = createSeededRandom(LAYOUT_SEED)
   const inst = {
@@ -146,7 +147,8 @@ export function create(cfg) {
     posScratch: k.vec2(0, 0),
     sizeScratch: k.vec2(1, 1)
   }
-  for (let x = x1 + rng() * CLUMP_GAP_MIN * scale; x < x2; x += (CLUMP_GAP_MIN + rng() * CLUMP_GAP_RANGE) * scale) {
+  const gap = scale / dense
+  for (let x = x1 + rng() * CLUMP_GAP_MIN * gap; x < x2; x += (CLUMP_GAP_MIN + rng() * CLUMP_GAP_RANGE) * gap) {
     isSpotFree(x, CLUMP_HALF * scale) && plantClump(inst, rng, x, footAt, baseY, scale)
   }
   inst.blades.sort(byX)

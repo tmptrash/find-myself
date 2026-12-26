@@ -1,5 +1,5 @@
 import * as Ants from '../components/ants.js'
-import * as Atmosphere from './forest-level-atmosphere.js'
+import * as Fireflies from './forest-fireflies.js'
 //
 // What the apple bug goes for with its tongue, and where it stands to shoot: an ant or a firefly, whichever comes up
 // (as often the one as the other, while there are both), any one within SIGHT px of it; and, DROP_SHARE of the times
@@ -20,7 +20,7 @@ const FULL = 0.94
 const STEEP = 0.45
 const ANT_UP = 50
 const MOUTH_UP = 30
-const UP = { back: 27, mouthUp: 58, mouthBack: 6, over: 90 }
+const UP = { back: 22, mouthUp: 58, mouthBack: -4, over: 90 }
 const TRIES = 10
 
 /**
@@ -70,7 +70,7 @@ function found(look, prey, kind) {
 }
 function pickOf(look, kind) {
   const { ants, midges, x } = look
-  const near = kind === PREY.ANT ? Ants.freeNear(ants, x, SIGHT * look.zoom) : Atmosphere.freeForestMidges(midges, x, SIGHT * look.zoom)
+  const near = kind === PREY.ANT ? Ants.freeNear(ants, x, SIGHT * look.zoom) : Fireflies.freeForestMidges(midges, x, SIGHT * look.zoom)
   for (let i = 0; i < TRIES && near.length; i++) {
     const [prey] = near.splice(Math.floor(Math.random() * near.length), 1)
     const one = found(look, prey, kind)

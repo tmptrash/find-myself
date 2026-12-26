@@ -12,7 +12,7 @@ import { mix } from '../../../utils/measured-way.js'
 // wood is as long as the whole tail.
 //
 // That way is a row of points (px from the spot, z toward the viewer): from the
-// hips down to the wood's face (REACH of them; straight as it stands, in flight a round
+// hips down to the wood's face (REACH of them; as it lay while it stands, in flight a round
 // bend out of the body's own line), round the wood, then the loose end, END_STEP px
 // apart, whose curl is TIP_CURL more at the tip and sways SWAY of that, SWAY_HZ times a
 // second. Off the wood the tail is no longer drawn out: it is as long as in the air
@@ -70,7 +70,7 @@ export function shrunk({ airSec }) {
  * @param {number} cfg.slack - How far it has let go: 0 … 1
  * @param {number} cfg.long - The tail's length now, px
  * @param {number} cfg.bend - The loose end's bend as it held on (rad a px)
- * @param {number} cfg.drift - Px along the branch a px of the loose end, toward the trunk (signed)
+ * @param {number} cfg.drift - Px along the branch a px of the loose end, away from the feet (signed)
  * @param {number} cfg.time - s
  * @param {number} cfg.dt - Frame delta (s)
  * @returns {boolean} False once the tail is off the wood
@@ -119,20 +119,20 @@ export function placeAt({ points, count }, s, from, out) {
 }
 //
 // From the hips to the wood's face: a line with the body's own way at the one end and
-// straight down at the other, as far as it flies.
+// straight down at the other, as far as it flies; standing, the bend it lay in (forest-valera-coil.js wayAt).
 //
 function layReach(inst, { hips, back, air }, to) {
   const dx = to.x - hips.x
   const dy = to.y - hips.y
   const long = Math.hypot(dx, dy)
-  const from = { x: mix(dx, back.x * long, air), y: mix(dy, back.y * long, air) }
-  const into = { x: mix(dx, 0, air), y: mix(dy, long, air) }
+  const from = { x: mix(0, back.x * long, air), y: mix(dy, back.y * long, air) }
+  const down = mix(dy, long, air)
   for (let i = 0; i <= REACH; i++) {
     const u = i / REACH
     const left = 1 - u
     add(inst, {
-      x: hips.x + dx * u * u * (3 - 2 * u) + from.x * u * left * left - into.x * u * u * left,
-      y: hips.y + dy * u * u * (3 - 2 * u) + from.y * u * left * left - into.y * u * u * left,
+      x: hips.x + dx * u * u * (3 - 2 * u) + from.x * u * left * left,
+      y: hips.y + dy * u * u * (3 - 2 * u) + from.y * u * left * left - down * u * u * left,
       z: to.z,
       turn: 0,
       slant: to.slant,

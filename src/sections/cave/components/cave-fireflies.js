@@ -1,4 +1,5 @@
 import { getRGB } from '../../../utils/helper.js'
+import * as HeroSeats from '../../../utils/hero-seats.js'
 import * as Glow from '../utils/cave-glow.js'
 import { CAVE_CFG } from '../cfg.js'
 //
@@ -9,9 +10,11 @@ import { CAVE_CFG } from '../cfg.js'
 // always at it: one flies to a hole and goes in, stays a while, comes out
 // of a hole and flies off; as soon as one is off (or eaten on its way),
 // the free one nearest the nest heads for it — so as many as ever wander
-// the cave. Everything draws in one additive pass with the shared glow
+// the cave. On a hero standing still they settle (hero-seats.js: from
+// HERO_REACH px off, over open air). Everything draws in one additive pass with the shared glow
 // sprite.
 //
+const HERO_REACH = 260
 const AMBIENT_SPEED = 22
 const AMBIENT_TURN_RATE = 0.9
 const AMBIENT_GLOW_R = 6
@@ -156,7 +159,7 @@ const PERCH_ARC = Math.PI * 0.8
 const PERCH_STALK_FROM = 0.45
 const PERCH_STALK_RANGE = 0.5
 const STARTLE_SPEED = 190
-const STATE = { FREE: 'free', HOMING: 'homing', INSIDE: 'inside', LEAVING: 'leaving', PERCHING: 'perching', PERCHED: 'perched' }
+const STATE = { FREE: 'free', HOMING: 'homing', INSIDE: 'inside', LEAVING: 'leaving', PERCHING: 'perching', PERCHED: 'perched', ON_HERO: 'onHero' }
 
 /**
  * Creates the ambient firefly swarm.
@@ -182,6 +185,8 @@ export function create(cfg) {
     coreRgb: getRGB(k, CAVE_CFG.colors.fireflyCore),
     sparkRgbs: CAVE_CFG.colors.heroSpark.map(hex => getRGB(k, hex)),
     hero: { x: 0, y: 0, vx: 0, vy: 0, known: false },
+    seats: HeroSeats.create(),
+    flung: { x: 0, y: 0 },
     perch: null,
     perchIn: PERCH_GAP_MIN + Math.random() * PERCH_GAP_RANGE,
     flock: { eye: -1, want: 1, perching: 0, perched: 0, full: 0 },
@@ -272,12 +277,12 @@ export function burst(inst, x, y, count) {
 }
 
 /**
- * Calls fn with every ambient firefly.
+ * Calls fn with every ambient firefly a hunter may take (none in the nest or on the hero).
  * @param {Object} inst - Fireflies instance
  * @param {(f: {x: number, y: number}) => void} fn - Called per firefly
  */
 export function forEachLit(inst, fn) {
-  inst.ambient.forEach(f => f.state !== STATE.INSIDE && fn(f))
+  inst.ambient.forEach(f => f.state !== STATE.INSIDE && f.state !== STATE.ON_HERO && fn(f))
 }
 
 /**
@@ -302,14 +307,20 @@ export function eat(inst, f, box = null) {
  * @param {Object} inst - Fireflies instance
  * @param {{x: number, y: number}|null} [heroPos=null] - The hero's centre (null: none)
  * @param {boolean} [airborne=false] - Whether he is off the ground
+ * @param {{x: number, y: number, side: number}|null} [standing=null] - His body's middle while he stands still: they settle on him (null: they scatter)
  */
-export function onUpdate(inst, heroPos = null, airborne = false) {
+export function onUpdate(inst, heroPos = null, airborne = false, standing = null) {
   const dt = inst.k.dt()
   const { bounds } = inst
   const drag = Math.exp(-SHY_DRAG * dt)
   trackHero(inst, heroPos, dt)
   inst.perch && startPerch(inst, dt)
+  callToHero(inst, standing, dt)
   inst.ambient.forEach(f => {
+    if (f.state === STATE.ON_HERO) {
+      stepOnHero(inst, f, dt)
+      return
+    }
     if (f.state === STATE.PERCHING || f.state === STATE.PERCHED) {
       stepPerch(inst, f, dt)
       return
@@ -362,7 +373,7 @@ export function onUpdate(inst, heroPos = null, airborne = false) {
 export function onDraw(inst, top, bottom) {
   const k = inst.k
   const t = k.time()
-  inst.ambient.forEach(f => (f.state === STATE.FREE || f.state === STATE.PERCHING || f.state === STATE.PERCHED) && drawAmbient(inst, f, t, top, bottom))
+  inst.ambient.forEach(f => (f.state === STATE.FREE || f.state === STATE.PERCHING || f.state === STATE.PERCHED || f.state === STATE.ON_HERO) && drawAmbient(inst, f, t, top, bottom))
   inst.sparks.forEach(s => {
     const fade = s.life / s.maxLife
     const flicker = flickerAt(t, s, SPARK_FLICKER_DEPTH)
@@ -624,6 +635,28 @@ function leaveEye(f, startled) {
   f.vy = Math.sin(f.heading) * STARTLE_SPEED
 }
 //
+// The hero standing still: now and then one more of those free near him sets off to sit on him.
+//
+function callToHero(inst, standing, dt) {
+  HeroSeats.onUpdate(inst.seats, standing, dt)
+  if (!standing) return
+  const called = HeroSeats.invite(inst.seats, inst.ambient, HERO_REACH, f => f.state === STATE.FREE && isClearToHero(inst, f))
+  called && (called.state = STATE.ON_HERO)
+}
+function isClearToHero({ isOpen, seats }, f) {
+  return !isOpen || isOpen((f.x + seats.x) * HALF, (f.y + seats.y) * HALF)
+}
+function stepOnHero(inst, f, dt) {
+  f.fade = Math.min(1, f.fade + dt / RELIGHT_FADE)
+  f.vis += ((f.sits ? PERCH_DIM : 1) - f.vis) * Math.min(1, PERCH_EASE * dt)
+  if (HeroSeats.carry(inst.seats, f, dt, inst.flung)) return
+  f.state = STATE.FREE
+  f.vis = 1
+  f.vx = inst.flung.x
+  f.vy = inst.flung.y
+  f.heading = Math.atan2(f.vy, f.vx)
+}
+//
 // The hero's place and speed (read off how far he moved since the last
 // frame, eased; none while he is gone).
 //
@@ -705,7 +738,8 @@ function newFirefly(spot, fade) {
     crowd: false,
     spot: null,
     stay: 0,
-    leaveT: 0
+    leaveT: 0,
+    ...HeroSeats.newSitter()
   }
 }
 function openSpot(inst, box) {

@@ -1209,6 +1209,7 @@ function build(k) {
     terrain,
     front,
     deathFlies: DeathFireflies.create({ k, z: Z_DEATH_FLIES }),
+    standing: { x: 0, y: 0, side: 0 },
     haggy: Haggy.create({ k, seed: HAGGY_SEED, at: haggyStart(kept?.haggy) }),
     haggyDare: HaggyPrey.createDare(),
     haggyCtx: { view: { left: 0, top: 0, right: 0, bottom: 0 }, prey: [], onEat: null, beings: [], poles: [], onSeize: null, onJaws: null, onBite: null, onDrop: null, onGrip: null },
@@ -1522,7 +1523,7 @@ function onUpdate(inst) {
   watchDead(inst)
   watchHero(inst)
   updateDream(inst)
-  Fireflies.onUpdate(inst.fireflies, heroPos(inst), isHeroAirborne(inst))
+  Fireflies.onUpdate(inst.fireflies, heroPos(inst), isHeroAirborne(inst), standingHero(inst))
   updateEco(inst)
   showHeroHidden(inst)
   updateRunners(inst)
@@ -2336,6 +2337,18 @@ function heroFocus(inst) {
 function heroPos(inst) {
   const char = inst.heroInst?.character
   return inst.dead || inst.underLake || heroHidden(inst) || !char?.exists?.() ? null : char.pos
+}
+//
+// His body's middle while he stands still: the fireflies settle on him then.
+//
+function standingHero(inst) {
+  const pos = heroPos(inst)
+  if (!pos || !Hero.standsStill(inst.heroInst)) return null
+  const { standing } = inst
+  standing.x = pos.x
+  standing.y = pos.y + Hero.bodyDy(inst.heroInst)
+  standing.side = Hero.sideShare(inst.heroInst)
+  return standing
 }
 //
 // The layers panel's `hidden hero` ticked (a debug aid): the hero is

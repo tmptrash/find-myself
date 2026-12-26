@@ -21,6 +21,9 @@ import * as Locale from '../utils/locale.js'
 import * as TextLine from '../utils/text-line.js'
 import { isTouchDevice } from '../utils/touch-input.js'
 import * as Scenery from '../utils/ready-scenery.js'
+import * as ReadyAntPlace from '../utils/ready-ant-place.js'
+import { createStrewnMidges, updateForestMidges } from '../sections/forest/utils/forest-fireflies.js'
+import * as Ants from '../sections/forest/components/ants.js'
 import { drawForestFilmGrainWorldPatch } from '../sections/forest/utils/forest-parallax-grain.js'
 import * as EyeHud from '../utils/eye-hud.js'
 import * as ReadyNewt from '../components/ready-newt.js'
@@ -137,11 +140,13 @@ const Z_TITLE = 15
 // veil the scene goes out under (drawDepartureVeil); over that the
 // description, which stays.
 //
+const Z_ANTS = Z_SCENERY + 0.1
 const Z_NEWT = Z_SCENERY + 0.2
 const Z_VEIL = Z_SCENERY + 0.3
 const Z_DESCRIPTION = Z_SCENERY + 0.5
 const Z_SPIDER = 50
 const Z_FRONT_STONES = Z_SPIDER + 1
+const Z_FRONT_ANTS = Z_FRONT_STONES + 0.1
 const Z_HINT = 100
 const Z_FILM_GRAIN = Z_HINT + 5
 //
@@ -174,10 +179,9 @@ const STAR_WHITE = 255
 //
 const STAR_AREA = { x: 0.03, y: 0.05, w: 0.94, h: 0.5 }
 //
-// Wandering fireflies over the whole height of the screen — the sky, the
+// The forest's own fireflies (forest-fireflies.js) over the whole height of the screen — the sky, the
 // trees and the dark ground band under them — FIREFLY_EDGE_INSET px clear
-// of its edges. Each firefly drifts on a slowly rotating velocity vector
-// and twinkles independently.
+// of its edges.
 //
 const FIREFLY_COUNT = 40
 const FIREFLY_EDGE_INSET = 80
@@ -185,22 +189,11 @@ let FIREFLY_MIN_Y = FIREFLY_EDGE_INSET
 let FIREFLY_MAX_Y = CFG.visual.screen.height - FIREFLY_EDGE_INSET
 let FIREFLY_MIN_X = FIREFLY_EDGE_INSET
 let FIREFLY_MAX_X = CFG.visual.screen.width - FIREFLY_EDGE_INSET
-const FIREFLY_SPEED_MIN = 12
-const FIREFLY_SPEED_RANGE = 14
-const FIREFLY_DIR_CHANGE_INTERVAL_MIN = 2.5
-const FIREFLY_DIR_CHANGE_INTERVAL_RANGE = 3.5
-const FIREFLY_TURN_SMOOTHNESS = 1.6
-const FIREFLY_RADIUS_MIN = 1.7
-const FIREFLY_RADIUS_RANGE = 1.4
-const FIREFLY_GLOW_RADIUS_MULT = 2
-const FIREFLY_TWINKLE_FREQ_MIN = 0.6
-const FIREFLY_TWINKLE_FREQ_RANGE = 1.5
-const FIREFLY_TWINKLE_LEAST = 0.75
-const FIREFLY_BASE_ALPHA_MIN = 0.3
-const FIREFLY_BASE_ALPHA_RANGE = 0.32
-const FIREFLY_COLOR_R = 244
-const FIREFLY_COLOR_G = 192
-const FIREFLY_COLOR_B = 96
+//
+// The ants: how big beside the forest's (the hero is as much bigger here), one on every so many px of the ground.
+//
+const ANT_SCALE = 1.3
+const ANT_GROUND_STEP = 90
 //
 // The night's sounds (night-sounds.js): the crickets sing on all along;
 // an owl calls far off now and then — first OWL_FIRST..+RANGE s in, then
@@ -603,7 +596,7 @@ export function sceneReady(k) {
     // sky under it.
     //
     const title = ReadyTitle.create({ k, size: TITLE_SIZE })
-    const ground = buildReadyStaticSprite(k)
+    const { ground, antLines } = buildReadyStaticSprite(k)
     k.add([k.pos(0, 0), k.z(Z_SKY), { draw() { spiderState.departureFade > 0 && onDrawBg(k, READY_SKY_SPRITE) } }])
     k.add([k.pos(0, 0), k.z(Z_SCENERY), { draw() { spiderState.departureFade > 0 && onDrawBg(k, READY_STATIC_SPRITE) } }])
     k.add([k.pos(0, 0), k.z(Z_FRONT_STONES), { draw() { onDrawBg(k, READY_STONES_SPRITE, spiderState.departureFade) } }])
@@ -615,11 +608,21 @@ export function sceneReady(k) {
     //
     // Wandering fireflies over the whole screen (see FIREFLY_COUNT).
     //
-    const fireflyField = createFireflyField()
-    k.add([k.pos(0, 0), k.z(Z_FIREFLIES), {
-      update() { updateFireflyField(k, fireflyField) },
-      draw() { drawFireflyField(k, fireflyField) }
-    }])
+    const fireflies = createStrewnMidges(k, { minX: FIREFLY_MIN_X, maxX: FIREFLY_MAX_X, minY: FIREFLY_MIN_Y, maxY: FIREFLY_MAX_Y }, FIREFLY_COUNT, Z_FIREFLIES)
+    k.onUpdate(() => updateForestMidges(fireflies, k.dt(), 1))
+    //
+    // The forest's ants on the trees, the boulders, the plants, the grass and the ground.
+    //
+    const ants = Ants.create({
+      k,
+      places: ReadyAntPlace.create(antLines, Z_ANTS, Z_FRONT_ANTS),
+      grounds: [{ x1: 0, x2: VIEW_W }],
+      groundAt: x => ground[Math.max(0, Math.min(ground.length - 1, Math.round(x)))],
+      groundZ: Z_ANTS,
+      groundStep: ANT_GROUND_STEP,
+      scale: ANT_SCALE
+    })
+    k.onUpdate(() => updateAnts(k, ants, spiderState))
     //
     // The night's sounds — the crickets and the owl (see OWL_INTERVAL_MIN).
     // Silent until the first user gesture unlocks the audio context (web
@@ -804,21 +807,23 @@ function drawDepartureVeil(k, { departureFade }) {
 }
 //
 // Bakes the sky, the scenery and the boulders before it into sprites (or
-// takes them as kept). The ground the hero and the newt
-// walk comes back.
+// takes them as kept). The ground the hero and the newt walk and the ants'
+// ways come back.
 //
 function buildReadyStaticSprite(k) {
   const names = readyBakeNames()
   const kept = keptReadyBackground(k, names)
   if (kept) return kept
   const ground = Scenery.walkedGround()
+  const antLines = ReadyAntPlace.lay(ground)
   bakeScenery(k, READY_SKY_SPRITE, names.sky, Scenery.paintSky)
   bakeScenery(k, READY_STATIC_SPRITE, names.picture, ctx => Scenery.paint(ctx, paintVignette, textSpots()))
   bakeScenery(k, READY_STONES_SPRITE, names.stones, Scenery.paintFront)
   Scenery.release()
   BakeCache.keepJson(READY_BAKE_SCOPE, names.ground, Array.from(ground))
+  BakeCache.keepJson(READY_BAKE_SCOPE, names.ants, antLines)
   BakeCache.save(READY_BAKE_SCOPE)
-  return ground
+  return { ground, antLines }
 }
 //
 // Where the words lie over the soil: the caption, the language switch and the
@@ -903,15 +908,16 @@ function bakeScenery(k, sprite, name, paint) {
 //
 function readyBakeNames() {
   const size = `${Math.round(VIEW_W * VIEW_SCALE)}x${Math.round(VIEW_H * VIEW_SCALE)}`
-  return { sky: `${READY_SKY_SPRITE}-${size}`, picture: `${READY_STATIC_SPRITE}-${size}`, stones: `${READY_STONES_SPRITE}-${size}`, ground: `ready-ground-${size}` }
+  return { sky: `${READY_SKY_SPRITE}-${size}`, picture: `${READY_STATIC_SPRITE}-${size}`, stones: `${READY_STONES_SPRITE}-${size}`, ground: `ready-ground-${size}`, ants: `ready-ants-${size}` }
 }
 //
-// The sky, the scenery and its front stones loaded as kept, and the ground
-// line; null unless all of them were kept.
+// The sky, the scenery and its front stones loaded as kept, the ground
+// line and the ants' ways; null unless all of them were kept.
 //
 function keptReadyBackground(k, names) {
   const ground = BakeCache.json(READY_BAKE_SCOPE, names.ground)
-  const sky = ground && BakeCache.image(READY_BAKE_SCOPE, names.sky)
+  const antLines = ground && BakeCache.json(READY_BAKE_SCOPE, names.ants)
+  const sky = antLines && BakeCache.image(READY_BAKE_SCOPE, names.sky)
   const picture = sky && BakeCache.image(READY_BAKE_SCOPE, names.picture)
   const stones = picture && BakeCache.image(READY_BAKE_SCOPE, names.stones)
   BakeCache.release(READY_BAKE_SCOPE)
@@ -919,7 +925,7 @@ function keptReadyBackground(k, names) {
   k.loadSprite(READY_SKY_SPRITE, sky, bakeSpriteOpts())
   k.loadSprite(READY_STATIC_SPRITE, picture, bakeSpriteOpts())
   k.loadSprite(READY_STONES_SPRITE, stones, bakeSpriteOpts())
-  return Float32Array.from(ground)
+  return { ground: Float32Array.from(ground), antLines }
 }
 //
 // The soil's corners darkened (see VIGNETTE_ALPHA).
@@ -1085,105 +1091,13 @@ function createReadyHero(k) {
 }
 
 //
-// ────────── Animated overlay helpers (clouds / fireflies / ambient sound) ──────────
+// The ants, fading with the scene as the hero goes.
 //
-// Each helper pair (`create…` + `update…` / `draw…`) builds its data
-// once on scene enter and then updates/draws it per frame. State stays
-// inside the returned field object — no module-level mutation.
-//
-
-/**
- * Builds a wandering-firefly field. Each firefly has a 2D position,
- * a velocity that periodically retargets to a new random direction,
- * and a twinkle phase that modulates its alpha. Fireflies fly over the
- * whole height of the screen (FIREFLY_MIN_Y..FIREFLY_MAX_Y).
- */
-function createFireflyField() {
-  const fireflies = []
-  for (let i = 0; i < FIREFLY_COUNT; i++) {
-    const angle = Math.random() * Math.PI * 2
-    const speed = FIREFLY_SPEED_MIN + Math.random() * FIREFLY_SPEED_RANGE
-    fireflies.push({
-      x: FIREFLY_MIN_X + Math.random() * (FIREFLY_MAX_X - FIREFLY_MIN_X),
-      y: FIREFLY_MIN_Y + Math.random() * (FIREFLY_MAX_Y - FIREFLY_MIN_Y),
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      targetVx: Math.cos(angle) * speed,
-      targetVy: Math.sin(angle) * speed,
-      speed,
-      dirChangeTimer: FIREFLY_DIR_CHANGE_INTERVAL_MIN + Math.random() * FIREFLY_DIR_CHANGE_INTERVAL_RANGE,
-      radius: FIREFLY_RADIUS_MIN + Math.random() * FIREFLY_RADIUS_RANGE,
-      twinkleFreq: FIREFLY_TWINKLE_FREQ_MIN + Math.random() * FIREFLY_TWINKLE_FREQ_RANGE,
-      twinklePhase: Math.random() * Math.PI * 2,
-      baseAlpha: FIREFLY_BASE_ALPHA_MIN + Math.random() * FIREFLY_BASE_ALPHA_RANGE
-    })
-  }
-  return { fireflies }
+function updateAnts(k, ants, { departureFade }) {
+  Ants.setFade(ants, departureFade)
+  Ants.setHidden(ants, departureFade <= 0)
+  Ants.onUpdate(ants, k.dt())
 }
-
-function updateFireflyField(k, field) {
-  const dt = k.dt()
-  for (const fly of field.fireflies) {
-    //
-    // Retarget direction periodically so the firefly wanders organically.
-    //
-    fly.dirChangeTimer -= dt
-    if (fly.dirChangeTimer <= 0) {
-      const angle = Math.random() * Math.PI * 2
-      fly.targetVx = Math.cos(angle) * fly.speed
-      fly.targetVy = Math.sin(angle) * fly.speed
-      fly.dirChangeTimer = FIREFLY_DIR_CHANGE_INTERVAL_MIN + Math.random() * FIREFLY_DIR_CHANGE_INTERVAL_RANGE
-    }
-    //
-    // Smooth velocity toward the target so direction changes feel
-    // floaty rather than jerky.
-    //
-    const lerp = Math.min(1, FIREFLY_TURN_SMOOTHNESS * dt)
-    fly.vx += (fly.targetVx - fly.vx) * lerp
-    fly.vy += (fly.targetVy - fly.vy) * lerp
-    fly.x += fly.vx * dt
-    fly.y += fly.vy * dt
-    //
-    // Bounce off the bounding box (sky band between the tree canopy
-    // and the horizon) so fireflies never rise above the trees and
-    // never sink below the ground.
-    //
-    if (fly.x < FIREFLY_MIN_X) { fly.x = FIREFLY_MIN_X; fly.vx = Math.abs(fly.vx); fly.targetVx = Math.abs(fly.targetVx) }
-    else if (fly.x > FIREFLY_MAX_X) { fly.x = FIREFLY_MAX_X; fly.vx = -Math.abs(fly.vx); fly.targetVx = -Math.abs(fly.targetVx) }
-    if (fly.y < FIREFLY_MIN_Y) { fly.y = FIREFLY_MIN_Y; fly.vy = Math.abs(fly.vy); fly.targetVy = Math.abs(fly.targetVy) }
-    else if (fly.y > FIREFLY_MAX_Y) { fly.y = FIREFLY_MAX_Y; fly.vy = -Math.abs(fly.vy); fly.targetVy = -Math.abs(fly.targetVy) }
-  }
-}
-
-function drawFireflyField(k, field) {
-  const time = k.time()
-  const color = k.rgb(FIREFLY_COLOR_R, FIREFLY_COLOR_G, FIREFLY_COLOR_B)
-  for (const fly of field.fireflies) {
-    //
-    // Twinkle: a sine remapped to [FIREFLY_TWINKLE_LEAST, 1], so the
-    // firefly burns nearly steadily.
-    //
-    const cycle = 0.5 * (1 + Math.sin(time * fly.twinkleFreq + fly.twinklePhase))
-    const alpha = fly.baseAlpha * (FIREFLY_TWINKLE_LEAST + (1 - FIREFLY_TWINKLE_LEAST) * cycle)
-    //
-    // Soft outer glow + bright core — two concentric circles, the
-    // outer one wider but faint, the inner one solid.
-    //
-    k.drawCircle({
-      pos: k.vec2(fly.x, fly.y),
-      radius: fly.radius * FIREFLY_GLOW_RADIUS_MULT,
-      color,
-      opacity: alpha * 0.18
-    })
-    k.drawCircle({
-      pos: k.vec2(fly.x, fly.y),
-      radius: fly.radius,
-      color,
-      opacity: alpha
-    })
-  }
-}
-
 //
 // The night's sounds while the ready scene is on: the crickets' chirps
 // written ahead, the owl's calls now and then.

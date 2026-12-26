@@ -4,7 +4,7 @@ import * as Ants from '../components/ants.js'
 import * as AppleBug from '../components/apple-bug.js'
 import * as ForestCave from '../components/forest-cave.js'
 import * as WaterFlower from '../components/water-flower.js'
-import * as Atmosphere from './forest-level-atmosphere.js'
+import * as Fireflies from './forest-fireflies.js'
 import * as ForestGroundLine from './forest-ground-line.js'
 //
 // What stands in the forest level's layers panel (utils/layers-panel.js,
@@ -15,9 +15,10 @@ import * as ForestGroundLine from './forest-ground-line.js'
 // wide). The midges have a field of how many there are. A layer unticked is
 // gone for the hero too (the level asks shows()): the centipede does not
 // hunt nor carry him, the mushrooms and stalk eyes do not throw him up, the
-// bombs do not come down. Boxes of their own put the hero somewhere
-// (HERO_SPOTS): ticked at their place, unticked at the level's start. The
-// trees stay: their branches carry him. A button takes the player to the
+// bombs do not come down, the big trees' branches do not carry him. A tree
+// takes what hangs on it along (apples, bombs); its roots stay, they are one
+// picture with the soil. Boxes of their own put the hero somewhere
+// (HERO_SPOTS): ticked at their place, unticked at the level's start. A button takes the player to the
 // cave, however far he is in the forest. "hidden hero": nothing in the
 // forest sees or hurts him.
 //
@@ -54,6 +55,9 @@ export const LAYER = {
   ALGAE: 'algae',
   BACKDROP: 'backdrop',
   HIDDEN_HERO: 'hiddenHero',
+  STONES: 'stones',
+  BIG_TREES: 'bigTrees',
+  BOMB_TREES: 'bombTrees',
   RAY: 'ray'
 }
 const GROUPS = [
@@ -80,6 +84,14 @@ const GROUPS = [
       { key: LAYER.BOMBS, label: 'bombs' },
       { key: LAYER.APPLES, label: 'apples' },
       { key: LAYER.ALGAE, label: 'algae' }
+    ]
+  },
+  {
+    title: 'Trees and stones',
+    rows: [
+      { key: LAYER.BIG_TREES, label: 'big trees' },
+      { key: LAYER.BOMB_TREES, label: 'bomb trees' },
+      { key: LAYER.STONES, label: 'stones' }
     ]
   },
   {
@@ -193,7 +205,7 @@ function countOf({ level }, key) {
   return key === LAYER.ANTS ? level.ants.ants.length : level.midges.midges.length
 }
 function setCount({ level }, key, n) {
-  key === LAYER.ANTS ? Ants.setCount(level.ants, n) : Atmosphere.setForestMidgeCount(level.midges, n)
+  key === LAYER.ANTS ? Ants.setCount(level.ants, n) : Fireflies.setForestMidgeCount(level.midges, n)
 }
 function usualCount({ level }, key) {
   return key === LAYER.ANTS ? level.ants.usual : level.midges.usual

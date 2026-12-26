@@ -1,5 +1,6 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { getRGB } from '../../../utils/helper.js'
+import * as JoinedLimb from '../../../utils/joined-limb.js'
 import * as Ring from '../../../utils/ring-draw.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
@@ -52,6 +53,10 @@ const SCALE = 0.045
 const BAKE_OVER = 3
 const ATLAS_W = 512
 const ATLAS_GAP = 3
+//
+// How far past its solid px a leg's picture is drawn (px of the atlas: its soft edge).
+//
+const SOFT_EDGE = 0.75
 const BYTE_MAX = 255
 const HALF = 0.5
 const DEG = 180 / Math.PI
@@ -289,6 +294,7 @@ export function create(cfg) {
     sideColor: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX),
     round: RoundTurn.create(),
     joints: LEG_OUT.map(() => ({ x: 0, y: 0 })),
+    limb: { size: 1, mirrored: false, isOpen: true, fine: 1, color: null },
     v: k.vec2(0, 0),
     anchors: new Map()
   }
@@ -783,12 +789,12 @@ function drawMark(inst, x, y, r, flat, opacity) {
 //
 function drawStrider(inst, parts) {
   const t = inst.k.time() + inst.phase
-  inst.legs.forEach(leg => leg.far && drawLeg(inst, parts, leg))
+  inst.legs.forEach(leg => leg.far && drawLeg(inst, leg))
   drawFeeler(inst, parts, FEELERS[0], t)
   drawPart(inst, parts.get(BODY), 0, 0, ORIGIN, 0, inst.nearColor)
   drawPart(inst, parts.get(HEAD.piece), HEAD_AT.x, HEAD_AT.y, HEAD.pivot, 0, inst.nearColor)
   drawFeeler(inst, parts, FEELERS[1], t)
-  inst.legs.forEach(leg => leg.far || drawLeg(inst, parts, leg))
+  inst.legs.forEach(leg => leg.far || drawLeg(inst, leg))
 }
 //
 // Turning round: its legs and feelers farther than its middle under its round body and
@@ -815,7 +821,7 @@ function drawTurnedLegs(inst, parts, before) {
       if (RoundTurn.depth(round, near.hipX, side * LEG_OUT[0]) > 0 !== before) continue
       const at = RoundTurn.layLeg(round, side, groupOf(pair, side), near.joints, far.joints, LEG_OUT, TURN_LIFT, inst.joints)
       const color = RoundTurn.sideColor(inst.sideColor, inst.farColor, inst.nearColor, RoundTurn.nearness(round, side))
-      layLeg(inst, parts, near.scale, at, color, round.c < 0 ? -1 : 1)
+      layLeg(inst, near.scale, at, color, round.c < 0)
     }
   }
 }
@@ -843,10 +849,10 @@ function drawFeeler(inst, parts, feeler, t) {
   drawPart(inst, parts.get(FEELER.piece), FEELER_AT.x, FEELER_AT.y, FEELER.pivot, feeler.turn + swingOf(feeler, t), feeler.far ? inst.farColor : inst.nearColor)
 }
 //
-// A leg as it stands: the femur, the tibia.
+// A leg as it stands.
 //
-function drawLeg(inst, parts, leg) {
-  layLeg(inst, parts, leg.scale, poseLeg(inst, leg), leg.far ? inst.farColor : inst.nearColor, 1)
+function drawLeg(inst, leg) {
+  layLeg(inst, leg.scale, poseLeg(inst, leg), leg.far ? inst.farColor : inst.nearColor, false)
 }
 //
 // A leg's joints in the body's frame: its foot on the water (riding the wave), the
@@ -871,23 +877,15 @@ function poseLeg(inst, leg) {
   foot.y = leg.hipY + Math.sin(base) * dist
   return leg.joints
 }
-function layLeg(inst, parts, scale, [hip, knee, foot], color, hand) {
-  drawBone(inst, parts.get(FEMUR.piece), FEMUR, hip, knee, scale, color, hand)
-  drawBone(inst, parts.get(TIBIA.piece), TIBIA, knee, foot, scale, color, hand)
-}
 //
-// A bone piece laid from one joint to the other (its p on the first), as long as they lie
-// apart, `scale` of its thickness; `hand` -1: its picture mirrored.
+// A leg, its femur and its tibia one limb that bends (joined-limb.js).
 //
-function drawBone(inst, part, bone, from, to, scale, color, hand) {
-  const { k } = inst
-  k.pushTransform()
-  k.pushTranslate(inst.v.set(from.x, from.y))
-  k.pushRotate(Math.atan2(to.y - from.y, to.x - from.x) * DEG)
-  k.pushScale(inst.v.set(Math.hypot(to.x - from.x, to.y - from.y) / boneLength(bone), scale * hand))
-  k.pushRotate(-Math.atan2(bone.q.y - bone.p.y, bone.q.x - bone.p.x) * DEG)
-  drawPart(inst, part, 0, 0, bone.p, 0, color)
-  k.popTransform()
+function layLeg(inst, scale, joints, color, isMirrored) {
+  const { k, limb } = inst
+  limb.size = scale
+  limb.mirrored = isMirrored
+  limb.color = color
+  JoinedLimb.onDraw(k, k.getSprite(SPRITE)?.data?.frames?.[0], atlas.leg, joints, limb)
 }
 //
 // One part at a body-frame point, its pivot there, turned (degrees); the
@@ -961,7 +959,8 @@ function buildAtlas() {
     solid: p.name === BODY || p.name === HEAD.piece ? RoundTurn.profileOf(ctx, p.x, p.y, p.w, p.h) : null,
     rope: p.name === FEELER.piece ? RoundTurn.ropeOf(ctx, p.x, p.y, p.w, p.h, FEELER.pivot.x / p.src.width, FEELER.pivot.y / p.src.height) : null
   }))
-  return { canvas, parts }
+  const leg = [FEMUR, TIBIA].map(({ piece, p, q }) => ({ quad: parts.get(piece).quad, band: JoinedLimb.bandOf(Atlas.piece(piece), p, q, SOFT_EDGE / scale) }))
+  return { canvas, parts, leg }
 }
 //
 // The stretch of the open surface between the blocks that holds x (or the

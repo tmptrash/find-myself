@@ -12,7 +12,7 @@ import * as Predator from './predator.js'
 import * as PredatorFeast from './predator-fruit-feast.js'
 import * as TreeFruit from '../utils/forest-tree-fruit.js'
 import * as FruitBody from '../utils/forest-fruit-body.js'
-import * as Atmosphere from '../utils/forest-level-atmosphere.js'
+import * as Fireflies from '../utils/forest-fireflies.js'
 import * as Sound from '../../../utils/sound.js'
 import { CFG } from '../../../cfg.js'
 import { FOREST_CFG } from '../cfg.js'
@@ -366,9 +366,12 @@ const DROP_SCARE = 60
 //
 // For the fireflies over the stump it puts its front feet up on the stump's side: its body goes over (REAR.sec s, down
 // again in REAR.down s) from the ground to a way of its own, from REAR.before px of the ground round the
-// corner and up the stump, which leans REAR.lean of its height in, all of it rounded by REAR.ease px.
+// corner and up the stump, which leans REAR.lean of its height in, all of it rounded by REAR.ease px: so wide
+// that it leans there in one long bow from its hips to its head, as a lizard does, with no fold at its
+// shoulders. Its neck goes on the way its back goes (REAR.raise of its own raising). Its feet stand on the
+// ground and the bark themselves (rounded by REAR.feet px only), the front ones REAR.grip px higher up.
 //
-const REAR = { sec: 0.45, down: 0.25, before: 160, tall: 90, lean: 0.12, ease: 26 }
+const REAR = { sec: 0.45, down: 0.25, before: 160, tall: 120, lean: 0.12, ease: 58, feet: 5, grip: 19, raise: 0.25 }
 //
 // No foot steps nearer to the lake's edge than this: the ground ends there.
 //
@@ -1119,7 +1122,11 @@ function rearWay({ stump, surfaceY, zoom, bug }, side) {
     { x: edge, y: surfaceY },
     { x: edge + side * REAR.tall * REAR.lean * zoom, y: surfaceY - REAR.tall * zoom }
   ]
-  return Way.createRound({ corners: side > 0 ? corners : corners.reverse(), isGroundLast: side < 0, ease: REAR.ease * zoom, high: Pose.middleHigh(bug.unit) * zoom })
+  const laid = { corners: side > 0 ? corners : corners.reverse(), isGroundLast: side < 0 }
+  return {
+    body: Way.createRound({ ...laid, ease: REAR.ease * zoom, high: Pose.middleHigh(bug.unit) * zoom }),
+    feet: Way.createRound({ ...laid, ease: REAR.feet * zoom, high: 0 })
+  }
 }
 //
 // The run from the doorway to the lip; an apple in its mouth goes in with
@@ -2362,7 +2369,8 @@ function raiseTarget(inst) {
     case STATES.DEEPER:
     case STATES.EMERGE: return RAISE.RUN
   }
-  return isGoing(inst) || inst.turnT < 1 ? RAISE.WALK : 1
+  if (isGoing(inst) || inst.turnT < 1) return RAISE.WALK
+  return 1 - (1 - REAR.raise) * rearedBy(inst)
 }
 //
 // Whether it is on its way: dashing, or stopped for a moment between two dashes.
@@ -2615,7 +2623,7 @@ function catchPrey(inst) {
     return
   }
   if (!tongue.prey || Hunt.isGone(tongue.prey)) return
-  tongue.kind === Hunt.PREY.ANT ? Ants.catchAnt(tongue.prey) : Atmosphere.catchForestMidge(tongue.prey)
+  tongue.kind === Hunt.PREY.ANT ? Ants.catchAnt(tongue.prey) : Fireflies.catchForestMidge(tongue.prey)
   tongue.caught = tongue.prey
   tongue.prey = null
 }
@@ -2653,8 +2661,8 @@ function overWalked(inst, u, up, out) {
   }
   const { a } = groundScratch
   if (rear.share > 0) {
-    const by = rear.share * rear.share * (3 - 2 * rear.share)
-    Way.placeAt(rear.way, u, up, out)
+    const by = rearedBy(inst)
+    Way.placeAt(rear.way.body, u, up, out)
     out.x = x + (out.x - x) * by
     out.y = y + (out.y - y) * by
     out.a = a + (out.a - a) * by
@@ -2664,6 +2672,12 @@ function overWalked(inst, u, up, out) {
   out.y = y
   out.a = a
   return out
+}
+//
+// How far it is up on the stump: 0 … 1, going softly.
+//
+function rearedBy({ rear }) {
+  return rear.share * rear.share * (3 - 2 * rear.share)
 }
 //
 // How far ahead a point of its head is seen: less of it as the head turns to
@@ -2883,7 +2897,7 @@ function drawChewed(inst, head) {
   const left = 1 - (1 - inst.chewLeft / CHEW_TIME) / CHEW_GONE
   if (left <= 0) return
   const at = headPoint(inst, { x: throat.x + (lips.x - throat.x) * CHEW_AT, y: throat.y + (lips.y - throat.y) * CHEW_AT })
-  k.drawCircle({ pos: vecOf(k, framePoint(inst, head, at)), radius: (chewed.radius ?? ANT_R) * left * Math.min(1, inst.jaw / CHEW_OPEN), color: chewed.radius ? Atmosphere.forestMidgeColor(k) : inst.antColor })
+  k.drawCircle({ pos: vecOf(k, framePoint(inst, head, at)), radius: (chewed.radius ?? ANT_R) * left * Math.min(1, inst.jaw / CHEW_OPEN), color: chewed.radius ? Fireflies.forestMidgeColor(k) : inst.antColor })
 }
 //
 // The pupil on one eye's white with its glint; seen from its side it is
@@ -2956,11 +2970,28 @@ function bodyPoint(inst, p) {
 // the rounded line its body feels.
 //
 function footPlace(inst, leg) {
+  if (inst.rear.share > 0 && inst.onWay <= 0) return rearedFootPlace(inst, leg)
   const place = overWalked(inst, leg.footU, 0, { x: 0, y: 0, a: 0 })
   if (inst.onWay < 1) {
     WalkLine.at(inst.ground, leg.footU, inst.groundScratch)
-    place.y += (surfaceAt(inst, leg.footU) - inst.groundScratch.y) * (1 - inst.onWay) * (1 - inst.rear.share)
+    place.y += (surfaceAt(inst, leg.footU) - inst.groundScratch.y) * (1 - inst.onWay)
   }
+  return place
+}
+//
+// By the stump: from where it stood on the ground to its place on the bark (see REAR).
+//
+function rearedFootPlace(inst, leg) {
+  const { rear, groundScratch, zoom } = inst
+  const by = rearedBy(inst)
+  const grip = leg.hip.x > 0 ? REAR.grip * zoom * inst.facing : 0
+  const place = { x: 0, y: 0, a: 0 }
+  Way.placeAt(rear.way.feet, leg.footU + grip, 0, place)
+  WalkLine.at(inst.ground, leg.footU, groundScratch)
+  const y = surfaceAt(inst, leg.footU)
+  place.x = leg.footU + (place.x - leg.footU) * by
+  place.y = y + (place.y - y) * by
+  place.a = groundScratch.a + (place.a - groundScratch.a) * by
   return place
 }
 function bendLeg(leg, hip, foot, side) {
@@ -3055,7 +3086,7 @@ function drawTongue(inst, head) {
     scale: k.vec2(bulb.shrink * size, bulb.shrink * size)
   })
   if (!tongue.caught) return
-  tongue.kind === Hunt.PREY.ANT ? Ants.drawAt(inst.ants, tongue.caught, tip) : Atmosphere.drawForestMidgeAt(inst.midges, tongue.caught, tip.x, tip.y)
+  tongue.kind === Hunt.PREY.ANT ? Ants.drawAt(inst.ants, tongue.caught, tip) : Fireflies.drawForestMidgeAt(inst.midges, tongue.caught, tip.x, tip.y)
 }
 //
 // Out: the tip travels from the mouth to its target; back: it comes back

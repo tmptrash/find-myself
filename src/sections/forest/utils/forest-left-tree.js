@@ -82,14 +82,27 @@ const FOOT_SEED = 6040
 //
 const BRANCH = { x1: 284, x2: 590, y: 673 }
 //
-// Its trunk where it is bare, and that branch from the trunk to the leaves, for the
-// ants: [y, x1, x2] on the picture, top to bottom.
+// Its trunk where it is bare, for the ants: [y, x1, x2] on the picture, top to bottom.
 //
-const TRUNK_ROWS = [[650, 582, 628], [730, 547, 630], [810, 545, 633], [890, 545, 645], [1000, 531, 659]]
-const BRANCH_LINE = [[588, 690], [540, 684], [480, 683], [410, 683], [345, 685]]
+const TRUNK_ROWS = [[505, 566, 618], [550, 573, 622], [600, 580, 630], [650, 582, 628], [730, 547, 630], [810, 545, 633], [890, 545, 645], [1000, 531, 659]]
 const BARK_SHARES = [0.14, 0.38, 0.62, 0.86]
-const ANTS = { groove: 3, branch: 4 }
-const ANT_BRANCH = { step: 9, half: 2.5 }
+//
+// The smaller branches up in the crown the ants go out on (never the start branch: Valera sits there), each
+// from the trunk, or from the one it grows `on` (its place in this list), to its end: [x, y] on the picture,
+// a third 1 where leaves lie over it — an ant is lost to sight there and comes out again further on.
+//
+const TWIGS = [
+  { way: [[588, 505], [560, 471], [526, 439], [492, 424], [468, 409], [452, 397, 1], [380, 362, 1]] },
+  { way: [[515, 434], [504, 411], [494, 391], [485, 374, 1], [456, 312, 1]], on: 0 },
+  { way: [[598, 505], [597, 460], [607, 422], [616, 392], [624, 370], [630, 350, 1], [655, 275, 1]] },
+  { way: [[612, 508], [631, 482], [661, 458], [682, 434], [689, 417], [698, 399, 1], [728, 318, 1]] },
+  { way: [[578, 566], [549, 556], [519, 550], [502, 542, 1], [480, 535, 1], [470, 526], [463, 507], [456, 490, 1], [446, 474, 1], [440, 461], [430, 446], [414, 430], [402, 419, 1], [352, 378, 1]] },
+  { way: [[622, 578], [642, 557], [657, 535], [665, 512], [684, 497], [702, 482], [721, 466], [732, 458], [746, 449, 1], [806, 415, 1]] },
+  { way: [[653, 545], [676, 541], [692, 533], [706, 526, 1], [780, 505, 1]], on: 5 },
+  { way: [[625, 635], [650, 616], [668, 601], [680, 588, 1], [698, 576, 1], [711, 568], [736, 554], [748, 544, 1], [758, 534, 1], [768, 524], [789, 505], [802, 488], [814, 474, 1], [860, 424, 1]] }
+]
+const ANTS = { groove: 2, twig: 2 }
+const ANT_TWIG = { step: 5, half: [2, 0.8] }
 //
 // The branch's platform sits this much lower (world px) than its top on the
 // picture, so the hero's feet rest in the bark, not on its lit edge.
@@ -230,19 +243,22 @@ export function leftTreeBranch(foot, scale = 1) {
 }
 
 /**
- * What of it the forest's ants crawl over: its trunk and that branch.
+ * What of it the forest's ants crawl over: its trunk and the smaller branches in its crown.
  * @param {{x: number, y: number}} foot - World point where the trunk meets the ground
  * @param {number} z - The tree's draw z
  * @param {number} [scale=1] - Size of the tree relative to the level's
+ * @param {() => boolean} [isShown] - Whether it shows now
  * @returns {Array<Object>} Places (forest-ant-place.js)
  */
-export function antPlaces(foot, z, scale = 1) {
+export function antPlaces(foot, z, scale = 1, isShown) {
   const from = { x: TRUNK_X, y: CROWN.y + CROWN.h }
-  const trunk = AntPlace.onBark({ rows: TRUNK_ROWS, shares: BARK_SHARES, at: from, foot, scale: SCALE * scale, z, ants: ANTS.groove })
-  const line = AntPlace.evenly(BRANCH_LINE.map(([x, y]) => toWorld(foot, x, y, scale)), ANT_BRANCH.step * scale)
-  const branch = AntPlace.onLine({ line, half: [ANT_BRANCH.half * scale], z, ants: ANTS.branch, isAloft: true })
-  trunk.forEach(groove => AntPlace.link(groove, branch))
-  return [...trunk, branch]
+  const trunk = AntPlace.onBark({ rows: TRUNK_ROWS, shares: BARK_SHARES, at: from, foot, scale: SCALE * scale, z, ants: ANTS.groove, isShown })
+  const twigs = TWIGS.map(({ way }) => AntPlace.onLine({
+    ...AntPlace.underLeaves(way.map(([x, y, isUnder]) => ({ ...toWorld(foot, x, y, scale), isUnder: Boolean(isUnder) })), ANT_TWIG.step * scale),
+    half: ANT_TWIG.half.map(half => half * scale), z, ants: ANTS.twig, isAloft: true, isShown
+  }))
+  TWIGS.forEach(({ on }, i) => (on === undefined ? trunk : [twigs[on]]).forEach(from => AntPlace.link(from, twigs[i])))
+  return [...trunk, ...twigs]
 }
 
 /**

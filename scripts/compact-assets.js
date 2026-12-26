@@ -169,6 +169,7 @@ const PICTURES = [
   { src: 'hero.png', scale: 1, quality: NEAR_LOSSLESS },
   { src: 'hero.png', out: 'loader_hero', scale: 1, keep: [HERO_FIGURE], quality: NEAR_LOSSLESS },
   { src: 'menu.png', scale: 1, keep: [[368, 4, 342, 1442]] },
+  { src: 'menu_closed.png', scale: 1, keep: [[368, 4, 342, 1442]] },
   { src: 'title.png', scale: 0.7 }
 ]
 

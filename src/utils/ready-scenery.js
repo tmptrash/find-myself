@@ -93,6 +93,7 @@ const RGBA = 4
 const ALPHA = 3
 const HALF = 0.5
 const CLEAR = 'rgba(0, 0, 0, 0)'
+const MOSS_NAME = 'moss'
 //
 // The pictures, once loaded.
 //
@@ -209,6 +210,32 @@ export function walkedGround() {
   band.height = 0
   return evened(tops)
 }
+
+/**
+ * What the ants climb, as it stands in the view: each piece's middle, foot and size.
+ * @returns {{trunks: Array<Object>, plants: Array<Object>, front: Array<Object>}} Pieces {s, x, y, w, h, flip}: the big trees, what grows at their feet and along the ground, the boulders with the grass before them
+ */
+export function laidPieces() {
+  return {
+    trunks: laidSides(Plan.TRUNKS),
+    plants: [...laidSides(Plan.PLANTS).filter(({ s }) => !s.startsWith(MOSS_NAME)), ...laidAlong(Plan.GRASS).map(withHeight)],
+    front: laidSides(Plan.BOULDERS)
+  }
+}
+
+/**
+ * A painted piece alone, as big as it lies on the sheet.
+ * @param {string} s - Its name
+ * @returns {HTMLCanvasElement}
+ */
+export function cutOf(s) {
+  const [x, y, w, h] = READY_KIT[s]
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  canvas.getContext('2d', { willReadFrequently: true }).drawImage(art.kit, x, y, w, h, 0, 0, w, h)
+  return canvas
+}
 //
 // Each column's mean over WALK_EVEN px either way: no step at every leaf.
 //
@@ -251,6 +278,13 @@ function drawPiece(ctx, piece, x, y, w) {
   ctx.scale(piece.flip ? -1 : 1, 1)
   ctx.drawImage(art.kit, sx, sy, sw, sh, -w * HALF, -h * HALF, w, h)
   ctx.restore()
+}
+function withHeight(piece) {
+  const [, , w, h] = READY_KIT[piece.s]
+  return { ...piece, h: piece.w * h / w }
+}
+function laidSides(plan) {
+  return ['left', 'right'].flatMap(side => plan[side].map(({ s, x, y, w, flip }) => withHeight({ s, x: across(side, x), y: groundUp(y), w: w * scale, flip })))
 }
 function drawSide(ctx, side, pieces) {
   pieces.forEach(piece => drawPiece(ctx, piece, across(side, piece.x), groundUp(piece.y), piece.w * scale))
@@ -325,11 +359,16 @@ function drawFarTrees(ctx) {
 // Pieces in turn along the whole ground, unevenly apart and big.
 //
 function drawAlong(ctx, row) {
+  laidAlong(row).forEach(piece => drawPiece(ctx, piece, piece.x, piece.y, piece.w))
+}
+function laidAlong(row) {
   const rng = createSeededRandom(row.seed)
+  const laid = []
   for (let x = 0, i = 0; x < width; x += (row.step + rng() * row.range) * scale, i++) {
     const piece = { s: row.pieces[i % row.pieces.length], flip: rng() < HALF }
-    drawPiece(ctx, piece, x, groundUp(row.y), (row.w + rng() * (row.wRange ?? 0)) * scale)
+    laid.push({ ...piece, x, y: groundUp(row.y), w: (row.w + rng() * (row.wRange ?? 0)) * scale })
   }
+  return laid
 }
 //
 // The leaves over the big trees: the low clusters as planned, and over them

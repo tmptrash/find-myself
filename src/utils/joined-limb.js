@@ -1,17 +1,18 @@
 //
-// A limb painted as two stiff pieces (a thigh and a shin) drawn as one. Laid piece on
-// piece its joint shows, however the pieces' ends are softened: the end of the upper one
+// A limb painted as stiff pieces (a thigh, a shin, a foot) drawn as one. Laid piece on
+// piece its joints show, however the pieces' ends are softened: the end of the upper one
 // is an outline of its own across the lower. So the whole limb is one ribbon, as thick as
-// the pieces are painted, that goes round the joint in a bend: the upper
+// the pieces are painted, that goes round each joint in a bend: the upper
 // piece's picture melts into the lower one's on that same ribbon, and no piece has an end
-// there. On the inner side of the bend the ribbon reaches no farther than the line that halves
-// it: its two arms never lie on each other. Neither picture is drawn to its painted end at
-// the joint (it goes on only SKIN of a cut a cut over the last ROUND cuts), the lower one's
-// not at the limb's end either (TIP_SKIN over the TIP). The limb's own two ends melt into what
-// it grows out of and into what sits on its end (a hand), drawn before it.
+// there. On the inner side of a bend the ribbon reaches no farther than the line that halves
+// it: its two arms never lie on each other. No picture is drawn to its painted end at
+// a joint (it goes on only SKIN of a cut a cut over the last ROUND cuts there). The limb's first
+// end melts into what it grows out of; its last one into what sits on it (a hand), drawn before
+// it, its picture drawn on short of its end too (TIP_SKIN over the TIP) — or it ends as it is
+// painted (a claw).
 //
-// A piece is cut at every STEP of its length, from OVER steps before the limb's end; the
-// ribbon FINE times as often. The pictures go over into each other BLEND cuts either side of the
+// A piece is cut at every STEP of its length, from OVER steps before its first joint to as many past
+// its last. The pictures go over into each other BLEND cuts either side of a
 // joint: the lower one comes in under the upper before the joint, the upper one goes past it, so the
 // limb is solid all along and its outline has no step where either starts.
 //
@@ -21,24 +22,27 @@ const ROUND = 3
 const SKIN = 0.35
 const TIP = 5
 const TIP_SKIN = 0.45
-const FINE = 2
 const BLEND = 3
-const JOINT = OVER + STEPS
-const CUTS = JOINT * 2 * FINE + 1
-const PIECE_CUTS = (JOINT + BLEND) * FINE + 1
-const LOWER_FROM = CUTS - PIECE_CUTS
+const LAST = STEPS + OVER
+const BAND_CUTS = STEPS + OVER * 2 + 1
 //
-// The bend: its radius (of the limb's half thickness there), and how much of the shorter
-// piece it takes at the most.
+// The bend: its radius (of the limb's half thickness there), and how much of a piece it takes at the
+// most (of one with a joint at either end: less).
 //
 const BEND = 1.02
 const BEND_MOST = 0.6
+const BEND_MOST_BETWEEN = 0.45
 const STRAIGHT = 0.01
 //
 // How solid it is at the cuts of its first end and of its last, and over how many
-// cuts the last one is rounded: square, its corners stood out as a haze behind a hand.
+// cuts the last one is rounded: square, its corners stood out as a haze behind a hand. A limb that
+// ends in a claw is a small animal's, its hip on the body's very edge: melting slowly it hung there as
+// a ghost, so its root comes in soon, rounded from ROOT_FROM of a cut on, and shows no painted end.
 //
 const ROOT_FADE = [0, 0, 0.12, 0.35, 0.65, 0.88]
+const ROOT_FADE_OPEN = [0, 0, 0.7, 0.95]
+const ROOT_ROUND = 2.5
+const ROOT_FROM = 0.5
 const TIP_FADE = [0, 0.35, 0.75, 0.95]
 const TIP_ROUND = 3.5
 const SOLID = 128
@@ -47,30 +51,32 @@ const HALF = 0.5
 const PAD = 1.5
 const BYTE_MAX = 255
 //
-// Where a cut of the ribbon is: its middle, the way it runs, how far it may reach to the inner side
-// of the bend (numbers handed over in one array: no garbage a frame).
+// Where a cut of the ribbon is: its middle, the way it runs, how far it may reach to either side,
+// its own middle off the line between the joints and its half thickness (numbers handed over in one
+// array: no garbage a frame).
 //
-const AT = { X: 0, Y: 1, TX: 2, TY: 3, INNER: 4 }
+const AT = { X: 0, Y: 1, TX: 2, TY: 3, LEFT: 4, RIGHT: 5, OFF: 6, HALF: 7 }
 const cut = new Float64Array(Object.keys(AT).length)
-const meshFor = new WeakMap()
+const meshesFor = new WeakMap()
 
 /**
  * Reads how a limb's piece lies about the line between its joints (at bake time: a
- * pixel read).
+ * pixel read, off a copy: a canvas read back is kept differently and its picture drawn a shade off).
  * @param {HTMLCanvasElement} src - Its picture
  * @param {{x: number, y: number}} from - Its first joint (px of the picture)
  * @param {{x: number, y: number}} to - Its last one
- * @returns {Array<{u: number, v: number, du: number, dv: number, half: number}>} At every cut from OVER steps before the first joint to as many past the last: its middle on the picture (shares of it) and from there to its edge, and half its thickness (px of the picture)
+ * @param {number} [pad=PAD] - How far past its solid px it is drawn (px of the picture: its soft edge)
+ * @returns {Array<{u: number, v: number, du: number, dv: number, half: number, off: number}>} At every cut from OVER steps before the first joint to as many past the last: its middle on the picture (shares of it) and from there to its edge, half its thickness and how far its middle lies off the line (px of the picture)
  */
-export function bandOf(src, from, to) {
+export function bandOf(src, from, to, pad = PAD) {
   const { width: w, height: h } = src
-  const { data } = src.getContext('2d').getImageData(0, 0, w, h)
+  const data = pixelsOf(src)
   const long = Math.hypot(to.x - from.x, to.y - from.y)
   const dx = (to.x - from.x) / long
   const dy = (to.y - from.y) / long
   const reach = Math.hypot(w, h)
   let off = 0
-  return Array.from({ length: STEPS + OVER * 2 + 1 }, (_, i) => {
+  return Array.from({ length: BAND_CUTS }, (_, i) => {
     const on = (i - OVER) / STEPS * long
     const x = from.x + dx * on
     const y = from.y + dy * on
@@ -83,9 +89,9 @@ export function bandOf(src, from, to) {
       first ??= d
       last = d
     }
-    const half = first === null ? 0 : (last - first) * HALF + PAD
+    const half = first === null ? 0 : (last - first) * HALF + pad
     first === null || (off = (first + last) * HALF)
-    return { u: (x - dy * off) / w, v: (y + dx * off) / h, du: -dy * half / w, dv: dx * half / h, half }
+    return { u: (x - dy * off) / w, v: (y + dx * off) / h, du: -dy * half / w, dv: dx * half / h, half, off }
   })
 }
 
@@ -93,109 +99,161 @@ export function bandOf(src, from, to) {
  * Draws the limb.
  * @param {Object} k - Kaplay instance
  * @param {{tex: Object, q: Object}} frame - Its atlas as Kaplay holds it
- * @param {Object} upper - Its first piece: its quad on the atlas, its `band` (bandOf)
- * @param {Object} lower - Its second one
- * @param {Object} at - Where it is
- * @param {number} at.x1 - Its first joint, X
- * @param {number} at.y1 - Y of it
- * @param {number} at.x2 - The joint between them, X
- * @param {number} at.y2 - Y of it
- * @param {number} at.x3 - Its last joint, X
- * @param {number} at.y3 - Y of it
- * @param {number} at.size - Px a px of its pictures
- * @param {boolean} at.mirrored - Its pictures mirrored
- * @param {Object} [at.color] - The colour it is multiplied by
- * @param {number} [at.opacity=1]
+ * @param {Array<{quad: Object, band: Array<Object>}>} pieces - Its pieces from the body out: the quad on the atlas, the band (bandOf)
+ * @param {Array<{x: number, y: number}>} joints - Where its joints are, one more than its pieces
+ * @param {Object} how
+ * @param {number} how.size - Px a px of its pictures, across
+ * @param {boolean} how.mirrored - Its pictures mirrored
+ * @param {boolean} how.isOpen - It ends as it is painted (false: it melts into what sits on its end)
+ * @param {number} how.fine - Cuts of the ribbon a cut of a piece (1: a small one)
+ * @param {Object} [how.color] - The colour it is multiplied by
+ * @param {number} [how.opacity=1]
  */
-export function onDraw(k, frame, upper, lower, { x1, y1, x2, y2, x3, y3, size, mirrored, color, opacity = 1 }) {
+export function onDraw(k, frame, pieces, joints, how) {
   if (!frame) return
-  const mesh = meshOf(k)
-  const joint = (upper.band[JOINT - ROUND].half + lower.band[OVER + ROUND].half) * HALF * size
-  const { path } = mesh
-  mesh.color = color ?? mesh.white
-  mesh.opacity = opacity
-  layPath(path, x1, y1, x2, y2, x3, y3, joint)
-  for (let i = 0; i < CUTS; i++) {
-    const on = i / FINE
-    placeCut(path, on)
-    const upperAt = skinAt(on)
-    const lowerAt = STEPS + OVER * 2 - lowerSkinAt(JOINT * 2 - on)
-    const half = on <= JOINT ? halfAt(upper.band, upperAt, JOINT - on, joint, size) : halfAt(lower.band, lowerAt, on - JOINT, joint, size) * roundAt(JOINT * 2 - on)
-    i < PIECE_CUTS && layCut(mesh, PIECE_CUTS + i, frame.q, upper, upperAt, half, mirrored ? -1 : 1, fadeAt(ROOT_FADE, on) * eased((JOINT + BLEND - on) / BLEND))
-    i >= LOWER_FROM && layCut(mesh, i - LOWER_FROM, frame.q, lower, lowerAt, half, mirrored ? -1 : 1, fadeAt(TIP_FADE, JOINT * 2 - on) * eased((on - JOINT + BLEND) / BLEND))
+  const { size, mirrored, isOpen, fine, color, opacity = 1 } = how
+  const mesh = meshOf(k, pieces.length, fine)
+  const hand = mirrored ? -1 : 1
+  layPath(mesh.path, pieces, joints, size)
+  let c = 0
+  for (let p = pieces.length - 1; p >= 0; p--) {
+    const from = p * STEPS - leadOf(p)
+    const cuts = cutsOf(p, pieces.length, fine)
+    for (let i = 0; i < cuts; i++, c += 2) {
+      const on = from + i / fine
+      placeCut(mesh.path, on)
+      measureCut(mesh.path, pieces, on, size, isOpen)
+      layCut(mesh, c, frame.q, pieces[p], pictureAt(on, p, pieces.length, isOpen), hand)
+      const seen = opacity * solidAt(on, p, pieces.length, isOpen)
+      mesh.opacities[c] = seen
+      mesh.opacities[c + 1] = seen
+      mesh.colors[c] = color ?? mesh.white
+      mesh.colors[c + 1] = color ?? mesh.white
+    }
   }
   k.drawPolygon({ pts: mesh.pts, uv: mesh.uv, colors: mesh.colors, opacities: mesh.opacities, indices: mesh.idx, tex: frame.tex })
 }
-//
-// The limb's middle line: straight, round the joint in an arc about (cx, cy), straight.
-//
-function layPath(path, x1, y1, x2, y2, x3, y3, joint) {
-  const long1 = Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2) || 1
-  const long2 = Math.sqrt((x3 - x2) ** 2 + (y3 - y2) ** 2) || 1
-  path.x1 = x1
-  path.y1 = y1
-  path.x3 = x3
-  path.y3 = y3
-  path.tx1 = (x2 - x1) / long1
-  path.ty1 = (y2 - y1) / long1
-  path.tx2 = (x3 - x2) / long2
-  path.ty2 = (y3 - y2) / long2
-  const turn = Math.atan2(path.tx1 * path.ty2 - path.ty1 * path.tx2, path.tx1 * path.tx2 + path.ty1 * path.ty2)
-  const slope = Math.tan(Math.min(Math.PI - STRAIGHT, Math.max(STRAIGHT, Math.abs(turn))) * HALF)
-  const cutOff = Math.min(joint * BEND * slope, Math.min(long1, long2) * BEND_MOST)
-  path.side = turn < 0 ? -1 : 1
-  path.slope = slope
-  path.r = cutOff / slope
-  path.near = long1 - cutOff
-  path.far = long2 - cutOff
-  path.arc = Math.abs(turn) * path.r
-  path.cx = x1 + path.tx1 * path.near - path.ty1 * path.side * path.r
-  path.cy = y1 + path.ty1 * path.near + path.tx1 * path.side * path.r
+function pixelsOf(src) {
+  const canvas = document.createElement('canvas')
+  canvas.width = src.width
+  canvas.height = src.height
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.drawImage(src, 0, 0)
+  const { data } = ctx.getImageData(0, 0, src.width, src.height)
+  canvas.width = 0
+  return data
 }
 //
-// Where the ribbon is at a cut (JOINT: the middle of its bend), into `cut`.
+// The limb's middle line, straight along each piece and in an arc round each joint: the pieces' ways,
+// the arcs (their side, radius, how much of a piece they take).
 //
-function placeCut(path, on) {
-  const isUpper = on <= JOINT
-  const arm = isUpper ? path.near : path.far
-  const s = (isUpper ? on - OVER : JOINT * 2 - OVER - on) / STEPS * (arm + path.arc * HALF)
-  const tx = isUpper ? path.tx1 : path.tx2
-  const ty = isUpper ? path.ty1 : path.ty2
-  if (s <= arm) {
-    const way = isUpper ? 1 : -1
-    cut[AT.X] = (isUpper ? path.x1 : path.x3) + tx * s * way
-    cut[AT.Y] = (isUpper ? path.y1 : path.y3) + ty * s * way
-    cut[AT.TX] = tx
-    cut[AT.TY] = ty
-    cut[AT.INNER] = path.r + (arm - s) / path.slope
-    return
+function layPath(path, pieces, joints, size) {
+  const { arms, bends } = path
+  const count = pieces.length
+  for (let p = 0; p < count; p++) {
+    const arm = arms[p]
+    const dx = joints[p + 1].x - joints[p].x
+    const dy = joints[p + 1].y - joints[p].y
+    arm.x = joints[p].x
+    arm.y = joints[p].y
+    arm.long = Math.sqrt(dx * dx + dy * dy) || 1
+    arm.tx = dx / arm.long
+    arm.ty = dy / arm.long
+    arm.most = arm.long * (p > 0 && p < count - 1 ? BEND_MOST_BETWEEN : BEND_MOST)
   }
-  const turned = (s - arm) / path.r * path.side * (isUpper ? 1 : -1)
-  const cos = Math.cos(turned)
-  const sin = Math.sin(turned)
+  for (let p = 1; p < count; p++) {
+    const bend = bends[p]
+    const a = arms[p - 1]
+    const b = arms[p]
+    const turn = Math.atan2(a.tx * b.ty - a.ty * b.tx, a.tx * b.tx + a.ty * b.ty)
+    bend.half = (pieces[p - 1].band[LAST - ROUND].half + pieces[p].band[OVER + ROUND].half) * HALF * size
+    bend.side = turn < 0 ? -1 : 1
+    bend.slope = Math.tan(Math.min(Math.PI - STRAIGHT, Math.max(STRAIGHT, Math.abs(turn))) * HALF)
+    bend.cut = Math.min(bend.half * BEND * bend.slope, a.most, b.most)
+    bend.r = bend.cut / bend.slope
+    bend.arc = Math.abs(turn) * bend.r * HALF
+  }
+}
+//
+// Where the ribbon is at a cut (STEPS a piece, its joints at the whole ones), into `cut`.
+//
+function placeCut({ arms, bends, count }, on) {
+  const p = Math.max(0, Math.min(count - 1, Math.floor(on / STEPS)))
+  const arm = arms[p]
+  const a = bends[p]
+  const b = bends[p + 1]
+  const straight = arm.long - a.cut - b.cut
+  const s = (on / STEPS - p) * (a.arc + straight + b.arc) - a.arc
+  const before = p > 0 ? s : 0
+  const after = p < count - 1 ? straight - s : 0
+  const along = a.cut + (before < 0 ? 0 : after < 0 ? straight : s)
+  cut[AT.X] = arm.x + arm.tx * along
+  cut[AT.Y] = arm.y + arm.ty * along
+  cut[AT.TX] = arm.tx
+  cut[AT.TY] = arm.ty
+  cut[AT.LEFT] = Infinity
+  cut[AT.RIGHT] = Infinity
+  if (before < 0 && a.r > 0) turnCut(a, before / a.r)
+  if (after < 0 && b.r > 0) turnCut(b, -after / b.r)
+  p > 0 && holdIn(a, before)
+  p < count - 1 && holdIn(b, after)
+}
+//
+// The cut carried on round a bend from where that starts, `by` rad of it (below 0: back).
+//
+function turnCut({ side, r }, by) {
+  const tx = cut[AT.TX]
+  const ty = cut[AT.TY]
+  const cx = cut[AT.X] - ty * side * r
+  const cy = cut[AT.Y] + tx * side * r
+  const cos = Math.cos(by * side)
+  const sin = Math.sin(by * side)
   cut[AT.TX] = tx * cos - ty * sin
   cut[AT.TY] = tx * sin + ty * cos
-  cut[AT.X] = path.cx + cut[AT.TY] * path.side * path.r
-  cut[AT.Y] = path.cy - cut[AT.TX] * path.side * path.r
-  cut[AT.INNER] = path.r
+  cut[AT.X] = cx + cut[AT.TY] * side * r
+  cut[AT.Y] = cy - cut[AT.TX] * side * r
 }
 //
-// Half the limb's thickness at a cut of a piece, going over into `joint` toward the joint.
+// How far it may reach to a bend's inner side, `off` px before that starts.
 //
-function halfAt(band, at, away, joint, size) {
-  const n = Math.min(band.length - 2, Math.floor(at))
-  const own = between(band[n].half, band[n + 1].half, at - n) * size
-  return own + (joint - own) * eased(1 - away / ROUND)
+function holdIn({ side, r, slope }, off) {
+  const most = r + Math.max(0, off) / slope
+  const at = side > 0 ? AT.RIGHT : AT.LEFT
+  cut[at] = Math.min(cut[at], most)
 }
 //
-// Which cut of a piece's picture is drawn so far along the piece from its far end (see
-// SKIN, TIP_SKIN).
+// How thick the limb is at a cut, and how far its middle lies off its line: as its piece there is
+// painted, but at a joint on the line and as thick as that.
 //
-function skinAt(on) {
-  return Math.min(on, JOINT - ROUND + Math.max(0, on - JOINT + ROUND) * SKIN)
+function measureCut({ bends, count }, pieces, on, size, isOpen) {
+  const p = Math.max(0, Math.min(count - 1, Math.floor(on / STEPS)))
+  const at = pictureAt(on, p, count, isOpen)
+  const { band } = pieces[p]
+  const n = Math.min(BAND_CUTS - 2, Math.floor(at))
+  const f = at - n
+  const first = p > 0 ? eased(1 - (on - p * STEPS) / ROUND) : 0
+  const last = p < count - 1 ? eased(1 - ((p + 1) * STEPS - on) / ROUND) : 0
+  const own = between(band[n].half, band[n + 1].half, f) * size
+  const round = isOpen ? roundAt(on + OVER - ROOT_FROM, ROOT_ROUND) : roundAt(count * STEPS + OVER - on, TIP_ROUND)
+  cut[AT.HALF] = (own + (bends[p].half - own) * first + (bends[p + 1].half - own) * last) * round
+  cut[AT.OFF] = between(band[n].off, band[n + 1].off, f) * size * (1 - first) * (1 - last)
 }
-function lowerSkinAt(on) {
-  return skinAt(Math.max(on, TIP - (TIP - on) * TIP_SKIN))
+//
+// Which cut of a piece's picture is drawn at a cut of the ribbon (see SKIN, TIP_SKIN).
+//
+function pictureAt(on, p, count, isOpen) {
+  let at = on - p * STEPS + OVER
+  if (p < count - 1) at = Math.min(at, LAST - ROUND + Math.max(0, at - LAST + ROUND) * SKIN)
+  else if (!isOpen) at = Math.min(at, BAND_CUTS - 1 - TIP + Math.max(0, at - BAND_CUTS + 1 + TIP) * TIP_SKIN)
+  return p > 0 || isOpen ? Math.max(at, OVER + ROUND - Math.max(0, OVER + ROUND - at) * SKIN) : at
+}
+//
+// How solid a piece is drawn at a cut: its root and its tip melting, and each joint (see BLEND).
+//
+function solidAt(on, p, count, isOpen) {
+  const first = p > 0 ? eased((on - p * STEPS + BLEND) / BLEND) : fadeAt(isOpen ? ROOT_FADE_OPEN : ROOT_FADE, on + OVER)
+  if (p < count - 1) return first * eased(((p + 1) * STEPS + BLEND - on) / BLEND)
+  return isOpen ? first : first * fadeAt(TIP_FADE, count * STEPS + OVER - on)
 }
 function fadeAt(fade, on) {
   const n = Math.floor(on)
@@ -203,30 +261,30 @@ function fadeAt(fade, on) {
 }
 //
 // The two corners of one piece's picture at the cut last placed: cut `at` of the
-// picture, cut short where the bend's inner side is.
+// picture, cut short where a bend's inner side is.
 //
-function layCut(mesh, row, q, { quad, band }, at, half, hand, fade) {
-  const n = Math.min(band.length - 2, Math.floor(at))
+function layCut(mesh, c, q, { quad, band }, at, hand) {
+  const n = Math.min(BAND_CUTS - 2, Math.floor(at))
   const a = band[n]
   const b = band[n + 1]
   const f = at - n
-  for (let edge = -1; edge <= 1; edge += 2) {
-    const c = row * 2 + (edge + 1) * HALF
-    const reach = edge * hand === mesh.path.side ? Math.min(half, cut[AT.INNER]) : half
-    const share = half > 0 ? reach / half * edge : 0
+  const half = cut[AT.HALF]
+  const off = cut[AT.OFF] * hand
+  for (let edge = 0; edge < 2; edge++) {
+    const side = (edge * 2 - 1) * hand
+    const reach = Math.max(-cut[AT.LEFT], Math.min(cut[AT.RIGHT], off + half * side))
+    const share = half > 0 ? (reach - off) / half * hand : 0
     const u = between(a.u + a.du * share, b.u + b.du * share, f)
     const v = between(a.v + a.dv * share, b.v + b.dv * share, f)
-    mesh.pts[c].set(cut[AT.X] - cut[AT.TY] * reach * hand * edge, cut[AT.Y] + cut[AT.TX] * reach * hand * edge)
-    mesh.uv[c].set(q.x + (quad.x + quad.w * u) * q.w, q.y + (quad.y + quad.h * v) * q.h)
-    mesh.colors[c] = mesh.color
-    mesh.opacities[c] = mesh.opacity * fade
+    mesh.pts[c + edge].set(cut[AT.X] - cut[AT.TY] * reach, cut[AT.Y] + cut[AT.TX] * reach)
+    mesh.uv[c + edge].set(q.x + (quad.x + quad.w * u) * q.w, q.y + (quad.y + quad.h * v) * q.h)
   }
 }
 //
-// How much of its thickness is left at a cut near the limb's rounded end.
+// How much of its thickness is left at a cut near an end of the limb rounded `over` so many cuts.
 //
-function roundAt(on) {
-  const u = Math.max(0, 1 - on / TIP_ROUND)
+function roundAt(on, over) {
+  const u = Math.min(1, Math.max(0, 1 - on / over))
   return Math.sqrt(1 - u * u)
 }
 function eased(share) {
@@ -236,23 +294,45 @@ function eased(share) {
 function between(a, b, f) {
   return a + (b - a) * f
 }
-function meshOf(k) {
-  let mesh = meshFor.get(k)
-  mesh || meshFor.set(k, (mesh = newMesh(k)))
-  return mesh
+//
+// How many cuts of the ribbon a piece lies on, before its first joint and in all.
+//
+function leadOf(p) {
+  return p > 0 ? BLEND : OVER
 }
-function newMesh(k) {
-  const corners = Array.from({ length: PIECE_CUTS * 2 * 2 })
+function cutsOf(p, count, fine) {
+  return (leadOf(p) + STEPS + (p < count - 1 ? BLEND : OVER)) * fine + 1
+}
+//
+// A mesh for limbs of so many pieces, made once.
+//
+function meshOf(k, count, fine) {
+  let meshes = meshesFor.get(k)
+  meshes || meshesFor.set(k, (meshes = []))
+  const key = count * 2 + fine
+  return meshes[key] ??= newMesh(k, count, fine)
+}
+function newMesh(k, count, fine) {
+  const idx = []
+  let corners = 0
+  for (let p = count - 1; p >= 0; p--) {
+    const cuts = cutsOf(p, count, fine)
+    for (let c = corners; c < corners + (cuts - 1) * 2; c += 2) idx.push(c, c + 1, c + 2, c + 1, c + 3, c + 2)
+    corners += cuts * 2
+  }
+  const all = Array.from({ length: corners })
   const white = k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)
   return {
-    pts: corners.map(() => k.vec2(0, 0)),
-    uv: corners.map(() => k.vec2(0, 0)),
-    colors: corners.map(() => white),
-    opacities: corners.map(() => 1),
-    idx: corners.flatMap((_, c) => (c % 2 || c % (PIECE_CUTS * 2) === PIECE_CUTS * 2 - 2 ? [] : [c, c + 1, c + 2, c + 1, c + 3, c + 2])),
-    path: { x1: 0, y1: 0, x3: 0, y3: 0, tx1: 0, ty1: 0, tx2: 0, ty2: 0, side: 1, slope: 1, r: 0, near: 0, far: 0, arc: 0, cx: 0, cy: 0 },
+    pts: all.map(() => k.vec2(0, 0)),
+    uv: all.map(() => k.vec2(0, 0)),
+    colors: all.map(() => white),
+    opacities: all.map(() => 1),
+    idx,
     white,
-    color: white,
-    opacity: 1
+    path: {
+      count,
+      arms: Array.from({ length: count }, () => ({ x: 0, y: 0, tx: 1, ty: 0, long: 1, most: 0 })),
+      bends: Array.from({ length: count + 1 }, () => ({ half: 0, side: 1, slope: 1, cut: 0, r: 0, arc: 0 }))
+    }
   }
 }

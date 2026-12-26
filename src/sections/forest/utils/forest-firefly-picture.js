@@ -1,7 +1,7 @@
 import { CFG } from '../../../cfg.js'
 import { getRGB } from '../../../utils/helper.js'
 //
-// The look of the forest's fireflies (forest-level-atmosphere.js flies them), painted by code once per
+// The look of the forest's fireflies (forest-fireflies.js flies them), painted by code once per
 // live k: a small dark beetle seen from the side, its tail with the lamp hanging down, its wings
 // a blur (WINGS strokes of them), once with the lamp dark and once lit; and the soft glow of the lamp,
 // drawn over the scene as light. One sheet for the bodies, so all of them go in one batch.

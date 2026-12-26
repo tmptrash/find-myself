@@ -52,13 +52,15 @@ const GROUND_NEAR = 140
 // It turns to face its flight once it goes sideways faster than FACE_MIN_V
 // px/s, but not while it hovers; else it turns to a hero
 // within wakeReach (once he is FACE_HERO_DEAD px to one side) or keeps its side.
-// Turning round takes TURN_SEC, the tail comes after in TAIL_TURN_SEC; in the
+// Turning round takes TURN_SEC, the tail comes after in TAIL_TURN_SEC; on a branch, turned
+// round for TAIL_STAYS s, it unwinds its tail and winds it round the wood behind it again; in the
 // air, its whole long body swinging after its neck, AIR_TURN_SEC.
 //
 const FACE_MIN_V = 45
 const FACE_HERO_DEAD = 12
 const TURN_SEC = 0.34
 const TAIL_TURN_SEC = 0.42
+const TAIL_STAYS = 0.6
 const AIR_TURN_SEC = 0.8
 //
 // Its wings are heard while they beat, quieter the farther it is from the hero
@@ -232,7 +234,9 @@ export function create(cfg) {
     x: home.x,
     y: home.y,
     facing: 1,
-    tailFacing: home.wood ? -home.wood.side : 1,
+    tailFacing: 1,
+    turnedFor: 0,
+    isDrawnOff: false,
     body: Body.create(k, look),
     root: Root.create(k, look.root),
     sap: Sap.create(k, look.root.grain),
@@ -253,7 +257,7 @@ export function create(cfg) {
     restLeft: 0,
     eye: { open: 0, x: 0, y: 0, tx: 0, ty: 0, dartLeft: 0, onHero: false, blinkLeft: BLINK.max },
     lids: { open: 0, x: 0, y: 0 },
-    pose: { x: home.x, y: home.y, turn: 1, tailTurn: home.wood ? -home.wood.side : 1, stand: 1, sleep: 1, cry: 0, beat: 0, flick: 0, hold: 1, slack: 0, aim: 0, quiver: 0, crouch: 0, pitch: 0, rise: RISE.hang, look: 0, lean: 0, breath: 0, wave: Math.random() * TAU, time: Math.random() * BREATH_SEC }
+    pose: { x: home.x, y: home.y, turn: 1, tailTurn: 1, stand: 1, sleep: 1, cry: 0, beat: 0, flick: 0, hold: 1, slack: 0, aim: 0, quiver: 0, crouch: 0, pitch: 0, rise: RISE.hang, look: 0, lean: 0, breath: 0, wave: Math.random() * TAU, time: Math.random() * BREATH_SEC }
   }
   inst.drawSapInside = () => Sap.onDraw(inst.sap, true)
   inst.restLeft = pickRest(inst)
@@ -295,7 +299,7 @@ export function stopIndex(inst) {
 /**
  * Whether it still sits on a big tree's branch.
  * @param {Object} inst - Valera inst
- * @param {string} wood - Which tree's (WOOD)
+ * @param {Object} wood - Which tree's (WOOD)
  * @returns {boolean}
  */
 export function isOnTree(inst, wood) {
@@ -399,6 +403,7 @@ function tickState(inst, dt, hero) {
 // unless he is nowhere to be seen (it only rests, or its stop is shut to it).
 //
 function tickSit(inst, dt, hero) {
+  inst.goal.wood && tickWinding(inst, dt)
   if (inst.stops[inst.stop].isApproached?.()) return riseToHover(inst)
   if (!readyToLeave(inst, dt, hero)) return
   inst.stop = nextStop(inst)
@@ -464,17 +469,37 @@ function pickRest({ rest }) {
   return rest ? randomIn(rest) : 0
 }
 //
-// Its wings start at once; its tail lets go before it lifts (off a branch it is drawn
-// after it: forest-valera-unwind.js).
+// Its tail stays round the wood behind it: once it has faced the other way for a while the tail
+// comes off, turn after turn, and goes round on the other side.
+//
+function tickWinding(inst, dt) {
+  const { pose } = inst
+  inst.turnedFor = inst.facing === inst.tailFacing ? 0 : inst.turnedFor + dt
+  if (inst.turnedFor <= TAIL_STAYS) {
+    pose.hold = Math.min(1, pose.hold + dt / PARAMS.takeHold)
+    return
+  }
+  pose.hold = Math.max(0, pose.hold - dt / PARAMS.takeHold)
+  pose.hold <= 0 && windBehind(inst)
+}
+function windBehind(inst) {
+  inst.tailFacing = inst.facing
+  Body.settle(inst.body, Coil.behind(inst.goal.wood, inst.facing))
+}
+//
+// Its wings start at once; its tail lets go before it lifts (wound round a branch it is drawn
+// after it: forest-valera-unwind.js; half wound yet it only comes off).
+//
 //
 function takeOff(inst) {
   inst.goal = inst.stops[inst.stop]
-  inst.body.wood && Body.letGo(inst.body)
+  inst.isDrawnOff = Boolean(inst.body.wood) && inst.pose.hold >= 1
+  inst.isDrawnOff && Body.letGo(inst.body)
   inst.state = STATES.LET_GO
 }
 function tickLetGo(inst, dt) {
   const { pose } = inst
-  if (inst.body.wood) {
+  if (inst.isDrawnOff) {
     pose.slack = Math.min(1, pose.slack + dt / PARAMS.unwind)
     pose.slack >= 1 && (pose.hold = 0)
   } else pose.hold = Math.max(0, pose.hold - dt / PARAMS.letGo)
@@ -577,26 +602,26 @@ function tickLand(inst, dt) {
   inst.x = x
   inst.y = y
   if (u < 1 || inst.pose.stand < 1) return
-  goal.wood && (inst.tailFacing = -goal.wood.side)
   inst.crouchV += (goal.y - landFrom.y) / PARAMS.landDuration * CROUCH.land * CROUCH.damp
   inst.stabT = 0
   inst.state = STATES.TAKE_HOLD
 }
 //
-// The place its tail is to take hold of: the wood (it turns toward the trunk
-// once it hangs down) or the ground behind it, with a new root in it, in the
+// The place its tail is to take hold of: the wood (behind it: see
+// tickWinding) or the ground behind it, with a new root in it, in the
 // layer it lies in there.
 //
 function settle(inst, stop) {
   inst.perch = stop.perch
   inst.pose.slack = 0
-  Body.settle(inst.body, stop.wood ?? null, stop.soil?.z !== undefined)
+  Body.settle(inst.body, stop.wood ? Coil.behind(stop.wood, inst.facing) : null, stop.soil?.z !== undefined)
   Root.settle(inst.root, stop.soil)
   Sap.settle(inst.sap)
   inst.rootObj.z = stop.soil?.z ?? inst.rootsZ
 }
 function tickTakeHold(inst, dt) {
   const { pose } = inst
+  inst.goal.wood && pose.hold <= 0 && windBehind(inst)
   inst.perch === PERCH.GROUND && !inst.goal.wood ? tickStab(inst, dt) : (pose.hold = Math.min(1, pose.hold + dt / PARAMS.takeHold))
   if (pose.hold < 1) return
   pose.aim = 0

@@ -69,5 +69,6 @@ export const COMPACT_ASSETS = {
   'compact/hero.webp': { w: 2170, h: 725, x: 73, y: 17, cw: 2079, ch: 708 },
   'compact/loader_hero.webp': { w: 2170, h: 725, x: 1976, y: 467, cw: 109, ch: 173 },
   'compact/menu.webp': { w: 1087, h: 1447, x: 364, y: 0, cw: 350, ch: 1447 },
+  'compact/menu_closed.webp': { w: 1087, h: 1447, x: 423, y: 426, cw: 238, ch: 972 },
   'compact/title.webp': { w: 2172, h: 724, x: 53, y: 18, cw: 2085, ch: 706 }
 }

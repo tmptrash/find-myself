@@ -735,6 +735,15 @@ export function isLookingAbout(inst) {
 }
 
 /**
+ * How far he is turned side on as he stands: 0 facing the player, -1 all the way to the left, 1 to the right.
+ * @param {Object} inst - Hero instance
+ * @returns {number}
+ */
+export function sideShare(inst) {
+  return HeroGesture.turnShare(inst.gesture) * inst.direction
+}
+
+/**
  * Has him go on standing at ease: he does not squat of his own accord meanwhile (call it every frame).
  * @param {Object} inst - Hero instance
  */

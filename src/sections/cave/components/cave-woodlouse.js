@@ -3400,12 +3400,12 @@ function drawLegs(inst, k, parts, from, to, far) {
   const mirrored = inst.dir < 0
   for (let i = from; i < to; i++) {
     const n = i % FAR_LEGS
-    drawBone(k, parts[`louseThigh${n}`], legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], mirrored, far)
-    drawBone(k, parts[`louseShin${n}`], legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], mirrored, far)
+    layLeg(k, parts, n, legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], mirrored, far)
   }
 }
-function drawBone(k, part, x1, y1, x2, y2, mirrored, far, tint = undefined) {
-  EcoAtlas.drawLimb(k, part, x1, y1, x2, y2, mirrored, far, 1, Math.hypot(x2 - x1, y2 - y1) / part.len, tint)
+function layLeg(k, parts, n, hx, hy, kx, ky, fx, fy, mirrored, far, tint = undefined) {
+  const thigh = parts[`louseThigh${n}`]
+  EcoAtlas.drawJoined(k, thigh, parts[`louseShin${n}`], hx, hy, kx, ky, fx, fy, mirrored, far, Math.hypot(kx - hx, ky - hy) / thigh.len, tint)
 }
 //
 // Out in the cave: walking on its legs, curling into its ring or out of
@@ -3459,8 +3459,7 @@ function drawTurnedLegs(inst, k, parts, before) {
       if (RoundTurn.isLegBefore(round, joints[n][0].x, side * LEG_OUT[0]) !== before) continue
       const [hip, knee, foot] = RoundTurn.layLeg(round, side, (n + (side > 0 ? 0 : 1)) % 2, joints[n + FAR_LEGS], joints[n], LEG_OUT, TURN_LIFT, laidLeg)
       const tint = EcoAtlas.sideTint(k, RoundTurn.nearness(round, side), 0)
-      drawBone(k, parts[`louseThigh${n}`], hip.x, hip.y, knee.x, knee.y, round.c < 0, false, tint)
-      drawBone(k, parts[`louseShin${n}`], knee.x, knee.y, foot.x, foot.y, round.c < 0, false, tint)
+      layLeg(k, parts, n, hip.x, hip.y, knee.x, knee.y, foot.x, foot.y, round.c < 0, false, tint)
     }
   }
 }

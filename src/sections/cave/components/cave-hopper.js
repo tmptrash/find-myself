@@ -253,18 +253,17 @@ const PIECE_MID = 110
 //
 // Legs (sheet px in its frame): each pair's hip (a point of the body's
 // sprite, levelled with it), where its foot rests (ahead of the hip, on
-// the soil: LIFT under the body's middle line), its bones (pieces and
-// their joints: p at the body's end, q at the far end), the balls at its
-// hip and knee, its foot (from the ankle to the toe, pointing the way
-// `toe` says: 1 to the head), the way its knee bends (`bend`, in its
+// the soil: LIFT under the body's middle line), its pieces from the body out (their
+// joints: BONES in cave-jumper-parts.js), the way its foot points, from the ankle to
+// the toe (`toe`: 1 to the head), the way its knee bends (`bend`, in its
 // frame: 1 clockwise), and how big it is drawn (`scale`: at its size the
 // walking legs read short). Its far side's legs: hips FAR_HIP off, feet
 // FAR_LIFT over the soil, darker.
 //
 const LEGS = [
-  { name: 'hind', hip: { x: 172, y: 207 }, rest: -24, bend: 1, scale: 0.9, toe: -1, thigh: { piece: 'hopperFemur', p: { x: 38, y: 32 }, q: { x: 172, y: 146 } }, shin: { piece: 'hopperTibia', p: { x: 92, y: 8 }, q: { x: 17, y: 210 } }, foot: { piece: 'hopperHindFoot', p: { x: 61, y: 10 }, q: { x: 5, y: 32 } }, knee: 'hopperBall0', ankle: 'hopperBall1' },
-  { name: 'mid', hip: { x: 245, y: 186 }, rest: 12, bend: 1, scale: 1.25, toe: 1, thigh: { piece: 'hopperThigh1', p: { x: 43, y: 8 }, q: { x: 9, y: 55 } }, shin: { piece: 'hopperShin1', p: { x: 15, y: 5 }, q: { x: 19, y: 49 } }, foot: { piece: 'hopperFoot1', p: { x: 66, y: 9 }, q: { x: 4, y: 35 } }, hipBall: 'hopperBall4', knee: 'hopperBall5' },
-  { name: 'front', hip: { x: 285, y: 166 }, rest: 40, bend: -1, scale: 1.25, toe: 1, thigh: { piece: 'hopperThigh0', p: { x: 57, y: 10 }, q: { x: 10, y: 67 } }, shin: { piece: 'hopperShin0', p: { x: 15, y: 5 }, q: { x: 19, y: 51 } }, foot: { piece: 'hopperFoot0', p: { x: 68, y: 10 }, q: { x: 4, y: 39 } }, hipBall: 'hopperBall2', knee: 'hopperBall3' }
+  { name: 'hind', hip: { x: 172, y: 207 }, rest: -24, bend: 1, scale: 0.9, toe: -1, bones: ['hopperFemur', 'hopperTibia', 'hopperHindFoot'] },
+  { name: 'mid', hip: { x: 245, y: 186 }, rest: 12, bend: 1, scale: 1.25, toe: 1, bones: ['hopperThigh1', 'hopperShin1', 'hopperFoot1'] },
+  { name: 'front', hip: { x: 285, y: 166 }, rest: 40, bend: -1, scale: 1.25, toe: 1, bones: ['hopperThigh0', 'hopperShin0', 'hopperFoot0'] }
 ]
 const FAR_HIP = { x: -10, y: -12 }
 const FAR_LIFT = 8
@@ -273,7 +272,6 @@ const FAR_LIFT = 8
 // stands that far past it): none of it shows under the soil's edge.
 //
 const FOOT_PAD = 1.5
-const BALL_SCALE = 0.8
 const FOOT_DOWN = 0.2
 const RAY_UP = 40
 const STEP_TRIGGER = 38
@@ -394,6 +392,7 @@ export function create(cfg) {
     k: cfg.k,
     top: cfg.top,
     parts: cfg.parts,
+    legs: LEGS.map(({ bones }) => Parts.legOf(cfg.parts, bones)),
     home: { x: cfg.x, y: cfg.y },
     runs: Surface.crawlRuns(),
     perches: cfg.perches ?? [],
@@ -869,7 +868,7 @@ function drawTurnedSides(inst, before) {
 function drawTurnedLeg(inst, n, side) {
   const { round } = inst.turned
   const at = RoundTurn.layLeg(round, side, tripodOf(n * 2 + (side > 0 ? 0 : 1)), inst.feet[n * 2].joints, inst.feet[n * 2 + 1].joints, LEG_OUT, TURN_LIFT, inst.joints)
-  layLeg(inst, LEGS[n], at, round.c < 0 ? -1 : 1, false)
+  layLeg(inst, n, at, round.c < 0, false)
 }
 function drawTurnedWing(inst, wing, side, opacity) {
   const { parts } = inst
@@ -1838,7 +1837,7 @@ function airLegs(inst) {
     const foot = inst.feet[i]
     const n = legOf(i)
     const hip = hipOf(inst, i)
-    const reach = (boneLen(LEGS[n].thigh) + boneLen(LEGS[n].shin)) * LEGS[n].scale * PUSH * UNIT
+    const reach = (boneLen(LEGS[n].bones[0]) + boneLen(LEGS[n].bones[1])) * LEGS[n].scale * PUSH * UNIT
     const hx = toWorldX(inst, hip.x, hip.y)
     const hy = toWorldY(inst, hip.x, hip.y)
     foot.held = foot.held && Math.hypot(foot.x - hx, foot.y - hy) < reach
@@ -1853,7 +1852,7 @@ function airLegs(inst) {
 // A leg drawn in its frame, as it stands.
 //
 function drawLeg(inst, i) {
-  layLeg(inst, LEGS[legOf(i)], poseLeg(inst, i), 1, inst.feet[i].far)
+  layLeg(inst, legOf(i), poseLeg(inst, i), false, inst.feet[i].far)
 }
 //
 // A leg's joints in its frame — its hip, knee, ankle and toe —, the thigh and the
@@ -1868,8 +1867,8 @@ function poseLeg(inst, i) {
   const { x, y } = hipOf(inst, i)
   const fx = foot.stoodX + (toLocalX(inst, foot.x, foot.y) - foot.stoodX) * come
   const fy = foot.stoodY + (toLocalY(inst, foot.x, foot.y) - foot.stoodY) * come
-  const a = boneLen(leg.thigh) * leg.scale
-  const b = boneLen(leg.shin) * leg.scale
+  const a = boneLen(leg.bones[0]) * leg.scale
+  const b = boneLen(leg.bones[1]) * leg.scale
   const at = solveTwoBone(x, y, fx, fy, a, b, leg.bend, IK_MARGIN, inst.knee)
   const on = Math.min(1, b / (Math.hypot(fx - at.x, fy - at.y) || 1))
   const down = leg.toe > 0 ? FOOT_DOWN : Math.PI - FOOT_DOWN
@@ -1879,29 +1878,14 @@ function poseLeg(inst, i) {
   knee.y = at.y
   ankle.x = at.x + (fx - at.x) * on
   ankle.y = at.y + (fy - at.y) * on
-  toe.x = ankle.x + Math.cos(down) * boneLen(leg.foot) * leg.scale
-  toe.y = ankle.y + Math.sin(down) * boneLen(leg.foot) * leg.scale
+  toe.x = ankle.x + Math.cos(down) * boneLen(leg.bones[2]) * leg.scale
+  toe.y = ankle.y + Math.sin(down) * boneLen(leg.bones[2]) * leg.scale
   foot.lx = fx
   foot.ly = fy
   return foot.joints
 }
-//
-// A leg's parts between its joints, the balls on them; `hand` -1: its pictures
-// mirrored.
-//
-function layLeg(inst, leg, [hip, knee, ankle, toe], hand, far) {
-  const { parts } = inst
-  const thick = leg.scale * hand
-  Parts.drawBone(parts, leg.thigh.piece, leg.thigh.p, leg.thigh.q, hip.x, hip.y, knee.x, knee.y, thick, far)
-  Parts.drawBone(parts, leg.shin.piece, leg.shin.p, leg.shin.q, knee.x, knee.y, ankle.x, ankle.y, thick, far)
-  Parts.drawBone(parts, leg.foot.piece, leg.foot.p, leg.foot.q, ankle.x, ankle.y, toe.x, toe.y, thick, far)
-  leg.hipBall && drawBall(inst, leg.hipBall, hip.x, hip.y, leg.scale, far)
-  drawBall(inst, leg.knee, knee.x, knee.y, leg.scale, far)
-  leg.ankle && drawBall(inst, leg.ankle, ankle.x, ankle.y, leg.scale, far)
-}
-function drawBall(inst, piece, x, y, scale, far) {
-  const part = inst.parts.parts.get(piece)
-  Parts.drawPart(inst.parts, piece, x, y, { x: part.w * HALF, y: part.h * HALF }, 0, scale * BALL_SCALE, scale * BALL_SCALE, far)
+function layLeg(inst, n, joints, isMirrored, far) {
+  Parts.drawLeg(inst.parts, inst.legs[n], joints, LEGS[n].scale, isMirrored, far)
 }
 //
 // A wing about its root on its back: folded back along it, or spread up
@@ -1951,7 +1935,8 @@ function legOf(i) {
 function tripodOf(i) {
   return (legOf(i) + i % 2) % 2
 }
-function boneLen(bone) {
+function boneLen(name) {
+  const bone = Parts.BONES[name]
   return Math.hypot(bone.q.x - bone.p.x, bone.q.y - bone.p.y)
 }
 //

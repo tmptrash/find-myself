@@ -332,7 +332,7 @@ export function releaseForestArt() {
  *   tramps [{x, footY, kind, width}] (the ground trampolines, drawn live), bugHoleX (the apple bug's burrow), branchTrampX (the left trampoline mushroom), caveX (the cave mouth's left edge), leftBranch {x1 (leafy tip), x2, y} and rightBranch
  *   {x1 (trunk), x2, y}: the flat tops of the two big trees' branches, flowerX (the water flower's foot),
  *   rightTreeX, stumpX (their trunks), ground {x1, x2} (the uneven stretch from the lake to the cave), groundAt (x) => the ground's top there,
- *   isFree (x) => nothing stands there that plants keep clear of
+ *   isFree (x) => nothing stands there that plants keep clear of, isGrassy (x) => grass may stand there: anywhere but on the burrow and the anthill
  */
 export function forestMenuLayout(width, height) {
   const groundY = Math.round(height * GROUND_Y_FRAC)
@@ -343,6 +343,7 @@ export function forestMenuLayout(width, height) {
   const lakeEnd = x2Core + Lake.LAKE_SHORE_EXTEND_PX
   const flowerX = WaterFlower.footXUnderHeart(toX(LEVEL_LEFT_TREE_X)) + Math.round(WATER_FLOWER_SHIFT * scale)
   const flats = groundFlats(toX, scale, flowerX)
+  const grassless = [{ x: toX(LEVEL_ANTHILL_X) / scale, half: LEVEL_ANTHILL_CLEAR_HALF }, burrowFlat(toX, scale)]
   const ground = { x1: lakeEnd, x2: Math.min(width, toX(ForestCave.mouthLeftX(LEVEL_WORLD_W))) }
   const relief = GroundRelief.create({ x1: ground.x1 / scale, x2: ground.x2 / scale, flats })
   return {
@@ -352,7 +353,8 @@ export function forestMenuLayout(width, height) {
     relief,
     flowerX,
     groundAt: x => groundY - GroundRelief.riseAt(relief, x / scale) * scale,
-    isFree: x => flats.every(flat => Math.abs(x / scale - flat.x) > flat.half),
+    isFree: x => isOff(flats, x, scale),
+    isGrassy: x => isOff(grassless, x, scale),
     leftBranch: LeftTree.leftTreeBranch({ x: toX(LEVEL_LEFT_TREE_X), y: groundY }, scale),
     rightBranch: ShoreTree.shoreTreeBranchOnCanvas({ x: toX(LEVEL_RIGHT_TREE_X), y: groundY }, LEVEL_RIGHT_TREE_SCALE * scale),
     appleTreeX: toX(LEVEL_LEFT_TREE_X),
@@ -404,7 +406,7 @@ export function forestMenuAntWays({ ground, groundY, scale, appleTreeX, rightTre
  * @param {number} x - Screen X
  * @returns {number|null}
  */
-export function forestMenuFoot({ scale, ground, isFree }, stones, x) {
+function forestMenuFoot({ scale, ground, isFree }, stones, x) {
   const gap = STONE_GAP * scale
   const isBare = at => !stones.some(stone => at > stone.x1 - gap && at < stone.x2 + gap)
   if (isBare(x)) return x
@@ -492,8 +494,21 @@ function groundFlats(toX, scale, flowerX) {
     at(LEVEL_STUMP_X, LEVEL_STUMP_CLEAR_HALF),
     ...LEVEL_TRAMPS.map(tramp => at(tramp.x, FLAT_HALF.tramp)),
     ...LEVEL_BOMB_TREE_XS.map(x => at(x, FLAT_HALF.bombTree)),
-    ...[WaterFlower.clearSpan(flowerX), AppleBug.holeClearSpan(toX(LEVEL_BUG_HOLE_X))].map(({ x1, x2 }) => ({ x: (x1 + x2) / 2 / scale, half: (x2 - x1) / 2 / scale }))
+    spanFlat(WaterFlower.clearSpan(flowerX), scale),
+    burrowFlat(toX, scale)
   ]
+}
+function spanFlat({ x1, x2 }, scale) {
+  return { x: (x1 + x2) / 2 / scale, half: (x2 - x1) / 2 / scale }
+}
+function burrowFlat(toX, scale) {
+  return spanFlat(AppleBug.holeClearSpan(toX(LEVEL_BUG_HOLE_X)), scale)
+}
+//
+// Whether an X is on none of these stretches of the ground.
+//
+function isOff(flats, x, scale) {
+  return flats.every(flat => Math.abs(x / scale - flat.x) > flat.half)
 }
 //
 // A blank layer for a row of plants, its context at the level's size with 0

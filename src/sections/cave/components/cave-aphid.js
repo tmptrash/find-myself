@@ -351,8 +351,7 @@ function drawTurnedLegs(inst, k, parts, before, opacity) {
       if (RoundTurn.isLegBefore(round, joints[n][0].x, side * LEG_OUT[0]) !== before) continue
       const [hip, knee, foot] = RoundTurn.layLeg(round, side, (n + (side > 0 ? 0 : 1)) % 2, joints[n + FAR_LEGS], joints[n], LEG_OUT, TURN_LIFT, laid)
       const tint = EcoAtlas.sideTint(k, RoundTurn.nearness(round, side), 0)
-      EcoAtlas.drawLimb(k, parts[`${NAMES.thigh}${n}`], hip.x, hip.y, knee.x, knee.y, round.c < 0, false, opacity, 1, tint)
-      EcoAtlas.drawLimb(k, parts[`${NAMES.shin}${n}`], knee.x, knee.y, foot.x, foot.y, round.c < 0, false, opacity, 1, tint)
+      EcoAtlas.drawJoined(k, parts[`${NAMES.thigh}${n}`], parts[`${NAMES.shin}${n}`], hip.x, hip.y, knee.x, knee.y, foot.x, foot.y, round.c < 0, false, 1, tint, opacity)
     }
   }
 }
@@ -690,8 +689,7 @@ function drawLegs(inst, k, parts, from, to, far, opacity) {
   const legs = inst.legs
   for (let i = from; i < to; i++) {
     const n = i % FAR_LEGS
-    EcoAtlas.drawLimb(k, parts[`${NAMES.thigh}${n}`], legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], inst.mirrored, far, opacity)
-    EcoAtlas.drawLimb(k, parts[`${NAMES.shin}${n}`], legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], inst.mirrored, far, opacity)
+    EcoAtlas.drawJoined(k, parts[`${NAMES.thigh}${n}`], parts[`${NAMES.shin}${n}`], legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], inst.mirrored, far, 1, undefined, opacity)
   }
 }
 //

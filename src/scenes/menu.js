@@ -13,7 +13,7 @@ import { bindPointerActivate } from '../utils/pointer-activate.js'
 import * as NoMouse from '../utils/no-mouse.js'
 import { unloadSprite } from '../utils/sprite-unload.js'
 import { registerEngineTeardown, unregisterEngineTeardown } from '../utils/engine-teardown.js'
-import { PART, generateForestMenuBackdrop, forestMenuLayout, forestMenuAntWays, loadForestMenuBackdropArt, releaseForestArt } from '../sections/forest/utils/forest-menu-bg.js'
+import { PART, generateForestMenuBackdrop, forestMenuLayout, forestMenuAntWays, forestMenuBirdTrees, loadForestMenuBackdropArt, releaseForestArt } from '../sections/forest/utils/forest-menu-bg.js'
 import * as Clouds from '../sections/forest/utils/forest-clouds.js'
 import * as FarBirds from '../sections/forest/components/far-birds.js'
 import { releaseForestBackdrop } from '../sections/forest/scenes/level0.js'
@@ -34,9 +34,14 @@ import * as TrampMushroom from '../sections/forest/utils/forest-tramp-mushroom.j
 import * as AppleBug from '../sections/forest/components/apple-bug.js'
 import * as WaterFlower from '../sections/forest/components/water-flower.js'
 import * as Valera from '../sections/forest/components/valera.js'
+import * as TreeBirds from '../sections/forest/components/tree-birds.js'
+import * as RunnerBirds from '../sections/forest/components/runner-birds.js'
+import { loadTreeBird } from '../sections/forest/utils/forest-tree-bird.js'
+import { loadRunnerBird } from '../sections/forest/utils/forest-runner-bird.js'
+import * as Dangers from '../sections/forest/utils/forest-dangers.js'
 import * as TreeFruit from '../sections/forest/utils/forest-tree-fruit.js'
 import { bakeLeftTreeApple, leftTreeApplePicture, leftTreeApples } from '../sections/forest/utils/forest-left-tree.js'
-import { createForestMidges, gatherForestMidges, updateForestMidges } from '../sections/forest/utils/forest-fireflies.js'
+import { BURROW_FLIES, createForestMidges, gatherForestMidges, updateForestMidges } from '../sections/forest/utils/forest-fireflies.js'
 import * as CaveAtlas from '../sections/cave/utils/cave-atlas.js'
 import * as CaveMenuBg from '../sections/cave/utils/cave-menu-bg.js'
 import * as CaveLayout from '../sections/cave/utils/cave-layout.js'
@@ -214,6 +219,16 @@ const MENU_FRUIT_Z = 3
 const MENU_FEAST_OVER_FRUIT = 0.1
 const MENU_BUG_Z = 3.5
 const MENU_MIDGE_Z = 4
+//
+// The forest's birds, as in the level: the green ones in front of the trees and their apples (those of the rows behind
+// are drawn with their row), the runners in front of the other animals, keeping off the lake and the cave's mouth by
+// MENU_RUNNER_GAP px. No hero stands among them: they are heard MENU_BIRD_HEARD as loud as right by him.
+//
+const MENU_TREE_BIRD_Z = 3.7
+const MENU_RUNNER_Z = 3.55
+const MENU_RUNNER_GAP = 42
+const MENU_BIRD_HEARD = 0.4
+const BIRD_ROW = { LEVEL: 0, NEAR: 1, MID: 2 }
 //
 // The small plants and the grass stand in front of the animals, as in the
 // level.
@@ -496,7 +511,7 @@ export function sceneMenu(k) {
       }),
       forestLayout,
       forestPieces,
-      forestEyes: ChainBuoy.create({ k, spots: forestLayout.eyeSpots, sway: plantSway, earthBottomY: k.height() }),
+      forestEyes: ChainBuoy.create({ k, spots: forestLayout.eyeSpots, earthBottomY: k.height() }),
       lake: createMenuLake(k, forestLayout),
       plantSway,
       plantRows: createMenuPlantRows(plantSway, forestPieces, forestLayout),
@@ -511,6 +526,7 @@ export function sceneMenu(k) {
       clouds: Clouds.create({ k, x1: 0, x2: k.width(), topY: MENU_CLOUD_TOP }),
       farBirds: FarBirds.create({ k, width: k.width() }),
       ants: null,
+      view: { x1: 0, x2: k.width() },
       crawlerT: 0,
       forestLife: null,
       closed: false,
@@ -1117,6 +1133,8 @@ function showForestLife(inst, dt) {
   AppleBug.setHidden(life.bug, hidden)
   WaterFlower.setHidden(life.flower, hidden)
   life.fruitLayer.hidden = hidden
+  life.birds && (life.birds.hidden = hidden)
+  life.runners && (life.runners.hidden = hidden)
   updateForestMidges(life.midges, dt, hidden ? 0 : OPAQUE)
 }
 //
@@ -1129,6 +1147,7 @@ function updateMenuForestLife(inst, dt) {
   if (!life) return
   Ants.onUpdate(life.ants, dt)
   Anthill.onUpdate(life.anthill, dt)
+  updateMenuBirds(inst, life, dt)
   //
   // An apple falls with the level's soft thud, heard with the forest only.
   //
@@ -1270,15 +1289,20 @@ function drawBackdropVeil(inst) {
 }
 //
 // The forest goes back to front like the level: baked sky and parallax
-// rows, the far birds and the drifting clouds, the baked front scene, the lake (bed, algae,
+// rows, the far birds and the trees' birds among them, the drifting clouds, the baked front scene, the lake (bed, algae,
 // water), the bomb trees' roots and trees with their bombs, then the stalk
 // eyes — all of it opaque (the veil fades it).
 //
 function drawForestBackdrop(inst) {
   const { k } = inst
   const pieces = inst.forestPieces
+  const birds = inst.forestLife?.birds
   drawForestPieces(k, pieces, PART.FAR, OPAQUE)
+  drawForestPieces(k, pieces, PART.MID, OPAQUE)
   FarBirds.onDraw(inst.farBirds)
+  TreeBirds.onDraw(birds, BIRD_ROW.MID, inst.view)
+  drawForestPieces(k, pieces, PART.NEAR, OPAQUE)
+  TreeBirds.onDraw(birds, BIRD_ROW.NEAR, inst.view)
   Clouds.onDraw(inst.clouds, OPAQUE)
   drawForestPieces(k, pieces, PART.GROUND, OPAQUE)
   inst.plantRows[PART.TALL].forEach(row => PlantSway.drawRow(row))
@@ -1782,11 +1806,12 @@ function onMenuForestLifeLoaded(inst, ready) {
   ready && !inst.closed && createMenuForestLife(inst)
 }
 function loadMenuForestLife(k) {
-  return Promise.all([AppleBug.load(k), WaterFlower.load(k), bakeLeftTreeApple(k), Valera.load(k), Anthill.load(k)]).then(baked => baked.every(Boolean))
+  const birds = Promise.all([loadTreeBird(), loadRunnerBird()])
+  return Promise.all([AppleBug.load(k), WaterFlower.load(k), bakeLeftTreeApple(k), Valera.load(k), Anthill.load(k)]).then(baked => birds.then(() => baked.every(Boolean)))
 }
 //
 // The level's apple tree crop on the menu's tree (its "level" for the
-// bug and the crawler), the midges over the lake, the water flower at the trunk, the
+// bug and the crawler), the flies over the lake, the water flower at the trunk, the
 // apple bug in its burrow and Valera on the big trees' branches.
 //
 function createMenuForestLife(inst) {
@@ -1795,10 +1820,11 @@ function createMenuForestLife(inst) {
   const hangs = leftTreeApples({ x: appleTreeX, y: groundY }, scale)
   const orchard = { k, treeFruitSpots: [], treeApples: TreeFruit.createForestTreeApples(hangs, leftTreeApplePicture(k)) }
   TreeFruit.restoreForestTreeApples(orchard, MENU_TREE_APPLES)
-  const midges = createForestMidges(k, groundY, { lakeX1: lake.x1, lakeX2: lake.x2, caveX, z: MENU_MIDGE_Z })
+  const midges = createForestMidges(k, groundY, { lakeX1: lake.x1, lakeX2: lake.x2, caveX, z: MENU_MIDGE_Z, areFlies: true })
   const rightEye = inst.forestEyes.buoys.reduce((far, buoy) => (buoy.x > far.x ? buoy : far))
   gatherForestMidges(midges, 'eye', ChainBuoy.getChainBuoyEyePos(rightEye), scale)
   gatherForestMidges(midges, 'stump', { x: forestLayout.stumpX, y: groundY - Stump.STUMP_H * scale }, scale)
+  gatherForestMidges(midges, 'burrow', { x: bugHoleX + BURROW_FLIES.dx * scale, y: groundY }, BURROW_FLIES.scale * scale)
   const flower = WaterFlower.create({
     k,
     x: forestLayout.flowerX,
@@ -1836,9 +1862,69 @@ function createMenuForestLife(inst) {
       z: MENU_BUG_Z
     }),
     valera: createMenuValera(inst),
+    birds: createMenuBirds(inst),
+    runners: createMenuRunners(inst, ants),
+    dangers: Dangers.create(),
     flowerWait: nextMenuFlowerWait(),
     appleLeft: 0
   }
+}
+//
+// The little green birds on the backdrop's trees and those of the two rows behind them: as many
+// as the level has on so much of its ground.
+//
+function createMenuBirds(inst) {
+  const { k, forestLayout, forestPieces, earTrees, tomatoes, forestEyes } = inst
+  const trees = forestMenuBirdTrees(forestLayout, k.width(), k.height(), earTrees, index => !SpikyTomato.isThere(tomatoes, index))
+  const near = forestPieces.find(({ part }) => part === PART.NEAR)?.trees
+  const mid = forestPieces.find(({ part }) => part === PART.MID)?.trees
+  const birds = TreeBirds.create({
+    k,
+    share: k.width() / CFG.visual.forest.worldWidth,
+    onSing: (song, x, y, loud, dull) => Sound.playBirdSong(inst.sound, song, menuBirdHeard(inst) * loud, dull, x),
+    onFlap: (x, y, loud) => Sound.playBirdFlap(inst.sound, menuBirdHeard(inst) * loud, x),
+    rows: [
+      { trees: [...trees, ...onScreen(k, ChainBuoy.birdPerches(forestEyes, () => true))], crowns: TreeBirds.crownsOver(trees), shift: () => 0 },
+      { trees: onScreen(k, near?.perches ?? []), crowns: near?.crowns ?? [], shift: () => 0 },
+      { trees: onScreen(k, mid?.perches ?? []), crowns: mid?.crowns ?? [], shift: () => 0 }
+    ]
+  })
+  k.add([k.z(MENU_TREE_BIRD_Z), { draw: () => TreeBirds.onDraw(birds, BIRD_ROW.LEVEL, inst.view) }])
+  return birds
+}
+//
+// Only the trees and perches that show: the menu's view never moves.
+//
+function onScreen(k, trees) {
+  return trees.map(tree => tree.filter(({ x }) => x > 0 && x < k.width())).filter(tree => tree.length)
+}
+//
+// The runners between the lake and the cave, also where the screen ends before it: they run in and out of it.
+//
+function createMenuRunners(inst, ants) {
+  const { k, forestLayout } = inst
+  const runners = RunnerBirds.create({
+    k,
+    x1: forestLayout.lake.x2 + MENU_RUNNER_GAP,
+    x2: forestLayout.caveX - MENU_RUNNER_GAP,
+    gaps: [AppleBug.holeClearSpan(forestLayout.bugHoleX)],
+    groundAt: forestLayout.groundAt,
+    ants,
+    onStep: (x, y, run) => Sound.playBirdStep(inst.sound, menuBirdHeard(inst), run, x)
+  })
+  k.add([k.z(MENU_RUNNER_Z), { draw: () => RunnerBirds.onDraw(runners, inst.view) }])
+  return runners
+}
+//
+// The birds are heard with the forest only.
+//
+function menuBirdHeard(inst) {
+  return MENU_BIRD_HEARD * inst.bgOpacity[BACKDROP_FOREST]
+}
+function updateMenuBirds(inst, life, dt) {
+  const dangers = Dangers.gather(life.dangers, null, inst.crawler, life.bug, life.valera, inst.tomatoes, inst.k.time())
+  TreeBirds.onUpdate(life.birds, dt, dangers)
+  RunnerBirds.onUpdate(life.runners, dt, dangers)
 }
 //
 // Valera between the two branches (see MENU_VALERA_REST), in its own space:

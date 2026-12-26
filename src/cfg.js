@@ -598,6 +598,8 @@ export const CFG = {
           stalk: '#7b4139',            // The stalk-eyes' stalk: the red of their stems gone halfway to their roots' rust brown
           stalkLight: '#a05a4d',       // Its lit side, as muted
           stalkContour: '#2a1914',     // Its rim: the roots' own deep dull brown
+          thornRoot: '#a2583c',        // Its thorns at their roots: the bark's lighter red
+          thornTip: '#1f1210',         // The tips of its thorns, all but black
           rootContour: '#2a1914',      // The stalks' roots in the soil (as the cave's): their darker rim, a deep dull brown
           root: '#56362b',             // Root body, an old root's faded rust brown
           rootLight: '#7a5443',        // Root's lit top, muted
@@ -880,7 +882,7 @@ export const CFG = {
       wink: MASTER_VOLUME,             // What is heard as a thing winks at the hero (wink-sound.js), as recorded
       birdSong: MASTER_VOLUME * 0.1,   // A bird of the forest's trees singing right by the hero (bird-song.js)
       birdStep: MASTER_VOLUME * 0.3,    // A runner bird's foot on the ground
-      birdFlap: MASTER_VOLUME * 0.26,  // One wingbeat of a bird of the trees
+      birdFlap: MASTER_VOLUME * 0.19,  // One wingbeat of a bird of the trees
       step: MASTER_VOLUME * 0.75,
       stepFade: MASTER_VOLUME * 0.075,
       stepDuration: 0.05,

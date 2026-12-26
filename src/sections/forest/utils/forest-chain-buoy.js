@@ -3,10 +3,9 @@ import * as RootNet from '../../../utils/root-net.js'
 import * as Growth from '../../../utils/root-growth.js'
 import * as Path from '../../../utils/root-path.js'
 import * as StalkRoot from '../../../utils/stalk-root.js'
-import { createSeededRandom, nextSeed } from '../../../utils/seeded-random.js'
+import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as AntPlace from './forest-ant-place.js'
 import * as StalkBark from './forest-stalk-bark.js'
-import { forestFloorPainterColors } from '../components/forest-floor.js'
 import { addLiddedEyeBerry, addTaperedPass } from './forest-eye-berry.js'
 import { FOREST_PAL } from './forest-palette.js'
 import {
@@ -15,16 +14,13 @@ import {
   staticBakeHolder,
   isWorldSpanInView
 } from './forest-static-bake.js'
-import * as EyeFlowerPicture from './forest-eye-flower-picture.js'
-import { drawForestPlant, forestPlantBounds, measureForestPlant } from './forest-plants.js'
-import * as PlantSway from './forest-plant-sway.js'
 import * as EarthMerge from './forest-earth-merge.js'
 import * as Earth from '../../cave/utils/cave-earth.js'
 import { CAVE_CFG } from '../../cave/cfg.js'
 import { headPos as valeraHeadPos } from '../components/valera.js'
 //
-// Segmented stalk-eye creatures: a stalk of the forest's red bark with twigs
-// and tufts of leaves (forest-stalk-bark.js), topped by a white eye-berry
+// Segmented stalk-eye creatures, wild ones: a stalk of the forest's red bark
+// all in hooked thorns, a collar of them round the eye (forest-stalk-bark.js), a white eye-berry
 // with a shaded underside. Each stalk sways on its own phase;
 // pupils track the hero.
 //
@@ -73,6 +69,11 @@ const BUOY_BLINK_MIN_INTERVAL = 10
 // glides to the new spot at LOOK_EASE_RATE per second.
 //
 export const HERO_LOOK_REACH = 360
+//
+// With the hero that near it is angry: its anger comes up at ANGER.up a second and dies down at ANGER.down; the thorns
+// rise with it.
+//
+const ANGER = { up: 6, down: 0.8 }
 const SIGHT_REACH = 420
 const WANDER_MIN_SEC = 1.5
 const WANDER_RANGE_SEC = 3
@@ -110,6 +111,10 @@ const JOLT_DENSE = { min: 0.8, range: 0.5 }
 const JOLT_DAMP = { min: 0.75, range: 0.6 }
 const JOLT_IMPULSE = 230
 const JOLT_TOP_IMPULSE = 170
+//
+// A bird on the eye is thrown off by a jerk of its upper joints (px/s, the eye's first).
+//
+const THROW = [480, 300, 130]
 const JOLT_GAIN_FOOT = 0.25
 const JOLT_GAIN_TIP = 2.4
 const JOLT_ANCHOR = 12
@@ -203,55 +208,14 @@ const CLEAR_KEY = '|clear-cave'
 const RGBA = 4
 const ALPHA_AT = 3
 //
-// Ferns and broad leaves at the stalk's foot — baked once like the root fan,
-// each of them swaying by itself as someone brushes past (forest-plant-sway.js);
-// a leaf counts as LEAF_HALF_MIN px wide to either side at the least. The
-// leaves are those of the island's flower of many eyes (its painted tiles,
-// bent), a kin of the stalk: they rise and arch over to either side, the outer
-// ones the lower and the more bent, their tips drooping.
-//
-const LEAF_HALF_MIN = 8
-const BUOY_GREENERY_BACK_BAKE_SLOT = 'buoyGreeneryBack'
-const BUOY_GREENERY_FRONT_BAKE_SLOT = 'buoyGreeneryFront'
-const BUOY_GREENERY_GRAIN_SEED = 0.67
-const BUOY_GREENERY_LAYOUT_SEED = 58291
-const BUOY_FERN_COUNT_MIN = 2
-const BUOY_FERN_COUNT_RANGE = 2
-const BUOY_FERN_SIZE_MIN = 26
-const BUOY_FERN_SIZE_RANGE = 14
-const BUOY_LEAF_COUNT_MIN = 5
-const BUOY_LEAF_COUNT_RANGE = 2
-const BUOY_LEAF_LEN_MIN = 42
-const BUOY_LEAF_LEN_RANGE = 20
-const BUOY_LEAF_W_MIN = 11
-const BUOY_LEAF_W_RANGE = 4
-const BUOY_LEAF_SEGMENTS = 12
-const BUOY_LEAF_LAP = 0.6
-const BUOY_LEAF_BEND_MIN = 0.35
-const BUOY_LEAF_BEND_RANGE = 0.35
-const BUOY_LEAF_BEND_OUTER = 0.75
-const BUOY_LEAF_BEND_POW = 1.4
-//
-// Every leaf and fern shares the stalk anchor; only angle and lean spread them.
-//
-const BUOY_LEAF_FAN_SPREAD = 0.8
-const BUOY_LEAF_ANGLE_JITTER = 0.2
-//
-// Side-view read: blades leaning right cross the stalk and draw over it.
-//
-const BUOY_LEAF_FRONT_MIN_ANGLE = -Math.PI / 2 + 0.1
-const BUOY_GREENERY_BAKE_VARIANT = 'painted-v3'
-//
 // Sway, side arms and the eye ring reach past the anchor X (culling pad).
 //
 const BUOY_CULL_PAD = 60
-const leafTilesByK = new WeakMap()
 /**
  * Creates the chain-buoy decor inst for a set of ground-anchored spots.
  * @param {Object} cfg - Configuration
  * @param {Object} cfg.k - Kaplay inst
  * @param {Array<{x: number, groundY: number}>} cfg.spots - World anchor points
- * @param {Object} cfg.sway - The scene's swaying plants (forest-plant-sway.js)
  * @param {number} cfg.earthBottomY - Deepest Y of the underground earth band
  * @param {Array<{x1: number, x2: number}>} [cfg.woodPlatformBands] - Wood platforms the buoys under which stay hidden
  * @param {number} [cfg.platformXMargin] - Px past a platform's ends still under it
@@ -299,15 +263,13 @@ export function create(cfg) {
       horizScales,
       chainPts: Array.from({ length: segmentCount + 1 }, () => ({ x: spot.x, y: spot.groundY })),
       give: giveOf(seed, segmentCount * (spot.segmentLen ?? BUOY_SEGMENT_LEN_DEFAULT)),
-      _bakeK: null,
-      backRow: null,
-      frontRow: null,
-      baseGreenery: buildBuoyBaseGreenery(spot.x, spot.groundY, spot.seed ?? (spot.x * 0.041 + i * 1.7))
+      anger: 0,
+      seesHero: false,
+      thorns: StalkBark.thornsOf(seed, segmentCount, spot.segmentLen ?? BUOY_SEGMENT_LEN_DEFAULT)
     }
   })
   const inst = {
     k,
-    sway: cfg.sway,
     earthBottomY,
     buoys,
     roots: null,
@@ -361,6 +323,7 @@ export function onUpdate(inst, heroX, heroY, dt, sights = [], seesHero = true, p
   inst.buoys.forEach(buoy => {
     updateBuoyBlink(buoy, dt)
     updateBuoyGaze(inst, buoy, seesHero ? heroX : null, heroY, sights, dt)
+    updateBuoyAnger(buoy, dt)
     buoy.joltCool = Math.max(0, buoy.joltCool - dt)
     knockBuoy(buoy, prevHeroX, heroX, JOLT_HERO_FACE, Math.abs(heroY + JOLT_HERO_FOOT_DROP - buoy.groundY) <= JOLT_HERO_BAND)
     crawler && knockBuoy(buoy, prevCrawlerX, crawler.x, JOLT_CRAWLER_FACE, Math.abs(crawler.y - buoy.groundY) <= JOLT_CRAWLER_BAND)
@@ -402,18 +365,6 @@ export function triggerBuoyLandBlink(buoy) {
 }
 
 /**
- * Bakes every buoy's base greenery now (at level load) instead of on its
- * first frame on screen, which hitched the game as the hero ran up to a
- * buoy (the roots are baked with the earth: undergroundLayers).
- * @param {Object} inst - Chain-buoy inst
- */
-export function prewarm(inst) {
-  for (let i = 0; i < inst.buoys.length; i++) {
-    ensureBuoyBakes(inst, inst.buoys[i])
-  }
-}
-
-/**
  * The roots' tiles as static layers for the merged earth sprite
  * (forest-earth-merge.js).
  * @param {Object} inst - Chain-buoy inst
@@ -445,17 +396,14 @@ export function antPlaces(inst, z, isShown) {
  */
 export function birdPerches(inst, isShown) {
   return inst.buoys.map(buoy => {
-    const place = { x: 0, y: 0, isShown, at: out => eyeTop(inst, buoy, out), shake: () => triggerBuoyLandBlink(buoy) }
+    const place = { x: 0, y: 0, isShown, at: out => eyeTop(inst, buoy, out), shake: () => throwOff(buoy) }
     eyeTop(inst, buoy, place)
     return [place]
   })
 }
 
 /**
- * Draws every chain-buoy stalk-eye — back greenery sprites, then all stalks
- * in one mesh and all eyes in one batched polygon, then front base greenery sprites
- * (base leaves never reach eye height, so front greenery batches cleanly with
- * subsequent sprite layers while keeping one polygon flush).
+ * Draws every chain-buoy stalk-eye: all stalks with their thorns in one mesh, then all eyes in one batched polygon.
  * @param {Object} inst - Chain-buoy inst
  * @param {Object} colors - forestEyeBerryColors()
  * @param {{x1: number, x2: number}|null} [view=null] - Visible world X range for culling
@@ -468,7 +416,6 @@ export function onDraw(inst, colors, view = null) {
   for (let i = 0; i < all.length; i++) {
     const buoy = all[i]
     if (isWorldSpanInView(buoy.x - BUOY_CULL_PAD, buoy.x + BUOY_CULL_PAD, view) && isBuoyShown(inst, buoy)) {
-      ensureBuoyBakes(inst, buoy)
       buildBuoyChainPoints(buoy, inst.time)
       visible.push(buoy)
     }
@@ -476,46 +423,20 @@ export function onDraw(inst, colors, view = null) {
   drawRoots(inst, view)
   const n = visible.length
   if (!n) return
-  for (let i = 0; i < n; i++) visible[i].backRow && PlantSway.drawRow(visible[i].backRow)
   const batch = inst.bodyBatch
   PolyBatch.reset(batch)
   inst.bark ? drawBark(inst.bark, visible) : visible.forEach(buoy => addPlainStalk(batch, buoy, colors))
   for (let i = 0; i < n; i++) addBuoyEye(inst, batch, visible[i], visible[i].chainPts, colors, visible[i].lookX, visible[i].lookY)
   PolyBatch.flush(batch, k)
-  for (let i = 0; i < n; i++) visible[i].frontRow && PlantSway.drawRow(visible[i].frontRow)
 }
 function drawBark(bark, buoys) {
   StalkBark.clear(bark)
   for (let i = 0; i < buoys.length; i++) {
-    const { chainPts, segmentWidth, seed } = buoys[i]
+    const { chainPts, segmentWidth, seed, thorns, eyeRadius, anger } = buoys[i]
     const w = segmentWidth * BUOY_STALK_W + BUOY_CONTOUR_PAD
-    StalkBark.lay(bark, chainPts, w, w * BUOY_STALK_TIP_FRAC, seed)
+    StalkBark.lay(bark, chainPts, w, w * BUOY_STALK_TIP_FRAC, seed, thorns, eyeRadius ?? BUOY_EYE_RADIUS, anger)
   }
   StalkBark.onDraw(bark)
-}
-function ensureBuoyBakes(inst, buoy) {
-  const { k } = inst
-  if (buoy._bakeK === k) return
-  const greeneryColors = forestFloorPainterColors().fern
-  const { ferns, leavesBack, leavesFront } = buoy.baseGreenery
-  const fernPlants = ferns.map(({ size, paintSeed }) => measureForestPlant({ x: buoy.x, size, rng: createSeededRandom(paintSeed) })).filter(Boolean)
-  buoy._bakeK = k
-  buoy.backRow = addGreenery(inst, buoy, bakeBuoyBaseGreeneryBack(k, buoy, greeneryColors), [...fernPlants, ...leavesBack.map(leafPlant)])
-  buoy.frontRow = addGreenery(inst, buoy, bakeBuoyBaseGreeneryFront(k, buoy, greeneryColors), leavesFront.map(leafPlant))
-}
-//
-// The greens at a stalk's foot as a row that sways (null: none baked).
-//
-function addGreenery(inst, { groundY }, baked, plants) {
-  return baked && PlantSway.addRow(inst.sway, { sprite: baked.sprite, x: baked.x, y: baked.y, baseAt: () => groundY, plants, staysShown: true })
-}
-//
-// A leaf as a plant of the row: it stands where its middle is.
-//
-function leafPlant({ pts }) {
-  const foot = pts[0]
-  const tip = pts[pts.length - 1]
-  return { x: (foot.x + tip.x) / 2, size: foot.y - Math.min(...pts.map(p => p.y)), half: Math.max(LEAF_HALF_MIN, Math.abs(tip.x - foot.x) / 2) }
 }
 //
 // How a stalk gives to a knock: its own shares of the common spring (see JOLT_TALL).
@@ -738,154 +659,6 @@ function isBuoyShown(inst, buoy) {
   return buoy.prizeEye || !chainBuoyXUnderWoodPlatform(buoy.x, inst.woodPlatformBands, inst.platformXMargin)
 }
 //
-// Bakes are kept per live k and buoy place, so a scene restart reuses them.
-//
-function buoyBakeHolder(k, buoy) {
-  return staticBakeHolder(k, `chain-buoy-${buoy.x}`)
-}
-//
-// Back layer: ferns and left-leaning blades under the stalk; front layer:
-// right-leaning blades over the stalk foot (eye still draws last).
-//
-function bakeBuoyBaseGreeneryBack(k, buoy, colors) {
-  const g = buoy.baseGreenery
-  if (!g?.ferns?.length && !g?.leavesBack?.length) return null
-  const key = `${buoyGreeneryColorKey(colors)}|back`
-  return ensureStaticDecorSprite(k, buoyBakeHolder(k, buoy), BUOY_GREENERY_BACK_BAKE_SLOT, key,
-    buoyGreeneryBackBounds(buoy),
-    ctx => paintBuoyBaseGreeneryBack(ctx, buoy, leafTilesOf(k)),
-    buoy.x * BUOY_GREENERY_GRAIN_SEED)
-}
-function bakeBuoyBaseGreeneryFront(k, buoy, colors) {
-  const g = buoy.baseGreenery
-  if (!g?.leavesFront?.length) return null
-  const key = `${buoyGreeneryColorKey(colors)}|front`
-  return ensureStaticDecorSprite(k, buoyBakeHolder(k, buoy), BUOY_GREENERY_FRONT_BAKE_SLOT, key,
-    buoyGreeneryFrontBounds(buoy),
-    ctx => paintBuoyBaseGreeneryFront(ctx, buoy, leafTilesOf(k)),
-    buoy.x * BUOY_GREENERY_GRAIN_SEED + 17)
-}
-function buildBuoyBaseGreenery(x, groundY, seed) {
-  const rng = createSeededRandom(BUOY_GREENERY_LAYOUT_SEED + Math.floor(seed * 1000) + Math.floor(x))
-  const ferns = []
-  const fernCount = BUOY_FERN_COUNT_MIN + Math.floor(rng() * BUOY_FERN_COUNT_RANGE)
-  for (let i = 0; i < fernCount; i++) {
-    ferns.push({
-      size: BUOY_FERN_SIZE_MIN + rng() * BUOY_FERN_SIZE_RANGE,
-      paintSeed: nextSeed(rng)
-    })
-  }
-  const leaves = []
-  const leafCount = BUOY_LEAF_COUNT_MIN + Math.floor(rng() * BUOY_LEAF_COUNT_RANGE)
-  for (let i = 0; i < leafCount; i++) {
-    const fan = leafCount === 1 ? 0 : (i / (leafCount - 1)) * 2 - 1
-    const angle = -Math.PI / 2 + fan * BUOY_LEAF_FAN_SPREAD + (rng() - 0.5) * BUOY_LEAF_ANGLE_JITTER
-    const side = fan === 0 ? (rng() > 0.5 ? 1 : -1) : Math.sign(fan)
-    const leaf = {
-      angle,
-      bend: side * (BUOY_LEAF_BEND_MIN + rng() * BUOY_LEAF_BEND_RANGE + Math.abs(fan) * BUOY_LEAF_BEND_OUTER),
-      side,
-      kind: i,
-      len: BUOY_LEAF_LEN_MIN + rng() * BUOY_LEAF_LEN_RANGE,
-      w: BUOY_LEAF_W_MIN + rng() * BUOY_LEAF_W_RANGE,
-      pts: Array.from({ length: BUOY_LEAF_SEGMENTS + 1 }, () => ({ x: 0, y: 0 }))
-    }
-    fillBuoyLeafArc(leaf.pts, x, groundY, leaf.angle, leaf.bend, leaf.len / BUOY_LEAF_SEGMENTS)
-    leaves.push(leaf)
-  }
-  leaves.sort((a, b) => a.angle - b.angle)
-  const leavesBack = []
-  const leavesFront = []
-  leaves.forEach(leaf => (buoyLeafInFront(leaf.angle) ? leavesFront : leavesBack).push(leaf))
-  return { ferns, leavesBack, leavesFront }
-}
-function buoyLeafInFront(angle) {
-  return angle > BUOY_LEAF_FRONT_MIN_ANGLE
-}
-function buoyGreeneryBackBounds(buoy) {
-  const { x, groundY, baseGreenery: g } = buoy
-  const bounds = { x1: x - 44, y1: groundY - 52, x2: x + 44, y2: groundY + 6 }
-  g.ferns.forEach(f => mergeBounds(bounds, forestPlantBounds(x, groundY, f.size)))
-  g.leavesBack.forEach(leaf => mergeBounds(bounds, leafBounds(leaf.pts, leaf.w)))
-  return bounds
-}
-function buoyGreeneryFrontBounds(buoy) {
-  const { baseGreenery: g } = buoy
-  const bounds = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity }
-  g.leavesFront.forEach(leaf => mergeBounds(bounds, leafBounds(leaf.pts, leaf.w)))
-  return bounds
-}
-function paintBuoyBaseGreeneryBack(ctx, buoy, tiles) {
-  const { x, groundY, baseGreenery: g } = buoy
-  g.ferns.forEach(f => drawForestPlant(ctx, {
-    x,
-    baseY: groundY,
-    size: f.size,
-    rng: createSeededRandom(f.paintSeed)
-  }))
-  g.leavesBack.forEach(leaf => paintBaseLeaf(ctx, leaf, tiles))
-}
-function paintBuoyBaseGreeneryFront(ctx, buoy, tiles) {
-  const { baseGreenery: g } = buoy
-  g.leavesFront.forEach(leaf => paintBaseLeaf(ctx, leaf, tiles))
-}
-function buoyGreeneryColorKey(colors) {
-  return `${BUOY_GREENERY_BAKE_VARIANT}|${colors.contour}|${colors.dark}|${colors.mid}|${colors.light}`
-}
-//
-// The painted leaves the stalks' own are bent of, once a live k.
-//
-function leafTilesOf(k) {
-  const tiles = leafTilesByK.get(k) ?? EyeFlowerPicture.paintLeaves()
-  leafTilesByK.set(k, tiles)
-  return tiles
-}
-//
-// A leaf: its painted tile laid along its line in cuts across it, each lapping
-// over its neighbour by BUOY_LEAF_LAP px, its lit half up whichever way it leans.
-//
-function paintBaseLeaf(ctx, { pts, w, side, kind }, tiles) {
-  const tile = tiles[kind % tiles.length]
-  const last = pts.length - 1
-  const cut = tile.width / last
-  for (let i = 0; i < last; i++) {
-    const a = pts[i]
-    const b = pts[i + 1]
-    ctx.save()
-    ctx.translate(a.x, a.y)
-    ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x))
-    ctx.scale(1, side)
-    ctx.drawImage(tile, i * cut, 0, cut, tile.height, 0, -w / 2, Math.hypot(b.x - a.x, b.y - a.y) + BUOY_LEAF_LAP, w)
-    ctx.restore()
-  }
-}
-function fillBuoyLeafArc(out, x, y, angle, bend, segLen) {
-  const last = out.length - 1
-  out[0].x = x
-  out[0].y = y
-  for (let i = 1; i <= last; i++) {
-    const a = angle + bend * Math.pow((i - 0.5) / last, BUOY_LEAF_BEND_POW)
-    out[i].x = out[i - 1].x + Math.cos(a) * segLen
-    out[i].y = out[i - 1].y + Math.sin(a) * segLen
-  }
-}
-function leafBounds(pts, pad) {
-  const bounds = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity }
-  pts.forEach(p => {
-    bounds.x1 = Math.min(bounds.x1, p.x - pad)
-    bounds.y1 = Math.min(bounds.y1, p.y - pad)
-    bounds.x2 = Math.max(bounds.x2, p.x + pad)
-    bounds.y2 = Math.max(bounds.y2, p.y + pad)
-  })
-  return bounds
-}
-function mergeBounds(into, from) {
-  into.x1 = Math.min(into.x1, from.x1)
-  into.y1 = Math.min(into.y1, from.y1)
-  into.x2 = Math.max(into.x2, from.x2)
-  into.y2 = Math.max(into.y2, from.y2)
-}
-//
 // Random blink cadence per buoy — eyes stay open most of the time.
 //
 //
@@ -929,9 +702,14 @@ function updateBuoyGaze(inst, buoy, heroX, heroY, sights, dt) {
   buoy.lookX += (target.x - buoy.lookX) * t
   buoy.lookY += (target.y - buoy.lookY) * t
 }
+function updateBuoyAnger(buoy, dt) {
+  const wanted = Number(buoy.seesHero)
+  buoy.anger += (wanted - buoy.anger) * Math.min(1, dt * (wanted > buoy.anger ? ANGER.up : ANGER.down))
+}
 function pickBuoyTarget(buoy, eyeX, eyeY, heroX, heroY, sights, dt) {
   const target = buoy.target
-  if (heroX != null && Math.hypot(heroX - eyeX, heroY - eyeY) < HERO_LOOK_REACH) {
+  buoy.seesHero = heroX != null && Math.hypot(heroX - eyeX, heroY - eyeY) < HERO_LOOK_REACH
+  if (buoy.seesHero) {
     target.x = heroX
     target.y = heroY
     return target
@@ -973,6 +751,15 @@ function randomBuoyBlinkGap() {
 export function getChainBuoyEyePos(buoy, time = 0) {
   const points = buildBuoyChainPoints(buoy, time)
   return points[points.length - 1]
+}
+//
+// One hard jerk to a side, the eye wide awake: whoever sat on it flies off.
+//
+function throwOff(buoy) {
+  const way = Math.random() < 0.5 ? -1 : 1
+  const last = buoy.joltV.length - 1
+  THROW.forEach((push, i) => i <= last && (buoy.joltV[last - i] += way * push / buoy.give.dense))
+  buoy.anger = 1
 }
 function eyeTop(inst, buoy, out) {
   const eye = getChainBuoyEyePos(buoy, inst.time)

@@ -44,6 +44,10 @@ const TURN_RATE = 6
 const FLY = { pace: 38, slow: 6, least: 0.7, range: 1.8, bend: 3.4, ease: 2.2, hover: 0.3, flat: 0.65 }
 const TURN_FROM = 3
 //
+// The flies the apple bug hunts from its burrow: their middle this far off its hole (px), how wide they fly.
+//
+export const BURROW_FLIES = { dx: -140, scale: 0.8 }
+//
 // Skip midges that sit well outside the current camera window.
 //
 const MIDGE_DRAW_CULL_PAD = 48

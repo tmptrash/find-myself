@@ -31,11 +31,16 @@ const WING = [
   { ahead: -0.13, out: 0.05, high: 0, beat: 0 }
 ]
 const WING_CUT = [0, 1, 3, 0, 3, 4, 1, 2, 3]
-const TAIL = [{ ahead: -0.2, out: 0.03 }, { ahead: -0.5, out: 0.13 }, { ahead: -0.5, out: -0.13 }, { ahead: -0.2, out: -0.03 }]
-const QUAD_CUT = [0, 1, 2, 0, 2, 3]
+//
+// The tail: a long fan with a notch in its end, well out behind the body, a little up: from the side it is seen too.
+//
+const TAIL = [{ ahead: -0.26, out: 0.05, high: 0 }, { ahead: -0.86, out: 0.23, high: 0.05 }, { ahead: -0.72, out: 0, high: 0.03 }, { ahead: -0.86, out: -0.23, high: 0.05 }, { ahead: -0.26, out: -0.05, high: 0 }]
+const TAIL_CUT = [0, 1, 2, 0, 2, 4, 2, 3, 4]
 //
 // The body: a bar from neck to tail, and a round (ROUND_SIDES) in its middle, for a bird flying at the viewer.
 //
+const BAR_POINTS = 4
+const BAR_CUT = [0, 1, 2, 0, 2, 3]
 const BODY = { neck: 0.3, tail: -0.34, half: 0.07 }
 const ROUND_SIDES = 6
 const ROUND_POINTS = Array.from({ length: ROUND_SIDES }, (_, i) => ({ x: Math.cos(i / ROUND_SIDES * TAU) * BODY.half, y: Math.sin(i / ROUND_SIDES * TAU) * BODY.half }))
@@ -52,7 +57,7 @@ const HEAD_CUT = Array.from({ length: HEAD_SIDES - 2 }, (_, i) => [0, i + 1, i +
 const BEAK_CUT = [0, 1, 2]
 const BEAK_REST = 0.12
 const LOOK = { least: 5, range: 6, turn: 0.7, held: 1.8, down: 0.85, aside: 0.5, sink: 0.035 }
-const BIRD_POINTS = WING.length * 2 + TAIL.length * 2 + ROUND_SIDES + HEAD_SIDES + BEAK_CUT.length
+const BIRD_POINTS = WING.length * 2 + TAIL.length + BAR_POINTS + ROUND_SIDES + HEAD_SIDES + BEAK_CUT.length
 const LEAST_LONG = 0.001
 //
 // Its edge is soft: it is drawn once for each of SPOTS, moved there (eighths of EDGE px: all eight columns
@@ -204,7 +209,7 @@ function newMesh(k, birds) {
 // The triangles of one bird, its parts in layShape's order.
 //
 function birdCut() {
-  const parts = [[WING_CUT, WING.length], [WING_CUT, WING.length], [QUAD_CUT, TAIL.length], [QUAD_CUT, TAIL.length], [ROUND_CUT, ROUND_SIDES], [HEAD_CUT, HEAD_SIDES], [BEAK_CUT, BEAK_CUT.length]]
+  const parts = [[WING_CUT, WING.length], [WING_CUT, WING.length], [TAIL_CUT, TAIL.length], [BAR_CUT, BAR_POINTS], [ROUND_CUT, ROUND_SIDES], [HEAD_CUT, HEAD_SIDES], [BEAK_CUT, BEAK_CUT.length]]
   let from = 0
   return parts.flatMap(([cut, points]) => {
     const start = from
@@ -227,9 +232,9 @@ function layShape(shape, heading, bank, up) {
     n++
   }
   n += WING.length
-  for (const { ahead, out } of TAIL) lookAt(shape[n++], cos, sin, ahead, out * bankCos, out * bankSin)
+  for (const { ahead, out, high } of TAIL) lookAt(shape[n++], cos, sin, ahead, out * bankCos - high * bankSin, out * bankSin + high * bankCos)
   layBar(shape, n, cos, sin)
-  n += TAIL.length
+  n += BAR_POINTS
   for (const { x, y } of ROUND_POINTS) {
     shape[n].x = x
     shape[n++].y = y

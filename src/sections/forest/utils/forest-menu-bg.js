@@ -264,10 +264,10 @@ const FLAT_HALF = { leftTree: 50, rightTree: 30, tramp: 40, bombTree: 26 }
 //
 const WATER_FLOWER_SHIFT = -15
 //
-// What a layer of the backdrop is (`part`): the far rows, the ground with the
+// What a layer of the backdrop is (`part`): the sky with the far row, the middle and the near row, the ground with the
 // trees, the tall plants on it, the small ones in front of its animals.
 //
-export const PART = { FAR: 'far', GROUND: 'ground', TALL: 'tall', LOW: 'low' }
+export const PART = { FAR: 'far', MID: 'mid', NEAR: 'near', GROUND: 'ground', TALL: 'tall', LOW: 'low' }
 //
 // The level's two trampoline mushrooms, where they stand in the level and
 // at its size (level px) — the warm accents of the ground plane.
@@ -373,6 +373,25 @@ export function forestMenuLayout(width, height) {
 }
 
 /**
+ * Where birds sit on the trees and the cave's rock of the backdrop, as in the level: only what of it is on the screen.
+ * @param {Object} layout - forestMenuLayout()
+ * @param {number} width - Screen width
+ * @param {number} height - Screen height
+ * @param {Object} earTrees - Its bomb trees (forest-bomb-tree.js)
+ * @param {(index: number) => boolean} isFree - Whether birds may sit on a bomb tree (its index) now
+ * @returns {Array<Array<{x: number, y: number}>>} The perches, tree by tree
+ */
+export function forestMenuBirdTrees({ groundY, scale, appleTreeX, rightTreeX }, width, height, earTrees, isFree) {
+  const toX = menuWorldToScreenX(width, height)
+  return [
+    LeftTree.birdPerches({ x: appleTreeX, y: groundY }),
+    ShoreTree.birdPerches({ x: rightTreeX, groundY, scale: LEVEL_RIGHT_TREE_SCALE * scale }),
+    ...BombTree.birdPerches(earTrees, isFree),
+    ForestCave.birdPerches(LEVEL_WORLD_W, groundY).map(({ x, y }) => ({ x: toX(x), y }))
+  ].map(tree => tree.filter(({ x }) => x > 0 && x < width)).filter(tree => tree.length)
+}
+
+/**
  * What the ants crawl over in the backdrop, as in the level: the stretches of the
  * ground either side of the burrow, and its places.
  * @param {Object} layout - forestMenuLayout()
@@ -425,7 +444,7 @@ function forestMenuFoot({ scale, ground, isFree }, stones, x) {
  * @param {Object} cfg - Configuration
  * @param {number} cfg.width - Screen width
  * @param {number} cfg.height - Screen height
- * @returns {Array<Object>} Pieces `{ canvas, x, y, part }` (one of PART); the ground's with `stones`, the spans {x1, x2} its stones lie on; the plants' with `plants`, for their sway (forest-plant-sway.js)
+ * @returns {Array<Object>} Pieces `{ canvas, x, y, part }` (one of PART); the middle and the near row's with `trees`, where birds may sit on them and their crowns (drawForestPictureTrees); the ground's with `stones`, the spans {x1, x2} its stones lie on; the plants' with `plants`, for their sway (forest-plant-sway.js)
  */
 export function generateForestMenuBackdrop(cfg) {
   const { width, height } = cfg
@@ -437,10 +456,10 @@ export function generateForestMenuBackdrop(cfg) {
   applyParallaxPostFxToContext(skyCanvas.getContext('2d'), width, skyH, { grade: FOREST_LAYER_GRADE.far, grainSeedOffset: PARALLAX_GRAIN_SEED })
   const sky = { canvas: skyCanvas, x: 0, y: 0, part: PART.FAR }
   const parallax = PARALLAX_ROWS.map(row => {
-    const rowCanvas = paintParallaxRow(row, width, groundY + PARALLAX_BOTTOM_PAD, groundY, scale)
-    const piece = cropToContent(rowCanvas)
-    releaseCanvas(rowCanvas)
-    return { ...piece, part: PART.FAR }
+    const { canvas, trees } = paintParallaxRow(row, width, groundY + PARALLAX_BOTTOM_PAD, groundY, scale)
+    const piece = cropToContent(canvas)
+    releaseCanvas(canvas)
+    return { ...piece, part: PART[row.grade.toUpperCase()], trees }
   })
   const front = newCanvas(width, height)
   const rows = { tall: plantsLayer(width, scale), low: plantsLayer(width, scale) }
@@ -581,7 +600,7 @@ function paintParallaxRow(row, width, height, groundY, scale) {
   const bottomY = groundY + row.sink
   const slot = width / count
   const xs = Array.from({ length: count }, (_, i) => Math.round(slot * (i + 0.5 + (rng() - 0.5) * PARALLAX_TREE_JITTER)))
-  drawForestPictureTrees(ctx, row.sheet, xs, bottomY, row.treeScale * scale)
+  const trees = drawForestPictureTrees(ctx, row.sheet, xs, bottomY, row.treeScale * scale)
   row.bushSheet
     ? drawForestPictureBushes(ctx, row.bushSheet, 0, width, bottomY, row.bushScale * scale)
     : renderBushStrip(ctx, {
@@ -596,7 +615,7 @@ function paintParallaxRow(row, width, height, groundY, scale) {
     grade: FOREST_LAYER_GRADE[row.grade],
     grainSeedOffset: PARALLAX_GRAIN_SEED + row.seed
   })
-  return canvas
+  return { canvas, trees }
 }
 //
 // The level's ground stones and pebbles along the strip from the lake's

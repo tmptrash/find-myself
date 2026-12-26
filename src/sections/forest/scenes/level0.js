@@ -31,7 +31,7 @@ import { releaseForestArt } from '../utils/forest-menu-bg.js'
 import * as CaveAtlas from '../../cave/utils/cave-atlas.js'
 import * as DreamBubble from '../../../components/dream-bubble.js'
 import { bindPointerActivate } from '../../../utils/pointer-activate.js'
-import { createForestMidges, gatherForestMidges, updateForestMidges } from '../utils/forest-fireflies.js'
+import { BURROW_FLIES, createForestMidges, gatherForestMidges, updateForestMidges } from '../utils/forest-fireflies.js'
 import { isCrackDecorExcluded, getCrackZone } from '../utils/forest-level-atmosphere.js'
 import * as ForestCave from '../components/forest-cave.js'
 import {
@@ -70,6 +70,7 @@ import * as StalkBark from '../utils/forest-stalk-bark.js'
 import { loadTreeBird } from '../utils/forest-tree-bird.js'
 import { loadRunnerBird } from '../utils/forest-runner-bird.js'
 import * as RunnerBirds from '../components/runner-birds.js'
+import * as Dangers from '../utils/forest-dangers.js'
 import * as TreeBirds from '../components/tree-birds.js'
 import { TREE_SHEET, loadForestPictureTrees, drawForestPictureTrees } from '../utils/forest-picture-trees.js'
 import { loadForestPlants } from '../utils/forest-plants.js'
@@ -939,21 +940,14 @@ const DREAM_BUBBLE_Z = FOREST_FRUIT_Z + 1
 const VALERA_Z = FOREST_SPIKY_TOMATO_Z
 //
 // The trees' birds are drawn over the trees and the bombs; the rows of TreeBirds: the level's, then
-// the backdrop's near and middle one. CROWN_PAD: how far leaves reach round the perches of a tree;
-// BUG_MIDDLE_UP: the apple bug's middle over the ground. The runners keep off the lake and
+// the backdrop's near and middle one. The runners keep off the lake and
 // the cave's mouth by RUNNER_…_GAP px and are drawn right behind the hero.
 //
-const BIRD_BURST_SEC = 3
-const BURROW_FLIES_DX = -140
-const BURROW_FLIES_SCALE = 0.8
-const CENTIPEDE_DANGER_EVERY = 4
 const TREE_BIRD_Z = FOREST_SPIKY_TOMATO_Z + 0.05
 const RUNNER_Z = CFG.visual.zIndex.player - 0.5
 const RUNNER_LAKE_GAP = 45
 const RUNNER_MOUTH_GAP = 40
 const BIRD_ROW = { LEVEL: 0, NEAR: 1, MID: 2 }
-const CROWN_PAD = 90
-const BUG_MIDDLE_UP = 20
 const VALERA_ROOTS_Z = FOREST_EAR_TREE_ROOTS_Z + 0.01
 const VALERA_START_SHARE = 0.3
 const VALERA_BRANCH_SHARE = 0.4
@@ -1189,6 +1183,7 @@ const FOREST_BOOTSTRAP_CURTAIN_Z = CFG.visual.zIndex.ui + 50
 //
 const BUG_Z = GROUND_FRONT_Z + 1.5
 const GRASS_Z = FOREST_EAR_TREE_TRUNK_OVERLAY_Z + 0.1
+const FOOT_DUST_OVER_HERO = 0.01
 //
 // What the hero needs now winks at him (halo.js), its light this far under and
 // over the thing's own layer; the hanging stick's middle lies this share of the stick
@@ -1999,14 +1994,12 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     inst.chainBuoys = ChainBuoy.create({
       k,
       spots: chainBuoySpots,
-      sway: plantSway,
       woodPlatformBands: chainBuoyWoodBands,
       platformXMargin: FOREST_CHAIN_BUOY_PLATFORM_X_MARGIN,
       earthBottomY: PLAYFIELD_EARTH_BOTTOM_Y,
       rootSpan: forestChainBuoyRootSpan(inst.lakeX2),
       shut: ForestCave.rootBoxes(WORLD_W, FLOOR_Y)
     })
-    ChainBuoy.prewarm(inst.chainBuoys)
     const shoreTreeLayout = ShoreTree.buildForestShoreTreeLayout(chainBuoySpots, FLOOR_Y)
     settledFor.has(k) || await ShoreTree.loadForestShoreTree()
     if (forestInitStale(session)) return
@@ -3019,7 +3012,7 @@ function gatherMidgesOverThings({ midges, chainBuoys, stumpSurface }) {
   const right = chainBuoys.buoys.reduce((far, buoy) => (buoy.x > far.x ? buoy : far))
   gatherForestMidges(midges, 'eye', ChainBuoy.getChainBuoyEyePos(right))
   gatherForestMidges(midges, 'stump', { x: STUMP_X, y: stumpSurface?.y ?? FLOOR_Y })
-  gatherForestMidges(midges, 'burrow', { x: BUG_HOLE_X + BURROW_FLIES_DX, y: FLOOR_Y }, BURROW_FLIES_SCALE)
+  gatherForestMidges(midges, 'burrow', { x: BUG_HOLE_X + BURROW_FLIES.dx, y: FLOOR_Y }, BURROW_FLIES.scale)
 }
 //
 // The stump by the left mushroom: behind the centipede and the hero, a
@@ -5045,7 +5038,7 @@ function createForestTreeBirds(inst) {
     onSing: (song, x, y, loud, dull) => Sound.playBirdSong(inst.sound, song, Sound.heard(inst.sound, x, y, CFG.audio.hear.song) * loud, dull, x),
     onFlap: (x, y, loud) => Sound.playBirdFlap(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.wings) * loud, x),
     rows: [
-      { trees: [...trees, ...eyes], crowns: trees.filter(tree => tree.length).map(crownOver), shift: () => 0 },
+      { trees: [...trees, ...eyes], crowns: TreeBirds.crownsOver(trees), shift: () => 0 },
       backdropBirdRow(camera, PAR_LAYER_NEAR, near),
       backdropBirdRow(camera, PAR_LAYER_MID, mid)
     ]
@@ -5082,36 +5075,21 @@ function backdropBirdRow(camera, { speed, bleed }, stood) {
   const trees = (stood?.perches ?? []).map(tree => tree.filter(({ x }) => x > LEFT_MARGIN && x < x2))
   return { trees, crowns: stood?.crowns ?? [], shift: () => ForestCamera.getParallaxDrawX(camera, speed) }
 }
-function crownOver(perches) {
-  const xs = perches.map(({ x }) => x)
-  const ys = perches.map(({ y }) => y)
-  return { x1: Math.min(...xs) - CROWN_PAD, y1: Math.min(...ys) - CROWN_PAD, x2: Math.max(...xs) + CROWN_PAD, y2: Math.max(...ys) + CROWN_PAD }
-}
 //
-// World points of all that a bird is afraid of: the hero, the centipede from end to end, the apple bug out of
-// its burrow, Valera, a falling bomb and where one has just burst.
+// All the birds are afraid of now (forest-dangers.js): whoever is not hidden in the layers panel.
 //
 function forestDangers(inst) {
-  const { predator, appleBug, valera } = inst
-  const list = inst.dangers ??= []
-  list.length = 0
-  const hero = isForestHeroUnseen(inst) ? null : inst.heroInst?.character?.pos
-  hero && list.push(hero)
-  if (predator && !predator.obj?.hidden && shows(inst, Layers.LAYER.CENTIPEDE)) {
-    const { segments } = predator
-    for (let i = 0; i < segments.length; i += CENTIPEDE_DANGER_EVERY) list.push(segments[i])
-  }
-  AppleBug.isOnSurface(appleBug) && shows(inst, Layers.LAYER.APPLE_BUG) && list.push(bugDanger(inst))
-  valera && shows(inst, Layers.LAYER.VALERA) && list.push(valera)
-  inst.spikyTomatoes && showsBombs(inst) && SpikyTomato.addFalling(inst.spikyTomatoes, list)
-  inst.k.time() < (inst.burst?.until ?? 0) && list.push(inst.burst)
-  return list
-}
-function bugDanger(inst) {
-  const at = inst.bugDanger ??= { x: 0, y: 0 }
-  at.x = inst.appleBug.x
-  at.y = inst.appleBug.surfaceY - BUG_MIDDLE_UP
-  return at
+  const { predator, appleBug, valera, spikyTomatoes } = inst
+  inst.dangers ??= Dangers.create()
+  return Dangers.gather(
+    inst.dangers,
+    isForestHeroUnseen(inst) ? null : inst.heroInst?.character?.pos,
+    !predator?.obj?.hidden && shows(inst, Layers.LAYER.CENTIPEDE) ? predator : null,
+    shows(inst, Layers.LAYER.APPLE_BUG) ? appleBug : null,
+    shows(inst, Layers.LAYER.VALERA) ? valera : null,
+    showsBombs(inst) ? spikyTomatoes : null,
+    inst.k.time()
+  )
 }
 function updateForestAnts(inst, dt) {
   if (!inst.ants) return
@@ -6966,7 +6944,7 @@ function onForestTomatoExplode(inst, x, y) {
   grantForestTomatoBurstHeroSafety(inst, x, y)
   inst.predator && !inst.predator.obj?.hidden && Predator.startFlee(inst.predator, x)
   isAppleBugBomb(inst, x) && AppleBug.onBombBurst(inst.appleBug)
-  inst.burst = { x, y, until: inst.k.time() + BIRD_BURST_SEC }
+  inst.dangers && Dangers.onBurst(inst.dangers, x, y, inst.k.time())
   TreeBirds.startle(inst.treeBirds, x, y)
   RunnerBirds.startle(inst.runners, x)
   Valera.startle(inst.valera, x)
@@ -7666,8 +7644,17 @@ function spawnForestFootLanding(inst, footX, footY, surface, sceneInst, char) {
     inst,
     footX,
     footY,
-    SOIL_DUST
+    SOIL_DUST,
+    1,
+    forestGroundHeroZ(footX) + FOOT_DUST_OVER_HERO
   )
+}
+//
+// The layer the hero is on where he stands on the ground: the dust from under his feet keeps to it too, so
+// the same stones and grass hide both.
+//
+function forestGroundHeroZ(x) {
+  return x > BUG_HOLE_HERO_FRONT_X1 && x < BUG_HOLE_HERO_FRONT_X2 ? BUG_HOLE_FRONT_Z : CFG.visual.zIndex.player
 }
 //
 // The layers panel's hooks into the level (forest-layers.js create).
@@ -7835,7 +7822,7 @@ function syncHeroTrampDrawOrder(inst) {
   onBranch && !onBranchCap && inst.branchTrampBounceAir &&
     (inst.branchTrampBounceAir = false)
   const rightInFront = inst.trampBounceAir
-  let targetZ = CFG.visual.zIndex.player
+  let targetZ = forestGroundHeroZ(ch.pos.x)
   //
   // The left tree covers the hero on the branch, in the whole flight of a
   // jump from it (until he lands somewhere else) and in the air over the
@@ -7845,8 +7832,6 @@ function syncHeroTrampDrawOrder(inst) {
   inst.branchJumpBehind = isHeroBranchJumpBehind(inst, ch, onBranch)
   const behindLeftTree = onBranch || inst.branchJumpBehind || inst.branchTrampBounceAir
   behindLeftTree && (targetZ = CFG.visual.zIndex.platforms - 3)
-  !behindLeftTree && ch.pos.x > BUG_HOLE_HERO_FRONT_X1 && ch.pos.x < BUG_HOLE_HERO_FRONT_X2 &&
-    (targetZ = BUG_HOLE_FRONT_Z)
   onBranchCap &&
     (targetZ = CFG.visual.zIndex.platforms + 2)
   !onBranch && rightInFront &&

@@ -15,9 +15,9 @@ import * as BirdSong from '../../../utils/bird-song.js'
 // pale birds are there, and how many, how loud (of the nearest's) and how dull their song is.
 //
 const ROWS = [
-  { size: 0.86, pale: 0, birds: 6, loud: 1, dull: 0 },
-  { size: 0.7, pale: 0.64, birds: 5, loud: 0.45, dull: 0.55 },
-  { size: 0.53, pale: 0.8, birds: 4, loud: 0.2, dull: 1 }
+  { size: 0.774, pale: 0, birds: 6, loud: 1, dull: 0 },
+  { size: 0.63, pale: 0.64, birds: 5, loud: 0.45, dull: 0.55 },
+  { size: 0.477, pale: 0.8, birds: 4, loud: 0.2, dull: 1 }
 ]
 const OTHER_ROW = 0.22
 const SIZE_STRAY = 0.08
@@ -28,16 +28,16 @@ const TAU = Math.PI * 2
 // How long it sits (s); how near anything alive may come, how far from it the next place is, how far off
 // it is watched (px).
 //
-const SIT = { least: 5, range: 15 }
+const SIT = { least: 18, range: 40 }
 const SCARE = { x: 230, y: 200 }
 const SAFE = 290
 const WATCH = 380
 const NO_PLACE_WAIT = 2
 //
 // A stalk-eye (a place with `shake`) is somewhere to sit down on too, EYE.odds times as likely as any other place; but it is let sit
-// for EYE.least..+range s only: then the eye shakes, the bird holds on with its wings out for EYE.shaken s, and is thrown off.
+// for EYE.least..+range s only: then the eye jerks, and EYE.shaken s later the bird, its wings thrown out, is off as from a fright.
 //
-const EYE = { odds: 1.6, least: 0.5, range: 0.7, shaken: 0.55, open: 0.8, hz: 8 }
+const EYE = { odds: 1.6, least: 0.5, range: 0.7, shaken: 0.07, open: 0.8, hz: 8 }
 //
 // A burst is heard BURST.reach px off; the bird starts up as the noise gets to it (BURST.pace px/s), give or take BURST.stray s.
 //
@@ -59,11 +59,11 @@ const NEAR = 700
 // beat lifts the bird by BOB px.
 //
 const HZ = 9.5
-const BEAT = 1.05
+const BEAT = 0.82
 const HELD = 0.16
 const FLAP = { least: 0.8, range: 0.9 }
 const GLIDE = { least: 0.25, range: 0.35 }
-const BOB = 1.5
+const BOB = 1.2
 //
 // How it lies in the air (rad, beak down), how much of its way's slope it takes, how it rears up to land.
 //
@@ -95,12 +95,11 @@ const BREATH = { hz: 0.55, by: 0.12 }
 const CREST = { up: -0.3, back: 0.5 }
 //
 // Singing: a song every SING.least..+range s of its sitting, while nothing is near to watch, no more than SING.together birds at
-// once; a bird taking off calls out at SING.call odds. Its own pitch is VOICE.least..+range Hz. For the song it draws itself up
+// once; a bird taking off calls out at SING.call odds. Every bird has a voice of its own (BirdSong.voiceOf). For the song it draws itself up
 // (its head thrown back by SING.nod, its body by SING.pitch), a little to the viewer (SING.yaw), its throat swelling (SING.puff) and
 // its tail and wings trembling with every note.
 //
 const SING = { least: 5, range: 15, together: 2, call: 0.35, nod: -0.34, pitch: -0.16, yaw: 0.28, puff: 0.35, swell: 0.55, tail: -0.16, open: 0.1 }
-const VOICE = { least: 3300, range: 1300 }
 //
 // How fast each part of it follows (a second).
 //
@@ -112,6 +111,10 @@ const RATE = { head: 13, body: 9, wing: 14, legs: 11, tail: 16, crest: 8, beat: 
 const CLEAR = 24
 const CHANGE = { from: 0.2, to: 0.86 }
 const VIEW_PAD = 60
+//
+// How far leaves reach round the perches of a tree.
+//
+const CROWN_PAD = 90
 const spot = { x: 0, y: 0 }
 
 /**
@@ -119,21 +122,24 @@ const spot = { x: 0, y: 0 }
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay inst
  * @param {Array<{trees: Array<Array<{x: number, y: number, isShown: Function, turn: Object}>>, crowns: Array<Object>, shift: () => number}>} cfg.rows - By row: the places to sit, tree by tree (one that moves on its own has at(out); a stalk-eye has shake()); the boxes {x1, y1, x2, y2} of what hides a bird behind that row; how far the row is off the world now
+ * @param {number} [cfg.share=1] - How much of the level is there: so many of its birds (at least one a row)
  * @param {(song: Object, x: number, y: number, loud: number, dull: number) => ((() => void)|null)} [cfg.onSing] - One sings (BirdSong.create's song) at a world point, so loud and dull for its row; gives back what breaks the song off
  * @param {(x: number, y: number, loud: number) => void} [cfg.onFlap] - One beats its wings at a world point, so loud for its row
  * @returns {Object|null} Birds inst, null if their picture is not there
  */
-export function create({ k, rows, onSing, onFlap }) {
+export function create({ k, rows, share = 1, onSing, onFlap }) {
   const bodies = rows.map(() => TreeBird.create(k))
   if (!bodies[0]) return null
   const greens = CFG.visual.colors.palette.forestBird.greens.map(green => getRGB(k, green))
   const first = Math.floor(Math.random() * greens.length)
+  const voices = Math.random()
   const hazes = CFG.visual.colors.palette.forestBird.hazes.map(haze => getRGB(k, haze))
   const inst = { k, onSing, onFlap, hazes, rows: rows.map((row, i) => newRow(row, i)), bodies, birds: [], hidden: false }
   inst.rows.forEach((row, i) => {
-    for (let n = 0; n < ROWS[i].birds; n++) {
+    const count = Math.max(1, Math.round(ROWS[i].birds * share))
+    for (let n = 0; n < count; n++) {
       const place = pick(row.places.filter(place => !place.bird && !place.shake && isShown(place)))
-      place && inst.birds.push(newBird(i, place, shadeOf(greens, first + inst.birds.length * SHADE_STEP), hazes[i]))
+      place && inst.birds.push(newBird(i, place, shadeOf(greens, first + inst.birds.length * SHADE_STEP), hazes[i], BirdSong.voiceOf(inst.birds.length, voices)))
     }
   })
   return inst
@@ -187,14 +193,27 @@ export function onDraw(inst, row, view) {
   inst.birds.forEach(({ layer, pose }) => layer === row && pose.x > view.x1 - VIEW_PAD && pose.x < view.x2 + VIEW_PAD && TreeBird.lay(body, pose))
   BirdBody.onDraw(body)
 }
+/**
+ * The boxes of the crowns round the perches of some trees (what hides a bird behind them).
+ * @param {Array<Array<{x: number, y: number}>>} trees - The perches, tree by tree
+ * @returns {Array<{x1: number, y1: number, x2: number, y2: number}>}
+ */
+export function crownsOver(trees) {
+  return trees.filter(tree => tree.length).map(crownOver)
+}
+function crownOver(perches) {
+  const xs = perches.map(({ x }) => x)
+  const ys = perches.map(({ y }) => y)
+  return { x1: Math.min(...xs) - CROWN_PAD, y1: Math.min(...ys) - CROWN_PAD, x2: Math.max(...xs) + CROWN_PAD, y2: Math.max(...ys) + CROWN_PAD }
+}
 function newRow({ trees, crowns, shift }, index) {
   return { index, crowns, shift, off: shift(), places: trees.flatMap((tree, i) => tree.map(place => ({ ...place, tree: i, row: index, bird: null }))) }
 }
-function newBird(row, place, tint, haze) {
+function newBird(row, place, tint, haze, voice) {
   const isLeft = Math.random() < 0.5
   const yaw = isLeft ? Math.PI : 0
   const bird = {
-    state: STATE.SIT, layer: row, place, goal: null, haste: 1, isFrightened: false, isShaken: false, voice: VOICE.least + Math.random() * VOICE.range, song: null, songT: 0, hush: null, songIn: Math.random() * (SING.least + SING.range), x: place.x, y: place.y, left: Math.random() * (SIT.least + SIT.range), t: 0, lasts: 1, arc: 0, from: { x: 0, y: 0, row: 0 },
+    state: STATE.SIT, layer: row, place, goal: null, haste: 1, isFrightened: false, isShaken: false, voice, song: null, songT: 0, hush: null, songIn: Math.random() * (SING.least + SING.range), x: place.x, y: place.y, left: Math.random() * (SIT.least + SIT.range), t: 0, lasts: 1, arc: 0, from: { x: 0, y: 0, row: 0 },
     fromRow: row, gone: 1, way: isLeft ? -1 : 1, turnT: 1, yawFrom: yaw, phase: Math.random() * TAU, isFlapping: true, flapLeft: 0, power: 0, size: 1 + (Math.random() - 0.5) * 2 * SIZE_STRAY,
     aim: { gape: 0, headYaw: 0, nod: 0, open: 0, beat: 0, tuck: 0, tail: 0, crest: 0, pitch: 0, lift: 0, puff: 0, shut: 0 },
     clocks: { look: Math.random(), blink: laterOf(BLINK), round: laterOf(ROUND), flick: laterOf(FLICK), shake: laterOf(SHAKE), ruffle: laterOf(RUFFLE) }, age: Math.random() * TAU, hop: 0, bob: 0, slope: 0,
@@ -249,7 +268,7 @@ function sit(inst, bird, dt, dangers) {
   sing(inst, bird, dt, isWatching)
   place.shake && holdOn(bird, dt)
   if (!isScared && isShown(place) && (bird.left > 0 || (bird.song && !bird.isFrightened))) return
-  bird.goal = nextPlace(inst, bird, dangers) ?? (isScared ? farthestPlace(inst, bird, dangers) : null)
+  bird.goal = nextPlace(inst, bird, dangers) ?? (isScared || bird.isShaken ? farthestPlace(inst, bird, dangers) : null)
   if (!bird.goal) {
     bird.left = bird.isFrightened ? FRIGHT_WAIT : NO_PLACE_WAIT
     return
@@ -305,13 +324,14 @@ function hush(bird) {
   bird.hush = null
 }
 //
-// On a stalk-eye: it shakes, and the bird beats its wings to stay on.
+// On a stalk-eye: it jerks, and the bird is off.
 //
 function holdOn(bird, dt) {
   const { place, aim } = bird
   if (bird.left > EYE.shaken) return
   bird.isShaken || place.shake()
   bird.isShaken = true
+  bird.isFrightened = true
   bird.phase += dt * EYE.hz * TAU
   aim.open = EYE.open
   aim.beat = HELD + Math.sin(bird.phase) * BEAT * EYE.open

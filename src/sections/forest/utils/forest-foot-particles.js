@@ -4,10 +4,18 @@ import { forestRgb } from './forest-palette.js'
 // Foot burst particles for forest level landings
 //
 const LANDING_COUNT = 10
+//
+// The leaves are drawn over the ground's front; the dust over nothing that hides the hero who kicks it up (spawnLanding's z).
+//
 const PARTICLE_Z = 19
 const GRAVITY = 540
 const LANDING_SPEED_MIN = 90
 const LANDING_SPEED_RANGE = 140
+//
+// What is fainter than LEAST_SEEN is not drawn, nor what is farther than SHOWN_PAD px off the view.
+//
+const LEAST_SEEN = 0.005
+const SHOWN_PAD = 32
 //
 // Wide radial burst (death, big impacts) — angles cover a full arc from
 // low-left to low-right through straight up, so plenty of particles always
@@ -73,7 +81,7 @@ const FOREST_LEAF_SPRITE_PREFIX = 'forest-leaf-'
 //
 const forestLeafSpriteMetaByK = new WeakMap()
 //
-// Creates the foot-particle pool and a single draw pass for the level scene
+// Creates the foot-particle pool and its two draw passes for the level scene: the dust, the leaves over it
 //
 export function create(cfg) {
   const { k } = cfg
@@ -82,16 +90,11 @@ export function create(cfg) {
     particles: [],
     posScratch: k.vec2(0, 0),
     whiteColor: k.rgb(255, 255, 255),
-    colorCache: new Map()
+    colorCache: new Map(),
+    span: { x1: 0, x2: 0 }
   }
-  k.add([
-    k.z(PARTICLE_Z),
-    {
-      draw() {
-        drawParticles(inst)
-      }
-    }
-  ])
+  inst.dustLayer = k.add([k.z(PARTICLE_Z), { draw: () => drawDust(inst) }])
+  k.add([k.z(PARTICLE_Z), { draw: () => drawLeaves(inst) }])
   return inst
 }
 //
@@ -121,10 +124,11 @@ export function clear(inst) {
 }
 //
 // Splash on landing: `color` one colour or several, each crumb one of them;
-// countMult scales density (crack stomps use a higher mult)
+// countMult scales density (crack stomps use a higher mult); z: the layer the dust is drawn on from now on
 //
-export function spawnLanding(inst, footX, footY, color, countMult = 1) {
+export function spawnLanding(inst, footX, footY, color, countMult = 1, z = PARTICLE_Z) {
   if (!inst) return
+  inst.dustLayer.z !== z && (inst.dustLayer.z = z)
   const count = Math.round(LANDING_COUNT * countMult)
   for (let i = 0; i < count; i++) {
     pushParticle(inst, footX, footY, color, LANDING_SPEED_MIN, LANDING_SPEED_RANGE, true)
@@ -283,51 +287,42 @@ function particleColor(inst, r, g, b) {
   }
   return c
 }
-function drawParticles(inst) {
-  const list = inst.particles
-  const n = list.length
-  if (!n) return
-  const k = inst.k
+function drawDust(inst) {
+  const { k, particles, posScratch: pos } = inst
+  if (!particles.length) return
+  const { x1, x2 } = shownSpan(inst)
+  for (let i = 0; i < particles.length; i++) {
+    const p = particles[i]
+    if (p.shape === 'leaf' || p.x < x1 || p.x > x2) continue
+    const opacity = Math.max(0, 1 - p.age / p.life)
+    if (opacity <= LEAST_SEEN) continue
+    pos.x = p.x
+    pos.y = p.y
+    k.drawRect({ pos, width: p.size, height: p.size, color: particleColor(inst, p.r, p.g, p.b), opacity })
+  }
+}
+function drawLeaves(inst) {
+  const { particles } = inst
+  if (!particles.length) return
+  const { x1, x2 } = shownSpan(inst)
+  for (let i = 0; i < particles.length; i++) {
+    const p = particles[i]
+    if (p.shape !== 'leaf' || p.x < x1 || p.x > x2) continue
+    const opacity = leafOpacity(p)
+    opacity > LEAST_SEEN && drawLeafParticle(inst, p, opacity)
+  }
+}
+//
+// The world X span that shows, a little more to either side.
+//
+function shownSpan({ k, span }) {
   const camX = k.getCamPos().x
   const scale = k.getCamScale()
   const zoom = (typeof scale === 'object' ? scale.x : scale) || 1
-  const half = k.width() / (2 * zoom) + 32
-  const minX = camX - half
-  const maxX = camX + half
-  const pos = inst.posScratch
-  let hasLeaves = false
-  //
-  // Pass 1: all rect particles together so primitives never alternate with leaf sprites.
-  //
-  for (let i = 0; i < n; i++) {
-    const p = list[i]
-    if (p.shape === 'leaf') {
-      hasLeaves = true
-      continue
-    }
-    if (p.x < minX || p.x > maxX) continue
-    const opacity = Math.max(0, 1 - p.age / p.life)
-    if (opacity <= 0.005) continue
-    pos.x = p.x
-    pos.y = p.y
-    k.drawRect({
-      pos,
-      width: p.size,
-      height: p.size,
-      color: particleColor(inst, p.r, p.g, p.b),
-      opacity
-    })
-  }
-  if (!hasLeaves) return
-  //
-  // Pass 2: all baked leaf sprites together.
-  //
-  for (let i = 0; i < n; i++) {
-    const p = list[i]
-    if (p.shape !== 'leaf' || p.x < minX || p.x > maxX) continue
-    const opacity = leafOpacity(p)
-    opacity > 0.005 && drawLeafParticle(inst, p, opacity)
-  }
+  const half = k.width() / (2 * zoom) + SHOWN_PAD
+  span.x1 = camX - half
+  span.x2 = camX + half
+  return span
 }
 //
 // Draws one leaf particle rotated in place around its own centre. Points

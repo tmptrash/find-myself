@@ -95,16 +95,6 @@ export function stripWide(w) {
   return w + SOFT_PX * 2 / DENSE
 }
 
-/**
- * The flower's leaves on canvases of their own, along x with their tips to the
- * right and the light on their upper halves: the leaves at the foot of the
- * level's stalk-eyes are bent of them (forest-chain-buoy.js).
- * @returns {HTMLCanvasElement[]} One of each kind, ungraded
- */
-export function paintLeaves() {
-  const tones = paintTones()
-  return Array.from({ length: LEAVES }, (_, i) => paintLeaf(LEAF.seed + i, tones))
-}
 function paintTones() {
   return Object.fromEntries(Object.entries(FOREST_PAL.forestEyeFlowerPaint).map(([name, hex]) => [name, forestRgb(hex)]))
 }

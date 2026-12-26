@@ -657,7 +657,10 @@ export const CFG = {
           white: '#f3e6cd',            // The eye
           whiteShade: '#d6c2a2',       // Its shaded side
           pupil: '#2b2927',            // Its pupil
-          lid: '#a05640'               // Its lid
+          lid: '#a05640',              // Its lid
+          wood: '#d9a673',             // The torn wood it was broken off by
+          woodLight: '#f3d3a2',        // Its lit fibres
+          woodShade: '#8a5133'         // Its dark ones, and the wood deep in the break
         },
         //
         // Tunnel the flower's vines tear through the island when they drag
@@ -777,7 +780,7 @@ export const CFG = {
         // close button is a twig cross.
         //
         confirmDialog: {
-          wood: '#6b3426',              // Its board while its painting has not come in; so are the answers' next two
+          board: '#6b3426',             // Its board while its painting has not come in; so are the answers' next two
           tag: '#3b4a24',               // An answer's green plank
           tagSelected: '#d79c3c',       // The chosen one's golden plank, the cross lit under the cursor
           text: '#f8e7c6',
@@ -788,21 +791,17 @@ export const CFG = {
           veil: '#0a120d'               // What its veil darkens the scene to: a deep green-black
         },
         //
-        // Cave look of the confirm dialog: a soil plate hung on two roots
-        // (cave-dialog-root.js); the chosen answer turns the red of the trap
-        // flowers.
+        // Its cave look: a slab of soil, the chosen answer a red stone, the other a teal one
         //
         confirmDialogCave: {
-          contour: PALETTE.gray0,
-          tagContour: PALETTE.rose0,        // Dark brown rim of the Yes / No plates
-          text: PALETTE.gray7,
-          textShadow: PALETTE.gray0,
-          tagSelected: PALETTE.red1,
-          tagSelectedText: PALETTE.gray7,
-          leaf: [PALETTE.green0, PALETTE.green1, PALETTE.green2, PALETTE.green3],
-          twig: PALETTE.brown0,
-          twigHover: PALETTE.red3,
-          note: PALETTE.gray3,
+          board: '#3e2c24',             // Its board while its painting has not come in; so are the answers' next two
+          tag: '#29494c',               // An answer's teal stone
+          tagSelected: '#a5503c',       // The chosen one's red stone, the cross lit under the cursor
+          text: '#f7e6c6',
+          textShadow: '#190f0b',
+          tagSelectedText: '#fdeccb',
+          tagSelectedShadow: '#46160f',
+          note: '#d8c69d',
           veil: '#05101a'               // What its veil darkens the cave to: a deep blue-green black
         },
         //

@@ -43,8 +43,6 @@ import * as CaveBakes from '../sections/cave/utils/cave-bakes.js'
 import * as CaveScene from '../sections/cave/utils/cave-scene.js'
 import * as CaveSound from '../sections/cave/utils/cave-sound.js'
 import * as CaveTerrain from '../sections/cave/utils/cave-terrain.js'
-import { paintPlate, FACE_DROP as PLATE_FACE_DROP } from '../sections/cave/utils/cave-plate.js'
-import * as CaveDialogRoot from '../sections/cave/utils/cave-dialog-root.js'
 import * as Locale from '../utils/locale.js'
 import * as TextLine from '../utils/text-line.js'
 import * as ConfirmDialog from '../components/confirm-dialog.js'
@@ -319,8 +317,7 @@ const MENU_HINT_GRAIN_SEED = 4411
 // level's saved state and starts it from its first lesson. The board opens
 // with Restart highlighted (a second Enter or Space restarts). Each
 // level's says what is lost under its question in small letters
-// (MENU_RESTART_NOTE: its own level named); the cave's hangs on two of the
-// cave's roots gone through it (cave-dialog-root.js).
+// (MENU_RESTART_NOTE: its own level named).
 //
 const MENU_RESTART_NOTE = {
   [ConfirmDialog.LOOKS.FOREST]: 'restartForest',
@@ -535,7 +532,7 @@ export function sceneMenu(k) {
     k.add([k.z(MENU_CELL_Z), { draw: () => drawCells(inst) }])
     k.add([k.z(MENU_FRAME_Z), { draw: () => drawFrame(inst) }])
     k.add([k.z(MENU_TEXT_Z), { draw: () => drawLevelTexts(inst) }])
-    inst.dialogs = Object.fromEntries(Object.values(ConfirmDialog.LOOKS).map(look => [look, createRestartDialog(inst, look)]))
+    inst.dialogs = Object.fromEntries(dialogLooks(progress).map(look => [look, createRestartDialog(inst, look)]))
     inst.dialog = inst.dialogs[ConfirmDialog.LOOKS.FOREST]
     k.add([k.z(MENU_LEAVE_COVER_Z), { draw: () => drawLeaveCover(inst) }])
     k.add([k.z(MENU_LEAVE_COVER_Z), { draw: () => drawRevealCover(inst) }])
@@ -589,7 +586,7 @@ export function prewarmMenuAssets(k) {
  * @returns {Promise<Array>} Resolves once all of them are in
  */
 export function loadMenuArt(k) {
-  const loads = menuArtLoads.get(k) ?? Promise.all([loadForestMenuBackdropArt(), Clouds.loadForestClouds(), ConfirmDialog.loadConfirmDialogArt(), loadMenuForestLife(k), CaveAtlas.load(), MenuFrame.load(k)])
+  const loads = menuArtLoads.get(k) ?? Promise.all([loadForestMenuBackdropArt(), Clouds.loadForestClouds(), ...dialogLooks(getProgress()).map(ConfirmDialog.loadConfirmDialogArt), loadMenuForestLife(k), CaveAtlas.load(), MenuFrame.load(k)])
   menuArtLoads.set(k, loads)
   return loads
 }
@@ -661,6 +658,12 @@ function isLevelReached(level, progress) {
 //
 function isCaveShown(progress) {
   return isLevelReached(LEVELS.find(level => level.section === CAVE_SECTION), progress)
+}
+//
+// The looks of the levels' restart dialogs: the cave's is not asked for either till then.
+//
+function dialogLooks(progress) {
+  return isCaveShown(progress) ? Object.values(ConfirmDialog.LOOKS) : [ConfirmDialog.LOOKS.FOREST]
 }
 //
 // Per-level state: its cell of the frame, what it shows and whether it can
@@ -778,24 +781,20 @@ function openRestartDialog(inst, level, continueOnNo) {
 }
 //
 // The restart question in one look (each level asks in its own: the forest
-// signboard, the cave's soil plate).
+// signboard, the cave's slab of soil).
 //
-function createRestartDialog(inst, wanted) {
-  const look = CaveAtlas.isLoaded() ? wanted : ConfirmDialog.LOOKS.FOREST
+function createRestartDialog(inst, look) {
   return ConfirmDialog.create({
     k: inst.k,
     question: Locale.text('restartQuestion'),
-    note: Locale.text(MENU_RESTART_NOTE[wanted]),
+    note: Locale.text(MENU_RESTART_NOTE[look]),
     yesLabel: Locale.text('restartYes'),
     noLabel: Locale.text('restartNo'),
     onYes: () => restartLevel(inst),
     onNo: () => inst.continueOnNo && enterLevel(inst, inst.levels[inst.selected]),
     onSelect: () => Sound.playMenuClickSound(inst.sound),
     z: MENU_DIALOG_Z,
-    look,
-    paintPlate,
-    plateFaceDrop: PLATE_FACE_DROP,
-    rootArt: CaveDialogRoot
+    look
   })
 }
 //

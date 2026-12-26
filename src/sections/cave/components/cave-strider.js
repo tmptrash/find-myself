@@ -4,8 +4,8 @@ import * as Ring from '../../../utils/ring-draw.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from '../utils/cave-atlas.js'
-import * as EcoAtlas from '../utils/cave-eco-atlas.js'
 import * as CaveLake from '../utils/cave-lake.js'
+import * as RoundTurn from '../utils/cave-round-turn.js'
 //
 // The water strider: a small insect of strider.png's parts — a body under
 // its folded wings, a head with one big eye, two feelers and six legs
@@ -56,11 +56,16 @@ const BYTE_MAX = 255
 const HALF = 0.5
 const DEG = 180 / Math.PI
 //
-// Turning to its other way takes it TURN_TIME s: drawn narrowed to
-// TURN_LEAST of its length as it swings round (EcoAtlas.turnWidth).
+// Turning to its other way takes it TURN_TIME s, as a thing with a body does
+// (cave-round-turn.js): its body and its head BROAD of their height broad; how far out to
+// its side a leg's hip, knee and foot stand (sheet px), a feeler's root on its head,
+// how far a feeler leans out; its feet lifted TURN_LIFT as they step round.
 //
-const TURN_TIME = 0.14
-const TURN_LEAST = 0.4
+const TURN_TIME = 0.34
+const BROAD = { body: 0.75, head: 1 }
+const LEG_OUT = [40, 230, 330]
+const FEELER_OUT = { root: 30, lean: 0.5 }
+const TURN_LIFT = 24
 //
 // The parts (px in their pieces): the body's origin (its middle hip ball),
 // the head by its neck knob set at the body's front ball, each feeler by
@@ -281,6 +286,9 @@ export function create(cfg) {
     nearColor: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX),
     farColor: k.rgb(far, far, far),
     markRgb: getRGB(k, CAVE_CFG.water.paint.surfaceLine),
+    sideColor: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX),
+    round: RoundTurn.create(),
+    joints: LEG_OUT.map(() => ({ x: 0, y: 0 })),
     v: k.vec2(0, 0),
     anchors: new Map()
   }
@@ -332,6 +340,7 @@ export function onUpdate(inst, threats, peers, dt = inst.k.dt()) {
   inst.restIn -= dt
   inst.fleeHold -= dt
   inst.turn = Math.min(1, inst.turn + dt / TURN_TIME)
+  inst.turn < 1 && RoundTurn.setTurn(inst.round, inst.turn)
   inst.startle && (inst.startle.t -= dt) <= 0 && (inst.startle = null)
   updateSink(inst, dt)
   updateStroke(inst, dt)
@@ -463,8 +472,8 @@ export function onDrawWater(inst, view) {
     drawMark(inst, ring.x, CaveLake.surfaceAt(inst.lake, ring.x) + ring.lift, r, RING_FLAT, RING_ALPHA * (1 - share))
   })
   feetUnder(inst) > 0 || inst.legs.forEach(leg => {
-    const foot = footOf(inst, leg)
-    drawMark(inst, foot.wx, waterUnder(inst, leg, foot.wx), DIMPLE_R * inst.size, DIMPLE_FLAT, DIMPLE_ALPHA)
+    const wx = inst.turn < 1 ? turnedFootX(inst, leg) : footOf(inst, leg).wx
+    drawMark(inst, wx, waterUnder(inst, leg, wx), DIMPLE_R * inst.size, DIMPLE_FLAT, DIMPLE_ALPHA)
   })
 }
 
@@ -480,8 +489,8 @@ export function onDraw(inst, view) {
   if (!parts) return
   k.pushTransform()
   k.pushTranslate(inst.v.set(inst.x, bodyY(inst) - HIP_LIFT * inst.unit))
-  k.pushScale(inst.v.set(inst.dir * inst.unit * EcoAtlas.turnWidth(inst.turn, TURN_LEAST), inst.unit))
-  drawStrider(inst, parts)
+  k.pushScale(inst.v.set(inst.dir * inst.unit, inst.unit))
+  inst.turn < 1 ? drawTurning(inst, parts) : drawStrider(inst, parts)
   k.popTransform()
 }
 //
@@ -498,15 +507,17 @@ function keptDir(was, rng) {
 }
 function createLegs() {
   const legs = []
-  PAIRS.forEach(pair => {
+  PAIRS.forEach((pair, n) => {
     for (let far = 0; far < 2; far++) {
       legs.push({
         far: far === 1,
+        pair: n,
         oar: pair.oar,
         scale: pair.scale,
         hipX: pair.hip.x - ORIGIN.x + (far ? FAR_HIP.x : 0),
         hipY: pair.hip.y - ORIGIN.y + (far ? FAR_HIP.y : 0),
         rest: pair.rest * (far ? FAR_SPREAD : 1),
+        joints: LEG_OUT.map(() => ({ x: 0, y: 0 })),
         l1: boneLength(FEMUR) * pair.scale,
         l2: boneLength(TIBIA) * pair.scale
       })
@@ -667,7 +678,7 @@ function wanderWait(inst) {
 // each oar.
 //
 function row(inst, dir, speed, wait) {
-  dir === inst.dir || (inst.turn = 0)
+  dir === inst.dir || turnRound(inst)
   inst.dir = dir
   inst.vx = dir * Math.max(speed, Math.abs(inst.vx))
   inst.stroke = { t: 0 }
@@ -677,6 +688,13 @@ function row(inst, dir, speed, wait) {
     const foot = footOf(inst, leg)
     pushRing(inst, foot.wx, waterUnder(inst, leg, foot.wx))
   })
+}
+//
+// It turns to its other way: turned back in the middle of it, from where it is.
+//
+function turnRound(inst) {
+  inst.turn = 1 - inst.turn
+  RoundTurn.setTurn(inst.round, inst.turn)
 }
 function updateStroke(inst, dt) {
   if (!inst.stroke) return
@@ -712,6 +730,18 @@ function glide(inst, dt) {
 function footOf(inst, leg) {
   const lx = (leg.oar ? oarX(inst, leg.rest) : leg.rest) + Math.sign(leg.rest) * inst.strain * STRAIN_SPREAD
   return { lx, wx: inst.x + inst.dir * lx * inst.unit }
+}
+//
+// Where a leg's foot rests on the water (world X) while it turns round.
+//
+function turnedFootX(inst, leg) {
+  const { round } = inst
+  const side = leg.far ? -1 : 1
+  const foot = RoundTurn.footOf(round, groupOf(leg.pair, side))
+  return inst.x + inst.dir * inst.unit * RoundTurn.project(foot, footOf(inst, leg).lx, side * LEG_OUT[2])
+}
+function groupOf(pair, side) {
+  return (pair + (side > 0 ? 0 : 1)) % 2
 }
 //
 // The water's top under a foot (a far foot's a little further back on it,
@@ -760,54 +790,118 @@ function drawStrider(inst, parts) {
   drawFeeler(inst, parts, FEELERS[1], t)
   inst.legs.forEach(leg => leg.far || drawLeg(inst, parts, leg))
 }
+//
+// Turning round: its legs and feelers farther than its middle under its round body and
+// head, the others over them.
+//
+function drawTurning(inst, parts) {
+  const { k, round } = inst
+  const frame = k.getSprite(SPRITE)?.data?.frames?.[0]
+  const t = k.time() + inst.phase
+  inst.legs.forEach(leg => poseLeg(inst, leg))
+  drawTurnedLegs(inst, parts, false)
+  RoundTurn.drawRound(k, frame, parts.get(BODY), round, { x: 0, y: 0, pivot: ORIGIN, breadth: BROAD.body, color: inst.nearColor })
+  drawTurnedFeelers(inst, frame, parts, t, false)
+  RoundTurn.drawRound(k, frame, parts.get(HEAD.piece), round, { x: HEAD_AT.x, y: HEAD_AT.y, pivot: HEAD.pivot, breadth: BROAD.head, color: inst.nearColor })
+  drawTurnedFeelers(inst, frame, parts, t, true)
+  drawTurnedLegs(inst, parts, true)
+}
+function drawTurnedLegs(inst, parts, before) {
+  const { round, legs } = inst
+  for (let pair = 0; pair < PAIRS.length; pair++) {
+    const near = legs[pair * 2]
+    const far = legs[pair * 2 + 1]
+    for (let side = -1; side <= 1; side += 2) {
+      if (RoundTurn.depth(round, near.hipX, side * LEG_OUT[0]) > 0 !== before) continue
+      const at = RoundTurn.layLeg(round, side, groupOf(pair, side), near.joints, far.joints, LEG_OUT, TURN_LIFT, inst.joints)
+      const color = RoundTurn.sideColor(inst.sideColor, inst.farColor, inst.nearColor, RoundTurn.nearness(round, side))
+      layLeg(inst, parts, near.scale, at, color, round.c < 0 ? -1 : 1)
+    }
+  }
+}
+function drawTurnedFeelers(inst, frame, parts, t, before) {
+  const { round } = inst
+  for (let side = -1; side <= 1; side += 2) {
+    if (RoundTurn.depth(round, FEELER_OUT.root, side * FEELER_OUT.root) > 0 !== before) continue
+    const share = RoundTurn.nearness(round, side)
+    const [far, near] = FEELERS
+    const turn = far.turn + (near.turn - far.turn) * share
+    RoundTurn.drawRope(inst.k, frame, parts.get(FEELER.piece), round, {
+      x: FEELER_AT.x,
+      y: FEELER_AT.y,
+      z: side * FEELER_OUT.root,
+      angle: (turn + swingOf(share > HALF ? near : far, t)) / DEG,
+      outward: side * FEELER_OUT.lean,
+      color: RoundTurn.sideColor(inst.sideColor, inst.farColor, inst.nearColor, share)
+    })
+  }
+}
+function swingOf(feeler, t) {
+  return Math.sin(t * FEELER_HZ * Math.PI * 2 + feeler.phase) * FEELER_SWING
+}
 function drawFeeler(inst, parts, feeler, t) {
-  const angle = feeler.turn + Math.sin(t * FEELER_HZ * Math.PI * 2 + feeler.phase) * FEELER_SWING
-  drawPart(inst, parts.get(FEELER.piece), FEELER_AT.x, FEELER_AT.y, FEELER.pivot, angle, feeler.far ? inst.farColor : inst.nearColor)
+  drawPart(inst, parts.get(FEELER.piece), FEELER_AT.x, FEELER_AT.y, FEELER.pivot, feeler.turn + swingOf(feeler, t), feeler.far ? inst.farColor : inst.nearColor)
 }
 //
-// A leg in the body's frame: its foot on the water (riding the wave), the
-// knee by IK from the hip — always the upper one, so the legs arch over
-// the water as a strider's do; then the femur and the tibia over it.
+// A leg as it stands: the femur, the tibia.
 //
 function drawLeg(inst, parts, leg) {
-  const foot = footOf(inst, leg)
-  const surface = CaveLake.surfaceAt(inst.lake, foot.wx) + feetUnder(inst)
-  const fx = foot.lx
-  const fy = (surface - bodyY(inst)) / inst.unit + HIP_LIFT - (leg.far ? FAR_LIFT : 0)
-  let ax = fx - leg.hipX
-  let ay = fy - leg.hipY
+  layLeg(inst, parts, leg.scale, poseLeg(inst, leg), leg.far ? inst.farColor : inst.nearColor, 1)
+}
+//
+// A leg's joints in the body's frame: its foot on the water (riding the wave), the
+// knee by IK from the hip — always the upper one, so the legs arch over
+// the water as a strider's do.
+//
+function poseLeg(inst, leg) {
+  const { lx, wx } = footOf(inst, leg)
+  const [hip, knee, foot] = leg.joints
+  const surface = CaveLake.surfaceAt(inst.lake, wx) + feetUnder(inst)
+  const ax = lx - leg.hipX
+  const ay = (surface - bodyY(inst)) / inst.unit + HIP_LIFT - (leg.far ? FAR_LIFT : 0) - leg.hipY
   const dist = Math.max(Math.abs(leg.l1 - leg.l2) + KNEE_SLACK, Math.min(leg.l1 + leg.l2 - KNEE_SLACK, Math.hypot(ax, ay)))
   const base = Math.atan2(ay, ax)
-  ax = Math.cos(base) * dist
-  ay = Math.sin(base) * dist
   const bend = Math.acos(Math.max(-1, Math.min(1, (leg.l1 * leg.l1 + dist * dist - leg.l2 * leg.l2) / (2 * leg.l1 * dist))))
-  const knee = Math.sin(base - bend) < Math.sin(base + bend) ? base - bend : base + bend
-  const kx = leg.hipX + Math.cos(knee) * leg.l1
-  const ky = leg.hipY + Math.sin(knee) * leg.l1
-  const color = leg.far ? inst.farColor : inst.nearColor
-  drawBone(inst, parts.get(FEMUR.piece), FEMUR, leg.hipX, leg.hipY, kx, ky, leg.scale, color)
-  drawBone(inst, parts.get(TIBIA.piece), TIBIA, kx, ky, leg.hipX + ax, leg.hipY + ay, leg.scale, color)
+  const way = Math.sin(base - bend) < Math.sin(base + bend) ? base - bend : base + bend
+  hip.x = leg.hipX
+  hip.y = leg.hipY
+  knee.x = leg.hipX + Math.cos(way) * leg.l1
+  knee.y = leg.hipY + Math.sin(way) * leg.l1
+  foot.x = leg.hipX + Math.cos(base) * dist
+  foot.y = leg.hipY + Math.sin(base) * dist
+  return leg.joints
+}
+function layLeg(inst, parts, scale, [hip, knee, foot], color, hand) {
+  drawBone(inst, parts.get(FEMUR.piece), FEMUR, hip, knee, scale, color, hand)
+  drawBone(inst, parts.get(TIBIA.piece), TIBIA, knee, foot, scale, color, hand)
 }
 //
-// A bone piece laid from one joint to the other (its p on the first).
+// A bone piece laid from one joint to the other (its p on the first), as long as they lie
+// apart, `scale` of its thickness; `hand` -1: its picture mirrored.
 //
-function drawBone(inst, part, bone, x1, y1, x2, y2, scale, color) {
-  const turn = Math.atan2(y2 - y1, x2 - x1) - Math.atan2(bone.q.y - bone.p.y, bone.q.x - bone.p.x)
-  drawPart(inst, part, x1, y1, bone.p, turn * DEG, color, scale)
+function drawBone(inst, part, bone, from, to, scale, color, hand) {
+  const { k } = inst
+  k.pushTransform()
+  k.pushTranslate(inst.v.set(from.x, from.y))
+  k.pushRotate(Math.atan2(to.y - from.y, to.x - from.x) * DEG)
+  k.pushScale(inst.v.set(Math.hypot(to.x - from.x, to.y - from.y) / boneLength(bone), scale * hand))
+  k.pushRotate(-Math.atan2(bone.q.y - bone.p.y, bone.q.x - bone.p.x) * DEG)
+  drawPart(inst, part, 0, 0, bone.p, 0, color)
+  k.popTransform()
 }
 //
-// One part at a body-frame point, its pivot there, turned (degrees), `s`
-// times its sheet size; the pivot's anchor made once per pivot.
+// One part at a body-frame point, its pivot there, turned (degrees); the
+// pivot's anchor made once per pivot.
 //
-function drawPart(inst, part, x, y, pivot, angle, color, s = 1) {
+function drawPart(inst, part, x, y, pivot, angle, color) {
   const k = inst.k
   let anchor = inst.anchors.get(pivot)
   anchor || inst.anchors.set(pivot, (anchor = k.vec2(pivot.x / part.w * 2 - 1, pivot.y / part.h * 2 - 1)))
   k.drawSprite({
     sprite: SPRITE,
     quad: part.quad,
-    width: part.w * s,
-    height: part.h * s,
+    width: part.w,
+    height: part.h,
     pos: inst.v.set(x, y),
     anchor,
     angle,
@@ -863,7 +957,9 @@ function buildAtlas() {
   placed.forEach(p => parts.set(p.name, {
     quad: { x: p.x / canvas.width, y: p.y / canvas.height, w: p.w / canvas.width, h: p.h / canvas.height },
     w: p.src.width,
-    h: p.src.height
+    h: p.src.height,
+    solid: p.name === BODY || p.name === HEAD.piece ? RoundTurn.profileOf(ctx, p.x, p.y, p.w, p.h) : null,
+    rope: p.name === FEELER.piece ? RoundTurn.ropeOf(ctx, p.x, p.y, p.w, p.h, FEELER.pivot.x / p.src.width, FEELER.pivot.y / p.src.height) : null
   }))
   return { canvas, parts }
 }

@@ -1,19 +1,23 @@
 import * as Locale from '../utils/locale.js'
 import * as TextLine from '../utils/text-line.js'
 import { CFG } from '../cfg.js'
+import * as DialogArt from '../utils/dialog-art.js'
 import { parseHex } from '../utils/helper.js'
 import * as NoMouse from '../utils/no-mouse.js'
 import { createSeededRandom } from '../utils/seeded-random.js'
 import { isTouchDevice } from '../utils/touch-input.js'
 import { applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
-import * as ForestArt from '../sections/forest/utils/forest-dialog-art.js'
+import { PLAN as FOREST_PLAN } from '../sections/forest/utils/forest-dialog-plan.js'
+import { PLAN as CAVE_PLAN } from '../sections/cave/utils/cave-dialog-plan.js'
 //
-// Global Yes / No confirm dialog, usable from any scene, drawn as a forest
-// signboard: a board of wood in a frame of living branches hangs on two roots
-// from the top of the screen (forest-dialog-art.js: a painting cut in pieces), over a vignette that darkens
+// Global Yes / No confirm dialog, usable from any scene: a board hangs on two roots
+// from the top of the screen, over a vignette that darkens
 // the scene's edges. The answers are two planks on the board, the chosen
-// one golden, the other green; a cross in the corner
-// closes it. Colours: CFG palette `confirmDialog`.
+// one in a colour of its own; a cross in the corner closes it.
+//
+// Looks: the forest's signboard of wood in a frame of living branches (default) and the cave's
+// slab of soil. Each is a painting cut in pieces (utils/dialog-art.js) by its own plan of
+// what lies where, with its palette (CFG `confirmDialog` / `confirmDialogCave`) and its way of hanging (HANGS).
 //
 // Motion: the board drops in on its vines with a springy bounce and a
 // pendulum swing, sways a little while waiting and jolts on every change of
@@ -33,14 +37,6 @@ import * as ForestArt from '../sections/forest/utils/forest-dialog-art.js'
 // tablet held on its side at SIDE_REF_HEIGHT: its screen is low, and at
 // the desktop's share of it the board was too small to read and to tap.
 //
-// Looks: the forest signboard (default; its sizes are its painting's: ForestArt.LAYOUT) or the cave's — a soil plate
-// (cfg.paintPlate) hung on two of the cave's roots gripping it and threaded
-// through it (cfg.rootArt, see ROOT_W), small plates for the answers. Each
-// look has its own
-// palette (CFG `confirmDialog` / `confirmDialogCave`) and its own way of
-// hanging (HANGS). A note (cfg.note) may stand under the question in small
-// letters.
-//
 export const LOOKS = {
   FOREST: 'forest',
   CAVE: 'cave'
@@ -48,6 +44,10 @@ export const LOOKS = {
 const PALETTES = {
   [LOOKS.FOREST]: CFG.visual.colors.palette.confirmDialog,
   [LOOKS.CAVE]: CFG.visual.colors.palette.confirmDialogCave
+}
+const ARTS = {
+  [LOOKS.FOREST]: DialogArt.create(FOREST_PLAN, PALETTES[LOOKS.FOREST]),
+  [LOOKS.CAVE]: DialogArt.create(CAVE_PLAN, PALETTES[LOOKS.CAVE])
 }
 const REF_HEIGHT = 1080
 const SIDE_REF_HEIGHT = 620
@@ -58,89 +58,12 @@ const PHASE_OPEN = 'open'
 const PHASE_OUT = 'out'
 const PHASE_BREAK = 'break'
 //
-// The cave's board: its width, padding around the question and the tag row, and the
-// ragged outline the tags take a share of (vertex step, chamfered
-// corners). A plate
-// (cfg.paintPlate) shows its face only cfg.plateFaceDrop px under its top:
-// the question goes that much lower, so it has as much plate over it as
-// the tags have under them (BOARD_PAD_BOTTOM).
-//
-const BOARD_W = 640
-//
 // The board never takes more than this share of the screen width, so it
-// fits an upright phone (the forest's with the leaves on its frame).
+// fits an upright phone.
 //
-const BOARD_MAX_SCREEN_SHARE = {
-  [LOOKS.FOREST]: 0.98,
-  [LOOKS.CAVE]: 0.92
-}
-const BOARD_PAD_BOTTOM = 40
-const BOARD_EDGE_STEP = 40
-const BOARD_CHAMFER = 9
+const BOARD_MAX_SCREEN_SHARE = 0.98
 //
-// Cave board: its cross sits in the plate's top-right corner
-// (PLATE_CLOSE_INSET from its right side, PLATE_CLOSE_Y under its top),
-// inside its rim and right of the question; what hangs off its lower edge
-// has PLATE_HANG_ROOM px more baked under the board.
-//
-const PLATE_CLOSE_INSET = 50
-const PLATE_CLOSE_Y = 70
-const PLATE_HANG_ROOM = 64
-//
-// How strongly a selected tag of the cave look is pulled toward the
-// selected colour, how far past a tag its plate is painted before the cut
-// (design px).
-//
-const PLATE_SELECTED_TINT = 0.35
-const PLATE_TAG_BLEED = 60
-const PLATE_SEED = 7131
-//
-// Painted question text with a dark shadow.
-//
-const QUESTION_SIZE = 26
-const TEXT_LINE_HEIGHT = 1.15
-const QUESTION_LINE_GAP = 10
-const QUESTION_SHADOW = 2
-const QUESTION_TO_TAGS = 34
-//
-// Longer words are set smaller: the question's and the note's lines no wider
-// than QUESTION_MOST px, a tag's label than TAG_TEXT_MOST.
-//
-const QUESTION_MOST = 500
-const TAG_TEXT_MOST = 130
-//
-// The note under the question: NOTE_SIZE letters NOTE_GAP px under it.
-//
-const NOTE_SIZE = 17
-const NOTE_GAP = 12
-//
-// Answer tags.
-//
-const TAG_W = 150
-const TAG_H = 54
-const TAG_GAP = 48
-const TAG_JITTER = 1.5
-const TAG_CONTOUR = 2.5
-const TAG_TEXT_SIZE = 24
-//
-// Sprout on the selected tag: two leaves from its top-left corner (offset,
-// angles in radians, the second one shorter).
-//
-const TAG_SPROUT_LEAF = 13
-const TAG_SPROUT_X = 6
-const TAG_SPROUT_Y = 2
-const TAG_SPROUT_ANGLES = [-2.3, -1.2]
-const TAG_SPROUT_SECOND_SCALE = 0.8
-const TAG_CHAMFER_SCALE = 0.6
-const TAG_EDGE_STEP_SCALE = 0.5
-//
-// The two roots it hangs on: how far
-// from the board's middle they come to it, and how far under the forest
-// board's top edge — on its frame's branch.
-//
-const VINE_ATTACH_FRAC = 0.36
-//
-// Each is laid along a crooked way: a sideways bow plus a few waves of random
+// Each of the two roots it hangs on is laid along a crooked way: a sideways bow plus a few waves of random
 // amplitude and phase, faded to zero at both ends so it still starts above
 // the screen and ends on the board, slowly writhing.
 //
@@ -154,64 +77,33 @@ const VINE_KINK_AMP = 1.5
 const VINE_KINK_COUNT = 7
 const VINE_WRITHE_SPEED = 0.6
 //
-// A forest root: its picture is VINE_PICTURE_W px wide, side roots and all, and as
-// long as its way at rest from VINE_TOP px over the screen's top.
+// A root's picture is as
+// long as its way at rest from VINE_TOP px over the screen's top, painted ROOT_BAKE times
+// finer, but no longer than HANGING_MOST px, a texture's most.
 //
 const VINE_TOP = -60
 const VINE_SEED = 4243
+const ROOT_BAKE = 2
+const HANGING_MOST = 2048
 //
-// The forest look's words: rounded letters swollen by a rim (swell), set apart, over their own dark shade, `deep` under
+// The roots' tails under the board, laid in TAIL_SEGMENTS pieces, their ends swaying TAIL_SWAY px at TAIL_HZ.
+//
+const TAIL_SEED = 7151
+const TAIL_SWAY = 6
+const TAIL_HZ = 0.4
+const TAIL_SEGMENTS = 10
+const TAU = Math.PI * 2
+//
+// The words: rounded letters swollen by a rim (swell), set apart, over their own dark shade, `deep` under
 // them, `dim` strong; all but the size they are set at are shares of it. `wide`: how many of their gaps
 // a word's width holds to its letters.
 //
 const WORDS = { swell: 0.035, apart: 0.045, wide: 1.7, deep: 0.075, dim: 0.75 }
 const JOINED = /[\p{Script=Arabic}\p{Script=Devanagari}]/u
 //
-// Cave look's roots (cfg.rootArt: cave-dialog-root.js — the cave's roots
-// and the holes in the plate they go through): it hangs on
-// two roots — each from ROOT_TOP px over the screen's top down to its spot
-// on the board, into a hole in the plate there (rootArt.paintHole, baked
-// on the plate) ROOT_HOLE_IN px under the plate's top edge (its face's
-// top: painted no bigger than at full size), on inside it, out of another
-// hole ROOT_HOLE_IN px over its bottom ROOT_SLANT px further out, and on
-// ROOT_TAIL px under it — bound round either edge —, its tail
-// swaying TAIL_SWAY px at TAIL_HZ — laid along that way as a strip ROOT_W
-// px wide, VINE_SEGMENTS pieces over the board and TAIL_SEGMENTS under it,
-// none where it is inside the board (its picture painted as long as that
-// way is at rest, ROOT_BAKE times finer, grained: ROOT_SEED on; told
-// where on it the board's edges are, for its bindings). Neither a root's
-// picture nor a forest one's is longer than HANGING_MOST px, a texture's most.
+// How far the cross under the cursor tilts (degrees).
 //
-const ROOT_W = 110
-const ROOT_TOP = -60
-const ROOT_HOLE_IN = 24
-const ROOT_SLANT = 12
-const ROOT_TAIL = 176
-const TAIL_SWAY = 6
-const TAIL_HZ = 0.4
-const TAIL_SEGMENTS = 10
-const ROOT_BAKE = 2
-const HANGING_MOST = 2048
-const ROOT_SEED = 7151
-//
-// The cross in the board's top-right corner; the cave's is drawn as two twigs.
-//
-const CLOSE_SIZE = 36
-const CLOSE_ARM = 0.32
-const CLOSE_TWIG_W = 4
-const CLOSE_CONTOUR = 2
 const CLOSE_HOVER_TILT = 12
-const CLOSE_NUB_AT = 0.3
-const CLOSE_NUB_X = 0.35
-const CLOSE_NUB_Y = 0.25
-//
-// The leaves of the cave's sprout.
-//
-const LEAF_W = 0.42
-const LEAF_CONTOUR = 1.2
-const LEAF_BULGE_AT = 0.45
-const LEAF_RIB_FROM = 0.1
-const LEAF_RIB_TO = 0.8
 //
 // Motion: the board's spring toward its rest / exit height, its pendulum
 // swing (degrees), the idle sway, the veil fade (VEIL_SPEED a second; none
@@ -231,17 +123,19 @@ const SWING_KICK = 15
 const IDLE_SWAY_DEG = 0.7
 const IDLE_SWAY_SPEED = 1.3
 //
-// How each look hangs: its tilt at rest (`sag` deg: its right end the
-// lower) and its sway as it waits — `swayDeg` round and `swayX` px from
+// How each look sways as it waits: `swayDeg` round and `swayX` px from
 // side to side (SWAY_LAG rad after its turn), at IDLE_SWAY_SPEED: the
-// forest board barely swaying, the cave's plate swinging on its roots.
-// `bend`: how much of a vine's own shape (VINE_WAVE_AMP_MIN on) its roots take: the forest's
-// are painted winding already, their leaves broken by any more of it.
+// forest board barely, the cave's slab swinging on its roots.
 //
 const HANGS = {
-  [LOOKS.FOREST]: { sag: 0, swayX: 0, swayDeg: IDLE_SWAY_DEG, bend: 0.25 },
-  [LOOKS.CAVE]: { sag: 4.5, swayX: 9, swayDeg: 1.8, bend: 1 }
+  [LOOKS.FOREST]: { swayX: 0, swayDeg: IDLE_SWAY_DEG },
+  [LOOKS.CAVE]: { swayX: 9, swayDeg: 1.8 }
 }
+//
+// How much of a vine's own shape (VINE_WAVE_AMP_MIN on) the roots take: they
+// are painted winding already, their side roots broken by any more of it.
+//
+const BEND = 0.25
 const SWAY_LAG = 0.6
 const VEIL_SPEED = 6
 const VEIL_OPACITY = 1
@@ -270,8 +164,7 @@ const VIGNETTE_SCALE = 0.25
 const VIGNETTE_INNER = 0.25
 const VIGNETTE_CENTER_ALPHA = 0.95
 const VIGNETTE_EDGE_ALPHA = 0.99
-const BAKE_PAD = 26
-const SPRITE_PREFIX = 'confirm-dialog-v9'
+const SPRITE_PREFIX = 'confirm-dialog-v10'
 const GRAIN_SEED = 8221
 const DEG = Math.PI / 180
 const HALF = 0.5
@@ -288,18 +181,14 @@ const HALF = 0.5
  * @param {Function} [cfg.onNo] - Called when "No" is chosen (not for the cross or Esc)
  * @param {Function} [cfg.onSelect] - Called when the highlighted tag changes
  * @param {number} cfg.z - Draw layer
- * @param {string} [cfg.look=LOOKS.FOREST] - Look of the board (forest signboard or cave plate)
- * @param {Function} [cfg.paintPlate] - Cave look: paints the board and the tags as plates,
- *   (ctx, x, y, w, h, seed, bare) filling that rect of a canvas (bare: a tag, nothing laid in it)
- * @param {number} [cfg.plateFaceDrop=0] - How far under a plate's top (px, painted at full size) its face begins
- * @param {Object} [cfg.rootArt] - Cave look: the roots it hangs on (see ROOT_W) — paintRoot(w, h, seed, shares): a picture w × h, the root going into the board, coming out of it and crossing its edges at those shares of its length; paintHole(ctx, x, y, s, seed): a hole a root goes in by or comes out of
+ * @param {string} [cfg.look=LOOKS.FOREST] - Look of the board (LOOKS)
  * @returns {Object} Dialog inst
  */
 export function create(cfg) {
   const { k } = cfg
   const side = isTouchDevice() && k.width() > k.height()
   const look = cfg.look ?? LOOKS.FOREST
-  const s = Math.min(k.height() / (side ? SIDE_REF_HEIGHT : REF_HEIGHT), k.width() * BOARD_MAX_SCREEN_SHARE[look] / (look === LOOKS.FOREST ? ForestArt.LAYOUT.w : BOARD_W))
+  const s = Math.min(k.height() / (side ? SIDE_REF_HEIGHT : REF_HEIGHT), k.width() * BOARD_MAX_SCREEN_SHARE / ARTS[look].layout.picture.w)
   const pal = PALETTES[look]
   const sprites = bakeSprites(k, cfg, s, look, pal)
   NoMouse.setFree(false)
@@ -329,19 +218,21 @@ export function create(cfg) {
     pops: [0, 0],
     vines: buildVineShapes(),
     hang: HANGS[look],
-    strips: sprites.hanging.map(() => ({ top: newStrip(k, VINE_SEGMENTS), tail: newStrip(k, TAIL_SEGMENTS) }))
+    roots: sprites.roots.map(() => newStrip(k, VINE_SEGMENTS)),
+    tails: sprites.tails.map(() => newStrip(k, TAIL_SEGMENTS))
   }
   k.add([k.z(cfg.z), { update: () => onUpdate(inst), draw: () => onDraw(inst) }])
   return inst
 }
 
 /**
- * Waits for the pictures the forest board is painted with (once per page): a
- * dialog is created only after it.
+ * Waits for the pictures a look is painted with (once per page): a
+ * dialog of it is created only after it.
+ * @param {string} look - Look of the board (LOOKS)
  * @returns {Promise<void>}
  */
-export function loadConfirmDialogArt() {
-  return ForestArt.load()
+export function loadConfirmDialogArt(look) {
+  return DialogArt.load(ARTS[look])
 }
 
 /**
@@ -550,11 +441,11 @@ function updateBoard(inst, dt) {
   inst.phase === PHASE_OUT && inst.y <= hiddenY + 1 && (inst.phase = PHASE_CLOSED)
 }
 //
-// Board angle: its look's sag and idle sway on top of the pendulum
+// Board angle: its look's idle sway on top of the pendulum
 // (degrees; see HANGS).
 //
 function boardAngle(inst) {
-  return inst.angle + inst.hang.sag + Math.sin(inst.time * IDLE_SWAY_SPEED) * inst.hang.swayDeg
+  return inst.angle + Math.sin(inst.time * IDLE_SWAY_SPEED) * inst.hang.swayDeg
 }
 //
 // The X of the board's top middle, swung from side to side (see HANGS).
@@ -597,12 +488,11 @@ function tagUnderPointer(inst) {
   return index < 0 ? null : index
 }
 //
-// Veil, the roots it hangs on, then the board, tags and cross over them (the
-// forest's are wound round its frame). The cave's roots come down over its
-// plate instead.
+// Veil, the roots it hangs on and their tails, then the board, tags and cross over them (the
+// roots' ends are bound on it).
 //
 function onDraw(inst) {
-  if (inst.phase === PHASE_CLOSED && inst.veil === 0) return
+  if (!isShown(inst)) return
   const { k, sprites } = inst
   inst.veil > 0 && k.drawSprite({
     sprite: sprites.vignette,
@@ -611,67 +501,55 @@ function onDraw(inst) {
     height: k.height(),
     opacity: inst.veil * VEIL_OPACITY
   })
-  const hanging = inst.phase === PHASE_OPEN || inst.phase === PHASE_OUT
-  hanging && !sprites.rootShares && drawVines(inst)
-  inst.phase !== PHASE_CLOSED && drawBoard(inst)
-  hanging && sprites.rootShares && drawRoots(inst)
+  if (inst.phase === PHASE_CLOSED) return
+  inst.phase !== PHASE_BREAK && drawRoots(inst)
+  drawTails(inst)
+  drawBoard(inst)
 }
 //
-// The two forest roots it hangs on, each from over the screen to its tie on the
-// board's frame. Its picture lies from the tie up, as long as at rest: while
+// The two roots it hangs on, each from over the screen to its tie on the
+// board. Its picture lies from the tie up, as long as at rest: while
 // the board comes down, the root comes down with it, never squeezed.
 //
-function drawVines(inst) {
+function drawRoots(inst) {
   const { k, s, sprites } = inst
-  const half = ForestArt.LAYOUT.rootW * s * HALF
-  sprites.nailsAt.forEach((nail, i) => {
-    const tex = textureOf(k, sprites.hanging[i])
-    if (!tex) return
-    const strip = inst.strips[i].top
-    const bottom = toWorld(inst, nail)
-    const top = { x: inst.pivotX + nail.x, y: VINE_TOP * s }
+  sprites.tiesAt.forEach((tie, i) => {
+    const bottom = toWorld(inst, tie)
+    const top = { x: inst.pivotX + tie.x, y: VINE_TOP * s }
     if (bottom.y <= top.y) return
-    const shown = Math.min(1, (bottom.y - top.y) / sprites.vineLong)
-    layStrip(strip, vinePath(inst, inst.vines[i], top, bottom), half, 1 - shown, 1)
-    k.drawPolygon({ pts: strip.pts, uv: strip.uv, indices: strip.indices, tex })
+    const shown = Math.min(1, (bottom.y - top.y) / sprites.rootLong)
+    layStrip(inst.roots[i], vinePath(inst, inst.vines[i], top, bottom), sprites.rootHalf, 1 - shown)
+    drawStrip(k, inst.roots[i], sprites.roots[i], 1)
   })
+}
+//
+// The roots' tails, hanging out from under the board and falling with it.
+//
+function drawTails(inst) {
+  const { k, sprites } = inst
+  sprites.tailTiesAt.forEach((tie, i) => {
+    layStrip(inst.tails[i], tailPath(inst, tie, i), sprites.tailHalf, 0)
+    drawStrip(k, inst.tails[i], sprites.tails[i], inst.boardAlpha)
+  })
+}
+function drawStrip(k, { pts, uv, indices }, sprite, opacity) {
+  const tex = textureOf(k, sprite)
+  tex && k.drawPolygon({ pts, uv, indices, tex, opacity })
 }
 function textureOf(k, name) {
   return k.getSprite(name)?.data?.frames?.[0]?.tex
 }
 //
-// The two roots it hangs on (see ROOT_W): each from over the screen into
-// the board at its spot on it, and out of it again at its other spot — its
-// picture's part over the board on the first, its part under it on the
-// second (the part between inside the board).
-//
-function drawRoots(inst) {
-  const { k, s, sprites } = inst
-  const half = ROOT_W * s * HALF
-  sprites.nailsAt.forEach((nail, i) => {
-    const tex = textureOf(k, sprites.hanging[i])
-    if (!tex) return
-    const strips = inst.strips[i]
-    const top = { x: inst.pivotX + nail.x, y: ROOT_TOP * s }
-    layStrip(strips.top, vinePath(inst, inst.vines[i], top, toWorld(inst, nail)), half, 0, sprites.rootShares.entry)
-    layStrip(strips.tail, tailPath(inst, sprites.exitsAt[i], i), half, sprites.rootShares.exit, 1)
-    k.drawPolygon({ pts: strips.top.pts, uv: strips.top.uv, indices: strips.top.indices, tex })
-    k.drawPolygon({ pts: strips.tail.pts, uv: strips.tail.uv, indices: strips.tail.indices, tex })
-  })
-}
-//
-// A root's way under the board: from where it comes out of it down to
-// ROOT_TAIL px under the board, its tail swaying (see TAIL_SWAY), on the
+// A tail's way from its tie down, swaying the more the lower (see TAIL_SWAY), on the
 // screen.
 //
-function tailPath(inst, exit, i) {
+function tailPath(inst, tie, i) {
   const { s, sprites } = inst
   const pts = []
-  const long = sprites.boardH + ROOT_TAIL * s - exit.y
   for (let n = 0; n <= TAIL_SEGMENTS; n++) {
     const t = n / TAIL_SEGMENTS
-    const sway = Math.sin(inst.time * TAIL_HZ * Math.PI * 2 + i * Math.PI) * TAIL_SWAY * s * t * t
-    pts.push(toWorld(inst, { x: exit.x + sway, y: exit.y + long * t }))
+    const sway = Math.sin(inst.time * TAIL_HZ * TAU + i * Math.PI) * TAIL_SWAY * s * t * t
+    pts.push(toWorld(inst, { x: tie.x + sway, y: tie.y + sprites.tailLong * t }))
   }
   return pts
 }
@@ -694,9 +572,9 @@ function newStrip(k, segments) {
 //
 // A strip laid along a way's points, `half` px either side of it (square
 // to it at each point: its way there between the points either side),
-// its picture from v1 to v2 of its length along it (by the way's length).
+// its picture from v1 of its length to its end along it (by the way's length).
 //
-function layStrip(strip, path, half, v1, v2) {
+function layStrip(strip, path, half, v1) {
   let total = 0
   for (let i = 1; i < path.length; i++) total += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y)
   let run = 0
@@ -707,7 +585,7 @@ function layStrip(strip, path, half, v1, v2) {
     const nx = -(b.y - a.y) / long * half
     const ny = (b.x - a.x) / long * half
     i > 0 && (run += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y))
-    const v = v1 + (v2 - v1) * run / (total || 1)
+    const v = v1 + (1 - v1) * run / (total || 1)
     strip.pts[i * 2].x = path[i].x + nx
     strip.pts[i * 2].y = path[i].y + ny
     strip.pts[i * 2 + 1].x = path[i].x - nx
@@ -748,7 +626,7 @@ function vinePath(inst, shape, top, bottom) {
     const envelope = Math.sin(t * Math.PI)
     const wave = Math.sin(t * Math.PI * 2 * shape.waves + shape.phase + writhe) * shape.amp
     const kink = Math.sin(t * Math.PI * 2 * VINE_KINK_COUNT + shape.kinkPhase) * VINE_KINK_AMP
-    const off = (shape.bow + wave + kink) * envelope * inst.hang.bend * s
+    const off = (shape.bow + wave + kink) * envelope * BEND * s
     pts.push({ x: top.x + dx * t + nx * off, y: top.y + dy * t + ny * off })
   }
   return pts
@@ -797,148 +675,79 @@ function drawBoard(inst) {
 // board-local spots of the tags, the cross and where it hangs.
 //
 function bakeSprites(k, cfg, s, look, pal) {
+  const art = ARTS[look]
+  const { boardH, picture, tags, crossAt, crossW, ties, tailTies, root, tail } = art.layout
   const key = `${SPRITE_PREFIX}-${look}-${Math.round(s * 1000)}-${Locale.language()}-${cfg.question.length}-${(cfg.note ?? '').length}`
   const load = (name, bake) => {
     k.getSprite(name) || k.loadSprite(name, bake(), { singular: true, filter: 'linear' })
     return name
   }
-  const vignette = load(`${SPRITE_PREFIX}-${look}-vignette-${k.width()}x${k.height()}`, () => bakeVignette(k.width(), k.height(), pal))
-  return { vignette, ...(look === LOOKS.CAVE ? bakePlate(k, cfg, s, pal, key, load) : bakeSignboard(k, cfg, s, pal, key, load)) }
-}
-//
-// The forest signboard's (ForestArt.LAYOUT).
-//
-function bakeSignboard(k, cfg, s, pal, key, load) {
-  const { h, picture, tags, cross, ties } = ForestArt.LAYOUT
-  const boardH = h * s
-  const vineLong = k.height() * HALF - boardH * HALF + (ties[0].y - VINE_TOP) * s
+  const rootLong = k.height() * HALF - boardH * s * HALF + (ties[0].y - VINE_TOP) * s
   return {
-    board: load(`${key}-board`, () => bakeBoard(cfg.question, cfg.note, s, pal)),
+    vignette: load(`${SPRITE_PREFIX}-${look}-vignette-${k.width()}x${k.height()}`, () => bakeVignette(k.width(), k.height(), pal)),
+    board: load(`${key}-board`, () => bakeBoard(art, cfg.question, cfg.note, s, pal)),
     tags: [cfg.yesLabel, cfg.noLabel].map((label, i) => ({
-      normal: load(`${key}-tag-${i}`, () => bakeTag(label, s, false, pal)),
-      selected: load(`${key}-tag-${i}-selected`, () => bakeTag(label, s, true, pal))
+      normal: load(`${key}-tag-${i}`, () => bakeTag(art, label, s, false, pal)),
+      selected: load(`${key}-tag-${i}-selected`, () => bakeTag(art, label, s, true, pal))
     })),
     close: {
-      normal: load(`${key}-close`, () => bakeCross(s, false)),
-      hovered: load(`${key}-close-hovered`, () => bakeCross(s, true))
+      normal: load(`${key}-close`, () => bakeCross(art, s, false)),
+      hovered: load(`${key}-close-hovered`, () => bakeCross(art, s, true))
     },
-    hanging: ties.map((_, i) => loadVine(k, `${key}-vine-${k.height()}-${i}`, s, vineLong, i)),
-    vineLong,
-    rootShares: null,
-    boardH,
+    roots: ties.map((_, i) => load(`${key}-root-${k.height()}-${i}`, () => bakeRoot(art, s, rootLong, i))),
+    rootLong,
+    rootHalf: root.w * s * HALF,
+    tiesAt: ties.map(tie => scaled(tie, s)),
+    tails: tailTies.map((_, i) => load(`${key}-tail-${i}`, () => bakeTail(art, s, i))),
+    tailLong: tail && tail.h * s,
+    tailHalf: tail && tail.w * s * HALF,
+    tailTiesAt: tailTies.map(tie => scaled(tie, s)),
+    boardH: boardH * s,
     boardAnchorX: -picture.x / picture.w * 2 - 1,
     boardAnchorY: -picture.y / picture.h * 2 - 1,
     tagsAt: tags.at.map(at => scaled(at, s)),
     tagSize: tags,
-    closeAt: scaled(cross, s),
-    closeSize: cross.w,
-    nailsAt: ties.map(tie => scaled(tie, s))
+    closeAt: scaled(crossAt, s),
+    closeSize: crossW
   }
 }
 function scaled({ x, y }, s) {
   return { x: x * s, y: y * s }
 }
 //
-// The cave plate's.
-//
-function bakePlate(k, cfg, s, pal, key, load) {
-  const { paintPlate: plate, rootArt: art } = cfg
-  const lines = cfg.question.split('\n')
-  const lineH = Math.ceil(QUESTION_SIZE * TEXT_LINE_HEIGHT)
-  const note = cfg.note ?? ''
-  const noteH = note ? NOTE_GAP + Math.ceil(NOTE_SIZE * TEXT_LINE_HEIGHT) : 0
-  const text = { lines, lineH, note }
-  const questionH = lines.length * lineH + (lines.length - 1) * QUESTION_LINE_GAP + noteH
-  const faceDrop = (cfg.plateFaceDrop ?? 0) * Math.min(1, s)
-  const top = BOARD_PAD_BOTTOM + faceDrop / s
-  const boardH = (top + questionH + QUESTION_TO_TAGS + TAG_H + BOARD_PAD_BOTTOM) * s
-  const pad = BAKE_PAD * s
-  const hangRoom = PLATE_HANG_ROOM * s
-  const attachX = BOARD_W * VINE_ATTACH_FRAC * s
-  const nailY = faceDrop + ROOT_HOLE_IN * s
-  const nailsAt = [{ x: -attachX, y: nailY }, { x: attachX, y: nailY }]
-  const exitsAt = nailsAt.map(nail => ({ x: nail.x + Math.sign(nail.x) * ROOT_SLANT * s, y: boardH - ROOT_HOLE_IN * s }))
-  const board = load(`${key}-board`, () => bakePlateBoard(text, s, boardH, hangRoom, pal, plate, top, art, [...nailsAt, ...exitsAt]))
-  const tagsY = (top + questionH + QUESTION_TO_TAGS + TAG_H / 2) * s
-  const tagHalfGap = (TAG_W + TAG_GAP) / 2 * s
-  const tags = [cfg.yesLabel, cfg.noLabel].map((label, i) => ({
-    normal: load(`${key}-tag-${i}`, () => bakePlateTag(label, s, false, pal, plate)),
-    selected: load(`${key}-tag-${i}-selected`, () => bakePlateTag(label, s, true, pal, plate))
-  }))
-  const close = {
-    normal: load(`${key}-close`, () => bakeClose(s, false, pal)),
-    hovered: load(`${key}-close-hovered`, () => bakeClose(s, true, pal))
-  }
-  const rootShares = sharesOf(k, s, boardH, nailY)
-  return {
-    board,
-    tags,
-    close,
-    hanging: nailsAt.map((_, i) => loadRoot(k, `${key}-root-${i}`, art.paintRoot, s, rootShares, i)),
-    rootShares,
-    exitsAt,
-    boardH,
-    boardAnchorX: 0,
-    boardAnchorY: (2 * pad) / (boardH + pad * 2 + hangRoom) - 1,
-    tagsAt: [{ x: -tagHalfGap, y: tagsY }, { x: tagHalfGap, y: tagsY }],
-    tagSize: { w: TAG_W, h: TAG_H },
-    closeAt: { x: (BOARD_W / 2 - PLATE_CLOSE_INSET) * s, y: PLATE_CLOSE_Y * s },
-    closeSize: CLOSE_SIZE,
-    nailsAt
-  }
-}
-//
-// How long a root's way is at rest (see ROOT_W: the board hanging still at
-// its rest height) and where on it, as shares of that, it goes into the
-// board, comes out of it, and crosses the plate's top edge and its
-// bottom edge (each ROOT_HOLE_IN px off a hole).
-//
-function sharesOf(k, s, boardH, nailY) {
-  const over = k.height() / 2 - boardH / 2 + nailY - ROOT_TOP * s
-  const inside = boardH - ROOT_HOLE_IN * s - nailY
-  const long = over + inside + (ROOT_HOLE_IN + ROOT_TAIL) * s
-  return { long, entry: over / long, exit: (over + inside) / long, top: (over - ROOT_HOLE_IN * s) / long, bottom: (over + inside + ROOT_HOLE_IN * s) / long }
-}
-//
-// A root it hangs on (see ROOT_W), painted and loaded on this k once:
-// ROOT_W px wide, as long as its way at rest, ROOT_BAKE times finer,
-// grained, a texture of its own (laid on a strip: its picture's
+// A root it hangs on, `long` px of it (a texture of its own: its strip's
 // coordinates are the texture's own).
 //
-function loadRoot(k, name, paint, s, shares, i) {
-  if (k.getSprite(name)) return name
-  const fine = hangingBake(shares.long)
-  return loadHanging(k, name, paint(ROOT_W * s * fine, shares.long * fine, ROOT_SEED + i, shares), ROOT_SEED + i)
-}
-//
-// A forest root it hangs on, painted and loaded so too.
-//
-function loadVine(k, name, s, long, i) {
-  if (k.getSprite(name)) return name
-  const fine = hangingBake(long)
-  const canvas = newCanvas(ForestArt.LAYOUT.rootW * s * fine, long * fine)
+function bakeRoot(art, s, long, i) {
+  const fine = Math.min(ROOT_BAKE, HANGING_MOST / long)
+  const canvas = newCanvas(art.layout.root.w * s * fine, long * fine)
   const ctx = canvas.getContext('2d')
   ctx.scale(s * fine, s * fine)
-  ForestArt.paintRoot(ctx, long / s, i)
-  return loadHanging(k, name, canvas, VINE_SEED + i)
-}
-function hangingBake(long) {
-  return Math.min(ROOT_BAKE, HANGING_MOST / long)
-}
-function loadHanging(k, name, canvas, seed) {
-  applyForestFilmGrainToCanvas(canvas, seed)
-  k.loadSprite(name, canvas, { singular: true, filter: 'linear' })
-  return name
+  DialogArt.paintRoot(art, ctx, long / s, i)
+  applyForestFilmGrainToCanvas(canvas, VINE_SEED + i)
+  return canvas
 }
 //
-// The signboard with its question and the note under it.
+// A root's tail, painted as fine.
 //
-function bakeBoard(question, note, s, pal) {
-  const { picture, question: head, note: small } = ForestArt.LAYOUT
+function bakeTail(art, s, i) {
+  const { w, h } = art.layout.tail
+  const canvas = newCanvas(w * s * ROOT_BAKE, h * s * ROOT_BAKE)
+  const ctx = canvas.getContext('2d')
+  ctx.scale(s * ROOT_BAKE, s * ROOT_BAKE)
+  DialogArt.paintTail(art, ctx, i)
+  applyForestFilmGrainToCanvas(canvas, TAIL_SEED + i)
+  return canvas
+}
+//
+// The board with its question and the note under it.
+//
+function bakeBoard(art, question, note, s, pal) {
+  const { picture, question: head, note: small } = art.layout
   const canvas = newCanvas(picture.w * s, picture.h * s)
   const ctx = canvas.getContext('2d')
   ctx.scale(s, s)
-  ForestArt.paintBoard(ctx)
+  DialogArt.paintBoard(art, ctx)
   ctx.translate(-picture.x, -picture.y)
   paintWords(ctx, question, 0, head, pal.text, pal.textShadow)
   note && paintWords(ctx, note, 0, small, pal.note, pal.textShadow)
@@ -946,7 +755,7 @@ function bakeBoard(question, note, s, pal) {
   return canvas
 }
 //
-// Words of the forest look (see WORDS), their middle at x and `y`, `size` design px or as
+// Words (see WORDS), their middle at x and `y`, `size` design px or as
 // much smaller as makes them no wider than `most`. Letters that join (Arabic, Hindi) are set close.
 //
 function paintWords(ctx, words, x, { y, size, most }, color, shade) {
@@ -972,196 +781,31 @@ function paintWords(ctx, words, x, { y, size, most }, color, shade) {
   ctx.restore()
 }
 //
-// The cave board: a plate (painted by the caller) with its roots' holes
-// (`holes`: board-local spots, painted by `art`) and the painted question.
+// One answer: its plank and its label.
 //
-function bakePlateBoard(text, s, boardH, hangRoom, pal, plate, top, art, holes) {
-  const pad = BAKE_PAD * s
-  const w = BOARD_W * s
-  const canvas = newCanvas(w + pad * 2, boardH + pad * 2 + hangRoom)
-  const ctx = canvas.getContext('2d')
-  paintScaledPlate(ctx, plate, pad, pad, w, boardH, s, PLATE_SEED)
-  holes.forEach((at, i) => art.paintHole(ctx, pad + w / 2 + at.x, pad + at.y, s, ROOT_SEED + i))
-  paintQuestion(ctx, text, pad, w, s, pal, top)
-  applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
-  return canvas
-}
-//
-// A plate painted as on a full-size board and drawn `s` as big on a
-// smaller one (painted at a small board's own size, its soil pieces stayed
-// full size: its sides hung down past it); on a bigger one painted at its
-// size (never blown up blurry).
-//
-function paintScaledPlate(ctx, plate, x, y, w, h, s, seed, bare = false) {
-  const f = Math.min(1, s)
-  ctx.save()
-  ctx.translate(x, y)
-  ctx.scale(f, f)
-  plate(ctx, 0, 0, w / f, h / f, seed, bare)
-  ctx.restore()
-}
-//
-// The question painted over the board, with a dark shadow, its first
-// line `top` design px under the board's top; its note under it in small
-// letters (NOTE_SIZE, NOTE_GAP under its last line, the look's `note`
-// colour).
-//
-function paintQuestion(ctx, text, pad, w, s, pal, top) {
-  const { lines, lineH, note } = text
-  setFont(ctx, lines, QUESTION_SIZE, QUESTION_MOST, s)
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'top'
-  lines.forEach((line, i) => paintLine(ctx, line, pad + w / 2, pad + (top + i * (lineH + QUESTION_LINE_GAP)) * s, s, pal.text, pal))
-  if (!note) return
-  setFont(ctx, [note], NOTE_SIZE, QUESTION_MOST, s)
-  paintLine(ctx, note, pad + w / 2, pad + (top + lines.length * lineH + (lines.length - 1) * QUESTION_LINE_GAP + NOTE_GAP) * s, s, pal.note, pal)
-}
-//
-// The font for some lines: `size` design px, or as much smaller as makes the
-// longest no wider than `most`.
-//
-function setFont(ctx, lines, size, most, s) {
-  const family = CFG.visual.fonts.regularFull
-  ctx.font = `${Math.round(TextLine.fitSize(lines, size, family, most) * s)}px ${family}`
-  ctx.direction = Locale.direction()
-}
-//
-// One line of text in the font set, over its dark shadow.
-//
-function paintLine(ctx, line, x, y, s, color, pal) {
-  ctx.fillStyle = pal.textShadow
-  ctx.fillText(line, x + QUESTION_SHADOW * s, y + QUESTION_SHADOW * s)
-  ctx.fillStyle = color
-  ctx.fillText(line, x, y)
-}
-//
-// One answer of the forest look: its plank and its label.
-//
-function bakeTag(label, s, selected, pal) {
-  const { w, h, size, most } = ForestArt.LAYOUT.tags
+function bakeTag(art, label, s, selected, pal) {
+  const { plank: { w, h }, tags: { size, most } } = art.layout
   const canvas = newCanvas(w * s, h * s)
   const ctx = canvas.getContext('2d')
   ctx.scale(s, s)
   ctx.translate(w * HALF, h * HALF)
-  ForestArt.paintTag(ctx, selected)
+  DialogArt.paintTag(art, ctx, selected)
   paintWords(ctx, label, 0, { y: 0, size, most }, selected ? pal.tagSelectedText : pal.text, selected ? pal.tagSelectedShadow : pal.textShadow)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + label.length + (selected ? 1 : 0))
   return canvas
 }
-function paintLabel(ctx, label, s, selected, pal) {
-  setFont(ctx, [label], TAG_TEXT_SIZE, TAG_TEXT_MOST, s)
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillStyle = selected ? pal.tagSelectedText : pal.text
-  ctx.fillText(label, (BAKE_PAD + TAG_W * HALF) * s, (BAKE_PAD + TAG_H * HALF) * s)
-}
 //
-// One answer tag as a small plate: the caller's plate painted larger than
-// the tag and cut to the tag's ragged outline (a plate's edge pieces are
-// bigger than a tag), pulled toward the selected colour when selected, a
-// thin contour round it, a sprout of two leaves on its corner when
-// selected, and its painted label.
+// The cross.
 //
-function bakePlateTag(label, s, selected, pal, plate) {
-  const pad = BAKE_PAD * s
-  const w = TAG_W * s
-  const h = TAG_H * s
-  const bleed = PLATE_TAG_BLEED * s
-  const canvas = newCanvas(w + pad * 2, h + pad * 2)
-  const ctx = canvas.getContext('2d')
-  const rng = createSeededRandom(GRAIN_SEED + label.length)
-  const outline = raggedRectPath(pad, pad, w, h, BOARD_CHAMFER * s * TAG_CHAMFER_SCALE, BOARD_EDGE_STEP * s * TAG_EDGE_STEP_SCALE, TAG_JITTER * s, rng)
-  ctx.save()
-  ctx.clip(outline)
-  paintScaledPlate(ctx, plate, pad - bleed, pad - bleed, w + bleed * 2, h + bleed * 2, s, PLATE_SEED + label.length, true)
-  if (selected) {
-    ctx.globalAlpha = PLATE_SELECTED_TINT
-    ctx.fillStyle = pal.tagSelected
-    ctx.fillRect(0, 0, canvas.width, canvas.height)
-  }
-  ctx.restore()
-  ctx.strokeStyle = pal.tagContour
-  ctx.lineWidth = TAG_CONTOUR * s
-  ctx.lineJoin = 'round'
-  ctx.stroke(outline)
-  if (selected) {
-    TAG_SPROUT_ANGLES.forEach((angle, i) => paintLeaf(ctx, pad + TAG_SPROUT_X * s, pad + TAG_SPROUT_Y * s, angle,
-      TAG_SPROUT_LEAF * s * (i === 0 ? 1 : TAG_SPROUT_SECOND_SCALE), pal.leaf[i + 1], s, pal))
-  }
-  paintLabel(ctx, label, s, selected, pal)
-  applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + label.length + (selected ? 1 : 0))
-  return canvas
-}
-//
-// The forest look's cross.
-//
-function bakeCross(s, hovered) {
-  const size = ForestArt.LAYOUT.cross.w * s
+function bakeCross(art, s, hovered) {
+  const size = art.layout.crossW * s
   const canvas = newCanvas(size, size)
   const ctx = canvas.getContext('2d')
   ctx.translate(size * HALF, size * HALF)
   ctx.scale(s, s)
-  ForestArt.paintCross(ctx, hovered)
+  DialogArt.paintCross(art, ctx, hovered)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + (hovered ? 2 : 3))
   return canvas
-}
-//
-// The cave look's: two crossed twigs with a dark contour and a small side nub each.
-//
-function bakeClose(s, hovered, pal) {
-  const size = CLOSE_SIZE * s
-  const pad = BAKE_PAD * s
-  const canvas = newCanvas(size + pad * 2, size + pad * 2)
-  const ctx = canvas.getContext('2d')
-  const c = pad + size / 2
-  const arm = size * CLOSE_ARM
-  const twigs = [
-    [c - arm, c - arm, c + arm, c + arm],
-    [c + arm, c - arm, c - arm, c + arm]
-  ]
-  ctx.lineCap = 'round'
-  const stroke = (color, width) => {
-    ctx.strokeStyle = color
-    ctx.lineWidth = width
-    twigs.forEach(([x1, y1, x2, y2]) => {
-      ctx.beginPath()
-      ctx.moveTo(x1, y1)
-      ctx.lineTo(x2, y2)
-      const nx = x1 + (x2 - x1) * CLOSE_NUB_AT
-      const ny = y1 + (y2 - y1) * CLOSE_NUB_AT
-      ctx.moveTo(nx, ny)
-      ctx.lineTo(nx + arm * CLOSE_NUB_X, ny - arm * CLOSE_NUB_Y)
-      ctx.stroke()
-    })
-  }
-  stroke(pal.contour, (CLOSE_TWIG_W + CLOSE_CONTOUR * 2) * s)
-  stroke(hovered ? pal.twigHover : pal.twig, CLOSE_TWIG_W * s)
-  applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + (hovered ? 2 : 3))
-  return canvas
-}
-//
-// Teardrop leaf from (x, y) along `angle`, with a dark contour and midrib.
-//
-function paintLeaf(ctx, x, y, angle, len, fill, s, pal) {
-  const half = len * LEAF_W
-  ctx.save()
-  ctx.translate(x, y)
-  ctx.rotate(angle)
-  ctx.beginPath()
-  ctx.moveTo(0, 0)
-  ctx.quadraticCurveTo(len * LEAF_BULGE_AT, -half, len, 0)
-  ctx.quadraticCurveTo(len * LEAF_BULGE_AT, half, 0, 0)
-  ctx.closePath()
-  ctx.fillStyle = fill
-  ctx.fill()
-  ctx.strokeStyle = pal.contour
-  ctx.lineWidth = LEAF_CONTOUR * s
-  ctx.stroke()
-  ctx.beginPath()
-  ctx.moveTo(len * LEAF_RIB_FROM, 0)
-  ctx.lineTo(len * LEAF_RIB_TO, 0)
-  ctx.stroke()
-  ctx.restore()
 }
 //
 // Soft radial veil: light in the middle, dark toward the edges.
@@ -1179,31 +823,6 @@ function bakeVignette(width, height, pal) {
   ctx.fillStyle = gradient
   ctx.fillRect(0, 0, w, h)
   return canvas
-}
-//
-// Rectangle outline with chamfered corners and jittered edge vertices, so
-// the plank reads hand-cut rather than drawn with a ruler.
-//
-function raggedRectPath(x, y, w, h, chamfer, step, jitter, rng) {
-  const corners = [
-    [x + chamfer, y], [x + w - chamfer, y], [x + w, y + chamfer], [x + w, y + h - chamfer],
-    [x + w - chamfer, y + h], [x + chamfer, y + h], [x, y + h - chamfer], [x, y + chamfer]
-  ]
-  const path = new Path2D()
-  corners.forEach(([ax, ay], i) => {
-    const [bx, by] = corners[(i + 1) % corners.length]
-    const segs = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / step))
-    for (let j = 0; j < segs; j++) {
-      const t = j / segs
-      const jx = j === 0 ? 0 : (rng() - 0.5) * 2 * jitter
-      const jy = j === 0 ? 0 : (rng() - 0.5) * 2 * jitter
-      const px = ax + (bx - ax) * t + jx
-      const py = ay + (by - ay) * t + jy
-      i === 0 && j === 0 ? path.moveTo(px, py) : path.lineTo(px, py)
-    }
-  })
-  path.closePath()
-  return path
 }
 function newCanvas(width, height) {
   const canvas = document.createElement('canvas')

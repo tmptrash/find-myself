@@ -333,7 +333,7 @@ function bakeChannels(k) {
 }
 //
 // Every kind's picture cut from the big lake's fish, FISH_LEN px long (at
-// FISH_BAKE over that); its drawn height kept with it.
+// FISH_BAKE over that); how much smaller than painted it is drawn kept with it.
 //
 function bakeFish(k) {
   const { canvas, parts } = paintFishAtlas()
@@ -346,7 +346,7 @@ function bakeFish(k) {
     pic.getContext('2d').drawImage(canvas, part.x, part.y, part.w, part.h, 0, 0, pic.width, pic.height)
     applyForestFilmGrainToCanvas(pic, FISH_GRAIN_SEED + i)
     k.loadSprite(`${FISH_SPRITE}-${type}`, pic, { singular: true, filter: 'linear' })
-    return [type, { sprite: `${FISH_SPRITE}-${type}`, h: pic.height / FISH_BAKE }]
+    return [type, { sprite: `${FISH_SPRITE}-${type}`, type, scale: FISH_LEN / part.w }]
   }))
 }
 //

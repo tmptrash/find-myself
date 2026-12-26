@@ -1,4 +1,5 @@
 import * as Bark from './loader-bark.js'
+import * as Break from './loader-break.js'
 import * as Ink from './loader-ink.js'
 //
 // A level's loader stalk in the pieces of the owner's painting of it: the
@@ -23,9 +24,10 @@ import * as Ink from './loader-ink.js'
 //     that looks about
 //   grown: what stands on it, the farthest first: `at` px along the circle, `off`
 //     px out from its middle line; `out`: when it comes out, `from` px of the
-//     stalk past its place, whole `over` px later; `gone`: when it goes again (a bud
-//     opening into leaves); `spin`: rad it comes round by; `stirs`: it stirs a
+//     stalk past its place, whole `over` px later; `gone`: when it goes again (a twig
+//     a crown of leaves opens over); `spin`: rad it comes round by; `stirs`: it stirs a
 //     little all the time; `flip`: mirrored
+//   broken: the torn end it begins with (loader-break.js)
 //
 // The painting's circle: its radius (px of the sheet), and that of the loader's
 // (units: loader-ring.js).
@@ -68,6 +70,10 @@ const LIMB_R = 1.45
 // digits of a hex colour.
 //
 const ALPHA = { none: '00', lit: '70', limb: 'd8', lip: '1e', groove: '2c', rim: 'b0', cast: '24' }
+//
+// Its torn end comes out over its first TORN px.
+//
+const TORN = 70
 const HALF = 0.5
 const QUARTER = Math.PI / 2
 
@@ -90,11 +96,13 @@ export function kitOf(img, { x, y, cw }) {
  * @param {number} len - Its length (the look's px)
  * @param {number} px - Units of the loader's picture a px of the look
  * @param {number} time - The loader's time (s)
+ * @param {Object} ink - The level's colours of the loader, those of its torn wood among them (loader-break.js)
  */
-export function onDraw(plan, kit, ctx, line, len, px, time) {
+export function onDraw(plan, kit, ctx, line, len, px, time, ink) {
   const size = sizeOf(px)
   const long = len / size
-  drawBark(plan.bark, kit, ctx, line, long, size)
+  drawTornEnd(plan, kit, ctx, line, long, size, ink)
+  drawBark(plan.bark, kit, ctx, line, long, size, Break.depthOf(plan.broken))
   for (const thing of plan.grown) drawThing(plan, kit, ctx, line, long, size, thing, time)
 }
 
@@ -219,11 +227,34 @@ function sizeOf(px) {
   return RING_R / PAINTED_R / px
 }
 //
-// A branch longer than the strip goes round to its beginning.
+// Where the stalk begins: the splinters, then the bark over them, kept to its torn edge.
 //
-function drawBark({ rows, long: rowLong, tall, tip }, kit, ctx, line, long, size) {
+function drawTornEnd({ bark, broken }, kit, ctx, line, long, size, ink) {
+  ctx.save()
+  standAtTorn(ctx, line, long, size)
+  Break.drawWood(ctx, broken, ink)
+  ctx.restore()
+  ctx.save()
+  const own = ctx.getTransform()
+  standAtTorn(ctx, line, long, size)
+  Break.clipBark(ctx, broken, bark.tall)
+  ctx.setTransform(own)
+  drawBark(bark, kit, ctx, line, long, size, 0, Break.depthOf(broken))
+  standAtTorn(ctx, line, long, size)
+  Break.drawEdge(ctx, broken, ink)
+  ctx.restore()
+}
+function standAtTorn(ctx, line, long, size) {
+  standAt(ctx, line[0], size)
+  ctx.scale(Math.min(1, long / TORN), 1)
+}
+//
+// The bark from one px of the stalk to another. A branch longer than the strip goes
+// round to its beginning.
+//
+function drawBark({ rows, long: rowLong, tall, tip }, kit, ctx, line, long, size, from, to = Infinity) {
   const step = Ink.STEP / size
-  for (let i = 0; i < line.length - 1; i++) {
+  for (let i = Math.floor(from / step); i < line.length - 1 && i * step < to; i++) {
     const past = i * step
     const s = past % (rowLong * rows.length)
     const row = Math.floor(s / rowLong)

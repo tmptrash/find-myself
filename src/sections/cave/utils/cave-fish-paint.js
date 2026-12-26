@@ -189,6 +189,16 @@ export function bellyAt(type, u) {
 }
 
 /**
+ * Where a kind's body has its back and its belly on its picture at u (px).
+ * @param {string} type - One of FISH_TYPES
+ * @param {number} u - Along the body (0: the tail's root, 1: the snout)
+ * @returns {{top: number, bottom: number}}
+ */
+export function bodySpan(type, u) {
+  return { top: topOf(TYPES[type], u), bottom: bottomOf(TYPES[type], u) }
+}
+
+/**
  * Paints every fish picture of every kind into one atlas canvas (no
  * grain yet): per kind `${kind}.body` and `${kind}.bodyOpen`, and the
  * side fins `pectoral` and `pelvic` (shared by all kinds).

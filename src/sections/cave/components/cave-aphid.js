@@ -7,6 +7,7 @@ import * as Layout from '../utils/cave-layout.js'
 import * as Legs from '../utils/cave-eco-legs.js'
 import * as Platform from '../utils/cave-platform.js'
 import * as Plants from '../utils/cave-plants.js'
+import * as RoundTurn from '../utils/cave-round-turn.js'
 //
 // The aphids of the burrows (cave-eco.js), the glowing ones: it lives on a plant, creeps very
 // slowly from one spot of it to the next and sits there feeding; once
@@ -84,12 +85,14 @@ const TILT_MAX = 1.1
 const TURN_RATE = 5
 //
 // Turning round over TURN_TIME s it swings toward the eye as a plump body
-// does: seen head or tail on it is round (BODY_WIDE of its length), its
-// legs either side of it (LEG_OUT px out at the turn's middle).
+// does (cave-round-turn.js): BROAD of its height broad, its legs' hips, knees and feet
+// LEG_OUT px out to its sides, its feelers' roots FEELER_OUT.
 //
 const TURN_TIME = 0.45
-const BODY_WIDE = 0.7
-const LEG_OUT = 2.5
+const BROAD = 0.9
+const LEG_OUT = [2, 4.4, 5]
+const FEELER_OUT = { root: 1.6, lean: 0.5 }
+const TURN_LIFT = 1
 const PERCH_CHANCE = 0.25
 const DRIFT_CHANCE = 0.35
 const DRIFT_SHORT = 130
@@ -128,6 +131,7 @@ const NAMES = { body: 'glowAphidBody', thigh: 'glowAphidThigh', shin: 'glowAphid
 const DRAW_PAD = 20
 const HALF = 0.5
 const TAU = Math.PI * 2
+const DEG = 180 / Math.PI
 const masks = new Map()
 
 /**
@@ -169,6 +173,10 @@ export function create(cfg) {
     thinkAt: 0,
     lag: 0,
     legs: Legs.create({ hips: HIPS, thigh: cfg.parts[`${NAMES.thigh}0`].len, shin: cfg.parts[`${NAMES.shin}0`].len, stride: STRIDE, lift: LIFT, bend: 1 }),
+    round: RoundTurn.create(),
+    joints: HIPS.map(newJoints),
+    laid: newJoints(),
+    v: cfg.parts.glow.anchor.clone(),
     pose: { x: 0, y: 0, fx: 1, fy: 0, side: 1, speed: 0, rays: false },
     placed: false
   }
@@ -289,31 +297,83 @@ export function remove(inst) {
 export function onDraw(inst, k, parts, view, now) {
   if (!inst.placed || inst.x < view.left - DRAW_PAD || inst.x > view.right + DRAW_PAD || inst.y < view.top - DRAW_PAD || inst.y > view.bottom + DRAW_PAD) return
   const grown = inst.age / GROW
-  const turning = inst.turn < 1
-  turning && pushTurned(inst, k, BODY_WIDE, 0)
   EcoAtlas.drawPart(k, parts.glow, inst.x, inst.y, 0, false, (GLOW_DIM + (GLOW_LIT - GLOW_DIM) * (HALF + HALF * Math.sin(now * GLOW_HZ * TAU + inst.phase))) * inst.lit)
-  turning && k.popTransform()
-  turning && pushTurned(inst, k, undefined, -1)
+  if (inst.turn < 1) return drawTurning(inst, k, parts, now, grown)
   drawLegs(inst, k, parts, 0, FAR_LEGS, true, grown)
-  turning && k.popTransform()
-  turning && pushTurned(inst, k, BODY_WIDE, 0)
   EcoAtlas.drawPart(k, parts[NAMES.body], inst.x, inst.y, inst.mirrored ? -inst.angle : inst.angle, inst.mirrored, grown, grown)
   drawFeelers(inst, k, parts, now, grown)
-  turning && k.popTransform()
-  turning && pushTurned(inst, k, undefined, 1)
   drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false, grown)
-  turning && k.popTransform()
 }
 //
-// While it turns round, what is drawn next (until k.popTransform()) is
-// drawn as a part of a body with width (see TURN_TIME): never narrower
-// than `least` of its length (left out: as thin as anything turning),
-// its near legs (side 1) moved LEG_OUT px one way and its far ones (-1)
-// the other at the turn's middle, its body (0) not aside at all.
+// Turning round, in its own frame (x to its head, y toward the ground): its legs farther than its middle under
+// its round body, the others over it, its feelers on its head.
 //
-function pushTurned(inst, k, least, side) {
-  const dir = inst.mirrored ? -1 : 1
-  EcoAtlas.pushTurn(k, inst.x, inst.y, EcoAtlas.turnWidth(inst.turn, least), side * dir * LEG_OUT * Math.sin(inst.turn * Math.PI))
+function drawTurning(inst, k, parts, now, grown) {
+  const { round, pose } = inst
+  RoundTurn.setTurn(round, inst.turn)
+  for (let i = 0; i < inst.legs.n; i++) poseLeg(inst, i)
+  k.pushTransform()
+  k.pushTranslate(inst.v.set(inst.x, inst.y))
+  k.pushRotate(Math.atan2(pose.fy, pose.fx) * DEG)
+  k.pushScale(inst.v.set(1, pose.side))
+  drawTurnedLegs(inst, k, parts, false, grown)
+  drawTurnedFeelers(inst, k, parts, false, now, grown)
+  const body = parts[NAMES.body]
+  RoundTurn.drawRound(k, EcoAtlas.frameOf(k), body, round, { x: 0, y: 0, pivot: body.pivot, breadth: BROAD, color: EcoAtlas.sideTint(k, 1, 0), size: grown, opacity: grown })
+  drawTurnedFeelers(inst, k, parts, true, now, grown)
+  drawTurnedLegs(inst, k, parts, true, grown)
+  k.popTransform()
+}
+//
+// A leg's joints in its frame.
+//
+function poseLeg(inst, i) {
+  const { legs, joints } = inst
+  const [hip, knee, foot] = joints[i]
+  toFrame(inst, legs.hx[i], legs.hy[i], hip)
+  toFrame(inst, legs.kx[i], legs.ky[i], knee)
+  toFrame(inst, legs.fx[i], legs.fy[i], foot)
+}
+function newJoints() {
+  return LEG_OUT.map(() => ({ x: 0, y: 0 }))
+}
+function toFrame(inst, x, y, out) {
+  const { pose } = inst
+  const dx = x - inst.x
+  const dy = y - inst.y
+  out.x = dx * pose.fx + dy * pose.fy
+  out.y = (dy * pose.fx - dx * pose.fy) * pose.side
+}
+function drawTurnedLegs(inst, k, parts, before, opacity) {
+  const { round, joints, laid } = inst
+  for (let n = 0; n < FAR_LEGS; n++) {
+    for (let side = -1; side <= 1; side += 2) {
+      if (RoundTurn.isLegBefore(round, joints[n][0].x, side * LEG_OUT[0]) !== before) continue
+      const [hip, knee, foot] = RoundTurn.layLeg(round, side, (n + (side > 0 ? 0 : 1)) % 2, joints[n + FAR_LEGS], joints[n], LEG_OUT, TURN_LIFT, laid)
+      const tint = EcoAtlas.sideTint(k, RoundTurn.nearness(round, side), 0)
+      EcoAtlas.drawLimb(k, parts[`${NAMES.thigh}${n}`], hip.x, hip.y, knee.x, knee.y, round.c < 0, false, opacity, 1, tint)
+      EcoAtlas.drawLimb(k, parts[`${NAMES.shin}${n}`], knee.x, knee.y, foot.x, foot.y, round.c < 0, false, opacity, 1, tint)
+    }
+  }
+}
+function drawTurnedFeelers(inst, k, parts, before, now, opacity) {
+  const { round } = inst
+  for (let side = -1; side <= 1; side += 2) {
+    if (RoundTurn.depth(round, FEELER_AT[0], side * FEELER_OUT.root) > 0 !== before) continue
+    const near = RoundTurn.nearness(round, side)
+    RoundTurn.drawRope(k, EcoAtlas.frameOf(k), parts[`glowAphidFeeler${near > HALF ? 1 : 0}`], round, {
+      x: FEELER_AT[0],
+      y: FEELER_AT[1],
+      z: side * FEELER_OUT.root,
+      angle: FEELER_TURN + waveOf(inst, now) + FEELER_SPREAD * near,
+      outward: side * FEELER_OUT.lean,
+      color: EcoAtlas.sideTint(k, 1, 0),
+      opacity
+    })
+  }
+}
+function waveOf(inst, now) {
+  return Math.sin(now * FEELER_HZ * TAU + inst.phase) * FEELER_WAVE
 }
 //
 // A plant as a host: its spots found on its own picture, linked, and each
@@ -597,7 +657,8 @@ function walk(inst, dt) {
 //
 // The body turns toward the way it goes (never past its host's tilt:
 // TILT_MAX on a plant, it does not stand on its head) and faces that way — coming round to it over
-// TURN_TIME s (see EcoAtlas.pushTurn), never flipping at once.
+// TURN_TIME s (drawTurning), never flipping at once; its feet set down anew
+// under it, as they stood seen from its other side.
 //
 function heading(inst, dx, dy, dt) {
   const tilt = inst.hosts[inst.host].tilt
@@ -605,7 +666,8 @@ function heading(inst, dx, dy, dt) {
   inst.angle += (want - inst.angle) * Math.min(1, TURN_RATE * dt)
   if (Math.abs(dx) <= ARRIVE * HALF || inst.mirrored === dx < 0) return
   inst.mirrored = dx < 0
-  inst.turn = 0
+  inst.turn = 1 - inst.turn
+  inst.placed = false
 }
 //
 // The legs under a body in sight: set down afresh when it comes into
@@ -639,8 +701,7 @@ function drawFeelers(inst, k, parts, now, opacity) {
   const pose = inst.pose
   const x = inst.x + pose.fx * FEELER_AT[0] - pose.fy * pose.side * FEELER_AT[1]
   const y = inst.y + pose.fy * FEELER_AT[0] + pose.fx * pose.side * FEELER_AT[1]
-  const wave = Math.sin(now * FEELER_HZ * TAU + inst.phase) * FEELER_WAVE
-  const turn = (inst.mirrored ? -inst.angle : inst.angle) + (FEELER_TURN + wave) * pose.side
+  const turn = (inst.mirrored ? -inst.angle : inst.angle) + (FEELER_TURN + waveOf(inst, now)) * pose.side
   EcoAtlas.drawPart(k, parts.glowAphidFeeler0, x, y, turn, inst.mirrored, opacity)
   EcoAtlas.drawPart(k, parts.glowAphidFeeler1, x, y, turn + FEELER_SPREAD * pose.side, inst.mirrored, opacity)
 }

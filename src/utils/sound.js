@@ -213,21 +213,16 @@ const STALK_EYE_HMPH_Q = 3.5
 const STALK_EYE_HMPH_GAIN = 0.16
 const STALK_EYE_HMPH_OCTAVE_GAIN = 0.35
 //
-// The hero's sigh as he squats down, a small creature's "ha-ah": its little voice,
-// up from `from` to `peak` Hz by `peakAt` s and sliding down to `to` by `sec`, trembling
-// `tremble` Hz either way `trembleHz` times a second, swells in over `rise` s, is `held` of it by `holdTo` and
-// melts into breath; `hum` of it goes past the mouth, round and soft. The air
-// is heard as the "h" before it and thin after it: how loud at which second
-// (`air`). Both go through the mouth: its resonances slide from one Hz to the other
-// as it closes. Each time a little higher or lower (`vary`).
+// The hero's sigh as he sits down for a rest, a cartoon "pf-fyoo": his lips puff
+// (HERO_SIGH_PUFF: a burst of air, its band falling from one Hz to the other), then he whistles the breath out.
+// The whistle leaps from `from` to `peak` Hz by `peakAt` s and slides down to `to`, the lower the
+// more it trembles (`tremble` Hz either way at its end, `trembleHz` times a second); `air` is the
+// breath in it, a noise kept to the whistle's own pitch (Q `airQ`). Each time a little
+// higher or lower (HERO_SIGH_VARY).
 //
-const HERO_SIGH = {
-  sec: 0.95,
-  vary: 0.07,
-  voice: { from: 455, peak: 540, to: 300, peakAt: 0.11, rise: 0.09, holdTo: 0.3, held: 0.8, sec: 0.72, tremble: 7, trembleHz: 6.5, gain: 0.34, hum: 0.018 },
-  air: [[0.05, 1], [0.17, 0.45], [0.45, 0.6], [0.7, 0.3], [0.95, 0]],
-  mouth: [{ hz: [980, 620], q: 4, gain: 0.16 }, { hz: [1750, 1200], q: 5, gain: 0.09 }, { hz: [3300, 2900], q: 4, gain: 0.025 }]
-}
+const HERO_SIGH_PUFF = { sec: 0.12, hz: [1500, 500], q: 0.9, gain: 0.16 }
+const HERO_SIGH_WHISTLE = { at: 0.06, sec: 0.66, from: 1050, peak: 1560, to: 520, peakAt: 0.1, rise: 0.05, tremble: 42, trembleHz: 8, gain: 0.05, air: 0.55, airQ: 14 }
+const HERO_SIGH_VARY = 0.07
 //
 // Forest eye-flower grab: a leafy shiver when it notices the hero, a wet
 // squeeze when the tentacles close, and a heavy earth gulp when it drags
@@ -1291,38 +1286,15 @@ export function stopWingHum(instance) {
   hum.side.out.disconnect()
 }
 /**
- * The hero sighs in his little voice, squatting down for a rest.
+ * The hero sighs, sitting down for a rest: a puff of his lips and a whistle sliding down.
  * @param {Object} instance - Sound instance from create()
  */
 export function playHeroExhale(instance) {
   const ctx = runningProceduralContext(instance)
   if (!ctx) return
-  const { sec, vary, air, mouth } = HERO_SIGH
-  const now = ctx.currentTime
-  const pitch = 1 + (Math.random() * 2 - 1) * vary
-  const throat = ctx.createGain()
-  mouth.forEach(({ hz: [open, shut], q, gain }) => {
-    const band = ctx.createBiquadFilter()
-    const level = ctx.createGain()
-    band.type = 'bandpass'
-    band.Q.value = q
-    band.frequency.setValueAtTime(open * pitch, now)
-    band.frequency.exponentialRampToValueAtTime(shut * pitch, now + sec)
-    level.gain.value = gain
-    throat.connect(band)
-    band.connect(level)
-    level.connect(ctx.destination)
-  })
-  const noise = ctx.createBufferSource()
-  const breath = ctx.createGain()
-  noise.buffer = createReadyTvNoiseBuffer(ctx, sec)
-  breath.gain.setValueAtTime(0, now)
-  air.forEach(([at, loud]) => breath.gain.linearRampToValueAtTime(loud, now + at))
-  noise.connect(breath)
-  breath.connect(throat)
-  noise.start(now)
-  noise.stop(now + sec)
-  sighVoice(ctx, throat, pitch, now)
+  const pitch = 1 + (Math.random() * 2 - 1) * HERO_SIGH_VARY
+  sighPuff(ctx, pitch, ctx.currentTime)
+  sighWhistle(ctx, pitch, ctx.currentTime + HERO_SIGH_WHISTLE.at)
 }
 /**
  * Forest eye-flower notices the hero: a short trembling rustle of its blades.
@@ -1822,36 +1794,69 @@ function hmphVoice(ctx, mouth, wobbleDepth, mult, now, peakAt, end) {
   return osc
 }
 //
-// The voice of the hero's sigh (HERO_SIGH) into his throat, a little of its bare tone past it.
+// The puff of the hero's lips his sigh begins with (HERO_SIGH_PUFF).
 //
-function sighVoice(ctx, throat, pitch, now) {
-  const { from, peak, to, peakAt, rise, holdTo, held, sec, tremble, trembleHz, gain, hum } = HERO_SIGH.voice
+function sighPuff(ctx, pitch, now) {
+  const { sec, hz: [open, shut], q, gain } = HERO_SIGH_PUFF
+  const noise = ctx.createBufferSource()
+  const band = ctx.createBiquadFilter()
+  const env = createFlowerEnvelope(ctx, now, gain, sec)
+  noise.buffer = createReadyTvNoiseBuffer(ctx, sec)
+  band.type = 'bandpass'
+  band.Q.value = q
+  band.frequency.setValueAtTime(open * pitch, now)
+  band.frequency.exponentialRampToValueAtTime(shut * pitch, now + sec)
+  noise.connect(band)
+  band.connect(env)
+  env.connect(ctx.destination)
+  noise.start(now)
+  noise.stop(now + sec)
+}
+//
+// The whistle he sighs out (HERO_SIGH_WHISTLE): its tone and the breath in it, both sliding.
+//
+function sighWhistle(ctx, pitch, now) {
+  const { sec, rise, tremble, trembleHz, gain, air, airQ } = HERO_SIGH_WHISTLE
   const end = now + sec
+  const env = ctx.createGain()
+  const tone = ctx.createOscillator()
+  const noise = ctx.createBufferSource()
+  const band = ctx.createBiquadFilter()
+  const breath = ctx.createGain()
   const shiver = ctx.createOscillator()
   const depth = ctx.createGain()
+  env.gain.setValueAtTime(FLOWER_SFX_FLOOR, now)
+  env.gain.exponentialRampToValueAtTime(gain, now + rise)
+  env.gain.linearRampToValueAtTime(0, end)
+  noise.buffer = createReadyTvNoiseBuffer(ctx, sec)
+  band.type = 'bandpass'
+  band.Q.value = airQ
+  breath.gain.value = air * airQ
   shiver.frequency.value = trembleHz
-  depth.gain.value = tremble
+  depth.gain.setValueAtTime(0, now)
+  depth.gain.linearRampToValueAtTime(tremble, end)
   shiver.connect(depth)
-  const tones = [{ type: 'sawtooth', loud: gain, out: throat }, { type: 'sine', loud: hum, out: ctx.destination }].map(({ type, loud, out }) => {
-    const tone = ctx.createOscillator()
-    const level = ctx.createGain()
-    tone.type = type
-    tone.frequency.setValueAtTime(from * pitch, now)
-    tone.frequency.exponentialRampToValueAtTime(peak * pitch, now + peakAt)
-    tone.frequency.exponentialRampToValueAtTime(to * pitch, end)
-    depth.connect(tone.frequency)
-    level.gain.setValueAtTime(0, now)
-    level.gain.linearRampToValueAtTime(loud, now + rise)
-    level.gain.linearRampToValueAtTime(loud * held, now + holdTo)
-    level.gain.exponentialRampToValueAtTime(FLOWER_SFX_FLOOR, end)
-    tone.connect(level)
-    level.connect(out)
-    return tone
-  })
-  tones.concat(shiver).forEach(node => {
+  slideSigh(tone.frequency, depth, pitch, now)
+  slideSigh(band.frequency, depth, pitch, now)
+  tone.connect(env)
+  noise.connect(band)
+  band.connect(breath)
+  breath.connect(env)
+  env.connect(ctx.destination)
+  for (const node of [tone, noise, shiver]) {
     node.start(now)
     node.stop(end)
-  })
+  }
+}
+//
+// The whistle's way up and down, trembling.
+//
+function slideSigh(frequency, depth, pitch, now) {
+  const { sec, from, peak, to, peakAt } = HERO_SIGH_WHISTLE
+  frequency.setValueAtTime(from * pitch, now)
+  frequency.exponentialRampToValueAtTime(peak * pitch, now + peakAt)
+  frequency.exponentialRampToValueAtTime(to * pitch, now + sec)
+  depth.connect(frequency)
 }
 //
 // One pebble knocking on another — a tiny band-passed noise click.

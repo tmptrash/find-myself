@@ -5,7 +5,7 @@ import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax
 import { CAVE_CFG } from '../cfg.js'
 import * as CaveLake from '../utils/cave-lake.js'
 import * as Swim from '../utils/cave-swim.js'
-import * as SkinMesh from '../../../utils/skin-mesh.js'
+import * as FishBody from '../utils/cave-fish-body.js'
 import { paintFishAtlas, bellyAt, FISH_ART, FISH_TYPES } from '../utils/cave-fish-paint.js'
 //
 // The lake's fish (painted in code, cave-fish-paint.js). Each swims on a
@@ -17,10 +17,9 @@ import { paintFishAtlas, bellyAt, FISH_ART, FISH_TYPES } from '../utils/cave-fis
 // z, toward and away from the eye: from the side that shows as the body
 // and the tail fan turning edge-on and back) a little up and down, and
 // faster the faster it goes; it turns about through the depth (a fish
-// turning round shows its head, not its belly). The body is drawn as
-// slices of its picture laid along the projected bones (shortened as
-// they turn away), the tail fan on the last bone (narrowing as it turns
-// edge-on), side fins flapping on theirs; a fish deeper in z is darker.
+// turning round shows its head, not its belly). Its body is drawn round its
+// spine with both its flanks (cave-fish-body.js), its side fins flapping on them; a fish
+// deeper in z is darker.
 //
 // It roams the lake under the surface, now and then hanging still on its
 // fins. When a firefly (the hall's or the lantern's swarm)
@@ -44,21 +43,13 @@ const A = FISH_ART
 //
 // Size and spine: body length (snout to the tail's root, world px at size
 // 1), its bones, the most a joint bends (rad), how deep the lake is for
-// them in z (px either way). The whole picture (body and tail fan) is one
-// skinned mesh of MESH_COLS × MESH_ROWS cells over the spine's joints
-// (evenly along the body's length on the spine line, head first), placed
-// by joint MESH_ANCHOR, blended across a joint over MESH_BLEND of a bone.
+// them in z (px either way).
 //
 const BODY_LEN = 47
 const SEGMENTS = 10
 const TEX_PER_PX = A.texL / BODY_LEN
 const MAX_BEND = 0.3
 const Z_MAX = 26
-const MESH_COLS = 22
-const MESH_ROWS = 6
-const MESH_ANCHOR = SEGMENTS >> 1
-const MESH_BLEND = 0.6
-const MESH_JOINTS = Array.from({ length: SEGMENTS + 1 }, (_, i) => ({ x: A.bodyX + (1 - i / SEGMENTS) * A.texL, y: A.mid }))
 //
 // Swimming (px/s, rad/s): cruise speed range, hanging still, hunting,
 // fleeing; how fast it speeds up or slows; how fast it turns (faster
@@ -329,27 +320,13 @@ const DART_SIDE = 0.6
 // Side fins (pectoral, pelvic): where each is rooted on the whole picture
 // (its u along the body and px off the spine), its rest angle and flap
 // (degrees); flaps per s. A spine seen nearly end-on (its ends within
-// FLIP_EDGE of its length) keeps its facing. Turning to face the other
-// way it rolls over about its spine at ROLL_RATE per s: its picture
-// across the spine narrows (never under ROLL_MIN_WIDTH of it: it keeps its
-// body) while, within ROLL_FADE of edge-on, its other side shows through
-// more and more over it (eye, fins and all passing over smoothly, never
-// switching at once), and widens again; its side fins shrink to nothing
-// and grow out again on the other side. Its tail fan swings toward the
-// eye and away with its beat, up to TAIL_SWING rad off the side view (the
-// bone before it TAIL_SWING_INNER of that): seen from the side it only
-// grows shorter and longer, never wags up or down.
+// FLIP_EDGE of its length) keeps its facing.
 //
 const PECT = finAt(A.pectAt, -24, 16)
 const PELV = finAt(A.pelvAt, -16, 6)
 const FIN_HZ = 2.4
 const FLIP_EDGE = 0.2
-const ROLL_RATE = 7
 const HELD_FADE_FROM = 0.55
-const ROLL_MIN_WIDTH = 0.65
-const ROLL_FADE = 0.5
-const TAIL_SWING = 0.5
-const TAIL_SWING_INNER = 0.4
 //
 // Shade: far side fin, and steps of depth darkening (z).
 //
@@ -396,7 +373,6 @@ const SCHOOL = [
 const SET_SEED = 7420
 const MODE = { CRUISE: 'cruise', HUNT: 'hunt', JUMP: 'jump', DIVE: 'dive', FLEE: 'flee', GONE: 'gone', ENTER: 'enter', HELD: 'held', FORAGE: 'forage' }
 const HALF = 0.5
-const DEG = 180 / Math.PI
 const FULL_TURN = Math.PI * 2
 const atlasFor = new WeakMap()
 let atlas = null
@@ -472,7 +448,6 @@ export function create(cfg) {
     fin: rng() * FULL_TURN,
     turnSide: rng() < HALF ? -1 : 1,
     facing: dir,
-    roll: dir,
     lastHeadY: y,
     goneFor: 0,
     stroke: { speed: 0, phase: 0, amp: BEAT_AMP, vert: BEAT_VERT },
@@ -490,10 +465,9 @@ export function create(cfg) {
     posed: false,
     normal: { x: 0, y: 1 },
     aim: { x: 0, y: 0 },
+    aimed: { x: dir, y: 0, z: 0 },
     v: k.vec2(0, 0),
-    mesh: SkinMesh.create({ k, picture: A.picture, scale: cfg.size / TEX_PER_PX, cols: MESH_COLS, rows: MESH_ROWS, joints: MESH_JOINTS, anchor: MESH_ANCHOR, blend: MESH_BLEND }),
-    flat: MESH_JOINTS.map(() => ({ x: 0, y: 0 })),
-    finAt: { x: 0, y: 0 },
+    body: FishBody.create({ k, type: cfg.type, scale: cfg.size / TEX_PER_PX, bones: SEGMENTS }),
     dartT: 0,
     dread: null,
     daring: false,
@@ -579,7 +553,7 @@ export function onUpdate(inst, ctx, dt = inst.k.dt()) {
   decide(inst, ctx, dt)
   inst.mode === MODE.FORAGE && inst.posed ? straighten(inst, dt) : move(inst, ctx, dt)
   inst.facing = Swim.facingOf(inst.joints, inst.facing, BODY_LEN * inst.size * FLIP_EDGE)
-  inst.roll += Math.max(-ROLL_RATE * dt, Math.min(ROLL_RATE * dt, inst.facing - inst.roll))
+  FishBody.keepUp(inst.body, Swim.wayOf(inst.joints, inst.aimed), dt)
   crossSurface(inst, ctx)
   const picking = inst.mode === MODE.FORAGE && (inst.peckFor > 0 || inst.backFor > 0)
   const gape = picking || (inst.prey && inst.mode === MODE.JUMP && nearPrey(inst, GAPE_R))
@@ -663,7 +637,6 @@ export function seize(inst, out) {
   inst.heldShape = inst.joints.map(j => ({ x: (j.x - m.x) * c - (j.y - m.y) * s, y: (j.x - m.x) * s + (j.y - m.y) * c }))
   inst.heldReach = Math.max(...inst.heldShape.map(o => Math.hypot(o.x, o.y)))
   inst.facing = Math.sign(out.x) || inst.facing
-  inst.roll = inst.facing
 }
 
 /**
@@ -691,6 +664,8 @@ export function hold(inst, at, angle, dir, share) {
     j.y = oy + o.x * s + o.y * c
     j.z = -Z_MAX
   })
+  const way = Swim.wayOf(inst.joints, inst.aimed)
+  FishBody.setUp(inst.body, way.y * inst.facing, -way.x * inst.facing)
 }
 
 /**
@@ -811,15 +786,12 @@ export function onDraw(inst, view, held = false) {
   const parts = atlasFor.get(inst.k)?.[inst.type]
   const frame = inst.k.getSprite(SPRITE)?.data?.frames?.[0]
   if (!parts || !frame) return
-  const width = ROLL_MIN_WIDTH + (1 - ROLL_MIN_WIDTH) * Math.abs(inst.roll)
-  poseMesh(inst, inst.roll < 0 ? -width : width)
   const shade = inst.shades[Math.round((depth(inst) + Z_MAX) / (2 * Z_MAX) * (SHADE_STEPS - 1))] ?? inst.shades[0]
   const opacity = held ? inst.heldFade : 1
-  const body = (inst.mouth > HALF ? parts.bodyOpen : parts.body).quad
-  drawSideFin(inst, parts.pectoral, PECT, inst.farShade, 1, opacity)
-  drawBody(inst, frame.tex, body, shade, opacity, width)
-  drawSideFin(inst, parts.pelvic, PELV, shade, 0, opacity)
-  drawSideFin(inst, parts.pectoral, PECT, shade, 0, opacity)
+  FishBody.pose(inst.body, inst.joints, inst.beat)
+  drawSideFins(inst, frame.tex, parts, shade, opacity, false)
+  FishBody.onDraw(inst.body, frame.tex, (inst.mouth > HALF ? parts.bodyOpen : parts.body).quad, shade, opacity)
+  drawSideFins(inst, frame.tex, parts, shade, opacity, true)
 }
 
 /**
@@ -1525,7 +1497,7 @@ function comeBack(inst, dt) {
   inst.mouthAt.at = inst.joints[0]
   Swim.setDir(inst.h, dir, 0, 0)
   inst.facing = dir
-  inst.roll = dir
+  FishBody.setUp(inst.body)
   inst.mode = MODE.ENTER
   inst.modeT = 0
   inst.speed = CRUISE_SPEED
@@ -1578,71 +1550,16 @@ function updateSplash(inst, dt) {
   inst.drops = inst.drops.filter(drop => drop.vy < 0 || drop.y < CaveLake.surfaceAt(inst.lake, drop.x))
 }
 //
-// The fish's spine as seen from the side laid into its mesh: the body and
-// its tail fan bend as one piece, the fan swinging in depth with its beat
-// (its last two bones foreshortened: the mesh squeezes the fan along
-// them); `roll` its picture's width across the spine (signed: the side
-// shown).
+// The side fins of the flank turned to the eye (`before`), or of the other, flapping: the
+// two of a pair half a beat off each other.
 //
-function poseMesh(inst, roll) {
-  inst.joints.forEach((j, i) => {
-    inst.flat[i].x = j.x
-    inst.flat[i].y = j.y
-  })
-  const swing = TAIL_SWING * Math.sin(inst.beat)
-  const inner = Math.cos(swing * TAIL_SWING_INNER)
-  foreshorten(inst.flat[SEGMENTS - 2], inst.flat[SEGMENTS - 1], inner)
-  foreshorten(inst.flat[SEGMENTS - 2], inst.flat[SEGMENTS], inner)
-  foreshorten(inst.flat[SEGMENTS - 1], inst.flat[SEGMENTS], Math.cos(swing))
-  SkinMesh.setJoints(inst.mesh, { joints: inst.flat, mirrored: false, roll })
-}
-//
-// A bone seen turned away from the eye: its far joint drawn in toward its
-// near one by `share` of the bone.
-//
-function foreshorten(near, far, share) {
-  far.x = near.x + (far.x - near.x) * share
-  far.y = near.y + (far.y - near.y) * share
-}
-//
-// The body drawn; within ROLL_FADE of edge-on the side it rolls to drawn
-// over the other, showing more the further it has rolled.
-//
-function drawBody(inst, tex, quad, shade, opacity, width) {
-  if (Math.abs(inst.roll) >= ROLL_FADE) {
-    SkinMesh.onDraw(inst.mesh, tex, quad, { color: shade, opacity })
-    return
+function drawSideFins(inst, tex, parts, shade, opacity, before) {
+  for (let flank = 0; flank < 2; flank++) {
+    const flap = Math.sin(inst.fin + flank * Math.PI)
+    const how = { flank, before, near: shade, far: inst.farShade, opacity }
+    FishBody.drawFin(inst.body, tex, parts.pelvic, PELV, { ...how, turn: PELV.rest + PELV.flap * flap })
+    FishBody.drawFin(inst.body, tex, parts.pectoral, PECT, { ...how, turn: PECT.rest + PECT.flap * flap })
   }
-  const u = (inst.roll + ROLL_FADE) / (2 * ROLL_FADE)
-  poseMesh(inst, -width)
-  SkinMesh.onDraw(inst.mesh, tex, quad, { color: shade, opacity })
-  poseMesh(inst, width)
-  SkinMesh.onDraw(inst.mesh, tex, quad, { color: shade, opacity: opacity * u * u * (3 - 2 * u) })
-  poseMesh(inst, inst.roll < 0 ? -width : width)
-}
-//
-// A side fin at its root on the body (skinned with it), turned with its
-// bone and flapping (`phase` puts the far fin half a beat off), mirrored
-// with the body.
-//
-function drawSideFin(inst, fin, at, color, phase, opacity) {
-  SkinMesh.pointAt(inst.mesh, at.px, inst.finAt)
-  const bone = Math.min(SEGMENTS - 1, Math.floor((1 - at.u) * SEGMENTS))
-  const turn = inst.mesh.pose.turns[bone] * DEG + at.rest + at.flap * Math.sin(inst.fin + phase * Math.PI)
-  const mirrored = inst.roll < 0
-  const scale = inst.size / TEX_PER_PX
-  inst.k.drawSprite({
-    sprite: SPRITE,
-    quad: fin.quad,
-    width: fin.w * scale,
-    height: fin.h * scale * Math.abs(inst.roll),
-    pos: inst.v.set(inst.finAt.x, inst.finAt.y),
-    anchor: mirrored ? fin.anchorMirrored : fin.anchor,
-    angle: mirrored ? -turn : turn,
-    flipX: mirrored,
-    color,
-    opacity
-  })
 }
 function shadeRgb(k, amount) {
   const c = Math.round(255 * (1 - amount))
@@ -1651,15 +1568,14 @@ function shadeRgb(k, amount) {
 //
 // The atlas: painted once per page, grained, loaded once per live k as
 // its own texture; per kind the whole fish (shut and gaping) and the side
-// fins with their quads (and a fin's anchors at its root, as painted and
-// mirrored).
+// fins with their quads (and a fin's root).
 //
 function bake(k) {
   if (atlasFor.has(k)) return
   atlas ??= buildAtlas()
   k.loadSprite(SPRITE, atlas.canvas, { singular: true, filter: 'linear' })
-  const pectoral = finOf(k, atlas.parts.pectoral, A.pectRoot)
-  const pelvic = finOf(k, atlas.parts.pelvic, A.pelvRoot)
+  const pectoral = { ...atlas.parts.pectoral, root: A.pectRoot }
+  const pelvic = { ...atlas.parts.pelvic, root: A.pelvRoot }
   atlasFor.set(k, Object.fromEntries(FISH_TYPES.map(type => [type, {
     body: atlas.parts[`${type}.body`],
     bodyOpen: atlas.parts[`${type}.bodyOpen`],
@@ -1691,10 +1607,5 @@ function quadOf(p, canvas) {
 // rest angle and flap.
 //
 function finAt(at, rest, flap) {
-  return { u: at.u, px: { x: A.bodyX + at.u * A.texL, y: A.mid + at.dy }, rest, flap }
-}
-function finOf(k, part, root) {
-  const ax = root.x / part.w * 2 - 1
-  const ay = root.y / part.h * 2 - 1
-  return { ...part, anchor: k.vec2(ax, ay), anchorMirrored: k.vec2(-ax, ay) }
+  return { ...at, rest, flap }
 }

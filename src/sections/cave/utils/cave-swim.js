@@ -136,6 +136,18 @@ export function facingOf(joints, prev, edge) {
 }
 
 /**
+ * The way a spine's middle heads: from its tail to its head.
+ * @param {Array<{x: number, y: number, z: number}>} joints - Spine, head first
+ * @param {{x: number, y: number, z: number}} out - Written
+ * @returns {{x: number, y: number, z: number}} out (unit)
+ */
+export function wayOf(joints, out) {
+  const tail = joints[joints.length - 1]
+  setDir(out, joints[0].x - tail.x, joints[0].y - tail.y, joints[0].z - tail.z)
+  return out
+}
+
+/**
  * Normalises (x, y, z) into v.
  * @param {{x: number, y: number, z: number}} v - Changed
  * @param {number} x

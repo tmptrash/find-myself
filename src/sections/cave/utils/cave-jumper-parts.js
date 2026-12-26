@@ -1,7 +1,7 @@
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
-import * as EcoAtlas from './cave-eco-atlas.js'
+import * as RoundTurn from './cave-round-turn.js'
 //
 // The jumpers' parts — the grasshopper's and the fly's pieces of
 // jumpers.png (cave-atlas.js) — on one atlas: laid out once per page at
@@ -20,17 +20,20 @@ import * as EcoAtlas from './cave-eco-atlas.js'
 // `lift` times as light), so a fly's own tint gives them any colour, not
 // only shades of the painted orange.
 // A jumper turned the other way is drawn mirrored as a whole (its own
-// transform), never part by part — and comes round to that way over
-// TURN_TIME s (turnRound: narrowed along its own line to TURN_LEAST of its
-// length as it swings toward the eye — or to a least of its own: a round
-// body is as wide as that seen end on; `side` tells how much of its front
-// it shows meanwhile, for what stands to either side of it), as it does to a new lie: a body
-// whose frame springs by more than TILT_SPRING rad in a frame (onto a wall,
+// transform), never part by part — and comes round to that way over a time of
+// its own (turnRound) as a thing with a body does (cave-round-turn.js: what is ROUND here
+// has the outline of its picture read for it, what is a feeler its bent line, from its root, ROPES), as it
+// does to a new lie: a body whose frame springs by more than TILT_SPRING rad in a frame (onto a wall,
 // off a ceiling) is drawn turning there as long. One not drawn for
 // TURN_GAP s is drawn as it is.
 //
-const TURN_TIME = 0.16
-const TURN_LEAST = 0.4
+const ROUND = new Set(['hopperBody', 'flyBody'])
+const ROPES = {
+  hopperFeeler0: { x: 121, y: 277 },
+  hopperFeeler1: { x: 27, y: 293 },
+  flyFeeler0: { x: 136, y: 183 },
+  flyFeeler1: { x: 12, y: 186 }
+}
 const TILT_SPRING = 0.5
 const TURN_GAP = 0.2
 const SPRITE = 'cave0-jumpers'
@@ -70,7 +73,7 @@ export function create(k) {
   // no allocation: a creature draws dozens of parts a frame.
   //
   const sprite = { sprite: SPRITE, quad: null, width: 0, height: 0, pos: null, anchor: null, angle: 0, color: null, opacity: 1 }
-  return { k, parts: atlas.parts, anchors: new Map(), v: k.vec2(0, 0), s: k.vec2(1, 1), sprite, near: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), far: k.rgb(far, far, far), tintNear: null, tintFar: null, seen: 1 }
+  return { k, parts: atlas.parts, anchors: new Map(), v: k.vec2(0, 0), s: k.vec2(1, 1), sprite, near: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), far: k.rgb(far, far, far), tintNear: null, tintFar: null, mixed: null, between: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), seen: 1 }
 }
 
 /**
@@ -83,6 +86,25 @@ export function create(k) {
 export function tint(inst, near, far) {
   inst.tintNear = near
   inst.tintFar = far
+}
+
+/**
+ * Colours what is drawn next as a part of a side coming round: between its far
+ * parts' colour and its near ones'.
+ * @param {Object} inst - Parts inst
+ * @param {number|null} share - How far it is the near one, 0 … 1 (null: near and far told apart again)
+ */
+export function mix(inst, share) {
+  inst.mixed = share === null ? null : RoundTurn.sideColor(inst.between, inst.tintFar ?? inst.far, inst.tintNear ?? inst.near, share)
+}
+
+/**
+ * The colour a near part (or what mix has set) is drawn in now.
+ * @param {Object} inst - Parts inst
+ * @returns {Object} Kaplay colour
+ */
+export function colorOf(inst) {
+  return inst.mixed ?? inst.tintNear ?? inst.near
 }
 
 /**
@@ -117,7 +139,7 @@ export function drawPart(inst, name, x, y, pivot, angle, sx, sy = sx, far = fals
   draw.pos = inst.v.set(x, y)
   draw.anchor = anchorOf(inst, part, pivot)
   draw.angle = angle
-  draw.color = far ? inst.tintFar ?? inst.far : inst.tintNear ?? inst.near
+  draw.color = inst.mixed ?? (far ? inst.tintFar ?? inst.far : inst.tintNear ?? inst.near)
   draw.opacity = opacity * inst.seen
   inst.k.drawSprite(draw)
 }
@@ -134,7 +156,7 @@ export function drawPart(inst, name, x, y, pivot, angle, sx, sy = sx, far = fals
  * @param {number} ay - World Y of it
  * @param {number} bx - World X of its far end
  * @param {number} by - World Y of it
- * @param {number} thick - World px per sheet px across the bone
+ * @param {number} thick - World px per sheet px across the bone (below 0: its picture mirrored)
  * @param {boolean} [far=false] - A far side's part (darker)
  */
 export function drawBone(inst, name, p, q, ax, ay, bx, by, thick, far = false) {
@@ -182,38 +204,38 @@ export function drawFolded(inst, name, root, tip, x, y, angle, long, across, far
 
 /**
  * How a jumper's turning round and over is drawn, none yet (turnRound).
- * @returns {{at: number, handed: number, turn: number, up: number, off: number, wide: number, side: number}}
+ * @returns {{at: number, handed: number, turn: number, up: number, off: number, round: Object, began: boolean}}
  */
 export function createTurn() {
-  return { at: -Infinity, handed: 1, turn: 1, up: 0, off: 0, wide: 1, side: 0 }
+  return { at: -Infinity, handed: 1, turn: 1, up: 0, off: 0, round: RoundTurn.create(), began: false }
 }
 
 /**
- * Follows a jumper's frame from draw to draw (see TURN_TIME): how wide it
- * is drawn along its own line (`wide`, below 0: still the way it faced)
- * and how far its picture is turned from where its frame lies (`off`, rad);
- * how much it is seen end on meanwhile (`side`, 0 … 1 at the turn's middle).
+ * Follows a jumper's frame from draw to draw: how far it has come round to the way it
+ * faces (`turn`, 0 … 1; `round`: cave-round-turn.js), whether it has begun to
+ * in this one (`began`) and how far its picture is turned from where its frame lies (`off`, rad).
+ * Turned back in the middle of it, it comes back from where it is.
  * @param {Object} turn - From createTurn, kept by the jumper
  * @param {Object} k - Kaplay instance
  * @param {Object} body - The jumper: its frame (hx, hy along it, gx, gy down into the soil)
- * @param {number} [least=TURN_LEAST] - The least it is narrowed to, of its length
+ * @param {number} time - How long a turn takes it (s)
  */
-export function turnRound(turn, k, body, least = TURN_LEAST) {
+export function turnRound(turn, k, body, time) {
   const now = k.time()
   const gap = now - turn.at
   const handed = body.hx * body.gy - body.hy * body.gx < 0 ? -1 : 1
   const up = Math.atan2(-body.gx, body.gy)
   const fresh = gap > TURN_GAP
-  const share = Math.min(1, gap / TURN_TIME)
+  const share = Math.min(1, gap / time)
   const sprung = wrap(turn.up - up)
-  turn.turn = fresh ? 1 : handed === turn.handed ? Math.min(1, turn.turn + share) : 0
+  turn.began = !fresh && handed !== turn.handed
+  turn.turn = fresh ? 1 : turn.began ? 1 - turn.turn : Math.min(1, turn.turn + share)
   turn.off = fresh ? 0 : turn.off * (1 - share)
   !fresh && Math.abs(sprung) > TILT_SPRING && (turn.off = wrap(turn.off + sprung))
-  turn.wide = EcoAtlas.turnWidth(turn.turn, least)
-  turn.side = Math.sin(turn.turn * Math.PI)
   turn.at = now
   turn.handed = handed
   turn.up = up
+  turn.turn < 1 && RoundTurn.setTurn(turn.round, turn.turn)
 }
 
 /**
@@ -293,7 +315,9 @@ function bakeAtlas() {
   placed.forEach(p => parts.set(p.name, {
     quad: { x: p.x / canvas.width, y: p.y / canvas.height, w: p.w / canvas.width, h: p.h / canvas.height },
     w: p.src.width,
-    h: p.src.height
+    h: p.src.height,
+    solid: ROUND.has(p.name) ? RoundTurn.profileOf(ctx, p.x, p.y, p.w, p.h) : null,
+    rope: ROPES[p.name] ? RoundTurn.ropeOf(ctx, p.x, p.y, p.w, p.h, ROPES[p.name].x / p.src.width, ROPES[p.name].y / p.src.height) : null
   }))
   return { canvas, parts }
 }

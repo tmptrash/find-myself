@@ -4576,19 +4576,11 @@ function dropOf(under, onFloor, legs) {
   return onFloor ? undefined : (RUN_BODY_UP - PAIR[0][1] - legs.sole) / (legs.thigh + legs.shin)
 }
 //
-// A leg on its feet: its pieces, then their insides over them, so that no joint shows.
+// A leg on its feet: its hand, then its thigh and its shin, one limb that bends.
 //
 function drawLeg(inst, k, parts, legs, i, n, mirrored, far, hand, tint = undefined, long = 1) {
-  const thigh = parts[`${inst.prefix}Thigh${n}`]
-  const shin = parts[`${inst.prefix}Shin${n}`]
-  const palm = parts[`${inst.prefix}Hand${n}`]
-  drawLegPieces(k, thigh, shin, palm, legs, i, mirrored, far, hand, tint, long)
-  drawLegPieces(k, thigh.inside, shin.inside, palm.inside, legs, i, mirrored, far, hand, tint, long)
-}
-function drawLegPieces(k, thigh, shin, palm, legs, i, mirrored, far, hand, tint, long) {
-  EcoAtlas.drawLimb(k, thigh, legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], mirrored, far, 1, LEG_LONG, tint)
-  EcoAtlas.drawLimb(k, shin, legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], mirrored, far, 1, LEG_LONG, tint)
-  EcoAtlas.drawPart(k, palm, legs.fx[i], legs.fy[i], hand.angle, hand.mirrored, 1, LEG_LONG, far, long, tint)
+  EcoAtlas.drawPart(k, parts[`${inst.prefix}Hand${n}`], legs.fx[i], legs.fy[i], hand.angle, hand.mirrored, 1, LEG_LONG, far, long, tint)
+  EcoAtlas.drawJoined(k, parts[`${inst.prefix}Thigh${n}`], parts[`${inst.prefix}Shin${n}`], legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], mirrored, far, LEG_LONG, tint)
 }
 //
 // A pair of its hands, each laid flat on what its foot stands on: on a

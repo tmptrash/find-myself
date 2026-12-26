@@ -1,6 +1,7 @@
 import * as Bark from '../../../utils/loader-bark.js'
 import * as Branch from '../../../utils/loader-branch.js'
 import * as Ink from '../../../utils/loader-ink.js'
+import * as Twig from '../../../utils/loader-twig.js'
 import { PLAN } from './forest-loader-branch.js'
 import { FOREST_PAL } from './forest-palette.js'
 import { FOREST_EYE_LIT_FRAC, FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y } from './forest-eye-light.js'
@@ -9,7 +10,7 @@ import { FOREST_EYE_LIT_FRAC, FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y }
 // branch in the owner's painting of it (forest-loader-branch.js), its eye in a
 // wooden ring, a lid of bark rolling over it from the left. Till that painting is
 // in (a slow line), the same branch drawn plainly in its colours: a stalk of bark
-// (loader-bark.js) tapering to the eye, a side stem with a bud on every joint.
+// (loader-bark.js) tapering to the eye, a forked twig on every joint.
 // Drawn off the page's thread too (loader-worker.js), so nothing of the page is
 // used here.
 //
@@ -29,18 +30,10 @@ const CONTOUR = 2
 const W_BASE = SEGMENT_W * STALK
 const W_TIP = W_BASE * TIP
 //
-// Its side stems, turn about to the left and to the right: LEN long, a little
-// more or less by LEN_WOBBLE (WOBBLE_FREQ rad a joint), W wide, their round
-// tips BALL in radius, DROP px back toward the foot. One comes out over GROW px of
-// the stalk grown past it.
+// Its twigs, one a joint (loader-twig.js), TWIG_W wide.
 //
-const ARM = { len: SEGMENT_W * 2.6, wobble: SEGMENT_W * 0.35, wobbleFreq: 1.17, w: SEGMENT_W * 0.72, ball: SEGMENT_W * 0.95, drop: SEGMENT_W * 0.35, grow: 12 }
-//
-// A round tip lit from the upper left as the stalk is: its bark, then its lit
-// spot, `r` of its radius, `off` of it toward the light.
-//
-const BALL_BODY = { r: 0.76, off: 0.18 }
-const BALL_LIT = { r: 0.34, off: 0.42 }
+const TWIG = { step: SEGMENT, len: SEGMENT_W * 2.6, wobble: SEGMENT_W * 0.35, wobbleFreq: 1.17, drop: SEGMENT_W * 0.35, grow: 12, fork: 0.5, forkBack: 0.5 }
+const TWIG_W = SEGMENT_W * 0.36
 //
 // The eye: its white's radius, the pupil's, how near its rim that comes, the
 // wooden ring round it, the glint on the plain pupil. The plain lid's edge bows
@@ -58,10 +51,13 @@ const LID_SIDE = LID_R + 2
 const LID_EDGE = 1.1
 const LID_TURN = 0.4
 //
-// The two leaves on its top (plain ones: see drawPlainEye): each one's middle
-// from the eye's, half its length and its width, its turn (rad).
+// The crown on its top (a plain one: see drawPlainEye), its clumps the darkest first: [their
+// middle from the eye's, radius].
 //
-const LEAVES = [{ x: -5, y: -18, long: 4.4, wide: 2.2, turn: 0.35 }, { x: 7.5, y: -19, long: 5, wide: 2.3, turn: -0.6 }]
+const CROWN = {
+  moss: [[-5.5, -14.5, 3.4], [0, -16, 3.8], [6.5, -15, 4], [10.5, -13, 2.6]],
+  mossLight: [[-6.5, -15.5, 1.9], [1, -17.5, 2.3], [7, -17, 2.6]]
+}
 const HALF = 0.5
 const TAU = Math.PI * 2
 const BARK = Bark.create(PX, BARK_SEED, INK)
@@ -75,60 +71,32 @@ export const LOOK = { px: PX, pupilOut: EYE_R - PUPIL_R - PUPIL_MARGIN, drawStal
 // The painted branch, once it is in.
 //
 function drawStalk(ctx, line, len, kit, time) {
-  kit ? Branch.onDraw(PLAN, kit, ctx, line, len, PX, time) : drawPlainStalk(ctx, line, len)
+  kit ? Branch.onDraw(PLAN, kit, ctx, line, len, PX, time, INK) : drawPlainStalk(ctx, line, len)
 }
 //
-// Every contour, then every side stem, then the stalk over their roots — so the
+// Every contour, then every twig, then the stalk over their roots — so the
 // contour stays on the outer silhouette alone.
 //
 function drawPlainStalk(ctx, line, len) {
-  const arms = armsOf(line, len)
+  const twigs = Twig.along(TWIG, line, len)
   Ink.band(ctx, line, W_BASE + CONTOUR, W_TIP + CONTOUR, INK.contour)
-  arms.forEach(arm => drawArm(ctx, arm, INK.contour, CONTOUR))
-  arms.forEach(arm => drawArm(ctx, arm, INK.shade, 0))
+  twigs.forEach(twig => Twig.onDraw(ctx, twig, INK.contour, TWIG_W + CONTOUR))
+  twigs.forEach(twig => Twig.onDraw(ctx, twig, INK.body, TWIG_W))
   Bark.onDraw(BARK, ctx, line, len, W_BASE, W_TIP)
-  arms.forEach(arm => drawBall(ctx, arm))
   Bark.drawMoss(BARK, ctx, line, len, W_BASE, W_TIP)
-}
-//
-// The side stems out on a stalk `len` px long: each one's root on it, its round
-// tip's middle and radius.
-//
-function armsOf(line, len) {
-  const arms = []
-  for (let i = 1; i * SEGMENT < len; i++) arms.push(armAt(Ink.pointOn(line, i * SEGMENT), i, Math.min(1, (len - i * SEGMENT) / ARM.grow)))
-  return arms
-}
-function armAt(at, i, grown) {
-  const out = (ARM.len + Math.sin(i * ARM.wobbleFreq) * ARM.wobble) * grown * (i % 2 ? -1 : 1)
-  return { at, x: at.x + at.nx * out - at.tx * ARM.drop, y: at.y + at.ny * out - at.ty * ARM.drop, r: ARM.ball * grown }
-}
-function drawArm(ctx, { at, x, y, r }, color, pad) {
-  Ink.line(ctx, at.x, at.y, x, y, color, ARM.w + pad)
-  Ink.disc(ctx, x, y, r + pad * HALF, color)
-}
-function drawBall(ctx, { x, y, r }) {
-  Ink.disc(ctx, x + Bark.SUN.x * r * BALL_BODY.off, y + Bark.SUN.y * r * BALL_BODY.off, r * BALL_BODY.r, INK.body)
-  Ink.disc(ctx, x + Bark.SUN.x * r * BALL_LIT.off, y + Bark.SUN.y * r * BALL_LIT.off, r * BALL_LIT.r, INK.light)
 }
 function drawEye(ctx, pupilX, pupilY, lid, kit) {
   kit ? Branch.drawEye(PLAN, kit, ctx, PX, pupilX, pupilY) : drawPlainEye(ctx, pupilX, pupilY)
   lid > 0 && (kit ? drawBarkLid(ctx, lid, kit) : drawPlainLid(ctx, lid))
 }
 function drawPlainEye(ctx, pupilX, pupilY) {
-  LEAVES.forEach(leaf => drawPlainLeaf(ctx, leaf))
+  Object.entries(CROWN).forEach(([ink, clumps]) => clumps.forEach(([x, y, r]) => Ink.disc(ctx, x, y, r, INK[ink])))
   Ink.disc(ctx, 0, 0, EYE_R + RING, INK.contour)
   Ink.disc(ctx, 0, 0, EYE_R + RING - CONTOUR * HALF * HALF, INK.body)
   Ink.disc(ctx, 0, 0, EYE_R, INK.whiteShade)
   Ink.disc(ctx, EYE_R * FOREST_SUN_LIT_OFFSET_X, EYE_R * FOREST_SUN_LIT_OFFSET_Y, EYE_R * FOREST_EYE_LIT_FRAC, INK.white)
   Ink.disc(ctx, pupilX, pupilY, PUPIL_R, INK.pupil)
   Ink.disc(ctx, pupilX + GLINT.x, pupilY + GLINT.y, GLINT.r, INK.white)
-}
-function drawPlainLeaf(ctx, { x, y, long, wide, turn }) {
-  ctx.fillStyle = INK.mossLight
-  ctx.beginPath()
-  ctx.ellipse(x, y, long, wide, turn, 0, TAU)
-  ctx.fill()
 }
 //
 // The painted eye's lid: a round shell of bark rolling over it from the left and

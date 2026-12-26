@@ -5,6 +5,7 @@ import * as Ground from '../utils/cave-ground.js'
 import * as Habitat from '../utils/cave-habitat.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as Legs from '../utils/cave-eco-legs.js'
+import * as RoundTurn from '../utils/cave-round-turn.js'
 import * as Platform from '../utils/cave-platform.js'
 import * as Rays from '../utils/cave-eco-ray.js'
 import * as Sense from '../utils/cave-eco-sense.js'
@@ -151,15 +152,10 @@ import { parseHex } from '../../../utils/helper.js'
 // frightens it there, or the ground shaking, and it curls up and drops
 // off the wall.
 // Turning round it turns its body about upright (TURN_TIME s: quick, yet
-// over enough frames to be seen coming round),
-// on the spot (TURN_CREEP of its pace): its head swings round toward the
-// eye — dipping YAW_DIP rad toward it — and away the other way. Seen end
-// on, a woodlouse is a wide round dome: toward the turn's middle its
-// shell arches into one (bent YAW_ARC rad at the middle, YAW_SHORT of its
-// length showing) — never a flat line — its legs drawn in under it
-// (YAW_FOLD of a curl's fold). Round the middle (YAW_FADE of the turn
-// either side) the picture of its old side fades into the picture of its
-// new one.
+// over enough frames to be seen coming round), on the spot (TURN_CREEP of
+// its pace), as a thing with a body does (cave-round-turn.js): its head swings round past the eye, its shell
+// a dome BROAD of its height broad, its legs standing LEG_OUT px out to its
+// sides (hip, knee, foot), its feet lifted TURN_LIFT px as they step round.
 //
 export const STATE = { WALK: 'walking', ESCAPE: 'escaping', CURLED: 'curled', ROLLING: 'rolling', UPSIDE: 'upsideDown', RECOVER: 'recovering', HIDING: 'hiding' }
 export const BALL_R = 15.4
@@ -304,11 +300,9 @@ const SLEEP = 10
 const SLEEP_RANGE = 16
 const TURN_TIME = 0.34
 const TURN_CREEP = 0.15
-const YAW_ARC = 2.8
-const YAW_SHORT = 0.8
-const YAW_FOLD = 0.5
-const YAW_DIP = 0.15
-const YAW_FADE = 0.2
+const BROAD = { shell: 1.15, head: 1 }
+const LEG_OUT = [4, 8, 9.5]
+const TURN_LIFT = 2
 //
 // Neither its nose (NOSE_ON px past its head's middle) nor its tail goes into the ground out in the cave, walking or
 // turning round: the ground under each looked for by a ray, that end of it is
@@ -316,8 +310,8 @@ const YAW_FADE = 0.2
 // fastest, let down again eased at CLEAR_RATE per s) and
 // the rest of its shell with it, less and less to its other end — on a pool's
 // bank, or its hump, its body arched for the turn put its nose in the soil.
-// Turning, both pictures of it are looked at, the side that fades out and the
-// one that comes in: the nose of one lies where the other has its tail. Each
+// Turning, it is looked at lying either way: its nose comes to where its
+// tail was. Each
 // end of the shell counts too, SHELL_EDGE px under its middle line.
 //
 const SHELL_EDGE = 7
@@ -547,6 +541,12 @@ const PIVOT = 6.7
 const SPINE_UP = 12.7
 const HEAD_HOLE = [0.88, 0.78]
 const HEAD_IN = 0.5
+//
+// Turning round: from where on its shell lies over its head, and how much of its line
+// is left as it is seen end on.
+//
+const SHELL_FRONT = 0.84
+const SHOWN_LEAST = 0.05
 const MOUTH_AT = { on: 7.5, down: 3 }
 const HIPS = [[-9, 0.5], [-2, 0.5], [5, 0.5], [11, 0.5], [17, 0.5], [-11, 1], [-4, 1], [3, 1], [9, 1], [15, 1]]
 const FAR_LEGS = 5
@@ -635,6 +635,7 @@ const CHAIN_MAX = 120
 const EXIT_ROOM = LEN * HALF + 2
 const ENDS = [-HALF, HALF]
 const TAU = Math.PI * 2
+const DEG = 180 / Math.PI
 //
 // While the way past the chamber's guarding stalk-eye is shut (cfg.way,
 // cave-eco.js: open once the eye is blind) one walking on that eye's floor
@@ -782,7 +783,11 @@ export function create(cfg) {
     legPose: LEGS.map(() => ({ way: (Math.random() * 2 - 1) * LEG_JITTER.way, bend: (Math.random() * 2 - 1) * LEG_JITTER.bend })),
     legs: Legs.create({ hips: HIPS, thigh: cfg.parts.louseThigh0.len, shin: cfg.parts.louseShin0.len, stride: STRIDE, lift: LIFT, bend: -1, stretch: LEG_STRETCH }),
     pose: { x: 0, y: 0, fx: 1, fy: 0, side: 1, speed: 0, rays: false, drop: undefined },
-    yaw: { rot: 0, side: 1, share: 1, arc: 0, fade: 0, mx: 0, my: 0 },
+    round: RoundTurn.create(),
+    shell: { ...cfg.parts.louseShell, w: LEN },
+    joints: HIPS.map(newJoints),
+    laidLeg: newJoints(),
+    v: cfg.parts.louseHead.anchor.clone(),
     bend: 0,
     sx: new Float32Array(SHELL),
     sy: new Float32Array(SHELL),
@@ -1769,8 +1774,7 @@ function walk(inst, dt, eco, seen) {
   const dx = goal - inst.x
   const speed = inst.errand ? ERRAND_WALK : inst.state !== STATE.ESCAPE ? WALK : inGlowPool(inst, floor) || inWater(inst, floor) ? POOL_RUN : RUN
   if (Math.abs(dx) > 1 && Math.sign(dx) !== inst.dir) {
-    inst.dir = Math.sign(dx)
-    inst.turn = 0
+    turnRound(inst, Math.sign(dx))
   }
   inst.vx = Math.abs(dx) > ARRIVE * HALF ? inst.dir * speed : 0
   inst.x += Math.sign(dx) * Math.min(Math.abs(dx), speed * dt * (inst.turn < 1 ? TURN_CREEP : 1))
@@ -1805,8 +1809,7 @@ function gnawAtSpot(inst, errand) {
   if (Math.abs(errand.x - inst.x) > ARRIVE) return
   inst.vx = 0
   if (inst.dir !== errand.dir) {
-    inst.dir = errand.dir
-    inst.turn = 0
+    turnRound(inst, errand.dir)
   }
   inst.atRoot = inst.turn >= 1
 }
@@ -1907,8 +1910,7 @@ function climbOn(inst, dt) {
   const way = Math.sign(inst.climbTo - inst.climbS)
   const heading = way < 0 ? -inst.climbUp : inst.climbUp
   if (way !== 0 && heading !== inst.dir) {
-    inst.dir = heading
-    inst.turn = 0
+    turnRound(inst, heading)
   }
   const step = Math.min(Math.abs(inst.climbTo - inst.climbS), WALK * dt * (inst.turn < 1 ? TURN_CREEP : 1))
   inst.climbS += way * step
@@ -2476,7 +2478,7 @@ function placeInDen(inst, dt = Infinity) {
 // shell's points `cx`, `cy`, and from them its middle (x, y), the way it
 // is tilted (the surface's side it lies on, from the chord of its body),
 // which way it faces — `dir`: the surface on the side of its back —, and
-// a turn begun (`turn` 0: it turns on the spot, see isYawing) when that
+// a turn begun (`turn` 0: it turns on the spot, see isTurning) when that
 // changes while it is on its feet (a ball turns nothing).
 //
 function placeAlong(inst, hole, out) {
@@ -2488,9 +2490,8 @@ function placeAlong(inst, hole, out) {
   const dir = (surf.nx * ty - surf.ny * tx) >= 0 ? 1 : -1
   const nx = ty / long * dir
   const ny = -tx / long * dir
-  inst.placedDen && inst.dir !== dir && inst.curl <= 0 && (inst.turn = 0)
+  inst.placedDen && inst.dir !== dir && inst.curl <= 0 ? turnRound(inst, dir) : (inst.dir = dir)
   inst.placedDen = true
-  inst.dir = dir
   inst.tilt = Math.atan2(nx, -ny)
   inst.bend = 0
   const lift = SPINE_UP - BODY_UP
@@ -3375,7 +3376,6 @@ function carry(inst, dt) {
   pose.fx = Math.cos(tilt) * inst.dir
   pose.fy = Math.sin(tilt) * inst.dir
   pose.side = inst.dir
-  isYawing(inst) && yawPose(inst, pose)
   pose.speed = speedOf(inst, hole)
   pose.rays = !hole && inst.climb < 0
   pose.drop = hole ? (BODY_UP - DEN_LOW - HIP_DOWN) / (inst.legs.thigh + inst.legs.shin) : undefined
@@ -3395,59 +3395,118 @@ function speedOf(inst, hole) {
 // Its stepping legs, each bone as long as its joints lie apart (a leg
 // drawn out to a far foot is drawn that much bigger).
 //
-function drawLegs(inst, k, parts, from, to, far, side) {
+function drawLegs(inst, k, parts, from, to, far) {
   const legs = inst.legs
-  const mirrored = side < 0
+  const mirrored = inst.dir < 0
   for (let i = from; i < to; i++) {
     const n = i % FAR_LEGS
-    const thigh = parts[`louseThigh${n}`]
-    const shin = parts[`louseShin${n}`]
-    EcoAtlas.drawLimb(k, thigh, legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], mirrored, far, 1, Math.hypot(legs.kx[i] - legs.hx[i], legs.ky[i] - legs.hy[i]) / thigh.len)
-    EcoAtlas.drawLimb(k, shin, legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], mirrored, far, 1, Math.hypot(legs.fx[i] - legs.kx[i], legs.fy[i] - legs.ky[i]) / shin.len)
+    drawBone(k, parts[`louseThigh${n}`], legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], mirrored, far)
+    drawBone(k, parts[`louseShin${n}`], legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], mirrored, far)
   }
+}
+function drawBone(k, part, x1, y1, x2, y2, mirrored, far, tint = undefined) {
+  EcoAtlas.drawLimb(k, part, x1, y1, x2, y2, mirrored, far, 1, Math.hypot(x2 - x1, y2 - y1) / part.len, tint)
 }
 //
 // Out in the cave: walking on its legs, curling into its ring or out of
 // it, rolling, going over onto its back, lying there, righting itself.
 //
 function drawOut(inst, k, parts) {
-  const yaw = layOut(inst)
-  const side = yaw ? yaw.side : inst.dir
-  const stepping = isUpright(inst) && !yaw
+  const turning = layOut(inst)
   const tint = inst.dry > 0 ? dryTint(inst, k) : undefined
-  stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, side) : drawLooseLegs(k, parts, inst.sx, inst.sy, side, yaw ? YAW_FOLD : inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left, tint, inst.legPose, inst.dry)
-  inst.rip > 0 ? drawRipping(inst, k, parts, side, tint) : drawShell(k, parts, inst.sx, inst.sy, side, inst.curl, yaw ? 1 - yaw.fade : 1, 0, inst.left, null, 0, 0, 0, tint)
+  if (turning) return drawTurning(inst, k, parts)
+  const stepping = isUpright(inst)
+  stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true) : drawLooseLegs(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left, tint, inst.legPose, inst.dry)
+  inst.rip > 0 ? drawRipping(inst, k, parts, inst.dir, tint) : drawShell(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, 1, 0, inst.left, null, 0, 0, 0, tint)
   inst.left < 1 && !(inst.maw.hangs && inst.maw.share > 0) && drawTornEnd(inst, k)
-  yaw?.fade > 0 && drawOtherSide(inst, k, parts, -side)
-  stepping && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false, side)
+  stepping && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false)
 }
 //
-// Its other side's picture fading in as it turns round, held up as this one.
+// Turning round, in its own frame (x to its head, y toward what it stands on), held up as its laid
+// shell is (tiltUp): its legs farther than its middle under its round shell, the others over it, its
+// head in the hole under the shell's front — before all of the shell but that front.
 //
-function drawOtherSide(inst, k, parts, side) {
-  const yaw = yawOf(inst, 1)
-  layYaw(inst, yaw)
-  liftEnds(inst, side)
-  drawShell(k, parts, inst.sx, inst.sy, side, 0, yaw.fade)
+function drawTurning(inst, k, parts) {
+  const { round, clear, shell, bend } = inst
+  const frame = EcoAtlas.frameOf(k)
+  const white = EcoAtlas.sideTint(k, 1, 0)
+  const at = (HEAD_HOLE[0] - HALF) * bend
+  const down = (HEAD_HOLE[1] - HALF) * shell.h
+  const on = Math.abs(bend) > ARC_MIN ? Math.sin(at) * LEN / bend : (HEAD_HOLE[0] - HALF) * LEN
+  const sag = Math.abs(bend) > ARC_MIN ? (1 - Math.cos(at)) * LEN / bend : 0
+  const body = { x: 0, y: BODY_UP - SPINE_UP, pivot: { x: LEN * HALF, y: shell.h * HALF }, breadth: BROAD.shell, color: white, arc: bend }
+  for (let i = 0; i < inst.legs.n; i++) poseLeg(inst, i)
+  k.pushTransform()
+  k.pushTranslate(inst.v.set(inst.x + inst.slip.x, inst.y + inst.slip.y))
+  k.pushRotate(inst.tilt * DEG)
+  k.pushScale(inst.v.set(inst.dir, 1))
+  drawTurnedLegs(inst, k, parts, false)
+  k.pushTransform()
+  k.pushTranslate(inst.v.set(0, -(clear.left + clear.right) * HALF))
+  k.pushRotate(tiltUp(inst) * inst.dir * DEG)
+  EcoAtlas.sideTint(k, 1, 0)
+  RoundTurn.drawRound(k, frame, shell, round, { ...body, to: SHELL_FRONT })
+  RoundTurn.drawRound(k, frame, parts.louseHead, round, { x: on - Math.sin(at) * down, y: body.y + sag + Math.cos(at) * down, pivot: parts.louseHead.pivot, breadth: BROAD.head, color: white, angle: at })
+  RoundTurn.drawRound(k, frame, shell, round, { ...body, from: SHELL_FRONT })
+  k.popTransform()
+  drawTurnedLegs(inst, k, parts, true)
+  k.popTransform()
+}
+function drawTurnedLegs(inst, k, parts, before) {
+  const { round, joints, laidLeg } = inst
+  for (let n = 0; n < FAR_LEGS; n++) {
+    for (let side = -1; side <= 1; side += 2) {
+      if (RoundTurn.isLegBefore(round, joints[n][0].x, side * LEG_OUT[0]) !== before) continue
+      const [hip, knee, foot] = RoundTurn.layLeg(round, side, (n + (side > 0 ? 0 : 1)) % 2, joints[n + FAR_LEGS], joints[n], LEG_OUT, TURN_LIFT, laidLeg)
+      const tint = EcoAtlas.sideTint(k, RoundTurn.nearness(round, side), 0)
+      drawBone(k, parts[`louseThigh${n}`], hip.x, hip.y, knee.x, knee.y, round.c < 0, false, tint)
+      drawBone(k, parts[`louseShin${n}`], knee.x, knee.y, foot.x, foot.y, round.c < 0, false, tint)
+    }
+  }
+}
+//
+// A leg's joints in its frame.
+//
+function poseLeg(inst, i) {
+  const { legs, joints } = inst
+  const [hip, knee, foot] = joints[i]
+  toFrame(inst, legs.hx[i], legs.hy[i], hip)
+  toFrame(inst, legs.kx[i], legs.ky[i], knee)
+  toFrame(inst, legs.fx[i], legs.fy[i], foot)
+}
+function toFrame(inst, x, y, out) {
+  const cos = Math.cos(inst.tilt)
+  const sin = Math.sin(inst.tilt)
+  out.x = ((x - inst.x) * cos + (y - inst.y) * sin) * inst.dir
+  out.y = (y - inst.y) * cos - (x - inst.x) * sin
+}
+function newJoints() {
+  return LEG_OUT.map(() => ({ x: 0, y: 0 }))
+}
+//
+// How far it is turned by its ends held up unevenly over the ground (rad).
+//
+function tiltUp({ clear }) {
+  return Math.atan2(clear.left - clear.right, LEN)
 }
 //
 // Its shell laid out where it is out in the cave: turning round on its
-// feet (that turn returned, else null), on a wall, or on a floor —
+// feet (told by true), on a wall, or on a floor —
 // walking, curled, rolling or on its back.
 //
 function layOut(inst) {
   const spin = spinOf(inst)
   const ground = inst.y + middleUp(inst)
   const up = SPINE_UP - PIVOT + (BALL_R - SPINE_UP + PIVOT) * Math.max(inst.curl, (1 - Math.cos(spin)) * HALF)
-  const yaw = isYawing(inst) ? yawOf(inst, 0) : null
+  const turning = isTurning(inst)
   inst.laid = true
-  if (yaw) layYaw(inst, yaw)
+  if (turning) layTurning(inst)
   else if (inst.climb >= 0) layOnWall(inst)
   else layShell(inst.sx, inst.sy, inst.x + inst.slip.x, ground - up - hopOf(inst) + inst.slip.y + inst.lie, inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * inst.dir + shakeOf(inst), inst.curl, inst.dir, inst.left, isUpright(inst) ? inst.bend : 0, true)
-  !yaw && inst.nodShare > NOD_LEAST && isUpright(inst) && nod(inst, inst.tilt)
-  clearGround(inst, yaw ? yaw.side : inst.dir, Boolean(yaw) || isUpright(inst), Boolean(yaw))
+  !turning && inst.nodShare > NOD_LEAST && isUpright(inst) && nod(inst, inst.tilt)
+  clearGround(inst, turning)
   inst.maw.share > 0 && (inst.maw.hangs ? hangFrom(inst, inst.y + middleUp(inst) - SPINE_UP) : drawToMaw(inst))
-  return yaw
+  return turning
 }
 //
 // Coming apart (see RIP_FROM): what stays and the piece in the jaws, each
@@ -3533,30 +3592,29 @@ function hangFrom(inst, low) {
   }
 }
 //
-// Holds its two ends up over the ground under them (see NOSE_ON), its head
-// lying to `side`: as far as they went into it, eased by the time since it
+// Holds its two ends up over the ground under them (see NOSE_ON): as far as they went into it, eased by the time since it
 // was last laid out (`clearDt`, 0 once used).
 //
-function clearGround(inst, side, walks, turns) {
+function clearGround(inst, turning) {
   const { clear } = inst
   const dt = inst.clearDt
   inst.clearDt = 0
-  if (!walks || inst.climb >= 0 || inst.left < 1) {
+  if (!(turning || isUpright(inst)) || inst.climb >= 0 || inst.left < 1) {
     clear.right = 0
     clear.left = 0
     return
   }
   SUNK.left = 0
   SUNK.right = 0
-  if (turns) {
-    layYaw(inst, yawOf(inst, 1))
-    feelEnds(inst, -side)
-    layYaw(inst, yawOf(inst, 0))
-  }
-  feelEnds(inst, side)
+  turning && layFlat(inst, -inst.dir, 1)
+  turning && feelEnds(inst, -inst.dir)
+  turning && layFlat(inst, inst.dir, 1)
+  feelEnds(inst, inst.dir)
   clear.right = heldUp(clear.right, SUNK.right, dt)
   clear.left = heldUp(clear.left, SUNK.left, dt)
-  liftEnds(inst, side)
+  if (!turning) return liftEnds(inst)
+  layTurning(inst)
+  liftTurning(inst)
 }
 //
 // How deep the two ends of its shell as laid, its head to `side`, are in the
@@ -3588,14 +3646,21 @@ function sunk(inst, x, y) {
   return ground === null ? 0 : Math.max(0, Math.min(CLEAR_MOST, y - ground))
 }
 //
-// Its laid shell raised by what its ends are held up by, its head to `side`.
+// Its laid shell raised by what its ends are held up by.
 //
-function liftEnds(inst, side) {
-  const { clear, sy } = inst
-  const tail = side > 0 ? clear.left : clear.right
-  const head = side > 0 ? clear.right : clear.left
+function liftEnds(inst) {
+  const { clear, sy, dir } = inst
+  const tail = dir > 0 ? clear.left : clear.right
+  const head = dir > 0 ? clear.right : clear.left
   if (tail + head <= 0) return
   for (let i = 0; i < SHELL; i++) sy[i] -= tail + (head - tail) * Math.min(1, i / (SHELL - 1) / HEAD_HOLE[0])
+}
+//
+// The same while it turns round: evenly from its left end to its right one.
+//
+function liftTurning({ clear, sx, sy, x, slip }) {
+  const middle = (clear.left + clear.right) * HALF
+  for (let i = 0; i < SHELL; i++) sy[i] -= middle + (clear.right - clear.left) * (sx[i] - x - slip.x) / LEN
 }
 //
 // How high over the ground under it its middle is held out in the cave:
@@ -3617,60 +3682,51 @@ function isUpright(inst) {
 // toward the face from where it is, the way its middle lies over it.
 //
 function layOnWall(inst) {
-  const lift = BODY_UP - SPINE_UP + PIVOT
-  layShell(inst.sx, inst.sy, inst.x - Math.sin(inst.tilt) * lift + inst.slip.x, inst.y + Math.cos(inst.tilt) * lift + inst.slip.y, inst.tilt, 0, inst.dir, 1, inst.bend)
+  layFlat(inst, inst.dir, 1)
 }
 //
 // Whether it is turning round on its feet on a floor or a wall, out in
 // the cave or in a burrow.
 //
-function isYawing(inst) {
-  if (inst.turn >= 1 || inst.curl > 0) return false
+function isTurning(inst) {
+  if (inst.turn >= 1 || inst.curl > 0 || inst.left < 1 || inst.rip > 0 || inst.maw.share > 0) return false
   return inst.den >= 0 ? inst.stage !== DEN.FALL : inst.state === STATE.WALK || inst.state === STATE.ESCAPE
 }
 //
-// Its body as it turns round (inst.yaw): the side its picture lies to
-// (the old one up to the turn's middle, then the new — or, `other` 1,
-// the one it is not), the way it lies on the screen (`rot`: the ground's
-// slope, or the wall's face's, all along, and its head dipped toward the
-// eye), how much of its length
-// shows (`share`) and how far it arches into a dome (`arc`, rad), how
-// far the other side's picture has faded in (`fade`), and its middle
-// (mx, my).
+// It turns to `dir`: turned back in the middle of it, from where it is; its feet set
+// down anew under it, as they stood seen from its other side.
 //
-function yawOf(inst, other) {
-  const yaw = inst.yaw
-  const theta = inst.turn * Math.PI
-  const half = theta < Math.PI * HALF ? -inst.dir : inst.dir
-  const fade = Math.max(0, Math.min(1, (inst.turn - HALF) / (YAW_FADE * 2) + HALF))
-  yaw.side = other ? -half : half
-  yaw.fade = half === inst.dir ? 1 - fade : fade
-  yaw.share = 1 - (1 - YAW_SHORT) * Math.sin(theta)
-  yaw.arc = YAW_ARC * Math.sin(theta)
-  yaw.rot = inst.tilt + yaw.side * YAW_DIP * Math.sin(theta)
-  yaw.mx = inst.x - Math.sin(inst.tilt) * (BODY_UP - SPINE_UP)
-  yaw.my = inst.y + Math.cos(inst.tilt) * (BODY_UP - SPINE_UP)
-  return yaw
+function turnRound(inst, dir) {
+  inst.dir = dir
+  inst.turn = 1 - inst.turn
+  inst.placed = false
 }
 //
-// Lays its shell as it turns round: as much of its length as shows,
-// arched, about its middle.
+// Its shell's line as it turns round: as much of its length as shows.
 //
-function layYaw(inst, yaw) {
-  layShell(inst.sx, inst.sy, yaw.mx - PIVOT * Math.sin(yaw.rot), yaw.my + PIVOT * Math.cos(yaw.rot), yaw.rot, 0, yaw.side, yaw.share, yaw.arc)
+function layTurning(inst) {
+  RoundTurn.setTurn(inst.round, inst.turn)
+  const { c } = inst.round
+  layFlat(inst, c < 0 ? -inst.dir : inst.dir, Math.max(SHOWN_LEAST, Math.abs(c)))
+}
+//
+// Its shell's line on its feet, its head to `side`, `share` of its length.
+//
+function layFlat(inst, side, share) {
+  const lift = BODY_UP - SPINE_UP + PIVOT
+  layShell(inst.sx, inst.sy, inst.x - Math.sin(inst.tilt) * lift + inst.slip.x, inst.y + Math.cos(inst.tilt) * lift + inst.slip.y, inst.tilt, 0, side, share, inst.bend)
 }
 //
 // Its shell laid out in a burrow: along the crawl surface where it is
 // (layAlong) once it is not curled — while it curls or opens, as far as it
-// has uncurled — or, turning round on the spot, as it yaws (the turn
-// returned, else null).
+// has uncurled — or, turning round on the spot, as it turns (told by
+// true).
 //
 function layInDen(inst) {
-  const yaw = isYawing(inst) ? yawOf(inst, 0) : null
   inst.laid = true
-  if (yaw) {
-    layYaw(inst, yaw)
-    return yaw
+  if (isTurning(inst)) {
+    layTurning(inst)
+    return true
   }
   const turn = inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + shakeOf(inst)
   const at = ballAt(inst, inst.p)
@@ -3678,7 +3734,7 @@ function layInDen(inst) {
   inst.stage === DEN.FALL || layToChain(inst)
   inst.rear > NOD_LEAST && rearUp(inst)
   inst.nodShare > NOD_LEAST && nod(inst, turn)
-  return null
+  return false
 }
 //
 // A shell laid as a ring or as a straight strip drawn over to the chain
@@ -3728,35 +3784,18 @@ function nod(inst, turn) {
   }
 }
 //
-// The legs' pose while it turns round: under its body as it lies on the
-// screen, its hips along its length as much of it as shows.
-//
-function yawPose(inst, pose) {
-  const yaw = yawOf(inst, 0)
-  const fx = Math.cos(yaw.rot) * yaw.side
-  const fy = Math.sin(yaw.rot) * yaw.side
-  pose.x = yaw.mx - Math.sin(yaw.rot) * (SPINE_UP - BODY_UP)
-  pose.y = yaw.my + Math.cos(yaw.rot) * (SPINE_UP - BODY_UP)
-  pose.fx = fx * yaw.share
-  pose.fy = fy * yaw.share
-  pose.side = yaw.side
-}
-//
 // In a burrow: lying along its way where it is on the bore's floor (its
 // shell DEN_LOW px lower than out on a floor), bent round the way's turn,
 // walking on its legs; curled, a ball on that floor turned as far as it
 // has rolled.
 //
 function drawInDen(inst, k, parts) {
-  const yaw = layInDen(inst)
-  const side = yaw ? yaw.side : inst.dir
-  const upright = inst.placed && inst.curl <= 0 && !yaw
-  upright ? drawLegs(inst, k, parts, 0, FAR_LEGS, true, side) : drawLooseLegs(k, parts, inst.sx, inst.sy, side, yaw ? YAW_FOLD : inst.curl, KICK.curled, inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left)
+  if (layInDen(inst)) return drawTurning(inst, k, parts)
+  const upright = inst.placed && inst.curl <= 0
+  upright ? drawLegs(inst, k, parts, 0, FAR_LEGS, true) : drawLooseLegs(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, KICK.curled, inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left)
   inst.left < 1 && drawTornEnd(inst, k)
-  drawShell(k, parts, inst.sx, inst.sy, side, inst.curl, yaw ? 1 - yaw.fade : 1, 0, inst.left, null, 0, inst.left < 1 ? TORN_DEPTH : 0, biteSeed(inst.left))
-  yaw?.fade > 0 && layYaw(inst, yawOf(inst, 1))
-  yaw?.fade > 0 && drawShell(k, parts, inst.sx, inst.sy, -side, 0, yaw.fade)
-  upright && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false, side)
+  drawShell(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, 1, 0, inst.left, null, 0, inst.left < 1 ? TORN_DEPTH : 0, biteSeed(inst.left))
+  upright && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false)
 }
 //
 // The ragged end of what is left of one being eaten: across its strip's

@@ -5,6 +5,7 @@ import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from '../utils/cave-atlas.js'
 import * as Layout from '../utils/cave-layout.js'
+import * as RoundTurn from '../utils/cave-round-turn.js'
 import * as Surface from '../utils/cave-surface.js'
 import * as TornPiece from '../utils/cave-torn-piece.js'
 //
@@ -85,6 +86,7 @@ const FEELERS = [
 //
 const HEAD = { piece: 'runnerHead', pivot: { x: 97, y: 90.5 } }
 const HEAD_R = 90.8
+const ROUND = new Set(['runnerBody', HEAD.piece, TAIL.piece])
 const NECK_SHARE = 1.2
 const NECK = { piece: 'runnerNeck', p: { x: 48.6, y: 25 }, q: { x: 21.2, y: 178.8 }, at: { x: 649.9, y: 273.6 }, angle: -12, thick: 1.4, sink: 40 }
 const NECK_DIR = { x: Math.cos(NECK.angle / DEG), y: Math.sin(NECK.angle / DEG) }
@@ -130,6 +132,17 @@ const FAR_LIFT = 12
 const PAIRS = 4
 const LEG_SCALE = 1.15
 const HIP_BALL_SCALE = 1.1
+//
+// Turning round (cave-round-turn.js): how broad its body, its tail and its head are,
+// of their height; how far out to its side its leg's hip, knee, ankle and toe stand
+// (sheet px), and a feeler's root on the head; how far a feeler leans out; how high its small steps lift a foot; how much of the turn its feet
+// take to come from where they stood.
+//
+const BROAD = { body: 0.8, tail: 0.5, head: 1 }
+const LEG_OUT = [70, 190, 250, 265]
+const FEELER_OUT = { root: 34, lean: 0.5 }
+const TURN_LIFT = 55
+const TURN_STAND = 0.4
 //
 // Stance (sheet px): the hips' line over the surface, how far past the
 // rest height a foot's ray reaches, and where a foot hangs when it finds
@@ -432,11 +445,6 @@ const BOLD_TIME = 10
 const ENTRY_WALL = 60
 const ENTRY_TOP = 120
 const TURN_TIME = 0.42
-const TURN_THIN = 0.08
-const BODY_WIDE = 0.6
-const TAIL_WIDE = 0.5
-const LEG_SPREAD = 160
-const FEELER_SPREAD = 90
 const ENTRY_REACH = 130
 const COME_IN = 760
 const HELD_UP = 150
@@ -536,7 +544,9 @@ export function create(cfg) {
     v: k.vec2(0, 0),
     turn: 1,
     faced: cfg.dir,
-    yaw: { w: 1, spread: 0 },
+    round: RoundTurn.create(),
+    joints: Array.from({ length: LEG_OUT.length }, () => ({ x: 0, y: 0 })),
+    sideColor: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX),
     anchors: new Map(),
     pieces: new Map(),
     flesh: null,
@@ -704,7 +714,7 @@ export function onUpdate(inst, heroPos, food = null, beast = null, hopper = null
   updateLegs(inst, dt)
   food && watch(inst, dt, food)
   aimNeck(inst, inst.hunt?.f, 0, dt)
-  inst.turn = inst.dir === inst.faced ? Math.min(1, inst.turn + dt / TURN_TIME) : 0
+  inst.dir === inst.faced ? inst.turn = Math.min(1, inst.turn + dt / TURN_TIME) : turnRound(inst)
   inst.faced = inst.dir
 }
 
@@ -1035,8 +1045,8 @@ export function onDraw(inst, view) {
   k.pushTransform()
   k.pushTranslate(inst.v.set(pos.x, pos.y))
   k.pushRotate(inst.angle)
-  k.pushScale(inst.v.set(inst.unit * turnYaw(inst), inst.mirror ? -inst.unit : inst.unit))
-  drawRunner(inst, parts)
+  k.pushScale(inst.v.set(inst.unit, inst.mirror ? -inst.unit : inst.unit))
+  inst.turn < 1 ? drawTurning(inst, parts) : drawRunner(inst, parts)
   k.popTransform()
 }
 //
@@ -1111,30 +1121,16 @@ function crossEntry(inst) {
   return false
 }
 //
-// How it is drawn as it turns round over TURN_TIME s (slow to start and
-// to end), a body with width swinging its head toward the eye: where its
-// parts lie along it drawn in (w: from the way it faced, -1, its new
-// facing mirrored, through TURN_THIN at the turn's middle, out to the
-// way it faces now, 1) — but its body never narrower than BODY_WIDE of
-// its length and its hind part than TAIL_WIDE of its own (as wide as
-// they are, seen head or tail on), its round head never narrowed, and its legs and
-// feelers either side of it (spread: 0 … 1 at the turn's middle)
-// LEG_SPREAD and FEELER_SPREAD sheet px out to the side they are on, the
-// near side's one way, the far side's the other.
+// It turns round (over TURN_TIME s; back, in the middle of a turn, from where it
+// is): its feet are kept where they stood, seen the way it faced.
 //
-function turnYaw(inst) {
-  const turn = smooth(inst.turn)
-  const wide = -Math.cos(turn * Math.PI)
-  inst.yaw.w = (wide < 0 ? -1 : 1) * Math.max(TURN_THIN, Math.abs(wide))
-  inst.yaw.spread = Math.sin(turn * Math.PI)
-  return inst.yaw.w
-}
-//
-// How far out to the side a part of the far side (-1) or the near side
-// (1) is drawn now, along the body's own (drawn-in) length.
-//
-function sideOut(inst, side, spread) {
-  return side * spread * inst.yaw.spread / inst.yaw.w
+function turnRound(inst) {
+  inst.legs.forEach(leg => {
+    const foot = toLocal(inst, leg.foot, inst.tmp)
+    leg.stoodX = inst.turn < 1 ? foot.x : -foot.x
+    leg.stoodY = foot.y
+  })
+  inst.turn = 1 - inst.turn
 }
 function isEntryTop(p) {
   return p.y < ENTRY_TOP && Math.abs(p.x - Layout.ENTRY_X) < ENTRY_REACH
@@ -1505,7 +1501,10 @@ function createLegs() {
         from: { x: 0, y: 0 },
         tuck: { x: 0, y: 0 },
         liftU: null,
-        step: null
+        step: null,
+        stoodX: 0,
+        stoodY: 0,
+        joints: LEG_OUT.map(() => ({ x: 0, y: 0 }))
       })
     }
   }
@@ -1739,6 +1738,16 @@ function toWorld(inst, lx, ly, out) {
   return out
 }
 //
+// A world point in the body's frame (sheet px).
+//
+function toLocal(inst, p, out) {
+  const rx = p.x - inst.pos.x
+  const ry = p.y - inst.pos.y
+  out.x = (rx * inst.f.x + ry * inst.f.y) / inst.unit
+  out.y = (rx * inst.d.x + ry * inst.d.y) / inst.unit
+  return out
+}
+//
 // Where a leg's foot belongs now: down the body's own down from over its
 // rest spot (shifted `ahead` sheet px) onto the surface, a far foot a
 // little over it; hanging under the hip where the ray finds nothing.
@@ -1829,14 +1838,96 @@ function drawRunner(inst, parts) {
   const tailed = lo === -Infinity
   headed && drawFeeler(inst, parts, FEELERS[0], t * hz)
   inst.legs.forEach(leg => leg.far && leg.hipX >= lo && leg.hipX < hi && drawLeg(inst, parts, leg))
-  const wag = Math.sin(inst.tailPhase * Math.PI * 2) * (TAIL_SWAY + TAIL_RUN_SWAY * runShare(inst)) + TAIL_BEND * inst.bend
-  const narrow = Math.abs(inst.yaw.w)
-  tailed && drawPart(inst, parts.get(TAIL.piece), TAIL.at.x - ORIGIN.x, TAIL.at.y - ORIGIN.y, TAIL.pivot, wag, inst.nearColor, Math.max(1, TAIL_WIDE / narrow), 1)
+  tailed && drawPart(inst, parts.get(TAIL.piece), TAIL.at.x - ORIGIN.x, TAIL.at.y - ORIGIN.y, TAIL.pivot, wagOf(inst), inst.nearColor)
   headed && drawNeck(inst, parts.get(NECK.piece))
-  headed && tailed ? drawPart(inst, parts.get('runnerBody'), 0, 0, ORIGIN, -BODY_BEND * inst.bend, inst.nearColor, Math.max(1, BODY_WIDE / narrow), 1) : drawBodyPiece(inst, parts.get('runnerBody'), lo, hi)
-  headed && drawPart(inst, parts.get(HEAD.piece), inst.head.x, inst.head.y, HEAD.pivot, 0, inst.nearColor, 1 / narrow, 1)
+  headed && tailed ? drawPart(inst, parts.get('runnerBody'), 0, 0, ORIGIN, -BODY_BEND * inst.bend, inst.nearColor) : drawBodyPiece(inst, parts.get('runnerBody'), lo, hi)
+  headed && drawPart(inst, parts.get(HEAD.piece), inst.head.x, inst.head.y, HEAD.pivot, 0, inst.nearColor)
   headed && drawFeeler(inst, parts, FEELERS[1], t * hz)
   inst.legs.forEach(leg => leg.far || leg.hipX < lo || leg.hipX >= hi || drawLeg(inst, parts, leg))
+}
+function wagOf(inst) {
+  return Math.sin(inst.tailPhase * Math.PI * 2) * (TAIL_SWAY + TAIL_RUN_SWAY * runShare(inst)) + TAIL_BEND * inst.bend
+}
+//
+// Turning round: a round body coming about, its head past the viewer, its legs
+// standing out to its sides — those farther than its middle under it, the
+// others over it.
+//
+function drawTurning(inst, parts) {
+  const { k, round } = inst
+  const frame = k.getSprite(SPRITE)?.data?.frames?.[0]
+  const cycles = (k.time() + inst.phase) * (inst.speed > 1 ? FEELER_RUN_HZ : FEELER_HZ)
+  RoundTurn.setTurn(round, inst.turn)
+  inst.legs.forEach(leg => poseLeg(inst, leg))
+  drawTurnedLegs(inst, parts, false)
+  RoundTurn.drawRound(k, frame, parts.get(TAIL.piece), round, { x: TAIL.at.x - ORIGIN.x, y: TAIL.at.y - ORIGIN.y, pivot: TAIL.pivot, breadth: BROAD.tail, color: inst.nearColor, angle: wagOf(inst) / DEG })
+  drawTurnedNeck(inst, parts.get(NECK.piece))
+  RoundTurn.drawRound(k, frame, parts.get('runnerBody'), round, { x: 0, y: 0, pivot: ORIGIN, breadth: BROAD.body, color: inst.nearColor })
+  drawTurnedLegs(inst, parts, true)
+  drawTurnedFeelers(inst, frame, parts, cycles, false)
+  RoundTurn.drawRound(k, frame, parts.get(HEAD.piece), round, { x: inst.head.x, y: inst.head.y, pivot: HEAD.pivot, breadth: BROAD.head, color: inst.nearColor })
+  drawTurnedFeelers(inst, frame, parts, cycles, true)
+}
+//
+// Its legs before its middle, or those behind it (a pair's near and far leg follow
+// one another in its legs).
+//
+function drawTurnedLegs(inst, parts, before) {
+  const { round, legs } = inst
+  for (let pair = 0; pair < PAIRS; pair++) {
+    const near = legs[pair * 2]
+    const far = legs[pair * 2 + 1]
+    for (let side = -1; side <= 1; side += 2) {
+      if (RoundTurn.depth(round, near.hipX, side * LEG_OUT[0]) > 0 !== before) continue
+      const share = RoundTurn.nearness(round, side)
+      const [hip, knee, ankle, toe] = RoundTurn.layLeg(round, side, (pair + (side > 0 ? 1 : 0)) % 2, near.joints, far.joints, LEG_OUT, TURN_LIFT, inst.joints)
+      const color = RoundTurn.sideColor(inst.sideColor, inst.farColor, inst.nearColor, share)
+      layBone(inst, parts.get(`runnerFoot${pair}`), FEET[pair].ankle, FEET[pair].toe, ankle, toe, color)
+      layBone(inst, parts.get(`runnerShin${pair}`), SHINS[pair].p, SHINS[pair].q, knee, ankle, color)
+      layBone(inst, parts.get(`runnerThigh${pair}`), THIGHS[pair].p, THIGHS[pair].q, hip, knee, color)
+      drawPart(inst, parts.get(`runnerHip${pair}`), hip.x, hip.y, HIP_BALL, 0, color, HIP_BALL_SCALE)
+    }
+  }
+}
+function drawTurnedFeelers(inst, frame, parts, cycles, before) {
+  const { round } = inst
+  for (let side = -1; side <= 1; side += 2) {
+    if (RoundTurn.depth(round, 0, side) > 0 !== before) continue
+    const share = RoundTurn.nearness(round, side)
+    const feeler = FEELERS[share > HALF ? 1 : 0]
+    RoundTurn.drawRope(inst.k, frame, parts.get(feeler.piece), round, {
+      x: inst.head.x + FEELERS[0].at.x + (FEELERS[1].at.x - FEELERS[0].at.x) * share - HEAD.pivot.x,
+      y: inst.head.y + feeler.at.y - HEAD.pivot.y,
+      z: side * FEELER_OUT.root,
+      angle: Math.sin(cycles * Math.PI * 2 + feeler.phase) * FEELER_SWING / DEG,
+      outward: side * FEELER_OUT.lean,
+      color: RoundTurn.sideColor(inst.sideColor, inst.farColor, inst.nearColor, share)
+    })
+  }
+}
+function drawTurnedNeck(inst, part) {
+  const from = inst.joints[0]
+  const to = inst.joints[1]
+  from.x = RoundTurn.project(inst.round, NECK_FROM.x, 0)
+  from.y = NECK_FROM.y
+  to.x = RoundTurn.project(inst.round, inst.head.x, 0)
+  to.y = inst.head.y
+  layBone(inst, part, NECK.p, NECK.q, from, to, inst.nearColor, NECK.thick)
+}
+//
+// A bone piece drawn from one joint to the other, as long as they lie apart
+// (seen aslant), as thick as ever, its picture mirrored till it is half round.
+//
+function layBone(inst, part, p, q, from, to, color, thick = LEG_SCALE) {
+  const { k } = inst
+  const own = Math.hypot(q.x - p.x, q.y - p.y)
+  k.pushTransform()
+  k.pushTranslate(inst.v.set(from.x, from.y))
+  k.pushRotate(Math.atan2(to.y - from.y, to.x - from.x) * DEG)
+  k.pushScale(inst.v.set(Math.hypot(to.x - from.x, to.y - from.y) / own, inst.round.c < 0 ? -thick : thick))
+  k.pushRotate(-Math.atan2(q.y - p.y, q.x - p.x) * DEG)
+  drawPart(inst, part, 0, 0, p, 0, color)
+  k.popTransform()
 }
 //
 // A held runner's piece (pieceLo … pieceHi; a whole one's are endless):
@@ -1852,8 +1943,6 @@ function drawPiece(inst, at, angle, size, back) {
     k.pushRotate(angle)
     k.pushScale(inst.v.set(inst.unit * size, inst.unit * size))
     k.pushTranslate(inst.v.set(back, HELD_UP))
-    inst.yaw.w = 1
-    inst.yaw.spread = 0
     drawRunner(inst, parts)
     k.popTransform()
   }
@@ -1902,51 +1991,57 @@ function drawNeck(inst, part) {
 // A feeler on the head, swinging (`cycles`: its swings so far).
 //
 function drawFeeler(inst, parts, feeler, cycles) {
-  const x = inst.head.x + feeler.at.x - HEAD.pivot.x + sideOut(inst, feeler.far ? -1 : 1, FEELER_SPREAD)
+  const x = inst.head.x + feeler.at.x - HEAD.pivot.x
   const y = inst.head.y + feeler.at.y - HEAD.pivot.y
   const angle = Math.sin(cycles * Math.PI * 2 + feeler.phase) * FEELER_SWING
   drawPart(inst, parts.get(feeler.piece), x, y, feeler.pivot, angle, feeler.far ? inst.farColor : inst.nearColor)
 }
 //
-// A leg in the body's frame: its toe from its planted foot (swung round
-// while it kicks, held), its ankle as the foot is painted over it, the
-// knee by IK from the hip; then the foot, the shin, the thigh and the hip
-// ball.
+// A leg as it stands: the foot, the shin, the thigh and the hip ball.
 //
 function drawLeg(inst, parts, leg) {
-  const u = inst.unit
-  const rx = leg.foot.x - inst.pos.x
-  const ry = leg.foot.y - inst.pos.y
+  const [hip, knee, ankle] = poseLeg(inst, leg)
+  const color = leg.far ? inst.farColor : inst.nearColor
+  drawPart(inst, parts.get(`runnerFoot${leg.pair}`), ankle.x, ankle.y, FEET[leg.pair].ankle, 0, color, LEG_SCALE)
+  drawBone(inst, parts.get(`runnerShin${leg.pair}`), SHINS[leg.pair], knee.x, knee.y, ankle.x, ankle.y, color)
+  drawBone(inst, parts.get(`runnerThigh${leg.pair}`), THIGHS[leg.pair], hip.x, hip.y, knee.x, knee.y, color)
+  drawPart(inst, parts.get(`runnerHip${leg.pair}`), hip.x, hip.y, HIP_BALL, 0, color, HIP_BALL_SCALE)
+}
+//
+// A leg's joints in the body's frame (hip, knee, ankle, toe): its toe from its planted
+// foot (swung round while it kicks, held; as it begins to turn round, from where it
+// stood), its ankle as the foot is painted over it, the knee by IK from the hip.
+//
+function poseLeg(inst, leg) {
   const kick = inst.kick > 0 ? inst.k.time() * KICK_HZ * Math.PI * 2 + leg.pair * KICK_PHASE + (leg.far ? Math.PI : 0) : 0
-  const toeX = (rx * inst.f.x + ry * inst.f.y) / u + Math.sin(kick) * KICK_PX * inst.kick
-  const toeY = (rx * inst.d.x + ry * inst.d.y) / u + Math.cos(kick) * KICK_PX * KICK_UP * inst.kick
+  const at = toLocal(inst, leg.foot, inst.tmp)
+  const come = inst.turn < 1 ? smooth(Math.min(1, inst.turn / TURN_STAND)) : 1
+  const toeX = leg.stoodX + (at.x - leg.stoodX) * come + Math.sin(kick) * KICK_PX * inst.kick
+  const toeY = leg.stoodY + (at.y - leg.stoodY) * come + Math.cos(kick) * KICK_PX * KICK_UP * inst.kick
   const foot = FEET[leg.pair]
-  const thigh = THIGHS[leg.pair]
-  const shin = SHINS[leg.pair]
-  const l1 = boneLength(thigh) * LEG_SCALE
-  const l2 = boneLength(shin) * LEG_SCALE
-  let ax = toeX + (foot.ankle.x - foot.toe.x) * LEG_SCALE - leg.hipX
-  let ay = toeY + (foot.ankle.y - foot.toe.y) * LEG_SCALE - leg.hipY
+  const l1 = boneLength(THIGHS[leg.pair]) * LEG_SCALE
+  const l2 = boneLength(SHINS[leg.pair]) * LEG_SCALE
+  const upX = (foot.ankle.x - foot.toe.x) * LEG_SCALE
+  const upY = (foot.ankle.y - foot.toe.y) * LEG_SCALE
+  const ax = toeX + upX - leg.hipX
+  const ay = toeY + upY - leg.hipY
   const dist = Math.max(Math.abs(l1 - l2) + KNEE_SLACK, Math.min(l1 + l2 - KNEE_SLACK, Math.hypot(ax, ay)))
   const base = Math.atan2(ay, ax)
-  ax = Math.cos(base) * dist
-  ay = Math.sin(base) * dist
   const bend = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist))))
   const kneeA = base - bend
   const kneeB = base + bend
   const side = leg.pair >= PAIRS / 2 ? 1 : -1
-  const knee = side * Math.cos(kneeA) > side * Math.cos(kneeB) ? kneeA : kneeB
-  const out = sideOut(inst, leg.far ? -1 : 1, LEG_SPREAD)
-  const hipX = leg.hipX + out
-  const kx = hipX + Math.cos(knee) * l1
-  const ky = leg.hipY + Math.sin(knee) * l1
-  const ankleX = hipX + ax
-  const ankleY = leg.hipY + ay
-  const color = leg.far ? inst.farColor : inst.nearColor
-  drawPart(inst, parts.get(`runnerFoot${leg.pair}`), ankleX, ankleY, foot.ankle, 0, color, LEG_SCALE)
-  drawBone(inst, parts.get(`runnerShin${leg.pair}`), shin, kx, ky, ankleX, ankleY, color)
-  drawBone(inst, parts.get(`runnerThigh${leg.pair}`), thigh, hipX, leg.hipY, kx, ky, color)
-  drawPart(inst, parts.get(`runnerHip${leg.pair}`), hipX, leg.hipY, HIP_BALL, 0, color, HIP_BALL_SCALE)
+  const way = side * Math.cos(kneeA) > side * Math.cos(kneeB) ? kneeA : kneeB
+  const [hip, knee, ankle, toe] = leg.joints
+  hip.x = leg.hipX
+  hip.y = leg.hipY
+  knee.x = leg.hipX + Math.cos(way) * l1
+  knee.y = leg.hipY + Math.sin(way) * l1
+  ankle.x = leg.hipX + Math.cos(base) * dist
+  ankle.y = leg.hipY + Math.sin(base) * dist
+  toe.x = ankle.x - upX
+  toe.y = ankle.y - upY
+  return leg.joints
 }
 //
 // A leg's bone piece laid from one joint to the other (its p on the
@@ -2031,9 +2126,15 @@ function buildAtlas() {
   placed.forEach(p => parts.set(p.name, {
     quad: { x: p.x / canvas.width, y: p.y / canvas.height, w: p.w / canvas.width, h: p.h / canvas.height },
     w: p.src.width,
-    h: p.src.height
+    h: p.src.height,
+    solid: ROUND.has(p.name) ? RoundTurn.profileOf(ctx, p.x, p.y, p.w, p.h) : null,
+    rope: FEELERS.some(({ piece }) => piece === p.name) ? ropeOf(ctx, p) : null
   }))
   return { canvas, parts }
+}
+function ropeOf(ctx, { name, src, x, y, w, h }) {
+  const { pivot } = FEELERS.find(({ piece }) => piece === name)
+  return RoundTurn.ropeOf(ctx, x, y, w, h, pivot.x / src.width, pivot.y / src.height)
 }
 //
 // The level's crawl runs but those round a floating platform (FLOAT_PAD).

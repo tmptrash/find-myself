@@ -1,6 +1,6 @@
 //
-// The hero slipping on the lake's sloping edge: having fallen into the water
-// where it is too shallow for him, his feet shoot out from under him toward
+// The hero slipping on a lake's sloping edge (the forest's, the cave's): having fallen into
+// the water where its bed slopes down to the deep, his feet shoot out from under him toward
 // the deep, he lands on his back (over SLIP_SEC) and slides down the bed on
 // it, feet first, his head trailing, to the spot he drowns at. He goes at
 // SPEED px/s on the average, gathering way and slowing down on the sand

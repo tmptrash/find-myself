@@ -1039,14 +1039,15 @@ export function drawRunningHero(k, legs, cfg) {
  * @param {number} cfg.angle - Deg he is turned
  * @param {number} cfg.phase - How far his legs are in their kick (cycles)
  * @param {number} cfg.dart - Which way his eye has darted (counted round DART_LOOKS)
+ * @param {Object} [cfg.look] - What is on him (a hero inst's `look`)
  */
 export function drawTurnedHero(k, legs, cfg) {
-  const { x, y, facing, angle, phase, dart } = cfg
+  const { x, y, facing, angle, phase, dart, look = null } = cfg
   k.pushTransform()
   k.pushTranslate(k.vec2(x, y))
   k.pushRotate(angle)
   HeroLegs.pose(legs, { x: 0, y: 0, facing, phase, groundAt: noGroundAt, dt: 0 })
-  drawRunBodyOverLegs(k, legs, 0, 0, facing, 1, null, dartSpriteName(dart))
+  drawRunBodyOverLegs(k, legs, 0, 0, facing, 1, look, dartSpriteName(dart))
   k.popTransform()
 }
 

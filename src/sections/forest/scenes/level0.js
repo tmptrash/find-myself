@@ -108,7 +108,7 @@ import * as PlantSway from '../utils/forest-plant-sway.js'
 import * as PlantRoots from '../utils/forest-plant-roots.js'
 import * as Layers from '../utils/forest-layers.js'
 import * as GroundRelief from '../utils/forest-ground-relief.js'
-import * as LakeSlide from '../utils/forest-lake-slide.js'
+import * as LakeSlide from '../../../utils/lake-slide.js'
 import * as ForestGroundLine from '../utils/forest-ground-line.js'
 import * as ForestCamera from '../utils/forest-camera.js'
 import { versioned } from '../../../utils/asset-url.js'
@@ -830,7 +830,7 @@ const DROWN_FEET_HALF = 11
 const DROWN_MAX_DRIFT = 230
 const DROWN_DRIFT_STEP = 2
 //
-// Going down the slope so, he slides on his back (forest-lake-slide.js),
+// Going down the slope so, he slides on his back (lake-slide.js),
 // kicking his legs DROWN_KICKS times a second.
 //
 const DROWN_KICKS = 2.2

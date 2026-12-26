@@ -1,5 +1,6 @@
-import * as Swim from '../utils/cave-swim.js'
 import * as BentPlant from '../../../utils/bent-plant.js'
+import * as FishBody from '../utils/cave-fish-body.js'
+import * as Swim from '../utils/cave-swim.js'
 //
 // A small fish of the upper lake (cave-upper-lake.js), swimming as the big
 // lake's fish do (cave-swim.js): a spine of SEGS bones in 3D — x and y as
@@ -18,15 +19,7 @@ import * as BentPlant from '../../../utils/bent-plant.js'
 // HOVER_TIME..+RANGE s, finning at HOVER_SPEED px/s. The water holds it in
 // (its `bounds`): a head pushed out of it is put back, and it turns for
 // another spot.
-// It is drawn in STRIPS upright slices of its picture (facing right),
-// each laid along its spine as seen from the side (a spine turned toward
-// the eye shows shorter; it faces the other way once its head is more than
-// FACING_EDGE of its length past its tail): from FAN_FROM of its length
-// back its tail fan swings toward the eye and away with its beat — seen
-// from the side shorter by up to FAN_SQUEEZE of it twice a beat — and from
-// WAG_FROM back its body bends a little up and down in a wave running back
-// along it (WAG_LAG rad behind by its tail's end), WAG px off its line
-// there at the most; each slice STRIP_OVERLAP px wider than its share.
+// It is drawn round its spine with both its flanks, its tail fan beating (cave-fish-body.js).
 //
 const SEGS = 5
 const CRUISE_SPEED = 16
@@ -51,25 +44,15 @@ const ROAM_TIME_RANGE = 5
 const HOVER_CHANCE = 0.3
 const HOVER_TIME = 1.5
 const HOVER_TIME_RANGE = 2.5
-const FACING_EDGE = 0.2
-const STRIPS = 10
-const STRIP_OVERLAP = 0.8
-const FAN_FROM = 0.72
-const FAN_SQUEEZE = 0.22
-const WAG_FROM = 0.35
-const WAG = 1.1
-const WAG_LAG = 2.4
 //
 // It pushes the algae it swims through: BODY_TALL of its length up and down
 // its middle, hardest at PUSH_SPEED px/s (by BentPlant.FISH_FORCE).
 //
 const BODY_TALL = 0.2
 const PUSH_SPEED = 45
-const LEAST_DX = 0.01
-const MAX_TILT = 0.9
-const DEG = 180 / Math.PI
 const TAU = Math.PI * 2
 const HALF = 0.5
+const WHITE = { r: 255, g: 255, b: 255 }
 
 /**
  * Creates a small fish swimming in the upper lake.
@@ -79,7 +62,7 @@ const HALF = 0.5
  * @param {number} cfg.x - World X of its head
  * @param {number} cfg.y - World Y of its head
  * @param {number} cfg.len - Its length (px)
- * @param {{sprite: string, h: number}} cfg.look - Its picture (facing right) and drawn height
+ * @param {{sprite: string, type: string, scale: number}} cfg.look - Its picture (facing right), its kind, world px a px of the kind's painting
  * @param {{x1: number, x2: number, top: number, floorAt: (x: number) => number}} cfg.bounds - The water it swims in: its head's span, its top, the lowest it goes at a world X
  * @returns {Object} Fish instance
  */
@@ -87,13 +70,16 @@ export function create(cfg) {
   const { k, rng, len } = cfg
   const dir = rng() < HALF ? -1 : 1
   const head = { x: cfg.x, y: cfg.y, z: (rng() * 2 - 1) * Z_MAX }
+  const body = FishBody.create({ k, type: cfg.look.type, scale: cfg.look.scale, bones: SEGS })
   const inst = {
     k,
     rng,
     len,
     look: cfg.look,
     bounds: cfg.bounds,
-    joints: Swim.createSpine(SEGS, head, dir, len / SEGS),
+    flanks: body,
+    joints: Swim.createSpine(SEGS, head, dir, body.seg),
+    way: { x: dir, y: 0, z: 0 },
     h: { x: dir, y: 0, z: 0 },
     want: { x: 0, y: 0, z: 0 },
     target: { x: cfg.x, y: cfg.y, z: head.z },
@@ -102,14 +88,9 @@ export function create(cfg) {
     stroke: { speed: 0, phase: 0, amp: BEAT_AMP, vert: BEAT_VERT },
     beat: rng() * TAU,
     turnSide: rng() < HALF ? -1 : 1,
-    facing: dir,
     roamIn: 0,
     hoverIn: 0,
-    quads: Array.from({ length: STRIPS }, (_, i) => k.quad(1 - (i + 1) / STRIPS, 0, 1 / STRIPS, 1)),
-    edges: Array.from({ length: STRIPS + 1 }, () => ({ x: 0, y: 0 })),
-    raw: { x: 0, y: 0 },
-    body: { x1: 0, x2: 0, y1: 0, y2: 0, vx: 0, vy: 0, full: PUSH_SPEED, force: BentPlant.FISH_FORCE },
-    pos: k.vec2(0, 0)
+    body: { x1: 0, x2: 0, y1: 0, y2: 0, vx: 0, vy: 0, full: PUSH_SPEED, force: BentPlant.FISH_FORCE }
   }
   pickRoam(inst)
   return inst
@@ -125,8 +106,8 @@ export function onUpdate(inst, dt) {
   roam(inst, dt)
   steer(inst, dt)
   keepInWater(inst)
-  Swim.followSpine(inst.joints, inst.h, inst.len / SEGS, MAX_BEND)
-  inst.facing = Swim.facingOf(inst.joints, inst.facing, inst.len * FACING_EDGE)
+  Swim.followSpine(inst.joints, inst.h, inst.flanks.seg, MAX_BEND)
+  FishBody.keepUp(inst.flanks, Swim.wayOf(inst.joints, inst.way), dt)
 }
 
 /**
@@ -147,24 +128,14 @@ export function bodyOf(inst) {
 }
 
 /**
- * Draws it along its spine (see STRIPS).
+ * Draws it.
  * @param {Object} inst - Fish instance
  */
 export function onDraw(inst) {
-  const { edges, raw } = inst
-  spineAt(inst, 0, edges[0])
-  let px = edges[0].x
-  let py = edges[0].y
-  for (let i = 1; i <= STRIPS; i++) {
-    spineAt(inst, i / STRIPS, raw)
-    const squeeze = squeezeAt(inst, (i - HALF) / STRIPS)
-    edges[i].x = edges[i - 1].x + (raw.x - px) * squeeze
-    edges[i].y = edges[i - 1].y + (raw.y - py) * squeeze
-    px = raw.x
-    py = raw.y
-  }
-  edges.forEach((edge, i) => (edge.y += wagAt(inst, i / STRIPS)))
-  inst.quads.forEach((quad, i) => drawStrip(inst, quad, edges[i], edges[i + 1]))
+  const frame = inst.k.getSprite(inst.look.sprite)?.data?.frames?.[0]
+  if (!frame) return
+  FishBody.pose(inst.flanks, inst.joints, inst.beat)
+  FishBody.onDraw(inst.flanks, frame.tex, frame.q, WHITE)
 }
 //
 // On to its spot, or hanging still there; a new spot when it is there or
@@ -239,58 +210,4 @@ function keepInWater(inst) {
   head.y = y
   head.z = z
   inst.hoverIn <= 0 && pickRoam(inst)
-}
-//
-// The point `u` of its length back from its head along its spine, as seen
-// from the side (into `out`).
-//
-function spineAt(inst, u, out) {
-  const at = u * SEGS
-  const i = Math.min(SEGS - 1, Math.floor(at))
-  const a = inst.joints[i]
-  const b = inst.joints[i + 1]
-  out.x = a.x + (b.x - a.x) * (at - i)
-  out.y = a.y + (b.y - a.y) * (at - i)
-  return out
-}
-//
-// One slice of its picture laid from `a` (its head's side) to `b`: as
-// long as that stretch, turned along it the way the fish faces (a stretch
-// of a body bent round in a turn pointing the other way is tilted no more
-// than MAX_TILT, never turned over).
-//
-function drawStrip(inst, quad, a, b) {
-  const dx = (a.x - b.x) * inst.facing
-  const dy = (a.y - b.y) * inst.facing
-  const tilt = Math.atan2(dy, Math.max(Math.abs(dx), LEAST_DX))
-  inst.pos.x = (a.x + b.x) * HALF
-  inst.pos.y = (a.y + b.y) * HALF
-  inst.k.drawSprite({
-    sprite: inst.look.sprite,
-    quad,
-    pos: inst.pos,
-    anchor: 'center',
-    width: Math.hypot(dx, dy) + STRIP_OVERLAP,
-    height: inst.look.h,
-    angle: Swim.clamp(tilt, -MAX_TILT, MAX_TILT) * DEG,
-    flipX: inst.facing < 0
-  })
-}
-//
-// How far off its line its body is `u` of its length back (see WAG_FROM).
-//
-function wagAt(inst, u) {
-  if (u <= WAG_FROM) return 0
-  const s = (u - WAG_FROM) / (1 - WAG_FROM)
-  return WAG * s * s * Math.sin(inst.beat - s * WAG_LAG)
-}
-//
-// How much of its length a slice `u` of it back shows, its tail fan swung
-// toward the eye or away (see FAN_FROM).
-//
-function squeezeAt(inst, u) {
-  if (u <= FAN_FROM) return 1
-  const s = (u - FAN_FROM) / (1 - FAN_FROM)
-  const swing = Math.sin(inst.beat - WAG_LAG)
-  return 1 - FAN_SQUEEZE * s * swing * swing
 }

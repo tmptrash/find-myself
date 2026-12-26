@@ -4,6 +4,7 @@ import { solveTwoBone } from '../../../utils/two-bone-ik.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as Parts from '../utils/cave-jumper-parts.js'
+import * as RoundTurn from '../utils/cave-round-turn.js'
 import * as Surface from '../utils/cave-surface.js'
 //
 // The fly (jumpers.png's lower insect, cave-jumper-parts.js): a domed
@@ -88,12 +89,10 @@ import * as Surface from '../utils/cave-surface.js'
 // where it was going, a landing on its spot, a hover or a sit runs down —
 // with no fear, no flight and no legs worked out; it is not drawn.
 // In the air its body leans with its pull (PITCH rad at most) and turns
-// to face the way it goes (once faster than FACE_SPEED that way) — round, as
-// a thing with a width does (TURN: seen end on its round body is still
-// TURN.least of its length wide, and what it carries on its two sides — a
-// wing, three legs and a feeler each — stands TURN.spread px to either side
-// of it there, the near ones toward its tail, the far ones toward its head:
-// narrowed as one flat picture it showed a paper fly edge on); its
+// to face the way it goes (once faster than FACE_SPEED that way) — round, over
+// TURN_TIME s, as a thing with a body does (cave-round-turn.js: its body BROAD of its height
+// broad, its legs' hips, knees and feet LEG_OUT, its wings WING_OUT and its feelers FEELER_OUT
+// px out to its two sides: narrowed as one flat picture it showed a paper fly edge on); its
 // legs hang under it (HANG), swinging a little; its wings buzz — each
 // one's tip aimed at a point swung round its root BUZZ_HZ times a second
 // up and back (WING_UP rad off its body's line, BUZZ_AMP either way) —
@@ -181,7 +180,12 @@ const LURE_TURN = 0.45
 const LURE_TURN_RANGE = 0.5
 const PITCH = 0.35
 const FACE_SPEED = 30
-const TURN = { least: 0.62, spread: 3.2 }
+const TURN_TIME = 0.24
+const BROAD = 0.85
+const LEG_OUT = [24, 80, 95]
+const TURN_LIFT = 12
+const WING_OUT = { root: 22, folded: 0.15, spread: 0.75, across: -0.5 }
+const FEELER_OUT = { root: 16, lean: 0.4 }
 const BUZZ_HZ = 13
 const BUZZ_AMP = 0.85
 const WING_UP = -2.05
@@ -324,7 +328,8 @@ export function create(cfg) {
     awayX: 0,
     awayY: 0,
     t: Math.random() * TAU,
-    feet: LEGS.flatMap(() => [false, true]).map(far => ({ far, x: 0, y: 0 })),
+    feet: LEGS.flatMap(() => [false, true]).map(far => ({ far, x: 0, y: 0, joints: LEG_OUT.map(() => ({ x: 0, y: 0 })) })),
+    joints: LEG_OUT.map(() => ({ x: 0, y: 0 })),
     p: { x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0 },
     q: { x: 0, y: 0 },
     knee: { x: 0, y: 0 }
@@ -440,34 +445,106 @@ export function onDraw(inst, view) {
   const mirror = inst.hx * inst.gy - inst.hy * inst.gx < 0 ? -1 : 1
   const jitter = inst.mode === MODE.SIT ? 0 : Math.sin(inst.t * JITTER_HZ * TAU) * JITTER
   Parts.tint(inst.parts, inst.nearColor, inst.farColor)
-  Parts.turnRound(inst.turned, k, inst, TURN.least)
-  const aside = inst.mode === MODE.SIT ? 0 : TURN.spread * inst.turned.side / (UNIT * Math.abs(inst.turned.wide))
+  Parts.turnRound(inst.turned, k, inst, TURN_TIME)
   k.pushTransform()
   k.pushTranslate(inst.parts.v.set(inst.x, inst.y + jitter))
   k.pushRotate((Math.atan2(inst.hy, inst.hx) + inst.turned.off) * DEG)
-  k.pushScale(inst.parts.s.set(UNIT * inst.turned.wide, UNIT * mirror))
-  drawSide(inst, true, aside)
-  Parts.drawPart(inst.parts, BODY.piece, 0, 0, BODY.origin, 0, 1)
-  drawSide(inst, false, -aside)
+  k.pushScale(inst.parts.s.set(UNIT, UNIT * mirror))
+  inst.turned.turn < 1 ? drawTurning(inst) : drawSideOn(inst)
   k.popTransform()
   Parts.tint(inst.parts, null, null)
 }
+function drawSideOn(inst) {
+  drawSide(inst, true)
+  Parts.drawPart(inst.parts, BODY.piece, 0, 0, BODY.origin, 0, 1)
+  drawSide(inst, false)
+}
 //
-// What it carries on one of its sides — the far one behind its body, the
-// near one over it —, `aside` sheet px along its own line off where it is
-// drawn side on (see TURN).
+// What it carries on one of its sides: the far one behind its body, the
+// near one over it.
 //
-function drawSide(inst, far, aside) {
-  const { k } = inst
+function drawSide(inst, far) {
   const side = far ? 1 : 0
-  aside && k.pushTransform()
-  aside && k.pushTranslate(inst.parts.v.set(aside, 0))
   far && drawFeeler(inst, FEELERS[0])
   far && drawWings(inst, true)
   for (let i = 0; i < LEGS.length; i++) drawLeg(inst, i * 2 + side)
   far || drawWings(inst, false)
   far || drawFeeler(inst, FEELERS[1])
-  aside && k.popTransform()
+}
+//
+// Turning round: what stands out to either side of it behind its middle, its round
+// body, what stands before it.
+//
+function drawTurning(inst) {
+  const { parts } = inst
+  for (let i = 0; i < inst.feet.length; i++) poseLeg(inst, i)
+  drawTurnedSides(inst, false)
+  RoundTurn.drawRound(inst.k, Parts.frameOf(parts), parts.parts.get(BODY.piece), inst.turned.round, { x: 0, y: 0, pivot: BODY.origin, breadth: BROAD, color: Parts.colorOf(parts), opacity: parts.seen })
+  drawTurnedSides(inst, true)
+}
+function drawTurnedSides(inst, before) {
+  const { parts, turned: { round } } = inst
+  for (let side = -1; side <= 1; side += 2) {
+    const share = RoundTurn.nearness(round, side)
+    Parts.mix(parts, share)
+    LEGS.forEach((leg, n) => RoundTurn.depth(round, HIPS[n].x, side * LEG_OUT[0]) > 0 === before && drawTurnedLeg(inst, n, side))
+    RoundTurn.depth(round, FEELER_AT.x, side * FEELER_OUT.root) > 0 === before && drawTurnedFeeler(inst, side, share)
+    RoundTurn.depth(round, -WING_OUT.root, side * WING_OUT.root) > 0 === before && drawTurnedWings(inst, side, share)
+  }
+  Parts.mix(parts, null)
+}
+function drawTurnedLeg(inst, n, side) {
+  const { round } = inst.turned
+  const at = RoundTurn.layLeg(round, side, (n + (side > 0 ? 0 : 1)) % 2, inst.feet[n * 2].joints, inst.feet[n * 2 + 1].joints, LEG_OUT, inst.mode === MODE.SIT ? TURN_LIFT : 0, inst.joints)
+  layLeg(inst, LEGS[n], at, round.c < 0 ? -1 : 1, false)
+}
+function drawTurnedWings(inst, side, share) {
+  Parts.tint(inst.parts, inst.wingColor, inst.wingFarColor)
+  Parts.mix(inst.parts, share)
+  const up = FAR_WING_UP * (1 - share)
+  const sits = inst.mode === MODE.SIT
+  sits && drawTurnedWing(inst, side, FOLD_ANGLE + up, FOLD_LONG, FOLD_ACROSS, WING_OUT.folded, 1)
+  for (let ghost = 0; ghost < 2 && !sits; ghost++) drawTurnedWing(inst, side, WING_UP + up + beatOf(inst, ghost), 1, 1, WING_OUT.spread, ghost ? GHOST_TRAIL : GHOST)
+  Parts.tint(inst.parts, inst.nearColor, inst.farColor)
+  Parts.mix(inst.parts, share)
+}
+function drawTurnedWing(inst, side, angle, long, across, lean, opacity) {
+  const { parts } = inst
+  RoundTurn.drawPlate(inst.k, Parts.frameOf(parts), parts.parts.get(WING.piece), inst.turned.round, {
+    root: WING.root,
+    tip: WING.tip,
+    x: WING_AT.x,
+    y: WING_AT.y,
+    z: side * WING_OUT.root,
+    angle,
+    long: WING.scale * long,
+    across: WING.scale * across,
+    outward: side * lean,
+    slant: side * WING_OUT.across,
+    color: Parts.colorOf(parts),
+    opacity: opacity * parts.seen
+  })
+}
+function drawTurnedFeeler(inst, side, share) {
+  const { parts } = inst
+  const feeler = FEELERS[share > HALF ? 1 : 0]
+  RoundTurn.drawRope(inst.k, Parts.frameOf(parts), parts.parts.get(feeler.piece), inst.turned.round, {
+    x: FEELER_AT.x,
+    y: FEELER_AT.y,
+    z: side * FEELER_OUT.root,
+    angle: FEELER_ANGLE + FEELER_FAR * (1 - share) - Math.atan2(feeler.tip.y - feeler.root.y, feeler.tip.x - feeler.root.x),
+    outward: side * FEELER_OUT.lean,
+    size: FEELER_SCALE,
+    color: Parts.colorOf(parts),
+    opacity: parts.seen
+  })
+}
+//
+// How far a beating wing is off the middle of its beat now (rad); `ghost`: the fainter
+// one trailing it.
+//
+function beatOf(inst, ghost) {
+  return Math.sin((inst.t * BUZZ_HZ - ghost * GHOST_LAG) * TAU) * BUZZ_AMP
 }
 //
 // Whether anything it fears is within its reach of it: the way away from
@@ -1010,11 +1087,14 @@ function hangLegs(inst) {
     inst.feet[i].y = toWorldY(inst, lx, ly)
   }
 }
-//
-// A leg in its frame: its knee solved from hip and foot; a front foot
-// rubbing (its spot swung to and fro) while it rubs.
-//
 function drawLeg(inst, i) {
+  layLeg(inst, LEGS[i >> 1], poseLeg(inst, i), 1, inst.feet[i].far)
+}
+//
+// A leg's joints in its frame: its hip, its knee solved from hip and foot, its
+// foot; a front foot rubbing (its spot swung to and fro) while it rubs.
+//
+function poseLeg(inst, i) {
   const leg = LEGS[i >> 1]
   const hip = hipOf(inst, i)
   const rub = inst.mode === MODE.SIT && inst.rubFor > 0 && i >> 1 === LEGS.length - 1 ? Math.sin(inst.t * RUB_HZ * TAU + i) * HANG_SWING * 2 : 0
@@ -1024,11 +1104,19 @@ function drawLeg(inst, i) {
   const b = boneLen(SHIN) * LEG_SCALE
   const knee = solveTwoBone(hip.x, hip.y, fx, fy, a, b, leg.bend, IK_MARGIN, inst.knee)
   const reach = Math.hypot(fx - knee.x, fy - knee.y) || 1
-  const ax = knee.x + (fx - knee.x) * Math.min(1, b / reach)
-  const ay = knee.y + (fy - knee.y) * Math.min(1, b / reach)
-  const far = inst.feet[i].far
-  Parts.drawBone(inst.parts, THIGH.piece, THIGH.p, THIGH.q, hip.x, hip.y, knee.x, knee.y, LEG_SCALE, far)
-  Parts.drawBone(inst.parts, leg.shin, SHIN.p, SHIN.q, knee.x, knee.y, ax, ay, LEG_SCALE, far)
+  const on = Math.min(1, b / reach)
+  const [top, middle, end] = inst.feet[i].joints
+  top.x = hip.x
+  top.y = hip.y
+  middle.x = knee.x
+  middle.y = knee.y
+  end.x = knee.x + (fx - knee.x) * on
+  end.y = knee.y + (fy - knee.y) * on
+  return inst.feet[i].joints
+}
+function layLeg(inst, leg, [hip, knee, foot], hand, far) {
+  Parts.drawBone(inst.parts, THIGH.piece, THIGH.p, THIGH.q, hip.x, hip.y, knee.x, knee.y, LEG_SCALE * hand, far)
+  Parts.drawBone(inst.parts, leg.shin, SHIN.p, SHIN.q, knee.x, knee.y, foot.x, foot.y, LEG_SCALE * hand, far)
 }
 //
 // Its wings (the near pair over its body, or the far one behind it), in
@@ -1047,7 +1135,7 @@ function drawWingPair(inst, far) {
     return
   }
   for (let ghost = 0; ghost < 2; ghost++) {
-    const angle = WING_UP + up + Math.sin((inst.t * BUZZ_HZ - ghost * GHOST_LAG) * TAU) * BUZZ_AMP
+    const angle = WING_UP + up + beatOf(inst, ghost)
     Parts.drawFolded(inst.parts, WING.piece, WING.root, WING.tip, WING_AT.x, WING_AT.y, angle, WING.scale, WING.scale, far, ghost ? GHOST_TRAIL : GHOST)
   }
 }

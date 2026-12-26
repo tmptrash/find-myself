@@ -1107,11 +1107,10 @@ export const CAVE_CFG = {
     fibreLight: '#b07a52',      // Pale fibres
     moss: '#5c5614',            // Moss on what faces up
     mossLight: '#908a28',       // Its lit tops
-    thorn: '#d8c8a4',           // A thorn's tip, old bone
-    thornRoot: '#8a7358',       // … its root, gone brown
-    bulb: '#674937',            // The bulb the eye sits in, and its lids
-    bulbLight: '#895c41',       // Its lit top
-    lidRim: '#9c6a4a'           // Its lids' thick rims
+    lidRim: '#9c6a4a',          // Its lids' thick rims
+    wood: '#a8805a',            // The torn wood it was broken off by
+    woodLight: '#cfa97c',       // Its lit fibres
+    woodShade: '#4f3526'        // Its dark ones, and the wood deep in the break
   },
   //
   // The roots in the soil (cave-stalk-roots.js): the stalk-eyes' old brown

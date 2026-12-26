@@ -7,6 +7,8 @@ import * as CanvasBackdrop from '../../../utils/canvas-backdrop.js'
 import * as TouchControls from '../../../utils/touch-controls.js'
 import { set, get } from '../../../utils/progress.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
+import * as FadeLayer from '../../../utils/fade-layer.js'
+import * as LakeSlide from '../../../utils/lake-slide.js'
 import * as CaveBakes from './cave-bakes.js'
 import { initTouchInput } from '../../../utils/touch-input.js'
 import { goToMenuAfterAssets } from '../../../utils/lesson-assets.js'
@@ -1001,6 +1003,23 @@ const LAKE_DRAG = 20
 //
 const LAKE_DROWN_SINK = 48
 const LAKE_DROWN_SEC = CFG.game.drownMaxSec
+//
+// On the lake's right side its bed slopes down steeply from the bank: drowning over it he
+// goes down to it (at LAKE_SINK) and slips, landing on his back, and slides to its bottom on it as in
+// the forest's lake (lake-slide.js), kicking his legs SLIDE_KICKS times a second; what
+// is left of his time he lies there. The slope runs from SLIDE_FROM_X on; its bottom is the first
+// spot, looked for every SLIDE_STEP px, where the bed drops less than SLIDE_LEVEL px a px
+// (over SLIDE_REACH px either way). All of him lies within SLIDE_HALF px of his middle.
+// It takes him SLIDE_CATCH px over
+// where he comes to rest.
+//
+const SLIDE_FROM_X = 1640
+const SLIDE_STEP = 4
+const SLIDE_LEVEL = 0.2
+const SLIDE_REACH = 30
+const SLIDE_CATCH = 3
+const SLIDE_KICKS = 2.2
+const SLIDE_HALF = 80
 const SHORE_DIP = 6
 const HALF = 0.5
 const TAU = Math.PI * 2
@@ -1247,6 +1266,11 @@ function build(k) {
     flyWant: { x: 0, y: 0 },
     underLake: false,
     drownFor: null,
+    drownSlide: null,
+    slideFor: 0,
+    slideLegs: null,
+    slideRect: { x: 0, y: 0, w: SLIDE_HALF * 2, h: SLIDE_HALF * 2 },
+    drawSlideFn: null,
     inLake: false,
     lakeStirred: false,
     inTrumpet: false,
@@ -1491,6 +1515,7 @@ function onUpdate(inst) {
   const char = inst.heroInst?.character
   if (inst.dead) updateBitten(inst) || updateRespawn(inst)
   else if (inst.inTrumpet) holdInTrumpet(inst)
+  else if (inst.drownSlide) slideDown(inst)
   else if (FlyLift.isOn(inst.lift)) holdInLift(inst, char)
   else if (inst.hangs) holdInHole(char)
   else char?.exists?.() && updateHero(inst, char)
@@ -3477,12 +3502,14 @@ function burstHero(inst, x, y) {
 function wadeLake(inst, char, wet) {
   const falls = wet && !inst.inLake && !char.isGrounded()
   const under = wet && inst.underLake
-  inst.drownFor !== null && (char.vel.y = LAKE_DROWN_SINK)
+  const slips = inst.drownFor !== null && char.pos.x > SLIDE_FROM_X
+  inst.drownFor !== null && (char.vel.y = slips ? LAKE_SINK : LAKE_DROWN_SINK)
   wet && char.vel.y > LAKE_SINK && (char.vel.y += (LAKE_SINK - char.vel.y) * Math.min(1, inst.k.dt() * LAKE_DRAG))
   inst.inLake = wet
   falls && fallIntoLake(inst, char.pos.x)
   under && !inst.lakeStirred && stirLake(inst, char.pos.x)
   under && startDrowning(inst)
+  slips && startSlide(inst, char)
   wet || (inst.lakeStirred = false)
 }
 function fallIntoLake(inst, x) {
@@ -3512,9 +3539,74 @@ function startDrowning(inst) {
   dropOffStep(inst)
   releaseGamePhysicalKeys()
 }
+//
+// Down on the bed's slope, he slips (see SLIDE_FROM_X): from now on the slide has him, not
+// his body, and he is drawn by drawSlide. On a slope he rests by the higher of his feet
+// (Ground.walkOn): the slide takes him as high over the bed's own line as he is.
+//
+function startSlide(inst, char) {
+  const { x, y } = char.pos
+  const rest = Ground.walkOn(Layout.lakeFloor(), x)
+  if (rest === null || y + Layout.HERO_FEET_DY < rest - SLIDE_CATCH) return
+  const slide = LakeSlide.create({ fromX: x, toX: slopeBottomX(x), bedAt: lakeBedAt, feet: lakeBedAt(x) - y })
+  if (!slide) return
+  inst.drownSlide = slide
+  inst.slideFor = 0
+  inst.heroInst.isSubmerging = true
+  char.vel.x = 0
+  char.vel.y = 0
+  dropOffStep(inst)
+  slideDown(inst)
+}
+function slideDown(inst) {
+  const { drownSlide: slide, heroInst: hero } = inst
+  const dt = inst.k.dt()
+  inst.slideFor += dt
+  inst.drownFor += dt
+  LakeSlide.place(slide, inst.slideFor / slide.sec)
+  hero.drownSinkX = slide.x
+  hero.drownSinkY = slide.y
+  inst.slideFor >= slide.sec && inst.drownFor >= LAKE_DROWN_SEC && killHero(inst)
+}
+//
+// Where the bed's slope under X ends, toward the lake's middle.
+//
+function slopeBottomX(x) {
+  let to = x
+  while (to > SLIDE_FROM_X && lakeBedAt(to - SLIDE_REACH) - lakeBedAt(to + SLIDE_REACH) > SLIDE_LEVEL * SLIDE_REACH * 2) to -= SLIDE_STEP
+  return to
+}
+function lakeBedAt(x) {
+  return Ground.topAt(Layout.lakeFloor(), x)
+}
+function drawSlide(inst) {
+  const { k, drownSlide: slide, heroInst: hero } = inst
+  if (!slide || inst.dead) return
+  inst.slideLegs ??= Hero.createRunLegs(k)
+  Hero.drawTurnedHero(k, inst.slideLegs, {
+    x: slide.x + hero.shake.x,
+    y: slide.y,
+    facing: slide.dir,
+    angle: slide.angle,
+    phase: k.time() * SLIDE_KICKS,
+    dart: hero.panicDir,
+    look: hero.look
+  })
+}
+//
+// The same once more over the water, faintly (see Z_SUNK_HERO).
+//
+function drawSunkSlide(inst) {
+  const { slideRect: rect, drownSlide: slide } = inst
+  if (!slide || inst.dead) return
+  rect.x = slide.x - SLIDE_HALF
+  rect.y = slide.y - SLIDE_HALF
+  FadeLayer.drawFaded(inst.k, rect, SUNK_HERO_SHOW, inst.drawSlideFn)
+}
 function leaveLake(inst) {
   inst.underLake = false
   inst.drownFor = null
+  inst.drownSlide = null
   Hero.setUpright(inst.heroInst, false)
   Hero.setKicking(inst.heroInst, false)
   inst.inLake = false
@@ -3563,6 +3655,7 @@ function placeHero(inst, spot, on) {
 //
 function startClean(inst) {
   inst.drownFor = null
+  inst.drownSlide = null
   clearGlow(inst)
   Mud.clear(inst.mud)
 }
@@ -4096,7 +4189,7 @@ function settleOnStep(inst, char) {
 // stops).
 //
 function keepOffWalls(inst, char) {
-  if (inst.dead || inst.inTrumpet || !char.has('body')) return
+  if (inst.dead || inst.inTrumpet || inst.drownSlide || !char.has('body')) return
   const box = char.worldArea().bbox()
   const half = box.width * HALF
   const mid = char.pos.x
@@ -4347,6 +4440,9 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_CRUMBLE), { draw: () => inst.lakeSeen && Crumble.onDraw(inst.crumble) }])
   k.add([k.z(Z_SUNK_STRIDERS), { draw: () => inst.lakeSeen && drawStriders(inst, true) }])
   k.add([k.z(Z_WATER), { draw: () => inst.lakeSeen && CaveLake.onDraw(inst.lake, inst.drawView) }])
+  inst.drawSlideFn = () => drawSlide(inst)
+  k.add([k.z(Z_WADING_HERO), { draw: inst.drawSlideFn }])
+  k.add([k.z(Z_SUNK_HERO), { draw: () => drawSunkSlide(inst) }])
   k.add([k.z(Z_SUNK_HERO), { draw: () => (inst.underLake || inst.drownFor !== null) && !inst.dead && Hero.drawFaint(inst.heroInst, SUNK_HERO_SHOW) }])
   k.add([k.z(Z_POOL_BED), { draw: () => Pool.onDrawBed(inst.pool, inst.drawView) }])
   k.add([k.z(Z_POOL), { draw: () => Pool.onDraw(inst.pool, inst.drawView) }])

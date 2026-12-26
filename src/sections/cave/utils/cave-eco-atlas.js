@@ -1,8 +1,9 @@
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { getRGB } from '../../../utils/helper.js'
-import { insideOf } from '../../../utils/limb-inside.js'
+import * as JoinedLimb from '../../../utils/joined-limb.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
+import * as RoundTurn from './cave-round-turn.js'
 //
 // How the burrows' animals look (cave-eco.js): one small baked atlas
 // (built once per page, loaded once per live k, grained like every bake)
@@ -165,23 +166,17 @@ const MID_COLS = 64
 const MID_ALPHA = 60
 const MID_SOFT = 2
 const SIDE_HOLD = 0.25
-const TURN_THIN = 0.3
 //
 // How many legs, hands and gills a newt has.
 //
 const NEWT_LIMBS = 4
-//
-// Its legs' pieces have insides of their own, laid over the whole leg so that no joint shows (limb-inside.js; px of its sheet).
-//
-const INSIDE = 'Inside'
-const NEWT_INSIDE = { by: 3, soft: 26 }
 const PARTS = [
-  { name: 'glowAphidBody', piece: 'glowAphidBody', size: SIZE.glow, pivot: [0.45, 0.6] },
-  { name: 'glowAphidFeeler0', piece: 'glowAphidFeeler0', size: SIZE.glow, root: 'b' },
-  { name: 'glowAphidFeeler1', piece: 'glowAphidFeeler1', size: SIZE.glow, root: 'b' },
+  { name: 'glowAphidBody', piece: 'glowAphidBody', size: SIZE.glow, pivot: [0.45, 0.6], round: true },
+  { name: 'glowAphidFeeler0', piece: 'glowAphidFeeler0', size: SIZE.glow, root: 'b', rope: true },
+  { name: 'glowAphidFeeler1', piece: 'glowAphidFeeler1', size: SIZE.glow, root: 'b', rope: true },
   { name: 'wormBody', piece: 'wormBody', size: SIZE.worm, kind: KIND.STRIP },
-  { name: 'louseShell', piece: 'louseShell', size: SIZE.louse, kind: KIND.STRIP, hollow: LOUSE_HOLLOW },
-  { name: 'louseHead', piece: 'louseHead', size: SIZE.louse, pivot: [0.2, 0.5] },
+  { name: 'louseShell', piece: 'louseShell', size: SIZE.louse, kind: KIND.STRIP, hollow: LOUSE_HOLLOW, round: true },
+  { name: 'louseHead', piece: 'louseHead', size: SIZE.louse, pivot: [0.2, 0.5], round: true },
   { name: 'blindNewtBody', piece: 'blindNewtBody', size: SIZE.newt, kind: KIND.STRIP, mid: true, jaw: BLIND_JAW },
   { name: 'hopperBit0', piece: 'hopperShin0', size: SIZE.hopper },
   { name: 'hopperBit1', piece: 'hopperFoot1', size: SIZE.hopper },
@@ -189,10 +184,8 @@ const PARTS = [
   { name: 'hopperBit3', piece: 'hopperTibia', size: SIZE.hopper },
   ...limbs('glowAphid', SIZE.glow, 3),
   ...limbs('louse', SIZE.louse, 5),
-  ...limbs('blindNewt', SIZE.newtLeg, NEWT_LIMBS),
+  ...limbs('blindNewt', SIZE.newtLeg, NEWT_LIMBS).map(spec => ({ ...spec, joined: true })),
   ...rooted('blindNewtHand', SIZE.newtLeg, 'l'),
-  ...limbs('blindNewt', SIZE.newtLeg, NEWT_LIMBS).map(insideSpec),
-  ...rooted('blindNewtHand', SIZE.newtLeg, 'l').map(insideSpec),
   ...rooted('blindNewtGill', SIZE.newt, 'r')
 ]
 //
@@ -365,35 +358,13 @@ export function drawPart(k, part, x, y, angle, mirrored, opacity = 1, scale = 1,
 }
 
 /**
- * How wide a part of an animal turning round is drawn: from the way it
- * faced (-1: its new facing mirrored) through its least width at the
- * turn's middle (it swings toward the eye; TURN_THIN for what has no
- * width of its own) out to the way it faces now (1).
- * @param {number} turn - How far the turn has come, 0 … 1
- * @param {number} [least=TURN_THIN] - The least width, of its length
- * @returns {number}
- */
-export function turnWidth(turn, least = TURN_THIN) {
-  const wide = -Math.cos(turn * Math.PI)
-  return (wide < 0 ? -1 : 1) * Math.max(least, Math.abs(wide))
-}
-
-/**
- * Starts drawing a part of an animal that is turning round: until
- * k.popTransform() everything is drawn `w` as wide left to right about
- * its middle (turnWidth), moved `dx` px aside.
+ * The atlas as Kaplay holds it (its texture and its quad on that), for what is
+ * drawn off it as a mesh of its own.
  * @param {Object} k - Kaplay instance
- * @param {number} x - World X of its middle
- * @param {number} y - World Y of its middle
- * @param {number} w - How wide (signed: mirrored below 0)
- * @param {number} [dx=0] - Px aside
+ * @returns {{tex: Object, q: Object}|undefined} Undefined until it is loaded
  */
-export function pushTurn(k, x, y, w, dx = 0) {
-  const own = bakedFor.get(k)
-  k.pushTransform()
-  k.pushTranslate(own.v.set(x + dx, y))
-  k.pushScale(own.v.set(w, 1))
-  k.pushTranslate(own.v.set(-x, -y))
+export function frameOf(k) {
+  return k.getSprite(SPRITE)?.data?.frames?.[0]
 }
 
 /**
@@ -414,6 +385,27 @@ export function pushTurn(k, x, y, w, dx = 0) {
 export function drawLimb(k, part, x1, y1, x2, y2, mirrored, far, opacity = 1, scale = 1, tint = undefined) {
   const way = Math.atan2(y2 - y1, x2 - x1)
   drawPart(k, part, x1, y1, way - (mirrored ? Math.PI - part.axis : part.axis), mirrored, opacity, scale, far, 1, tint)
+}
+
+/**
+ * Draws a thigh and a shin as one limb that bends (joined-limb.js: a newt's).
+ * @param {Object} k - Kaplay instance
+ * @param {Object} thigh - The thigh's limb part
+ * @param {Object} shin - The shin's limb part
+ * @param {number} hx - World X of the hip
+ * @param {number} hy - World Y of it
+ * @param {number} kx - World X of the knee
+ * @param {number} ky - World Y of it
+ * @param {number} fx - World X of the foot
+ * @param {number} fy - World Y of it
+ * @param {boolean} mirrored - Mirrored left to right
+ * @param {boolean} far - Tinted as a limb on the far side
+ * @param {number} [scale=1] - Its size, of its own
+ * @param {Object} [tint] - A colour its pictures are multiplied by (see drawPart)
+ * @param {number} [opacity=1]
+ */
+export function drawJoined(k, thigh, shin, hx, hy, kx, ky, fx, fy, mirrored, far, scale = 1, tint = undefined, opacity = 1) {
+  JoinedLimb.onDraw(k, frameOf(k), thigh, shin, { x1: hx, y1: hy, x2: kx, y2: ky, x3: fx, y3: fy, size: thigh.size * scale, mirrored, color: tint ?? (far ? bakedFor.get(k).far : undefined), opacity })
 }
 
 /**
@@ -439,10 +431,10 @@ export function drawLooseLeg(k, thigh, shin, x, y, way, bend, mirrored, opacity 
   const ky = y + Math.sin(way) * thigh.len * scale
   const fx = kx + Math.cos(way + bend) * shin.len * scale
   const fy = ky + Math.sin(way + bend) * shin.len * scale
+  hand && drawPart(k, hand, fx, fy, way + bend, mirrored, opacity, scale, false, 1, tint)
+  if (thigh.band) return drawJoined(k, thigh, shin, x, y, kx, ky, fx, fy, mirrored, false, scale, tint, opacity)
   drawLimb(k, thigh, x, y, kx, ky, mirrored, false, opacity, scale, tint)
   drawLimb(k, shin, kx, ky, fx, fy, mirrored, false, opacity, scale, tint)
-  hand && drawPart(k, hand, fx, fy, way + bend, mirrored, opacity, scale, false, 1, tint)
-  thigh.inside && drawLooseLeg(k, thigh.inside, shin.inside, x, y, way, bend, mirrored, opacity, scale, hand?.inside, tint)
 }
 
 /**
@@ -545,7 +537,7 @@ export function drawStrands(k, x1, y1, x2, y2, half, share) {
 export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 1, uTo = 1, shade = null, uFrom = 0, tornTail = 0, tornHead = 0, seed = 0, tint = undefined) {
   const own = bakedFor.get(k)
   own.uFrom = uFrom
-  const frame = k.getSprite(SPRITE)?.data?.frames?.[0]
+  const frame = frameOf(k)
   if (!frame) return
   const q = frame.q
   own.pts.length = 0
@@ -580,7 +572,7 @@ export function drawStrip(k, part, xs, ys, count, side, girth = null, opacity = 
  */
 export function layRound(k, part, body) {
   const own = bakedFor.get(k)
-  const frame = k.getSprite(SPRITE)?.data?.frames?.[0]
+  const frame = frameOf(k)
   own.round ??= newRound(k)
   own.round.frame = frame ?? null
   if (!frame) return
@@ -1069,9 +1061,6 @@ function limbs(prefix, size, count) {
     { name: `${prefix}Shin${i}`, piece: `${prefix}Shin${i}`, size, kind: KIND.LIMB }
   ]).flat()
 }
-function insideSpec(spec) {
-  return { ...spec, name: spec.name + INSIDE, isInside: true }
-}
 function rooted(prefix, size, root) {
   return Array.from({ length: NEWT_LIMBS }, (_, i) => ({ name: `${prefix}${i}`, piece: `${prefix}${i}`, size, root }))
 }
@@ -1082,7 +1071,6 @@ function rooted(prefix, size, root) {
 function loadOn(k, baked, newtsOnly) {
   k.loadSprite(SPRITE, baked.canvas, { singular: true, filter: 'linear' })
   const parts = Object.fromEntries(Object.entries(baked.parts).map(([name, part]) => [name, { ...part, anchor: k.vec2(part.ax, part.ay), anchorMirrored: k.vec2(-part.ax, part.ay) }]))
-  Object.keys(parts).forEach(name => (parts[name].inside = parts[name + INSIDE] ?? null))
   bakedFor.set(k, { newtsOnly, parts, v: k.vec2(0, 0), far: getRGB(k, COLORS.farLeg), torn: { flesh: getRGB(k, COLORS.louseFlesh), rim: getRGB(k, COLORS.louseTorn), p: [k.vec2(0, 0), k.vec2(0, 0), k.vec2(0, 0)] }, pts: [], uv: [], idx: [], colors: [], uFrom: 0, cross: { x: 0, y: 0, nx: 0, ny: 0, full: 0, top: 0, bottom: 0, upFull: 0, downFull: 0, vTop: 0, vBot: 0, vMid: 0, fold: STRIP_FOLD }, way: { tx: 1, ty: 0 }, sx: new Float32Array(STRIP_MAX), sy: new Float32Array(STRIP_MAX), round: null, side: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), pool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), uvPool: Array.from({ length: STRIP_CORNERS }, () => k.vec2(0, 0)), colorPool: Array.from({ length: STRIP_CORNERS }, () => k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)) })
   return parts
 }
@@ -1138,10 +1126,14 @@ function build(specs, spots) {
       axis: item.axis ?? 0,
       sole: item.sole ?? 0,
       len: item.len ?? 0,
+      size: item.size,
+      band: item.band ?? null,
       mids: item.mids ?? null,
       backs: item.backs ?? null,
       tailFrom: item.tailFrom ?? 0,
       solid: item.solid ?? null,
+      rope: item.rope ?? null,
+      pivot: { x: item.pivot[0] * item.src.width * item.size, y: item.pivot[1] * item.src.height * item.size },
       jaw: item.jaw ?? null
     }
   })
@@ -1163,6 +1155,7 @@ function itemOf(spec) {
     item.pivot = [top.x / src.width, top.y / src.height]
     item.axis = Math.atan2(low.y - top.y, low.x - top.x)
     item.len = Math.hypot(low.x - top.x, low.y - top.y) * spec.size
+    spec.joined && (item.band = JoinedLimb.bandOf(copyOf(src), top, low))
   }
   if (spec.root) {
     const at = middleOf(src, spec.root, ROOT_END)
@@ -1175,7 +1168,8 @@ function itemOf(spec) {
   bands && (item.tailFrom = bands.tailFrom)
   bands && (item.solid = bands.solid)
   spec.jaw && (item.jaw = spec.jaw)
-  spec.isInside && (item.src = insideOf(src, NEWT_INSIDE))
+  spec.round && (item.solid = RoundTurn.profileOf(copyOf(src).getContext('2d'), 0, 0, src.width, src.height))
+  spec.rope && (item.rope = RoundTurn.ropeOf(copyOf(src).getContext('2d'), 0, 0, src.width, src.height, ...item.pivot))
   return item
 }
 //

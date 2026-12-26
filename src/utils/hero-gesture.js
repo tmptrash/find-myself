@@ -155,6 +155,23 @@ export function turnBack(inst) {
 }
 
 /**
+ * Ends whatever he does: he runs from the pose he is in.
+ * @param {Object} inst - Gesture inst
+ */
+export function stop(inst) {
+  end(inst)
+}
+
+/**
+ * Whether he has turned all the way side on.
+ * @param {Object} inst - Gesture inst
+ * @returns {boolean}
+ */
+export function isTurnedAside(inst) {
+  return inst.kind === KIND.LOOK && inst.turn === 1
+}
+
+/**
  * Whether a foot of his has come down this frame as he turns round.
  * @param {Object} inst - Gesture inst
  * @returns {boolean}

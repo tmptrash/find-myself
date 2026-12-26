@@ -314,7 +314,7 @@ const HERO_N_RUN_PAUSE = 4
 // FREEZE.look s, takes it back likewise, stands FREEZE.wait s more and walks on from
 // that step.
 //
-const FREEZE = { still: 1, eyes: 0.18, look: 1, wait: 3 }
+const FREEZE = { still: 1, eyes: 0.18, look: 3, wait: 3 }
 const FREEZE_BACK_AT = FREEZE.still + FREEZE.eyes + FREEZE.look
 const FREEZE_SEC = FREEZE_BACK_AT + FREEZE.eyes + FREEZE.wait
 //
@@ -338,6 +338,10 @@ const HERO_N_WAKE_PUPIL_FREQ = 0.7
 const HERO_N_LOOK_LEFT_TRIGGER_MARGIN = 80
 const HERO_N_LOOK_LEFT_DURATION = 10
 const EYE_LOOK = { up: true }
+//
+// Before he walks off right he turns that way by small steps likewise.
+//
+const WAY_LOOK = { ahead: true }
 //
 // Now drawn at the native 96px bake resolution (see HERO_N_SPRITE_SIZE),
 // the same scale as the central illustration hero, so the lone hero
@@ -1295,7 +1299,7 @@ function standOnGround(hero) {
 function updateReadyDepartureFade(runner, spiderState) {
   spiderState.departureFade = 1
   if (!runner) return
-  if (runner.heroGone || runner.heroPhase === 'finalWalk') spiderState.departureFade = 0
+  if (runner.heroGone || isWalkingOff(runner)) spiderState.departureFade = 0
   if (runner.heroPhase === 'lookLeft') spiderState.departureFade = easedLeft(Math.min(1, runner.heroLookLeftTimer / DEPART_FADE_TIME))
 }
 //
@@ -1319,14 +1323,14 @@ function turnHeroN({ heroGesture }, sound, dt) {
 function updateHeroN(spider, state, sound, dt) {
   if (spider.heroGone) return
   if (spider.heroPhase === 'watch') {
-    state.mouseStillTime >= HERO_N_MOUSE_STILL_DELAY && startHeroNBurst(spider)
+    state.mouseStillTime >= HERO_N_MOUSE_STILL_DELAY && turnHeroNRight(spider, 'turn')
     return
   }
   //
   // Ground phases — input stops the hero unless the ending beat
   // (look left at the centre eye, then final walk) has already started.
   //
-  const endingStarted = spider.heroPhase === 'lookLeft' || spider.heroPhase === 'finalWalk'
+  const endingStarted = spider.heroPhase === 'lookLeft' || isWalkingOff(spider)
   if (!endingStarted) {
     state.mouseMoved && spider.heroPhase !== 'freeze' && stopHeroN(spider)
     HeroGesture.isLooking(spider.heroGesture) && turnHeroN(spider, sound, dt)
@@ -1357,7 +1361,16 @@ function updateHeroN(spider, state, sound, dt) {
   }
   if (spider.heroPhase === 'wakeBothEyes') {
     spider.heroWakeTimer += dt
-    spider.heroWakeTimer >= HERO_N_WAKE_BOTH_EYES_DURATION && startHeroNBurst(spider)
+    spider.heroWakeTimer >= HERO_N_WAKE_BOTH_EYES_DURATION && turnHeroNRight(spider, 'turn')
+    return
+  }
+  if (spider.heroPhase === 'turn') {
+    HeroGesture.isTurnedAside(spider.heroGesture) && startHeroNBurst(spider)
+    return
+  }
+  if (spider.heroPhase === 'finalTurn') {
+    turnHeroN(spider, sound, dt)
+    HeroGesture.isTurnedAside(spider.heroGesture) && startHeroNFinalWalk(spider)
     return
   }
   if (spider.heroPhase === 'run') {
@@ -1394,14 +1407,14 @@ function updateHeroN(spider, state, sound, dt) {
   }
   if (spider.heroPhase === 'pause') {
     spider.heroPauseTimer += dt
-    spider.heroPauseTimer >= HERO_N_RUN_PAUSE && startHeroNBurst(spider)
+    spider.heroPauseTimer >= HERO_N_RUN_PAUSE && turnHeroNRight(spider, 'turn')
     return
   }
   if (spider.heroPhase === 'lookLeft') {
     spider.heroLookLeftTimer += dt
     spider.heroLookLeftTimer >= HERO_N_LOOK_LEFT_DURATION && HeroGesture.setLook(spider.heroGesture, null)
     turnHeroN(spider, sound, dt)
-    HeroGesture.isLooking(spider.heroGesture) || startHeroNFinalWalk(spider)
+    HeroGesture.isLooking(spider.heroGesture) || turnHeroNRight(spider, 'finalTurn')
     return
   }
   if (spider.heroPhase === 'finalWalk') {
@@ -1418,10 +1431,25 @@ function updateHeroN(spider, state, sound, dt) {
   }
 }
 //
+// From facing the player he turns side on, the way he walks off: `phase` is 'turn'
+// before a burst, 'finalTurn' before his last walk.
+//
+function turnHeroNRight(spider, phase) {
+  spider.heroPhase = phase
+  HeroGesture.setLook(spider.heroGesture, WAY_LOOK)
+}
+//
+// Whether he goes off for good: nothing stops him any more.
+//
+function isWalkingOff({ heroPhase }) {
+  return heroPhase === 'finalTurn' || heroPhase === 'finalWalk'
+}
+//
 // Input: walking, he freezes in his step (its frame and his burst's clock are kept
-// for him to go on from); standing, he shuts his eyes.
+// for him to go on from); standing, he shuts his eyes, turned back to the player.
 //
 function stopHeroN(spider) {
+  HeroGesture.setLook(spider.heroGesture, null)
   spider.heroPhase = spider.heroPhase === 'run' ? 'freeze' : 'idle'
   spider.heroFreezeTimer = 0
 }
@@ -1437,6 +1465,7 @@ function heroGlance({ heroPhase, heroFreezeTimer: t }) {
 // Walks the last span off-screen.
 //
 function startHeroNFinalWalk(spider) {
+  HeroGesture.stop(spider.heroGesture)
   spider.heroPhase = 'finalWalk'
   spider.heroFrameTimer = 0
   spider.heroRunFrame = 0
@@ -1447,6 +1476,7 @@ function startHeroNFinalWalk(spider) {
 // match. Also used to resume running after each pause.
 //
 function startHeroNBurst(spider) {
+  HeroGesture.stop(spider.heroGesture)
   spider.heroPhase = 'run'
   spider.heroRunTimer = 0
   spider.heroFrameTimer = 0

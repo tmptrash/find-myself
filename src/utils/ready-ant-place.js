@@ -5,7 +5,7 @@ import * as Scenery from './ready-scenery.js'
 // Where the ants of the ready screen go (the forest's own, components/ants.js): up the two big trees and out on
 // their boughs till the leaves hide them, over the boulders, up the plants, the flowers and the blades of
 // grass all along the ground. The lines are read off the painted pieces as the scenery is baked (lay)
-// and kept with it: plain numbers.
+// and kept with it: plain numbers. The fireflies rest on the same pieces (perches).
 //
 // The ways up a big tree, in shares of its piece (0, 0 its top left): [x, y], a third 1 where leaves lie
 // over it (AntPlace.underLeaves).
@@ -29,11 +29,19 @@ const TRUNK = { step: 7, half: 3, ants: 3 }
 const PLANT_LEAST = 9
 const HALF = 0.5
 const KIND = { TRUNK: 'trunk', PLANT: 'plant', STONE: 'stone' }
+//
+// A firefly rests anywhere on a big tree's bark from TRUNK_LOW px over the way's foot to where the leaves begin;
+// on a boulder's edge but for its ends (STONE_ENDS of it); at a plant's tip. Its middle is so far over a
+// boulder (up) and a tip (tip, px), and it keeps so far from the view's edges.
+//
+const PERCH = { trunkLow: 24, stoneEnds: 0.2, up: 3, tip: 1, edge: 14 }
+const FLOWER_NAME = 'flower'
+const TALL_NAMES = ['plant', 'sprout']
 
 /**
  * Reads the lines off the painted pieces. While the scenery's pictures are in (Scenery.load … release).
  * @param {Float32Array} ground - The walked ground's Y in each column of the view
- * @returns {Array<{kind: string, isFront: boolean, line: Array<{x: number, y: number}>, seen: Array<number>|undefined}>} Plain data, for create()
+ * @returns {Array<{kind: string, isFront: boolean, name: string|undefined, line: Array<{x: number, y: number}>, seen: Array<number>|undefined}>} Plain data, for create() and perches()
  */
 export function lay(ground) {
   const { trunks, plants, front } = Scenery.laidPieces()
@@ -44,7 +52,7 @@ export function lay(ground) {
   PlantVein.read(grown.map(({ piece }) => cuts.get(piece.s)))
   return [
     ...trunks.flatMap(trunkLines),
-    ...grown.flatMap(({ piece, isFront }) => veinLines(piece, cuts.get(piece.s)).map(line => ({ kind: KIND.PLANT, isFront, line }))),
+    ...grown.flatMap(({ piece, isFront }) => veinLines(piece, cuts.get(piece.s)).map(line => ({ kind: KIND.PLANT, isFront, name: piece.s, line }))),
     ...stones.map(piece => ({ kind: KIND.STONE, isFront: true, line: stoneLine(piece, cuts.get(piece.s), ground) })).filter(({ line }) => line)
   ]
 }
@@ -63,6 +71,41 @@ export function create(laid, z, frontZ) {
     ...laid.filter(({ kind }) => kind === KIND.PLANT).map(({ line, isFront }) => AntPlace.onPlant({ line, z: isFront ? frontZ : z })),
     ...AntPlace.onStones(stones, frontZ)
   ]
+}
+
+/**
+ * The spots fireflies rest on (firefly-perch.js), by kind: the big trees, the boulders, the flowers, the
+ * other plants, the blades of grass.
+ * @param {Array<Object>} laid - What lay() read
+ * @param {number} w - The view's width
+ * @returns {Array<Array<{x: number, y: number, isFront: boolean}>>}
+ */
+export function perches(laid, w) {
+  const plants = laid.filter(({ kind }) => kind === KIND.PLANT)
+  return [
+    laid.filter(({ kind }) => kind === KIND.TRUNK).flatMap(trunkSpots),
+    laid.filter(({ kind }) => kind === KIND.STONE).flatMap(stoneSpots),
+    plants.filter(isFlower).map(tipSpot),
+    plants.filter(isTall).map(tipSpot),
+    plants.filter(plant => !isFlower(plant) && !isTall(plant)).map(tipSpot)
+  ].map(spots => spots.filter(({ x, y }) => x > PERCH.edge && x < w - PERCH.edge && y > PERCH.edge))
+}
+function isFlower({ name }) {
+  return name.startsWith(FLOWER_NAME)
+}
+function isTall({ name }) {
+  return TALL_NAMES.some(tall => name.startsWith(tall))
+}
+function trunkSpots({ line, seen, isFront }) {
+  return line.filter(({ y }, i) => seen[i] === 1 && line[0].y - y > PERCH.trunkLow).map(({ x, y }) => ({ x, y, isFront }))
+}
+function stoneSpots({ line, isFront }) {
+  const ends = Math.ceil(line.length * PERCH.stoneEnds)
+  return line.slice(ends, -ends).map(({ x, y }) => ({ x, y: y - PERCH.up, isFront }))
+}
+function tipSpot({ line, isFront }) {
+  const { x, y } = line[line.length - 1]
+  return { x, y: y - PERCH.tip, isFront }
 }
 function isStone({ s }) {
   return s.startsWith('rock')

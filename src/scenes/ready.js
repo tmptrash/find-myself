@@ -22,7 +22,7 @@ import * as TextLine from '../utils/text-line.js'
 import { isTouchDevice } from '../utils/touch-input.js'
 import * as Scenery from '../utils/ready-scenery.js'
 import * as ReadyAntPlace from '../utils/ready-ant-place.js'
-import { createStrewnMidges, updateForestMidges } from '../sections/forest/utils/forest-fireflies.js'
+import { createStrewnMidges, setMidgesCalm, updateForestMidges } from '../sections/forest/utils/forest-fireflies.js'
 import * as Ants from '../sections/forest/components/ants.js'
 import { drawForestFilmGrainWorldPatch } from '../sections/forest/utils/forest-parallax-grain.js'
 import * as EyeHud from '../utils/eye-hud.js'
@@ -181,7 +181,8 @@ const STAR_AREA = { x: 0.03, y: 0.05, w: 0.94, h: 0.5 }
 //
 // The forest's own fireflies (forest-fireflies.js) over the whole height of the screen — the sky, the
 // trees and the dark ground band under them — FIREFLY_EDGE_INSET px clear
-// of its edges.
+// of its edges. They rest on the big trees, the boulders, the flowers and the grass (firefly-perch.js),
+// till the hero leaves and the forest goes dark.
 //
 const FIREFLY_COUNT = 40
 const FIREFLY_EDGE_INSET = 80
@@ -608,8 +609,8 @@ export function sceneReady(k) {
     //
     // Wandering fireflies over the whole screen (see FIREFLY_COUNT).
     //
-    const fireflies = createStrewnMidges(k, { minX: FIREFLY_MIN_X, maxX: FIREFLY_MAX_X, minY: FIREFLY_MIN_Y, maxY: FIREFLY_MAX_Y }, FIREFLY_COUNT, Z_FIREFLIES)
-    k.onUpdate(() => updateForestMidges(fireflies, k.dt(), 1))
+    const fireflies = createStrewnMidges(k, { minX: FIREFLY_MIN_X, maxX: FIREFLY_MAX_X, minY: FIREFLY_MIN_Y, maxY: FIREFLY_MAX_Y }, FIREFLY_COUNT, Z_FIREFLIES, { spots: ReadyAntPlace.perches(antLines, VIEW_W), z: Z_ANTS, frontZ: Z_FRONT_ANTS })
+    k.onUpdate(() => updateFireflies(k, fireflies, spiderState))
     //
     // The forest's ants on the trees, the boulders, the plants, the grass and the ground.
     //
@@ -1090,6 +1091,13 @@ function createReadyHero(k) {
   }
 }
 
+//
+// The fireflies: as the forest goes with the hero they have nothing to rest on.
+//
+function updateFireflies(k, fireflies, { departureFade }) {
+  setMidgesCalm(fireflies, departureFade >= 1)
+  updateForestMidges(fireflies, k.dt(), 1)
+}
 //
 // The ants, fading with the scene as the hero goes.
 //

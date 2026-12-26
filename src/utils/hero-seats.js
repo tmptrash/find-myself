@@ -104,21 +104,32 @@ export function carry(inst, flyer, dt, out) {
     flyer.sitsFor -= dt
     return flyer.sitsFor > 0 || leave(inst, flyer, false, out)
   }
+  flyer.sits = flyTo(flyer, x, y, PACE, dt)
+  return true
+}
+
+/**
+ * Flies one on to a place, turning in to it bit by bit.
+ * @param {Object} flyer - Its x, y, seatWay (which way it flies, rad) are moved
+ * @param {number} x - Where to
+ * @param {number} y
+ * @param {number} pace - How fast (px/s)
+ * @param {number} dt - Frame delta (s)
+ * @returns {boolean} It is there
+ */
+export function flyTo(flyer, x, y, pace, dt) {
   const dx = x - flyer.x
   const dy = y - flyer.y
   const far = Math.sqrt(dx * dx + dy * dy)
-  if (far <= LAND_R) {
-    flyer.sits = true
-    return true
-  }
+  if (far <= LAND_R) return true
   const off = Math.atan2(dy, dx) - flyer.seatWay
   const turn = Math.atan2(Math.sin(off), Math.cos(off))
-  const most = Math.max(TURN, PACE * 2 / far) * dt
+  const most = Math.max(TURN, pace * 2 / far) * dt
   flyer.seatWay += Math.max(-most, Math.min(most, turn))
-  const step = Math.min(PACE * dt, far)
+  const step = Math.min(pace * dt, far)
   flyer.x += Math.cos(flyer.seatWay) * step
   flyer.y += Math.sin(flyer.seatWay) * step
-  return true
+  return false
 }
 
 /**

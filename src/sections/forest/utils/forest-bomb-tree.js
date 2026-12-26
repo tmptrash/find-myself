@@ -29,7 +29,7 @@ const GRAIN_SEED = 7400
 // Per picture (px): the tree above ground and the middle of its trunk's
 // foot, which roots it has, where the bomb sits (fork of
 // the trunk), the bomb flower, and its wood, for the ants: the trunk up to the bomb's
-// fork, then its branches, each a line from its foot on with half its breadth at both ends.
+// fork, then its branches, each a line from its foot on with half its breadth at both ends; and where birds sit on them.
 //
 const TREES = [
   {
@@ -39,6 +39,7 @@ const TREES = [
     roots: TreeRoots.TREE.BOMB_SLIM,
     seat: { x: 380, y: 95 },
     bomb: { x: 300, y: 868, w: 171, h: 182 },
+    perches: [[500, 330], [290, 345], [219, 288], [476, 257]],
     wood: [
       { line: [[370, 520], [371, 430], [377, 350], [382, 270], [379, 190], [382, 110]], half: [36, 7] },
       { line: [[366, 405], [335, 368], [295, 348], [260, 328], [232, 292], [200, 268], [168, 250]], half: [15, 4] },
@@ -56,6 +57,7 @@ const TREES = [
     roots: TreeRoots.TREE.BOMB_WIDE,
     seat: { x: 1020, y: 100 },
     bomb: { x: 933, y: 871, w: 170, h: 182 },
+    perches: [[1096, 350], [1182, 334], [1078, 234], [1146, 203], [957, 270], [908, 166]],
     wood: [
       { line: [[964, 520], [978, 450], [1010, 395], [1036, 345], [1025, 290], [988, 240], [986, 180], [1008, 140], [1022, 92]], half: [50, 32, 24, 12, 5] },
       { line: [[1012, 284], [960, 278], [905, 266], [850, 252], [805, 234]], half: [11, 4] },
@@ -173,6 +175,21 @@ export function antPlaces(inst, z, isShown) {
     }))
     branches.forEach(branch => AntPlace.link(stem, branch))
     return [stem, ...branches]
+  })
+}
+
+/**
+ * Where birds sit on them, tree by tree.
+ * @param {Object} inst - Bomb tree inst
+ * @param {(index: number) => boolean} isFree - Whether birds may sit on a tree (its index) now
+ * @returns {Array<Array<{x: number, y: number, isShown: Function, turn: Object}>>} A perch rocks with its tree (turn: round what, how far now)
+ */
+export function birdPerches(inst, isFree) {
+  return inst.trees.map((tree, index) => {
+    const isShown = () => isFree(index)
+    const at = { x: tree.x, y: tree.groundY + GROUND_TUCK }
+    const turn = { at, angle: () => shakeAngle(tree) }
+    return tree.look.perches.map(([x, y]) => ({ x: at.x + (x - tree.look.footX) * TREE_SCALE, y: at.y + (y - CROWN_BOTTOM) * TREE_SCALE, isShown, turn }))
   })
 }
 

@@ -103,6 +103,25 @@ export function hangingAt(inst, index) {
 }
 
 /**
+ * Whether a tree has its bomb: hanging in it, growing or falling.
+ * @param {Object} inst - Bomb inst
+ * @param {number} index - Its tree's index
+ * @returns {boolean}
+ */
+export function isThere(inst, index) {
+  return inst.tomatoes[index].state !== STATE_GONE
+}
+
+/**
+ * Adds the bombs falling now to a list of world points.
+ * @param {Object} inst - Bomb inst
+ * @param {Array<{x: number, y: number}>} list - Where they go
+ */
+export function addFalling(inst, list) {
+  inst.tomatoes.forEach(tomato => tomato.state === STATE_FALL && list.push(tomato))
+}
+
+/**
  * Turns the hanging bombs in their rocking forks and drops falling ones
  * until they burst on the ground.
  * @param {Object} inst - Bomb inst

@@ -73,7 +73,8 @@ const FEAST_CHEW_TIMES = 4
 const FEAST_CHEW_OPEN = 0.2
 //
 // The apple is a body that rolls (forest-fruit-body.js). Running up to it, the crawler knocks it on
-// ahead with its snout, once for every FEAST_NUDGES (px/s it rolls off at), from FEAST_NUDGE_GAP px off it,
+// ahead with its snout, once for every FEAST_NUDGES (px/s it rolls off at), from FEAST_NUDGE_GAP px off it
+// (or from where it can come no nearer, within FEAST_CLOSEST px: on uneven ground its head stands too high for that gap),
 // and goes after it; it starts to eat once the apple lies still. Each lunge shoves it
 // (FEAST_SHOVE px/s) as the jaws close, and the piece torn off jerks it: it is sent rolling FEAST_JERK px/s,
 // mostly away from the eater, back toward it once it has gone FEAST_DRIFT px on from where the meal began —
@@ -81,6 +82,7 @@ const FEAST_CHEW_OPEN = 0.2
 //
 const FEAST_NUDGES = [125, 70]
 const FEAST_NUDGE_GAP = 6
+const FEAST_CLOSEST = 1
 const FEAST_SHOVE = 26
 const FEAST_JERK = { least: 55, range: 50, away: 0.7 }
 const FEAST_DRIFT = 22
@@ -200,6 +202,10 @@ export function tickPredatorFruitFeast(pred, levelInst, dt) {
     tickActiveFeast(pred, levelInst, dt)
     return
   }
+  //
+  // The stick on its back is coming round with it: that turn moves its whole body itself, so it goes for the fruit after it.
+  //
+  if (levelInst.shoreFallTwigs?.rideTurnPending) return
   const fruit = findNearestFeastFruit(levelInst, pred)
   fruit && beginFeast(pred, fruit, levelInst)
 }
@@ -255,7 +261,8 @@ function tickFeastApproach(pred, fruit, dt) {
 // Its snout against the fruit: it knocks it on ahead (see FEAST_NUDGES).
 //
 function nudgeFruit(pred, fruit, gap) {
-  if (gap > FEAST_NUDGE_GAP || pred.feastNudged >= FEAST_NUDGES.length || FruitBody.isRolling(fruit)) return
+  const isClose = gap <= FEAST_NUDGE_GAP || Math.abs(feastApproachHeadX(pred, fruit) - pred.x) <= FEAST_CLOSEST
+  if (!isClose || pred.feastNudged >= FEAST_NUDGES.length || FruitBody.isRolling(fruit)) return
   FruitBody.push(fruit, pred.dir * FEAST_NUDGES[pred.feastNudged])
   pred.feastNudged++
 }

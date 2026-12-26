@@ -17,9 +17,11 @@ import * as Surface from '../utils/cave-surface.js'
 // in open air, the way there clear (isAir: Surface.isOpenAir, AIR_PAD px
 // clear, and no water — not the lake's, nor the pool's or POOL_PAD px over
 // it —, read every WAY_STEP px; back toward home once it is HOME_R px from where
-// it was put; TRIES tries) — fast (up to SPEED
-// px/s, its pull ACCEL a second), weaving a little either side of its way
-// (WOBBLE px/s at WOBBLE_HZ), braking sharp (BRAKE_R px) — and hangs
+// it was put; TRIES tries) — at one of three paces (PACE: up
+// to `top` px/s, its `pull` a second, slowing down over `brake` px): about its own business
+// slowly, taking its way up and leaving it off softly (it shot off at twice the hero's run and
+// stopped dead: every move of it was a jerk) —, weaving a little either side of its way
+// (WOBBLE px/s at WOBBLE_HZ) — and hangs
 // there again; a dart that meets soil or takes longer than DART_MOST s
 // ends where it is. After a hover it now and then (LAND_CHANCE) lands
 // instead: on anything within LAND_R px of it with open air off it — the
@@ -34,8 +36,7 @@ import * as Surface from '../utils/cave-surface.js'
 // are far fewer of them), else among the soil's spots — only one it can
 // come in to on a clear way (to a point AIR_PAD × APPROACH off it: never
 // through a platform).
-// It is quicker than the hero: its darts DART_PACE times his run, its
-// flight from a fear FLEE_PACE times his jump's start. It never flies
+// After the hero (lured, drawn) and from a fear it is quicker than he runs (LURE_PACE, FLEE_PACE). It never flies
 // through him (onUpdate's body: an ellipse round him): no way it takes
 // runs through it, and met on the way it slides round it. It keeps under
 // a height of its own (cfg.top: no way of it, nor spot to land on,
@@ -66,12 +67,13 @@ import * as Surface from '../utils/cave-surface.js'
 // Its colours: jumpers.flyTints (one, the same for all) times its picture's, flyLight of
 // it (cfg.js), its far parts farShade of that; its wings only lit.
 // It fears everyone and everything (onUpdate's threats: the hero, every
-// animal about, the other flies — each with its own reach): anything
+// animal about — each with its own reach): anything
 // within its reach sends it off at once, sitting or flying, FLEE..+RANGE
 // px away from all of them together (a fly's own turn of up to
-// FLEE_SPREAD rad either way: flies by one another scatter every which
-// way) at FLEE_SPEED px/s; it then hangs there only FLEE_HOVER..+RANGE s
+// FLEE_SPREAD rad either way); it then hangs there only FLEE_HOVER..+RANGE s
 // — and off again at once if anything is still within reach.
+// Another fly close by is no fright: it is only eased aside, up to APART px/s (a swarm
+// frightened of itself jerked about all the time).
 // It darts to, and lands on, nothing within WARY times the reach of what
 // it fears.
 // One given a zone (cfg.zone) keeps in it: none of its ways nor spots out
@@ -114,11 +116,14 @@ const TINTS = CAVE_CFG.jumpers.flyTints.map(hex => parseHex(hex)).map(([r, g, b]
 const LIGHT = CAVE_CFG.jumpers.flyLight
 const PARTS_FAR = CAVE_CFG.jumpers.farShade
 const BYTE_MAX = 255
-const DART_PACE = 1.8
-const FLEE_PACE = 1.25
-const SPEED = CFG.game.moveSpeed * DART_PACE
-const ACCEL = 12
-const BRAKE_R = 14
+const LURE_PACE = 1.35
+const FLEE_PACE = 1.6
+const PACE = {
+  calm: { top: 190, pull: 4, brake: 110 },
+  lured: { top: CFG.game.moveSpeed * LURE_PACE, pull: 7, brake: 150 },
+  flee: { top: CFG.game.moveSpeed * FLEE_PACE, pull: 8, brake: 120 }
+}
+const APART = 70
 const ARRIVE = 4
 const HOVER = 6
 const HOVER_RANGE = 8
@@ -127,17 +132,17 @@ const HOVER_DRIFT = 3
 const DRIFT_EVERY = 1.2
 const DART = 60
 const DART_RANGE = 160
-const DART_MOST = 1.6
-const WOBBLE = 45
-const WOBBLE_HZ = 3.5
+const DART_MOST = 4
+const WOBBLE = 26
+const WOBBLE_HZ = 1.4
 const TRIES = 12
 const WAY_STEP = 8
 const AIR_PAD = 14
 const POOL_PAD = 12
 const HOME_R = 300
 const HOME_SPREAD = 1
-const JITTER = 1.6
-const JITTER_HZ = 7
+const JITTER = 1
+const JITTER_HZ = 3
 const LAND_CHANCE = 0.6
 const APPROACH = 1.5
 const OFF_EVERY = 0.4
@@ -152,7 +157,7 @@ const SWARM_HOVER = 0.5
 const SWARM_HOVER_RANGE = 1.2
 const SWARM_LAND = 0.15
 const SWARM_HOME_R = 150
-const LAND_MOST = 2
+const LAND_MOST = 6
 const LAND_EVERY = 3
 const PERCH_SHARE = 0.65
 const CELL = 128
@@ -165,7 +170,7 @@ const RUB_HZ = 5
 const RUB = 1.2
 const FLEE = 240
 const FLEE_RANGE = 160
-const FLEE_SPEED = CFG.game.jumpForce * FLEE_PACE
+const FLEE_TAIL = 0.8
 const FLEE_SPREAD = 0.9
 const FLEE_NEAR = 0.4
 const CORNER_TRIES = 4
@@ -327,6 +332,8 @@ export function create(cfg) {
     offIn: Math.random() * OFF_EVERY,
     awayX: 0,
     awayY: 0,
+    asideX: 0,
+    asideY: 0,
     t: Math.random() * TAU,
     feet: LEGS.flatMap(() => [false, true]).map(far => ({ far, x: 0, y: 0, joints: LEG_OUT.map(() => ({ x: 0, y: 0 })) })),
     joints: LEG_OUT.map(() => ({ x: 0, y: 0 })),
@@ -548,10 +555,12 @@ function beatOf(inst, ghost) {
 }
 //
 // Whether anything it fears is within its reach of it: the way away from
-// all of them, each the more the nearer (awayX, awayY).
+// all of them, each the more the nearer (awayX, awayY); and the way aside from the flies by it (asideX, asideY).
 //
 function scared(inst) {
   let any = false
+  inst.asideX = 0
+  inst.asideY = 0
   inst.awayX = 0
   inst.awayY = 0
   for (let i = 0; i < inst.threatCount; i++) {
@@ -561,6 +570,11 @@ function scared(inst) {
     const d = Math.hypot(dx, dy)
     if (th.who === inst || d >= th.r) continue
     const w = (th.r - d) / th.r / (d || 1)
+    if (th.who) {
+      inst.asideX += dx * w
+      inst.asideY += dy * w
+      continue
+    }
     inst.awayX += dx * w
     inst.awayY += dy * w
     any = true
@@ -579,7 +593,7 @@ function wary(inst, x, y) {
 }
 //
 // Off at once, away from what frightened it (see FLEE_SPREAD): a spot
-// FLEE..+RANGE px off in open air, at FLEE_SPEED — cornered (none that
+// FLEE..+RANGE px off in open air, at PACE.flee — cornered (none that
 // way), FLEE_NEAR of that far any way at all (past what it fears, too;
 // TRIES × (CORNER_TRIES - 1) tries: a cramped corridor's ends leave few).
 //
@@ -595,7 +609,7 @@ function flee(inst) {
     if (!isAir(inst, x, y, AIR_PAD) || !clearWay(inst, x, y)) continue
     takeOff(inst)
     dartTo(inst, x, y)
-    inst.fleeFor = r / FLEE_SPEED + DART_MOST * HALF
+    inst.fleeFor = r / PACE.flee.top + FLEE_TAIL
     return
   }
 }
@@ -756,7 +770,7 @@ function dartTo(inst, x, y) {
   inst.dartFor = DART_MOST
 }
 //
-// On toward its spot (braking within BRAKE_R px of it; weaving while it
+// On toward its spot (braking, see PACE; weaving while it
 // darts; slid round the hero met on the way): false where the way on runs
 // out of open air into the soil's
 // margin (it stops there) — but coming in to land it goes on to the soil
@@ -764,15 +778,15 @@ function dartTo(inst, x, y) {
 // on out of it.
 //
 function steer(inst, dt) {
-  const top = inst.fleeFor > 0 ? FLEE_SPEED : SPEED
+  const { top, pull, brake } = paceOf(inst)
   const dx = inst.tx - inst.x
   const dy = inst.ty - inst.y
   const d = Math.hypot(dx, dy) || 1
-  const want = Math.min(top, top * d / BRAKE_R)
-  const weave = inst.dart && inst.mode === MODE.FLY ? Math.sin(inst.t * WOBBLE_HZ * TAU) * WOBBLE * Math.min(1, d / BRAKE_R) : 0
-  const ease = Math.min(1, ACCEL * dt)
-  inst.vx += ((dx * want - dy * weave) / d - inst.vx) * ease
-  inst.vy += ((dy * want + dx * weave) / d - inst.vy) * ease
+  const want = Math.min(top, top * d / brake)
+  const weave = inst.dart && inst.mode === MODE.FLY ? Math.sin(inst.t * WOBBLE_HZ * TAU) * WOBBLE * Math.min(1, d / brake) : 0
+  const ease = Math.min(1, pull * dt)
+  inst.vx += ((dx * want - dy * weave) / d + inst.asideX * APART - inst.vx) * ease
+  inst.vy += ((dy * want + dx * weave) / d + inst.asideY * APART - inst.vy) * ease
   let nx = inst.x + inst.vx * dt
   let ny = inst.y + inst.vy * dt
   if (!(inst.over === OVER.HERO && inst.mode === MODE.LAND) && inBody(inst, nx, ny)) {
@@ -793,11 +807,18 @@ function steer(inst, dt) {
   return true
 }
 //
+// How fast it goes now (see PACE).
+//
+function paceOf(inst) {
+  if (inst.fleeFor > 0) return PACE.flee
+  return inst.lure || inst.rest ? PACE.lured : PACE.calm
+}
+//
 // Its body leaning with its pull and facing the way it goes.
 //
 function lean(inst) {
   Math.abs(inst.vx) > FACE_SPEED && (inst.face = Math.sign(inst.vx))
-  const pitch = Math.max(-PITCH, Math.min(PITCH, inst.vy / SPEED * PITCH))
+  const pitch = Math.max(-PITCH, Math.min(PITCH, inst.vy / PACE.lured.top * PITCH))
   inst.hx = Math.cos(pitch) * inst.face
   inst.hy = Math.sin(pitch)
   inst.gx = -inst.hy * inst.face

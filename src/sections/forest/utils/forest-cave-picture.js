@@ -14,14 +14,14 @@ import { forestBareStones } from './forest-stones.js'
 // goes off into the dark in uneven steps. Its edge is the edge of the cave
 // level's grounds (forest-soil-edge.js).
 //
-// Everything here is laid from the point where the level's right edge meets
-// its ground line (x right, y down). OUTLINE is the hollow's edge from the
+// Everything here is laid from a point of the level's ground line (x right,
+// y down) over the hollow's right half (originX in components/forest-cave.js). OUTLINE is the hollow's edge from the
 // lip round to the rock; the floor is a line of its own (floorRise), as is the
 // hole's far edge.
 //
 export const DEPTH = 256
 export const MOUTH = { x1: -245, x2: -88 }
-export const WALK = { x1: -344, x2: -14 }
+export const WALK = { x1: -344, x2: 78 }
 const SKY = -60
 const DEEP = 60
 const OUTLINE = [
@@ -79,23 +79,24 @@ const BOX_BOTTOM = DEPTH + 66
 // its foot along it, over FOOT_HALF of its size to either side.
 //
 const FOOT_HALF = 0.4
-const PLANTS = [{ x: -362, size: 38, seed: 5113, sink: 3 }, { x: 22, size: 34, seed: 5116, sink: 3 }]
+const PLANTS = [{ x: -362, size: 38, seed: 5113, sink: 3 }, { x: 90, size: 34, seed: 5116, sink: 3 }]
 const LOW_PLANTS = [
   { x: -339, size: 25, seed: 5114, sink: 3 }, { x: -92, size: 24, seed: 5115, sink: 3 }, { x: -222, size: 17, seed: 5117, sink: 3 },
   { x: -262, size: 12, seed: 5118, sink: 2 }, { x: -184, size: 11, seed: 5119, sink: 2 }, { x: -128, size: 14, seed: 5120, sink: 2 },
-  { x: -66, size: 15, seed: 5121, sink: 2 }, { x: -26, size: 12, seed: 5122, sink: 2 }
+  { x: -66, size: 15, seed: 5121, sink: 2 }, { x: -26, size: 12, seed: 5122, sink: 2 },
+  { x: 20, size: 15, seed: 5123, sink: 2 }, { x: 66, size: 22, seed: 5124, sink: 3 }
 ]
 const FAR_MOSS = [{ x1: -236, x2: -204 }, { x1: -186, x2: -166 }, { x1: -150, x2: -108 }]
 const STONES = [{ x: -348, r: 9 }, { x: -243, r: 5 }, { x: -168, r: 7 }, { x: -76, r: 6 }, { x: 4, r: 11 }, { x: 60, r: 14 }]
-const FRONT_STONES = [{ x: -318, r: 6 }, { x: -205, r: 5 }, { x: -139, r: 4 }, { x: -18, r: 6 }]
+const FRONT_STONES = [{ x: -318, r: 6 }, { x: -205, r: 5 }, { x: -139, r: 4 }, { x: -18, r: 6 }, { x: 44, r: 5 }]
 const STONE_SINK = 0.35
-const HAIRS = [{ x: -262, y: 27, len: 28 }, { x: -281, y: 31, len: 19 }, { x: -309, y: 39, len: 32 }, { x: -336, y: 45, len: 21 }, { x: -72, y: 23, len: 17 }, { x: -16, y: 31, len: 19 }]
+const HAIRS = [{ x: -262, y: 27, len: 28 }, { x: -281, y: 31, len: 19 }, { x: -309, y: 39, len: 32 }, { x: -336, y: 45, len: 21 }, { x: -72, y: 23, len: 17 }, { x: -16, y: 31, len: 19 }, { x: 34, y: 45, len: 26 }, { x: 61, y: 57, len: 18 }]
 const HAIR = { w: 1.7, sway: 7, side: 0.45, fork: 0.55 }
 
 /**
  * How high the cave's floor stands over the flat ground the hero's body
  * rests on.
- * @param {number} x - X from the level's right edge
+ * @param {number} x - X from the point the cave is laid from
  * @returns {number} Px up, never under 0
  */
 export function floorRise(x) {
@@ -105,7 +106,7 @@ export function floorRise(x) {
 
 /**
  * The hollow as boxes no root may grow into.
- * @returns {Array<{x1: number, y1: number, x2: number, y2: number}>} From the level's right edge and ground line
+ * @returns {Array<{x1: number, y1: number, x2: number, y2: number}>} From the point the cave is laid from
  */
 export function boxes() {
   return [
@@ -118,8 +119,8 @@ export function boxes() {
 
 /**
  * World rect the cave's picture covers.
- * @param {number} right - How far past the level's right edge it goes
- * @returns {{x1: number, y1: number, x2: number, y2: number}} From the level's right edge and ground line
+ * @param {number} right - How far past the point the cave is laid from it goes
+ * @returns {{x1: number, y1: number, x2: number, y2: number}} From the point the cave is laid from
  */
 export function bounds(right) {
   return { x1: BOX_LEFT, y1: BOX_TOP, x2: right, y2: BOX_BOTTOM }
@@ -127,8 +128,8 @@ export function bounds(right) {
 
 /**
  * Paints the cave behind the hero, over the soil (at bake time only).
- * @param {CanvasRenderingContext2D} ctx - Context whose origin is where the level's right edge meets its ground line
- * @param {number} right - How far past that edge to paint
+ * @param {CanvasRenderingContext2D} ctx - Context whose origin is the point the cave is laid from
+ * @param {number} right - How far past that point to paint
  * @param {{x: number, y: number}} origin - That point in the level's world (the soil is painted by it)
  */
 export function paint(ctx, right, origin) {
@@ -155,7 +156,7 @@ export function paintPlants(ctx) {
 /**
  * What grows in front of the hero, for its sway (forest-plant-sway.js).
  * @param {boolean} isLow - The small plants (else the ferns)
- * @returns {Array<{x: number, size: number, half: number}>} Feet (X from the level's right edge), heights, half widths
+ * @returns {Array<{x: number, size: number, half: number}>} Feet (X from the point the cave is laid from), heights, half widths
  */
 export function plantsOf(isLow) {
   return (isLow ? LOW_PLANTS : PLANTS).map(({ x, size, seed }) => measureForestPlant({ x, size, rng: createSeededRandom(seed) })).filter(Boolean)

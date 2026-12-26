@@ -203,8 +203,8 @@ const WORM_REACH = 44
 // a burrow's mouth, down a slope —, it is bitten from above) (its head
 // end, then the torn end: it walks up to what is left of it for every
 // bite). A newt
-// always bites the hero (huntsHero: hungry or sated; not while he may not
-// be bitten, back from a death): his tread is no danger to it (a hungry
+// always bites the hero (huntsHero, mayBite: hungry or sated; not while he may not
+// be bitten, back from a death, nor while it eats: chewing or tearing, it heeds him not): his tread is no danger to it (a hungry
 // one goes to where it felt it), and once he is on its body (any part of
 // it in his box: HERO_HALF_W px either side of his middle, HERO_TALL px up
 // from his feet, TOUCH_PAD px round it) or near it (HERO_NEAR), still or
@@ -216,7 +216,7 @@ const WORM_REACH = 44
 // and shuts it as he goes — hunting him or not. Only a woodlouse he throws
 // on its back draws it off him: any on its floor, however far, is known
 // to a newt at once, and draws it hungry or not (told.easy), afraid or
-// not — the hero, a fang, a stalk-eye, another newt, the climber are nothing
+// not — the hero, a stalk-eye, another newt, the climber are nothing
 // to it then (told.sure), and the woodlouse lies there till it has come
 // (FLIP_LIE s more every time it thinks of it: flippedNear) — it rushes at it
 // (cave-newt.js RUSH) before anything else — the nearest such one, over
@@ -1014,6 +1014,17 @@ export function wound(inst, animal, x, y) {
   const kind = inst.newts.includes(animal) ? Blood.KIND.RED : Blood.KIND.SAP
   Blood.spill(inst.blood, x, y, WOUND_BLOOD, false, kind)
   inst.wounds.push({ animal, kind, left: WOUND_DRIPS, every: WOUND_DRIP, in: WOUND_DRIP })
+}
+
+/**
+ * A fang has hit a newt (Newt.sting): it bolts, off its meal too — and comes back to what it left once it hurts no more.
+ * @param {Object} inst - The world
+ * @param {Object} newt - The newt
+ * @param {number} x - World X where it was hit
+ * @param {number} reach - How far it runs from there at the least (px)
+ */
+export function stung(inst, newt, x, reach) {
+  Newt.sting(newt, x, inst, reach, Boolean(newt.tear || newt.flipped || newt.worm || leftoverOf(inst, newt)))
 }
 
 /**
@@ -2656,7 +2667,7 @@ function runNewt(inst, newt, dt) {
   newt.jerkAt && Newt.lunged(newt) && settleLunge(inst, newt)
   Newt.clearStones(newt)
   Newt.isAbout(newt) && newt.run < 0 && layStones(inst, newt, dt)
-  const hunts = !flipped && Newt.isAbout(newt) && huntsHero(inst)
+  const hunts = !flipped && Newt.isAbout(newt) && mayBite(inst, newt)
   hunts && gapeAtHero(inst, newt)
   hunts && newt.heroPrey && Newt.isHunting(newt) && noseOnHero(inst, newt) && Newt.startBite(newt)
   Newt.snapped(newt) && !inst.biter && hunts && newt.heroPrey && (noseOnHero(inst, newt) || touchesHero(inst, newt)) && biteHero(inst, newt)
@@ -2705,7 +2716,7 @@ function senseNewt(inst, newt) {
   told.call = Boolean(newt.pen) && (heroInPen(inst, newt) || inst.time < inst.penAlarmUntil)
   told.callX = inst.hero.x
   newt.worm = wormFor(inst, newt)
-  told.flipX = newt.den >= 0 ? (flippedNear(inst, newt) ?? newt.worm)?.x ?? NaN : NaN
+  told.flipX = newt.den >= 0 ? (flippedNear(inst, newt) ?? newt.worm ?? leftoverOf(inst, newt))?.x ?? NaN : NaN
   if (!Newt.isAbout(newt)) return told
   feelFor(inst, newt, told)
   told.danger || findRival(inst, newt, told)
@@ -2797,6 +2808,12 @@ function huntsHero(inst) {
   return mindsHero(inst) && inst.hero.prey
 }
 //
+// Whether this newt may bite him now: not while it eats (it tears at its prey, or chews).
+//
+function mayBite(inst, newt) {
+  return huntsHero(inst) && !newt.tear && !Newt.isFeeding(newt)
+}
+//
 // A step or a landing of the hero's at x on a floor (its index): by the
 // newts' pen, its newt hears it (see PEN_HEAR).
 //
@@ -2826,7 +2843,7 @@ function guardAgainst(inst, newt, told) {
 // goForFlipped). Whether he is on it and it heeds him.
 //
 function heroOnIt(inst, newt, told) {
-  if (!huntsHero(inst) || !touchesHero(inst, newt)) return false
+  if (!mayBite(inst, newt) || !touchesHero(inst, newt)) return false
   told.contact = true
   tellHero(inst, newt, told)
   return true
@@ -2837,7 +2854,7 @@ function heroOnIt(inst, newt, told) {
 // him.
 //
 function angry(inst, newt, told) {
-  if (!Newt.isAngry(newt) || !huntsHero(inst) || inst.hero.floor !== newt.floor) return false
+  if (!Newt.isAngry(newt) || !mayBite(inst, newt) || inst.hero.floor !== newt.floor) return false
   told.contact = true
   tellHero(inst, newt, told)
   return true
@@ -2849,7 +2866,7 @@ function angry(inst, newt, told) {
 //
 function heroNear(inst, newt, told) {
   const hero = inst.hero
-  if (!huntsHero(inst) || newt.pen || hero.floor !== newt.floor || Math.hypot(hero.x - newt.x, hero.feet - newt.y) > HERO_NEAR) return false
+  if (!mayBite(inst, newt) || newt.pen || hero.floor !== newt.floor || Math.hypot(hero.x - newt.x, hero.feet - newt.y) > HERO_NEAR) return false
   told.contact = true
   tellHero(inst, newt, told)
   return true
@@ -2900,7 +2917,7 @@ function tellHero(inst, newt, told) {
 function feelFor(inst, newt, told) {
   const flipped = flippedNear(inst, newt)
   if (flipped) return goForFlipped(inst, newt, told, flipped)
-  if (told.call && huntsHero(inst)) return guardAgainst(inst, newt, told)
+  if (told.call && mayBite(inst, newt)) return guardAgainst(inst, newt, told)
   angry(inst, newt, told) || heroOnIt(inst, newt, told) || heroNear(inst, newt, told)
   if (newt.worm && !told.prey) return goForWorm(inst, newt, told)
   for (let i = 0; i < inst.lice.length; i++) {
@@ -3040,7 +3057,18 @@ function spotHopper(inst, told, newt, hopper) {
   const dead = Hopper.isHelpless(hopper)
   if ((!dead && !Hopper.isCatchable(hopper)) || Habitat.near(hopper.x, hopper.y, HOPPER_FLOOR) !== newt.floor) return
   const at = Hopper.biteSpot(hopper, inst.biteAt)
-  spot(told, newt, hopper, PREY.HOPPER, at.x, at.y, Math.abs(hopper.x - newt.x) <= (dead ? HOPPER_HEAR : HOPPER_STALK))
+  const isLeftover = leftoverOf(inst, newt) === hopper
+  spot(told, newt, hopper, PREY.HOPPER, at.x, at.y, isLeftover || Math.abs(hopper.x - newt.x) <= (dead ? HOPPER_HEAR : HOPPER_STALK))
+  isLeftover && told.prey === hopper && (told.easy = true)
+}
+//
+// The grasshopper a fang drove it off half eaten (see stung), while that still lies there: it goes back to it, hungry
+// or not (a woodlouse on its back and a worm lying out draw it back by themselves) — null: none.
+//
+function leftoverOf(inst, newt) {
+  const { leftover } = newt
+  leftover && (!Hopper.isHelpless(leftover) || !inst.hoppers.includes(leftover)) && (newt.leftover = null)
+  return newt.leftover
 }
 //
 // A newt thinking, in sight: a grasshopper stirring near it on its floor
@@ -3322,6 +3350,7 @@ function biteHopper(inst, newt, hopper, worth) {
 //
 function seizeHopper(newt, hopper, worth) {
   newt.tear = { prey: hopper, kind: PREY.HOPPER, worth, t: 0 }
+  newt.leftover = hopper
   Newt.feed(newt, 0)
 }
 //

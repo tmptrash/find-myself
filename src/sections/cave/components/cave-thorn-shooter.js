@@ -3,8 +3,9 @@ import { getRGB } from '../../../utils/helper.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
-import { creatureColors, addBulbEye, addStalk, addStalkVein, addLeaflets, addSpike, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
+import { creatureColors, addBulbEye, addTuftLeaves, addStalk, addStalkVein, addLeaflets, addSpike, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
 import * as Foot from '../utils/cave-stalk-foot.js'
+import * as StalkLeaf from '../utils/cave-stalk-leaf.js'
 import * as DryCracks from '../utils/cave-dry-cracks.js'
 import * as Brush from '../utils/cave-brush.js'
 //
@@ -83,6 +84,7 @@ const W_TIP = 11
 const CONTOUR_PAD = 2.4
 const LIGHT_FRAC = 0.35
 const STALK_VEIN = { w: 1.1, wave: 0.45, apart: 0.425 }
+const LEAF_COLOURS = 'green'
 const LEAFLETS = { step: 16, len: 11, w: 0.62, from: 0.08, to: 0.5 }
 //
 // Its pose: from its foot straight up, leaning LEAN rad its aim's way,
@@ -428,6 +430,7 @@ export function create(cfg) {
     onStick: cfg.onStick ?? null,
     getView: cfg.getView,
     foot: Foot.create(x, y, scale),
+    leaves: StalkLeaf.create(k, LEAF_COLOURS),
     leaflets: { ...LEAFLETS, step: LEAFLETS.step * scale, len: LEAFLETS.len * scale },
     target: { x: 0, y: 0, vx: 0, hero: false },
     aimBend: 0,
@@ -1363,6 +1366,7 @@ function dryPaint(inst) {
 function tintDry(inst) {
   const mix = DRY_MIX * inst.dry
   for (const key in inst.colors) dryTone(inst.colors[key], inst.dryTo, mix, inst.paint[key])
+  StalkLeaf.setDry(inst.leaves, inst.dryTo, mix)
 }
 //
 // A fang burst where it hit: gone, its splinters flying off (see SHARDS).
@@ -1516,7 +1520,7 @@ function pointOn(pts, u, out) {
 // its own); its leaflets, its neck and vein; the rest of the
 // leaves at its foot; the fang in its cup and
 // the cup round it; its eyes; then the fangs in flight and the splinters
-// — one batch; a fading fang after it, each in a pass of its own.
+// — one batch, the leaves (pictures) between; a fading fang after it, each in a pass of its own.
 //
 function onDraw(inst) {
   if (inst.hidden) return
@@ -1532,19 +1536,32 @@ function addPlant(inst) {
   const eyeW = EYE_STALK_W * inst.scale
   const eyeTip = EYE_STALK_TIP * inst.scale
   const dry = Math.max(0, inst.dry)
-  Foot.addBladesBehind(batch, inst.foot, colors, dry)
+  Foot.addBladesBehind(inst.leaves, inst.foot)
+  StalkLeaf.onDraw(inst.leaves)
   inst.eyes.forEach(eye => addStalk(batch, eye.pts, eyeW, eyeTip, colors, CONTOUR_PAD, LIGHT_FRAC))
-  addLeaflets(batch, inst.pts, inst.wBase, inst.wTip, inst.leaflets, colors, 1)
+  addLeaflets(inst.leaves, inst.pts, inst.wBase, inst.wTip, inst.leaflets, 1)
+  drawLeaves(inst)
   addStalk(batch, inst.pts, inst.wBase, inst.wTip, colors, CONTOUR_PAD, LIGHT_FRAC, false, inst.dry > 0 ? inst.shrivel : null)
   addStalkVein(batch, inst.pts, inst.veinPts, inst.wBase, inst.wTip, STALK_VEIN, inst.seed, colors.stalkVein)
   dry > 0 && DryCracks.addStrip(batch, inst.cracks, dry, inst.pts, inst.wBase, inst.wTip, inst.shrivel, colors.contour, colors.stemLight)
-  Foot.addBlades(batch, inst.foot, colors, dry)
+  Foot.addBlades(inst.leaves, inst.foot)
+  drawLeaves(inst)
+  Foot.addCracks(batch, inst.foot, colors, dry)
   addCup(inst)
+  inst.eyes.forEach(eye => addTuftLeaves(inst.leaves, eye.ball))
+  drawLeaves(inst)
   inst.eyes.forEach(eye => {
     eye.ball.dry = dry
     addBulbEye(batch, eye.ball, colors, EYE_CONTOUR)
   })
   for (let i = 0; i < inst.fangs.length; i++) addLodged(inst, inst.fangs[i])
+}
+//
+// The leaves gathered so far, over all that is queued so far.
+//
+function drawLeaves(inst) {
+  PolyBatch.flush(inst.batch, inst.k)
+  StalkLeaf.onDraw(inst.leaves)
 }
 //
 // A fang stuck in it (see lodgeInPlant): all of the fang but what lies in the

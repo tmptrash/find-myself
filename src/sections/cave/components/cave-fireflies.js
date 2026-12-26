@@ -1,6 +1,7 @@
 import { getRGB } from '../../../utils/helper.js'
 import * as HeroSeats from '../../../utils/hero-seats.js'
 import * as Glow from '../utils/cave-glow.js'
+import * as FireflyPicture from '../../forest/utils/forest-firefly-picture.js'
 import { CAVE_CFG } from '../cfg.js'
 //
 // Cave fireflies: slow wandering sparks across the shaft, plus bursts of
@@ -11,31 +12,24 @@ import { CAVE_CFG } from '../cfg.js'
 // of a hole and flies off; as soon as one is off (or eaten on its way),
 // the free one nearest the nest heads for it — so as many as ever wander
 // the cave. On a hero standing still they settle (hero-seats.js: from
-// HERO_REACH px off, over open air). Everything draws in one additive pass with the shared glow
-// sprite.
+// HERO_REACH px off, over open air). The lights are drawn additively, the wanderers'
+// all first, then their bodies.
 //
 const HERO_REACH = 260
 const AMBIENT_SPEED = 22
 const AMBIENT_TURN_RATE = 0.9
-const AMBIENT_GLOW_R = 6
-const AMBIENT_CORE_R = 1.6
-const AMBIENT_OPACITY = 0.5
 const FLICKER_SPEED_MIN = 1.2
 const FLICKER_SPEED_RANGE = 2.4
-const FLICKER_DEPTH = 0.18
 const SPARK_FLICKER_DEPTH = 0.55
 const CULL_PAD = 24
 //
-// The bright core of an ambient firefly drifts round inside its glow, as a
-// little lit ball would: round a circle CORE_ORBIT of the glow's radius
-// (breathing by CORE_ORBIT_BREATHE of it at CORE_BREATHE_HZ), at
-// CORE_SPIN..+RANGE rad/s, either way round.
+// Each looks as the forest's fireflies do (forest-firefly-picture.js): a small lamp hanging under a barely seen beetle, burning
+// steadily, dimming for a moment now and then. Its size is SIZE.least..+range of that picture's; it turns to the way it goes at
+// TURN_RATE a second once that is over TURN_FROM px/s, however it is carried there.
 //
-const CORE_ORBIT = 0.3
-const CORE_ORBIT_BREATHE = 0.25
-const CORE_BREATHE_HZ = 0.6
-const CORE_SPIN = 1.2
-const CORE_SPIN_RANGE = 1.6
+const SIZE = { least: 1.2, range: 1.2 }
+const TURN_RATE = 6
+const TURN_FROM = 5
 const HALF = 0.5
 //
 // Burst sparks: launch speed, drag, lifetime and size.
@@ -181,6 +175,7 @@ export function create(cfg) {
     nest: null,
     ambient: [],
     sparks: [],
+    look: FireflyPicture.create(k),
     glowRgb: getRGB(k, CAVE_CFG.colors.firefly),
     coreRgb: getRGB(k, CAVE_CFG.colors.fireflyCore),
     sparkRgbs: CAVE_CFG.colors.heroSpark.map(hex => getRGB(k, hex)),
@@ -353,6 +348,7 @@ export function onUpdate(inst, heroPos = null, airborne = false, standing = null
     f.y = Math.max(bounds.y1, Math.min(bounds.y2, f.y))
   })
   inst.nest && sendHome(inst)
+  for (let i = 0; i < inst.ambient.length; i++) burnOn(inst.ambient[i], dt, inst.k.time())
   const sparkDrag = Math.exp(-BURST_DRAG * dt)
   inst.sparks.forEach(s => {
     s.vx *= sparkDrag
@@ -373,7 +369,7 @@ export function onUpdate(inst, heroPos = null, airborne = false, standing = null
 export function onDraw(inst, top, bottom) {
   const k = inst.k
   const t = k.time()
-  inst.ambient.forEach(f => (f.state === STATE.FREE || f.state === STATE.PERCHING || f.state === STATE.PERCHED || f.state === STATE.ON_HERO) && drawAmbient(inst, f, t, top, bottom))
+  drawAmbient(inst, isAbroad, t, top, bottom)
   inst.sparks.forEach(s => {
     const fade = s.life / s.maxLife
     const flicker = flickerAt(t, s, SPARK_FLICKER_DEPTH)
@@ -390,20 +386,44 @@ export function onDraw(inst, top, bottom) {
  */
 export function onDrawNest(inst, top, bottom) {
   const t = inst.k.time()
-  inst.ambient.forEach(f => (f.state === STATE.HOMING || f.state === STATE.LEAVING) && drawAmbient(inst, f, t, top, bottom))
+  drawAmbient(inst, isByNest, t, top, bottom)
 }
 //
-// An ambient firefly: its glow and its bright core drifting round in it.
+// Its lamp burning on, and the way it is turned.
 //
-function drawAmbient(inst, f, t, top, bottom) {
-  if (f.y < top - CULL_PAD || f.y > bottom + CULL_PAD) return
-  const k = inst.k
-  const flicker = flickerAt(t, f, FLICKER_DEPTH) * f.fade * f.vis
-  const a = f.orbit + t * f.spin
-  const r = AMBIENT_GLOW_R * CORE_ORBIT * (1 + CORE_ORBIT_BREATHE * Math.sin(t * CORE_BREATHE_HZ * FULL_TURN + f.phase))
-  Glow.drawGlow(k, f.x, f.y, AMBIENT_GLOW_R, inst.glowRgb, AMBIENT_OPACITY * flicker)
-  f.state === STATE.PERCHED && Glow.drawGlow(k, f.x, f.y, PERCH_HALO_R, inst.glowRgb, PERCH_HALO_OPACITY * flicker)
-  Glow.drawGlow(k, f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, AMBIENT_CORE_R / CORE_GLOW_SCALE, inst.coreRgb, flicker)
+function burnOn(f, dt, t) {
+  FireflyPicture.burnLamp(f, dt, t)
+  const pace = dt > 0 ? (f.x - f.lastX) / dt : 0
+  f.lastX = f.x
+  Math.abs(pace) > TURN_FROM && (f.facing += (Math.sign(pace) - f.facing) * Math.min(1, dt * TURN_RATE))
+}
+function isAbroad({ state }) {
+  return state === STATE.FREE || state === STATE.PERCHING || state === STATE.PERCHED || state === STATE.ON_HERO
+}
+function isByNest({ state }) {
+  return state === STATE.HOMING || state === STATE.LEAVING
+}
+//
+// The wandering ones of a kind (`isOf`): all their glows, then all their bodies.
+//
+function drawAmbient(inst, isOf, t, top, bottom) {
+  const { k, ambient, look } = inst
+  for (let i = 0; i < ambient.length; i++) {
+    const f = ambient[i]
+    if (!isOf(f) || isOutOfView(f, top, bottom)) continue
+    const seen = FireflyPicture.shownOf(f) * f.fade * f.vis
+    FireflyPicture.drawGlow(look, f.x, f.y, f.size, seen)
+    f.state === STATE.PERCHED && Glow.drawGlow(k, f.x, f.y, PERCH_HALO_R, inst.glowRgb, PERCH_HALO_OPACITY * seen)
+  }
+  for (let i = 0; i < ambient.length; i++) {
+    const f = ambient[i]
+    if (!isOf(f) || isOutOfView(f, top, bottom)) continue
+    const rests = f.sits || f.state === STATE.PERCHED
+    FireflyPicture.drawBody(look, f.x, f.y, f.size, f.facing, rests ? 0 : t + f.phase, FireflyPicture.shownOf(f), f.fade * f.vis)
+  }
+}
+function isOutOfView(f, top, bottom) {
+  return f.y < top - CULL_PAD || f.y > bottom + CULL_PAD
 }
 //
 // One at the nest: flying to its hole (dimming as it gets there), inside
@@ -724,10 +744,11 @@ function newFirefly(spot, fade) {
     x: spot.x,
     y: spot.y,
     heading: Math.random() * FULL_TURN,
-    flickerSpeed: FLICKER_SPEED_MIN + Math.random() * FLICKER_SPEED_RANGE,
+    lastX: spot.x,
+    size: SIZE.least + Math.random() * SIZE.range,
+    facing: Math.random() < HALF ? -1 : 1,
     phase: Math.random() * FULL_TURN,
-    spin: (CORE_SPIN + Math.random() * CORE_SPIN_RANGE) * (Math.random() < HALF ? -1 : 1),
-    orbit: Math.random() * FULL_TURN,
+    ...FireflyPicture.newLamp(),
     fade,
     vis: 1,
     vx: 0,
@@ -751,8 +772,7 @@ function openSpot(inst, box) {
   return spot
 }
 //
-// Brightness 1 → (1 - depth) following a per-light sine: a wandering firefly
-// burns nearly steadily, a spark flickers.
+// Brightness 1 → (1 - depth) following a spark's own sine.
 //
 function flickerAt(t, light, depth) {
   const wave = (1 + Math.sin(t * light.flickerSpeed + light.phase)) / 2

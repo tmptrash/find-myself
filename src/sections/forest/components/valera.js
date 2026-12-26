@@ -14,19 +14,19 @@ import { FOREST_PAL } from '../utils/forest-palette.js'
 // Valera: a small lizard with a dragonfly's four wings. It goes through a row
 // of stops (a branch or the ground), standing there on its hind legs, its tail
 // wound round the wood or gone into the soil, where it puts down a root,
-// asleep and breathing while the hero is far; near, it wakes and its light
-// pupils dart about the black eyes, coming back to him now and then. Down on the
+// asleep and breathing while the hero is far; near, it wakes and looks at
+// him with its light pupils (else they dart about the black eyes). Down on the
 // ground, it stabs its sharp tail into it like a spear (see STAB), and that grows
 // into a root. Once he
-// gets to its stop (a branch stop: he stands on it; a ground stop: he comes
-// close, or its own check says so), or that stop is shut to it (its isShut), it
+// gets to its stop (a branch stop: he stands on it; a ground stop: its own
+// check says so), or that stop is shut to it (its isShut), it
 // cries out (chased on by him: see CRY), lets go with its tail and flies on to
 // the next open stop as a snake with wings would: by one flowing way, its body
 // drawn along behind it (utils/forest-valera-flight.js, forest-valera-rope.js). At the last
-// one it stays for good, but for flying up and hovering over it while the hero
-// is by it (its isApproached) and sitting down again once he is gone (a resting
+// one it stays for good, only looking at the hero as he comes (a resting
 // one leaves each stop after a random rest instead, from the last one back to
-// the first). How it is drawn: utils/forest-valera-body.js.
+// the first). A bomb bursting near sends it up over its stop, and it comes down onto the same
+// one (startle). How it is drawn: utils/forest-valera-body.js.
 //
 const STATES = {
   SIT: 'sit',
@@ -130,18 +130,14 @@ const ROUTE_MARGIN = 120
 const LAND_CLEAR = 30
 //
 // Light pupils in the painted black eyes dart like an insect's: a new
-// spot every DART_MIN..MAX s (snapping there at EYE_SNAP), and with a hero
-// within wakeReach, HERO_CHANCE of the darts go back to him and stay on him
-// HERO_HOLD_MIN..MAX s (all the way round once he is EYE_LOOK_FULL px off).
+// spot every DART_MIN..MAX s (snapping there at EYE_SNAP); a hero within
+// wakeReach they stay on (all the way round once he is EYE_LOOK_FULL px off).
 // Asleep, the lids come down (EYE_OPEN_SPEED); awake, it blinks every BLINK s for
 // BLINK_SEC. Its head turns after its eyes by LOOK_TURN rad, at LOOK_RATE.
 //
 const DART_MIN = 0.12
 const DART_MAX = 0.45
 const EYE_SNAP = 32
-const HERO_CHANCE = 0.45
-const HERO_HOLD_MIN = 0.6
-const HERO_HOLD_MAX = 1.4
 const EYE_LOOK_FULL = 90
 const EYE_OPEN_SPEED = 2.5
 const BLINK = { min: 1.8, max: 5 }
@@ -173,24 +169,23 @@ const BEAT_SEC = 0.22
 const STAB = { aim: 0.5, thrust: 0.09, stuck: 0.28, rise: -0.32, drop: 9 }
 const QUIVER = { px: 3.2, hz: 17, fade: 0.09 }
 //
-// Hovering over its stop while the hero is by it (stop.isApproached): HOVER.up px
+// Hovering over its stop after a bomb that burst within BURST_REACH px: HOVER.up px
 // over it, drifting round a lying eight, HOVER.x and HOVER.y px either way, hz
-// times a second, its body hanging and swinging under it. Him gone for HOVER.stay
-// s, it comes down.
+// times a second, its body hanging and swinging under it. After HOVER.stay s
+// it comes down.
 //
 const HOVER = { up: 200, x: 38, y: 11, hz: 0.16, stay: 1.2 }
+const BURST_REACH = 1100
 const pictureByK = new WeakMap()
 
 /**
  * Creates Valera sitting at one of the stops. Needs load(k) to have
  * resolved first. Each stop is where it sits and what chases it on: a stop
- * with heroOn leaves once that check is true, any other once the hero
- * comes within fleeReach. A stop whose isShut is true is left at once and
- * passed over. At the last stop it stays, whoever comes; while that stop's
- * isApproached is true it hovers over it.
+ * with heroOn leaves once that check is true. A stop whose isShut is true is
+ * left at once and passed over. At the last stop it stays, whoever comes.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
- * @param {Array<{x: number, y: number, perch: string, heroOn?: Function, isShut?: () => boolean, isApproached?: () => boolean, wood?: Object, soil?: Object}>} cfg.stops - Its stops in order (perch: PERCH.BRANCH or PERCH.GROUND; y the surface it stands on; wood: the branch there, one of WOOD; soil: the ground there, forest-valera-root.js settle()'s, and the layer of the root in it, `z`, if not rootsZ)
+ * @param {Array<{x: number, y: number, perch: string, heroOn?: Function, isShut?: () => boolean, wood?: Object, soil?: Object}>} cfg.stops - Its stops in order (perch: PERCH.BRANCH or PERCH.GROUND; y the surface it stands on; wood: the branch there, one of WOOD; soil: the ground there, forest-valera-root.js settle()'s, and the layer of the root in it, `z`, if not rootsZ)
  * @param {{min: number, max: number}|null} [cfg.rest=null] - With it, it ignores the hero and leaves every stop after a random rest of min..max seconds, round and round
  * @param {number} [cfg.scale=1] - Drawn size (a scene painted smaller than the level); it lives in its own space, its stops and hero given there (screen / scale)
  * @param {number} [cfg.startStop=0] - Stop it starts at (the first if there is no such stop)
@@ -244,6 +239,7 @@ export function create(cfg) {
     rootObj: null,
     rootsZ: cfg.rootsZ,
     flight: Flight.create(home.x, home.y),
+    isStartled: false,
     isHovering: false,
     hoverT: 0,
     hoverLeft: 0,
@@ -294,6 +290,15 @@ export function overGround(inst, out) {
  */
 export function stopIndex(inst) {
   return inst.stop
+}
+
+/**
+ * A bomb burst somewhere: near enough, it flies up off its stop, hovers a moment and comes down on the same one.
+ * @param {Object|null} inst - Valera inst
+ * @param {number} x - World X of the burst
+ */
+export function startle(inst, x) {
+  if (inst && Math.abs(x - inst.x) < BURST_REACH && inst.state === STATES.SIT) inst.isStartled = true
 }
 
 /**
@@ -404,7 +409,7 @@ function tickState(inst, dt, hero) {
 //
 function tickSit(inst, dt, hero) {
   inst.goal.wood && tickWinding(inst, dt)
-  if (inst.stops[inst.stop].isApproached?.()) return riseToHover(inst)
+  if (inst.isStartled) return riseToHover(inst)
   if (!readyToLeave(inst, dt, hero)) return
   inst.stop = nextStop(inst)
   inst.leads = !inst.rest
@@ -434,9 +439,10 @@ function hopOf(t) {
   return u < 1 ? CRY.hop * Math.sin(Math.PI * u) : 0
 }
 //
-// The hero comes to its last stop: up it goes, straight over it.
+// A bomb burst: up it goes, straight over its stop.
 //
 function riseToHover(inst) {
+  inst.isStartled = false
   inst.isHovering = true
   inst.leads = false
   takeOff(inst)
@@ -452,7 +458,7 @@ function nextStop({ stop, stops }) {
 }
 //
 // Resting: it stays its rest out. Else, but at the last stop: the stop shut to
-// it, or the hero chasing it on — his check at the stop, or him coming close.
+// it, or the hero chasing it on (his check at the stop); of him coming near it only takes notice.
 //
 function readyToLeave(inst, dt, hero) {
   if (inst.rest) {
@@ -462,8 +468,7 @@ function readyToLeave(inst, dt, hero) {
   if (inst.stop === inst.stops.length - 1) return false
   const here = inst.stops[inst.stop]
   if (here.isShut?.()) return true
-  if (!hero) return false
-  return here.heroOn ? here.heroOn() : heroDistance(inst, hero) < PARAMS.fleeReach
+  return Boolean(hero && here.heroOn?.())
 }
 function pickRest({ rest }) {
   return rest ? randomIn(rest) : 0
@@ -562,8 +567,7 @@ function startHover(inst) {
   inst.hoverLeft = HOVER.stay
 }
 //
-// In the air over its stop, drifting about a little; once the hero has been gone
-// for HOVER.stay s it comes down and lands (hoverLeft, some of it left, tells the
+// In the air over its stop, drifting about a little; after HOVER.stay s it comes down and lands (hoverLeft, some of it left, tells the
 // way down from the way up).
 //
 function tickHover(inst, dt) {
@@ -571,10 +575,6 @@ function tickHover(inst, dt) {
   inst.hoverT += dt
   Flight.hold(inst.flight, x + Math.sin(inst.hoverT * HOVER.hz * TAU) * HOVER.x, y + Math.sin(inst.hoverT * HOVER.hz * 2 * TAU) * HOVER.y)
   fly(inst, dt)
-  if (inst.goal.isApproached()) {
-    inst.hoverLeft = HOVER.stay
-    return
-  }
   inst.hoverLeft -= dt
   if (inst.hoverLeft > 0) return
   inst.hoverLeft = HOVER.stay
@@ -733,20 +733,20 @@ function updateSleep(inst, dt, hero) {
   pose.breath = Math.sin(inst.breathT) * Math.max(BREATH_AWAKE, pose.sleep)
 }
 //
-// Pupils show while awake and dart about; a near hero draws them back now
-// and then and holds them a while. The head turns a little after them.
+// Pupils show while awake and dart about; a near hero they look at all the
+// time. The head turns a little after them.
 //
 function updateEyes(inst, dt, hero) {
   const { eye, lids, pose } = inst
   eye.open = clampRange(eye.open + (inst.awake ? dt : -dt) * EYE_OPEN_SPEED, 0, 1)
   eye.dartLeft = inst.state === STATES.CRY ? 0 : eye.dartLeft - dt
   const near = hero && heroDistance(inst, hero) < PARAMS.wakeReach
-  if (eye.dartLeft <= 0) {
-    eye.onHero = near && (inst.state === STATES.CRY || Math.random() < HERO_CHANCE)
-    eye.dartLeft = randomIn(eye.onHero ? { min: HERO_HOLD_MIN, max: HERO_HOLD_MAX } : { min: DART_MIN, max: DART_MAX })
-    eye.onHero || pickDartSpot(eye)
+  eye.onHero = Boolean(near)
+  if (eye.onHero) aimAt(inst, hero)
+  else if (eye.dartLeft <= 0) {
+    eye.dartLeft = randomIn({ min: DART_MIN, max: DART_MAX })
+    pickDartSpot(eye)
   }
-  eye.onHero && near && aimAt(inst, hero)
   const snap = Math.min(1, dt * EYE_SNAP)
   eye.x += (eye.tx - eye.x) * snap
   eye.y += (eye.ty - eye.y) * snap

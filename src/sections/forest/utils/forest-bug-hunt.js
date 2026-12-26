@@ -1,18 +1,18 @@
 import * as Ants from '../components/ants.js'
 import * as Fireflies from './forest-fireflies.js'
 //
-// What the apple bug goes for with its tongue, and where it stands to shoot: an ant or a firefly, whichever comes up
-// (as often the one as the other, while there are both), any one within SIGHT px of it; and, DROP_SHARE of the times
+// What the apple bug goes for with its tongue, and where it stands to shoot: an ant or a fly, by turns
+// (after an ant rather a fly, after a fly an ant, while there are both), any one within SIGHT px of it; and, DROP_SHARE of the times
 // one hangs full within SIGHT px, the flower's drop. It never shoots at
 // one right by its snout: it stands off it by STRETCH of its tongue's reach (from, to), turned to it,
 // so that the tongue has to fly out; no nearer than NEAREST of its reach across, and no farther than FULL of
-// it in all. An ant is taken no higher over its mouth than ANT_UP px, a firefly no steeper up than STEEP (across for up).
-// Fireflies over the stump it takes with its front feet up on the stump's side (`isUp`): its
+// it in all. An ant is taken no higher over its mouth than ANT_UP px, a fly no steeper up than STEEP (across for up).
+// Flies over the stump it takes with its front feet up on the stump's side (`isUp`): its
 // body's middle UP.back px off the stump then, its mouth UP.mouthUp px over the ground, UP.mouthBack px off the
 // stump's side; those are UP.over px to its sides at the most.
 //
 export const PREY = { ANT: 'ant', MIDGE: 'midge', DROP: 'drop' }
-const SIGHT = 240
+const SIGHT = 340
 const DROP_SHARE = 0.15
 const STRETCH = [0.5, 0.85]
 const NEAREST = 0.35
@@ -28,6 +28,7 @@ const TRIES = 10
  * @param {Object} look
  * @param {Object|null} look.ants - Ants inst
  * @param {Object|null} look.midges - Midges controller
+ * @param {string|null} look.lastMeal - What it ate last (PREY)
  * @param {number} look.x - The bug's middle, world X
  * @param {number} look.groundY - The ground's line
  * @param {number} look.zoom - The bug's size over the level's
@@ -39,9 +40,10 @@ const TRIES = 10
  * @returns {{prey: Object, kind: string, x: number, facing: number, isUp: boolean}|null} Null: nothing to go for from anywhere
  */
 export function pick(look) {
-  const { drop, x, zoom } = look
+  const { drop, x, zoom, lastMeal } = look
   const isDrop = drop && Math.abs(drop.x - x) < SIGHT * zoom && Math.random() < DROP_SHARE
-  const kinds = Math.random() < 0.5 ? [PREY.ANT, PREY.MIDGE] : [PREY.MIDGE, PREY.ANT]
+  const isAntNext = lastMeal ? lastMeal !== PREY.ANT : Math.random() < 0.5
+  const kinds = isAntNext ? [PREY.ANT, PREY.MIDGE] : [PREY.MIDGE, PREY.ANT]
   return (isDrop && found(look, drop, PREY.DROP)) || pickOf(look, kinds[0]) || pickOf(look, kinds[1])
 }
 

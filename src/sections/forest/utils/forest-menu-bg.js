@@ -533,7 +533,7 @@ function plantsPiece({ canvas, plants }, part, groundY, scale) {
 // on to the screen's right edge, and the trampoline mushroom on its floor.
 //
 function paintCave(ctx, width, groundY, toX, scale) {
-  const edgeX = ForestCave.hollowSpan(LEVEL_WORLD_W).x2
+  const edgeX = ForestCave.originX(LEVEL_WORLD_W)
   const spot = ForestCave.trampSpot(LEVEL_WORLD_W, LEVEL_FLOOR_Y)
   const x = toX(edgeX)
   if (x + (ForestCave.hollowSpan(LEVEL_WORLD_W).x1 - edgeX) * scale > width) return

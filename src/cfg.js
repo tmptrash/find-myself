@@ -162,7 +162,8 @@ export const CFG = {
     // part of the fixed playfield round the hero (see forest-camera.js).
     //
     forest: {
-      worldWidth: 3600,
+      worldWidth: 3820,
+      caveRoom: 220,                // How far the level goes on to the right past the point the open cave is laid from, so that its hollow shows whole
       sideMargin: 100,              // The world's walls, left and right of the playfield
       playfieldHeight: 1117         // Playfield height inside the world's walls: fills a 1728x1117 screen
     },
@@ -721,7 +722,15 @@ export const CFG = {
           root: '#8a6654',             // Their body, the big trees' roots' pale brown
           rootLight: '#a88470'         // Their lit top
         },
-        farBird: '#2B585B',             // The birds far away in the sky
+        farBird: '#2F5C5F',             // The birds far away in the sky
+        forestBird: {
+          pupil: '#1d1a17',            // The forest's birds: the pupil on their painted blank eyes
+          glint: '#fff8e8',            // Its glint
+          maw: '#7a2f33',              // The inside of a singing one's mouth
+          hazes: ['#357f71', '#357f71', '#66918a'],    // What they pale into in each row of trees (the first: the level's own, with none): those trees' own crowns
+          tints: ['#ffffff', '#fff0cf'],   // What each of the runners is seen through
+          greens: ['#ffffff', '#e2ff9c', '#b4f59a', '#8fe8a8', '#9adfcf', '#c3d99a', '#a9b878', '#cfe27c', '#8fc07c', '#d9f2b8']    // The green birds, each seen through a mix of two next to each other: as painted, lime, grass, emerald, sea green, sage, olive, yellow green, moss, pale
+        },
         forestGrass: {
           shade: PALETTE.green0,       // Dark blade body
           base: PALETTE.green1,        // Main blade body
@@ -765,9 +774,13 @@ export const CFG = {
         ant: { body: '#5a2f1c', leg: '#4a2a1c', shine: '#b57a50', egg: '#efe3c6', seed: '#c99a52', needle: '#a8743c', leaf: '#7fa83a' },
         //
         // The forest's fireflies: the glow round the lamp, the lamp lit and dark, the body,
-        // the red shield behind its head, the wings.
+        // the shield behind its head, the wings: near the haze, so that the light is seen and not the beetle.
         //
-        firefly: { glow: '#e9ee74', lamp: '#fdffcf', lampDark: '#e3dd86', body: '#5b4030', shield: '#b5694a', wing: '#e6ecd6' },
+        firefly: { glow: '#e9ee74', lamp: '#fdffcf', lampDark: '#e3dd86', body: '#77705a', shield: '#8f7d5f', wing: '#e6ecd6' },
+        //
+        // The forest level's small flies: the body, the light on it, the eye, the wings.
+        //
+        fly: { body: '#2e2a24', shine: '#5f6b58', eye: '#7c3a2c', wing: '#eef3e6' },
         //
         // Menu key hint: the key names in a warm gold, their meaning in the
         // cream text tone.
@@ -865,6 +878,9 @@ export const CFG = {
       loaderBark: MASTER_VOLUME * 0.15, // Dry bark rubbed and crunching under the forest's loader (loader-sound.js)
       loaderScrape: MASTER_VOLUME * 0.095, // A stone dragged over the soil under the cave's
       wink: MASTER_VOLUME,             // What is heard as a thing winks at the hero (wink-sound.js), as recorded
+      birdSong: MASTER_VOLUME * 0.1,   // A bird of the forest's trees singing right by the hero (bird-song.js)
+      birdStep: MASTER_VOLUME * 0.3,    // A runner bird's foot on the ground
+      birdFlap: MASTER_VOLUME * 0.26,  // One wingbeat of a bird of the trees
       step: MASTER_VOLUME * 0.75,
       stepFade: MASTER_VOLUME * 0.075,
       stepDuration: 0.05,
@@ -916,6 +932,7 @@ export const CFG = {
       hop: 600,        // A small creature's leap
       valera: 750,     // Valera's four wings and its cry
       step: 800,       // A creature's footfalls, a rustle
+      song: 1500,      // A small bird singing
       splash: 1400,    // What happens in one spot: a splash, a bite, a thud, a hiss
       drip: 1800,      // A drop of water
       far: 2600        // The loudest: a blast

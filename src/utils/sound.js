@@ -1,4 +1,5 @@
 import { CFG } from '../cfg.js'
+import * as BirdSong from './bird-song.js'
 import * as Hearing from './hearing.js'
 import * as Side from './sound-side.js'
 import * as BerrySound from './berry-sound.js'
@@ -175,6 +176,15 @@ const FOOT = { time: 0.052, noise: 0.55, lp: [220, 128], q: 0.2, attack: 0.01, f
 const FOOT_VOICES = 3
 const TAP_FROM = 0.001
 const footNoiseBy = new WeakMap()
+//
+// The birds of the forest, on kept chains of their own in the same way (BIRD_VOICES, each with its own side): a runner's foot
+// on the soil — a soft low pat, duller and rounder than the hero's step, the faster it runs the shorter (`run`: shares) — and a small
+// bird's wingbeat, a breath of air through a band that sinks as the wing comes down.
+//
+const BIRD_VOICES = 6
+const BIRD_LEAST = 0.002
+const BIRD_STEP = { time: 0.075, attack: 0.014, from: 420, to: 150, q: 0.3, fade: 0.2, run: 0.35 }
+const BIRD_FLAP = { time: 0.07, attack: 0.022, from: 1500, to: 620, q: 0.7, fade: 0.2, stray: 0.12 }
 //
 // Forest spiky tomato burst: noise blast, sub thump and a short shard rattle.
 //
@@ -804,6 +814,41 @@ export function playForestAppleSoftFall(instance, near = 1, x) {
 export function playWink(instance, near, x) {
   if (!instance?.audioContext || near <= 0 || globalMuteProceduralSounds) return
   WinkSound.play(instance.audioContext, Side.at(instance.sides, x).out, near)
+}
+
+/**
+ * A runner bird's foot on the ground.
+ * @param {Object} instance - Sound instance from create()
+ * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)
+ * @param {number} run - 0 (walking) … 1 (running flat out)
+ * @param {number} x - World X it sounds from
+ */
+export function playBirdStep(instance, near, run, x) {
+  playBirdPuff(instance, BIRD_STEP, 'lowpass', CFG.audio.sfx.birdStep * near, BIRD_STEP.time * (1 - BIRD_STEP.run * run), x)
+}
+
+/**
+ * One beat of a small bird's wings.
+ * @param {Object} instance - Sound instance from create()
+ * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)
+ * @param {number} x - World X it sounds from
+ */
+export function playBirdFlap(instance, near, x) {
+  playBirdPuff(instance, BIRD_FLAP, 'bandpass', CFG.audio.sfx.birdFlap * near * (1 + (Math.random() - HALF) * 2 * BIRD_FLAP.stray), BIRD_FLAP.time, x)
+}
+
+/**
+ * A bird of the forest's trees singing (bird-song.js).
+ * @param {Object} instance - Sound instance from create()
+ * @param {Object} song - BirdSong.create()'s
+ * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)
+ * @param {number} dull - How deep in the forest behind the level it sits: 0 … 1
+ * @param {number} x - World X it sounds from
+ * @returns {(() => void)|null} Breaks it off (null: not heard)
+ */
+export function playBirdSong(instance, song, near, dull, x) {
+  if (!instance?.audioContext || near <= 0 || globalMuteProceduralSounds) return null
+  return BirdSong.play(instance.audioContext, Side.at(instance.sides, x).out, song, CFG.audio.sfx.birdSong * near, dull)
 }
 
 /**
@@ -1912,6 +1957,38 @@ function createFootVoice(instance) {
   envelope.connect(out)
   thumpGain.connect(out)
   return { filter, envelope, thumpGain }
+}
+//
+// A puff of noise through the next of the birds' chains (see BIRD_VOICES).
+//
+function playBirdPuff(instance, { attack, from, to, q, fade }, type, peak, time, x) {
+  if (!instance?.audioContext || peak < BIRD_LEAST || globalMuteProceduralSounds) return
+  const ctx = instance.audioContext
+  const now = ctx.currentTime
+  instance.birdVoices ??= Array.from({ length: BIRD_VOICES }, () => createBirdVoice(instance))
+  instance.birdNext = ((instance.birdNext ?? 0) + 1) % BIRD_VOICES
+  const { filter, envelope, side } = instance.birdVoices[instance.birdNext]
+  Side.put(instance.sides, side, x)
+  filter.type = type
+  filter.Q.setValueAtTime(q, now)
+  filter.frequency.cancelScheduledValues(now)
+  filter.frequency.setValueAtTime(from, now)
+  filter.frequency.exponentialRampToValueAtTime(to, now + time)
+  tap(envelope, now, peak, attack, time, fade)
+  const noise = ctx.createBufferSource()
+  noise.buffer = footNoise(ctx)
+  noise.connect(filter)
+  freeOnEnd(noise)
+  noise.start(now, Math.random() * (FOOT.kept - time), time)
+}
+function createBirdVoice({ audioContext: ctx, sides }) {
+  const filter = ctx.createBiquadFilter()
+  const envelope = ctx.createGain()
+  const side = Side.own(sides)
+  envelope.gain.value = 0
+  filter.connect(envelope)
+  envelope.connect(side.out)
+  return { filter, envelope, side }
 }
 //
 // The footfalls' noise, once an audio context (see FOOT.kept).

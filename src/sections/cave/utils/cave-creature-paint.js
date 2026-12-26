@@ -3,7 +3,7 @@ import { getRGB } from '../../../utils/helper.js'
 import { FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y, FOREST_EYE_LIT_FRAC } from '../../forest/utils/forest-eye-light.js'
 import { CAVE_CFG } from '../cfg.js'
 import { BULB_EYE, upperEdge, lowerEdge, halfHeight } from './cave-bulb-eye.js'
-import { LEAF_LOOK } from './cave-leaf-look.js'
+import * as StalkLeaf from './cave-stalk-leaf.js'
 import { FRONT_THORN_SHAPE, SPIKE, SPIKE_SHAPE, STALK_THORN, STALK_THORN_SHAPE, thornLook } from './cave-thorn-look.js'
 import * as DryCracks from './cave-dry-cracks.js'
 //
@@ -42,9 +42,9 @@ const SPIKE_STRIP = stripIndices(SPIKE_SHAPE.length / 2)
 const STALK_THORN_STRIP = stripIndices(STALK_THORN_SHAPE.length / 2)
 const edgePts = []
 //
-// Leaflets on a stalk are round little leaves (their look, LEAF_LOOK:
-// cave-leaf-look.js); they sit
-// where thorns would, leaning toward the tip LEAF_LOOK.lean rad. Every
+// Leaflets on a stalk are little leaves of the plant's own kind (cave-stalk-leaf.js; LEAF_GROWN times
+// as long as asked, the picture's outline being slimmer than its cell, each as light as LEAFLET_LIGHTS
+// has it); they sit where thorns would, leaning toward the tip LEAF_LEAN rad. Every
 // FACE.every-th of them (from FACE.at) faces the viewer instead: on the
 // stalk's near face, its foot on its middle, along it toward its tip
 // (turned FACE.lean rad off it, to one side and the other by turns),
@@ -52,7 +52,13 @@ const edgePts = []
 // whole, wider than one seen edge on.
 //
 const FACE = { every: 3, at: 1, lean: 0.35, len: 0.8, w: 1.7 }
-const LEAF_FAN = fanIndices(LEAF_LOOK.shape.length)
+const LEAF_LEAN = 0.7
+const LEAF_GROWN = 1.35
+const LEAF_BROADER = 1.3
+const LEAFLET_LIGHTS = [0.95, 0.82, 0.9]
+const TUFT_LIGHT = 0.95
+const NO_TUFTS = []
+const bulb = { cx: 0, cy: 0, R: 0, back: 0 }
 //
 // The level's stalk-eye's eye (addBulbEye; its shape: cave-bulb-eye.js):
 // the bulb's tufts, the bulb with its lit top, the eyeball in it (its
@@ -72,7 +78,7 @@ export const LID_POOL = LID_COLS
 export const DRY_MIX = 0.8
 const LUMA = { r: 0.299, g: 0.587, b: 0.114 }
 const BYTE_MAX = 255
-const COLOR_KEYS = ['contour', 'stem', 'stemLight', 'stalkVein', 'thorn', 'sclera', 'scleraShade', 'irisOuter', 'irisInner', 'pupil', 'glint', 'leaf', 'leafLight', 'footLeaf', 'footLeafShade', 'footLeafLight', 'footLeafRib', 'bulb', 'bulbLight', 'lidRim']
+const COLOR_KEYS = ['contour', 'stem', 'stemLight', 'stalkVein', 'thorn', 'sclera', 'scleraShade', 'irisOuter', 'irisInner', 'pupil', 'glint', 'leafLight', 'bulb', 'bulbLight', 'lidRim']
 const colorCache = new WeakMap()
 
 /**
@@ -101,8 +107,25 @@ export function paletteColors(k, palette) {
 }
 
 /**
- * Queues the level's stalk-eye's eye: the fleshy bulb it sits in (its
- * tufts — thick spikes in their stead as far as eye.arm —, its lit top),
+ * Gathers the little leaves on the back of an eye's bulb (drawn before the bulb): drawn in as far as
+ * eye.arm has put spikes in their stead.
+ * @param {Object} leaves - StalkLeaf inst
+ * @param {Object} eye - As addBulbEye takes it
+ */
+export function addTuftLeaves(leaves, eye) {
+  const { cx, cy, R, back } = bulbOf(eye)
+  const left = 1 - (eye.arm ?? 0)
+  for (const tuft of BULB_EYE.tufts) {
+    const a = back + tuft.a
+    const len = eye.r * tuft.len * left * LEAF_GROWN
+    const root = R * BULB_EYE.tuftRoot
+    StalkLeaf.addStraight(leaves, cx + Math.cos(a) * root, cy + Math.sin(a) * root, a, len, len * BULB_EYE.tuftW * LEAF_BROADER, TUFT_LIGHT)
+  }
+}
+
+/**
+ * Queues the level's stalk-eye's eye: the fleshy bulb it sits in (the
+ * thick spikes on it as far as eye.arm, its lit top),
  * the eyeball and the lids over it — shut as far as eye.close, squinting
  * as far as eye.squint (see cave-bulb-eye.js).
  * @param {Object} batch - PolyBatch inst
@@ -111,22 +134,12 @@ export function paletteColors(k, palette) {
  * @param {number} contourW - Contour ring width
  */
 export function addBulbEye(batch, eye, colors, contourW) {
-  const look = Math.hypot(eye.lookX, eye.lookY)
-  const bx = look > 0 ? -eye.lookX / look : -Math.cos(eye.way)
-  const by = look > 0 ? -eye.lookY / look : -Math.sin(eye.way)
-  const R = eye.r * BULB_EYE.bulb
-  const cx = eye.x + bx * eye.r * BULB_EYE.back
-  const cy = eye.y + by * eye.r * BULB_EYE.back
-  const back = Math.atan2(by, bx)
+  const { cx, cy, R, back } = bulbOf(eye)
   const arm = eye.arm ?? 0
-  for (const tuft of BULB_EYE.tufts) {
+  for (const tuft of arm > 0 ? BULB_EYE.tufts : NO_TUFTS) {
     const a = back + tuft.a
-    const len = eye.r * tuft.len
     const root = R * BULB_EYE.tuftRoot
-    const x = cx + Math.cos(a) * root
-    const y = cy + Math.sin(a) * root
-    arm < 1 && addLeafInk(batch, x, y, a, len * (1 - arm), len * (1 - arm) * BULB_EYE.tuftW, colors.leaf, colors.leafLight, colors.contour)
-    arm > 0 && addTuftSpike(batch, x, y, a, len * SPIKE.len * arm, colors)
+    addTuftSpike(batch, cx + Math.cos(a) * root, cy + Math.sin(a) * root, a, eye.r * tuft.len * SPIKE.len * arm, colors)
   }
   const lit = eye.lit
   lit.x = cx - R * BULB_EYE.litAt * 0.5
@@ -139,29 +152,6 @@ export function addBulbEye(batch, eye, colors, contourW) {
   eye.dry > 0 && DryCracks.addDisc(batch, eye.cracks.ball, eye.dry, eye.x, eye.y, eye.r, colors.contour, colors.sclera)
   addLids(batch, eye, colors, contourW)
   eye.dry > 0 && DryCracks.addDisc(batch, eye.cracks.bulb, eye.dry, cx, cy, R, colors.contour, colors.bulbLight)
-}
-
-/**
- * Queues a little leaf of given inks: from (x, y) heading `a`, `len` long
- * and `w` wide — its contour, its body, its lit midrib (see LEAF_LOOK).
- * @param {Object} batch - PolyBatch inst
- * @param {number} x - Its foot X
- * @param {number} y - Its foot Y
- * @param {number} a - Its way (rad)
- * @param {number} len - Its length
- * @param {number} w - Its width
- * @param {Object} body - Kaplay colour of its body
- * @param {Object} light - Of its midrib
- * @param {Object} contour - Of its contour
- */
-export function addLeafInk(batch, x, y, a, len, w, body, light, contour) {
-  if (len <= 0) return
-  const cos = Math.cos(a)
-  const sin = Math.sin(a)
-  const c = LEAF_LOOK.contour
-  PolyBatch.addShape(batch, LEAF_LOOK.shape, LEAF_FAN, x - cos * c, y - sin * c, len + c * 2, w + c * 2, cos, sin, contour)
-  PolyBatch.addShape(batch, LEAF_LOOK.shape, LEAF_FAN, x, y, len, w, cos, sin, body)
-  PolyBatch.addLine(batch, x, y, x + cos * len * LEAF_LOOK.ribLong, y + sin * len * LEAF_LOOK.ribLong, LEAF_LOOK.rib, light)
 }
 
 /**
@@ -245,33 +235,32 @@ export function addThorns(batch, pts, wBase, wTip, cfg, colors, layer) {
 }
 
 /**
- * Queues small leaves along a stalk where its thorns would be (see
+ * Gathers small leaves along a stalk where its thorns would be (see
  * addThorns: the same places, alternating sides), leaning toward its tip.
- * @param {Object} batch - PolyBatch inst
+ * @param {Object} leaves - StalkLeaf inst
  * @param {Array<{x: number, y: number}>} pts - Stalk points, root first
  * @param {number} wBase - Stalk width at the root
  * @param {number} wTip - Stalk width at the tip
  * @param {Object} cfg - {step, from, to: as addThorns' cfg; len: a leaflet's length, w: its width, of its length}
- * @param {Object} colors - From creatureColors()
  * @param {number} grow - How far out they are (0 drawn in … 1)
  */
-export function addLeaflets(batch, pts, wBase, wTip, cfg, colors, grow) {
+export function addLeaflets(leaves, pts, wBase, wTip, cfg, grow) {
   const total = pathLength(pts)
   const count = Math.floor(total * (cfg.to - cfg.from) / cfg.step)
-  const len = cfg.len * grow
+  const len = cfg.len * grow * LEAF_GROWN
   for (let i = 0; i < count; i++) {
     const u = cfg.from + (i + 0.5) * cfg.step / total
     const at = pointAt(pts, u * total)
     const side = i % 2 === 0 ? 1 : -1
     if (i % FACE.every === FACE.at) {
-      addLeafInk(batch, at.x, at.y, at.a + side * FACE.lean, len * FACE.len, len * cfg.w * FACE.w, colors.leaf, colors.leafLight, colors.contour)
+      StalkLeaf.addStraight(leaves, at.x, at.y, at.a + side * FACE.lean, len * FACE.len, len * cfg.w * FACE.w, LEAFLET_LIGHTS[i % LEAFLET_LIGHTS.length])
       continue
     }
     const half = (wBase + (wTip - wBase) * u) / 2
     const nx = -Math.sin(at.a) * side
     const ny = Math.cos(at.a) * side
-    const out = Math.atan2(ny, nx) - side * LEAF_LOOK.lean
-    addLeafInk(batch, at.x + nx * half, at.y + ny * half, out, len, len * cfg.w, colors.leaf, colors.leafLight, colors.contour)
+    const out = Math.atan2(ny, nx) - side * LEAF_LEAN
+    StalkLeaf.addStraight(leaves, at.x + nx * half, at.y + ny * half, out, len, len * cfg.w, LEAFLET_LIGHTS[i % LEAFLET_LIGHTS.length])
   }
 }
 
@@ -440,6 +429,19 @@ function addTuftSpike(batch, x, y, a, len, colors) {
   addSpike(batch, x, y, a, len, len * SPIKE.base, colors)
 }
 //
+// Where an eye's bulb lies behind its ball: its middle, its radius, the way straight back of it.
+//
+function bulbOf(eye) {
+  const look = Math.hypot(eye.lookX, eye.lookY)
+  const bx = look > 0 ? -eye.lookX / look : -Math.cos(eye.way)
+  const by = look > 0 ? -eye.lookY / look : -Math.sin(eye.way)
+  bulb.R = eye.r * BULB_EYE.bulb
+  bulb.cx = eye.x + bx * eye.r * BULB_EYE.back
+  bulb.cy = eye.y + by * eye.r * BULB_EYE.back
+  bulb.back = Math.atan2(by, bx)
+  return bulb
+}
+//
 // The eyeball in its bulb: its contour, its shaded white and lit face,
 // its iris (olive round amber), its pupil and its glint.
 //
@@ -530,15 +532,6 @@ function addRim(batch, eye, R, upper, colors, contourW) {
 function stripIndices(pairs) {
   const out = []
   for (let i = 0; i < pairs - 1; i++) out.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
-  return out
-}
-//
-// A fan of triangles from a shape's first point (its middle) round the
-// rest of it, closed.
-//
-function fanIndices(count) {
-  const out = []
-  for (let i = 1; i < count; i++) out.push(0, i, i + 1 < count ? i + 1 : 1)
   return out
 }
 function pathLength(pts) {

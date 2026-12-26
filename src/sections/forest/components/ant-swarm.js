@@ -206,6 +206,7 @@ function newAnt({ anthill, list }) {
     heading: Math.random() * Math.PI * 2,
     steps: Math.random() * 4,
     load: Ants.LOAD.NONE,
+    shown: 1,
     up,
     side,
     at: 0,

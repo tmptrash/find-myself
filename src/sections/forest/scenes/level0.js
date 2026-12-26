@@ -53,7 +53,7 @@ import {
   restoreFallenAnchorFruit,
   tickForestTreeFruits
 } from '../utils/forest-tree-fruit.js'
-import { antPlaces as leftTreeAntPlaces, bakeLeftTree, leftTreeBranch, leftTreeApples } from '../utils/forest-left-tree.js'
+import { antPlaces as leftTreeAntPlaces, birdPerches as leftTreePerches, bakeLeftTree, leftTreeBranch, leftTreeApples } from '../utils/forest-left-tree.js'
 import * as AntPlace from '../utils/forest-ant-place.js'
 import * as WaterFlower from '../components/water-flower.js'
 import * as Anthill from '../components/anthill.js'
@@ -66,6 +66,11 @@ import * as HeroGaze from '../utils/forest-hero-gaze.js'
 import * as ForestLookSpots from '../utils/forest-look-spots.js'
 import * as LookSpots from '../../../utils/look-spots.js'
 import * as Halo from '../../../utils/halo.js'
+import * as StalkBark from '../utils/forest-stalk-bark.js'
+import { loadTreeBird } from '../utils/forest-tree-bird.js'
+import { loadRunnerBird } from '../utils/forest-runner-bird.js'
+import * as RunnerBirds from '../components/runner-birds.js'
+import * as TreeBirds from '../components/tree-birds.js'
 import { TREE_SHEET, loadForestPictureTrees, drawForestPictureTrees } from '../utils/forest-picture-trees.js'
 import { loadForestPlants } from '../utils/forest-plants.js'
 import { loadForestMushrooms, drawForestMushroom, forestMushroomBounds } from '../utils/forest-mushrooms.js'
@@ -516,6 +521,11 @@ const PAR_BACKDROP_CROP_PAD = 4
 //
 const parallaxColumnBoundsByK = new WeakMap()
 //
+// The trees of the backdrop's middle and near rows as birds need them, by engine and by
+// row (drawForestPictureTrees' answer).
+//
+const backdropTreesByK = new WeakMap()
+//
 // Per live Kaplay instance: offscreen backdrop framebuffer (GPU resource
 // tied to that engine's GL context).
 //
@@ -733,11 +743,13 @@ const KEY_LAST_SPAWN_MODE = 'forest.lastSpawnMode'
 const KEY_LAST_SPAWN_X = 'forest.lastSpawnX'
 const KEY_LAST_SPAWN_Y = 'forest.lastSpawnY'
 //
-// The world's width the place was saved in: the ground past FORMER_OPEN_X
-// moved right with the world's right edge as the level grew, and a place saved
-// there (the cave's hollow) in a world FORMER_WORLD_W wide moves with it.
+// The world's width the place was saved in, less what lies past the cave (caveRoom): the ground
+// past FORMER_OPEN_X moved right with the cave as the level grew, and a place saved there (the cave's
+// hollow) in a world FORMER_WORLD_W wide moves with it.
 //
 const KEY_LAST_SPAWN_WORLD_W = 'forest.lastSpawnWorldW'
+const CAVE_VIEW_SPAN = ForestCave.viewSpan(WORLD_W)
+const WORLD_W_TO_CAVE = WORLD_W - CFG.visual.forest.caveRoom
 const FORMER_WORLD_W = 3000
 const FORMER_OPEN_X = 2500
 const KEY_RESPAWN_GRACE = 'forest.respawnGrace'
@@ -876,10 +888,11 @@ const FOREST_FLOOR_BACK_Z = 6.5
 const FOREST_FLOOR_GROUND_Z = 7.5
 const FOREST_PLANT_ROOTS_Z = FOREST_FLOOR_GROUND_Z + 0.1
 //
-// The ants: this much over what they crawl on.
+// The ants: how many, and this much over what they crawl on.
 //
 const FOREST_ANT_Z = FOREST_PLANT_ROOTS_Z + 0.05
 const FOREST_ANT_OVER = 0.01
+const FOREST_ANT_COUNT = 90
 const ANTHILL_MOUND_Z = GROUND_STONE_Z - 0.1
 const ANT_ON_HERO_Z = CFG.visual.zIndex.player + 0.05
 const FOREST_FLOOR_FRONT_Z = GROUND_FRONT_Z - 1
@@ -919,18 +932,33 @@ const DREAM_BUBBLE_Z = FOREST_FRUIT_Z + 1
 // right big tree's branch (VALERA_BRANCH_SHARE of the way out from
 // the trunk), the ground VALERA_BOMB_TREE_GAP px left of the right
 // bomb tree, and the lake's island (VALERA_ISLAND_SHARE of the way
-// from the eye flower to the island's walkable end), where it stays, hovering
-// over it while the hero is within VALERA_ISLAND_REACH px of its shore on the stick. It
+// from the eye flower to the island's walkable end), where it stays. It
 // leaves a branch once the hero has come to it there, and the bomb tree as soon as
 // he stands on the stick on the centipede's back, showing him where to ride.
 //
 const VALERA_Z = FOREST_SPIKY_TOMATO_Z
+//
+// The trees' birds are drawn over the trees and the bombs; the rows of TreeBirds: the level's, then
+// the backdrop's near and middle one. CROWN_PAD: how far leaves reach round the perches of a tree;
+// BUG_MIDDLE_UP: the apple bug's middle over the ground. The runners keep off the lake and
+// the cave's mouth by RUNNER_…_GAP px and are drawn right behind the hero.
+//
+const BIRD_BURST_SEC = 3
+const BURROW_FLIES_DX = -140
+const BURROW_FLIES_SCALE = 0.8
+const CENTIPEDE_DANGER_EVERY = 4
+const TREE_BIRD_Z = FOREST_SPIKY_TOMATO_Z + 0.05
+const RUNNER_Z = CFG.visual.zIndex.player - 0.5
+const RUNNER_LAKE_GAP = 45
+const RUNNER_MOUTH_GAP = 40
+const BIRD_ROW = { LEVEL: 0, NEAR: 1, MID: 2 }
+const CROWN_PAD = 90
+const BUG_MIDDLE_UP = 20
 const VALERA_ROOTS_Z = FOREST_EAR_TREE_ROOTS_Z + 0.01
 const VALERA_START_SHARE = 0.3
 const VALERA_BRANCH_SHARE = 0.4
 const VALERA_BOMB_TREE_GAP = 70
 const VALERA_ISLAND_SHARE = 1
-const VALERA_ISLAND_REACH = 330
 //
 // Its root there: by the bomb tree it goes aslant to the left, away from the
 // pit cave; on the island deeper, behind the stones the island is heaped of.
@@ -1445,7 +1473,7 @@ export async function prewarmForestLevel0HeavyAssets(k, onProgress) {
   onProgress?.(5)
   await yieldForGpu(1)
   if (forestPrewarmStale(k, serial)) return false
-  await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Valera.load(k), Anthill.load(k)])
+  await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Valera.load(k), Anthill.load(k), loadTreeBird(), loadRunnerBird(), StalkBark.load()])
   if (forestPrewarmStale(k, serial)) return false
   await bakeForestLeftTree(k)
   if (forestPrewarmStale(k, serial)) return false
@@ -1525,7 +1553,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     // The left big tree is a picture (forest-left-tree.js); its start branch
     // and the hangs its watered apples grow on sit at fixed places on it.
     //
-    await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Valera.load(k), Anthill.load(k)])
+    await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Valera.load(k), Anthill.load(k), loadTreeBird(), loadRunnerBird(), StalkBark.load()])
     if (forestInitStale(session)) return
     const leftTree = await bakeForestLeftTree(k)
     if (forestInitStale(session)) return
@@ -1853,7 +1881,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       branchPlatHome,
       branchPlatSegs: branchPlatBundle,
       standing: { x: 0, y: 0, side: 0 },
-      midges: createForestMidges(k, FLOOR_Y, { lakeX1, lakeX2, caveX: ForestCave.mouthLeftX(WORLD_W) }),
+      midges: createForestMidges(k, FLOOR_Y, { lakeX1, lakeX2, caveX: ForestCave.mouthLeftX(WORLD_W), areFlies: true }),
       valeraOverGround: { x: 0, up: 0, beat: 0 },
       pit: null,
       woodSurfaces: [
@@ -1927,7 +1955,8 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     createForestHorizFallTwigLayer(k, inst)
     settledFor.has(k) || await Clouds.loadForestClouds()
     if (forestInitStale(session)) return
-    createForestCloudLayer(k, inst, Clouds.create({ k, x1: LEFT_MARGIN, x2: WORLD_W - RIGHT_MARGIN, topY: TOP_MARGIN + FOREST_CLOUD_TOP_GAP }), FarBirds.create({ k, width: k.width() / (k.getCamScale().x || 1) }))
+    createForestCloudLayer(k, inst, Clouds.create({ k, x1: LEFT_MARGIN, x2: WORLD_W - RIGHT_MARGIN, topY: TOP_MARGIN + FOREST_CLOUD_TOP_GAP }))
+    inst.farBirds = FarBirds.create({ k, width: k.width() / (k.getCamScale().x || 1) })
     if (await forestBootstrapPause(bootstrap, 87, session)) return
     if (await forestBootstrapPause(bootstrap, 89, session)) return
     applyLayerVisibility(inst)
@@ -2077,8 +2106,10 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     ChainBuoy.clearRoots(inst.chainBuoys, [...forestTreeRootLayers(inst, leftTree), Anthill.nestLayer(inst.anthill)].filter(Boolean), soilFrontsByK.get(k))
     inst.earth = mergeForestEarth(inst, leftTree)
     inst.ants = createForestAnts(inst)
+    createForestTreeBirds(inst)
     letGoOfHiddenBranches(inst)
     AppleBug.setAnts(inst.appleBug, inst.ants)
+    createForestRunners(inst, groundLine)
     inst.antTickle = AntTickle.create(inst.ants)
     inst.antSwarm = AntSwarm.create({
       k,
@@ -2496,7 +2527,7 @@ function airborneSpawnY(inst, char) {
 //
 function savedForestSpawnX() {
   const x = get(KEY_LAST_SPAWN_X, null)
-  return x > FORMER_OPEN_X ? x + WORLD_W - get(KEY_LAST_SPAWN_WORLD_W, FORMER_WORLD_W) : x
+  return x > FORMER_OPEN_X ? x + WORLD_W_TO_CAVE - get(KEY_LAST_SPAWN_WORLD_W, FORMER_WORLD_W) : x
 }
 //
 // Stores spawn pose for the next reload (menu exit, death, or scene leave).
@@ -2505,7 +2536,7 @@ function writeForestLastSpawnKeys(inst, heroX, heroY) {
   const footY = heroY + SURFACE_DETECT_Y
   set(KEY_LAST_SPAWN_X, heroX)
   set(KEY_LAST_SPAWN_Y, heroY)
-  set(KEY_LAST_SPAWN_WORLD_W, WORLD_W)
+  set(KEY_LAST_SPAWN_WORLD_W, WORLD_W_TO_CAVE)
   if (isHeroInsideForestPitCave(heroX, footY)) {
     set(KEY_LAST_SPAWN_MODE, SPAWN_MODE_CAVE)
     return
@@ -2682,7 +2713,6 @@ function applyLayerVisibility(inst) {
     setDecorObjVisible(o, showsMushrooms && o._decorWorldX < caveX && !inLake)
   })
   rebuildWoodSurfaces(inst)
-  syncForestMidgeDrawColor(inst)
   syncForestPredatorVisibility(inst)
 }
 //
@@ -2756,15 +2786,10 @@ function syncShoreBranchPlatform(inst) {
 //
 //
 // Clouds drift over the parallax forest (drawn in the scene's onDraw, before
-// every object) and behind the level's big trees; the far birds soar behind them.
+// every object) and behind the level's big trees; the far birds pass behind its near row (drawForestParallaxRows).
 //
-function createForestCloudLayer(k, inst, clouds, birds) {
-  k.add([k.z(FOREST_CLOUD_Z), { draw: () => drawForestSky(inst, clouds, birds) }])
-}
-function drawForestSky(inst, clouds, birds) {
-  if (!shows(inst, Layers.LAYER.BACKDROP)) return
-  FarBirds.onDraw(birds)
-  Clouds.onDraw(clouds)
+function createForestCloudLayer(k, inst, clouds) {
+  k.add([k.z(FOREST_CLOUD_Z), { draw: () => shows(inst, Layers.LAYER.BACKDROP) && Clouds.onDraw(clouds) }])
 }
 function createForestGrassLayer(k, inst) {
   const draw = () => drawForestGrass(k, inst)
@@ -2987,12 +3012,14 @@ function createForestShoreTreeLayer(k, inst) {
   ])
 }
 //
-// The fireflies' swarms over the rightmost stalk-eye and over the stump.
+// The flies' swarms over the rightmost stalk-eye, over the stump and by the apple bug's burrow, where it
+// gets at them even with the centipede about.
 //
 function gatherMidgesOverThings({ midges, chainBuoys, stumpSurface }) {
   const right = chainBuoys.buoys.reduce((far, buoy) => (buoy.x > far.x ? buoy : far))
   gatherForestMidges(midges, 'eye', ChainBuoy.getChainBuoyEyePos(right))
   gatherForestMidges(midges, 'stump', { x: STUMP_X, y: stumpSurface?.y ?? FLOOR_Y })
+  gatherForestMidges(midges, 'burrow', { x: BUG_HOLE_X + BURROW_FLIES_DX, y: FLOOR_Y }, BURROW_FLIES_SCALE)
 }
 //
 // The stump by the left mushroom: behind the centipede and the hero, a
@@ -3087,6 +3114,8 @@ async function buildParallaxSprites(k, onStep, isStale = null) {
   await loadForestPictureTrees()
   await loadForestPictureBushes()
   if (isStale?.()) return
+  const stood = {}
+  backdropTreesByK.set(k, stood)
   const maxScroll = WORLD_W - LEFT_MARGIN - RIGHT_MARGIN - VIEW_W
   bakeParallaxLayer(k, BG_PAR_TREE3_COLOR, PAR_SKY_SPEED, maxScroll, PAR_TREE_HORIZ_BLEED,
     PAR_SKY_WORLD_Y, PAR_SKY_WORLD_H, (ctx, pad) => {
@@ -3098,14 +3127,14 @@ async function buildParallaxSprites(k, onStep, isStale = null) {
   if (isStale?.()) return
   bakeParallaxLayer(k, BG_PAR_TREE2_COLOR, PAR_TREE2_SPEED, maxScroll, PAR_TREE_HORIZ_BLEED,
     parTreeRowWorldY(), parTreeRowWorldH(), (ctx, pad) => {
-      drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_MID_TREE_EVERY, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_MID), PAR_TRUNK_BOTTOM_Y, PAR_MID_TREE_SCALE)
+      stood.mid = drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_MID_TREE_EVERY, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_MID), PAR_TRUNK_BOTTOM_Y, PAR_MID_TREE_SCALE)
       drawForestPictureBushes(ctx, BUSH_SHEET.MID, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FLOOR_Y, PAR_MID_BUSH_SCALE)
     }, { blurRadius: forestDepthBlurRadiusPx('midground'), grade: FOREST_LAYER_GRADE.mid })
   onStep && await onStep(2, 4)
   if (isStale?.()) return
   bakeParallaxLayer(k, BG_PAR_TREE1_COLOR, PAR_TREE1_SPEED, maxScroll, PAR_TREE_HORIZ_BLEED,
     parTreeRowWorldY(), parTreeRowWorldH(), (ctx, pad) => {
-      drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_NEAR_TREE_EVERY, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_NEAR), PAR_TRUNK_BOTTOM_Y, PAR_NEAR_TREE_SCALE)
+      stood.near = drawForestPictureTrees(ctx, TREE_SHEET.MID, buildParallaxTreeXs(PAR_NEAR_TREE_EVERY, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, TREE_X, PAR_TREE_FOCUS_BIAS_NEAR), PAR_TRUNK_BOTTOM_Y, PAR_NEAR_TREE_SCALE)
       drawForestPictureBushes(ctx, BUSH_SHEET.NEAR, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad, FLOOR_Y, PAR_NEAR_BUSH_SCALE)
     }, { blurRadius: forestDepthBlurRadiusPx('nearground'), grade: FOREST_LAYER_GRADE.near })
   onStep && await onStep(3, 4)
@@ -4978,6 +5007,7 @@ function createForestAnts(inst) {
     groundAt: x => ForestGroundLine.surfaceY(groundLine, x, FLOOR_Y),
     groundZ: FOREST_ANT_Z,
     carriedZ: ANT_ON_HERO_Z,
+    count: FOREST_ANT_COUNT,
     places: [
       ...leftTreeAntPlaces(LEFT_TREE_FOOT, CFG.visual.zIndex.platforms - 2 + FOREST_ANT_OVER, 1, isTreeShown),
       ...(shoreTree ? ShoreTree.antPlaces({ x: shoreTree.x, y: shoreTree.groundY }, shoreTree.scale, FOREST_EAR_TREE_TRUNK_OVERLAY_Z + FOREST_ANT_OVER, isTreeShown) : []),
@@ -4993,6 +5023,95 @@ function createForestAnts(inst) {
       ...Anthill.antPlaces(anthill, FOREST_ANT_OVER)
     ]
   })
+}
+//
+// The little birds of the trees, the level's own and those of the two nearer rows behind it. They
+// live on whatever happens to the hero.
+//
+function createForestTreeBirds(inst) {
+  const { k, shoreTree, earTrees, camera } = inst
+  const isTreeShown = () => shows(inst, Layers.LAYER.BIG_TREES)
+  const isBombTreeFree = index => shows(inst, Layers.LAYER.BOMB_TREES) && !(showsBombs(inst) && inst.spikyTomatoes && SpikyTomato.isThere(inst.spikyTomatoes, index))
+  const trees = [
+    leftTreePerches(LEFT_TREE_FOOT, isTreeShown),
+    shoreTree ? ShoreTree.birdPerches(shoreTree, isTreeShown) : [],
+    ...(earTrees ? BombTree.birdPerches(earTrees, isBombTreeFree) : []),
+    ForestCave.birdPerches(WORLD_W, FLOOR_Y)
+  ]
+  const eyes = ChainBuoy.birdPerches(inst.chainBuoys, () => shows(inst, Layers.LAYER.STALK_EYES))
+  const { near, mid } = backdropTreesByK.get(k) ?? {}
+  inst.treeBirds = TreeBirds.create({
+    k,
+    onSing: (song, x, y, loud, dull) => Sound.playBirdSong(inst.sound, song, Sound.heard(inst.sound, x, y, CFG.audio.hear.song) * loud, dull, x),
+    onFlap: (x, y, loud) => Sound.playBirdFlap(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.wings) * loud, x),
+    rows: [
+      { trees: [...trees, ...eyes], crowns: trees.filter(tree => tree.length).map(crownOver), shift: () => 0 },
+      backdropBirdRow(camera, PAR_LAYER_NEAR, near),
+      backdropBirdRow(camera, PAR_LAYER_MID, mid)
+    ]
+  })
+  k.add([k.z(TREE_BIRD_Z), {
+    update: () => TreeBirds.onUpdate(inst.treeBirds, k.dt(), forestDangers(inst)),
+    draw: () => TreeBirds.onDraw(inst.treeBirds, BIRD_ROW.LEVEL, forestCameraViewXRange(k, inst, 0))
+  }])
+}
+//
+// The birds that run about the ground between the lake and the cave.
+//
+function createForestRunners(inst, groundLine) {
+  const { k, lakeX2, ants } = inst
+  inst.runners = RunnerBirds.create({
+    k,
+    x1: lakeX2 + RUNNER_LAKE_GAP,
+    x2: ForestCave.mouthLeftX(WORLD_W) - RUNNER_MOUTH_GAP,
+    gaps: [BUG_HOLE_CLEAR_SPAN],
+    groundAt: x => ForestGroundLine.surfaceY(groundLine, x, FLOOR_Y),
+    ants,
+    onStep: (x, y, run) => Sound.playBirdStep(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.step), run, x)
+  })
+  k.add([k.z(RUNNER_Z), {
+    update: () => RunnerBirds.onUpdate(inst.runners, k.dt(), forestDangers(inst)),
+    draw: () => RunnerBirds.onDraw(inst.runners, forestCameraViewXRange(k, inst, 0))
+  }])
+}
+//
+// A row's trees whose perches the camera ever comes to.
+//
+function backdropBirdRow(camera, { speed, bleed }, stood) {
+  const x2 = parallaxLayerW(speed, bleed) - bleed * 2
+  const trees = (stood?.perches ?? []).map(tree => tree.filter(({ x }) => x > LEFT_MARGIN && x < x2))
+  return { trees, crowns: stood?.crowns ?? [], shift: () => ForestCamera.getParallaxDrawX(camera, speed) }
+}
+function crownOver(perches) {
+  const xs = perches.map(({ x }) => x)
+  const ys = perches.map(({ y }) => y)
+  return { x1: Math.min(...xs) - CROWN_PAD, y1: Math.min(...ys) - CROWN_PAD, x2: Math.max(...xs) + CROWN_PAD, y2: Math.max(...ys) + CROWN_PAD }
+}
+//
+// World points of all that a bird is afraid of: the hero, the centipede from end to end, the apple bug out of
+// its burrow, Valera, a falling bomb and where one has just burst.
+//
+function forestDangers(inst) {
+  const { predator, appleBug, valera } = inst
+  const list = inst.dangers ??= []
+  list.length = 0
+  const hero = isForestHeroUnseen(inst) ? null : inst.heroInst?.character?.pos
+  hero && list.push(hero)
+  if (predator && !predator.obj?.hidden && shows(inst, Layers.LAYER.CENTIPEDE)) {
+    const { segments } = predator
+    for (let i = 0; i < segments.length; i += CENTIPEDE_DANGER_EVERY) list.push(segments[i])
+  }
+  AppleBug.isOnSurface(appleBug) && shows(inst, Layers.LAYER.APPLE_BUG) && list.push(bugDanger(inst))
+  valera && shows(inst, Layers.LAYER.VALERA) && list.push(valera)
+  inst.spikyTomatoes && showsBombs(inst) && SpikyTomato.addFalling(inst.spikyTomatoes, list)
+  inst.k.time() < (inst.burst?.until ?? 0) && list.push(inst.burst)
+  return list
+}
+function bugDanger(inst) {
+  const at = inst.bugDanger ??= { x: 0, y: 0 }
+  at.x = inst.appleBug.x
+  at.y = inst.appleBug.surfaceY - BUG_MIDDLE_UP
+  return at
 }
 function updateForestAnts(inst, dt) {
   if (!inst.ants) return
@@ -5072,11 +5191,16 @@ function onDrawWorld(inst) {
   inst.pit && ForestCave.onDraw(inst.pit)
 }
 //
-// The forest behind the level: the far rows, then the near one.
+// The forest behind the level: the far rows, the birds far away, then the near row, each
+// with the birds on its trees.
 //
 function drawForestParallaxRows(inst) {
   drawForestParallaxBackdropOffscreen(inst)
+  const view = forestCameraViewXRange(inst.k, inst, 0)
+  FarBirds.onDraw(inst.farBirds)
+  TreeBirds.onDraw(inst.treeBirds, BIRD_ROW.MID, view)
   drawParallaxLayer(inst, PAR_LAYER_NEAR)
+  TreeBirds.onDraw(inst.treeBirds, BIRD_ROW.NEAR, view)
 }
 //
 // The earth strip left of the playfield, only while the view reaches there.
@@ -5162,11 +5286,6 @@ function updatePlayfieldBorderColors(inst) {
   inst.wallObjs.forEach(wall => {
     wall.color = inst.k.rgb(c.r, c.g, c.b)
   })
-}
-//
-// Midge fill: warm gold.
-//
-function syncForestMidgeDrawColor(inst) {
 }
 //
 // True when hero should drown — anywhere in the lake band at floor level.
@@ -6200,7 +6319,7 @@ function updateForestCamera(inst) {
   const filmShare = ValeraCine.focusPoint(inst.valeraCine, followX, ch.pos.y, filmView)
   const filmed = filmShare > 0
   const pixelAlignCamX = !ridingStick && !inPitCave && grounded && !filmed
-  ForestCamera.showSpan(inst.camera, isHeroUpOnStartBranch(inst, ch) ? inst.appleSpan : null)
+  ForestCamera.showSpan(inst.camera, inPitCave ? CAVE_VIEW_SPAN : isHeroUpOnStartBranch(inst, ch) ? inst.appleSpan : null)
   ForestCamera.followHero(inst.camera, filmView.x, filmView.y, pixelAlignCamX, inPitCave || filmed, Math.min(1, filmShare))
   !inst.heroInst?.isSubmerging && !inPitCave && !ridingStick && !filmed &&
     ForestCamera.snapHeroScreenY(inst.k, inst.heroInst, inst.k.getCamPos().y)
@@ -6803,22 +6922,8 @@ function buildForestValeraStops(inst) {
   const flower = inst.eyeFlower
   if (!flower) return stops
   const islandX = flower.baseX + (flower.walkX2 - flower.baseX) * VALERA_ISLAND_SHARE
-  stops.push({ x: islandX, y: EyeFlower.surfaceY(flower, islandX), perch: perch.GROUND, soil: VALERA_ISLAND_SOIL, isApproached: () => isHeroByIsland(inst) })
+  stops.push({ x: islandX, y: EyeFlower.surfaceY(flower, islandX), perch: perch.GROUND, soil: VALERA_ISLAND_SOIL })
   return stops
-}
-//
-// Whether the hero is by the eye flower's island: coming up to it on the stick,
-// or on it already (the flower may have him by then). Drowning or dying he is
-// not.
-//
-function isHeroByIsland(inst) {
-  const char = inst.heroInst?.character
-  if (!char?.pos || inst.drowning || inst.deathHandled || inst.touchDeathHandled) return false
-  if (FlowerGrab.isActive(inst.flowerGrab)) return true
-  const { x, y } = char.pos
-  return HorizFallTwig.isHeroRidingPredator(inst.shoreFallTwigs, char)
-    ? x < inst.eyeFlower.shoreX + VALERA_ISLAND_REACH
-    : EyeFlower.containsHero(inst.eyeFlower, x, y + SURFACE_DETECT_Y)
 }
 //
 // The dream bubble may show: the camera is on the hero (not away showing
@@ -6843,7 +6948,7 @@ function isForestHeroStill(inst, char, grounded) {
   return grounded && Math.abs(char.pos.x - inst.lastHeroX) <= HERO_STILL_EPS
 }
 //
-// His body's middle while he stands still: the fireflies settle on him then.
+// His body's middle while he stands still: the flies settle on him then.
 //
 function standingForestHero(inst, hero, char) {
   if (isForestHeroUnseen(inst) || !Hero.standsStill(hero)) return null
@@ -6854,13 +6959,17 @@ function standingForestHero(inst, hero, char) {
   return standing
 }
 //
-// Tomato burst on the ground — camera jolt, and a nearby centipede bolts away.
+// Tomato burst on the ground — camera jolt, a nearby centipede bolts away and every bird flies up or runs.
 //
 function onForestTomatoExplode(inst, x, y) {
   triggerForestCameraShake(inst)
   grantForestTomatoBurstHeroSafety(inst, x, y)
   inst.predator && !inst.predator.obj?.hidden && Predator.startFlee(inst.predator, x)
   isAppleBugBomb(inst, x) && AppleBug.onBombBurst(inst.appleBug)
+  inst.burst = { x, y, until: inst.k.time() + BIRD_BURST_SEC }
+  TreeBirds.startle(inst.treeBirds, x, y)
+  RunnerBirds.startle(inst.runners, x)
+  Valera.startle(inst.valera, x)
 }
 //
 // The apple bug only fears the bomb of the tree nearest its burrow (a bomb

@@ -227,7 +227,7 @@ const PRONG_FACE = { x1: 2660, x2: 2760, y1: 800, y2: 1058, deep: 18 }
 //
 const PRONG_FADE = { x1: -20, x2: 76, width: 30, root: 100 }
 //
-// The corridor's floor (world Y's): its free left end is a low lip — the
+// The corridor's floor (world Y's): its free left end is a low lip turned up a little — the
 // hero jumps up onto it from the slope down to the depths, a good way down
 // it — and right behind it a mound of soil (LOUSE_RIDGES), so no woodlouse gets down into the depths on its own; past it the floor
 // is level under the lake (a small mound under its middle stalk-eye), then
@@ -238,11 +238,10 @@ const PRONG_FADE = { x1: -20, x2: 76, width: 30, root: 100 }
 // round it: the slope runs on up to its very foot (its height there as
 // the mound's top was: the prong's tip still right over the eye's head).
 // From the mound's foot the chamber's floor climbs the way the owner drew
-// it: ever steeper, by ledges — short shelves and steep risers, no two
-// alike —, onto a long level shelf and up a short slope to the crest
-// (PASSAGE_CREST_X), a burrow's mouth at either end of it — a mound
-// at the shelf's left end, over its last ledge (LOUSE_RIDGES' second, some
-// 15 px over the shelf), so no woodlouse of the chamber's pen
+// it: one long even climb by low ledges — short shelves and risers, no two
+// alike —, onto a nearly straight top rising a little to the crest
+// (PASSAGE_CREST_X), a burrow's mouth at either end of it — its left edge
+// (RIDGE_X, LOUSE_RIDGES' second) is where no woodlouse of the chamber's pen
 // rolls off down the ledges —, then down into the long dip of the muddy pool (its
 // bed dug under the line, its water standing at that line: POCKET_POOL)
 // and up out of it, curving into the right wall (wallFillet lifts it there,
@@ -251,7 +250,8 @@ const PRONG_FADE = { x1: -20, x2: 76, width: 30, root: 100 }
 //
 export const GUARD_EYE_X = 2925
 const PASSAGE_CREST_X = 3790
-const PASSAGE_TOP = [[0, 1872], [180, 1868], [300, 1886], [340, 1884], [356, 1876], [372, 1856], [390, 1832], [406, 1814], [420, 1808], [434, 1812], [452, 1832], [472, 1854], [494, 1869], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2060, 1828], [2160, 1790], [2250, 1758], [2340, 1720], [2430, 1686], [2520, 1647], [2600, 1615], [2680, 1579], [2750, 1549], [2810, 1521], [2860, 1496], [2895, 1479], [GUARD_EYE_X, 1462], [2938, 1465], [2950, 1475], [2975, 1481], [3000, 1473], [3040, 1461], [3075, 1438], [3110, 1401], [3140, 1360], [3180, 1316], [3215, 1287], [3252, 1266], [3284, 1228], [3300, 1216], [3330, 1193], [3355, 1163], [3380, 1123], [3405, 1081], [3430, 1040], [3448, 1010], [3462, 996], [3474, 1001], [3490, 1011], [3510, 1014], [3540, 1011], [3575, 1013], [3615, 1009], [3650, 1008], [3672, 995], [3692, 975], [3712, 957], [3744, 941], [3772, 930], [PASSAGE_CREST_X, 926], [3815, 928], [3840, 946], [3860, 972], [3882, 1008], [3904, 1031], [3930, 1044], [3954, 1068], [3978, 1086], [4004, 1089], [4036, 1076], [4072, 1062], [4104, 1068], [4134, 1080], [4152, 1072], [4170, 1048], [4186, 1032], [4206, 1018], [4224, 988], [4240, 960], [4258, 930], [4280, 904], [4304, 890], [WORLD_W, 886]]
+const RIDGE_X = 3584
+const PASSAGE_TOP = [[0, 1872], [180, 1868], [300, 1850], [312, 1856], [326, 1867], [342, 1876], [356, 1872], [372, 1856], [390, 1832], [406, 1814], [420, 1808], [434, 1812], [452, 1832], [472, 1854], [494, 1869], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2060, 1828], [2160, 1790], [2250, 1758], [2340, 1720], [2430, 1686], [2520, 1647], [2600, 1615], [2680, 1579], [2750, 1549], [2810, 1521], [2860, 1496], [2895, 1479], [GUARD_EYE_X, 1462], [2942, 1460], [2968, 1450], [2998, 1434], [3026, 1406], [3056, 1378], [3090, 1362], [3126, 1342], [3158, 1310], [3188, 1282], [3224, 1266], [3262, 1240], [3294, 1206], [3326, 1180], [3362, 1164], [3398, 1136], [3428, 1104], [3458, 1078], [3492, 1052], [3520, 1014], [3546, 982], [3568, 962], [RIDGE_X, 955], [3606, 957], [3632, 956], [3664, 951], [3700, 948], [3734, 941], [3764, 934], [PASSAGE_CREST_X, 926], [3815, 928], [3840, 946], [3860, 972], [3882, 1008], [3904, 1031], [3930, 1044], [3954, 1068], [3978, 1086], [4004, 1089], [4036, 1076], [4072, 1062], [4104, 1068], [4134, 1080], [4152, 1072], [4170, 1048], [4186, 1032], [4206, 1018], [4224, 988], [4240, 960], [4258, 930], [4280, 904], [4304, 890], [WORLD_W, 886]]
 const GLOW_RIDGE_X = 1666
 //
 // The crests of the mounds no woodlouse gets over on its own — only shoved
@@ -259,7 +259,7 @@ const GLOW_RIDGE_X = 1666
 // the corridor's left end, at the chamber's shelf's left end (their knots
 // above) and on the glowing pool's left bank (DEPTHS_TOP).
 //
-export const LOUSE_RIDGES = [{ on: 'passage', x: 420, way: -1 }, { on: 'passage', x: 3462, way: -1 }, { on: 'depths', x: GLOW_RIDGE_X, way: 1 }]
+export const LOUSE_RIDGES = [{ on: 'passage', x: 420, way: -1 }, { on: 'passage', x: RIDGE_X, way: -1 }, { on: 'depths', x: GLOW_RIDGE_X, way: 1 }]
 //
 // The basin holds water (cave-pool.js): its surface at `level` — under
 // the crest's top, so it never spills over — from where the basin's floor
@@ -426,6 +426,10 @@ export const UPPER_LAKE = { x1: 3720, x2: 4304, outlets: [3895, 3990, 4090], vin
 const PERCH_X = 410
 const PERCH_Y = 710
 //
+// The same small bare rock over the muddy pool's left part: the hero leaps down onto it off the tongue's tip.
+//
+const POOL_PERCH = { x: 3932, y: 782 }
+//
 // The rocks hanging over the stakes (9): from the passage's end across to
 // the far wall, each within a hop of the last (no more than 95 px between
 // their ends, no more than 50 px up from one to the next), none at the
@@ -496,6 +500,7 @@ export const PLATFORMS = [
     seed: 59
   },
   { id: 'perch', x: PERCH_X, y: PERCH_Y, w: 56, piece: 'float3', kind: K.FLOAT, seed: 64 },
+  { id: 'poolPerch', ...POOL_PERCH, w: 56, piece: 'float3', kind: K.FLOAT, seed: 64, bare: true },
   ...PIT_ROCKS
 ].map(p => (p.kind === K.FLOAT ? { ...p, x1: p.x - p.w / 2, x2: p.x + p.w / 2 } : p))
 //

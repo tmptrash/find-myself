@@ -56,6 +56,28 @@ const SHEETS = {
   }
 }
 //
+// Where birds sit on the mid sheet's trees, in the trees' order: the tops of their bare branches (px).
+//
+const PERCHES = [
+  [[187, 240], [207, 224], [127, 283]],
+  [[418, 240], [366, 201], [358, 309], [410, 365]],
+  [[595, 274], [677, 313]],
+  [[879, 255], [938, 325]],
+  [[1181, 355], [1164, 367], [1195, 210]],
+  [[1400, 266], [1482, 285]],
+  [[1697, 344], [1637, 365], [1687, 250]],
+  [[1925, 366], [1905, 381], [1937, 267]]
+]
+//
+// A perch is lost when another tree of the row, drawn later, stands over it, or this high over it (picture px).
+//
+const PERCH_CLEAR = [0, 14, 28]
+const PERCH_SOLID = 8
+//
+// How much of a tree's height its leaves take, from the top.
+//
+const CROWN_SHARE = 0.6
+//
 // A fringe pixel's green or blue channel beats its red one by at least this
 // much (the trees' own grey-green stays well under it).
 //
@@ -112,14 +134,15 @@ export function releaseForestPictureTrees() {
  * @param {Array<number>} xs - World X of each tree's foot
  * @param {number} baseY - World Y of the feet
  * @param {number} scale - World px per picture px
+ * @returns {{perches: Array<Array<{x: number, y: number}>>, crowns: Array<{x1: number, y1: number, x2: number, y2: number}>}} Tree by tree where birds may sit (the mid sheet's), and the boxes of the crowns
  */
 export function drawForestPictureTrees(ctx, sheetId, xs, baseY, scale) {
   const trees = ready[sheetId]
-  if (!trees) return
+  if (!trees) return { perches: [], crowns: [] }
   const sheet = SHEETS[sheetId]
   const h = sheet.foot - sheet.top
   let round = []
-  xs.forEach(x => {
+  const stood = xs.map(x => {
     round.length || (round = shuffledCopy(sheet.trees))
     const tree = round.pop()
     const s = scale * sheet.scale * (1 + (Math.random() * 2 - 1) * TREE_SCALE_JITTER)
@@ -128,9 +151,34 @@ export function drawForestPictureTrees(ctx, sheetId, xs, baseY, scale) {
     ctx.imageSmoothingQuality = 'high'
     ctx.translate(x, baseY)
     ctx.scale(s * mirror, s)
-    ctx.drawImage(trees[sheet.trees.indexOf(tree)], tree.x - tree.footX, -h, tree.w, h)
+    const index = sheet.trees.indexOf(tree)
+    ctx.drawImage(trees[index], tree.x - tree.footX, -h, tree.w, h)
     ctx.restore()
+    return { index, tree, picture: trees[index], x, y: baseY, s, mirror, h }
   })
+  return {
+    perches: sheetId === TREE_SHEET.MID ? stood.map((own, i) => perchesOf(own, sheet, stood.slice(i + 1))) : [],
+    crowns: stood.map(crownOf)
+  }
+}
+//
+// A standing tree's perches no later one of its row hides.
+//
+function perchesOf(own, sheet, later) {
+  return PERCHES[own.index]
+    .map(([x, y]) => ({ x: own.x + (x - own.tree.footX) * own.s * own.mirror, y: own.y + (y - sheet.foot) * own.s }))
+    .filter(({ x, y }) => PERCH_CLEAR.every(up => !later.some(tree => isSolidAt(tree, x, y - up * own.s))))
+}
+function isSolidAt({ picture, tree, x, y, s, mirror, h }, px, py) {
+  const col = Math.floor((px - x) / s * mirror + tree.footX - tree.x)
+  const row = Math.floor((py - y) / s + h)
+  if (col < 0 || row < 0 || col >= picture.width || row >= picture.height) return false
+  return picture.getContext('2d').getImageData(col, row, 1, 1).data[RGBA - 1] >= PERCH_SOLID
+}
+function crownOf({ tree, x, y, s, mirror, h }) {
+  const one = x + (tree.x - tree.footX) * s * mirror
+  const other = one + tree.w * s * mirror
+  return { x1: Math.min(one, other), y1: y - h * s, x2: Math.max(one, other), y2: y - h * s * (1 - CROWN_SHARE) }
 }
 //
 // Each tree of a picture cut out on its own canvas, its neighbours' bits

@@ -9,9 +9,11 @@ import { drawStaticDecorSprite, ensureStaticDecorSprite, staticBakeHolder } from
 // (forest-cave-picture.js: the shape is there), the bodies of its floor, its
 // roof and its walls, and the ground under the hero's feet in it. The roof is
 // a row of slabs as deep as the painted one: the mossy lip on the left, the
-// big rock on the right, which stands up over the ground to the sky as well.
+// big rock on the right, which stands up over the ground to the sky as well. The
+// level goes on ROOM px past the point the cave is laid from (originX).
 //
-const EDGE_MARGIN = 100
+const ROOM = CFG.visual.forest.caveRoom
+const EDGE_MARGIN = CFG.visual.forest.sideMargin + ROOM
 const FLOOR_H = 16
 const ROOF = [
   { x1: -386, x2: -338, y2: 50 },
@@ -21,19 +23,23 @@ const ROOF = [
 ]
 const ROCK = [
   { x1: CavePicture.MOUTH.x2 + 4, x2: -56, y2: 22 },
-  { x1: -56, x2: 0, y2: 30 }
+  { x1: -56, x2: 24, y2: 30 },
+  { x1: 24, x2: 62, y2: 45 },
+  { x1: 62, x2: 90, y2: 72 },
+  { x1: 90, x2: ROOM, y2: 95 }
 ]
 const ROOF_TOP = 3
 const ROCK_TOP = -900
 const ROCK_OVER = 7
 const WALL = { x1: -386, x2: -364, y1: 50 }
+const FAR_WALL = { x1: 102, y1: 95 }
 //
 // The mushroom stands under the lip: nobody falls on it through the mouth,
 // and there is room over its cap to jump on it.
 //
 const TRAMP_X = -296
 const BAKE_ID = 'forest-cave'
-const BAKE_KEY = 'v11'
+const BAKE_KEY = 'v12'
 const LAYERS = {
   back: { paint: CavePicture.paint, seed: 0.71 },
   plants: { paint: CavePicture.paintPlants, seed: 0.63, up: 78 },
@@ -46,7 +52,13 @@ const LAYERS = {
 //
 const ROCK_EDGE = [[-54, -9], [-84, -48], [-80, -78], [-74, -98], [-82, -125], [-79, -145], [-66, -157], [20, -159]]
 const ROCK_ANTS = { n: 6, step: 9, half: 1 }
-const EDGE_OVER = 24
+//
+// Where birds sit on it, from the same corner: in the bushes on its top, on its ledge.
+//
+const ROCK_PERCHES = [[-56, -166], [-26, -172], [2, -168], [-62, -93], [-22, -90]]
+const EDGE_OVER = ROOM + 24
+const VIEW_SPAN = { x1: -396, x2: 116 }
+const HERO_VIEW_SIDE = 0.06
 const FLOOR_DOWN = 16
 const VIEW_PAD = 80
 //
@@ -92,11 +104,21 @@ export function create(cfg) {
     isFalling: false
   }
   bake(inst)
-  addBody(inst, WALL.x1, CavePicture.DEPTH, -WALL.x1, FLOOR_H)
+  addBody(inst, WALL.x1, CavePicture.DEPTH, ROOM - WALL.x1, FLOOR_H)
   addBody(inst, WALL.x1, WALL.y1, WALL.x2 - WALL.x1, CavePicture.DEPTH - WALL.y1)
+  addBody(inst, FAR_WALL.x1, FAR_WALL.y1, ROOM - FAR_WALL.x1, CavePicture.DEPTH - FAR_WALL.y1)
   ROOF.forEach(({ x1, x2, y2 }) => addBody(inst, x1, ROOF_TOP, x2 - x1, y2 - ROOF_TOP))
   ROCK.forEach(({ x1, x2, y2 }) => addBody(inst, x1, ROCK_TOP, x2 - x1, y2 - ROCK_TOP))
   return inst
+}
+
+/**
+ * The point the cave is laid from, on the ground's line.
+ * @param {number} worldW - The level's width
+ * @returns {number} World X
+ */
+export function originX(worldW) {
+  return worldW - EDGE_MARGIN
 }
 
 /**
@@ -140,12 +162,33 @@ export function antPlace(worldW, floorY, z) {
 }
 
 /**
+ * Where birds sit on the big rock.
+ * @param {number} worldW - The level's width
+ * @param {number} floorY - Its ground line's Y
+ * @returns {Array<{x: number, y: number}>}
+ */
+export function birdPerches(worldW, floorY) {
+  return ROCK_PERCHES.map(([x, y]) => ({ x: worldW - EDGE_MARGIN + x, y: floorY + y }))
+}
+
+/**
  * The world X span of the whole hollow under the ground.
  * @param {number} worldW - The level's width
  * @returns {{x1: number, x2: number}}
  */
 export function hollowSpan(worldW) {
-  return { x1: worldW - EDGE_MARGIN + CavePicture.bounds(0).x1, x2: worldW - EDGE_MARGIN }
+  return { x1: worldW - EDGE_MARGIN + CavePicture.bounds(0).x1, x2: worldW - EDGE_MARGIN + ROOM }
+}
+
+/**
+ * What the camera keeps in view while the hero is in the cave: the open hollow from wall to wall
+ * (it just fits a phone held upright), he let nearly to the screen's sides (ForestCamera.showSpan).
+ * @param {number} worldW - The level's width
+ * @returns {{x1: number, x2: number, margin: number, side: number}}
+ */
+export function viewSpan(worldW) {
+  const edgeX = worldW - EDGE_MARGIN
+  return { x1: edgeX + VIEW_SPAN.x1, x2: edgeX + VIEW_SPAN.x2, margin: 0, side: HERO_VIEW_SIDE }
 }
 
 /**
@@ -213,7 +256,7 @@ export function raycast(inst, x, fromY, depth) {
  */
 export function floorPoints(inst, step) {
   const pts = []
-  for (let x = WALL.x1; x <= 0; x += step) pts.push({ x: inst.edgeX + x, y: inst.bottomY - CavePicture.floorRise(x) })
+  for (let x = WALL.x1; x <= FAR_WALL.x1; x += step) pts.push({ x: inst.edgeX + x, y: inst.bottomY - CavePicture.floorRise(x) })
   return pts
 }
 
@@ -258,8 +301,8 @@ export function onDrawFront(inst) {
 
 /**
  * Paints the cave as the level shows it, for the menu's backdrop.
- * @param {CanvasRenderingContext2D} ctx - Context whose origin is where the level's right edge meets its ground line
- * @param {number} right - How far past that edge it is seen (px)
+ * @param {CanvasRenderingContext2D} ctx - Context whose origin is the point the cave is laid from
+ * @param {number} right - How far past that point it is seen (px)
  * @param {{x: number, y: number}} origin - That point in the level's world
  */
 export function paintStill(ctx, right, origin) {

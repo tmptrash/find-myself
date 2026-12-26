@@ -1,5 +1,6 @@
 import * as Locale from '../utils/locale.js'
 import * as TextLine from '../utils/text-line.js'
+import * as CrispWords from '../utils/crisp-words.js'
 import { CFG } from '../cfg.js'
 import * as DialogArt from '../utils/dialog-art.js'
 import { parseHex } from '../utils/helper.js'
@@ -99,6 +100,11 @@ const TAU = Math.PI * 2
 // a word's width holds to its letters.
 //
 const WORDS = { swell: 0.035, apart: 0.045, wide: 1.7, deep: 0.075, dim: 0.75 }
+//
+// The words are drawn over the game's canvas, as sharp as the screen can (crisp-words.js): the room
+// for a line of them, by its size.
+//
+const LINE_ROOM = 0.8
 const JOINED = /[\p{Script=Arabic}\p{Script=Devanagari}]/u
 //
 // How far the cross under the cursor tilts (degrees).
@@ -164,7 +170,7 @@ const VIGNETTE_SCALE = 0.25
 const VIGNETTE_INNER = 0.25
 const VIGNETTE_CENTER_ALPHA = 0.95
 const VIGNETTE_EDGE_ALPHA = 0.99
-const SPRITE_PREFIX = 'confirm-dialog-v10'
+const SPRITE_PREFIX = 'confirm-dialog-v11'
 const GRAIN_SEED = 8221
 const DEG = Math.PI / 180
 const HALF = 0.5
@@ -197,6 +203,7 @@ export function create(cfg) {
     s,
     pal,
     sprites,
+    words: paintDialogWords(k, cfg, s, look, pal),
     onYes: cfg.onYes,
     onNo: cfg.onNo,
     onSelect: cfg.onSelect,
@@ -221,7 +228,7 @@ export function create(cfg) {
     roots: sprites.roots.map(() => newStrip(k, VINE_SEGMENTS)),
     tails: sprites.tails.map(() => newStrip(k, TAIL_SEGMENTS))
   }
-  k.add([k.z(cfg.z), { update: () => onUpdate(inst), draw: () => onDraw(inst) }])
+  k.add([k.z(cfg.z), { update: () => onUpdate(inst), draw: () => onDraw(inst), destroy: () => CrispWords.release() }])
   return inst
 }
 
@@ -492,6 +499,7 @@ function tagUnderPointer(inst) {
 // roots' ends are bound on it).
 //
 function onDraw(inst) {
+  inst.phase === PHASE_CLOSED && hideWords(inst)
   if (!isShown(inst)) return
   const { k, sprites } = inst
   inst.veil > 0 && k.drawSprite({
@@ -646,11 +654,15 @@ function drawBoard(inst) {
     angle,
     opacity
   })
+  CrispWords.show(inst.words.board, { x: boardX(inst), y: inst.y }, angle, 1, opacity)
   sprites.tagsAt.forEach((at, i) => {
     const selected = i === inst.selected
     const pulse = selected ? SELECTED_PULSE_AMP * Math.sin(inst.time * SELECTED_PULSE_SPEED) : 0
     const scale = 1 + pulse + inst.pops[i] * SELECT_POP
     const p = toWorld(inst, at)
+    const { normal, selected: chosen } = inst.words.tags[i]
+    CrispWords.show(selected ? chosen : normal, p, angle, scale, opacity)
+    CrispWords.hide(selected ? normal : chosen)
     k.drawSprite({
       sprite: selected ? sprites.tags[i].selected : sprites.tags[i].normal,
       pos: k.vec2(p.x, p.y),
@@ -670,14 +682,14 @@ function drawBoard(inst) {
   })
 }
 //
-// Every bake (board with the question and its note, tag states, cross
-// states, what it hangs on, vignette), once per k, scale and text; plus the
+// Every bake (board, tag states, cross states, what it hangs on, vignette),
+// once per k and scale; plus the
 // board-local spots of the tags, the cross and where it hangs.
 //
 function bakeSprites(k, cfg, s, look, pal) {
   const art = ARTS[look]
   const { boardH, picture, tags, crossAt, crossW, ties, tailTies, root, tail } = art.layout
-  const key = `${SPRITE_PREFIX}-${look}-${Math.round(s * 1000)}-${Locale.language()}-${cfg.question.length}-${(cfg.note ?? '').length}`
+  const key = `${SPRITE_PREFIX}-${look}-${Math.round(s * 1000)}`
   const load = (name, bake) => {
     k.getSprite(name) || k.loadSprite(name, bake(), { singular: true, filter: 'linear' })
     return name
@@ -685,10 +697,10 @@ function bakeSprites(k, cfg, s, look, pal) {
   const rootLong = k.height() * HALF - boardH * s * HALF + (ties[0].y - VINE_TOP) * s
   return {
     vignette: load(`${SPRITE_PREFIX}-${look}-vignette-${k.width()}x${k.height()}`, () => bakeVignette(k.width(), k.height(), pal)),
-    board: load(`${key}-board`, () => bakeBoard(art, cfg.question, cfg.note, s, pal)),
+    board: load(`${key}-board`, () => bakeBoard(art, s)),
     tags: [cfg.yesLabel, cfg.noLabel].map((label, i) => ({
-      normal: load(`${key}-tag-${i}`, () => bakeTag(art, label, s, false, pal)),
-      selected: load(`${key}-tag-${i}-selected`, () => bakeTag(art, label, s, true, pal))
+      normal: load(`${key}-tag-${i}`, () => bakeTag(art, label, s, false)),
+      selected: load(`${key}-tag-${i}-selected`, () => bakeTag(art, label, s, true))
     })),
     close: {
       normal: load(`${key}-close`, () => bakeCross(art, s, false)),
@@ -740,19 +752,42 @@ function bakeTail(art, s, i) {
   return canvas
 }
 //
-// The board with its question and the note under it.
+// The board.
 //
-function bakeBoard(art, question, note, s, pal) {
-  const { picture, question: head, note: small } = art.layout
+function bakeBoard(art, s) {
+  const { picture } = art.layout
   const canvas = newCanvas(picture.w * s, picture.h * s)
   const ctx = canvas.getContext('2d')
   ctx.scale(s, s)
   DialogArt.paintBoard(art, ctx)
-  ctx.translate(-picture.x, -picture.y)
-  paintWords(ctx, question, 0, head, pal.text, pal.textShadow)
-  note && paintWords(ctx, note, 0, small, pal.note, pal.textShadow)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   return canvas
+}
+//
+// The dialog's words on sheets of their own: the question with the note under it, and each answer
+// as it is chosen and as it is not.
+//
+function paintDialogWords(k, cfg, s, look, pal) {
+  const { question: head, note: small, tags: { size, most } } = ARTS[look].layout
+  const wide = Math.max(head.most, small.most)
+  const top = head.y - head.size * LINE_ROOM
+  const board = { x: -wide * HALF, y: top, w: wide, h: small.y + small.size * LINE_ROOM - top }
+  const tag = { x: -most * HALF, y: -size * LINE_ROOM, w: most, h: size * LINE_ROOM * 2 }
+  const paintLabel = (label, color, shade) => CrispWords.create(k, tag, s, ctx => paintWords(ctx, label, 0, { y: 0, size, most }, color, shade))
+  return {
+    board: CrispWords.create(k, board, s, ctx => {
+      paintWords(ctx, cfg.question, 0, head, pal.text, pal.textShadow)
+      cfg.note && paintWords(ctx, cfg.note, 0, small, pal.note, pal.textShadow)
+    }),
+    tags: [cfg.yesLabel, cfg.noLabel].map(label => ({ normal: paintLabel(label, pal.text, pal.textShadow), selected: paintLabel(label, pal.tagSelectedText, pal.tagSelectedShadow) }))
+  }
+}
+function hideWords({ words }) {
+  CrispWords.hide(words.board)
+  words.tags.forEach(({ normal, selected }) => {
+    CrispWords.hide(normal)
+    CrispWords.hide(selected)
+  })
 }
 //
 // Words (see WORDS), their middle at x and `y`, `size` design px or as
@@ -781,16 +816,15 @@ function paintWords(ctx, words, x, { y, size, most }, color, shade) {
   ctx.restore()
 }
 //
-// One answer: its plank and its label.
+// One answer's plank.
 //
-function bakeTag(art, label, s, selected, pal) {
-  const { plank: { w, h }, tags: { size, most } } = art.layout
+function bakeTag(art, label, s, selected) {
+  const { plank: { w, h } } = art.layout
   const canvas = newCanvas(w * s, h * s)
   const ctx = canvas.getContext('2d')
   ctx.scale(s, s)
   ctx.translate(w * HALF, h * HALF)
   DialogArt.paintTag(art, ctx, selected)
-  paintWords(ctx, label, 0, { y: 0, size, most }, selected ? pal.tagSelectedText : pal.text, selected ? pal.tagSelectedShadow : pal.textShadow)
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + label.length + (selected ? 1 : 0))
   return canvas
 }

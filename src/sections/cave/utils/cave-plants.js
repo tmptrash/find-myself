@@ -206,6 +206,7 @@ const MUD_WALL_CLEAR = 6
 // foot within FRONT_GROWTH_NEAR px of it) grows in front of the hero, the
 // tall ones too.
 //
+const THIN_KEEP = 4
 const FRONT_GROWTH_NEAR = 24
 const BYTE_ALPHA = 3
 const RGBA = 4
@@ -478,9 +479,21 @@ function place() {
   const growth = Layout.FRONT_GROWTH
   const top = topOf(Layout.PLATFORMS.find(p => p.id === growth.on))
   all.forEach(pl => pl.up && pl.x >= growth.x1 && pl.x <= growth.x2 && Math.abs(pl.y - top(pl.x)) <= FRONT_GROWTH_NEAR && (pl.front = true))
-  const kept = all.filter(pl => !pl.bare)
+  const kept = thinned(all.filter(pl => !pl.bare))
   kept.push(dripVine(), ...mudShrooms())
   return kept
+}
+//
+// Between the two thorn shooters only one of THIN_KEEP of the plants on the soil's top is left: they hid what goes on there.
+//
+function thinned(all) {
+  const [left, right] = Layout.THORN_SHOOTERS
+  const ground = topOf(Layout.PLATFORMS.find(p => p.id === left.on))
+  let n = 0
+  return all.filter(pl => {
+    const isThere = pl.up && !pl.front && pl.x > left.x && pl.x < right.x && Math.abs(pl.y - ground(pl.x)) <= FRONT_GROWTH_NEAR
+    return !isThere || n++ % THIN_KEEP === 0
+  })
 }
 //
 // The islands standing along a platform's top.

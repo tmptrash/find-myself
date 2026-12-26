@@ -101,6 +101,13 @@ const TWIGS = [
   { way: [[653, 545], [676, 541], [692, 533], [706, 526, 1], [780, 505, 1]], on: 5 },
   { way: [[625, 635], [650, 616], [668, 601], [680, 588, 1], [698, 576, 1], [711, 568], [736, 554], [748, 544, 1], [758, 534, 1], [768, 524], [789, 505], [802, 488], [814, 474, 1], [860, 424, 1]] }
 ]
+//
+// Where birds sit up there: the tops of the bare stretches of those branches (px) — but
+// where an apple hangs within APPLE_CLEAR px of the bird (its middle BIRD_UP px over its feet).
+//
+const APPLE_CLEAR = 26
+const BIRD_UP = 14
+const PERCHES = [[506, 433], [546, 547], [657, 458], [692, 532], [652, 607], [768, 514]]
 const ANTS = { groove: 2, twig: 2 }
 const ANT_TWIG = { step: 5, half: [2, 0.8] }
 //
@@ -259,6 +266,17 @@ export function antPlaces(foot, z, scale = 1, isShown) {
   }))
   TWIGS.forEach(({ on }, i) => (on === undefined ? trunk : [twigs[on]]).forEach(from => AntPlace.link(from, twigs[i])))
   return [...trunk, ...twigs]
+}
+
+/**
+ * Where birds sit on it.
+ * @param {{x: number, y: number}} foot - World point where the trunk meets the ground
+ * @param {() => boolean} [isShown] - Whether it shows now
+ * @returns {Array<{x: number, y: number, isShown: Function}>}
+ */
+export function birdPerches(foot, isShown) {
+  const apples = leftTreeApples(foot)
+  return PERCHES.map(([x, y]) => ({ ...toWorld(foot, x, y), isShown })).filter(({ x, y }) => apples.every(apple => Math.hypot(apple.x - x, apple.y - y + BIRD_UP) > apple.r + APPLE_CLEAR))
 }
 
 /**

@@ -192,9 +192,8 @@ const APPLE_BUG = {
 // times in seconds, speeds in px/s.
 //
 const VALERA = {
-  wakeReach: 420,                   // Hero this near: it wakes and its pupils follow him now and then
+  wakeReach: 420,                   // Hero this near: it wakes and its pupils follow him
   sleepReach: 560,                  // Hero farther on its perch: it falls asleep (eyes shut, breathing)
-  fleeReach: 90,                    // Hero this near at a ground stop: he has come to it, it flies on to the next one
   flySpeed: 430,                    // Speed along its way through the air
   landDuration: 0.5,                // Descent onto the spot
   takeHold: 1.5,                    // Its tail winds round the branch or goes into the soil and puts down a root

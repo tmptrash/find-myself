@@ -5,6 +5,7 @@ import { sceneReady } from "../scenes/ready.js"
 import { loadHeroSprites, loadHeroPicture } from "../components/hero.js"
 import * as EyeHud from "./eye-hud.js"
 import * as TouchInput from "./touch-input.js"
+import * as CrispWords from './crisp-words.js'
 import * as TouchControls from "./touch-controls.js"
 import * as Fullscreen from "./fullscreen.js"
 import * as BootLoader from "./boot-loader.js"
@@ -376,6 +377,7 @@ export function teardownEngine(k) {
   if (!k) return
   resetPhysicalInputLayer()
   TouchControls.release()
+  CrispWords.release()
   const canvas = k.canvas
   canvas && detachContextListeners(canvas)
   //

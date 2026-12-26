@@ -140,7 +140,7 @@ const ERRAND_SHOOTER_CLEAR = 60
 // The flies (cave-fly.js) fear everything that comes near them: the
 // hero within FLY_FEAR.hero px, a newt, a woodlouse or a runner about
 // within its own, the climber, a grasshopper, a strider, the slug — and
-// one another, close by (they scatter).
+// one another, close by (they ease aside).
 //
 const FLY_FEAR = { hero: 240, newt: 120, louse: 75, runner: 100, beast: 230, hopper: 90, strider: 80, slug: 100, fly: 34 }
 //
@@ -712,7 +712,7 @@ const SLUG_HALF_H = 9
 // back behind where it hit him —, a woodlouse, a newt or a runner whose
 // body comes within THORN_HIT_R px of it: the woodlouse is knocked
 // rolling off, the newt bolts THORN_SCARE px off at the least (stung:
-// Newt.sting), the runner bolts; a grasshopper within THORN_HOPPER_R px of
+// Eco.stung), the runner bolts; a grasshopper within THORN_HOPPER_R px of
 // it is run through and dies, the fang left in it (Hopper.pierce). Its
 // shot and its going in are heard as far as SPLASH_HEAR.
 //
@@ -2441,6 +2441,7 @@ function createStalkEye(inst, spot, i, floor, getView) {
     sleeps: spot.sleeps,
     gentle: spot.gentle,
     palette: spot.pit ? CAVE_CFG.redEye : undefined,
+    leaf: spot.pit ? 'red' : undefined,
     watchful: Boolean(spot.guard),
     heedNear: (x, y, r) => preyMotionNear(inst, x, y, r),
     getView,
@@ -3268,10 +3269,10 @@ function thornStrike(inst, x, y, a) {
   return hit
 }
 //
-// A fang in a newt's hide: it bleeds and bolts.
+// A fang in a newt's hide: it bleeds and bolts, even off its meal (it comes back to it).
 //
 function stingNewt(inst, newt, x, y) {
-  Newt.sting(newt, x, inst.eco, THORN_SCARE)
+  Eco.stung(inst.eco, newt, x, THORN_SCARE)
   Eco.wound(inst.eco, newt, x, y)
 }
 //
@@ -5024,7 +5025,7 @@ function onLurkerSwallow(inst, prey, at) {
 // catch him, then each gulp, the last one deeper.
 //
 function onLurkerGulp(inst, at, event) {
-  if (GULP_EVENTS.includes(event)) CaveSound.playGulp(inst.caveSound, event === Swallow.EVENT.IN, at.x)
+  if (GULP_EVENTS.includes(event)) CaveSound.playGulp(inst.caveSound, event === Swallow.EVENT.IN, at.x, CaveSound.nearOf(heroFocus(inst), at.x, at.y, SPLASH_HEAR))
 }
 //
 // Whether the hero stands on the lurker's jaws (on the step laid along

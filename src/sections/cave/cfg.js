@@ -16,7 +16,6 @@ export const CAVE_CFG = {
     heroSpark: ['#ffe9a8', '#f0d470', '#ffd98a'],
     mushroomDust: '#957663',    // Dust off the dry mushroom: its own colour (tinted like it)
     swarm: '#ffd860',           // The lantern mushroom's fireflies, warm yellow
-    swarmCore: '#fff3c0',
     rootLight: '#d8b06a',       // Daylight spilling in through the roots' hole
     //
     // The drops falling from the holes the upper lake's channels come out
@@ -1076,12 +1075,7 @@ export const CAVE_CFG = {
     irisInner: '#b38a36',       // …amber round its pupil
     pupil: '#140d0e',           // Pupil
     glint: '#fbf6e8',           // Glint on the pupil
-    leaf: '#5a7230',            // Leaf and leaflet body, olive moss green
-    leafLight: '#a3b25a',       // Leaf and leaflet midrib
-    footLeaf: '#686336',        // The rosette's long leaves at the foot: their lit upper side, a khaki olive
-    footLeafShade: '#3c3920',   // Their shaded underside, a dark olive brown
-    footLeafLight: '#ad9f63',   // The pale rim along their upper edge
-    footLeafRib: '#8c8048',     // Their midrib
+    leafLight: '#ad9f63',       // The lit side of a crack in a withered leaf
     bulb: '#B52F3E',            // The fleshy bulb the level's eye sits in, and its lids
     bulbLight: '#bd5f63',       // Its lit top
     lidRim: '#d07c70',          // Its lids' thick rims
@@ -1091,6 +1085,14 @@ export const CAVE_CFG = {
     rootPulse: '#ff3d24',       // An alarm running up a root to the eye: hot blood-red glow
     rootPulseCore: '#ffd2a6',   // Its white-hot core
     dry: '#7a6446'              // A withered thorn shooter: every colour of it goes toward this dry, dead-grass brown
+  },
+  //
+  // The leaves of the stalked creatures (cave-stalk-leaf.js), after the broad cut-leaved plant on the rocks: the
+  // yellowed edge, the blade, its bluish deeps, the shade along the midrib, the veins, the dark rim. `red`: the pit's eye.
+  //
+  stalkLeaf: {
+    green: { edge: '#99994f', blade: '#6a784b', deep: '#4b6149', shade: '#293d37', vein: '#a3ab68', rim: '#2b2f22' },
+    red: { edge: '#b0605a', blade: '#7d3238', deep: '#5c2229', shade: '#33121a', vein: '#c4807a', rim: '#26090d' }
   },
   //
   // The loader's stalk-eye of the cave (cave-loader-eye.js), over creature's,
@@ -1136,12 +1138,7 @@ export const CAVE_CFG = {
     bulb: '#8f2631',            // The bulb round the eye, and its lids
     bulbLight: '#b8474f',       // Its lit top
     lidRim: '#d0645e',          // The lids' thick rims
-    leaf: '#6e2a2e',            // Leaflets: a dark wine red
-    leafLight: '#a8545a',       // Their midribs: the pool's lit band
-    footLeaf: '#73302f',        // The rosette at its foot: its lit upper side
-    footLeafShade: '#3a1418',   // Its shaded underside
-    footLeafLight: '#a85a58',   // The pale rim along its upper edge
-    footLeafRib: '#8a3a3e',     // Its midrib
+    leafLight: '#a85a58',       // The lit side of a crack in a withered leaf
     rootContour: '#2e0b10',     // Its roots' rim: a red-black
     root: '#6a1f27',            // Root body: the pool's water red
     rootLight: '#9a4a50'        // Root's lit top: the pool's light

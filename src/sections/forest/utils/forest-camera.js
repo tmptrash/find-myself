@@ -182,7 +182,7 @@ export function beginGlide(inst, heroX, heroY, sec) {
  * hero keeps his room (see SHOW_MARGIN): the camera eases across to it,
  * and back once there is none.
  * @param {Object} inst - Camera instance from create()
- * @param {{x1: number, x2: number}|null} span - World X span (null: none)
+ * @param {{x1: number, x2: number, margin: number, side: number}|null} span - World X span (null: none); `margin` and `side`: its own shares in place of SHOW_MARGIN and HERO_SIDE
  */
 export function showSpan(inst, span) {
   inst.span = span
@@ -328,15 +328,18 @@ function showShift(inst, heroX, ledX, snap) {
 }
 //
 // Where the camera's X shows the level's span with its margin, nearest
-// where it leads — the hero kept his room from the view's sides first.
+// where it leads (its middle where it does not fit) — the hero kept his room
+// from the view's sides first.
 //
 function showTarget(inst, heroX, ledX) {
   const span = inst.span
   if (!span) return ledX
   const halfW = inst.k.width() / 2
-  const margin = inst.viewW * SHOW_MARGIN
-  const room = inst.viewW * HERO_SIDE
-  const shown = Math.max(span.x2 + margin - halfW, Math.min(span.x1 - margin + halfW, ledX))
+  const margin = inst.viewW * (span.margin ?? SHOW_MARGIN)
+  const room = inst.viewW * (span.side ?? HERO_SIDE)
+  const least = span.x2 + margin - halfW
+  const most = span.x1 - margin + halfW
+  const shown = least > most ? (least + most) / 2 : Math.max(least, Math.min(most, ledX))
   return Math.max(heroX + room - halfW, Math.min(heroX - room + halfW, shown))
 }
 //

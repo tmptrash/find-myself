@@ -53,6 +53,11 @@ const TRUNK_ROWS = [[838, 338, 441], [880, 335, 447], [920, 332, 452], [960, 328
 const BARK_SHARES = [0.15, 0.4, 0.63, 0.86]
 const ANTS = 2
 //
+// Where birds sit on it (px): its long branch and that one's fork, the broken stub on the other side of the
+// trunk, the tops of its clumps of leaves.
+//
+const PERCHES = [[478, 256], [549, 243], [342, 468], [588, 163], [236, 76], [452, 527]]
+//
 // The broken branch on the picture: its rect, the point on its stick's
 // middle line under the cut stump and the stick's end at the leaves (the
 // stick's axis runs between the two; the stump rises above the first).
@@ -176,6 +181,16 @@ export function create(cfg) {
  */
 export function antPlaces(foot, scale, z, isShown) {
   return AntPlace.onBark({ rows: TRUNK_ROWS, shares: BARK_SHARES, at: { x: FOOT_X, y: FOOT_Y }, foot, scale, z, ants: ANTS, isShown })
+}
+
+/**
+ * Where birds sit on it.
+ * @param {Object} inst - Shore tree inst
+ * @param {() => boolean} [isShown] - Whether it shows now
+ * @returns {Array<{x: number, y: number, isShown: Function}>}
+ */
+export function birdPerches({ x, groundY, scale }, isShown) {
+  return PERCHES.map(([px, py]) => ({ x: x + (px - FOOT_X) * scale, y: groundY + GROUND_TUCK - (FOOT_Y - py) * scale, isShown }))
 }
 
 /**

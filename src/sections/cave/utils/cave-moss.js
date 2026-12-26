@@ -102,6 +102,11 @@ const POOLS = [
   { on: Layout.POCKET_POOL.on, x1: Layout.POCKET_POOL.from, x2: Layout.POCKET_POOL.x2, y: Layout.POCKET_POOL.level },
   { on: Layout.GLOW_POOL.on, x1: Layout.GLOW_POOL.x1, x2: Layout.GLOW_POOL.x2, y: Layout.GLOW_POOL.y }
 ]
+//
+// The small hanging stones with no moss on them (`bare`), and how far from one's middle a spot is still on it.
+//
+const BARE_STONES = Layout.PLATFORMS.filter(p => p.bare)
+const STONE_REACH = 60
 
 /**
  * Grows the moss over a painted ground.
@@ -112,7 +117,7 @@ const POOLS = [
  * @param {boolean} [isDry=false] - Nowhere near water: none of it is cleared off under a lake's surface
  */
 export function paint(ground, x, y, apart = null, isDry = false) {
-  const spots = spotsOf(ground, x, y)
+  const spots = spotsOf(ground, x, y).filter(spot => isDry || !isOnBareStone(spot))
   if (!spots.length) return
   const moss = grow(spots, ground, x, y, isDry)
   const out = ground.getContext('2d')
@@ -176,6 +181,9 @@ function wayOut(solid, x, y) {
   if (long < 1) return null
   const way = { x: nx / long, y: ny / long }
   return solid(Math.round(x + way.x * ROOM), Math.round(y + way.y * ROOM)) ? null : way
+}
+function isOnBareStone({ x, y }) {
+  return BARE_STONES.some(stone => Math.abs(stone.x - x) < STONE_REACH && Math.abs(stone.y - y) < STONE_REACH)
 }
 //
 // How thick the moss is at a world point (0: none).

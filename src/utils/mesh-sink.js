@@ -1,10 +1,11 @@
 //
 // A polygon with a colour and an opacity at every vertex, put together anew each
-// frame of only what shows (a round body's skin: Valera's tail round a branch).
+// frame of only what shows (a round body's skin: Valera's tail round a branch, a bird).
 // Its points, uvs and colours are made once and used again, so a frame leaves no
 // garbage. Drawn by Kaplay's quick textured path.
 //
 const QUAD = 6
+const TRIANGLE = 3
 
 /**
  * Creates an empty mesh.
@@ -34,20 +35,35 @@ export function clear(inst) {
  * @param {number} opacity - 0 … 1
  */
 export function addPoint(inst, x, y, uv, light, opacity) {
-  const { k, spare } = inst
-  const n = inst.count++
-  const pt = spare.pts[n] ??= k.vec2(0, 0)
-  const at = spare.uv[n] ??= k.vec2(0, 0)
-  const color = spare.colors[n] ??= k.rgb(0, 0, 0)
-  pt.x = x
-  pt.y = y
-  at.x = uv.x
-  at.y = uv.y
-  color.r = color.g = color.b = light
-  inst.pts[n] = pt
-  inst.uv[n] = at
-  inst.colors[n] = color
-  inst.opacities[n] = opacity
+  put(inst, x, y, uv, light, light, light, opacity)
+}
+
+/**
+ * Adds a vertex of a colour.
+ * @param {Object} inst - Mesh inst
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {{x: number, y: number}} uv - Its place on the texture
+ * @param {{r: number, g: number, b: number}} color - What the picture is seen through
+ * @param {number} opacity - 0 … 1
+ */
+export function addTinted(inst, x, y, uv, { r, g, b }, opacity) {
+  put(inst, x, y, uv, r, g, b, opacity)
+}
+
+/**
+ * Adds a triangle of three of its vertices.
+ * @param {Object} inst - Mesh inst
+ * @param {number} a - Vertex (counted from clear())
+ * @param {number} b
+ * @param {number} c
+ */
+export function addTriangle(inst, a, b, c) {
+  const { indices } = inst
+  indices[inst.used] = a
+  indices[inst.used + 1] = b
+  indices[inst.used + 2] = c
+  inst.used += TRIANGLE
 }
 
 /**
@@ -86,6 +102,24 @@ export function onDraw(inst, tex) {
   cut(opacities, inst.count)
   cut(indices, inst.used)
   k.drawPolygon({ pts, uv, colors, opacities, indices, tex })
+}
+function put(inst, x, y, uv, r, g, b, opacity) {
+  const { k, spare } = inst
+  const n = inst.count++
+  const pt = spare.pts[n] ??= k.vec2(0, 0)
+  const at = spare.uv[n] ??= k.vec2(0, 0)
+  const color = spare.colors[n] ??= k.rgb(0, 0, 0)
+  pt.x = x
+  pt.y = y
+  at.x = uv.x
+  at.y = uv.y
+  color.r = r
+  color.g = g
+  color.b = b
+  inst.pts[n] = pt
+  inst.uv[n] = at
+  inst.colors[n] = color
+  inst.opacities[n] = opacity
 }
 function cut(list, count) {
   list.length !== count && (list.length = count)

@@ -2,6 +2,7 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { getRGB } from '../../../utils/helper.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Glow from '../utils/cave-glow.js'
+import * as FireflyPicture from '../../forest/utils/forest-firefly-picture.js'
 import * as Surface from '../utils/cave-surface.js'
 import * as Layout from '../utils/cave-layout.js'
 //
@@ -239,18 +240,16 @@ const HOME_DAMP = 7
 const HOME_DAMP_MIN = 0.6
 const HOME_DAMP_RANGE = 0.6
 //
-// Look: glow and core radius (px, times each one's size SIZE..+RANGE),
-// glow opacity and its flicker (speed, depth).
+// Look: as the cave's other fireflies (forest-firefly-picture.js) — FLY_SIZE of that picture's size, times each one's own
+// (SIZE..+RANGE) —, its light flickering (speed, depth); it faces the way it goes once over TURN_FROM px/s.
 //
-const GLOW_R = 9
-const CORE_R = 1.7
-const GLOW_OPACITY = 0.8
+const FLY_SIZE = 1.9
+const TURN_FROM = 12
 const SIZE = 0.75
 const SIZE_RANGE = 0.5
 const FLICKER_W = 3
 const FLICKER_W_RANGE = 4
 const FLICKER_DEPTH = 0.45
-const CORE_GLOW_SCALE = 0.35
 const HALF = 0.5
 const FULL_TURN = Math.PI * 2
 const STATE = { IDLE: 'idle', OUT: 'out', RETURN: 'return', ENTER: 'enter' }
@@ -288,8 +287,8 @@ export function create(cfg) {
     scatterT: null,
     heroLast: null,
     heroVel: { x: 0, y: 0 },
-    glowRgb: getRGB(k, CAVE_CFG.colors.swarm),
-    coreRgb: getRGB(k, CAVE_CFG.colors.swarmCore)
+    look: FireflyPicture.create(k),
+    glowRgb: getRGB(k, CAVE_CFG.colors.swarm)
   }
 }
 
@@ -414,7 +413,8 @@ export function center(inst) {
  */
 export function onDraw(inst) {
   if (inst.state === STATE.IDLE) return
-  inst.flies.forEach(fly => drawFly(inst, fly))
+  inst.flies.forEach(fly => isOut(fly) && drawLight(inst, fly))
+  inst.flies.forEach(fly => isOut(fly) && drawBody(inst, fly))
 }
 //
 // Out already: back over the mushroom (round the soil where it must),
@@ -466,6 +466,7 @@ function newFly(rng, i, nest) {
     jitterIn: 0,
     emergeSpeed: EMERGE_SPEED + rng() * EMERGE_SPEED_RANGE,
     size: SIZE + rng() * SIZE_RANGE,
+    facing: 1,
     flickerW: FLICKER_W + rng() * FLICKER_W_RANGE,
     flickerP: rng() * FULL_TURN,
     rng
@@ -871,18 +872,22 @@ function move(fly, dt) {
   fly.x += fly.vx * dt
   fly.y += fly.vy * dt
 }
+function isOut({ phase }) {
+  return phase !== PHASE.WAIT && phase !== PHASE.GONE
+}
 //
-// A firefly's glow and core (flickering), and while it comes out the glow
-// of its hole.
+// A firefly's light (flickering), and while it comes out the glow of its hole; its body.
 //
-function drawFly(inst, fly) {
-  if (fly.phase === PHASE.WAIT || fly.phase === PHASE.GONE) return
-  const k = inst.k
-  if (fly.phase === PHASE.EMERGE) Glow.drawGlow(k, fly.hole.x, fly.hole.y, HOLE_FLASH_R, inst.glowRgb, HOLE_FLASH_OPACITY * (1 - fly.show))
-  const flicker = 1 - FLICKER_DEPTH * (HALF + HALF * Math.sin(inst.t * fly.flickerW + fly.flickerP))
-  const r = GLOW_R * fly.size * (HALF + HALF * fly.show)
-  Glow.drawGlow(k, fly.x, fly.y, r, inst.glowRgb, GLOW_OPACITY * fly.show * flicker)
-  Glow.drawGlow(k, fly.x, fly.y, Math.max(CORE_R, r * CORE_GLOW_SCALE), inst.coreRgb, fly.show)
+function drawLight(inst, fly) {
+  fly.phase === PHASE.EMERGE && Glow.drawGlow(inst.k, fly.hole.x, fly.hole.y, HOLE_FLASH_R, inst.glowRgb, HOLE_FLASH_OPACITY * (1 - fly.show))
+  FireflyPicture.drawGlow(inst.look, fly.x, fly.y, FLY_SIZE * fly.size, litOf(inst, fly) * fly.show)
+}
+function drawBody(inst, fly) {
+  Math.abs(fly.vx) > TURN_FROM && (fly.facing = Math.sign(fly.vx))
+  FireflyPicture.drawBody(inst.look, fly.x, fly.y, FLY_SIZE * fly.size, fly.facing, inst.t + fly.flickerP, litOf(inst, fly), fly.show)
+}
+function litOf(inst, fly) {
+  return 1 - FLICKER_DEPTH * (HALF + HALF * Math.sin(inst.t * fly.flickerW + fly.flickerP))
 }
 function near(a, b, r) {
   const dx = a.x - b.x

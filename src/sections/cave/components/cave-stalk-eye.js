@@ -3,9 +3,10 @@ import { getRGB } from '../../../utils/helper.js'
 import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
-import { closeness, creatureColors, paletteColors, addBulbEye, addStalkEdge, addStalkFill, addStalkVein, addThorns, THORN_LAYER, addLeaflets, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
+import { closeness, creatureColors, paletteColors, addBulbEye, addStalkEdge, addStalkFill, addStalkVein, addThorns, addTuftLeaves, THORN_LAYER, addLeaflets, makePoints, toSegment, dryTone, DRY_MIX, LID_POOL } from '../utils/cave-creature-paint.js'
 import { BULB_EYE } from '../utils/cave-bulb-eye.js'
 import * as Foot from '../utils/cave-stalk-foot.js'
+import * as StalkLeaf from '../utils/cave-stalk-leaf.js'
 import * as DryCracks from '../utils/cave-dry-cracks.js'
 import * as Brush from '../utils/cave-brush.js'
 //
@@ -180,6 +181,7 @@ const GENTLE_BLOW = 1
 //
 const LEAFLET = { len: 11, w: 0.62 }
 const LEAF_GONE = 0.5
+const LEAF_OF_ITS_OWN = 'green'
 const LEAF_LEAST = 0.15
 const ARM_R = 340
 const ARM_TIME = 0.6
@@ -437,6 +439,7 @@ const HALF = 0.5
  * @param {(strength: number) => void} [cfg.onThrash] - Blinded, it tosses its head (as hard as `strength`, 0 … 1)
  * @param {(x: number) => number|null} [cfg.groundAt] - Its floor's top at a world X (null: none there; see BURY_SLACK)
  * @param {Object<string, string>} [cfg.palette] - Colours of its own over creature's (CAVE_CFG.redEye)
+ * @param {string} [cfg.leaf] - Its leaves' colours (a key of CAVE_CFG.stalkLeaf)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @param {boolean} [cfg.drawn=true] - It draws itself on its own layers (false: the caller draws it, draw — a backdrop drawn in a world of its own)
  * @returns {Object} Stalk-eye inst
@@ -469,6 +472,7 @@ export function create(cfg) {
     arm: 0,
     leaflets: { ...THORNS, step: THORNS.step * scale, len: LEAFLET.len * scale, w: LEAFLET.w },
     foot: Foot.create(x, y, scale, cfg.groundAt ?? null),
+    leaves: StalkLeaf.create(k, cfg.leaf ?? LEAF_OF_ITS_OWN),
     coilBelow: COIL_BELOW * scale,
     lungeHit: LUNGE_HIT * scale,
     motionNear: cfg.motionNear,
@@ -784,6 +788,7 @@ export function setDry(inst, share) {
   inst.dry = Math.min(1, share)
   inst.paint === inst.colors && (inst.paint = Object.fromEntries(Object.entries(inst.colors).map(([key, c]) => [key, inst.k.rgb(c.r, c.g, c.b)])))
   for (const key in inst.colors) dryTone(inst.colors[key], inst.dryTo, DRY_MIX * inst.dry, inst.paint[key])
+  StalkLeaf.setDry(inst.leaves, inst.dryTo, DRY_MIX * inst.dry)
   inst.dry >= 1 && blind(inst, true)
   inst.cracks ??= layCracks(inst)
   inst.eye.cracks = inst.cracks
@@ -1727,7 +1732,7 @@ function tickBlink(inst, dt) {
 // Its roots, its thorns (under the stalk: their roots go into it), the
 // stalk, its leaves, the blades at its foot, its loops' far halves, the
 // impulse climbing it, then the eye (coiled round prey, the eye goes over
-// it — but under the hero standing on it) — one batch.
+// it — but under the hero standing on it): the leaves are pictures, all else one batch between them.
 //
 function onDraw(inst) {
   if (inst.hidden || isOutOfView(inst)) return
@@ -1740,7 +1745,8 @@ function onDraw(inst) {
 // leaves at its foot, its loops' far halves and (holding nothing) its eye.
 //
 function addPlant(inst) {
-  Foot.addBladesBehind(inst.batch, inst.foot, inst.paint, inst.dry)
+  Foot.addBladesBehind(inst.leaves, inst.foot)
+  StalkLeaf.onDraw(inst.leaves)
   addStalkWhole(inst)
   addOverStalk(inst)
 }
@@ -1760,7 +1766,7 @@ function addStalkWhole(inst) {
   addStalkVein(batch, inst.smooth, inst.veinPts, inst.wBase, inst.tipW, VEIN_ON_SMOOTH, inst.seed, colors.stalkVein)
   inst.dry > 0 && DryCracks.addStrip(batch, inst.cracks.stalk, inst.dry, inst.smooth, inst.wBase, inst.tipW, null, colors.contour, colors.stemLight)
   thorny && addThorns(batch, inst.smooth, inst.wBase, inst.tipW, inst.thorns, colors, THORN_LAYER.FRONT)
-  leaves >= LEAF_LEAST && addLeaflets(batch, inst.smooth, inst.wBase, inst.tipW, inst.leaflets, colors, leaves)
+  leaves >= LEAF_LEAST && addLeaflets(inst.leaves, inst.smooth, inst.wBase, inst.tipW, inst.leaflets, leaves)
 }
 //
 // How far its thorns are out (0 … 1) and its leaves (see LEAF_GONE): the
@@ -1777,7 +1783,10 @@ function leavesOut(inst) {
 // loops' near halves and, uncoiled, its eye.
 //
 function addOverStalk(inst) {
-  Foot.addBlades(inst.batch, inst.foot, inst.paint, inst.dry)
+  Foot.addBlades(inst.leaves, inst.foot)
+  inst.loopCount === 0 && gatherTufts(inst)
+  drawLeaves(inst)
+  Foot.addCracks(inst.batch, inst.foot, inst.paint, inst.dry)
   addLoops(inst, false)
   inst.loopCount === 0 && addEye(inst)
 }
@@ -1786,11 +1795,27 @@ function addOverStalk(inst) {
 // last loop, coiled).
 //
 function addEye(inst) {
+  inst.loopCount > 0 && gatherTufts(inst)
+  drawLeaves(inst)
+  addBulbEye(inst.batch, inst.eye, inst.paint, EYE_CONTOUR)
+}
+//
+// The leaves gathered so far, over all that is queued so far.
+//
+function drawLeaves(inst) {
+  if (!inst.leaves.mesh.count) return
+  PolyBatch.flush(inst.batch, inst.k)
+  StalkLeaf.onDraw(inst.leaves)
+}
+//
+// The little leaves on its bulb, which first turns the way it does now.
+//
+function gatherTufts(inst) {
   const n = inst.loopCount
   const from = n > 1 ? inst.loops[n - 2] : n === 1 ? inst.reach[SEGMENTS] : inst.reach[SEGMENTS - 1]
   inst.eye.way = Math.atan2(inst.eye.y - from.y, inst.eye.x - from.x)
   inst.eye.arm = inst.arm
-  addBulbEye(inst.batch, inst.eye, inst.paint, EYE_CONTOUR)
+  addTuftLeaves(inst.leaves, inst.eye)
 }
 //
 // The stalk's smooth line (inst.smooth): a Catmull-Rom curve through its

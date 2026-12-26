@@ -236,6 +236,11 @@ const NEAR_LEG = 1
 // A mesh cell's two triangles take QUAD_INDICES indices.
 //
 const QUAD_INDICES = 6
+//
+// Legs that lie within UNSEEN (px, deg) of how the mesh was last shaded are not shaded again: standing, his breath
+// moves him by less from frame to frame.
+//
+const UNSEEN = 0.02
 
 /**
  * Creates one hero's legs (pose state and shaded mesh): a running pair by
@@ -793,7 +798,7 @@ function fadeShape(inst, shape, opacity) {
 }
 //
 // Whether the legs lie otherwise than the mesh was shaded for (their
-// joints, the body's place and facing); notes how they lie now.
+// joints, the body's place and facing) by what can be seen; notes how they lie now.
 //
 function hasMoved(inst) {
   const pose = inst.mesh.pose
@@ -819,7 +824,7 @@ function hasMoved(inst) {
   return notePose(pose, n, inst.facing) || moved
 }
 function notePose(pose, n, value) {
-  if (pose[n] === value) return false
+  if (Math.abs(pose[n] - value) < UNSEEN) return false
   pose[n] = value
   return true
 }

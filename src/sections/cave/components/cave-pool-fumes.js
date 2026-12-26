@@ -11,7 +11,7 @@ import * as Stink from './cave-stink.js'
 // real one does (Clift, Grace & Weber on rising ones; Poujol and others, "The
 // Life of a Surface Bubble"; Bird and others on their bursting):
 // - It swells on the bed (GROW s) at a spot DEEP px deep or more, EDGE px off
-//   the pool's ends and APART px off the others, and lets go of it as it is R..+RANGE px round — one every
+//   the pool's ends and APART px off the others, and lets go of it as it is R..+RANGE px round (small ones oftener than big: SMALL_ODDS) — one every
 //   EVERY..+RANGE s.
 // - It rises: its buoyancy soon balanced (TAKE_UP s) by the drag, at a speed of
 //   its own: in thick mud as its size squared while it is small (CREEP), as the
@@ -42,8 +42,9 @@ const DEEP = 8
 const EDGE = 12
 const TRIES = 6
 const APART = 40
-const R = 5
+const R = 3.6
 const R_RANGE = 9
+const SMALL_ODDS = 1.35
 const GROW = 0.7
 const TAKE_UP = 0.18
 const CREEP = 0.95
@@ -154,7 +155,7 @@ function swell(inst) {
   inst.bubbleIn = EVERY + Math.random() * EVERY_RANGE
   const x = spotOn(inst, DEEP)
   if (x === null || inst.bubbles.some(bubble => Math.abs(bubble.x - x) < APART)) return
-  const big = Math.random()
+  const big = Math.random() ** SMALL_ODDS
   const deep = Pool.bedAt(inst.pool, x) - inst.pool.level
   inst.bubbles.push({ x, r: R + big * R_RANGE, big, deep, under: deep, v: 0, grown: 0, flat: 0, way: Math.random() * TAU, sways: 0, out: 0, outV: 0, isUp: false, film: THIN + big * THIN_RANGE, thin: 0, torn: 0 })
 }

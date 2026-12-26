@@ -63,6 +63,10 @@ const MOSS = {
 // down from its middle.
 //
 const PAINTED_R = 16
+//
+// The painting has it bigger than the forest's: drawn so much smaller, the balls of both are alike.
+//
+const EYE_SHARE = 0.8
 const LIDS_MEET = 0.42
 const QUARTER = Math.PI / 2
 const TAU = Math.PI * 2
@@ -94,9 +98,15 @@ function drawPlainStalk(ctx, line, len) {
 // The painted eye, its lids drawn only as they shut, or the plain one.
 //
 function drawEye(ctx, pupilX, pupilY, lid, kit) {
-  if (!kit) return drawPlainEye(ctx, pupilX, pupilY, lid)
-  Branch.drawEye(PLAN, kit, ctx, PX, pupilX, pupilY)
-  lid > 0 && drawBarkLids(ctx, lid, kit)
+  ctx.save()
+  ctx.scale(EYE_SHARE, EYE_SHARE)
+  if (kit) {
+    Branch.drawEye(PLAN, kit, ctx, PX, pupilX, pupilY)
+    lid > 0 && drawBarkLids(ctx, lid, kit)
+  } else {
+    drawPlainEye(ctx, pupilX, pupilY, lid)
+  }
+  ctx.restore()
 }
 //
 // Its lids, round shells of bark: the lower one comes up to where they meet, the

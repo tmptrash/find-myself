@@ -5,6 +5,7 @@ import * as Path from '../../../utils/root-path.js'
 import * as StalkRoot from '../../../utils/stalk-root.js'
 import { createSeededRandom, nextSeed } from '../../../utils/seeded-random.js'
 import * as AntPlace from './forest-ant-place.js'
+import * as StalkBark from './forest-stalk-bark.js'
 import { forestFloorPainterColors } from '../components/forest-floor.js'
 import { addLiddedEyeBerry, addTaperedPass } from './forest-eye-berry.js'
 import { FOREST_PAL } from './forest-palette.js'
@@ -22,9 +23,9 @@ import * as Earth from '../../cave/utils/cave-earth.js'
 import { CAVE_CFG } from '../../cave/cfg.js'
 import { headPos as valeraHeadPos } from '../components/valera.js'
 //
-// Segmented stalk-eye creatures in the island eye-flower's look: a red,
-// contoured stalk with a lit line and short side stems, topped by a white
-// eye-berry with a shaded underside. Each stalk sways on its own phase;
+// Segmented stalk-eye creatures: a stalk of the forest's red bark with twigs
+// and tufts of leaves (forest-stalk-bark.js), topped by a white eye-berry
+// with a shaded underside. Each stalk sways on its own phase;
 // pupils track the hero.
 //
 const BUOY_SEGMENT_COUNT_DEFAULT = 7
@@ -32,19 +33,14 @@ const BUOY_SEGMENT_LEN_DEFAULT = 26
 const BUOY_SEGMENT_WIDTH_DEFAULT = 5
 const BUOY_STALK_TIP_FRAC = 0.6
 //
-// The stalk itself is BUOY_STALK_W times its segment width thick (its
-// side stems and eye keep theirs): as thick as the roots it stands on —
-// and drawn as they are (RootNet.THICK's look): in their dull rust inks
-// (forestEyeFlower stalk…, its rim the roots' deep brown), its lit line
-// BUOY_STALK_LIGHT_FRAC of it wide, lifted BUOY_STALK_LIFT of its width
-// toward its lit (left) side. Its root's neck turns from these same inks
-// to the root's (ROOT_INKS).
+// The stalk itself is BUOY_STALK_W times its segment width thick: as thick
+// as the roots it stands on. Its root's neck turns from the bark's inks
+// (forestEyeFlower stalk…) to the root's (ROOT_INKS). While the bark's
+// picture is not there the stalk is drawn plain, in the same inks.
 //
 const BUOY_STALK_W = 1.6
 const ANTS = 2
 const ANTS_UP = 0.9
-const BUOY_STALK_LIGHT_FRAC = RootNet.THICK.look.light
-const BUOY_STALK_LIFT = RootNet.THICK.look.lift
 const BUOY_CONTOUR_PAD = 2
 const ROOT_INKS = {
   ...CAVE_CFG.soilRoot,
@@ -143,9 +139,6 @@ const BUOY_BLINK_SEC = 0.32
 // Hero landed on the eye cap — hold the lid closed briefly before reopening.
 //
 const BUOY_LAND_BLINK_HOLD_SEC = 0.3
-const BUOY_SIDE_ARM_LEN_MULT = 2.6
-const BUOY_SIDE_ARM_DROP = 0.35
-const BUOY_SIDE_BALL_RADIUS_MULT = 0.95
 //
 // The stalk-eyes' roots in the soil, the very ones of the cave's
 // (cave-stalk-roots.js: grown by utils/root-growth.js and
@@ -273,13 +266,8 @@ export function create(cfg) {
     const segmentCount = spot.segmentCount ?? BUOY_SEGMENT_COUNT_DEFAULT
     const swayAmp = spot.swayAmp ?? BUOY_SWAY_AMP_DEFAULT
     const seed = spot.seed ?? (spot.x * 0.041 + i * 1.7) % (Math.PI * 2)
-    const armLenBase = segmentWidth * BUOY_SIDE_ARM_LEN_MULT
     const horizScales = Array.from({ length: segmentCount }, (_, s) =>
       swayAmp * Math.pow(BUOY_SWAY_HORIZ_GROWTH, s) * BUOY_SWAY_HORIZ_MULT)
-    const armDx = Array.from({ length: segmentCount + 1 }, (_, s) => {
-      const side = s % 2 === 0 ? -1 : 1
-      return side * (armLenBase + Math.sin(seed * 2.3 + s * 1.17) * segmentWidth * 0.35)
-    })
     return {
       x: spot.x,
       groundY: spot.groundY,
@@ -309,9 +297,7 @@ export function create(cfg) {
       wanderLeft: 0,
       wanderAngle: Math.random() * Math.PI * 2,
       horizScales,
-      armDx,
       chainPts: Array.from({ length: segmentCount + 1 }, () => ({ x: spot.x, y: spot.groundY })),
-      litPts: Array.from({ length: segmentCount + 1 }, () => ({ x: spot.x, y: spot.groundY })),
       give: giveOf(seed, segmentCount * (spot.segmentLen ?? BUOY_SEGMENT_LEN_DEFAULT)),
       _bakeK: null,
       backRow: null,
@@ -336,7 +322,8 @@ export function create(cfg) {
     platformXMargin: platformXMargin ?? 36,
     time: 0,
     prevHeroX: null,
-    bodyBatch: PolyBatch.create()
+    bodyBatch: PolyBatch.create(),
+    bark: StalkBark.create(k)
   }
   return inst
 }
@@ -451,8 +438,22 @@ export function antPlaces(inst, z, isShown) {
 }
 
 /**
+ * Where birds sit down on them: on top of each eye, wherever it sways — till it shakes them off.
+ * @param {Object} inst - Chain-buoy inst
+ * @param {() => boolean} isShown - Whether they show now
+ * @returns {Array<Array<{x: number, y: number, isShown: Function, at: Function, shake: Function}>>} One place an eye
+ */
+export function birdPerches(inst, isShown) {
+  return inst.buoys.map(buoy => {
+    const place = { x: 0, y: 0, isShown, at: out => eyeTop(inst, buoy, out), shake: () => triggerBuoyLandBlink(buoy) }
+    eyeTop(inst, buoy, place)
+    return [place]
+  })
+}
+
+/**
  * Draws every chain-buoy stalk-eye — back greenery sprites, then all stalks
- * and eyes in a single batched polygon, then front base greenery sprites
+ * in one mesh and all eyes in one batched polygon, then front base greenery sprites
  * (base leaves never reach eye height, so front greenery batches cleanly with
  * subsequent sprite layers while keeping one polygon flush).
  * @param {Object} inst - Chain-buoy inst
@@ -478,12 +479,19 @@ export function onDraw(inst, colors, view = null) {
   for (let i = 0; i < n; i++) visible[i].backRow && PlantSway.drawRow(visible[i].backRow)
   const batch = inst.bodyBatch
   PolyBatch.reset(batch)
-  for (let i = 0; i < n; i++) addBuoyBody(batch, visible[i], visible[i].chainPts, colors.stalkContour, BUOY_CONTOUR_PAD)
-  for (let i = 0; i < n; i++) addBuoyBody(batch, visible[i], visible[i].chainPts, colors.stalk, 0)
-  for (let i = 0; i < n; i++) addBuoyStalk(batch, visible[i], litLineOf(visible[i]), colors.stalkLight, 0, BUOY_STALK_LIGHT_FRAC)
+  inst.bark ? drawBark(inst.bark, visible) : visible.forEach(buoy => addPlainStalk(batch, buoy, colors))
   for (let i = 0; i < n; i++) addBuoyEye(inst, batch, visible[i], visible[i].chainPts, colors, visible[i].lookX, visible[i].lookY)
   PolyBatch.flush(batch, k)
   for (let i = 0; i < n; i++) visible[i].frontRow && PlantSway.drawRow(visible[i].frontRow)
+}
+function drawBark(bark, buoys) {
+  StalkBark.clear(bark)
+  for (let i = 0; i < buoys.length; i++) {
+    const { chainPts, segmentWidth, seed } = buoys[i]
+    const w = segmentWidth * BUOY_STALK_W + BUOY_CONTOUR_PAD
+    StalkBark.lay(bark, chainPts, w, w * BUOY_STALK_TIP_FRAC, seed)
+  }
+  StalkBark.onDraw(bark)
 }
 function ensureBuoyBakes(inst, buoy) {
   const { k } = inst
@@ -966,6 +974,11 @@ export function getChainBuoyEyePos(buoy, time = 0) {
   const points = buildBuoyChainPoints(buoy, time)
   return points[points.length - 1]
 }
+function eyeTop(inst, buoy, out) {
+  const eye = getChainBuoyEyePos(buoy, inst.time)
+  out.x = eye.x
+  out.y = eye.y - (buoy.eyeRadius ?? BUOY_EYE_RADIUS)
+}
 //
 // The knock: the hero (or the centipede's head) coming to the stalk's foot
 // at ground level kicks the spring along its way — his leading edge
@@ -1033,51 +1046,12 @@ function buildBuoyChainPoints(buoy, time) {
   return points
 }
 //
-// One pass of the whole body (stalk + side stems) — `pad` widens it for
-// the contour pass.
+// The stalk with no bark: its rim, then its body, tapering toward the eye.
 //
-function addBuoyBody(batch, buoy, points, color, pad) {
-  addBuoyStalk(batch, buoy, points, color, pad, 1)
-  addBuoySideArms(batch, buoy, points, color, pad)
-}
-//
-// Main stalk tapering toward the eye; `frac` thins it for the lit line.
-//
-function addBuoyStalk(batch, buoy, points, color, pad, frac) {
-  const w = buoy.segmentWidth * BUOY_STALK_W * frac
-  addTaperedPass(batch, points, w + pad, w * BUOY_STALK_TIP_FRAC + pad, color)
-}
-//
-// The stalk's lit line: its joints moved BUOY_STALK_LIFT of its width (as
-// it tapers) toward its lit side, the eye's end too.
-//
-function litLineOf(buoy) {
-  const pts = buoy.chainPts
-  const last = pts.length - 1
-  const w = buoy.segmentWidth * BUOY_STALK_W
-  for (let i = 0; i <= last; i++) {
-    buoy.litPts[i].x = pts[i].x - w * BUOY_STALK_LIFT * (1 - (1 - BUOY_STALK_TIP_FRAC) * i / last)
-    buoy.litPts[i].y = pts[i].y
-  }
-  return buoy.litPts
-}
-//
-// Short lateral stems with round tips on each chain joint (not the ground anchor).
-//
-function addBuoySideArms(batch, buoy, points, color, pad) {
-  const segmentWidth = buoy.segmentWidth
-  const ballR = segmentWidth * BUOY_SIDE_BALL_RADIUS_MULT + pad * 0.5
-  const armDx = buoy.armDx
-  const armDrop = segmentWidth * BUOY_SIDE_ARM_DROP
-  const armW = segmentWidth * 0.72 + pad
-  for (let i = 1; i < points.length - 1; i++) {
-    const px = points[i].x
-    const py = points[i].y
-    const tipX = px + armDx[i]
-    const tipY = py + armDrop
-    PolyBatch.addLine(batch, px, py, tipX, tipY, armW, color)
-    PolyBatch.addDisc(batch, tipX, tipY, ballR, color)
-  }
+function addPlainStalk(batch, { segmentWidth, chainPts }, colors) {
+  const w = segmentWidth * BUOY_STALK_W
+  addTaperedPass(batch, chainPts, w + BUOY_CONTOUR_PAD, w * BUOY_STALK_TIP_FRAC + BUOY_CONTOUR_PAD, colors.stalkContour)
+  addTaperedPass(batch, chainPts, w, w * BUOY_STALK_TIP_FRAC, colors.stalk)
 }
 function addBuoyEye(inst, batch, buoy, points, colors, heroX, heroY) {
   const eye = points[points.length - 1]

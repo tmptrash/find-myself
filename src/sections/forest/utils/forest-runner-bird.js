@@ -1,0 +1,147 @@
+import * as BirdBody from './forest-bird-body.js'
+import { lazyPicture, pictureOf } from './forest-picture.js'
+//
+// The spotted bird that runs about the forest's ground, put together from the pieces of assets/forest/runner.png: the
+// body with the head, and two legs, each cut at the ankle into a shin and a foot. The painting's eye is blank: the pupil
+// is drawn on it. How it lives is told in components/runner-birds.js.
+//
+const URL = 'forest/compact/runner.webp'
+const KIND = BirdBody.kindOf({
+  sprite: 'forest0-runner-bird-v1',
+  scale: 0.056,
+  seed: 8850,
+  body: [248, 22, 936, 610],
+  egg: { x: 690, y: 335, long: 362, high: 222, lean: -0.1, deep: 225 },
+  axis: { x: 690, y: 872 },
+  middle: { x: 690, y: 380 },
+  neck: { x: 880, y: 330 },
+  head: { x: 0.99, y: -0.14, from: 110, to: 310 },
+  eye: { x: 1000, y: 278, r: 28, pupil: 23 },
+  cheek: [925, 298, 36, 36],
+  pieces: {
+    shinNear: { rect: [352, 762, 156, 232], root: [478, 795], along: 2.09, box: [-34, -36, 214, 36] },
+    footNear: { rect: [304, 940, 204, 156], root: [375, 975], along: 0, box: [-74, -26, 134, 120] },
+    shinFar: { rect: [806, 776, 190, 190], root: [838, 808], along: 0.778, box: [-34, -36, 196, 36] },
+    footFar: { rect: [928, 876, 204, 142], root: [972, 940], along: -0.75, box: [-92, -44, 160, 128] }
+  }
+})
+//
+// A leg: its foot's place by the axis as it stands, its hip's, how far out of the picture (z), its shin's length and how high its
+// ankle is over the ground. The hip is wherever the shin's length has it, up inside the body.
+//
+const LEGS = [
+  { shin: 'shinFar', foot: 'footFar', x: 52, hip: 34, z: -84, long: 188, up: 104 },
+  { shin: 'shinNear', foot: 'footNear', x: -34, hip: -2, z: 84, long: 207, up: 113 }
+]
+//
+// A step, in picture px: the foot on the ground goes back from REACH before its place to REACH behind it, and is swung
+// forward LIFT high, its toes hanging by HANG rad. In a leap the feet are drawn up and back.
+//
+const REACH = { walk: 105, run: 165 }
+const LIFT = { walk: 55, run: 120 }
+const HANG = 1.1
+const LEAP = { x: -70, y: -120, turn: 0.9 }
+const TOES = 0.3
+//
+// The shin leans no farther than this share of its length: then the hip goes along.
+//
+const MOST_ASIDE = 0.86
+const picture = lazyPicture(URL, img => BirdBody.cutSheet(img, KIND), true)
+const from = { x: 0, y: 0, z: 0 }
+const right = { x: 0, y: 0, z: 0 }
+const down = { x: 0, y: 0, z: 0 }
+const step = { x: 0, up: 0, turn: 0 }
+let sheet = null
+
+/**
+ * Waits for the runner's sheet (once per page: it is small, and kept).
+ * @returns {Promise<void>}
+ */
+export async function loadRunnerBird() {
+  sheet ??= await pictureOf(picture)
+}
+
+/**
+ * What the runners are drawn with.
+ * @param {Object} k - Kaplay inst
+ * @returns {Object|null} Body inst (forest-bird-body.js), null if the picture is not there
+ */
+export function create(k) {
+  return sheet && BirdBody.create(k, KIND, sheet)
+}
+
+/**
+ * How far a runner goes in one round of its legs (world px) so that its feet do not slide.
+ * @param {number} rush - 0 walking … 1 at full run
+ * @returns {number}
+ */
+export function strideOf(rush) {
+  return 2 * mix(REACH, rush) * KIND.scale / dutyOf(rush)
+}
+
+/**
+ * Lays one runner into the mesh.
+ * @param {Object} inst - Body inst
+ * @param {Object} pose - As forest-bird-body.js take()'s, and
+ * @param {number} pose.phase - Where its legs are in their round (1 is a whole one)
+ * @param {number} pose.going - How much it steps: 0 standing … 1
+ * @param {number} pose.rush - 0 walking … 1 at full run
+ * @param {number} pose.leap - Its legs drawn up in a leap: 0 … 1
+ * @param {number} pose.slope - The ground's fall ahead of it (px down a px forward)
+ */
+export function lay(inst, pose) {
+  BirdBody.take(inst, pose)
+  LEGS.forEach((leg, i) => layLeg(inst, leg, i / LEGS.length))
+  BirdBody.layBody(inst)
+}
+function mix({ walk, run }, rush) {
+  return walk + (run - walk) * rush
+}
+//
+// The share of a round a foot is on the ground.
+//
+function dutyOf(rush) {
+  return 0.56 - rush * 0.36
+}
+function layLeg(inst, leg, offset) {
+  const { pose, kind } = inst
+  const { axis } = kind
+  stepAt(pose, (pose.phase + offset) % 1)
+  const x = leg.x * (1 - pose.rush * pose.going) + step.x + LEAP.x * pose.leap
+  const up = step.up - LEAP.y * pose.leap
+  const ankleY = axis.y - leg.up - up + x * pose.slope
+  const reach = Math.max(-leg.long * MOST_ASIDE, Math.min(leg.long * MOST_ASIDE, x - leg.hip))
+  const hipY = ankleY - Math.sqrt(leg.long * leg.long - reach * reach)
+  layPart(inst, leg.shin, axis.x + x - reach, hipY, Math.atan2(ankleY - hipY, reach), 0, leg.z)
+  layPart(inst, leg.foot, axis.x + x, ankleY, step.turn + LEAP.turn * pose.leap + Math.atan(pose.slope), TOES, leg.z)
+}
+function layPart(inst, name, x, y, turn, toes, z) {
+  const cos = Math.cos(turn)
+  const sin = Math.sin(turn)
+  set(from, x, y, z)
+  set(right, cos, sin, toes)
+  set(down, -sin, cos, 0)
+  BirdBody.layPiece(inst, name, from, right, down, 0, true)
+}
+//
+// Where a foot is at a part of its round, into `step`.
+//
+function stepAt({ going, rush }, at) {
+  const duty = dutyOf(rush)
+  const reach = mix(REACH, rush) * going
+  if (at < duty) {
+    step.x = reach * (1 - 2 * at / duty)
+    step.up = 0
+    step.turn = 0
+    return
+  }
+  const swing = (at - duty) / (1 - duty)
+  step.x = reach * (swing * swing * (3 - 2 * swing) * 2 - 1)
+  step.up = Math.sin(swing * Math.PI) * mix(LIFT, rush) * going
+  step.turn = Math.sin(Math.min(1, swing * 1.25) * Math.PI) * HANG * going
+}
+function set(v, x, y, z) {
+  v.x = x
+  v.y = y
+  v.z = z
+}

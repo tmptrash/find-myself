@@ -82,12 +82,12 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 //   SCATTER s;
 // - hungry (its energy under HUNGRY) with prey it knows of: it hunts (HUNT px/s) —
 //   and bites what it has reached (cave-eco.js says what the bite took);
-//   then it eats, still, for EAT s per worth of the meal (the hero on its
-//   body breaks that off: it bites him or runs from him); a woodlouse on
+//   then it eats, still, for EAT s per worth of the meal (the hero is nothing to it
+//   meanwhile: it neither bites him nor runs from him); a woodlouse on
 //   its back or a worm lying out (told.easy), hungry or not, it rushes at (RUSH px/s, no
 //   pauses between its dashes) to have it before it rights itself —
 //   leaving off for it a fight, or its way into a burrow to hide in; from one
-//   on its back (told.sure) nothing turns it: no danger, no fang, no
+//   on its back (told.sure) nothing turns it — but a fang (see STUNG) —: no danger, no
 //   stalk-eye it shuns, no rival, not the hero, a bite at him begun —
 //   it eats it up first; a
 //   pen's newt out of its pen too, back in once it has done;
@@ -507,9 +507,11 @@ const FEAR = 4
 //
 // Stung by a thorn shooter's fang (sting): it bolts from where it was hit,
 // STUNG_RUSH times as fast as it flees and with no pause between its
-// dashes, for STUNG s (and flees on after that as from any danger).
+// dashes, for STUNG s (and flees on after that as from any danger) — off its meal too; for HURT s
+// nothing else is on its mind, no prey and not the hero, then it comes back to what it left (cave-eco.js: `leftover`).
 //
 const STUNG = 2.5
+const HURT = 5
 const STUNG_RUSH = 1.6
 //
 // The hero come down on its body (startle): it jerks at once (a twitch:
@@ -517,20 +519,18 @@ const STUNG_RUSH = 1.6
 // and holds still, its head flung up STARTLE_LIFT px and easing down, for
 // the time its temper gives (TEMPER: a timid newt a moment, a wary one
 // the best part of a second and more) — then turns on him (ANGRY s it
-// goes for him, cave-eco.js) or runs from where he came down, STARTLE_RUN
+// goes for him, cave-eco.js) — or, he not to be bitten just then (back from a death), runs from where he came down, STARTLE_RUN
 // px off at the least, and minds him not while it runs (SHY s: his touch
 // does not stop it fleeing). Each newt has one temper for life, drawn when
-// it is made (TEMPER_ODDS: the shares of TEMPER's three): a timid newt
-// runs, a bold one turns on him straight off, a wary one freezes first and
-// may do either; `bite` is the odds it turns on him (the rest, it runs),
-// each newt's own pick inside them.
+// it is made (TEMPER_ODDS: the shares of TEMPER's three): every one
+// of them bites him: a timid and a bold newt turn on him straight off, a wary one freezes first.
 //
 const TEMPER = { TIMID: 'timid', BOLD: 'bold', WARY: 'wary' }
 const TEMPER_ODDS = [[TEMPER.TIMID, 0.35], [TEMPER.BOLD, 0.35], [TEMPER.WARY, 0.3]]
 const REACT = {
-  [TEMPER.TIMID]: { freeze: [0.1, 0.2], bite: 0.1 },
-  [TEMPER.BOLD]: { freeze: [0.15, 0.3], bite: 0.9 },
-  [TEMPER.WARY]: { freeze: [0.8, 1.6], bite: 0.5 }
+  [TEMPER.TIMID]: { freeze: [0.1, 0.2] },
+  [TEMPER.BOLD]: { freeze: [0.15, 0.3] },
+  [TEMPER.WARY]: { freeze: [0.8, 1.6] }
 }
 const TWITCH = { time: 0.4, hz: 11, lift: 7, decay: 7 }
 const STARTLE = 0.6
@@ -867,6 +867,7 @@ export function create(cfg) {
     shunFar: 0,
     shunFor: 0,
     stungFor: 0,
+    hurtFor: 0,
     quickFor: 0,
     startleFor: 0,
     hissFor: 0,
@@ -901,6 +902,7 @@ export function create(cfg) {
     tear: null,
     worm: null,
     flipped: null,
+    leftover: null,
     pull: 0,
     wrench: { hard: 0, want: 0, t: 0 },
     paw: { on: false, share: 0, x: 0, y: 0, leg: -1, fx: 0, fy: 0 },
@@ -992,23 +994,26 @@ export function create(cfg) {
  * it — fear first.
  * @param {Object} inst - Newt
  * @param {number} dt - Seconds since it last thought
- * @param {Object} told - What its senses give it (cave-eco.js): danger (the climber or the hero is known to be near) at dangerX; contact (the hero is on its body and it is hungry, or — a pen's newt — in its pen: no fear, it turns on him); call (a pen's newt: the hero has come into its pen — lying in its burrow, it comes out at once at callX's side); flipX (lying in a burrow: a woodlouse on its back on its floor, or a worm lying out — NaN: none — out at once at its side); rival (another newt it knows of near by, null: none); prey (what it knows it could eat, null: nothing) of preyKind at preyX — sure (a woodlouse on its back: nothing turns it from that), easy (a woodlouse on its back, a worm lying out: it rushes at it hungry or not, and fears no more), waits (another newt tears at it: its turn comes after) —, whether its mouth has reached it (touch), whether it is only a spot something stirred at (quiet: it goes there at a walk and waits)
+ * @param {Object} told - What its senses give it (cave-eco.js): danger (the climber or the hero is known to be near) at dangerX; contact (the hero is on its body and it is hungry, or — a pen's newt — in its pen: no fear, it turns on him); call (a pen's newt: the hero has come into its pen — lying in its burrow, it comes out at once at callX's side); flipX (lying in a burrow: a woodlouse on its back on its floor, a worm lying out, what it left half eaten — NaN: none — out at once at its side); rival (another newt it knows of near by, null: none); prey (what it knows it could eat, null: nothing) of preyKind at preyX — sure (a woodlouse on its back: nothing turns it from that), easy (a woodlouse on its back, a worm lying out: it rushes at it hungry or not, and fears no more), waits (another newt tears at it: its turn comes after) —, whether its mouth has reached it (touch), whether it is only a spot something stirred at (quiet: it goes there at a walk and waits)
  * @param {Object} eco - The burrows' world (its time, floors)
  */
 export function think(inst, dt, told, eco) {
   inst.energy = Math.max(0, inst.energy - (BURN + (inst.speed > 0 ? BURN_MOVING : 0)) * dt)
   inst.bite = null
   inst.shunFor = Math.max(0, inst.shunFor - dt)
-  const sure = Boolean(told.sure)
+  inst.hurtFor = Math.max(0, inst.hurtFor - dt)
+  const hurt = inst.hurtFor > 0
+  const sure = Boolean(told.sure) && !hurt
+  const contact = told.contact && !hurt
   inst.sure = sure
-  const prey = Boolean(told.prey) && (sure || !isShunned(inst, told.preyX))
+  const prey = Boolean(told.prey) && !hurt && (sure || !isShunned(inst, told.preyX))
   const easy = told.easy && prey
   inst.snarlFor = Math.max(0, inst.snarlFor - dt)
   inst.hissUp += ((inst.hissFor > 0 || inst.snarlFor > 0 ? 1 : 0) - inst.hissUp) * Math.min(1, dt * HISS_EASE)
   inst.shyFor = Math.max(0, inst.shyFor - dt)
   inst.flinchFor = Math.max(0, inst.flinchFor - dt)
   inst.angryFor = Math.max(0, inst.angryFor - dt)
-  inst.fear = sure ? 0 : told.danger ? FEAR : (told.contact || easy) && inst.shyFor <= 0 ? 0 : Math.max(0, inst.fear - dt)
+  inst.fear = sure ? 0 : told.danger ? FEAR : (contact || easy) && inst.shyFor <= 0 ? 0 : Math.max(0, inst.fear - dt)
   inst.fearX = told.danger ? told.dangerX : inst.fearX
   inst.stungFor = Math.max(0, inst.stungFor - dt)
   inst.quickFor = Math.max(0, inst.quickFor - dt)
@@ -1026,20 +1031,21 @@ export function think(inst, dt, told, eco) {
   inst.wade = inWater(inst, eco.floors[inst.floor])
   if (inst.wade) return wadeOut(inst, eco.floors[inst.floor])
   //
-  // The hero on its body is its prey before anything else: it breaks off
-  // its meal and its passing a burrow's mouth for him (told.contact).
+  // The hero on its body is its prey before anything else but its meal: it breaks off
+  // its passing a burrow's mouth and a quarrel for him (told.contact).
   //
-  if (inst.passing && inst.into >= 0 && !isTaken(inst, inst.into) && !easy && !told.contact) return
+  if (inst.passing && inst.into >= 0 && !isTaken(inst, inst.into) && !easy && !contact) return
   if (inst.fear > 0) return flee(inst, inst.fearX, eco.floors[inst.floor])
-  if (inst.state === STATE.HIDING && !easy) return
+  if (inst.state === STATE.HIDING && !easy && !contact) return
+  contact && inst.hissFor > 0 && endFaceOff(inst)
   if (inst.hissFor > 0) return faceOff(inst, dt, eco)
-  if (told.rival && !sure && inst.state === STATE.FIGHT) return goFor(inst, told.rival)
-  if (told.rival && !easy && eco.time >= inst.peaceAt) return faceUp(inst, told.rival)
+  if (told.rival && !sure && !contact && inst.state === STATE.FIGHT) return goFor(inst, told.rival)
+  if (told.rival && !easy && !contact && eco.time >= inst.peaceAt) return faceUp(inst, told.rival)
   inst.state === STATE.FIGHT && setState(inst, STATE.ROAM)
-  if (inst.state === STATE.EAT && inst.t < inst.waitFor && !told.contact) return
+  if (inst.state === STATE.EAT && inst.t < inst.waitFor) return
   if (sure && told.waits) return standBy(inst, told.preyX)
   const hungry = isHungry(inst)
-  const keen = hungry || easy || told.contact
+  const keen = hungry || easy || contact
   if (keen && prey && told.touch) return snap(inst, told)
   if (hungry && prey && told.quiet) return stalk(inst, told.preyX)
   if (keen && prey) return hunt(inst, told.preyX, told.preyY, eco.floors[inst.floor])
@@ -1461,8 +1467,8 @@ export function scare(inst, fromX, eco, reach, runFrom = fromX) {
 
 /**
  * The hero has come down on its body (see STARTLE): it twitches at once
- * and holds still, then — by its temper — turns on him or runs; one after
- * a woodlouse on its back (told.sure) only twitches.
+ * and holds still, then turns on him; one after a woodlouse on its back (told.sure), eating or
+ * bolting from a fang only twitches.
  * @param {Object} inst - Newt
  * @param {number} fromX - World X where he came down
  * @param {boolean} canBite - He may be bitten (it may turn on him; else it runs)
@@ -1470,11 +1476,11 @@ export function scare(inst, fromX, eco, reach, runFrom = fromX) {
 export function startle(inst, fromX, canBite) {
   if (inst.den >= 0 || inst.coiled || inst.run >= 0 || inst.fall.on || inst.startleFor > 0) return
   inst.twitchT = 0
-  if (inst.sure) return
+  if (inst.sure || isFeeding(inst) || inst.stungFor > 0) return
   const react = REACT[inst.temper]
   inst.startleFor = react.freeze[0] + Math.random() * (react.freeze[1] - react.freeze[0])
   inst.startleX = fromX
-  inst.startleBite = canBite && Math.random() < react.bite
+  inst.startleBite = canBite
   inst.goal = inst.x
   inst.pause = inst.startleFor
   endFaceOff(inst)
@@ -1533,14 +1539,19 @@ export function isAngry(inst) {
 
 /**
  * A thorn shooter's fang has hit it at a world X: it bolts from there (see
- * STUNG), out of the shooter's reach.
+ * STUNG), out of the shooter's reach, whatever it was at.
  * @param {Object} inst - Newt
  * @param {number} fromX - World X where it was hit
  * @param {Object} eco - The burrows' world (its floors)
  * @param {number} reach - How far it runs from there at the least (px)
+ * @param {boolean} comesBack - It has left a meal there: it does not shun the place once it hurts no more
  */
-export function sting(inst, fromX, eco, reach) {
+export function sting(inst, fromX, eco, reach, comesBack) {
+  inst.sure = false
+  inst.startleFor = 0
+  inst.hurtFor = HURT
   scare(inst, fromX, eco, reach)
+  comesBack && (inst.shunFor = 0)
   inst.stungFor = STUNG
   inst.fear = Math.max(inst.fear, STUNG)
 }
@@ -2370,11 +2381,12 @@ function watch(inst) {
   setState(inst, STATE.WATCH)
 }
 //
-// Lying in a burrow: out at once at a woodlouse thrown on its back near
+// Lying in a burrow (hurt by a fang, it stays down): out at once at a woodlouse thrown on its back near
 // by (before anything else), or at the hero come into its pen (a pen's
 // newt); hungry, out after a while (hungryInDen).
 //
 function inDen(inst, told, eco) {
+  if (inst.hurtFor > 0) return
   if (!Number.isNaN(told.flipX)) return comeOutAt(inst, told.flipX, eco)
   if (told.call) return comeOutAt(inst, told.callX, eco)
   hungryInDen(inst, eco)

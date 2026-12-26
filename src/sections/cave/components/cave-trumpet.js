@@ -93,8 +93,8 @@ const RGBA = 4
 const ALPHA_OFFSET = 3
 const MOUTH = { x: 886, y: 135, rx: 168, ry: 100 }
 const EYES = [{ x: 740, y: 630 }, { x: 1032, y: 631 }]
-const EYE_R = 24
-const LID_R = 33
+const EYE_R = 34
+const LID_R = 42
 const PUPIL_R = 0.5
 const PUPIL_SHIFT = 0.4
 //

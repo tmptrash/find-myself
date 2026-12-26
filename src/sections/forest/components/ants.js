@@ -121,9 +121,10 @@ const bakedFor = new WeakSet()
  * @param {number} cfg.groundZ - The draw z of those on the ground
  * @param {number} [cfg.scale=1] - Their size and pace over the level's
  * @param {number|null} [cfg.carriedZ=null] - The draw z of one carried (carry)
+ * @param {number|null} [cfg.count=null] - How many there are in all (none: as many as their places have)
  * @returns {Object} Ants inst
  */
-export function create({ k, places, grounds, groundAt, groundZ, scale = 1, carriedZ = null, groundStep = GROUND_STEP }) {
+export function create({ k, places, grounds, groundAt, groundZ, scale = 1, carriedZ = null, groundStep = GROUND_STEP, count = null }) {
   bakedFor.has(k) || bake(k)
   const inst = { k, groundAt, scale, carriedZ, isHidden: false, fade: 1, view: null, ground: new Map(), groundAge: 0, ants: [], homes: [], usual: 0, v: k.vec2(0, 0), color: k.rgb(255, 255, 255), spot: {} }
   const homes = grounds.map(ground => ({ ...ground, isGround: true, z: groundZ, ants: Math.round((ground.x2 - ground.x1) / groundStep), doors: places.flatMap(({ doors }) => doors.filter(({ x }) => x > ground.x1 && x < ground.x2)) }))
@@ -143,6 +144,7 @@ export function create({ k, places, grounds, groundAt, groundZ, scale = 1, carri
     home.most = Math.ceil((home.ants + 2) * CROWD)
     for (let i = 0; i < home.ants; i++) inst.ants.push(newAnt(inst, home, i < (home.dwellers ?? 0)))
   })
+  count === null || setCount(inst, count)
   inst.usual = inst.ants.length
   const zs = [...new Set([groundZ, ...places.map(({ z }) => z), ...(carriedZ === null ? [] : [carriedZ])])]
   inst.layers = zs.map(z => k.add([k.z(z), { draw: () => onDraw(inst, z) }]))

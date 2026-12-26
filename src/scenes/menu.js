@@ -51,6 +51,7 @@ import * as MenuFrame from '../components/menu-frame.js'
 import * as SoftLayer from '../utils/soft-layer.js'
 import * as WonderingHero from '../components/wondering-hero.js'
 import { addForestFilmGrainOverlayLayer, applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
+import * as StalkBark from '../sections/forest/utils/forest-stalk-bark.js'
 import { isTouchDevice } from '../utils/touch-input.js'
 import { hudRightWorldX } from '../utils/fullscreen.js'
 import { settledWithin, FONT_WAIT_MS } from '../utils/settled-within.js'
@@ -218,7 +219,7 @@ const MENU_MIDGE_Z = 4
 // level.
 //
 const MENU_GRASS_Z = 9.4
-const MENU_GRASS_DENSE = 2.6
+const MENU_GRASS_DENSE = 1.1
 //
 // Valera flies to and fro between the two big trees'
 // branches, resting MENU_VALERA_REST seconds on each: on the left one
@@ -592,7 +593,7 @@ export function prewarmMenuAssets(k) {
  * @returns {Promise<Array>} Resolves once all of them are in
  */
 export function loadMenuArt(k) {
-  const loads = menuArtLoads.get(k) ?? Promise.all([loadForestMenuBackdropArt(), Clouds.loadForestClouds(), ...dialogLooks(getProgress()).map(ConfirmDialog.loadConfirmDialogArt), loadMenuForestLife(k), CaveAtlas.load(), MenuFrame.load(k)])
+  const loads = menuArtLoads.get(k) ?? Promise.all([loadForestMenuBackdropArt(), Clouds.loadForestClouds(), ...dialogLooks(getProgress()).map(ConfirmDialog.loadConfirmDialogArt), loadMenuForestLife(k), StalkBark.load(), CaveAtlas.load(), MenuFrame.load(k)])
   menuArtLoads.set(k, loads)
   return loads
 }
@@ -1691,8 +1692,8 @@ function createMenuPlantRows(sway, pieces, { groundAt }) {
   return { [PART.TALL]: rowsOf(PART.TALL, MENU_ANT_Z), [PART.LOW]: rowsOf(PART.LOW, MENU_GRASS_Z) }
 }
 //
-// The grass along the whole ground, thicker than the level's: nobody plays on it, and thin it
-// left the ground bare. It stands before the stones, the trunks and the mushrooms too.
+// The grass along the whole ground, about as thick as the level's.
+// It stands before the stones, the trunks and the mushrooms too.
 //
 function createMenuGrass(k, { ground, scale, isGrassy, groundAt }) {
   return ForestGrass.create({ k, x1: ground.x1, x2: ground.x2, isSpotFree: isGrassy, footAt: x => (isGrassy(x) ? x : null), baseY: groundAt, scale, dense: MENU_GRASS_DENSE })

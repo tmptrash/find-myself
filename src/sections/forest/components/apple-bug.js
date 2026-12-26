@@ -159,11 +159,13 @@ const LAKE_RUN_FEAR = 760
 // (HOME.CALM) while there is PANIC_SPARE s left over, else it bolts, as fast as
 // it takes (up to HOME.BOLT).
 // pace: px/s; turn, runIn: s; tail: px/s down the wall till its tail (TAIL_IN
-// px of its way) is in; FRAMES_LOST s go between one thing and the next.
+// px of its way) is in; FRAMES_LOST s go between one thing and the next. After a prey it goes wherever it is home in
+// time from, and no more than STAY_BY px farther from its burrow than it is even with the crawler near.
 //
 const HOME_MARGIN = 0.08
 const STRAY_SPARE = 0.25
 const STRAY_KEEP = 0.5
+const STAY_BY = 30
 const APPLE_SPARE = 0.1
 const OUT_SPARE = 0.2
 const PANIC_SPARE = 0.3
@@ -360,7 +362,7 @@ const TONGUE_SLACK_AT_ONCE = 0.2
 // chews is so big (px). The drop it has shot comes down: once it is DROP_SCARE px over the ground it frightens the
 // bug home, as the flower's water does.
 //
-const STALK = { stroll: 0.6, look: 0.35, moves: 2, most: 9 }
+const STALK = { stroll: 0.95, look: 0.35, moves: 3, most: 9 }
 const ANT_R = 1.8
 const DROP_SCARE = 60
 //
@@ -381,8 +383,8 @@ const SHOT_NOSE_UP = -0.13
 const FLICK_LEN = 12
 const FLICK_OUT = 0.07
 const FLICK_BACK = 0.1
-const FLICK_WAIT_MIN = 1.8
-const FLICK_WAIT_MAX = 4
+const FLICK_WAIT_MIN = 1
+const FLICK_WAIT_MAX = 2.4
 const FLICK_LOUD = 0.35
 //
 // Apple: it is held this share of its radius in front of the mouth and a
@@ -617,6 +619,7 @@ export function create(cfg) {
     shadeScratch: k.rgb(TINT_FULL, TINT_FULL, TINT_FULL),
     state: STATES.REST,
     plan: PLANS.WANDER,
+    lastMeal: null,
     hideLeft: randomIn(PARAMS.hideMin, PARAMS.hideMax),
     hushLeft: 0,
     nextHide: 0,
@@ -1037,15 +1040,20 @@ function startStalk(inst) {
   return true
 }
 function huntLook(inst) {
-  const { ants, midges, x, surfaceY, zoom, stump, bug, flower } = inst
+  const { ants, midges, x, surfaceY, zoom, stump, bug, flower, lastMeal } = inst
   const drop = WaterFlower.isRipe(flower) ? WaterFlower.ripeSpot(flower) : null
-  return { ants, midges, x, groundY: surfaceY, zoom, reach: PARAMS.tongueReach, ahead: bug.reach.raised * zoom, stump, drop, canStand: at => canStalkAt(inst, at) }
+  return { ants, midges, lastMeal, x, groundY: surfaceY, zoom, reach: PARAMS.tongueReach, ahead: bug.reach.raised * zoom, stump, drop, canStand: at => canStalkAt(inst, at) }
 }
 //
-// Whether it may go there: on its grounds, off its burrow's mouth, home in good time from there.
+// Whether it may go there: on its grounds, off its burrow's mouth, home in time from there or no farther
+// from home than it is already.
 //
 function canStalkAt(inst, x) {
-  return x >= inst.standX && x <= inst.wanderX2 && besideMouth(inst, x) === x && isSafeAt(inst, x, STRAY_KEEP)
+  return x >= inst.standX && x <= inst.wanderX2 && besideMouth(inst, x) === x && isNearEnough(inst, x)
+}
+function isNearEnough(inst, x) {
+  const doorX = inst.mouthX - DOOR_DX
+  return Math.abs(x - doorX) <= Math.abs(inst.x - doorX) + STAY_BY || isSafeAt(inst, x, STRAY_SPARE)
 }
 //
 // Whether what it is after is there no more.
@@ -1066,7 +1074,7 @@ function tickStalk(inst, dt) {
     return true
   }
   stalk.left -= dt
-  if (stalk.left <= 0 || isPreyGone(inst, stalk) || !isSafeAt(inst, stalk.x, STRAY_SPARE)) {
+  if (stalk.left <= 0 || isPreyGone(inst, stalk) || !isNearEnough(inst, stalk.x)) {
     endStalk(inst)
     return true
   }
@@ -2623,6 +2631,7 @@ function catchPrey(inst) {
     return
   }
   if (!tongue.prey || Hunt.isGone(tongue.prey)) return
+  inst.lastMeal = tongue.kind
   tongue.kind === Hunt.PREY.ANT ? Ants.catchAnt(tongue.prey) : Fireflies.catchForestMidge(tongue.prey)
   tongue.caught = tongue.prey
   tongue.prey = null
@@ -2897,7 +2906,7 @@ function drawChewed(inst, head) {
   const left = 1 - (1 - inst.chewLeft / CHEW_TIME) / CHEW_GONE
   if (left <= 0) return
   const at = headPoint(inst, { x: throat.x + (lips.x - throat.x) * CHEW_AT, y: throat.y + (lips.y - throat.y) * CHEW_AT })
-  k.drawCircle({ pos: vecOf(k, framePoint(inst, head, at)), radius: (chewed.radius ?? ANT_R) * left * Math.min(1, inst.jaw / CHEW_OPEN), color: chewed.radius ? Fireflies.forestMidgeColor(k) : inst.antColor })
+  k.drawCircle({ pos: vecOf(k, framePoint(inst, head, at)), radius: (chewed.radius ?? ANT_R) * left * Math.min(1, inst.jaw / CHEW_OPEN), color: chewed.radius ? Fireflies.forestMidgeColor(inst.midges) : inst.antColor })
 }
 //
 // The pupil on one eye's white with its glint; seen from its side it is

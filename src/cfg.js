@@ -599,7 +599,8 @@ export const CFG = {
           stalkLight: '#a05a4d',       // Its lit side, as muted
           stalkContour: '#2a1914',     // Its rim: the roots' own deep dull brown
           thornRoot: '#a2583c',        // Its thorns at their roots: the bark's lighter red
-          thornTip: '#1f1210',         // The tips of its thorns, all but black
+          thornTip: '#4a2a1e',         // Their tips: dark horn
+          thornLight: '#e8b48a',       // Where the light lies on them
           rootContour: '#2a1914',      // The stalks' roots in the soil (as the cave's): their darker rim, a deep dull brown
           root: '#56362b',             // Root body, an old root's faded rust brown
           rootLight: '#7a5443',        // Root's lit top, muted
@@ -724,12 +725,11 @@ export const CFG = {
           root: '#8a6654',             // Their body, the big trees' roots' pale brown
           rootLight: '#a88470'         // Their lit top
         },
-        farBird: '#2F5C5F',             // The birds far away in the sky
         forestBird: {
           pupil: '#1d1a17',            // The forest's birds: the pupil on their painted blank eyes
           glint: '#fff8e8',            // Its glint
           maw: '#7a2f33',              // The inside of a singing one's mouth
-          hazes: ['#357f71', '#357f71', '#66918a'],    // What they pale into in each row of trees (the first: the level's own, with none): those trees' own crowns
+          hazes: ['#357f71', '#357f71', '#66918a', '#7fa69d'],    // What they pale into in each row of trees (the first: the level's own, with none): those trees' own crowns
           tints: ['#ffffff', '#fff0cf'],   // What each of the runners is seen through
           greens: ['#ffffff', '#e2ff9c', '#b4f59a', '#8fe8a8', '#9adfcf', '#c3d99a', '#a9b878', '#cfe27c', '#8fc07c', '#d9f2b8']    // The green birds, each seen through a mix of two next to each other: as painted, lime, grass, emerald, sea green, sage, olive, yellow green, moss, pale
         },

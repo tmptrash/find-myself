@@ -5,7 +5,7 @@ import * as Twig from '../../../utils/loader-twig.js'
 import { FOREST_EYE_LIT_FRAC, FOREST_SUN_LIT_OFFSET_X, FOREST_SUN_LIT_OFFSET_Y } from '../../forest/utils/forest-eye-light.js'
 import { CAVE_CFG } from '../cfg.js'
 import { BULB_EYE, halfHeight, lowerEdge, upperEdge } from './cave-bulb-eye.js'
-import { PLAN } from './cave-loader-branch.js'
+import { PLAN, THICK } from './cave-loader-branch.js'
 //
 // The cave's stalk-eye as the loader draws it (loader-stalk-eye.js): an old
 // root wound round with rootlets, in the owner's painting of it (cave-loader-branch.js), its lids
@@ -24,11 +24,11 @@ const BARK_SEED = 7309
 //
 const SCALE = 0.6
 //
-// The stalk: its widths at the foot and at the eye, its contour CONTOUR px
+// The stalk: its widths at the foot and at the eye (as thin as the painted one is laid), its contour CONTOUR px
 // wider.
 //
-const W_BASE = 15 * SCALE
-const W_TIP = 9 * SCALE
+const W_BASE = 15 * SCALE * THICK
+const W_TIP = 9 * SCALE * THICK
 const CONTOUR = 2.4
 //
 // Its rootlets, one a joint (loader-twig.js), TWIG_W wide.

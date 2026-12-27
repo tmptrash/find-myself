@@ -198,7 +198,7 @@ const PARAMS = FOREST_CFG.appleBug
 const TRUNK_FOOT = { half: 32, out: 16, down: 3.5 }
 const COLORS = FOREST_PAL.appleBug
 const RAD_TO_DEG = 180 / Math.PI
-const MAX_FRAME_DT = 0.1
+const MAX_FRAME_DT = 0.04
 const ARRIVE_DIST = 0.5
 //
 // Pose: between dashes the body settles at a slightly new height and pitch
@@ -230,6 +230,10 @@ const HEAD_GRAB_DIP = 0.4
 //
 const DASH_RAMP = 0.15
 const DASH_PACE = 0.75
+//
+// However it starts, it picks up its pace by PICK_UP px/s a second: never at full run from one frame to the next.
+//
+const PICK_UP = 2000
 //
 // Its gait, a lizard's trot: a front leg and the hind one across from it step
 // together, the other two half a stride later. A foot stands where it is for
@@ -389,14 +393,14 @@ const FLICK_LOUD = 0.35
 //
 // Apple: it is held this share of its radius in front of the mouth and a
 // little lower; the bug grabs it over GRAB_DURATION. Inside, it comes out
-// for an apple after APPLE_NOTICE_DELAY (unless it hides scared). It darts
-// once it is DROP_PASS_PAD past the flower's drop.
+// for an apple after APPLE_NOTICE_DELAY (unless it hides scared). The apple
+// comes off the ground into its mouth over TAKE_SEC.
 //
 const APPLE_HOLD_AHEAD = 0.55
 const APPLE_HOLD_DROP = 0.15
 const GRAB_DURATION = 0.28
 const APPLE_NOTICE_DELAY = 0.5
-const DROP_PASS_PAD = 6
+const TAKE_SEC = 0.14
 //
 // Biting the flower's full drop (when the level asks for it): it stops
 // with its mouth BITE_REACH of the drop's radius off its centre, aims its
@@ -407,12 +411,10 @@ const BITE_REACH = 0.7
 const BITE_DURATION = 0.3
 const BITE_AT = 0.5
 //
-// Startle when the water hits it: it jerks STARTLE_JERK px towards the
-// burrow at once (already facing it, nose up by STARTLE_NOSE_UP), its
-// feet left behind to scramble after it, and a hop.
+// Startle when the water hits it: a hop, its nose up by STARTLE_NOSE_UP,
+// and it is off towards the burrow (already facing it).
 //
 const STARTLE_HOP = 7.2
-const STARTLE_JERK = 11
 const STARTLE_NOSE_UP = -0.22
 //
 // It turns round as the cave's newts do, its body going round after its head:
@@ -682,8 +684,7 @@ export function create(cfg) {
     antColor: getRGB(k, CFG.visual.colors.palette.ant.body),
     flickLeft: randomIn(FLICK_WAIT_MIN, FLICK_WAIT_MAX),
     fruit: null,
-    appleFrom: 0,
-    darting: false,
+    taken: null,
     carrying: false,
     rushingOut: false,
     dropBiteWanted: false,
@@ -1441,26 +1442,9 @@ function tickApple(inst, dt) {
   }
   const dir = Math.sign(fruit.x - inst.x) || inst.facing
   inst.goalX = fruit.x - dir * (inst.bug.reach.low + fruit.r * APPLE_HOLD_AHEAD)
-  !inst.darting && passedDrop(inst, dir) && startDart(inst)
-  if (!walk(inst, dt, inst.darting ? PARAMS.dart : PARAMS.fetch)) return
+  if (!walk(inst, dt, PARAMS.fetch)) return
   if (inst.facing !== dir) return startTurn(inst, dir)
   inst.turnT >= 1 && fruit.settled && startGrab(inst)
-}
-//
-// On its way to an apple it hurries; once the flower's drop is behind it
-// (the spot it fears), it darts for the apple. An apple on its own side of
-// the drop it just hurries to.
-//
-function passedDrop(inst, dir) {
-  const x = WaterFlower.dropX(inst.flower)
-  if (x === null) return false
-  const startedBefore = (x - inst.appleFrom) * dir > 0
-  return startedBefore && (inst.x - x) * dir > DROP_PASS_PAD
-}
-function startDart(inst) {
-  inst.darting = true
-  inst.dash.active = false
-  inst.dash.pauseLeft = 0
 }
 function tickGrab(inst, dt) {
   inst.headTarget = HEAD_GRAB_DIP
@@ -1470,6 +1454,7 @@ function tickGrab(inst, dt) {
     return startOuting(inst)
   }
   if (inst.stateLeft > 0) return
+  inst.taken = { x: inst.fruit.x, y: inst.fruit.y, at: inst.time }
   TreeFruit.carryForestFruit(inst.fruit)
   inst.carrying = true
   restHead(inst)
@@ -1654,8 +1639,6 @@ function claimApple(inst) {
   const fruit = findApple(inst)
   if (!fruit) return false
   inst.fruit = fruit
-  inst.appleFrom = inst.x
-  inst.darting = false
   retractTongue(inst)
   inst.dash.active = false
   inst.dash.pauseLeft = 0
@@ -1723,19 +1706,17 @@ function checkCaught(inst) {
   fleeFromCrawler(inst)
 }
 //
-// It jerks towards the burrow (not past its doorway); facing the other way it
-// whips round to it instead, a turn it is in the middle of done as fast.
+// It hops where it stands; facing away from the burrow it whips round to it
+// instead, a turn it is in the middle of done as fast.
 //
 function startle(inst) {
   const side = Math.sign(inst.x - inst.mouthX) || 1
-  const door = inst.mouthX + side * DOOR_DX
   inst.hop = STARTLE_HOP
   if (inst.turnT < 1) {
     inst.turnFor = PARAMS.turnHurried
     return
   }
   if (inst.facing !== -side) return startTurn(inst, -side, PARAMS.turnHurried)
-  inst.x += -side * Math.min(STARTLE_JERK, Math.max(0, (inst.x - door) * side))
   inst.pitchEase.v = STARTLE_NOSE_UP * POSE_RATE * Math.E
 }
 function hitsBody(inst, water) {
@@ -1904,7 +1885,7 @@ function homeSec(inst, x, facing, way) {
   const gap = inst.mouthX - DOOR_DX - x
   const dir = Math.abs(gap) > ARRIVE_DIST ? Math.sign(gap) : facing
   const turns = (facing === dir ? 0 : 1) + (dir > 0 ? 0 : 1)
-  return turns * way.turn + Math.abs(gap) / way.pace + way.runIn + TAIL_IN / way.tail + FRAMES_LOST
+  return turns * way.turn + Math.abs(gap) / way.pace + way.runIn + TAIL_IN / way.tail + FRAMES_LOST + way.pace / PICK_UP
 }
 //
 // The same from where it is now, a turn it is in the middle of finished first.
@@ -2112,6 +2093,7 @@ function floorY(floor, x) {
 //
 function walk(inst, dt, mode) {
   const { dash } = inst
+  const before = Math.abs(inst.vx)
   inst.vx = 0
   if (dash.pauseLeft > 0) {
     dash.pauseLeft = Math.max(0, dash.pauseLeft - dt)
@@ -2135,7 +2117,8 @@ function walk(inst, dt, mode) {
   const u = Math.min(1, dash.t / dash.dur)
   const start = mode.dashStart ?? 0
   const speed = mode.speed * inst.slopeCos
-  const step = Math.min(Math.abs(gap), speed * dashPace(start + (1 - start) * u) * dt)
+  const pace = Math.min(speed * dashPace(start + (1 - start) * u), before + PICK_UP * dt)
+  const step = Math.min(Math.abs(gap), pace * dt)
   inst.x += dir * step
   inst.vx = dir * step / dt
   if (u < 1 && Math.abs(inst.goalX - inst.x) > ARRIVE_DIST) return false
@@ -3041,12 +3024,14 @@ function drawLegPieces(inst, leg, pieces, { frame, spot, joints, footA }, color)
 // there to its spot.
 //
 function drawCarried(inst, head) {
-  const { put } = inst
+  const { put, taken } = inst
   const u = put ? 1 - Math.max(0, inst.stateLeft) / PUT_DURATION : 0
   const lips = headPoint(inst, inst.bug.lips)
   const hold = framePoint(inst, head, { x: lips.x + inst.fruit.r * APPLE_HOLD_AHEAD, y: lips.y + inst.fruit.r * APPLE_HOLD_DROP })
-  const x = put ? hold.x + (put.x - hold.x) * u : hold.x
-  const y = put ? hold.y + (put.y - hold.y) * u : hold.y
+  const to = put ?? taken
+  const share = put ? u : Math.max(0, 1 - (inst.time - taken.at) / TAKE_SEC)
+  const x = hold.x + (to.x - hold.x) * share
+  const y = hold.y + (to.y - hold.y) * share
   TreeFruit.drawForestFruitAt(inst.k, inst.fruit, x, y, { zoom: inst.zoom, color: inst.tint })
 }
 function showsTongue(inst) {

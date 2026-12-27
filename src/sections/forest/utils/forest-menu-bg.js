@@ -444,7 +444,7 @@ function forestMenuFoot({ scale, ground, isFree }, stones, x) {
  * @param {Object} cfg - Configuration
  * @param {number} cfg.width - Screen width
  * @param {number} cfg.height - Screen height
- * @returns {Array<Object>} Pieces `{ canvas, x, y, part }` (one of PART); the middle and the near row's with `trees`, where birds may sit on them and their crowns (drawForestPictureTrees); the ground's with `stones`, the spans {x1, x2} its stones lie on; the plants' with `plants`, for their sway (forest-plant-sway.js)
+ * @returns {Array<Object>} Pieces `{ canvas, x, y, part }` (one of PART); the rows of trees with `trees`, where birds may sit on them and their crowns (drawForestPictureTrees); the ground's with `stones`, the spans {x1, x2} its stones lie on; the plants' with `plants`, for their sway (forest-plant-sway.js)
  */
 export function generateForestMenuBackdrop(cfg) {
   const { width, height } = cfg

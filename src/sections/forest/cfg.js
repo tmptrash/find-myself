@@ -70,11 +70,10 @@ const APPLE_BUG = {
   //
   // It moves in dashes: speed rises and falls over each dash (peak speed),
   // with a pause and a new pose between them. dashStart skips that share
-  // of the speed's rise, so a dash starts that fast at once (0.5: at peak).
+  // of the speed's rise, so a dash is that fast as soon as it is under way (0.5: at peak).
   //
   stroll: { speed: 130, dashMin: 0.9, dashMax: 1.8, pauseMin: 0.3, pauseMax: 0.8 },  // Long even runs, few stops
   fetch: { speed: 190, dashMin: 0.5, dashMax: 0.9, pauseMin: 0.03, pauseMax: 0.08 },  // ~110 px/s: on its way to an apple
-  dart: { speed: 340, dashMin: 0.45, dashMax: 0.55, pauseMin: 0, pauseMax: 0.02, dashStart: 0.5 },  // Past the flower's drop: for the apple at once
   run: { speed: 300, dashMin: 0.4, dashMax: 0.6, pauseMin: 0.01, pauseMax: 0.04, dashStart: 0.5 },  // Home with an apple: hurries to hide it
   flee: { speed: 300, dashMin: 0.45, dashMax: 0.7, pauseMin: 0, pauseMax: 0.02, dashStart: 0.5 },  // Scared of the water: no stops
   //

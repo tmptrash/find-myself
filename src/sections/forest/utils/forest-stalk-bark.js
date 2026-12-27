@@ -3,12 +3,13 @@ import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-para
 import { FOREST_PAL } from './forest-palette.js'
 import { lazyPicture, pictureOf } from './forest-picture.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
+import * as Thorn from './forest-thorn.js'
 //
 // The stalk-eyes' stalks (forest-chain-buoy.js): the painted bark of the loader's branch laid along the swaying line, bristling
-// with hooked thorns. The pieces stand on one small sheet, QUALITY px a world px, each under a dark rim RIM px wide.
+// with thorns (forest-thorn.js). The pieces stand on one small sheet, QUALITY px a world px; the bark is under a dark rim RIM px wide.
 //
 const URL = 'forest/compact/loader_kit.webp'
-const SPRITE = 'forest0-stalk-bark-v2'
+const SPRITE = 'forest0-stalk-bark-v3'
 const SEED = 7219
 const QUALITY = 4
 const RIM = 0.7
@@ -20,48 +21,41 @@ const GAP = 3
 //
 const BARK = { y: 0, tall: 60, long: 1450, scale: 0.2, show: 1.18 }
 //
-// The thorns, painted here: how long, how wide at the root, how far the tip hooks over to the side (world px); a thorn's root goes
-// SUNK px into the bark, rounded there by ROUND px. Its shades: from the bark's at the root to the tip's, a lit edge LIT_EDGE of its width.
+// Where round the stalk a thorn is seen from (rad: 0 to the viewer, a quarter of a turn to its side, more: behind it), each to
+// either side: a picture of each kind for each. One standing farther round than BEHIND_MOST is not seen at all.
 //
-const THORNS = [
-  { long: 15, wide: 7.5, hook: 5 },
-  { long: 12, wide: 6.5, hook: 2.5 },
-  { long: 9, wide: 5.5, hook: 4 }
-]
-const SUNK = 2.5
-const ROUND = 2.6
-const LIT_EDGE = 0.34
-const LIT_ALPHA = 0.75
-const THORN_PAD = 2
-const THORN_DARKENS = 0.45
-const BOW = { outer: { x: 0.2, y: 0.75 }, inner: { x: 0.85, y: 0.62 } }
-const CORNERS = 4
+const ROUNDS = [0, 0.5, 0.95, 1.4, 1.9].flatMap(round => (round ? [round, -round] : [round]))
+const BEHIND_MOST = 2.25
+const SIDE_ON = Math.PI / 2
+const STALK_KINDS = [0, 1, 2]
 //
-// How they stand on a stalk: one every APART.least..+range px, mostly by turns to either side (SAME: the odds of two in a row
-// on one), its way there read NEAR joints to either side, SIZE at the ground … at the eye, give or take STRAY of it. Calm, a thorn leans LEAN.calm rad off the stalk, up along it;
-// angry the stalk raises them to LEAN.angry and they come out by GROWN of their size.
+// How they stand on a stalk: one every APART.least..+range px, each next one TURN rad farther round it, give or take
+// TURN_STRAY, as buds go round a shoot; its way there read NEAR joints to either side, SIZE at the ground … at the eye, give or
+// take STRAY of it, tilted by up to TILT.stray rad. Angry the stalk raises them by TILT.angry and they come out by GROWN of their size.
 //
-const APART = { least: 7, range: 9 }
-const SAME = 0.25
-//
-// Most grow on the side of the stalk that shows: their roots climb onto the bark, ON.least..+range of the way from its middle to
-// its edge; ON.behind of them come out from behind it.
-//
-const ON = { least: 0.4, range: 0.4, behind: 0.22 }
-const SIZE = [1.1, 0.7]
+const APART = { least: 4, range: 5.5 }
+const TURN = 2.4
+const TURN_STRAY = 0.5
+const SIZE = [1.12, 0.72]
 const STRAY = 0.22
-const LEAN = { calm: 0.95, angry: 1.5, stray: 0.2 }
+const TILT = { angry: 0.55, stray: 0.14 }
 const GROWN = 0.22
 const NEAR = 0.2
+const CORNERS = 4
 const KIN_SEEDS = 1000
 const FREE_FOOT = 15
 const FREE_TIP = 24
 //
-// The collar round the eye: thorns at these angles off the stalk's end (rad), to both sides, as long as COLLAR.size of an eye's
-// radius; the top stays free. Angry they spread by COLLAR.spread of their angle.
+// The collar at the eye's foot, as sepals hold a fruit: thorns at these angles off the stalk's end (rad), to both sides, for an
+// eye of COLLAR_EYE px radius; all the rest of the eye is bare. Angry they spread by COLLAR.spread of their angle.
 //
-const COLLAR = { at: [0.5, 1.08, 1.66, 2.2], size: [0.62, 0.86, 1, 0.74], spread: 0.1 }
+const COLLAR = { at: [0.42, 0.98], size: [0.72, 0.9], spread: 0.16 }
 const COLLAR_EYE = 11
+const COLLAR_IN = 0.9
+//
+// Its foot stands this far out from the stalk's middle, of its half width: in the bark, not on its rim.
+//
+const EDGE = 0.84
 //
 // The line is rounded between the joints: STEPS cuts a segment.
 //
@@ -109,18 +103,22 @@ export function clear(inst) {
  * @param {number} kin - Which of its kind it is (any number)
  * @param {number} joints - How many segments it has
  * @param {number} long - How long each is (world px)
- * @returns {Array<{s: number, side: number, on: number, isBehind: boolean, kind: number, size: number, lean: number}>} From the ground up; `s` joints up it, `on` how far its root is off the stalk's middle (1: its edge)
+ * @returns {Array<{s: number, view: number, isBehind: boolean, kind: number, size: number, tilt: number}>} From the ground up: `s` joints up it, `view` which of ROUNDS it is seen from
  */
 export function thornsOf(kin, joints, long) {
   const rng = createSeededRandom(SEED + Math.round(Math.abs(kin) * KIN_SEEDS))
   const thorns = []
   const end = joints * long - FREE_TIP
-  let side = rng() < 0.5 ? 1 : -1
+  let round = rng() * TURN
   for (let up = FREE_FOOT; up < end; up += APART.least + rng() * APART.range) {
-    const size = SIZE[0] + (SIZE[1] - SIZE[0]) * up / end
-    const isBehind = rng() < ON.behind
-    thorns.push({ s: up / long, side, isBehind, on: isBehind ? 1 : ON.least + rng() * ON.range, kind: Math.floor(rng() * THORNS.length), size: size * (1 + (rng() * 2 - 1) * STRAY), lean: (rng() * 2 - 1) * LEAN.stray })
-    rng() < SAME || (side = -side)
+    const size = (SIZE[0] + (SIZE[1] - SIZE[0]) * up / end) * (1 + (rng() * 2 - 1) * STRAY)
+    const kind = Math.floor(rng() * STALK_KINDS.length)
+    const tilt = (rng() * 2 - 1) * TILT.stray
+    round += TURN + (rng() * 2 - 1) * TURN_STRAY
+    const seen = Math.atan2(Math.sin(round), Math.cos(round))
+    if (Math.abs(seen) > BEHIND_MOST) continue
+    const view = viewOf(seen)
+    thorns.push({ s: up / long, view, isBehind: Math.abs(ROUNDS[view]) > SIDE_ON, kind, size, tilt })
   }
   return thorns
 }
@@ -182,23 +180,29 @@ function layBark({ mesh }, pts, wFoot, wTip, kin) {
   }
 }
 //
-// A thorn of the stalk, out of its side, leaning up along it, its hook over to the ground.
+// Which of ROUNDS is the nearest.
 //
-function layStalkThorn(inst, pts, wFoot, wTip, { s, side, on, kind, size, lean }, anger) {
+function viewOf(round) {
+  return ROUNDS.reduce((best, own, i) => (Math.abs(own - round) < Math.abs(ROUNDS[best] - round) ? i : best), 0)
+}
+//
+// A thorn of the stalk: its picture stands across it, its foot let to the stalk's own edge, whatever its width there.
+//
+function layStalkThorn(inst, pts, wFoot, wTip, { s, view, kind, size, tilt }, anger) {
   curveAt(pts, Math.max(0, s - NEAR))
   const belowX = at.x
   const belowY = at.y
   curveAt(pts, s + NEAR)
-  const dx = at.x - belowX
-  const dy = at.y - belowY
-  const long = Math.hypot(dx, dy) || 1
+  const across = Math.atan2(at.x - belowX, belowY - at.y)
   curveAt(pts, s)
-  const off = (wFoot + (wTip - wFoot) * s / (pts.length - 1)) / 2 * side * on
-  const angle = Math.atan2(dy, dx) + (LEAN.calm + (LEAN.angry - LEAN.calm) * anger + lean) * side
-  layThorn(inst, at.x - dy / long * off, at.y + dx / long * off, angle, side, kind, size * (1 + GROWN * anger))
+  const half = (wFoot + (wTip - wFoot) * s / (pts.length - 1)) * BARK.show / 2 * EDGE
+  const over = Math.sin(ROUNDS[view])
+  const grown = size * (1 + GROWN * anger)
+  const root = Thorn.STALK_R * over
+  layPiece(inst, CELLS.cells[thornCell(kind, view)], at.x + Math.cos(across) * half * over, at.y + Math.sin(across) * half * over, across - (TILT.angry * anger + tilt) * over, grown, 1, root)
 }
 //
-// The thorns round the eye, the longest at its sides.
+// The thorns at the eye's foot, bent up round it.
 //
 function layCollar(inst, pts, eyeR, anger) {
   const eye = pts[pts.length - 1]
@@ -209,22 +213,22 @@ function layCollar(inst, pts, eyeR, anger) {
     const size = COLLAR.size[i] * eyeR / COLLAR_EYE * (1 + GROWN * anger)
     for (let side = -1; side <= 1; side += 2) {
       const angle = down + off * side
-      layThorn(inst, eye.x + Math.cos(angle) * eyeR, eye.y + Math.sin(angle) * eyeR, angle, side, i % THORNS.length, size)
+      layPiece(inst, CELLS.cells[collarCell(i, side)], eye.x + Math.cos(angle) * eyeR * COLLAR_IN, eye.y + Math.sin(angle) * eyeR * COLLAR_IN, angle, size, side, 0)
     }
   }
 }
 //
-// One thorn from its root at (x, y) out along `angle`, its hook to that side (1: clockwise on the screen).
+// One picture of the sheet, its point `root` px right of its axis on (x, y), its right turned to `angle`, its down to that side of
+// it (1: clockwise on the screen).
 //
-function layThorn({ mesh }, x, y, angle, side, kind, size) {
-  const cell = CELLS.cells[kind]
+function layPiece({ mesh }, cell, x, y, angle, size, side, root) {
   const cos = Math.cos(angle) * size
   const sin = Math.sin(angle) * size
   for (let n = 0; n < CORNERS; n++) {
     const cx = n < CORNERS / 2 ? 0 : cell.w
     const cy = n % 2 ? cell.h : 0
-    const out = cell.footY - cy
-    const over = (cx - cell.footX) * side
+    const out = cx - cell.footX - root
+    const over = (cy - cell.footY) * side
     uv.x = (cell.x + cx) / CELLS.w
     uv.y = (cell.y + cy) / CELLS.h
     MeshSink.addPoint(mesh, x + cos * out - sin * over, y + sin * out + cos * over, uv, LIT, 1)
@@ -257,22 +261,41 @@ function curved(a, b, c, d, t) {
   return b + t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))) / 2
 }
 //
-// The sheet's cells (world px): the bark on top, the thorns in a row under it, by number.
+// The sheet's cells (world px): the bark on top, the thorns in rows under it (`thorn`: what it is painted as).
 //
 function layOut() {
   const w = BARK.long * BARK.scale + GAP * 2
   const bark = { x: GAP, y: GAP, w: BARK.long * BARK.scale, h: BARK.tall * BARK.scale }
   const cells = { bark }
-  const y = bark.y + bark.h + GAP
   let x = GAP
+  let y = bark.y + bark.h + GAP
   let tall = 0
-  THORNS.forEach(({ long, wide, hook }, i) => {
-    const cell = { x, y, w: wide + hook + THORN_PAD * 2, h: long + ROUND + THORN_PAD * 2, footX: THORN_PAD + wide / 2, footY: THORN_PAD + long - SUNK }
-    cells[i] = cell
-    x += cell.w + GAP
-    tall = Math.max(tall, cell.h)
+  thornsPainted().forEach(({ name, thorn }) => {
+    const box = Thorn.boxOf(thorn.kind, thorn.round)
+    if (x + box.w + GAP > w) {
+      x = GAP
+      y += tall + GAP
+      tall = 0
+    }
+    cells[name] = { ...box, x, y, thorn }
+    x += box.w + GAP
+    tall = Math.max(tall, box.h)
   })
   return { cells, w, h: y + tall + GAP }
+}
+//
+// All the thorns the sheet holds: each kind of the stalk's from every side, and the eye's, each lit for the way it is turned.
+//
+function thornsPainted() {
+  const onStalk = STALK_KINDS.flatMap(kind => ROUNDS.map((round, view) => ({ name: thornCell(kind, view), thorn: { kind, round, turn: 0, side: 1 } })))
+  const atEye = COLLAR.at.flatMap((off, i) => [-1, 1].map(side => ({ name: collarCell(i, side), thorn: { kind: Thorn.EYE_KIND, round: SIDE_ON, turn: SIDE_ON + off * side, side } })))
+  return [...onStalk, ...atEye]
+}
+function thornCell(kind, view) {
+  return kind * ROUNDS.length + view
+}
+function collarCell(i, side) {
+  return STALK_KINDS.length * ROUNDS.length + i * 2 + (side > 0 ? 1 : 0)
 }
 function cutSheet(img) {
   const canvas = document.createElement('canvas')
@@ -281,54 +304,20 @@ function cutSheet(img) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.imageSmoothingQuality = 'high'
   ctx.scale(canvas.width / CELLS.w, canvas.height / CELLS.h)
-  const { bark } = CELLS.cells
+  const { bark, ...thorns } = CELLS.cells
   ctx.drawImage(img, 0, BARK.y, BARK.long, BARK.tall, bark.x, bark.y, bark.w, bark.h)
-  THORNS.forEach((thorn, i) => paintThorn(ctx, thorn, CELLS.cells[i]))
   rimAll(ctx, canvas)
+  Object.values(thorns).forEach(cell => paintThorn(ctx, cell))
   applyForestLayerGradeToCanvas(canvas, FOREST_LAYER_GRADE.decor, SEED)
   return canvas
 }
-//
-// A thorn as it stands on the sheet: up, its hook to the right, the light on its outer, left side.
-//
-function paintThorn(ctx, { long, wide, hook }, { x, y }) {
-  const { stalk, stalkLight, thornRoot, thornTip } = FOREST_PAL.forestEyeFlower
-  const left = x + THORN_PAD
-  const top = y + THORN_PAD
-  const foot = top + long
-  const tipX = left + wide + hook
-  const shade = ctx.createLinearGradient(left, foot, tipX, top)
-  shade.addColorStop(0, thornRoot)
-  shade.addColorStop(THORN_DARKENS, stalk)
-  shade.addColorStop(1, thornTip)
-  ctx.fillStyle = shade
-  thornPath(ctx, left, foot, wide, tipX, top)
-  ctx.fill()
-  ctx.save()
-  ctx.clip()
-  const light = ctx.createLinearGradient(left, foot, tipX, top)
-  light.addColorStop(0, stalkLight)
-  light.addColorStop(1, thornTip)
-  ctx.globalAlpha = LIT_ALPHA
-  ctx.fillStyle = light
-  thornPath(ctx, left, foot, wide * LIT_EDGE, tipX, top)
-  ctx.fill()
-  ctx.restore()
+function paintThorn(ctx, { x, y, thorn }) {
+  const picture = Thorn.paint(thorn, QUALITY)
+  ctx.drawImage(picture, x, y, picture.width / QUALITY, picture.height / QUALITY)
+  picture.width = 0
 }
 //
-// Its outline: up its outer side in a long bow over to the tip, back down its hollow inner one, round the foot.
-//
-function thornPath(ctx, left, foot, wide, tipX, top) {
-  const tall = foot - top
-  ctx.beginPath()
-  ctx.moveTo(left, foot)
-  ctx.quadraticCurveTo(left + (tipX - left) * BOW.outer.x, foot - tall * BOW.outer.y, tipX, top)
-  ctx.quadraticCurveTo(left + wide * BOW.inner.x, foot - tall * BOW.inner.y, left + wide, foot)
-  ctx.quadraticCurveTo(left + wide / 2, foot + ROUND * 2, left, foot)
-  ctx.closePath()
-}
-//
-// The dark rim: the pieces' own shape in the rim's colour, a little to every side, under them.
+// The dark rim: the bark's own shape in the rim's colour, a little to every side, under it.
 //
 function rimAll(ctx, canvas) {
   const shape = document.createElement('canvas')

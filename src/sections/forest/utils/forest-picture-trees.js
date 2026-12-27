@@ -56,18 +56,30 @@ const SHEETS = {
   }
 }
 //
-// Where birds sit on the mid sheet's trees, in the trees' order: the tops of their bare branches (px).
+// Where birds sit on each sheet's trees, in the trees' order: the tops of their bare branches (px).
 //
-const PERCHES = [
-  [[187, 240], [207, 224], [127, 283]],
-  [[418, 240], [366, 201], [358, 309], [410, 365]],
-  [[595, 274], [677, 313]],
-  [[879, 255], [938, 325]],
-  [[1181, 355], [1164, 367], [1195, 210]],
-  [[1400, 266], [1482, 285]],
-  [[1697, 344], [1637, 365], [1687, 250]],
-  [[1925, 366], [1905, 381], [1937, 267]]
-]
+const PERCHES = {
+  [TREE_SHEET.FAR]: [
+    [[220, 400], [160, 309], [250, 263]],
+    [[470, 298], [457, 164]],
+    [[700, 334], [682, 317], [805, 273]],
+    [[992, 308], [1047, 113]],
+    [[1245, 368], [1285, 247]],
+    [[1586, 319], [1525, 202], [1592, 169]],
+    [[1840, 342], [1865, 328]],
+    [[2082, 325], [2102, 206]]
+  ],
+  [TREE_SHEET.MID]: [
+    [[187, 240], [207, 224], [127, 283]],
+    [[418, 240], [366, 201], [358, 309], [410, 365]],
+    [[595, 274], [677, 313]],
+    [[879, 255], [938, 325]],
+    [[1181, 355], [1164, 367], [1195, 210]],
+    [[1400, 266], [1482, 285]],
+    [[1697, 344], [1637, 365], [1687, 250]],
+    [[1925, 366], [1905, 381], [1937, 267]]
+  ]
+}
 //
 // A perch is lost when another tree of the row, drawn later, stands over it, or this high over it (picture px).
 //
@@ -134,7 +146,7 @@ export function releaseForestPictureTrees() {
  * @param {Array<number>} xs - World X of each tree's foot
  * @param {number} baseY - World Y of the feet
  * @param {number} scale - World px per picture px
- * @returns {{perches: Array<Array<{x: number, y: number}>>, crowns: Array<{x1: number, y1: number, x2: number, y2: number}>}} Tree by tree where birds may sit (the mid sheet's), and the boxes of the crowns
+ * @returns {{perches: Array<Array<{x: number, y: number}>>, crowns: Array<{x1: number, y1: number, x2: number, y2: number}>}} Tree by tree where birds may sit, and the boxes of the crowns
  */
 export function drawForestPictureTrees(ctx, sheetId, xs, baseY, scale) {
   const trees = ready[sheetId]
@@ -157,16 +169,16 @@ export function drawForestPictureTrees(ctx, sheetId, xs, baseY, scale) {
     return { index, tree, picture: trees[index], x, y: baseY, s, mirror, h }
   })
   return {
-    perches: sheetId === TREE_SHEET.MID ? stood.map((own, i) => perchesOf(own, sheet, stood.slice(i + 1))) : [],
+    perches: stood.map((own, i) => perchesOf(own, sheetId, stood.slice(i + 1))),
     crowns: stood.map(crownOf)
   }
 }
 //
 // A standing tree's perches no later one of its row hides.
 //
-function perchesOf(own, sheet, later) {
-  return PERCHES[own.index]
-    .map(([x, y]) => ({ x: own.x + (x - own.tree.footX) * own.s * own.mirror, y: own.y + (y - sheet.foot) * own.s }))
+function perchesOf(own, sheetId, later) {
+  return PERCHES[sheetId][own.index]
+    .map(([x, y]) => ({ x: own.x + (x - own.tree.footX) * own.s * own.mirror, y: own.y + (y - SHEETS[sheetId].foot) * own.s }))
     .filter(({ x, y }) => PERCH_CLEAR.every(up => !later.some(tree => isSolidAt(tree, x, y - up * own.s))))
 }
 function isSolidAt({ picture, tree, x, y, s, mirror, h }, px, py) {

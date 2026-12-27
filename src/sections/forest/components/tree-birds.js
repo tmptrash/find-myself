@@ -10,14 +10,15 @@ import * as BirdSong from '../../../utils/bird-song.js'
 // the next: as it goes it gets smaller and paler, nearer to the colour of that row's trees, or bigger and brighter. An animal or the hero coming close scares it away,
 // a bomb's burst all of them (startle). They sing (bird-song.js): the farther back the row, the quieter and duller. Nobody sits by a hanging bomb.
 //
-// A row (0: the level itself, then the nearer and the farther of the backdrop's) moves at its own pace behind the
+// A row (0: the level itself, then the near, the middle and the far one of the backdrop's) moves at its own pace behind the
 // camera: a bird's place is told in its row, and `shift` says how far that row is now off the world. ROWS: how big and how
 // pale birds are there, and how many, how loud (of the nearest's) and how dull their song is.
 //
 const ROWS = [
   { size: 0.774, pale: 0, birds: 6, loud: 1, dull: 0 },
   { size: 0.63, pale: 0.64, birds: 5, loud: 0.45, dull: 0.55 },
-  { size: 0.477, pale: 0.8, birds: 4, loud: 0.2, dull: 1 }
+  { size: 0.477, pale: 0.8, birds: 4, loud: 0.2, dull: 0.85 },
+  { size: 0.37, pale: 0.76, birds: 5, loud: 0.1, dull: 1 }
 ]
 const OTHER_ROW = 0.22
 const SIZE_STRAY = 0.08
@@ -28,7 +29,7 @@ const TAU = Math.PI * 2
 // How long it sits (s); how near anything alive may come, how far from it the next place is, how far off
 // it is watched (px).
 //
-const SIT = { least: 18, range: 40 }
+const SIT = { least: 45, range: 80 }
 const SCARE = { x: 230, y: 200 }
 const SAFE = 290
 const WATCH = 380

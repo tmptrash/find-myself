@@ -43,7 +43,6 @@ export const LAYER = {
   VALERA: 'valera',
   MIDGES: 'midges',
   ANTS: 'ants',
-  SKY_BIRDS: 'skyBirds',
   TREE_BIRDS: 'treeBirds',
   RUNNERS: 'runners',
   GRASS: 'grass',
@@ -72,7 +71,6 @@ const GROUPS = [
       { key: LAYER.VALERA, label: 'Valera' },
       { key: LAYER.MIDGES, label: 'flies', count: true },
       { key: LAYER.ANTS, label: 'ants', count: true },
-      { key: LAYER.SKY_BIRDS, label: 'birds in the clouds' },
       { key: LAYER.TREE_BIRDS, label: 'tree birds' },
       { key: LAYER.RUNNERS, label: 'running birds' }
     ]
@@ -187,7 +185,6 @@ function onShow(inst, key, on) {
   key === LAYER.APPLE_BUG && AppleBug.setHidden(level.appleBug, !on)
   key === LAYER.MIDGES && (level.midges.hidden = !on)
   key === LAYER.ANTS && Ants.setHidden(level.ants, !on)
-  key === LAYER.SKY_BIRDS && level.farBirds && (level.farBirds.hidden = !on)
   key === LAYER.TREE_BIRDS && level.treeBirds && (level.treeBirds.hidden = !on)
   key === LAYER.RUNNERS && level.runners && (level.runners.hidden = !on)
   key === LAYER.GROUND_PLANTS && (level.plantSway.hidden = !on)

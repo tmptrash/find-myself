@@ -13,7 +13,8 @@ import * as Ink from './loader-ink.js'
 // A plan is in px of its sheet:
 //   bark: the strip of bark as long as the whole circle, cut into `rows` (their
 //     tops on the sheet) of `long` px, each running on a little past its end;
-//     `tall`: how high it is; `tip`: how wide the stalk is at the eye, of its foot
+//     `tall`: how high it is; `tip`: how wide the stalk is at the eye, of its foot;
+//     `thick`: how thick it is laid, of the painting's (1)
 //   lid: the bark a lid is covered with: strips of it side by side, the first cut
 //     `from` px along it, each next one `apart` px further on, `edge` px off each
 //     side of them
@@ -231,28 +232,28 @@ function sizeOf(px) {
 //
 function drawTornEnd({ bark, broken }, kit, ctx, line, long, size, ink) {
   ctx.save()
-  standAtTorn(ctx, line, long, size)
+  standAtTorn(ctx, line, long, size, bark)
   Break.drawWood(ctx, broken, ink)
   ctx.restore()
   ctx.save()
   const own = ctx.getTransform()
-  standAtTorn(ctx, line, long, size)
+  standAtTorn(ctx, line, long, size, bark)
   Break.clipBark(ctx, broken, bark.tall)
   ctx.setTransform(own)
   drawBark(bark, kit, ctx, line, long, size, 0, Break.depthOf(broken))
-  standAtTorn(ctx, line, long, size)
+  standAtTorn(ctx, line, long, size, bark)
   Break.drawEdge(ctx, broken, ink)
   ctx.restore()
 }
-function standAtTorn(ctx, line, long, size) {
+function standAtTorn(ctx, line, long, size, { thick = 1 }) {
   standAt(ctx, line[0], size)
-  ctx.scale(Math.min(1, long / TORN), 1)
+  ctx.scale(Math.min(1, long / TORN), thick)
 }
 //
 // The bark from one px of the stalk to another. A branch longer than the strip goes
 // round to its beginning.
 //
-function drawBark({ rows, long: rowLong, tall, tip }, kit, ctx, line, long, size, from, to = Infinity) {
+function drawBark({ rows, long: rowLong, tall, tip, thick = 1 }, kit, ctx, line, long, size, from, to = Infinity) {
   const step = Ink.STEP / size
   for (let i = Math.floor(from / step); i < line.length - 1 && i * step < to; i++) {
     const past = i * step
@@ -260,19 +261,19 @@ function drawBark({ rows, long: rowLong, tall, tip }, kit, ctx, line, long, size
     const row = Math.floor(s / rowLong)
     ctx.save()
     standAt(ctx, line[i], size)
-    ctx.scale(1, Ink.widthAt(1, tip, past / long))
+    ctx.scale(1, Ink.widthAt(1, tip, past / long) * thick)
     drawCut(kit, ctx, s - row * rowLong, rows[row], Math.min(step, long - past) + LAP, tall, 0, -tall / 2)
     ctx.restore()
   }
 }
-function drawThing({ pieces }, kit, ctx, line, long, size, { at, off = 0, piece, out, gone, spin = 0, stirs, flip }, time) {
+function drawThing({ pieces, bark: { thick = 1 } }, kit, ctx, line, long, size, { at, off = 0, piece, out, gone, spin = 0, stirs, flip }, time) {
   const past = long - at
   const come = shareOf(past, out)
   const grown = swell(come) * (gone ? 1 - shareOf(past, gone) : 1)
   if (come <= 0 || grown <= 0) return
   ctx.save()
   standAt(ctx, Ink.pointOn(line, at * size), size)
-  ctx.translate(0, -off)
+  ctx.translate(0, -off * thick)
   ctx.rotate(spin * (1 - come) + (stirs ? Math.sin(time * STIR.speed + at * STIR.apart) * STIR.by : 0))
   ctx.scale(flip ? -grown : grown, grown)
   drawPiece(kit, ctx, pieces[piece])

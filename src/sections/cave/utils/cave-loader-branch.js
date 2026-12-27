@@ -9,12 +9,16 @@
 const ROOT = { from: 60, over: 170 }
 const MOSS = { from: 90, over: 180 }
 const MUSHROOM = { from: 330, over: 260 }
+//
+// The painted root is too thick a one by its eye: laid thinner, all that stands on it nearer its middle.
+//
+export const THICK = 0.68
 
 /**
  * The root's plan (loader-branch.js).
  */
 export const PLAN = {
-  bark: { rows: [0, 114], long: 1450, tall: 108, tip: 1 },
+  bark: { rows: [0, 114], long: 1450, tall: 108, tip: 1, thick: THICK },
   broken: {
     wood: [[50, -35], [10, -35], [-8, -33], [-12, -29], [4, -24], [-22, -20], [-25, -16], [2, -11], [-6, -5], [-3, -1], [-30, 5], [-60, 13], [-56, 17], [-22, 20], [-2, 24], [-30, 29], [-31, 33], [4, 35], [50, 35]],
     bark: [[16, -42], [27, -31], [20, -24], [46, -14], [34, -6], [24, 1], [38, 11], [20, 19], [10, 26], [16, 32], [-2, 42]]

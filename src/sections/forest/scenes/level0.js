@@ -76,7 +76,6 @@ import { TREE_SHEET, loadForestPictureTrees, drawForestPictureTrees } from '../u
 import { loadForestPlants } from '../utils/forest-plants.js'
 import { loadForestMushrooms, drawForestMushroom, forestMushroomBounds } from '../utils/forest-mushrooms.js'
 import * as Clouds from '../utils/forest-clouds.js'
-import * as FarBirds from '../components/far-birds.js'
 import { BUSH_SHEET, loadForestPictureBushes, drawForestPictureBushes } from '../utils/forest-picture-bushes.js'
 import { loadForestStones, forestGroundStones, forestBareStones, forestGroundStoneScale, bakeForestGroundStone, forestLakeBedStones } from '../utils/forest-stones.js'
 import * as ForestFootParticles from '../utils/forest-foot-particles.js'
@@ -947,7 +946,7 @@ const TREE_BIRD_Z = FOREST_SPIKY_TOMATO_Z + 0.05
 const RUNNER_Z = CFG.visual.zIndex.player - 0.5
 const RUNNER_LAKE_GAP = 45
 const RUNNER_MOUTH_GAP = 40
-const BIRD_ROW = { LEVEL: 0, NEAR: 1, MID: 2 }
+const BIRD_ROW = { LEVEL: 0, NEAR: 1, MID: 2, FAR: 3 }
 const VALERA_ROOTS_Z = FOREST_EAR_TREE_ROOTS_Z + 0.01
 const VALERA_START_SHARE = 0.3
 const VALERA_BRANCH_SHARE = 0.4
@@ -1951,7 +1950,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     settledFor.has(k) || await Clouds.loadForestClouds()
     if (forestInitStale(session)) return
     createForestCloudLayer(k, inst, Clouds.create({ k, x1: LEFT_MARGIN, x2: WORLD_W - RIGHT_MARGIN, topY: TOP_MARGIN + FOREST_CLOUD_TOP_GAP }))
-    inst.farBirds = FarBirds.create({ k, width: k.width() / (k.getCamScale().x || 1) })
     if (await forestBootstrapPause(bootstrap, 87, session)) return
     if (await forestBootstrapPause(bootstrap, 89, session)) return
     applyLayerVisibility(inst)
@@ -2779,7 +2777,7 @@ function syncShoreBranchPlatform(inst) {
 //
 //
 // Clouds drift over the parallax forest (drawn in the scene's onDraw, before
-// every object) and behind the level's big trees; the far birds pass behind its near row (drawForestParallaxRows).
+// every object) and behind the level's big trees.
 //
 function createForestCloudLayer(k, inst, clouds) {
   k.add([k.z(FOREST_CLOUD_Z), { draw: () => shows(inst, Layers.LAYER.BACKDROP) && Clouds.onDraw(clouds) }])
@@ -3113,7 +3111,7 @@ async function buildParallaxSprites(k, onStep, isStale = null) {
   bakeParallaxLayer(k, BG_PAR_TREE3_COLOR, PAR_SKY_SPEED, maxScroll, PAR_TREE_HORIZ_BLEED,
     PAR_SKY_WORLD_Y, PAR_SKY_WORLD_H, (ctx, pad) => {
       renderSkyBand(ctx)
-      drawForestPictureTrees(ctx, TREE_SHEET.FAR, buildParallaxTreeXs(PAR_SKY_TREE_EVERY, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad), PAR_TRUNK_BOTTOM_Y, PAR_SKY_TREE_SCALE)
+      stood.far = drawForestPictureTrees(ctx, TREE_SHEET.FAR, buildParallaxTreeXs(PAR_SKY_TREE_EVERY, LEFT_MARGIN - pad, WORLD_W - RIGHT_MARGIN + pad), PAR_TRUNK_BOTTOM_Y, PAR_SKY_TREE_SCALE)
       bakeParallaxBushes(ctx, pad)
     }, { blurRadius: forestDepthBlurRadiusPx('background'), grade: FOREST_LAYER_GRADE.far })
   onStep && await onStep(1, 4)
@@ -4812,12 +4810,12 @@ function drawParallaxLayer(inst, layer) {
   drawParallaxLayerSlice(inst, layer, layer.color, 1, null, occluderY)
 }
 //
-// Settled colour world: renders the sky+far and mid tree rows into a
+// Settled colour world: renders the sky and the far tree row into a
 // half-resolution framebuffer (same camera, viewport scaled down) and blits
 // it once over the whole screen. Nothing is drawn before this in the frame,
 // and the framebuffer clears to the same backdrop as the screen, so the
 // blit is equivalent to drawing those layers directly at a quarter of the
-// fill cost.
+// fill cost. The middle row comes straight to the screen: the far row's birds fly between.
 //
 // Those layers only move with the camera. While the camera moves (a window
 // smaller than the playfield follows the hero) they are drawn straight to the
@@ -4861,7 +4859,6 @@ function drawForestParallaxBackdropOffscreen(inst) {
 function drawForestParallaxBackdropDirect(inst) {
   drawSkyUnderlay(inst)
   drawParallaxLayer(inst, PAR_LAYER_FAR)
-  drawParallaxLayer(inst, PAR_LAYER_MID)
 }
 //
 // Blits the half-resolution backdrop. The near row hides everything below
@@ -4924,7 +4921,6 @@ function drawForestParallaxBackdropLayers(inst) {
   inst._parOffscreen.clear()
   drawSkyUnderlay(inst)
   drawParallaxLayer(inst, PAR_LAYER_FAR)
-  drawParallaxLayer(inst, PAR_LAYER_MID)
 }
 //
 // Offscreen backdrop framebuffer for the live engine, recreated when the
@@ -5032,7 +5028,7 @@ function createForestTreeBirds(inst) {
     ForestCave.birdPerches(WORLD_W, FLOOR_Y)
   ]
   const eyes = ChainBuoy.birdPerches(inst.chainBuoys, () => shows(inst, Layers.LAYER.STALK_EYES))
-  const { near, mid } = backdropTreesByK.get(k) ?? {}
+  const { near, mid, far } = backdropTreesByK.get(k) ?? {}
   inst.treeBirds = TreeBirds.create({
     k,
     onSing: (song, x, y, loud, dull) => Sound.playBirdSong(inst.sound, song, Sound.heard(inst.sound, x, y, CFG.audio.hear.song) * loud, dull, x),
@@ -5040,7 +5036,8 @@ function createForestTreeBirds(inst) {
     rows: [
       { trees: [...trees, ...eyes], crowns: TreeBirds.crownsOver(trees), shift: () => 0 },
       backdropBirdRow(camera, PAR_LAYER_NEAR, near),
-      backdropBirdRow(camera, PAR_LAYER_MID, mid)
+      backdropBirdRow(camera, PAR_LAYER_MID, mid),
+      backdropBirdRow(camera, PAR_LAYER_FAR, far)
     ]
   })
   k.add([k.z(TREE_BIRD_Z), {
@@ -5175,7 +5172,8 @@ function onDrawWorld(inst) {
 function drawForestParallaxRows(inst) {
   drawForestParallaxBackdropOffscreen(inst)
   const view = forestCameraViewXRange(inst.k, inst, 0)
-  FarBirds.onDraw(inst.farBirds)
+  TreeBirds.onDraw(inst.treeBirds, BIRD_ROW.FAR, view)
+  drawParallaxLayer(inst, PAR_LAYER_MID)
   TreeBirds.onDraw(inst.treeBirds, BIRD_ROW.MID, view)
   drawParallaxLayer(inst, PAR_LAYER_NEAR)
   TreeBirds.onDraw(inst.treeBirds, BIRD_ROW.NEAR, view)

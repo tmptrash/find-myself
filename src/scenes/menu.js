@@ -15,7 +15,6 @@ import { unloadSprite } from '../utils/sprite-unload.js'
 import { registerEngineTeardown, unregisterEngineTeardown } from '../utils/engine-teardown.js'
 import { PART, generateForestMenuBackdrop, forestMenuLayout, forestMenuAntWays, forestMenuBirdTrees, loadForestMenuBackdropArt, releaseForestArt } from '../sections/forest/utils/forest-menu-bg.js'
 import * as Clouds from '../sections/forest/utils/forest-clouds.js'
-import * as FarBirds from '../sections/forest/components/far-birds.js'
 import { releaseForestBackdrop } from '../sections/forest/scenes/level0.js'
 import * as ChainBuoy from '../sections/forest/utils/forest-chain-buoy.js'
 import { forestEyeBerryColors } from '../sections/forest/utils/forest-eye-berry.js'
@@ -228,7 +227,7 @@ const MENU_TREE_BIRD_Z = 3.7
 const MENU_RUNNER_Z = 3.55
 const MENU_RUNNER_GAP = 42
 const MENU_BIRD_HEARD = 0.4
-const BIRD_ROW = { LEVEL: 0, NEAR: 1, MID: 2 }
+const BIRD_ROW = { LEVEL: 0, NEAR: 1, MID: 2, FAR: 3 }
 //
 // The small plants and the grass stand in front of the animals, as in the
 // level.
@@ -524,7 +523,6 @@ export function sceneMenu(k) {
         spots: forestLayout.earTreeSpots.map(spot => ({ x: spot.x, groundY: forestLayout.groundY }))
       }),
       clouds: Clouds.create({ k, x1: 0, x2: k.width(), topY: MENU_CLOUD_TOP }),
-      farBirds: FarBirds.create({ k, width: k.width() }),
       ants: null,
       view: { x1: 0, x2: k.width() },
       crawlerT: 0,
@@ -1289,7 +1287,7 @@ function drawBackdropVeil(inst) {
 }
 //
 // The forest goes back to front like the level: baked sky and parallax
-// rows, the far birds and the trees' birds among them, the drifting clouds, the baked front scene, the lake (bed, algae,
+// rows, the trees' birds among them, the drifting clouds, the baked front scene, the lake (bed, algae,
 // water), the bomb trees' roots and trees with their bombs, then the stalk
 // eyes — all of it opaque (the veil fades it).
 //
@@ -1298,8 +1296,8 @@ function drawForestBackdrop(inst) {
   const pieces = inst.forestPieces
   const birds = inst.forestLife?.birds
   drawForestPieces(k, pieces, PART.FAR, OPAQUE)
+  TreeBirds.onDraw(birds, BIRD_ROW.FAR, inst.view)
   drawForestPieces(k, pieces, PART.MID, OPAQUE)
-  FarBirds.onDraw(inst.farBirds)
   TreeBirds.onDraw(birds, BIRD_ROW.MID, inst.view)
   drawForestPieces(k, pieces, PART.NEAR, OPAQUE)
   TreeBirds.onDraw(birds, BIRD_ROW.NEAR, inst.view)
@@ -1870,14 +1868,13 @@ function createMenuForestLife(inst) {
   }
 }
 //
-// The little green birds on the backdrop's trees and those of the two rows behind them: as many
+// The little green birds on the backdrop's trees and those of the three rows behind them: as many
 // as the level has on so much of its ground.
 //
 function createMenuBirds(inst) {
   const { k, forestLayout, forestPieces, earTrees, tomatoes, forestEyes } = inst
   const trees = forestMenuBirdTrees(forestLayout, k.width(), k.height(), earTrees, index => !SpikyTomato.isThere(tomatoes, index))
-  const near = forestPieces.find(({ part }) => part === PART.NEAR)?.trees
-  const mid = forestPieces.find(({ part }) => part === PART.MID)?.trees
+  const backRows = [PART.NEAR, PART.MID, PART.FAR].map(row => forestPieces.find(({ part, trees }) => part === row && trees)?.trees)
   const birds = TreeBirds.create({
     k,
     share: k.width() / CFG.visual.forest.worldWidth,
@@ -1885,8 +1882,7 @@ function createMenuBirds(inst) {
     onFlap: (x, y, loud) => Sound.playBirdFlap(inst.sound, menuBirdHeard(inst) * loud, x),
     rows: [
       { trees: [...trees, ...onScreen(k, ChainBuoy.birdPerches(forestEyes, () => true))], crowns: TreeBirds.crownsOver(trees), shift: () => 0 },
-      { trees: onScreen(k, near?.perches ?? []), crowns: near?.crowns ?? [], shift: () => 0 },
-      { trees: onScreen(k, mid?.perches ?? []), crowns: mid?.crowns ?? [], shift: () => 0 }
+      ...backRows.map(row => ({ trees: onScreen(k, row?.perches ?? []), crowns: row?.crowns ?? [], shift: () => 0 }))
     ]
   })
   k.add([k.z(MENU_TREE_BIRD_Z), { draw: () => TreeBirds.onDraw(birds, BIRD_ROW.LEVEL, inst.view) }])

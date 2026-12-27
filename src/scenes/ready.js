@@ -27,6 +27,7 @@ import * as Ants from '../sections/forest/components/ants.js'
 import { drawForestFilmGrainWorldPatch } from '../sections/forest/utils/forest-parallax-grain.js'
 import * as EyeHud from '../utils/eye-hud.js'
 import * as ReadyBirds from '../components/ready-birds.js'
+import * as ReadyFrontBird from '../components/ready-front-bird.js'
 import * as ReadyNewt from '../components/ready-newt.js'
 import * as ReadyTitle from '../components/ready-title.js'
 import * as LanguageSwitch from '../components/language-switch.js'
@@ -149,6 +150,7 @@ const Z_DESCRIPTION = Z_SCENERY + 0.5
 const Z_SPIDER = 50
 const Z_FRONT_STONES = Z_SPIDER + 1
 const Z_FRONT_ANTS = Z_FRONT_STONES + 0.1
+const Z_FRONT_BIRD = Z_FRONT_ANTS + 0.1
 const Z_HINT = 100
 const Z_FILM_GRAIN = Z_HINT + 5
 //
@@ -689,6 +691,12 @@ export function sceneReady(k) {
       update() { ReadyNewt.onUpdate(newt, k.dt()) },
       draw() { spiderState.departureFade > 0 && ReadyNewt.onDraw(newt) }
     }])
+    //
+    // The green bird of the front trees, afraid of the hero and the newt.
+    //
+    const frontBird = ReadyFrontBird.create({ k, trees: Scenery.laidFrontPerches(), stones: ReadyAntPlace.stoneTops(antLines), scale: Scenery.size(), z: Z_FRONT_BIRD, w: VIEW_W })
+    const scares = { newtHead: { x: 0, y: 0 }, newtBody: { x: 0, y: 0 } }
+    k.onUpdate(() => ReadyFrontBird.onUpdate(frontBird, k.dt(), spiderState.departureFade, scaresOf(scares, hero, newt)))
     k.add([k.pos(0, 0), k.z(Z_VEIL), { draw() { drawDepartureVeil(k, spiderState) } }])
     k.add([k.pos(0, 0), k.z(Z_TITLE), { draw() { onDrawTitle(spiderState, title) } }])
     //
@@ -1076,6 +1084,14 @@ function onDrawIllustration(k, readyEyeState) {
 function resolveReadyEyeLookTarget(hero) {
   if (!hero || hero.heroGone) return null
   return { x: hero.heroX, y: heroViewY(hero, hero.heroY) }
+}
+//
+// Whom the front trees' bird is afraid of, where they are now.
+//
+function scaresOf({ newtHead, newtBody }, hero, newt) {
+  ReadyNewt.placeOf(newt, newtHead, newtBody)
+  const heroAt = resolveReadyEyeLookTarget(hero)
+  return heroAt ? [newtHead, newtBody, heroAt] : [newtHead, newtBody]
 }
 //
 // Lone hero state — starts on the ground line right of the eye, watching it.

@@ -72,6 +72,13 @@ export const TRUNKS = {
   left: [{ s: 'trunk-left', x: 196, y: 636, w: 488 }],
   right: [{ s: 'trunk-right', x: 1392, y: 636, w: 488 }]
 }
+//
+// Where a bird sits on their boughs, in shares of the piece (0, 0 its top left).
+//
+export const FRONT_PERCHES = {
+  'trunk-left': [[0.556, 0.225], [0.83, 0.188]],
+  'trunk-right': [[0.445, 0.218], [0.5, 0.228], [0.55, 0.245]]
+}
 export const LEAVES = {
   left: [
     { s: 'foliage-04', x: 40, y: 262, w: 300, flip: true, turn: 0.35 },

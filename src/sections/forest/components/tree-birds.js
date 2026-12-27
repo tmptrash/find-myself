@@ -125,7 +125,7 @@ const spot = { x: 0, y: 0 }
  * Sets the birds on their trees.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay inst
- * @param {Array<{trees: Array<Array<{x: number, y: number, isShown: Function, turn: Object}>>, crowns: Array<Object>, shift: () => number, look: Object|undefined}>} cfg.rows - By row: the places to sit, tree by tree (one that moves on its own has at(out); a stalk-eye has shake()); the boxes {x1, y1, x2, y2} of what hides a bird behind that row; how far the row is off the world now; `look`: what of ROWS is otherwise there, `haze`, the colour it pales into, `isApart`: at first each on a tree of its own
+ * @param {Array<{trees: Array<Array<{x: number, y: number, isShown: Function, turn: Object}>>, crowns: Array<Object>, shift: () => number, look: Object|undefined}>} cfg.rows - By row: the places to sit, tree by tree (one that moves on its own has at(out); a stalk-eye has shake()); the boxes {x1, y1, x2, y2} of what hides a bird behind that row; how far the row is off the world now; `look`: what of ROWS is otherwise there, `haze`, the colour it pales into, `isApart`: at first each on a tree of its own, `sit`: how long it sits, `dip`: how deep it swings down on its way (px; none: up). A place with `odds` is so many times as likely as another, one with `isLow` lies on the ground: nobody starts there
  * @param {Array<string>} [cfg.greens] - What they are seen through, each a mix of two next to each other (the forest's own by default)
  * @param {boolean} [cfg.isSharp=false] - No row is out of focus
  * @param {number} [cfg.share=1] - How much of the level is there: so many of its birds (at least one a row)
@@ -144,7 +144,7 @@ export function create({ k, rows, greens: shades = CFG.visual.colors.palette.for
   inst.rows.forEach((row, i) => {
     const count = Math.max(1, Math.round(row.look.birds * share))
     for (let n = 0; n < count; n++) {
-      const free = row.places.filter(place => !place.bird && !place.shake && isShown(place))
+      const free = row.places.filter(place => !place.bird && !place.shake && !place.isLow && isShown(place))
       const alone = row.look.isApart ? free.filter(({ tree }) => !row.places.some(place => place.bird && place.tree === tree)) : free
       const place = pick(alone.length ? alone : free)
       place && inst.birds.push(newBird(row, place, shadeOf(greens, first + inst.birds.length * SHADE_STEP), hazes[i], BirdSong.voiceOf(inst.birds.length, voices)))
@@ -170,6 +170,18 @@ export function onUpdate(inst, dt, dangers) {
     settlePose(inst, bird, dt)
   })
   takeFar(inst)
+}
+
+/**
+ * How pale a row's birds are from now on.
+ * @param {Object|null} inst - Birds inst
+ * @param {number} row - Row
+ * @param {number} pale - 0 as painted … 1 all of the row's haze
+ */
+export function setPale(inst, row, pale) {
+  if (!inst) return
+  inst.rows[row].look.pale = pale
+  inst.birds.forEach(({ layer, pose }) => layer === row && (pose.pale = pale))
 }
 
 /**
@@ -236,13 +248,13 @@ function isInView({ x }, view) {
   return x > view.x1 - VIEW_PAD && x < view.x2 + VIEW_PAD
 }
 function newRow({ trees, crowns, shift, look }, index) {
-  return { index, look: { ...ROWS[index], ...look }, crowns, shift, off: shift(), places: trees.flatMap((tree, i) => tree.map(place => ({ ...place, tree: i, row: index, bird: null }))) }
+  return { index, look: { sit: SIT, ...ROWS[index], ...look }, crowns, shift, off: shift(), places: trees.flatMap((tree, i) => tree.map(place => ({ ...place, tree: i, row: index, bird: null }))) }
 }
 function newBird({ index: row, look }, place, tint, haze, voice) {
   const isLeft = Math.random() < 0.5
   const yaw = isLeft ? Math.PI : 0
   const bird = {
-    state: STATE.SIT, layer: row, place, goal: null, haste: 1, isFrightened: false, isShaken: false, voice, song: null, songT: 0, heard: null, songIn: Math.random() * (SING.least + SING.range), x: place.x, y: place.y, left: Math.random() * (SIT.least + SIT.range), t: 0, lasts: 1, arc: 0, from: { x: 0, y: 0, row: 0 },
+    state: STATE.SIT, layer: row, place, goal: null, haste: 1, isFrightened: false, isShaken: false, voice, song: null, songT: 0, heard: null, songIn: Math.random() * (SING.least + SING.range), x: place.x, y: place.y, left: Math.random() * (look.sit.least + look.sit.range), t: 0, lasts: 1, arc: 0, from: { x: 0, y: 0, row: 0 },
     fromRow: row, gone: 1, way: isLeft ? -1 : 1, turnT: 1, yawFrom: yaw, phase: Math.random() * TAU, isFlapping: true, flapLeft: 0, power: 0, size: 1 + (Math.random() - 0.5) * 2 * SIZE_STRAY,
     aim: { gape: 0, headYaw: 0, nod: 0, open: 0, beat: 0, tuck: 0, tail: 0, crest: 0, pitch: 0, lift: 0, puff: 0, shut: 0 },
     clocks: { look: Math.random(), blink: laterOf(BLINK), round: laterOf(ROUND), flick: laterOf(FLICK), shake: laterOf(SHAKE), ruffle: laterOf(RUFFLE) }, age: Math.random() * TAU, hop: 0, bob: 0, slope: 0,
@@ -398,7 +410,7 @@ function nextPlace(inst, { place, layer }, dangers) {
   const row = inst.rows[over]?.places.length ? inst.rows[over] : inst.rows[layer]
   const at = place.x + inst.rows[layer].off
   const free = row.places.filter(goal => !goal.bird && (goal.row !== place.row || goal.tree !== place.tree) && !(place.shake && goal.shake) && isShown(goal) && isCalm(goal.x + row.off, goal.y, dangers))
-  const weights = free.map(goal => (goal.shake ? EYE.odds : 1) / (1 + ((goal.x + row.off - at) / NEAR) ** 2))
+  const weights = free.map(goal => (goal.odds ?? (goal.shake ? EYE.odds : 1)) / (1 + ((goal.x + row.off - at) / NEAR) ** 2))
   let left = Math.random() * weights.reduce((sum, weight) => sum + weight, 0)
   return free.find((_, i) => (left -= weights[i]) < 0) ?? null
 }
@@ -417,7 +429,7 @@ function farthestPlace(inst, { place, layer, pose }, dangers) {
   let best = null
   let most = quietAt(pose.x, pose.y, dangers)
   row.places.forEach(goal => {
-    if (goal.bird || goal === place || goal.shake || !isShown(goal)) return
+    if (goal.bird || goal === place || goal.shake || goal.isLow || !isShown(goal)) return
     const quiet = quietAt(goal.x + row.off, goal.y, dangers)
     if (quiet <= most) return
     most = quiet
@@ -453,7 +465,8 @@ function leave(inst, bird) {
   seatOf(goal, spot)
   const far = Math.hypot(spot.x + inst.rows[goal.row].off - from.x - inst.rows[from.row].off, spot.y - from.y)
   bird.lasts = (far / PACE + OVER) / bird.haste
-  bird.arc = Math.min(ARC.most, ARC.least + far * ARC.share)
+  const { dip } = inst.rows[goal.row].look
+  bird.arc = dip && !goal.isLow && !place.isLow ? -dip : Math.min(ARC.most, ARC.least + far * ARC.share)
   bird.t = 0
   bird.phase = 0
   bird.isFlapping = true
@@ -484,13 +497,13 @@ function fly(inst, bird, dt) {
   aim.crest = CREST.back * (1 - landing)
   aim.tail = -bird.slope * SLOPE + landing * -REAR
   changeRow(inst, bird, gone)
-  bird.t >= 1 && land(bird)
+  bird.t >= 1 && land(inst, bird)
 }
-function land(bird) {
+function land({ rows }, bird) {
   bird.state = STATE.SIT
   bird.layer = bird.goal.row
   bird.goal = null
-  bird.left = bird.place.shake ? laterOf(EYE) + EYE.shaken : laterOf(SIT)
+  bird.left = bird.place.shake ? laterOf(EYE) + EYE.shaken : laterOf(rows[bird.layer].look.sit)
   bird.isShaken = false
   bird.clocks.look = LOOK.least
   bird.clocks.round = laterOf(ROUND)

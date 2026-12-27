@@ -147,6 +147,20 @@ export function onDraw(inst) {
 }
 
 /**
+ * Where its head and its body are.
+ * @param {Object} inst - Ready newt inst
+ * @param {{x: number, y: number}} head - Written: in the view's px
+ * @param {{x: number, y: number}} body - Written: the middle of it
+ */
+export function placeOf({ newt, scale }, head, body) {
+  head.x = newt.x * scale
+  head.y = newt.y * scale
+  const middle = newt.xs.length >> 1
+  body.x = newt.xs[middle] * scale
+  body.y = newt.ys[middle] * scale
+}
+
+/**
  * The line a body rides over the screen's ground at X (the moss and the
  * stones' upper edge, eased: Habitat.along) — the hero walks it too.
  * @param {Object} inst - Ready newt inst

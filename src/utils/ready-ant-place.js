@@ -131,6 +131,14 @@ export function perches(laid, w) {
     plants.filter(plant => !isFlower(plant) && !isTall(plant)).map(tipSpot)
   ].map(spots => spots.filter(({ x, y }) => x > PERCH.edge && x < w - PERCH.edge && y > PERCH.edge))
 }
+/**
+ * The tops of the boulders.
+ * @param {Array<Object>} laid - What lay() read
+ * @returns {Array<{x: number, y: number}>}
+ */
+export function stoneTops(laid) {
+  return laid.filter(({ kind }) => kind === KIND.STONE).map(({ line }) => line.reduce((top, point) => (point.y < top.y ? point : top)))
+}
 function isFlower({ name }) {
   return name.startsWith(FLOWER_NAME)
 }

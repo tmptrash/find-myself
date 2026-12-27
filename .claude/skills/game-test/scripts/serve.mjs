@@ -25,7 +25,7 @@ const HANDLES = [
   { file: '/cave/utils/cave-level.js', at: 'bindLeave(inst)\n', add: '  window.__cave = inst\n' },
   { file: '/forest/scenes/level0.js', at: '    registerForestNativeTeardown(() => {', add: '\n    window.__forest = inst', before: true },
   { file: '/src/scenes/menu.js', at: '    inst.crawler = createMenuCrawler(inst)\n', add: '    window.__menu = inst\n' },
-  { file: '/src/scenes/ready.js', at: '    k.onUpdate(() => ReadyBirds.onUpdate(', add: '    window.__ready = { k, ants, birds, perches, fireflies }\n', before: true },
+  { file: '/src/scenes/ready.js', at: '    k.onUpdate(() => ReadyFrontBird.onUpdate(', add: '    window.__ready = { k, ants, birds, perches, fireflies, frontBird, hero, newt }\n', before: true },
   { file: '/src/utils/boot-loader.js', at: 'export function setLoaderBarPct(pct) {\n', add: `${MARK}pct])\n` },
   { file: '/src/utils/boot-loader.js', at: 'export function hideLoader() {\n', add: `${MARK}'hide'])\n` }
 ]

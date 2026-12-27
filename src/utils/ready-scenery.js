@@ -250,10 +250,18 @@ export function laidPerches() {
   return [Plan.NEAR_TREES, Plan.MID_TREES].map((plan, i) => {
     const coveredAt = overTrees(i > 0)
     return laidSides(plan)
-      .map(({ s, x, y, w, h, flip }) => Plan.PERCHES[s].map(([across, down]) => ({ x: x + (across - HALF) * w * (flip ? -1 : 1), y: y - h + down * h })))
+      .map(piece => perchesOn(piece, Plan.PERCHES))
       .map(tree => tree.filter(({ x, y }) => isClear(coveredAt, x, y)))
       .filter(tree => tree.length)
   })
+}
+
+/**
+ * Where a bird may sit on the big trees' boughs (Plan.FRONT_PERCHES), where the view reaches, tree by tree.
+ * @returns {Array<Array<{x: number, y: number}>>}
+ */
+export function laidFrontPerches() {
+  return laidSides(Plan.TRUNKS).map(piece => perchesOn(piece, Plan.FRONT_PERCHES).filter(({ x, y }) => isInView(x, y)))
 }
 
 /**
@@ -321,8 +329,17 @@ function drawLeaves(ctx) {
 function isClear(coveredAt, x, y) {
   const wide = PERCH_ROOM.wide * scale
   const high = PERCH_ROOM.high * scale
-  if (x < wide || x > width - wide || y < high) return false
-  return [-1, 0, 1].every(across => [0, HALF, 1].every(up => coveredAt(x + across * wide, y - up * high) < PERCH_ROOM.covered))
+  return isInView(x, y) && [-1, 0, 1].every(across => [0, HALF, 1].every(up => coveredAt(x + across * wide, y - up * high) < PERCH_ROOM.covered))
+}
+function isInView(x, y) {
+  const wide = PERCH_ROOM.wide * scale
+  return x > wide && x < width - wide && y > PERCH_ROOM.high * scale
+}
+//
+// The perches of a piece as it stands.
+//
+function perchesOn({ s, x, y, w, h, flip }, perches) {
+  return perches[s].map(([across, down]) => ({ x: x + (across - HALF) * w * (flip ? -1 : 1), y: y - h + down * h }))
 }
 //
 // Each column's mean over WALK_EVEN px either way: no step at every leaf.

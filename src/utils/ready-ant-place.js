@@ -1,28 +1,68 @@
 import * as AntPlace from '../sections/forest/utils/forest-ant-place.js'
+import * as AntBark from '../sections/forest/utils/forest-ant-bark.js'
 import * as PlantVein from '../sections/forest/utils/forest-plant-vein.js'
 import * as Scenery from './ready-scenery.js'
 //
-// Where the ants of the ready screen go (the forest's own, components/ants.js): up the two big trees and out on
-// their boughs till the leaves hide them, over the boulders, up the plants, the flowers and the blades of
+// Where the ants of the ready screen go (the forest's own, components/ants.js): all over the bark of the two big
+// trees and out on their boughs (forest-ant-bark.js), over the boulders, up the plants, the flowers and the blades of
 // grass all along the ground. The lines are read off the painted pieces as the scenery is baked (lay)
 // and kept with it: plain numbers. The fireflies rest on the same pieces (perches).
 //
-// The ways up a big tree, in shares of its piece (0, 0 its top left): [x, y], a third 1 where leaves lie
-// over it (AntPlace.underLeaves).
+// The big trees as round trunks, each on into its long bough: cuts across the painted piece from its foot on, [x, y of the left
+// edge, x, y of the right one], in shares of the piece (0, 0 its top left).
 //
-const TRUNK_WAYS = {
+const TRUNK_CUTS = {
   'trunk-left': [
-    [[0.16, 0.985], [0.15, 0.9], [0.155, 0.8], [0.16, 0.7], [0.15, 0.6], [0.16, 0.5], [0.17, 0.44], [0.19, 0.385, 1], [0.2, 0.3, 1]],
-    [[0.3, 0.985], [0.27, 0.9], [0.23, 0.8], [0.2, 0.7], [0.2, 0.6], [0.225, 0.54], [0.25, 0.505], [0.27, 0.48, 1], [0.355, 0.36, 1], [0.385, 0.335], [0.42, 0.31], [0.47, 0.285], [0.52, 0.258], [0.56, 0.225, 1], [0.62, 0.16, 1]],
-    [[0.42, 0.985], [0.38, 0.88], [0.33, 0.8], [0.27, 0.72], [0.235, 0.65], [0.24, 0.58], [0.265, 0.525], [0.295, 0.492], [0.31, 0.47, 1], [0.345, 0.4, 1]]
+    [0.021, 0.992, 0.67, 0.992],
+    [0.07, 0.937, 0.572, 0.93],
+    [0.104, 0.865, 0.469, 0.874],
+    [0.071, 0.801, 0.401, 0.801],
+    [0.034, 0.728, 0.316, 0.728],
+    [0.01, 0.655, 0.268, 0.66],
+    [0.02, 0.592, 0.271, 0.596],
+    [0.046, 0.537, 0.299, 0.542],
+    [0.083, 0.487, 0.319, 0.491],
+    [0.088, 0.437, 0.363, 0.441],
+    [0.091, 0.387, 0.393, 0.387],
+    [0.166, 0.346, 0.412, 0.348],
+    [0.273, 0.3, 0.497, 0.319],
+    [0.381, 0.264, 0.55, 0.283],
+    [0.472, 0.224, 0.58, 0.24],
+    [0.523, 0.175, 0.625, 0.202],
+    [0.571, 0.133, 0.673, 0.15],
+    [0.612, 0.097, 0.682, 0.114]
   ],
   'trunk-right': [
-    [[0.47, 0.985], [0.47, 0.88], [0.48, 0.8], [0.53, 0.72], [0.6, 0.66], [0.68, 0.6], [0.74, 0.53], [0.75, 0.45], [0.735, 0.4], [0.72, 0.35, 1], [0.64, 0.31, 1], [0.575, 0.29], [0.54, 0.275], [0.45, 0.243], [0.39, 0.213], [0.35, 0.193], [0.27, 0.197], [0.2, 0.187], [0.14, 0.17, 1], [0.09, 0.16, 1]],
-    [[0.6, 0.985], [0.56, 0.87], [0.6, 0.76], [0.68, 0.69], [0.76, 0.62], [0.8, 0.54], [0.8, 0.47], [0.79, 0.42], [0.79, 0.37, 1], [0.8, 0.3, 1]],
-    [[0.75, 0.985], [0.72, 0.87], [0.74, 0.78], [0.8, 0.7], [0.84, 0.62], [0.85, 0.53], [0.84, 0.45], [0.84, 0.4, 1], [0.85, 0.33, 1]]
+    [0.286, 0.993, 0.98, 0.993],
+    [0.371, 0.93, 0.905, 0.933],
+    [0.424, 0.873, 0.863, 0.873],
+    [0.442, 0.809, 0.836, 0.813],
+    [0.491, 0.726, 0.854, 0.731],
+    [0.551, 0.682, 0.918, 0.676],
+    [0.592, 0.643, 0.975, 0.625],
+    [0.666, 0.595, 0.988, 0.57],
+    [0.701, 0.551, 0.975, 0.517],
+    [0.721, 0.504, 0.97, 0.466],
+    [0.714, 0.461, 0.947, 0.422],
+    [0.691, 0.411, 0.929, 0.377],
+    [0.676, 0.363, 0.873, 0.326],
+    [0.625, 0.335, 0.785, 0.276],
+    [0.565, 0.311, 0.665, 0.262],
+    [0.501, 0.298, 0.57, 0.25],
+    [0.481, 0.262, 0.523, 0.225],
+    [0.426, 0.244, 0.472, 0.219],
+    [0.388, 0.208, 0.416, 0.197],
+    [0.352, 0.197, 0.354, 0.177],
+    [0.299, 0.201, 0.295, 0.18],
+    [0.238, 0.203, 0.243, 0.185],
+    [0.189, 0.195, 0.2, 0.175],
+    [0.15, 0.164, 0.156, 0.154]
   ]
 }
-const TRUNK = { step: 7, half: 3, ants: 3 }
+//
+// How far apart its rows are (px), how many ants a tree has, where round its foot they come onto it.
+//
+const TRUNK = { step: 7, ants: 12, sides: [-0.45, -0.15, 0.15, 0.45] }
 //
 // A blade shorter than this (px) has none.
 //
@@ -30,18 +70,18 @@ const PLANT_LEAST = 9
 const HALF = 0.5
 const KIND = { TRUNK: 'trunk', PLANT: 'plant', STONE: 'stone' }
 //
-// A firefly rests anywhere on a big tree's bark from TRUNK_LOW px over the way's foot to where the leaves begin;
+// A firefly rests anywhere on a big tree's bark that shows, from `trunkLow` px over its foot on, no nearer an edge than `trunkWide` of the way there;
 // on a boulder's edge but for its ends (STONE_ENDS of it); at a plant's tip. Its middle is so far over a
 // boulder (up) and a tip (tip, px), and it keeps so far from the view's edges.
 //
-const PERCH = { trunkLow: 24, stoneEnds: 0.2, up: 3, tip: 1, edge: 14 }
+const PERCH = { trunkLow: 24, trunkWide: 0.8, stoneEnds: 0.2, up: 3, tip: 1, edge: 14 }
 const FLOWER_NAME = 'flower'
 const TALL_NAMES = ['plant', 'sprout']
 
 /**
  * Reads the lines off the painted pieces. While the scenery's pictures are in (Scenery.load … release).
  * @param {Float32Array} ground - The walked ground's Y in each column of the view
- * @returns {Array<{kind: string, isFront: boolean, name: string|undefined, line: Array<{x: number, y: number}>, seen: Array<number>|undefined}>} Plain data, for create() and perches()
+ * @returns {Array<{kind: string, isFront: boolean, name: string|undefined, line: Array<{x: number, y: number}>|undefined, bark: {rows: Array, cover: Array}|undefined}>} Plain data, for create() and perches()
  */
 export function lay(ground) {
   const { trunks, plants, front } = Scenery.laidPieces()
@@ -50,8 +90,9 @@ export function lay(ground) {
   const stones = front.filter(isStone)
   const grown = [...plants.map(piece => ({ piece, isFront: false })), ...front.filter(piece => !isStone(piece)).map(piece => ({ piece, isFront: true }))]
   PlantVein.read(grown.map(({ piece }) => cuts.get(piece.s)))
+  const coveredAt = Scenery.overTrunks()
   return [
-    ...trunks.flatMap(trunkLines),
+    ...trunks.map(piece => trunkBark(piece, coveredAt)),
     ...grown.flatMap(({ piece, isFront }) => veinLines(piece, cuts.get(piece.s)).map(line => ({ kind: KIND.PLANT, isFront, name: piece.s, line }))),
     ...stones.map(piece => ({ kind: KIND.STONE, isFront: true, line: stoneLine(piece, cuts.get(piece.s), ground) })).filter(({ line }) => line)
   ]
@@ -67,7 +108,7 @@ export function lay(ground) {
 export function create(laid, z, frontZ) {
   const stones = laid.filter(({ kind }) => kind === KIND.STONE).map(({ line }) => line)
   return [
-    ...laid.filter(({ kind }) => kind === KIND.TRUNK).map(({ line, seen }) => AntPlace.onLine({ line, seen, half: [TRUNK.half], z, ants: TRUNK.ants })),
+    ...laid.filter(({ kind }) => kind === KIND.TRUNK).map(({ bark }) => AntBark.create({ ...bark, z, ants: TRUNK.ants, sides: TRUNK.sides })),
     ...laid.filter(({ kind }) => kind === KIND.PLANT).map(({ line, isFront }) => AntPlace.onPlant({ line, z: isFront ? frontZ : z })),
     ...AntPlace.onStones(stones, frontZ)
   ]
@@ -96,8 +137,9 @@ function isFlower({ name }) {
 function isTall({ name }) {
   return TALL_NAMES.some(tall => name.startsWith(tall))
 }
-function trunkSpots({ line, seen, isFront }) {
-  return line.filter(({ y }, i) => seen[i] === 1 && line[0].y - y > PERCH.trunkLow).map(({ x, y }) => ({ x, y, isFront }))
+function trunkSpots({ bark, isFront }) {
+  const [[, foot]] = bark.rows
+  return AntBark.openSpots(bark, PERCH.trunkWide).filter(({ y }) => foot - y > PERCH.trunkLow).map(({ x, y }) => ({ x, y, isFront }))
 }
 function stoneSpots({ line, isFront }) {
   const ends = Math.ceil(line.length * PERCH.stoneEnds)
@@ -110,12 +152,10 @@ function tipSpot({ line, isFront }) {
 function isStone({ s }) {
   return s.startsWith('rock')
 }
-function trunkLines({ s, x, y, w, h }) {
-  return TRUNK_WAYS[s].map(way => ({
-    kind: KIND.TRUNK,
-    isFront: false,
-    ...AntPlace.underLeaves(way.map(([across, down, isUnder]) => ({ x: x + (across - HALF) * w, y: y - h + down * h, isUnder: Boolean(isUnder) })), TRUNK.step)
-  }))
+function trunkBark({ s, x, y, w, h }, coveredAt) {
+  const cuts = TRUNK_CUTS[s].map(cut => cut.map((share, i) => (i % 2 ? y - h + share * h : x + (share - HALF) * w)))
+  const rows = AntBark.rowsOf(cuts, TRUNK.step)
+  return { kind: KIND.TRUNK, isFront: false, bark: { rows, cover: AntBark.coverOf(rows, coveredAt) } }
 }
 //
 // The ways up one plant as it stands: as big as it is and mirrored as it is.

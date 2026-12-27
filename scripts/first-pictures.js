@@ -18,6 +18,7 @@ const FILES = [
   { url: 'forest/compact/eye_line.avif', ...PICTURE },
   { url: 'compact/title.avif', ...PICTURE },
   { url: 'cave0/compact/triton_no_eyes.avif', ...PICTURE },
+  { url: 'forest/compact/bird.avif', ...PICTURE },
   { url: 'ready/compact/sky.avif', ...PICTURE },
   { url: 'ready/compact/kit.avif', ...PICTURE }
 ]

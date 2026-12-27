@@ -26,6 +26,7 @@ import { createStrewnMidges, setMidgesCalm, updateForestMidges } from '../sectio
 import * as Ants from '../sections/forest/components/ants.js'
 import { drawForestFilmGrainWorldPatch } from '../sections/forest/utils/forest-parallax-grain.js'
 import * as EyeHud from '../utils/eye-hud.js'
+import * as ReadyBirds from '../components/ready-birds.js'
 import * as ReadyNewt from '../components/ready-newt.js'
 import * as ReadyTitle from '../components/ready-title.js'
 import * as LanguageSwitch from '../components/language-switch.js'
@@ -140,6 +141,7 @@ const Z_TITLE = 15
 // veil the scene goes out under (drawDepartureVeil); over that the
 // description, which stays.
 //
+const Z_BIRDS = Z_SCENERY + 0.05
 const Z_ANTS = Z_SCENERY + 0.1
 const Z_NEWT = Z_SCENERY + 0.2
 const Z_VEIL = Z_SCENERY + 0.3
@@ -567,7 +569,7 @@ export function sceneReady(k) {
     //
     await BakeCache.open(READY_BAKE_SCOPE)
     const kept = Object.values(readyBakeNames()).every(name => BakeCache.has(READY_BAKE_SCOPE, name))
-    await Promise.all([kept ? null : Scenery.load(), ReadyNewt.load(), ReadyTitle.load(k)])
+    await Promise.all([kept ? null : Scenery.load(), ReadyNewt.load(), ReadyTitle.load(k), ReadyBirds.load()])
     await BootLoader.yieldForGpu(1)
     if (entry.left) return
     //
@@ -597,7 +599,7 @@ export function sceneReady(k) {
     // sky under it.
     //
     const title = ReadyTitle.create({ k, size: TITLE_SIZE })
-    const { ground, antLines } = buildReadyStaticSprite(k)
+    const { ground, antLines, perches } = buildReadyStaticSprite(k)
     k.add([k.pos(0, 0), k.z(Z_SKY), { draw() { spiderState.departureFade > 0 && onDrawBg(k, READY_SKY_SPRITE) } }])
     k.add([k.pos(0, 0), k.z(Z_SCENERY), { draw() { spiderState.departureFade > 0 && onDrawBg(k, READY_STATIC_SPRITE) } }])
     k.add([k.pos(0, 0), k.z(Z_FRONT_STONES), { draw() { onDrawBg(k, READY_STONES_SPRITE, spiderState.departureFade) } }])
@@ -624,6 +626,11 @@ export function sceneReady(k) {
       scale: ANT_SCALE
     })
     k.onUpdate(() => updateAnts(k, ants, spiderState))
+    //
+    // The green birds on the trees behind.
+    //
+    const birds = ReadyBirds.create({ k, perches, scale: Scenery.size(), z: Z_BIRDS, w: VIEW_W })
+    k.onUpdate(() => ReadyBirds.onUpdate(birds, k.dt(), spiderState.departureFade > 0))
     //
     // The night's sounds — the crickets and the owl (see OWL_INTERVAL_MIN).
     // Silent until the first user gesture unlocks the audio context (web
@@ -809,7 +816,7 @@ function drawDepartureVeil(k, { departureFade }) {
 //
 // Bakes the sky, the scenery and the boulders before it into sprites (or
 // takes them as kept). The ground the hero and the newt walk and the ants'
-// ways come back.
+// ways come back, and where birds may sit.
 //
 function buildReadyStaticSprite(k) {
   const names = readyBakeNames()
@@ -817,14 +824,16 @@ function buildReadyStaticSprite(k) {
   if (kept) return kept
   const ground = Scenery.walkedGround()
   const antLines = ReadyAntPlace.lay(ground)
+  const perches = Scenery.laidPerches()
   bakeScenery(k, READY_SKY_SPRITE, names.sky, Scenery.paintSky)
   bakeScenery(k, READY_STATIC_SPRITE, names.picture, ctx => Scenery.paint(ctx, paintVignette, textSpots()))
   bakeScenery(k, READY_STONES_SPRITE, names.stones, Scenery.paintFront)
   Scenery.release()
   BakeCache.keepJson(READY_BAKE_SCOPE, names.ground, Array.from(ground))
   BakeCache.keepJson(READY_BAKE_SCOPE, names.ants, antLines)
+  BakeCache.keepJson(READY_BAKE_SCOPE, names.perches, perches)
   BakeCache.save(READY_BAKE_SCOPE)
-  return { ground, antLines }
+  return { ground, antLines, perches }
 }
 //
 // Where the words lie over the soil: the caption, the language switch and the
@@ -909,16 +918,17 @@ function bakeScenery(k, sprite, name, paint) {
 //
 function readyBakeNames() {
   const size = `${Math.round(VIEW_W * VIEW_SCALE)}x${Math.round(VIEW_H * VIEW_SCALE)}`
-  return { sky: `${READY_SKY_SPRITE}-${size}`, picture: `${READY_STATIC_SPRITE}-${size}`, stones: `${READY_STONES_SPRITE}-${size}`, ground: `ready-ground-${size}`, ants: `ready-ants-${size}` }
+  return { sky: `${READY_SKY_SPRITE}-${size}`, picture: `${READY_STATIC_SPRITE}-${size}`, stones: `${READY_STONES_SPRITE}-${size}`, ground: `ready-ground-${size}`, ants: `ready-ants-${size}`, perches: `ready-perches-${size}` }
 }
 //
 // The sky, the scenery and its front stones loaded as kept, the ground
-// line and the ants' ways; null unless all of them were kept.
+// line, the ants' ways and the birds' perches; null unless all of them were kept.
 //
 function keptReadyBackground(k, names) {
   const ground = BakeCache.json(READY_BAKE_SCOPE, names.ground)
   const antLines = ground && BakeCache.json(READY_BAKE_SCOPE, names.ants)
-  const sky = antLines && BakeCache.image(READY_BAKE_SCOPE, names.sky)
+  const perches = antLines && BakeCache.json(READY_BAKE_SCOPE, names.perches)
+  const sky = perches && BakeCache.image(READY_BAKE_SCOPE, names.sky)
   const picture = sky && BakeCache.image(READY_BAKE_SCOPE, names.picture)
   const stones = picture && BakeCache.image(READY_BAKE_SCOPE, names.stones)
   BakeCache.release(READY_BAKE_SCOPE)
@@ -926,7 +936,7 @@ function keptReadyBackground(k, names) {
   k.loadSprite(READY_SKY_SPRITE, sky, bakeSpriteOpts())
   k.loadSprite(READY_STATIC_SPRITE, picture, bakeSpriteOpts())
   k.loadSprite(READY_STONES_SPRITE, stones, bakeSpriteOpts())
-  return { ground: Float32Array.from(ground), antLines }
+  return { ground: Float32Array.from(ground), antLines, perches }
 }
 //
 // The soil's corners darkened (see VIGNETTE_ALPHA).

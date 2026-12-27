@@ -15,6 +15,8 @@ import * as AntPlace from '../utils/forest-ant-place.js'
 // Something may call one (visitorTo) and take it (take, leadTo, carry), throw it off (fling) or eat it (catchAnt):
 // another comes out of the nest instead.
 // On a branch in the crown one is lost to sight where leaves lie over it.
+// Over a round trunk's bark (AntPlace's `bark`) one goes any way, not along a line: it lies on it as on a round thing, narrower
+// toward an edge, and goes out of sight behind it. Its `heading` is told there from the trunk's own way on.
 // Seen from above, the same at any turn: one little sheet of FRAMES steps, once with every
 // load, all of the ants in one batch a layer. Those out of sight stand still.
 //
@@ -83,6 +85,12 @@ const CROSS = 0.3
 const SIDE_PACE = 0.9
 const SETTLE_RATE = 5
 //
+// On a trunk it goes round it no farther at once than ROUND of what it goes along it; seen from the side it is still BODY_HIGH of
+// its breadth: that is how high it stands.
+//
+const ROUND = 0.6
+const BODY_HIGH = 0.4
+//
 // How often it takes up what is where it stops: on the ground, in the nest.
 //
 const FIND = 0.14
@@ -126,7 +134,7 @@ const bakedFor = new WeakSet()
  */
 export function create({ k, places, grounds, groundAt, groundZ, scale = 1, carriedZ = null, groundStep = GROUND_STEP, count = null }) {
   bakedFor.has(k) || bake(k)
-  const inst = { k, groundAt, scale, carriedZ, isHidden: false, fade: 1, view: null, ground: new Map(), groundAge: 0, ants: [], homes: [], usual: 0, v: k.vec2(0, 0), color: k.rgb(255, 255, 255), spot: {} }
+  const inst = { k, groundAt, scale, carriedZ, isHidden: false, fade: 1, view: null, ground: new Map(), groundAge: 0, ants: [], homes: [], usual: 0, v: k.vec2(0, 0), squash: k.vec2(1, 1), color: k.rgb(255, 255, 255), spot: {} }
   const homes = grounds.map(ground => ({ ...ground, isGround: true, z: groundZ, ants: Math.round((ground.x2 - ground.x1) / groundStep), doors: places.flatMap(({ doors }) => doors.filter(({ x }) => x > ground.x1 && x < ground.x2)) }))
   homes.forEach(ground => {
     ground.nests = ground.doors.flatMap(door => door.to.leads.filter(({ to }) => to.isNest).map(({ at }) => ({ ...door, way: Math.abs(at - door.at) * AntPlace.pointOn(door.to, at, 0, inst.spot).long })))
@@ -348,7 +356,7 @@ function likelyHome({ homes }) {
 }
 function newAnt(inst, home, isDweller) {
   const ant = {
-    home, x: 0, y: 0, to: null, toX: 0, at: 0, side: 0, toAt: 0, toSide: 0, onAt: 0, offX: 0, offY: 0, from: null, outAt: null, shown: 1,
+    home, x: 0, y: 0, to: null, toX: 0, at: 0, side: 0, toAt: 0, toSide: 0, onAt: 0, onSide: 0, lie: { tx: 0, ty: 0, nx: 0, ny: 0, flat: 1 }, offX: 0, offY: 0, from: null, outAt: null, shown: 1,
     wait: Math.random() * STOP.range, goneFor: 0, heading: Math.random() * Math.PI * 2, steps: Math.random() * FRAMES,
     pace: SPEED.least + Math.random() * SPEED.range, load: LOAD.NONE, isDweller, isCaught: false, rebornLeft: 0, isTaken: false, isCarried: false, isFlying: false, vx: 0, vy: 0
   }
@@ -396,7 +404,8 @@ function onDraw(inst, z) {
     v.y = ant.y
     angle && rockAbout(v, turn.at, angle)
     const fidget = ant.wait > 0 ? Math.sin(ant.wait * FIDGET.pace) * FIDGET.turn : 0
-    drawAnt(inst, ant, ant.heading + fidget + angle)
+    if (ant.home.bark) drawOnBark(inst, ant, ant.heading + fidget)
+    else drawAnt(inst, ant, ant.heading + fidget + angle)
   }
 }
 //
@@ -406,6 +415,36 @@ function drawAnt({ k, v, scale, color, fade }, ant, angle) {
   if (ant.shown <= 0) return
   const frame = LOADS.indexOf(ant.load) * FRAMES + Math.floor(ant.steps) % FRAMES
   k.drawSprite({ sprite: SPRITE, frame, pos: v, width: BODY.w * scale, height: BODY.h * scale, anchor: 'center', angle: angle * 180 / Math.PI, color, opacity: ant.shown * fade })
+}
+//
+// One of them where `v` is, lying on a round trunk: what is across the trunk is squeezed by as much as it is turned away there. That
+// is a turn, a squeeze and another turn.
+//
+function drawOnBark(inst, ant, angle) {
+  if (ant.shown <= 0) return
+  const { k, v, squash } = inst
+  const { tx, ty, nx, ny } = ant.lie
+  const flat = Math.max(BODY_HIGH, ant.lie.flat)
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  const ax = tx * cos + nx * flat * sin
+  const ay = ty * cos + ny * flat * sin
+  const bx = nx * flat * cos - tx * sin
+  const by = ny * flat * cos - ty * sin
+  const even = Math.hypot(ax + by, ay - bx) / 2
+  const odd = Math.hypot(ax - by, ay + bx) / 2
+  const sum = Math.atan2(ay - bx, ax + by)
+  const gap = Math.atan2(ay + bx, ax - by)
+  k.pushTransform()
+  k.pushTranslate(v)
+  k.pushRotate((sum + gap) / 2 * 180 / Math.PI)
+  squash.x = even + odd
+  squash.y = Math.max(BODY_HIGH * BODY_HIGH, even - odd)
+  k.pushScale(squash)
+  v.x = 0
+  v.y = 0
+  drawAnt(inst, ant, (sum - gap) / 2)
+  k.popTransform()
 }
 function rockAbout(v, at, angle) {
   const dx = v.x - at.x
@@ -445,6 +484,7 @@ function crawl(inst, ant, dt) {
 }
 function walk(inst, ant, pace, dt) {
   if (ant.home.isGround) walkGround(inst, ant, pace, dt)
+  else if (ant.home.bark) walkBark(inst, ant, pace, dt)
   else walkLine(inst, ant, pace, dt)
   ant.shown = ant.home.isNest ? 1 : shownBy(inst, ant) * leafShare(ant)
 }
@@ -462,12 +502,14 @@ function shownBy(inst, ant) {
 //
 // Leaves lie over some branches here and there.
 //
-function leafShare({ home, at }) {
-  return home.line ? AntPlace.seenAt(home, at) : 1
+function leafShare({ home, at, side }) {
+  return home.line ? AntPlace.seenAt(home, at, side) : 1
 }
 function farOff({ spot }, ant) {
   if (ant.home.isGround) return Math.abs(ant.toX - ant.x)
-  return Math.abs(ant.toAt - ant.at) * AntPlace.pointOn(ant.home, ant.at, 0, spot).long
+  const { long, round } = AntPlace.pointOn(ant.home, ant.at, ant.side, spot)
+  const along = Math.abs(ant.toAt - ant.at) * long
+  return ant.home.bark ? Math.hypot(along, (ant.toSide - ant.side) * round) : along
 }
 //
 // Along the ground's line, turned as it rises and falls.
@@ -495,6 +537,19 @@ function walkLine(inst, ant, pace, dt) {
   turnTo(ant, inst.spot.a + (way < 0 ? Math.PI : 0) + lean, dt)
 }
 //
+// Over a round trunk's bark, straight to its spot: as straight as one goes on a round thing.
+//
+function walkBark(inst, ant, pace, dt) {
+  const { long, round } = AntPlace.pointOn(ant.home, ant.at, ant.side, inst.spot)
+  const along = (ant.toAt - ant.at) * long
+  const across = (ant.toSide - ant.side) * round
+  const share = Math.min(1, pace / (Math.hypot(along, across) || 1))
+  ant.at += (ant.toAt - ant.at) * share
+  ant.side += (ant.toSide - ant.side) * share
+  standOnLine(inst, ant, dt)
+  turnTo(ant, Math.atan2(across, along), dt)
+}
+//
 // Where its line is now; just come on to it, it gets there by and by. On one that stands on
 // the ground it is never lower than the ground's line.
 //
@@ -505,7 +560,27 @@ function standOnLine(inst, ant, dt) {
   ant.offY *= left
   ant.x = spot.x + ant.offX
   ant.y = spot.y + ant.offY
+  ant.home.bark && lieOnBark(ant, spot)
   if (ant.home.doors.length) ant.y = Math.min(ant.y, overGround(inst, ant.x))
+}
+//
+// How the bark lies where it is (drawOnBark).
+//
+function lieOnBark({ lie }, { tx, ty, nx, ny, flat }) {
+  lie.tx = tx
+  lie.ty = ty
+  lie.nx = nx
+  lie.ny = ny
+  lie.flat = flat
+}
+//
+// Which way it looks on the screen.
+//
+function lookOf({ home, heading, lie }) {
+  if (!home.bark) return heading
+  const cos = Math.cos(heading)
+  const sin = Math.sin(heading) * Math.max(BODY_HIGH, lie.flat)
+  return Math.atan2(lie.ty * cos + lie.ny * sin, lie.tx * cos + lie.nx * sin)
 }
 function turnTo(ant, want, dt) {
   const off = want - ant.heading
@@ -575,7 +650,9 @@ function arrive(inst, ant) {
 // On to another place; what is wanted there is put down.
 //
 function enter(inst, ant, to) {
+  const look = lookOf(ant)
   moveTo(ant, to)
+  ant.heading = look
   if (to.takes?.includes(ant.load)) ant.load = LOAD.NONE
   if (!to.line) return
   ant.at = ant.onAt
@@ -583,9 +660,10 @@ function enter(inst, ant, to) {
     ant.outAt = ant.at
     ant.shown = 0
   }
-  ant.side = 0
-  ant.toSide = 0
-  const spot = AntPlace.pointOn(to, ant.at, 0, inst.spot)
+  ant.side = ant.onSide
+  ant.toSide = ant.onSide
+  const spot = AntPlace.pointOn(to, ant.at, ant.side, inst.spot)
+  if (to.bark) ant.heading -= spot.a
   ant.offX = ant.x - spot.x
   ant.offY = ant.y - spot.y
 }
@@ -613,8 +691,9 @@ function pickNext(inst, ant) {
     return
   }
   if (home.ground && !isLoaded && !ant.isDweller && home.n > home.ants * STAY && Math.random() < (home.leave ?? LEAVE)) {
-    const [door] = [...home.doors].sort((a, b) => Math.abs(a.at - ant.at) - Math.abs(b.at - ant.at))
+    const [door] = [...home.doors].sort((a, b) => Math.abs(a.at - ant.at) - Math.abs(b.at - ant.at) || Math.abs(doorSide(a) - ant.side) - Math.abs(doorSide(b) - ant.side))
     goBy(ant, { to: home.ground, at: door.at })
+    if (home.bark) ant.toSide = doorSide(door)
     return
   }
   pickSpot(ant, home, NEAR_BY * inst.scale)
@@ -654,14 +733,22 @@ function goBy(ant, { to, at, toAt = 0 }) {
   ant.to = to
   ant.toAt = at
   ant.onAt = toAt
+  ant.onSide = 0
+}
+//
+// How far round a trunk a door at its foot is.
+//
+function doorSide({ side = 0 }) {
+  return side
 }
 //
 // Along the ground to what stands there.
 //
-function goUp(ant, { to, x, at }) {
-  ant.to = to
-  ant.toX = x
-  ant.onAt = at
+function goUp(ant, door) {
+  ant.to = door.to
+  ant.toX = door.x
+  ant.onAt = door.at
+  ant.onSide = doorSide(door)
 }
 //
 // Any spot of its place no farther than `reach`.
@@ -672,10 +759,12 @@ function pickSpot(ant, home, reach) {
     ant.toX = home.x1 + Math.random() * (home.x2 - home.x1)
     return
   }
-  const part = reach === Infinity ? 1 : reach / AntPlace.pointOn(home, ant.at, 0, {}).long
+  const { long, round } = AntPlace.pointOn(home, ant.at, 0, {})
+  const part = reach === Infinity ? 1 : reach / long
   const from = Math.max(0, Math.min(home.top, ant.at) - part)
   ant.toAt = from + Math.random() * (Math.min(home.top, ant.at + part) - from)
-  if (reach === Infinity || Math.random() < CROSS) ant.toSide = Math.random() * 2 - 1
+  if (home.bark && reach !== Infinity) ant.toSide = Math.max(-1, Math.min(1, ant.side + (Math.random() * 2 - 1) * reach * ROUND / round))
+  else if (reach === Infinity || Math.random() < CROSS) ant.toSide = Math.random() * 2 - 1
 }
 //
 // The sheet of its steps, side by side: too small a picture for the film grain to show on.

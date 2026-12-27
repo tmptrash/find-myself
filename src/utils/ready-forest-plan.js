@@ -42,6 +42,17 @@ export const NEAR_TREES = {
   left: [{ s: 'tree-near-03', x: 262, y: 620, w: 322 }],
   right: [{ s: 'tree-near-01', x: 1262, y: 620, w: 296 }]
 }
+//
+// Where birds sit on those trees: on the top of their branches, in shares of the piece (0, 0 its top left), as it is painted.
+//
+export const PERCHES = {
+  'tree-near-01': [[0.75, 0.417], [0.817, 0.413], [0.367, 0.495]],
+  'tree-near-03': [[0.675, 0.555], [0.758, 0.518], [0.275, 0.506]],
+  'tree-mid-01': [[0.667, 0.403], [0.36, 0.418]],
+  'tree-mid-02': [[0.633, 0.472], [0.69, 0.438], [0.467, 0.247]],
+  'tree-mid-03': [[0.317, 0.381], [0.717, 0.385]],
+  'tree-mid-04': []
+}
 export const BUSHES = {
   left: [
     { s: 'bush-03', x: 470, y: 638, w: 150 },

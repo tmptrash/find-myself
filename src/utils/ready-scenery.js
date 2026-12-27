@@ -91,6 +91,13 @@ const WALK_EVEN = 24
 const WALK_SINK = 5
 const RGBA = 4
 const ALPHA = 3
+const OPAQUE = 255
+//
+// What is hidden behind what is read off a layer so fine (px in one of the view); a bird among the trees needs so much
+// room about it free of that (px of the design to either side and up).
+//
+const COVER_DENSE = 0.5
+const PERCH_ROOM = { wide: 16, high: 30, covered: 0.1 }
 const HALF = 0.5
 const CLEAR = 'rgba(0, 0, 0, 0)'
 const MOSS_NAME = 'moss'
@@ -224,6 +231,40 @@ export function laidPieces() {
 }
 
 /**
+ * What of the big trees the leaves and what grows at their feet hide.
+ * @returns {(x: number, y: number) => number} How much of a view point: 0 … 1
+ */
+export function overTrunks() {
+  return coverOf(ctx => {
+    drawLeaves(ctx)
+    drawSides(ctx, Plan.PLANTS)
+    drawAlong(ctx, Plan.GRASS)
+  })
+}
+
+/**
+ * Where birds may sit on the trees behind: on their branches (Plan.PERCHES), those that show, tree by tree.
+ * @returns {Array<Array<Array<{x: number, y: number}>>>} The near trees' and the middle ones'
+ */
+export function laidPerches() {
+  return [Plan.NEAR_TREES, Plan.MID_TREES].map((plan, i) => {
+    const coveredAt = overTrees(i > 0)
+    return laidSides(plan)
+      .map(({ s, x, y, w, h, flip }) => Plan.PERCHES[s].map(([across, down]) => ({ x: x + (across - HALF) * w * (flip ? -1 : 1), y: y - h + down * h })))
+      .map(tree => tree.filter(({ x, y }) => isClear(coveredAt, x, y)))
+      .filter(tree => tree.length)
+  })
+}
+
+/**
+ * How big the scenery is drawn: px of the view in one of the design.
+ * @returns {number}
+ */
+export function size() {
+  return scale
+}
+
+/**
  * A painted piece alone, as big as it lies on the sheet.
  * @param {string} s - Its name
  * @returns {HTMLCanvasElement}
@@ -235,6 +276,53 @@ export function cutOf(s) {
   canvas.height = h
   canvas.getContext('2d', { willReadFrequently: true }).drawImage(art.kit, x, y, w, h, 0, 0, w, h)
   return canvas
+}
+//
+// How much of a view point is hidden before the trees behind: by the big ones and their leaves, for the middle row by the near one too.
+//
+function overTrees(isMid) {
+  return coverOf(ctx => {
+    isMid && drawSides(ctx, Plan.NEAR_TREES)
+    drawSides(ctx, Plan.TRUNKS)
+    drawLeaves(ctx)
+  })
+}
+//
+// Reads off how opaque some pieces are, drawn alone on a layer COVER_DENSE as fine as the view.
+//
+function coverOf(draw) {
+  const layer = newLayer(Math.ceil(width * COVER_DENSE), Math.ceil(height * COVER_DENSE))
+  const { width: w, height: h } = layer
+  const ctx = layer.getContext('2d', { willReadFrequently: true })
+  ctx.scale(COVER_DENSE, COVER_DENSE)
+  draw(ctx)
+  const { data } = ctx.getImageData(0, 0, w, h)
+  const covers = Uint8Array.from({ length: w * h }, (_, i) => data[i * RGBA + ALPHA])
+  layer.width = 0
+  layer.height = 0
+  return (x, y) => {
+    const column = Math.max(0, Math.min(w - 1, Math.floor(x * COVER_DENSE)))
+    const line = Math.max(0, Math.min(h - 1, Math.floor(y * COVER_DENSE)))
+    return covers[line * w + column] / OPAQUE
+  }
+}
+//
+// The big trees' leaves alone: how light they are is of no matter there.
+//
+function drawLeaves(ctx) {
+  ['left', 'right'].forEach((side, i) => {
+    drawCrownUp(ctx, side, createSeededRandom(Plan.CROWN.seed + i))
+    drawSide(ctx, side, Plan.LEAVES[side])
+  })
+}
+//
+// Whether a bird with its feet there shows whole: nothing over it and round it, and all of it in the view.
+//
+function isClear(coveredAt, x, y) {
+  const wide = PERCH_ROOM.wide * scale
+  const high = PERCH_ROOM.high * scale
+  if (x < wide || x > width - wide || y < high) return false
+  return [-1, 0, 1].every(across => [0, HALF, 1].every(up => coveredAt(x + across * wide, y - up * high) < PERCH_ROOM.covered))
 }
 //
 // Each column's mean over WALK_EVEN px either way: no step at every leaf.

@@ -322,6 +322,8 @@ export const CFG = {
         air: "#14303F",                // The air the rows of trees sink into
         mist: "#2C5266",               // The mist between them
         moonGlow: "#C9B98F",
+        birdAir: ["#325264", "#355A6C"],    // What the birds on the near and the middle trees sink into: those trees' own blue
+        birdGreens: ["#62A3B4", "#5C94BC", "#6CB0AC"],    // Those birds, each seen through a mix of two next to each other: sea green, blue, cold green
         leafShade: "#0E1C22",          // The dark deep in the big trees' crowns
         hint: "#CFC3A0",               // Warm cream of the start hint (as the title's light)
         text: "#E6DAB6",               // Warm cream of the caption

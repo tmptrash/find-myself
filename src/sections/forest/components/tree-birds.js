@@ -15,7 +15,7 @@ import * as BirdSong from '../../../utils/bird-song.js'
 // A row (0: the level itself, then the near, the middle and the far one of the backdrop's) moves at its own pace behind the
 // camera: a bird's place is told in its row, and `shift` says how far that row is now off the world. ROWS: how big and how
 // pale birds are there, and how many, how loud (of the nearest's) and how dull their song is,
-// how far out of focus they are: as that row's trees (forest-bird-blur.js).
+// how far out of focus they are: as that row's trees (forest-bird-blur.js). A row given with a `look` of its own has that instead of these.
 //
 const ROWS = [
   { size: 0.774, pale: 0, birds: 6, loud: 1, dull: 0, blur: 0 },
@@ -125,25 +125,29 @@ const spot = { x: 0, y: 0 }
  * Sets the birds on their trees.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay inst
- * @param {Array<{trees: Array<Array<{x: number, y: number, isShown: Function, turn: Object}>>, crowns: Array<Object>, shift: () => number}>} cfg.rows - By row: the places to sit, tree by tree (one that moves on its own has at(out); a stalk-eye has shake()); the boxes {x1, y1, x2, y2} of what hides a bird behind that row; how far the row is off the world now
+ * @param {Array<{trees: Array<Array<{x: number, y: number, isShown: Function, turn: Object}>>, crowns: Array<Object>, shift: () => number, look: Object|undefined}>} cfg.rows - By row: the places to sit, tree by tree (one that moves on its own has at(out); a stalk-eye has shake()); the boxes {x1, y1, x2, y2} of what hides a bird behind that row; how far the row is off the world now; `look`: what of ROWS is otherwise there, `haze`, the colour it pales into, `isApart`: at first each on a tree of its own
+ * @param {Array<string>} [cfg.greens] - What they are seen through, each a mix of two next to each other (the forest's own by default)
+ * @param {boolean} [cfg.isSharp=false] - No row is out of focus
  * @param {number} [cfg.share=1] - How much of the level is there: so many of its birds (at least one a row)
- * @param {(song: Object, x: number, y: number, loud: number, dull: number) => ({hush: () => void, move: (x: number) => void}|null)} [cfg.onSing] - One sings (BirdSong.create's song) at a world point, so loud and dull for its row; gives what breaks the song off and what tells where the bird is now; gives back what breaks the song off
+ * @param {(song: Object, x: number, y: number, loud: number, dull: number) => ({hush: () => void, move: (x: number) => void}|null)} [cfg.onSing] - Without it none ever sings. One sings (BirdSong.create's song) at a world point, so loud and dull for its row; gives what breaks the song off and what tells where the bird is now; gives back what breaks the song off
  * @param {(x: number, y: number, loud: number) => void} [cfg.onFlap] - One beats its wings at a world point, so loud for its row
  * @returns {Object|null} Birds inst, null if their picture is not there
  */
-export function create({ k, rows, share = 1, onSing, onFlap }) {
+export function create({ k, rows, greens: shades = CFG.visual.colors.palette.forestBird.greens, share = 1, isSharp = false, onSing, onFlap }) {
   const body = TreeBird.create(k)
   if (!body) return null
-  const greens = CFG.visual.colors.palette.forestBird.greens.map(green => getRGB(k, green))
+  const greens = shades.map(green => getRGB(k, green))
   const first = Math.floor(Math.random() * greens.length)
   const voices = Math.random()
-  const hazes = CFG.visual.colors.palette.forestBird.hazes.map(haze => getRGB(k, haze))
-  const inst = { k, onSing, onFlap, hazes, rows: rows.map((row, i) => newRow(row, i)), body, blur: BirdBlur.create(k), birds: [], far: [], farPoses: [], view: null, hidden: false }
+  const hazes = CFG.visual.colors.palette.forestBird.hazes.map((haze, i) => getRGB(k, rows[i]?.look?.haze ?? haze))
+  const inst = { k, onSing, onFlap, hazes, rows: rows.map((row, i) => newRow(row, i)), body, blur: isSharp ? null : BirdBlur.create(k), birds: [], far: [], farPoses: [], view: null, hidden: false }
   inst.rows.forEach((row, i) => {
-    const count = Math.max(1, Math.round(ROWS[i].birds * share))
+    const count = Math.max(1, Math.round(row.look.birds * share))
     for (let n = 0; n < count; n++) {
-      const place = pick(row.places.filter(place => !place.bird && !place.shake && isShown(place)))
-      place && inst.birds.push(newBird(i, place, shadeOf(greens, first + inst.birds.length * SHADE_STEP), hazes[i], BirdSong.voiceOf(inst.birds.length, voices)))
+      const free = row.places.filter(place => !place.bird && !place.shake && isShown(place))
+      const alone = row.look.isApart ? free.filter(({ tree }) => !row.places.some(place => place.bird && place.tree === tree)) : free
+      const place = pick(alone.length ? alone : free)
+      place && inst.birds.push(newBird(row, place, shadeOf(greens, first + inst.birds.length * SHADE_STEP), hazes[i], BirdSong.voiceOf(inst.birds.length, voices)))
     }
   })
   return inst
@@ -195,9 +199,9 @@ export function onDraw(inst, row, view) {
   inst.view = view
   inst.rows.forEach(line => (line.off = line.shift()))
   inst.birds.forEach(bird => placeAcross(inst, bird))
-  if (row) return BirdBlur.onDraw(blur, farPoses, i => far[i].layer === row)
+  if (row && blur) return BirdBlur.onDraw(blur, farPoses, i => far[i].layer === row)
   BirdBody.clear(body)
-  inst.birds.forEach(({ layer, pose }) => !layer && isInView(pose, view) && TreeBird.lay(body, pose))
+  inst.birds.forEach(({ layer, pose }) => layer === row && isInView(pose, view) && TreeBird.lay(body, pose))
   BirdBody.onDraw(body)
 }
 /**
@@ -217,6 +221,7 @@ function crownOver(perches) {
 // Those of the backdrop's rows that show, drawn sharp ahead of the frame, to be laid blurred in it.
 //
 function takeFar(inst) {
+  if (!inst.blur) return
   const { far, farPoses } = inst
   far.length = 0
   farPoses.length = 0
@@ -230,10 +235,10 @@ function takeFar(inst) {
 function isInView({ x }, view) {
   return x > view.x1 - VIEW_PAD && x < view.x2 + VIEW_PAD
 }
-function newRow({ trees, crowns, shift }, index) {
-  return { index, crowns, shift, off: shift(), places: trees.flatMap((tree, i) => tree.map(place => ({ ...place, tree: i, row: index, bird: null }))) }
+function newRow({ trees, crowns, shift, look }, index) {
+  return { index, look: { ...ROWS[index], ...look }, crowns, shift, off: shift(), places: trees.flatMap((tree, i) => tree.map(place => ({ ...place, tree: i, row: index, bird: null }))) }
 }
-function newBird(row, place, tint, haze, voice) {
+function newBird({ index: row, look }, place, tint, haze, voice) {
   const isLeft = Math.random() < 0.5
   const yaw = isLeft ? Math.PI : 0
   const bird = {
@@ -241,7 +246,7 @@ function newBird(row, place, tint, haze, voice) {
     fromRow: row, gone: 1, way: isLeft ? -1 : 1, turnT: 1, yawFrom: yaw, phase: Math.random() * TAU, isFlapping: true, flapLeft: 0, power: 0, size: 1 + (Math.random() - 0.5) * 2 * SIZE_STRAY,
     aim: { gape: 0, headYaw: 0, nod: 0, open: 0, beat: 0, tuck: 0, tail: 0, crest: 0, pitch: 0, lift: 0, puff: 0, shut: 0 },
     clocks: { look: Math.random(), blink: laterOf(BLINK), round: laterOf(ROUND), flick: laterOf(FLICK), shake: laterOf(SHAKE), ruffle: laterOf(RUFFLE) }, age: Math.random() * TAU, hop: 0, bob: 0, slope: 0,
-    pose: { x: place.x, y: place.y, size: ROWS[row].size, yaw, pitch: 0, lift: 0, headYaw: 0, nod: 0, gaze: { x: 0, y: 0 }, shut: 0, puff: 0, tint, haze: haze.clone(), pale: ROWS[row].pale, blur: ROWS[row].blur, gape: 0, open: 0, beat: 0, follow: 0, tuck: 0, tail: 0, crest: 0 }
+    pose: { x: place.x, y: place.y, size: look.size, yaw, pitch: 0, lift: 0, headYaw: 0, nod: 0, gaze: { x: 0, y: 0 }, shut: 0, puff: 0, tint, haze: haze.clone(), pale: look.pale, blur: look.blur, gape: 0, open: 0, beat: 0, follow: 0, tuck: 0, tail: 0, crest: 0 }
   }
   place.bird = bird
   return bird
@@ -299,7 +304,7 @@ function sit(inst, bird, dt, dangers) {
   }
   bird.goal.bird = bird
   const isStarted = isScared || bird.isFrightened
-  isStarted ? hush(bird) : Math.random() < SING.call && startSong(inst, bird, true)
+  isStarted ? hush(bird) : inst.onSing && Math.random() < SING.call && startSong(inst, bird, true)
   bird.isFrightened = false
   bird.state = STATE.READY
   bird.left = isStarted ? START.duck : DUCK_SEC
@@ -309,6 +314,7 @@ function sit(inst, bird, dt, dangers) {
 // Its song, now and then, and how it holds itself for it.
 //
 function sing(inst, bird, dt, isWatching) {
+  if (!inst.onSing) return
   const { aim, song, pose, place } = bird
   bird.songIn -= dt
   if (!song) {
@@ -327,10 +333,10 @@ function sing(inst, bird, dt, isWatching) {
   aim.open = SING.open * pose.gape
 }
 function startSong(inst, bird, isCall) {
-  const { loud, dull } = ROWS[bird.layer]
+  const { loud, dull } = inst.rows[bird.layer].look
   bird.song = BirdSong.create(bird.voice, isCall)
   bird.songT = 0
-  bird.heard = inst.onSing?.(bird.song, bird.pose.x, bird.pose.y, loud, dull) ?? null
+  bird.heard = inst.onSing(bird.song, bird.pose.x, bird.pose.y, loud, dull) ?? null
 }
 //
 // The beak goes by the song's notes, sitting and on the wing; the song is heard from where the bird is.
@@ -509,7 +515,7 @@ function beat(inst, bird, dt) {
   bird.power += ((bird.isFlapping ? 1 : 0) - bird.power) * follow(RATE.beat, dt)
   const beats = Math.floor(bird.phase / TAU)
   bird.phase += dt * HZ * TAU
-  Math.floor(bird.phase / TAU) !== beats && inst.onFlap?.(bird.pose.x, bird.pose.y, ROWS[bird.layer].loud * bird.power)
+  Math.floor(bird.phase / TAU) !== beats && inst.onFlap?.(bird.pose.x, bird.pose.y, inst.rows[bird.layer].look.loud * bird.power)
   bird.aim.beat = HELD + Math.sin(bird.phase) * BEAT * bird.power
   bird.pose.follow = Math.cos(bird.phase) * bird.power
   bird.bob = -Math.sin(bird.phase) * BOB * bird.power
@@ -527,8 +533,8 @@ function mixColor(out, one, other, gone) {
 //
 function changeRow(inst, bird, gone) {
   const { from, goal, pose } = bird
-  const one = ROWS[from.row]
-  const other = ROWS[goal.row]
+  const one = inst.rows[from.row].look
+  const other = inst.rows[goal.row].look
   pose.pale = one.pale + (other.pale - one.pale) * gone
   pose.blur = one.blur + (other.blur - one.blur) * gone
   mixColor(pose.haze, inst.hazes[from.row], inst.hazes[goal.row], gone)
@@ -587,14 +593,14 @@ function settlePose(inst, bird, dt) {
   pose.tail += (aim.tail - pose.tail) * follow(RATE.tail, dt)
   pose.crest += (aim.crest - pose.crest) * follow(RATE.crest, dt)
   pose.shut = aim.shut
-  placeIt(bird, inAir, hop)
+  placeIt(inst, bird, inAir, hop)
   placeAcross(inst, bird)
 }
-function placeIt(bird, inAir, hop) {
+function placeIt({ rows }, bird, inAir, hop) {
   const { pose, from, place } = bird
   const gone = inAir ? shareGone(bird.t) : 1
   const fromRow = inAir ? from.row : place.row
-  const size = ROWS[fromRow].size + (ROWS[place.row].size - ROWS[fromRow].size) * gone
+  const size = rows[fromRow].look.size + (rows[place.row].look.size - rows[fromRow].look.size) * gone
   pose.size = size * bird.size
   bird.fromRow = fromRow
   bird.gone = gone

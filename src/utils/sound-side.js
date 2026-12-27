@@ -2,7 +2,10 @@
 // Which side a sound is heard from: one with a place in the world sounds
 // from its own side of the hero — in the left ear with its place left of
 // him, in the right one right of him —, the farther off the more, all the
-// way (PAN_MOST: never in one ear alone) PAN_SPAN px off. One rule for
+// way (PAN_MOST: never in one ear alone) by the screen's edge: PAN_VIEW of
+// the shown width off, PAN_SPAN px at the most (a phone held upright shows
+// so little to his sides that by those alone all of it sounded in the
+// middle). One rule for
 // every level, as its loudness has one (utils/hearing.js); the hero's own
 // sounds, the ambience and all heard with no hero about (no ear: hear) go
 // straight out, in the middle.
@@ -23,6 +26,7 @@
 // law, and their loudness with it.
 //
 const PAN_SPAN = 900
+const PAN_VIEW = 0.5625
 const PAN_MOST = 0.8
 const PAN_STEPS = 5
 const PAN_SMOOTH = 0.08
@@ -51,7 +55,7 @@ export function create(ctx, out, send = null) {
 /**
  * Tells where the hero is now; the lasting sounds turn with him.
  * @param {Object} inst - Sides inst
- * @param {{x: number}|null} ear - Where the hero is (null: nobody, all in the middle)
+ * @param {{x: number, view?: {left: number, right: number}}|null} ear - Where the hero is, and what the screen shows (null: nobody, all in the middle)
  */
 export function hear(inst, ear) {
   inst.ear = ear
@@ -92,6 +96,18 @@ export function follow(inst, x, time) {
   side.until = now + time
   put(inst, side, x)
   return side
+}
+
+/**
+ * Moves a lasting sound (follow) to x: a creature on its way while it is
+ * heard.
+ * @param {Object} inst - Sides inst
+ * @param {Object} side - The side (follow)
+ * @param {number} x - World X of the sound now
+ */
+export function move(inst, side, x) {
+  side.x = x
+  turn(inst, side, x)
 }
 
 /**
@@ -140,7 +156,14 @@ export function put(inst, side, x) {
  */
 export function panOf(inst, x) {
   if (!inst.ear || x === undefined) return 0
-  return Math.max(-PAN_MOST, Math.min(PAN_MOST, (x - inst.ear.x) / PAN_SPAN))
+  return Math.max(-PAN_MOST, Math.min(PAN_MOST, (x - inst.ear.x) / spanOf(inst.ear.view)))
+}
+//
+// How far off a sound is all the way to its side (see PAN_VIEW).
+//
+function spanOf(view) {
+  const wide = view ? view.right - view.left : 0
+  return wide > 0 ? Math.min(PAN_SPAN, wide * PAN_VIEW) : PAN_SPAN
 }
 function createSide(inst, pan, send) {
   return { out: createPanner(inst.ctx, pan, inst.wide), send: send && createPanner(inst.ctx, pan, send), pan, x: 0, until: 0 }

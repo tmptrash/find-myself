@@ -842,11 +842,10 @@ export function hearFrom(inst, ear) {
  * @param {Object} inst - Cave sound instance
  * @param {number} dt - Delta time
  * @param {{x: number, y: number}} ear - Where the hero is
- * @param {{x: number}} [middle=ear] - What the sounds' sides are told from (the menu: the middle of its view)
  */
-export function onUpdate(inst, dt, ear, middle = ear) {
+export function onUpdate(inst, dt, ear) {
   if (inst.stopped || inst.ctx.state !== 'running') return
-  hearFrom(inst, middle)
+  hearFrom(inst, ear)
   inst.rumble && updateRumble(inst, dt)
   inst.drips.forEach(d => {
     d.wait -= dt

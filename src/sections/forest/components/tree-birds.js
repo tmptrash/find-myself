@@ -127,7 +127,7 @@ const spot = { x: 0, y: 0 }
  * @param {Object} cfg.k - Kaplay inst
  * @param {Array<{trees: Array<Array<{x: number, y: number, isShown: Function, turn: Object}>>, crowns: Array<Object>, shift: () => number}>} cfg.rows - By row: the places to sit, tree by tree (one that moves on its own has at(out); a stalk-eye has shake()); the boxes {x1, y1, x2, y2} of what hides a bird behind that row; how far the row is off the world now
  * @param {number} [cfg.share=1] - How much of the level is there: so many of its birds (at least one a row)
- * @param {(song: Object, x: number, y: number, loud: number, dull: number) => ((() => void)|null)} [cfg.onSing] - One sings (BirdSong.create's song) at a world point, so loud and dull for its row; gives back what breaks the song off
+ * @param {(song: Object, x: number, y: number, loud: number, dull: number) => ({hush: () => void, move: (x: number) => void}|null)} [cfg.onSing] - One sings (BirdSong.create's song) at a world point, so loud and dull for its row; gives what breaks the song off and what tells where the bird is now; gives back what breaks the song off
  * @param {(x: number, y: number, loud: number) => void} [cfg.onFlap] - One beats its wings at a world point, so loud for its row
  * @returns {Object|null} Birds inst, null if their picture is not there
  */
@@ -237,7 +237,7 @@ function newBird(row, place, tint, haze, voice) {
   const isLeft = Math.random() < 0.5
   const yaw = isLeft ? Math.PI : 0
   const bird = {
-    state: STATE.SIT, layer: row, place, goal: null, haste: 1, isFrightened: false, isShaken: false, voice, song: null, songT: 0, hush: null, songIn: Math.random() * (SING.least + SING.range), x: place.x, y: place.y, left: Math.random() * (SIT.least + SIT.range), t: 0, lasts: 1, arc: 0, from: { x: 0, y: 0, row: 0 },
+    state: STATE.SIT, layer: row, place, goal: null, haste: 1, isFrightened: false, isShaken: false, voice, song: null, songT: 0, heard: null, songIn: Math.random() * (SING.least + SING.range), x: place.x, y: place.y, left: Math.random() * (SIT.least + SIT.range), t: 0, lasts: 1, arc: 0, from: { x: 0, y: 0, row: 0 },
     fromRow: row, gone: 1, way: isLeft ? -1 : 1, turnT: 1, yawFrom: yaw, phase: Math.random() * TAU, isFlapping: true, flapLeft: 0, power: 0, size: 1 + (Math.random() - 0.5) * 2 * SIZE_STRAY,
     aim: { gape: 0, headYaw: 0, nod: 0, open: 0, beat: 0, tuck: 0, tail: 0, crest: 0, pitch: 0, lift: 0, puff: 0, shut: 0 },
     clocks: { look: Math.random(), blink: laterOf(BLINK), round: laterOf(ROUND), flick: laterOf(FLICK), shake: laterOf(SHAKE), ruffle: laterOf(RUFFLE) }, age: Math.random() * TAU, hop: 0, bob: 0, slope: 0,
@@ -330,22 +330,23 @@ function startSong(inst, bird, isCall) {
   const { loud, dull } = ROWS[bird.layer]
   bird.song = BirdSong.create(bird.voice, isCall)
   bird.songT = 0
-  bird.hush = inst.onSing?.(bird.song, bird.pose.x, bird.pose.y, loud, dull) ?? null
+  bird.heard = inst.onSing?.(bird.song, bird.pose.x, bird.pose.y, loud, dull) ?? null
 }
 //
-// The beak goes by the song's notes, sitting and on the wing.
+// The beak goes by the song's notes, sitting and on the wing; the song is heard from where the bird is.
 //
 function singOn(bird, dt) {
   const { song, aim, pose } = bird
   bird.songT += dt
   if (song && bird.songT > song.lasts) bird.song = null
+  bird.song && bird.heard?.move(pose.x)
   aim.gape = bird.song ? BirdSong.openAt(bird.song, bird.songT) : 0
   pose.gape += (aim.gape - pose.gape) * follow(RATE.beak, dt)
 }
 function hush(bird) {
-  bird.song && bird.hush?.()
+  bird.song && bird.heard?.hush()
   bird.song = null
-  bird.hush = null
+  bird.heard = null
 }
 //
 // On a stalk-eye: it jerks, and the bird is off.

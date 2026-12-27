@@ -90,11 +90,13 @@ const LAKE_SKY_TOP = 140
 const LAKE_SKY_LOW = 30
 //
 // What happens in the view is heard by the levels' rule (Hearing.nearOf:
-// what the screen shows is heard, the fainter the nearer its edge) from
-// the view's middle, with no hero here — SPLASH_HEAR px its reach were no
-// view known —, each from its side of that middle (the backdrop's `ear`).
+// what the screen shows is heard, the fainter the nearer its edge) — SPLASH_HEAR
+// px its reach were no view known —, each from its side. No hero is here:
+// all of it is heard as if he stood on the small platform EAR_ON, right of
+// the dry mushroom (the backdrop's `ear`).
 //
 const SPLASH_HEAR = 900
+const EAR_ON = 'perch'
 //
 // Softer sounds off the same splash: a drop from the lurker's mouth
 // (DRIP_SPLASH of a fish's), the trumpeter's gulp (GULP_SPLASH), the
@@ -139,7 +141,7 @@ const bakedFor = new WeakMap()
  * @param {string} [cfg.bakeScope] - The bake store's folder its screen-sized bakes are kept in (bake-cache.js: its tiles under their sprites' names, its roots' bakes tagged by the screen's size; none: not kept)
  * @param {(strength: number, near: number, x: number) => void} [cfg.onSplash] - A fish broke the lake's surface (its strength, how loud it is heard: 0 … 1, see SPLASH_HEAR, its world X), to be heard as in the level
  * @param {(r: number, near: number, x: number) => void} [cfg.onBubble] - A bubble popped on the surface (its radius, how loud it is heard, its world X), to be heard as in the level
- * @param {(ear: Object, x: number, y: number) => void} [cfg.onDrip] - A seep's drop fell at a world point (the view's middle it is heard from), to be heard as in the level
+ * @param {(ear: Object, x: number, y: number) => void} [cfg.onDrip] - A seep's drop fell at a world point (the point it is heard from), to be heard as in the level
  * @param {(near: number, x: number) => void} [cfg.onBreak] - Little stones come off the ceiling (how loud it is heard, its world X), to be heard as in the level
  * @param {(near: number, x: number) => void} [cfg.onSnap] - The lurker's jaws snapped shut on a runner (how loud it is heard, its world X), to be heard as in the level
  * @param {(near: number, x: number) => void} [cfg.onSnapUnder] - Its jaws snapped at a fish under the water (how loud it is heard, its world X), to be heard as in the level (dull, through the water)
@@ -156,7 +158,7 @@ export function create(cfg) {
   const lake = ready ? CaveLake.create(k) : null
   const pads = lake ? Pads.create({ k, lake }) : null
   const world = { left: place.x1, top: place.y1, right: place.x2, bottom: place.y2 }
-  const ear = { x: (place.x1 + place.x2) / 2, y: (place.y1 + place.y2) / 2, view: world }
+  const ear = { ...earSpot(), view: world }
   const inst = {
     k,
     place,
@@ -424,8 +426,14 @@ function bubblePop(lake, onBubble, ear, x, r) {
   onBubble?.(r, heardBy(ear, x, Layout.LAKE_SURFACE_Y), x)
 }
 //
-// How loud a sound at a world point is heard from the view's middle (see
-// SPLASH_HEAR): 1 there, heard all over the view.
+// The hero's middle, were he on the platform EAR_ON.
+//
+function earSpot() {
+  const { x1, x2, y } = Layout.PLATFORMS.find(p => p.id === EAR_ON)
+  return { x: (x1 + x2) / 2, y: y - Layout.HERO_FEET_DY }
+}
+//
+// How loud a sound at a world point is heard (see SPLASH_HEAR): 1 at the ear.
 //
 function heardBy(ear, x, y) {
   return Hearing.nearOf(ear, x, y, SPLASH_HEAR)

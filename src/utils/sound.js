@@ -179,9 +179,10 @@ const footNoiseBy = new WeakMap()
 //
 // The birds of the forest, on kept chains of their own in the same way (BIRD_VOICES, each with its own side): a runner's foot
 // on the soil — a soft low pat, duller and rounder than the hero's step, the faster it runs the shorter (`run`: shares) — and a small
-// bird's wingbeat, a breath of air through a band that sinks as the wing comes down.
+// bird's wingbeat, a breath of air through a band that sinks as the wing comes down. A song holds its side BIRD_SONG_TAIL s past its end.
 //
 const BIRD_VOICES = 6
+const BIRD_SONG_TAIL = 0.1
 const BIRD_LEAST = 0.002
 const BIRD_STEP = { time: 0.075, attack: 0.014, from: 420, to: 150, q: 0.3, fade: 0.2, run: 0.35 }
 const BIRD_FLAP = { time: 0.07, attack: 0.022, from: 1500, to: 620, q: 0.7, fade: 0.2, stray: 0.12 }
@@ -838,17 +839,22 @@ export function playBirdFlap(instance, near, x) {
 }
 
 /**
- * A bird of the forest's trees singing (bird-song.js).
+ * A bird of the forest's trees singing (bird-song.js): a song lasts for
+ * seconds, so it keeps to the bird's side of the hero as they move.
  * @param {Object} instance - Sound instance from create()
  * @param {Object} song - BirdSong.create()'s
  * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)
  * @param {number} dull - How deep in the forest behind the level it sits: 0 … 1
  * @param {number} x - World X it sounds from
- * @returns {(() => void)|null} Breaks it off (null: not heard)
+ * @returns {{hush: () => void, move: (x: number) => void}|null} Breaks it off; tells where the bird is now (null: not heard)
  */
 export function playBirdSong(instance, song, near, dull, x) {
   if (!instance?.audioContext || near <= 0 || globalMuteProceduralSounds) return null
-  return BirdSong.play(instance.audioContext, Side.at(instance.sides, x).out, song, CFG.audio.sfx.birdSong * near, dull)
+  const side = Side.follow(instance.sides, x, song.lasts + BIRD_SONG_TAIL)
+  return {
+    hush: BirdSong.play(instance.audioContext, side.out, song, CFG.audio.sfx.birdSong * near, dull),
+    move: at => Side.move(instance.sides, side, at)
+  }
 }
 
 /**
@@ -1720,7 +1726,7 @@ function playWaterTake(instance, volume, { speed = 1, from = 0, x } = {}) {
   const level = ctx.createGain()
   level.gain.value = clampTakeVolume(volume)
   source.connect(level)
-  level.connect(Side.at(instance.sides, x).out)
+  level.connect(Side.follow(instance.sides, x, take.duration / speed).out)
   freeOnEnd(source, level)
   source.start(ctx.currentTime, from)
 }

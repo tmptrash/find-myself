@@ -359,16 +359,14 @@ const MENU_KEY_REPEAT_GUARD = 0.25
 // Menu sound follows the selected level: the forest level's birds.mp3
 // fades in (over MENU_BIRDS_FADE_SEC) while the forest's cell is selected
 // and out on any other; the cave level's own ambience (cave-sound.js: the
-// drips and the draught) fades in the same way on the cave's cell, its drips
-// as loud as at MENU_CAVE_EAR of the level (the upper hall, over the
-// lake), all of it from its side of the middle of the cave as shown.
+// drips and the draught) fades in the same way on the cave's cell, all of
+// it heard from the backdrop's own ear (cave-menu-bg.js).
 //
 const MENU_BIRDS_VOLUME = CFG.audio.backgroundMusic.birds
 const MENU_BIRDS_URL = './sounds/compact/birds.m4a'
 const MENU_BIRDS_SOUND = 'birds'
 const MENU_BIRDS_FADE_SEC = 1.5
 const MENU_CAVE_FADE_SEC = 1.5
-const MENU_CAVE_EAR = { x: 1400, y: 700 }
 //
 // Section-complete markers saved as lastLesson point at the next section's
 // first lesson.
@@ -1254,7 +1252,7 @@ function updateMenuCaveSound(inst, shown, dt) {
   const step = dt / MENU_CAVE_FADE_SEC
   inst.caveVolume = shown ? Math.min(1, inst.caveVolume + step) : Math.max(0, inst.caveVolume - step)
   CaveSound.setVolume(inst.caveSound, inst.caveVolume)
-  inst.caveVolume > 0 && CaveSound.onUpdate(inst.caveSound, dt, MENU_CAVE_EAR, inst.caveBg ? inst.caveBg.ear : MENU_CAVE_EAR)
+  inst.caveBg && inst.caveVolume > 0 && CaveSound.onUpdate(inst.caveSound, dt, inst.caveBg.ear)
 }
 //
 // The forest's, the cave's and the wondering hero's backdrops (a switch

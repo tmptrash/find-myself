@@ -126,14 +126,16 @@ const NET_CUTS = {
   LOOP: { cut: [520, 250, 312, 472], mouth: [767, 308] },
   CHAIN: { cut: [872, 286, 562, 434], mouth: [1266, 342] }
 }
-const [CORRIDOR_XS, DEPTHS_XS] = [Layout.WORM_XS.passage, Layout.WORM_XS.depths]
+const [CORRIDOR_XS, DEPTHS_XS, DEN_XS] = [Layout.WORM_XS.passage, Layout.WORM_XS.depths, Layout.WORM_XS[Layout.DEN_FLOOR]]
 const WORM_NETS = [
   { floor: 'passage', x: CORRIDOR_XS[0], ...NET_CUTS.TAIL, flip: true, turn: 0.3 },
   { floor: 'passage', x: CORRIDOR_XS[1], ...NET_CUTS.LOOP, flip: false, turn: 0 },
   { floor: 'passage', x: CORRIDOR_XS[2], ...NET_CUTS.CHAIN, flip: false, turn: 0 },
   { floor: 'depths', x: DEPTHS_XS[0], ...NET_CUTS.LOOP, flip: true, turn: 0 },
   { floor: 'depths', x: DEPTHS_XS[1], ...NET_CUTS.TAIL, flip: false, turn: 0 },
-  { floor: 'depths', x: DEPTHS_XS[2], ...NET_CUTS.CHAIN, flip: true, turn: 0 }
+  { floor: 'depths', x: DEPTHS_XS[2], ...NET_CUTS.CHAIN, flip: true, turn: 0 },
+  { floor: Layout.DEN_FLOOR, x: DEN_XS[0], ...NET_CUTS.LOOP, flip: false, turn: 0 },
+  { floor: Layout.DEN_FLOOR, x: DEN_XS[1], ...NET_CUTS.CHAIN, flip: true, turn: 0 }
 ]
 const ZS = { dx: [0, 1, 1, 1, 0, -1, -1, -1], dy: [-1, -1, 0, 1, 1, 1, 0, -1], least: 2, most: 6 }
 const NEAR = new Uint8Array(ZS.dx.length)

@@ -109,7 +109,7 @@ export function setLive(inst, live) {
  * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
  */
 export function onDraw(inst, view) {
-  const { k, layers, draw, pos, hasHaze } = inst.rocks
+  const { k, layers, draw, pos } = inst.rocks
   for (let n = 0; n < layers.length; n++) {
     const layer = layers[n]
     if (inst.live.hidden[n]) continue
@@ -120,7 +120,7 @@ export function onDraw(inst, view) {
     draw.height = layer.h
     draw.opacity = layer.opacity
     k.drawSprite(draw)
-    hasHaze && Haze.onDraw(inst.haze, view, n, inst.live.haze)
+    Haze.onDraw(inst.haze, view, n, inst.live.haze)
   }
 }
 
@@ -164,7 +164,7 @@ export async function retune(inst, numbers) {
   const { k, view } = inst
   const mine = ++inst.asked
   const isDesigned = Object.keys(numbers).length === 0
-  const cfg = numbers.isBefore ? numbers : { ...C, ...numbers }
+  const cfg = { ...C, ...numbers }
   const design = isDesigned ? plain : { plan: Plan.create(cfg, inksOf(cfg)), tag: `-t${++tags}`, kept: false }
   isDesigned && loadedFor.has(k) || await bake(design, view, () => inst.asked === mine)
   if (inst.asked !== mine) {
@@ -191,7 +191,7 @@ function load(k, view, design) {
   layers.forEach(layer => k.loadSprite(layer.name, canvasOf(design, layer), { singular: true, filter: 'linear' }))
   forget(layers)
   const pos = k.vec2(0, 0)
-  return { k, layers, pos, hasHaze: !design.plan.cfg.isBefore, draw: { sprite: '', pos, width: 0, height: 0, opacity: 1 } }
+  return { k, layers, pos, draw: { sprite: '', pos, width: 0, height: 0, opacity: 1 } }
 }
 //
 // The layers of a design in a window of this size: each one's share of the
@@ -215,7 +215,7 @@ function layersFor({ plan, tag }, view) {
     const rows = Math.ceil(middle / texel) + PAD
     const x = -PAD * texel
     const y = middle - rows * texel
-    return { n, name: `${NAME}${tag}-${view.w}x${view.h}-${n}`, speedX, speedY, opacity: layer.opacity ?? 1, tw, th: rows * 2, x, y, w: tw * texel, h: rows * 2 * texel, at: { x: x / scale, y: -rows * texel / scale, w: tw, h: rows * 2, texel: texel / scale } }
+    return { n, name: `${NAME}${tag}-${view.w}x${view.h}-${n}`, speedX, speedY, opacity: layer.opacity, tw, th: rows * 2, x, y, w: tw * texel, h: rows * 2 * texel, at: { x: x / scale, y: -rows * texel / scale, w: tw, h: rows * 2, texel: texel / scale } }
   })
 }
 function scaleFor(h) {

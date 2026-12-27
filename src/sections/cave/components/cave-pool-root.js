@@ -51,6 +51,11 @@ const SWAY_ROWS = 14
 const UNDER = 140
 const GIVE = 0.4
 //
+// How fast something light sets it going (px/s at its top), and every how many px a point of its line is kept.
+//
+const NUDGE = 14
+const LINE_STEP = 6
+//
 // Its widths: FORK_W where it leaves the buried root (that one's own there
 // at the most), GROUND_W where it comes out of the ground, TIP_W at its tip. KNOTS knuckles
 // swell it in the air, each KNOT_W more of its width over KNOT_PX of it.
@@ -81,8 +86,13 @@ const TIP_CLEAR = 26
 // its own width: grown out of it, no gap between the two.
 //
 const CLEAR_SHARE = 0.3
-const FLARE = { w: 3, px: 22 }
+const FLARE = { w: 2, px: 22 }
 const ARM_W = 0.8
+//
+// Nowhere is it thicker than THINNER of the thinnest the buried root is within FORK_REACH px of the fork.
+//
+const THINNER = 0.85
+const FORK_REACH = 90
 const BARK = { scale: 2, w: [7, 6.5, 2.6], thick: 0.4, hanging: { from: 14, gap: 20, odds: [0, 0.2], reach: 0.5, droop: 0.5 }, anchor: { from: 6, gap: 26, odds: [0, 0.35], reach: 0.55 } }
 //
 // How far down under the ground it grips the soil (px): a long one is bare deeper.
@@ -136,6 +146,35 @@ export function onUpdate(inst, swayers, dt) {
   const { foot, tip, span } = inst.bake
   Sway.onUpdate(inst.sway, swayers, span, dt, inst.k.time())
   Sway.place(foot, tip.x - foot.x, tip.y - foot.y, Sway.turnAt(inst.sway, foot.y - tip.y), inst.tip)
+}
+
+/**
+ * A point of it in the air as it sways now.
+ * @param {Object} inst - Pool root inst
+ * @param {number} i - Which of its line's points (0 … lineOf().length - 1: from the ground to its tip)
+ * @param {{x: number, y: number}} out - Written: world point
+ */
+export function pointAt(inst, i, out) {
+  const { foot, line } = inst.bake
+  Sway.place(foot, line[i].x - foot.x, line[i].y - foot.y, Sway.turnAt(inst.sway, foot.y - line[i].y), out)
+}
+
+/**
+ * What stands of it in the air, as it is at rest.
+ * @param {Object} inst - Pool root inst
+ * @returns {Array<{x: number, y: number, w: number}>} World points, how wide it is there
+ */
+export function lineOf(inst) {
+  return inst.bake.line
+}
+
+/**
+ * Something light came down on it, or sprang off: it gives a little.
+ * @param {Object} inst - Pool root inst
+ * @param {number} vx - How fast that went, across (px/s)
+ */
+export function nudge(inst, vx) {
+  inst.sway.speed += Math.sign(vx) * NUDGE
 }
 
 /**
@@ -212,8 +251,8 @@ function layRoot(spot, buried, isRed) {
   const isSoil = (x, y) => (y - groundAt(x)) * down > 0
   if (!isRed) {
     const arms = (spot.arms ?? []).map(arm => layArm(rng, air, arm.pts.map(([dx, out]) => [spot.x + dx, ground - out * down]), spot.arch[arm.at], foot, tipW))
-    const { lines, rootlets } = layBark(rng, under, air, fork, isSoil, bark)
-    return { lines: [...lines, ...arms], rootlets, air, foot }
+    const most = THINNER * Math.min(...buried.filter(p => Math.abs(p.s - fork.s) <= FORK_REACH).map(p => p.w))
+    return { ...layBark(rng, { under, air, arms }, fork, isSoil, bark, most), air, foot }
   }
   knot(rng, air)
   const length = air[air.length - 1].s
@@ -224,9 +263,9 @@ function layRoot(spot, buried, isRed) {
 //
 // The same of one of the brown system's own kind (see BARK): one line from
 // that one's edge to its tip, its lit top come in as it leaves it, side roots
-// in the air drooping, a few in the soil by the ground.
+// in the air drooping, a few in the soil by the ground; no thicker than `most` anywhere.
 //
-function layBark(rng, under, air, fork, isSoil, bark) {
+function layBark(rng, { under, air, arms }, fork, isSoil, bark, most) {
   const deep = under[under.length - 1].s
   Growth.thicken(rng, under, bark.thick, FLARE.px)
   Growth.thicken(rng, air, bark.thick)
@@ -234,10 +273,18 @@ function layBark(rng, under, air, fork, isSoil, bark) {
   const long = air[air.length - 1].s
   const hanging = Growth.sprout(rng, air.filter(p => p.s < long - TIP_CLEAR), anywhere, bark.hanging, taken)
   const anchor = Growth.sprout(rng, sinceStart(under.filter(p => deep - p.s < ANCHOR_DEEP)), isSoil, bark.anchor, taken)
+  slim([under, air, ...arms, ...hanging, ...anchor], most)
   const buried = flared(clearOf(under, fork.w * CLEAR_SHARE))
   const from = buried[0].s
   buried.forEach(p => (p.lit = Math.min(1, (p.s - from) / FLARE.px)))
-  return { lines: [[...buried, ...air.slice(1).map(p => ({ ...p, s: p.s + deep }))]], rootlets: [...hanging, ...anchor] }
+  return { lines: [[...buried, ...air.slice(1).map(p => ({ ...p, s: p.s + deep }))], ...arms], rootlets: [...hanging, ...anchor] }
+}
+//
+// Lines thinned alike till the thickest place of them is `most` px.
+//
+function slim(lines, most) {
+  const share = Math.min(1, most / Math.max(...lines.flat().map(p => p.w)))
+  lines.forEach(line => line.forEach(p => (p.w *= share)))
 }
 //
 // An arm of it: out of its arch by the point `from` of that (off its foot), through `pts`, thinner than it there.
@@ -315,9 +362,16 @@ function bakeRoot(k, { spot, buried, dries }) {
   applyForestFilmGrainToCanvas(atlas, spot.seed)
   k.loadSprite(spot.key, atlas, { singular: true, filter: 'linear' })
   const quad = ox => ({ x: ox * fine / atlas.width, y: ATLAS_GAP * fine / atlas.height, w: w * fine / atlas.width, h: h * fine / atlas.height })
-  const bake = { x: box.x1, y: box.y1, w, h, living: quad(copies[0]), dried: dries ? quad(copies[1]) : null, foot: root.foot, tip: tipOf(root.air), span: spot.hangs ? hangSpanOf(root) : spanOf(root), hangs: Boolean(spot.hangs) }
+  const bake = { x: box.x1, y: box.y1, w, h, living: quad(copies[0]), dried: dries ? quad(copies[1]) : null, foot: root.foot, tip: tipOf(root.air), line: thinned(root.air), span: spot.hangs ? hangSpanOf(root) : spanOf(root), hangs: Boolean(spot.hangs) }
   BakeCache.freeCanvas(atlas)
   return bake
+}
+//
+// A line's points LINE_STEP px apart, its last one kept.
+//
+function thinned(pts) {
+  let s = -LINE_STEP
+  return pts.filter((p, i) => (p.s - s >= LINE_STEP || i === pts.length - 1) && ((s = p.s), true)).map(({ x, y, w }) => ({ x, y, w }))
 }
 //
 // The end of the root in the air.

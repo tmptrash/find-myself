@@ -71,6 +71,7 @@ import * as Swallow from './cave-swallow.js'
 import * as Touch from './cave-touch.js'
 import * as Track from './cave-track.js'
 import * as Den from './cave-den.js'
+import * as DenLake from '../components/cave-den-lake.js'
 import * as Terrain from './cave-terrain.js'
 import * as Backdrop from './cave-backdrop.js'
 import * as Look from './cave-look.js'
@@ -253,16 +254,17 @@ const HIDDEN_HERO_OPACITY = 0.35
 //
 // The grasshoppers' spots past Layout.HOPPERS (Layout.HOPPER_COUNT in
 // all, more round again: the layers panel): points of the soil's tops
-// (crawl runs facing up more than HOPPER_UP) under Layout.JUMPER_TOP,
+// (crawl runs facing up more than HOPPER_UP; HOPPER_ANYWHERE of them any point: a wall, a ceiling, an underside) under Layout.HOPPER_TOP,
 // picked once per page from HOPPER_SEED (HOPPER_TRIES looks at the most)
-// — open air HOPPER_ROOM px over them HOPPER_ROOM px clear (no burrow's
+// — open air HOPPER_ROOM px off them HOPPER_ROOM px clear (no burrow's
 // narrow way), not in the lake or the pool, none nearer another than
 // HOPPER_APART px.
 //
 const HOPPER_SEED = 6161
 const HOPPER_UP = 0.7
 const HOPPER_ROOM = 30
-const HOPPER_APART = 220
+const HOPPER_ANYWHERE = 0.4
+const HOPPER_APART = 260
 const HOPPER_TRIES = 4000
 const HERO_STILL = 20
 const HERO_CALM = 0.7
@@ -421,6 +423,7 @@ const SEAT_PASSES = {
 const SEAT_LAYERS = {
   [HopperSeats.KIND.EYE]: Layers.LAYER.STALK_EYE,
   [HopperSeats.KIND.FLOWER]: Layers.LAYER.DRY_FLOWERS,
+  [HopperSeats.KIND.ROOT]: Layers.LAYER.STALK_EYE,
   [HopperSeats.KIND.CAP]: Layers.LAYER.MUSHROOM
 }
 const Z_LICE_STAKES = Z_STAKES - 0.0005
@@ -700,6 +703,10 @@ const TEAR_SHAKE = 7
 const LEAVE_DARK = 0.7
 const Z_LEAVE_DARK = CFG.visual.zIndex.ui + 2500
 const LOUSE_FALL = 0.6
+const LOUSE_WAVE = 1.1
+const CHIP_FALL = 0.3
+const CHIP_WAVE = 0.5
+const CHIP_KNOCK = 0.35
 const DEN_HOLD = 9
 const ROLL_BELOW = 80
 const RUNNER_UPRIGHT = 0.7
@@ -1252,7 +1259,9 @@ function build(k) {
     fireflies: Fireflies.create({ k, bounds: Layout.FIREFLY_BOUNDS, count: Layout.FIREFLY_COUNT, isOpen: (x, y) => Surface.isOpenAir(x, y, FIREFLY_PAD), kept: kept?.fireflies }),
     runners: Runner.createAll(k, kept?.runners),
     striders: Strider.createAll(k, lake, [Pads.crownSpan(pads)], kept?.striders),
+    allStriders: [],
     striderFears: [],
+    denFears: [],
     bubbles: null,
     fishMouths: [],
     bridge: null,
@@ -1495,11 +1504,13 @@ function build(k) {
   inst.bubbles = Bubbles.create({ k, lake, onPop: (x, r) => onBubblePop(inst, x, r) })
   inst.crumble = Crumble.create({ k, lake, spare: [Pads.crownSpan(pads), { x1: inst.trumpet.x - CRUMBLE_SPARE, x2: inst.trumpet.x + CRUMBLE_SPARE }], onSplash: (x, strength) => onCrumbleSplash(inst, x, strength), onBreak: (x, y) => onCrumbleBreak(inst, x, y) })
   inst.pool = Pool.create(k)
+  inst.onPocketFall = (x, y) => onLouseFall(inst, inst.pool, x, y)
   inst.mud = Mud.create({ k, feet: Layout.HERO_FEET_DY, tall: POOL_HEAD })
   inst.stink = Stink.create({ k })
   inst.poolFumes = PoolFumes.create({ k, pool: inst.pool, onPop: (x, r) => onMudPop(inst, x, r, inst.pool) })
   inst.poolBank = () => Pool.drawBank(inst.pool)
-  inst.den = Den.create({ k, eco: inst.eco, isRootCut: get(KEY_DEN_ROOT, false), onMudPop: (x, r, pool) => onMudPop(inst, x, r, pool), onGnaw: (x, y, isCrunch) => (isCrunch ? onPitGnaw(inst, x, y) : onPitChew(inst, x, y)), onRootCut: (x, y) => onDenRootCut(inst, x, y), onLouseFall: (x, y) => onDenLouseFall(inst, x, y), isOpen: get(KEY_DEN_OPEN, false), eye: inst.stalkEyes[inst.denEye], onOpen: () => onDenOpen(inst), beast: denBeastCalls(inst) })
+  inst.den = Den.create({ k, eco: inst.eco, isRootCut: get(KEY_DEN_ROOT, false), onMudPop: (x, r, pool) => onMudPop(inst, x, r, pool), onGnaw: (x, y, isCrunch) => (isCrunch ? onPitGnaw(inst, x, y) : onPitChew(inst, x, y)), onRootCut: (x, y) => onDenRootCut(inst, x, y), onChip: (x, y, isWater) => onRootChip(inst, x, y, isWater), onLouseFall: (pool, x, y) => onLouseFall(inst, pool, x, y), striders: keptInhabitants()?.denStriders, isOpen: get(KEY_DEN_OPEN, false), eye: inst.stalkEyes[inst.denEye], onOpen: () => onDenOpen(inst), beast: denBeastCalls(inst) })
+  inst.allStriders = [...inst.striders, ...inst.den.striders]
   inst.stalkEyes[inst.denEye].hidden = inst.den.hole.isOpen
   inst.den.hole.isOpen && StalkRoots.sever(inst.stalkRoots[inst.denEye])
   inst.dreamBubble = DreamBubble.create({ k, heroInst: inst.heroInst, z: Z_DREAM, url: DREAM_URL, section: SECTION })
@@ -1579,6 +1590,7 @@ function onUpdate(inst) {
   updateLakeSide(inst)
   releaseSwarm(inst)
   driveSwarm(inst)
+  Eco.drownLice(inst.eco, Layout.POCKET_POOL, inst.onPocketFall)
   Pool.onUpdate(inst.pool)
   PoolFumes.onUpdate(inst.poolFumes, k.dt(), inst.drawView)
   updateStink(inst)
@@ -1617,6 +1629,7 @@ function onUpdate(inst) {
 //
 function updateDen(inst) {
   Den.onUpdate(inst.den, inst.k.dt(), inst.drawView)
+  inst.den.seen && updateDenStriders(inst, inst.k.dt())
   leaveByHole(inst)
 }
 //
@@ -1697,7 +1710,20 @@ function onDenRootCut(inst, x, y) {
   CaveSound.playRopeStrain(inst.caveSound, ROOT_FALL, near, x)
   set(KEY_DEN_ROOT, true)
 }
-function onDenLouseFall(inst, x, y) {
+//
+// A stick of the broken small root knocks on the ramp, or falls into the lake.
+//
+function onRootChip(inst, x, y, isWater) {
+  const near = CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR)
+  if (!isWater) return CaveSound.playCrunch(inst.caveSound, near, CHIP_KNOCK, HaggyPrey.crunchTime(CHIP_KNOCK), false, x)
+  stirDenLake(inst, x, CHIP_WAVE)
+  CaveSound.playFishSplash(inst.caveSound, CHIP_FALL, near, x)
+}
+//
+// A woodlouse goes under in a muddy pool too deep for it: a splash.
+//
+function onLouseFall(inst, pool, x, y) {
+  pool === inst.den?.lake ? stirDenLake(inst, x, LOUSE_WAVE) : Pool.disturb(pool, x, LOUSE_WAVE)
   CaveSound.playFishSplash(inst.caveSound, LOUSE_FALL, CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR), x)
 }
 //
@@ -1785,9 +1811,9 @@ function updateHero(inst, char) {
   inst.lastFeet = feet
   if (!inst.thrown && shows(inst, Layers.LAYER.TRUMPET) && Trumpet.takes(inst.trumpet, x, feet, prevFeet)) return grabByTrumpet(inst, char)
   const onPads = shows(inst, Layers.LAYER.PADS) && Pads.holds(inst.pads, x, feet)
-  const held = onPads || (shows(inst, Layers.LAYER.STRIDERS) && inst.striders.some(strider => Strider.holds(strider, x, feet)))
-  char.z = !onPads && isInLakes(inst, x, y + SHORE_DIP) ? Z_WADING_HERO : CFG.visual.zIndex.player
-  wadeLake(inst, char, !held && isInLakes(inst, x, y))
+  const held = onPads || (shows(inst, Layers.LAYER.STRIDERS) && inst.allStriders.some(strider => Strider.holds(strider, x, feet)))
+  char.z = !onPads && isInLakes(x, y + SHORE_DIP) ? Z_WADING_HERO : CFG.visual.zIndex.player
+  wadeLake(inst, char, !held && isInLakes(x, y))
   if (!heroHidden(inst) && Stakes.hits(inst.stakes, x, feet, STAKE_HALF)) return killHero(inst, Layout.STAKES.backX)
   if (poisonedByGlowPool(inst, x, feet)) return killHero(inst, Layout.GLOW_POOL.backX)
   y > FALL_OUT_Y && !inst.leaveDark && killHero(inst)
@@ -1799,7 +1825,7 @@ function updateHero(inst, char) {
 function heroClipOf(inst, char) {
   const feet = char.pos.y + Layout.HERO_FEET_DY
   const pool = mudPoolAt(inst, char.pos.x, feet)
-  if (pool) return pool === inst.pool ? inst.poolBank : pool === inst.den.mud ? inst.den.mudBank : inst.den.lakeBank
+  if (pool) return pool === inst.pool ? inst.poolBank : inst.den.mudBank
   return GlowPool.holds(inst.glowPool, char.pos.x, feet) ? inst.glowBank : null
 }
 //
@@ -1827,7 +1853,7 @@ function poisonedByGlowPool(inst, x, feet) {
 function holdBreath(inst, char) {
   const { x, y } = char.pos
   const head = y + Layout.HERO_FEET_DY - POOL_HEAD
-  inst.underLake = isInLakes(inst, x, y - POOL_HEAD)
+  inst.underLake = isInLakes(x, y - POOL_HEAD)
   const under = !heroHidden(inst) && (inst.underLake || Boolean(mudPoolAt(inst, x, head)))
   Hero.setPanic(inst.heroInst, under || inst.drownFor !== null)
   if (inst.drownFor !== null) return (inst.drownFor += inst.k.dt()) >= LAKE_DROWN_SEC
@@ -1917,7 +1943,7 @@ function createJumpers(inst) {
 function newHopper(inst, i) {
   const spot = inst.hopperHomes[i % inst.hopperHomes.length]
   const off = i < inst.hopperHomes.length ? 0 : (Math.random() * 2 - 1) * JUMPER_SPREAD
-  return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y, top: Layout.JUMPER_TOP, perches: inst.hopperPerches, eyes: hopperEyesOf(inst), onJump: (x, y) => onHopperJump(inst, x, y), onLand: (x, y, speed) => onHopperLand(inst, x, y, speed) })
+  return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y, top: Layout.HOPPER_TOP, perches: inst.hopperPerches, eyes: hopperEyesOf(inst), onJump: (x, y) => onHopperJump(inst, x, y), onLand: (x, y, speed) => onHopperLand(inst, x, y, speed) })
 }
 //
 // A grasshopper springs off: a light, soft push-off, as loud as it is
@@ -1947,12 +1973,13 @@ function newFly(inst, i) {
 //
 function hopperHomes() {
   const rng = createSeededRandom(HOPPER_SEED)
-  const tops = []
-  Surface.crawlRuns().forEach(run => run.pts.forEach(p => p.ny < -HOPPER_UP && p.y > Layout.JUMPER_TOP && tops.push(p)))
+  const all = Surface.crawlRuns().flatMap(run => run.pts.filter(p => p.y > Layout.HOPPER_TOP))
+  const tops = all.filter(p => p.ny < -HOPPER_UP)
   const out = [...Layout.HOPPERS]
   for (let n = 0; n < HOPPER_TRIES && out.length < Layout.HOPPER_COUNT && tops.length; n++) {
-    const p = tops[Math.floor(rng() * tops.length)]
-    if (!Surface.isOpenAir(p.x, p.y - HOPPER_ROOM, HOPPER_ROOM) || Layout.isInLake(p.x, p.y) || Layout.isInPool(p.x, p.y, HOPPER_ROOM) || out.some(q => Math.hypot(q.x - p.x, q.y - p.y) < HOPPER_APART)) continue
+    const from = rng() < HOPPER_ANYWHERE ? all : tops
+    const p = from[Math.floor(rng() * from.length)]
+    if (!Surface.isOpenAir(p.x + p.nx * HOPPER_ROOM, p.y + p.ny * HOPPER_ROOM, HOPPER_ROOM) || Layout.isInLake(p.x, p.y) || Layout.isInPool(p.x, p.y, HOPPER_ROOM) || out.some(q => Math.hypot(q.x - p.x, q.y - p.y) < HOPPER_APART)) continue
     out.push({ x: p.x, y: p.y })
   }
   return out
@@ -2438,7 +2465,7 @@ function flyThreats(inst, hero, lured) {
   for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && addThreat(inst, inst.runners[i].pos.x, inst.runners[i].pos.y, FLY_FEAR.runner * bold)
   inst.haggy.visible && shows(inst, Layers.LAYER.HAGGY) && addBeastThreats(inst)
   for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) isLiveHopper(inst.hoppers[i]) && addThreat(inst, inst.hoppers[i].x, inst.hoppers[i].y, FLY_FEAR.hopper * bold)
-  for (let i = 0; i < inst.striders.length && shows(inst, Layers.LAYER.STRIDERS); i++) addThreat(inst, inst.striders[i].x, inst.striders[i].y, FLY_FEAR.strider * bold)
+  for (let i = 0; i < inst.allStriders.length && shows(inst, Layers.LAYER.STRIDERS); i++) addThreat(inst, inst.allStriders[i].x, inst.allStriders[i].y, FLY_FEAR.strider * bold)
   shows(inst, Layers.LAYER.SLUG) && addThreat(inst, inst.slug.head, inst.slug.y, FLY_FEAR.slug * bold)
   for (let i = 0; i < inst.flies.length && shows(inst, Layers.LAYER.FLIES); i++) Fly.isSeen(inst.flies[i]) && addThreat(inst, inst.flies[i].x, inst.flies[i].y, FLY_FEAR.fly * (1 - lured), inst.flies[i])
   return inst.threatCount
@@ -2700,6 +2727,8 @@ function createHopperSeats(inst) {
     front: inst.front,
     shrooms: inst.glowShrooms,
     lantern: inst.lantern,
+    roots: [inst.poolRoot, ...inst.mudRoots, ...inst.rockRoots].filter(Boolean),
+    tree: inst.den.root,
     heroAt: () => heroSeat(inst),
     isShown: kind => !SEAT_LAYERS[kind] || shows(inst, SEAT_LAYERS[kind]),
     isTaken: seat => inst.hoppers.some(hopper => Hopper.seatOf(hopper) === seat)
@@ -3753,7 +3782,7 @@ function killHero(inst, backX = null) {
 //
 function comeBackInDen(inst) {
   const floor = floorNear(inst.deathX, inst.deathY)
-  const isWet = isInLakes(inst, inst.deathX, inst.deathY) || floor?.id !== Layout.DEN_FLOOR
+  const isWet = isInLakes(inst.deathX, inst.deathY) || floor?.id !== Layout.DEN_FLOOR
   const last = inst.safe
   inst.comeback = null
   inst.safe = isWet && last && Den.isOf(last.id) ? last : Den.safeSpot(floor?.id ?? Layout.CRAWL.id, inst.deathX)
@@ -3766,23 +3795,22 @@ function isInDen(y) {
   return y > Layout.DEN_FROM_Y
 }
 //
-// The muddy waters: the pocket's pool, the last hall's and its lake; the one
-// that holds a point, or null.
+// The muddy waters: the pocket's pool and the last hall's; the one that
+// holds a point, or null.
 //
 function mudPoolsOf(inst) {
-  return [inst.pool, inst.den.mud, inst.den.lake]
+  return [inst.pool, inst.den.mud]
 }
 function mudPoolAt(inst, x, y) {
   if (Pool.holds(inst.pool, x, y)) return inst.pool
-  if (Pool.holds(inst.den.mud, x, y)) return inst.den.mud
-  return Pool.holds(inst.den.lake, x, y) ? inst.den.lake : null
+  return Pool.holds(inst.den.mud, x, y) ? inst.den.mud : null
 }
 //
 // Whether he is in the water of a lake with his anchor at (x, y): the hall's
-// (Layout.isInLake), the last hall's muddy one.
+// (Layout.isInLake), the last hall's.
 //
-function isInLakes(inst, x, y) {
-  return Layout.isInLake(x, y) || Pool.holds(inst.den.lake, x, y + Layout.HERO_FEET_DY)
+function isInLakes(x, y) {
+  return Layout.isInLake(x, y) || DenLake.holds(x, y + Layout.HERO_FEET_DY)
 }
 //
 // He comes back at X on the depths' floor (kept, as every such spot is).
@@ -3801,7 +3829,7 @@ function comeBackAt(inst, x) {
 function burstHero(inst, x, y) {
   const pool = mudPoolAt(inst, x, y + Layout.HERO_FEET_DY)
   if (pool) return Pool.disturb(pool, x, POOL_LAND_WAVE)
-  if (isInLakes(inst, x, y)) return
+  if (isInLakes(x, y)) return
   CaveSound.playSparkBurst(inst.caveSound)
   DeathFireflies.burst(inst.deathFlies, x, y, DEATH_BURST_COUNT)
 }
@@ -3832,10 +3860,17 @@ function fallIntoLake(inst, x) {
 }
 function stirLake(inst, x) {
   inst.lakeStirred = true
-  if (isInDen(inst.heroInst.character.pos.y)) return Pool.disturb(inst.den.lake, x, HERO_FALL_WAVE)
+  if (isInDen(inst.heroInst.character.pos.y)) return stirDenLake(inst, x, HERO_FALL_WAVE)
   StriderBridge.breakUp(inst.bridge)
   inst.striders.forEach(strider => Strider.startle(strider, x))
   inst.fish.forEach(fish => Fish.startle(fish, x))
+}
+//
+// Something fell into the last hall's lake: a wave, its striders startled.
+//
+function stirDenLake(inst, x, wave) {
+  DenLake.splash(inst.den.lake, x, wave)
+  inst.den.striders.forEach(strider => Strider.startle(strider, x))
 }
 //
 // The hero begins to drown (see LAKE_DROWN_SINK): whatever he was at, a jump
@@ -4164,9 +4199,9 @@ function onSeepHit(inst, x, y) {
 //
 // A step (or a landing) in the pool: a splash, the water rocked at his feet.
 //
-function wadeLakeStep(inst, x, land) {
+function wadeLakeStep(inst, x, land, isDen) {
   CaveSound.playFishSplash(inst.caveSound, land ? POOL_LAND_SPLASH : POOL_STEP_SPLASH, 1)
-  CaveLake.disturb(inst.lake, x, land ? LAKE_LAND_WAVE : LAKE_STEP_WAVE)
+  CaveLake.disturb(isDen ? inst.den.lake : inst.lake, x, land ? LAKE_LAND_WAVE : LAKE_STEP_WAVE)
 }
 function wadeStep(inst, pool, x, land) {
   CaveSound.playFishSplash(inst.caveSound, land ? POOL_LAND_SPLASH : POOL_STEP_SPLASH, 1)
@@ -4189,7 +4224,7 @@ function playHeroStep(inst, hero, land) {
   const pos = hero.character?.pos
   const { wet, glowWet, lakeWet } = waterUnder(inst, pos)
   wet && wadeStep(inst, wet, pos.x, land)
-  lakeWet && wadeLakeStep(inst, pos.x, land)
+  lakeWet && wadeLakeStep(inst, pos.x, land, inst.stepPlatform.id === Layout.DEN_FLOOR)
   glowWet && wadeGlowStep(inst, pos.x, land)
   const muddy = Boolean(inst.stepPlatform?.muddy)
   muddy && CaveSound.playFishSplash(inst.caveSound, land ? POOL_STEP_SPLASH : MUD_STEP_SPLASH, 1)
@@ -4209,7 +4244,7 @@ function waterUnder(inst, pos) {
   return {
     wet: pos ? mudPoolAt(inst, pos.x, pos.y + Layout.HERO_FEET_DY) : null,
     glowWet: Boolean(pos) && GlowPool.holds(inst.glowPool, pos.x, pos.y + Layout.HERO_FEET_DY - FOOT_IN),
-    lakeWet: Boolean(pos) && inst.stepPlatform?.id === Layout.lakeFloor().id && Layout.isInLake(pos.x, pos.y)
+    lakeWet: Boolean(pos) && [Layout.lakeFloor().id, Layout.DEN_FLOOR].includes(inst.stepPlatform?.id) && isInLakes(pos.x, pos.y)
   }
 }
 //
@@ -4289,7 +4324,7 @@ function rideGround(inst, char) {
     // frame and he goes down into the water (updateHero) — parked now,
     // Kaplay would carry him off with it.
     //
-    if (inst.stepPlatform.moving && !span && isInLakes(inst, char.pos.x, char.pos.y)) return
+    if (inst.stepPlatform.moving && !span && isInLakes(char.pos.x, char.pos.y)) return
     if (inst.stepPlatform.moving && !span) return dropOffStep(inst)
     if (!inst.stepPlatform.moving && lineY === null && !Ground.walkUnder(char.pos.x, bottom - STEP_UP, bottom + CATCH_TOL)) return dropOffStep(inst)
     const gap = step.pos.y - bottom
@@ -4796,7 +4831,9 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_DEN_HOLE), { draw: () => Den.onDrawHole(inst.den, inst.drawView) }])
   k.add([k.z(Z_DEN_TORN), { draw: () => Den.onDrawTorn(inst.den, false) }])
   k.add([k.z(Z_DEN_LIES), { draw: () => Den.onDrawTorn(inst.den, true) }])
+  k.add([k.z(Z_SUNK_STRIDERS), { draw: () => shows(inst, Layers.LAYER.STRIDERS) && Den.onDrawStriders(inst.den, inst.drawView, true) }])
   k.add([k.z(Z_WATER), { draw: () => Den.onDrawLake(inst.den, inst.drawView) }])
+  k.add([k.z(Z_LAKE_SURFACE), { draw: () => shows(inst, Layers.LAYER.STRIDERS) && Den.onDrawStriders(inst.den, inst.drawView, false) }])
   k.add([k.z(Z_POOL), { draw: () => Den.onDrawMud(inst.den, inst.drawView) }])
   k.add([k.z(Z_HERO_FLIES), { draw: () => Den.onDrawSteam(inst.den, inst.drawView) }])
   k.add([k.z(Z_POOL_BED), { draw: () => GlowPool.onDrawBed(inst.glowPool, inst.drawView) }])
@@ -4954,7 +4991,7 @@ function updateRunners(inst) {
   food.prey.length = 0
   shows(inst, Layers.LAYER.FIREFLIES) && Fireflies.forEachLit(inst.fireflies, f => food.prey.push(f))
   const leaps = shows(inst, Layers.LAYER.RUNNERS) ? food : null
-  inst.runners.forEach(runner => Runner.onUpdate(runner, hero, leaps, nearHunter(inst, runner.pos), nearHopper(inst, runner.pos)))
+  inst.runners.forEach(runner => Runner.onUpdate(runner, hero, leaps, nearHunter(inst, runner.pos), nearHopper(inst, runner.pos), inst.drawView))
   for (let i = 0; i < inst.runners.length; i++) Runner.stepped(inst.runners[i]) && runnerStep(inst, inst.runners[i])
   updateHaggy(inst, food)
 }
@@ -4975,16 +5012,17 @@ function nearHunter(inst, at) {
   return near
 }
 //
-// The grasshopper nearest a point (written to inst.hopperAt) — of those
-// shown, about and alive; null with none.
+// The grasshopper a runner at a point fears (written to inst.hopperAt): the nearest within
+// Runner.HOPPER_FEAR_R of those shown, about and alive; null with none.
 //
 function nearHopper(inst, at) {
   if (!shows(inst, Layers.LAYER.HOPPERS)) return null
   let near = null
-  let best = Infinity
+  let best = Runner.HOPPER_FEAR_R
   for (let i = 0; i < inst.hoppers.length; i++) {
     const hopper = inst.hoppers[i]
-    const d = isLiveHopper(hopper) ? Math.hypot(hopper.x - at.x, hopper.y - at.y) : Infinity
+    if (Math.abs(hopper.x - at.x) >= best || Math.abs(hopper.y - at.y) >= best || !isLiveHopper(hopper)) continue
+    const d = Math.hypot(hopper.x - at.x, hopper.y - at.y)
     if (d >= best) continue
     best = d
     near = hopper
@@ -5352,13 +5390,13 @@ function ridesPads(inst) {
   return Boolean(char?.exists?.()) && inst.stepPlatform === Pads.crownLine(inst.pads) && char.curPlatform?.() === inst.step
 }
 //
-// The strider the hero stands on (on the step laid along its back), or
-// null.
+// Which of the striders the hero stands on (on the step laid along its
+// back), or null.
 //
-function ridesStrider(inst) {
+function ridesStrider(inst, striders = inst.allStriders) {
   const char = inst.heroInst?.character
   if (!char?.exists?.() || char.curPlatform?.() !== inst.step) return null
-  return inst.striders.find(strider => inst.stepPlatform === Strider.line(strider)) ?? null
+  return striders.find(strider => inst.stepPlatform === Strider.line(strider)) ?? null
 }
 //
 // The lurker: all of it behind the soil and under the water's paint
@@ -5459,7 +5497,7 @@ function callRunnerIn(inst) {
 // never sent up there).
 //
 function hallRunners(inst) {
-  return inst.runners.filter(runner => Runner.isAbout(runner) && !runner.below)
+  return inst.runners.filter(runner => Runner.isAbout(runner) && Runner.isOfHall(runner))
 }
 //
 // A count set by the layers panel for a kind the level keeps itself: the
@@ -5487,21 +5525,20 @@ function layHopperPrey(inst) {
 }
 //
 // The runners' count set by the layers panel: some taken away or new ones
-// made, as many of them under the lake as the level keeps there (the
-// last one of the kind that has too many goes); the climber's list of
+// made, each tier's share of them kept (Runner.nextTier; the
+// last one of the fullest tier goes); the climber's list of
 // bodies laid anew.
 //
 function setRunnerCount(inst, n) {
   const runners = inst.runners
   while (runners.length > n) {
-    const below = runners.filter(runner => runner.below).length > Runner.belowShare(n)
-    const at = runners.findLastIndex(runner => Boolean(runner.below) === below)
+    const tier = Runner.fullestTier(runners)
+    const at = runners.findLastIndex(runner => runner.tier === tier)
     runners.splice(at, 1)
     inst.runnerPrey.splice(at, 1)
   }
   while (runners.length < n) {
-    const below = runners.filter(runner => runner.below).length < Runner.belowShare(runners.length + 1)
-    const runner = Runner.spawn(inst.k, below)
+    const runner = Runner.spawn(inst.k, Runner.nextTier(runners))
     runners.push(runner)
     inst.runnerPrey.push(HaggyPrey.create(runner))
   }
@@ -5718,10 +5755,30 @@ function updateLakeLife(inst, dt) {
   })
   const lurker = Lurker.surfacePoint(inst.lurker)
   lurker && fears.push(lurker)
-  const ridden = ridesStrider(inst)
+  const ridden = ridesStrider(inst, inst.striders)
   inst.striders.forEach(strider => Strider.bear(strider, strider === ridden ? inst.heroInst.direction || 1 : 0))
   StriderBridge.onUpdate(inst.bridge, ridden, dt)
   inst.striders.forEach(strider => Strider.onUpdate(strider, fears, inst.striders, dt))
+  ridden && Strider.isSunk(ridden) && startDrowning(inst)
+}
+//
+// The last hall's striders, afraid of the hero, the runners, the climber's nearest part and
+// the woodlice about: they bear him, and go down under him, as the big lake's do.
+//
+function updateDenStriders(inst, dt) {
+  const fears = inst.denFears
+  const char = inst.heroInst?.character
+  fears.length = 0
+  !inst.dead && char?.exists?.() && fears.push(char.pos)
+  for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && fears.push(inst.runners[i].pos)
+  for (let i = 0; i < inst.eco.lice.length && shows(inst, Layers.LAYER.LOUSE); i++) inst.eco.lice[i].live && fears.push(inst.eco.lice[i])
+  shows(inst, Layers.LAYER.HAGGY) && fears.push(Haggy.nearestTo(inst.haggy, inst.den.striders[1], inst.beastAt))
+  const { striders } = inst.den
+  const ridden = ridesStrider(inst, striders)
+  for (let i = 0; i < striders.length; i++) {
+    Strider.bear(striders[i], striders[i] === ridden ? inst.heroInst.direction || 1 : 0)
+    Strider.onUpdate(striders[i], fears, striders, dt)
+  }
   ridden && Strider.isSunk(ridden) && startDrowning(inst)
 }
 //
@@ -5746,6 +5803,7 @@ function onFishCatch(inst, prey) {
 // A thick bubble burst on the muddy pool: a plip, lower the bigger it was.
 //
 function onMudPop(inst, x, r, pool) {
+  for (let i = 0; i < inst.flies.length; i++) Fly.startle(inst.flies[i], x, pool.level, r)
   CaveSound.playBubble(inst.caveSound, r, CaveSound.nearOf(heroFocus(inst), x, pool.level, SPLASH_HEAR), x)
 }
 //
@@ -5839,7 +5897,7 @@ function bindLeave(inst) {
 // The layers panel's hooks into the level (cave-layers.js create).
 //
 function layersCfg(inst) {
-  return { k: inst.k, level: inst, onLines: () => setMovingLines(inst), onPlace: (spot, on) => placeHero(inst, spot, on), onCount: (key, n) => setKindCount(inst, key, n), onBack: numbers => Look.retuneBack(inst.backdrop, numbers), onBackLive: live => Backdrop.setLive(inst.backdrop, live), onSoil: numbers => Look.retuneSoil(inst.terrain, numbers) }
+  return { k: inst.k, level: inst, onLines: () => setMovingLines(inst), onPlace: (spot, on) => placeHero(inst, spot, on), onCount: (key, n) => setKindCount(inst, key, n), onBack: numbers => Backdrop.retune(inst.backdrop, numbers), onBackLive: live => Backdrop.setLive(inst.backdrop, live), onSoil: numbers => Look.retuneSoil(inst.terrain, numbers) }
 }
 //
 // A tap with three fingers (Layers.onToggleTap) opens the layers panel
@@ -5895,6 +5953,7 @@ function keepInhabitants(inst) {
     haggy: Haggy.keep(inst.haggy),
     runners: inst.runners.map(Runner.keep),
     striders: inst.striders.map(Strider.keep),
+    denStriders: inst.den.striders.map(Strider.keep),
     fish: Fish.keepAll(inst.fish),
     fireflies: Fireflies.keep(inst.fireflies),
     eco: Eco.keep(inst.eco)
@@ -5931,7 +5990,7 @@ function setMovingLines(inst) {
   const drowns = inst.drownFor !== null
   !drowns && shows(inst, Layers.LAYER.LURKER) && lines.push(Lurker.topLine(inst.lurker))
   !drowns && shows(inst, Layers.LAYER.PADS) && lines.push(Pads.crownLine(inst.pads))
-  !drowns && shows(inst, Layers.LAYER.STRIDERS) && lines.push(...inst.striders.map(Strider.line))
+  !drowns && shows(inst, Layers.LAYER.STRIDERS) && lines.push(...inst.allStriders.map(Strider.line))
   shows(inst, Layers.LAYER.LOUSE) && lines.push(...Eco.standLines(inst.eco))
   inst.movingLines = lines
   Ground.setMovingLines(lines)

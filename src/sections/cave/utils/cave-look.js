@@ -1,16 +1,13 @@
 import { CAVE_CFG } from '../cfg.js'
-import * as Backdrop from './cave-backdrop.js'
 import * as Terrain from './cave-terrain.js'
 //
 // Other looks of the soil and the background while the level runs, for the
 // layers panel only (cave-soil-panel.js, cave-rock-panel.js): the soil is
 // baked anew with other numbers — those of cfg `earth` are changed in their
 // place, where its painters read them, and put back from a copy of the
-// design taken before the first change — or with the look it had before
-// (cfg-before.js, read in only when it is asked for).
+// design taken before the first change.
 //
 const PARTS = ['detail', 'moss', 'stones', 'soil']
-const TONES = ['burrow']
 const EDGE = ['strataAlpha', 'topsoilAlpha', 'crumbAlpha', 'pitAlpha', 'rimAlpha']
 let designed = null
 let wanted = null
@@ -20,7 +17,7 @@ let isBaking = false
  * Bakes the soil with other numbers, the old one drawn till it is done;
  * asked again meanwhile, the last asked is baked next.
  * @param {Object} terrain - Terrain inst (cave-terrain.js)
- * @param {Object} numbers - `isBefore`: the look before; else the ground's `brightness` and `contrast` (as designed if not given) and how many times as strong each part is as designed (1 if not given): texture, grain, macro, medium, stones, shadows, edge, moss
+ * @param {Object} numbers - the ground's `brightness` and `contrast` (as designed if not given) and how many times as strong each part is as designed (1 if not given): texture, grain, macro, medium, stones, shadows, edge, moss
  * @returns {Promise<void>}
  */
 export async function retuneSoil(terrain, numbers) {
@@ -30,32 +27,18 @@ export async function retuneSoil(terrain, numbers) {
   while (wanted) {
     const mine = wanted
     wanted = null
-    apply(mine, mine.isBefore ? await before() : null)
+    apply(mine)
     await Terrain.rebake(terrain)
   }
   isBaking = false
 }
 
-/**
- * Paints the background with other numbers (Backdrop.retune), or as it was
- * before.
- * @param {Object} backdrop - Backdrop inst
- * @param {Object} numbers - Those of cfg `rocks` that are changed; `isBefore`: the look before
- * @returns {Promise<void>}
- */
-export async function retuneBack(backdrop, numbers) {
-  await Backdrop.retune(backdrop, numbers.isBefore ? (await before()).rocks : numbers)
-}
-
-async function before() {
-  return (await import('../cfg-before.js')).CAVE_BEFORE
-}
 //
 // The numbers put where the painters read them.
 //
-function apply(numbers, old) {
-  designed ??= structuredClone({ earth: CAVE_CFG.earth, tones: CAVE_CFG.plantTones })
-  const { earth, tones } = structuredClone(old ?? designed)
+function apply(numbers) {
+  designed ??= structuredClone(CAVE_CFG.earth)
+  const earth = structuredClone(designed)
   const times = key => numbers[key] ?? 1
   earth.soil.brightness = numbers.brightness ?? earth.soil.brightness
   earth.soil.contrast = numbers.contrast ?? earth.soil.contrast
@@ -64,12 +47,11 @@ function apply(numbers, old) {
   earth.soil.macro = times('macro')
   earth.soil.medium = times('medium')
   earth.stones.density *= times('stones')
-  earth.stones.boulders && (earth.stones.boulders.density *= times('stones'))
+  earth.stones.boulders.density *= times('stones')
   earth.stones.ao *= times('shadows')
   earth.stones.packed *= times('shadows')
   earth.stones.contact *= times('shadows')
   EDGE.forEach(key => (earth.detail[key] = Math.min(1, earth.detail[key] * times('edge'))))
   earth.moss.share = Math.min(1, earth.moss.share * times('moss'))
   PARTS.forEach(part => Object.assign(CAVE_CFG.earth[part], earth[part]))
-  TONES.forEach(tone => Object.assign(CAVE_CFG.plantTones[tone], tones[tone]))
 }

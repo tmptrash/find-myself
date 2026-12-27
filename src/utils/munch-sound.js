@@ -12,13 +12,13 @@ import * as Samples from './sound-samples.js'
 // with a smack: a deep pop of sucked-in air and a short wet hiss after it.
 //
 const VARIANTS = 8
-const LONG = 0.46
+const LONG = 0.17
 const SEED = 4013
-const SQUASH = { long: { least: 0.2, range: 0.07 }, low: { least: 190, range: 90 }, up: 330, over: 2.9, q: 2.2, highQ: 3.4, high: 0.4, loud: 0.6 }
-const GARGLE = { hz: { least: 32, range: 40 }, least: 0.04, ease: 0.004 }
-const PART = { at: { least: 0.235, range: 0.05 }, pop: { least: 250, range: 130 }, glide: 2.2, decay: 0.02, loud: 0.6, hiss: { least: 1100, range: 500 }, hissQ: 1.8, hissDecay: 0.022, hissLoud: 0.34 }
-const WATER = { count: { least: 9, range: 6 }, from: 0.02, within: 0.32, hz: { least: 230, range: 520 }, glide: 1.1, decay: { least: 0.012, range: 0.014 }, loud: { least: 0.14, range: 0.24 } }
-const SPIT = { count: { least: 8, range: 8 }, from: 0.03, within: 0.36, hz: { least: 800, range: 1500 }, glide: 0.7, decay: { least: 0.004, range: 0.006 }, loud: { least: 0.05, range: 0.12 } }
+const SQUASH = { long: { least: 0.07, range: 0.025 }, low: { least: 190, range: 90 }, up: 330, over: 2.9, q: 2.2, highQ: 3.4, high: 0.4, loud: 0.6 }
+const GARGLE = { hz: { least: 60, range: 60 }, least: 0.04, ease: 0.003 }
+const PART = { at: { least: 0.08, range: 0.02 }, pop: { least: 250, range: 130 }, glide: 2.2, decay: 0.012, loud: 0.6, hiss: { least: 1100, range: 500 }, hissQ: 1.8, hissDecay: 0.014, hissLoud: 0.34 }
+const WATER = { count: { least: 3, range: 3 }, from: 0.01, within: 0.09, hz: { least: 230, range: 520 }, glide: 1.1, decay: { least: 0.008, range: 0.008 }, loud: { least: 0.14, range: 0.24 } }
+const SPIT = { count: { least: 3, range: 4 }, from: 0.015, within: 0.11, hz: { least: 800, range: 1500 }, glide: 0.7, decay: { least: 0.004, range: 0.006 }, loud: { least: 0.05, range: 0.12 } }
 //
 // The takes of each audio context.
 //

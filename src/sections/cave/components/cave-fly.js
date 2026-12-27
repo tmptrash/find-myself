@@ -72,6 +72,11 @@ import * as Surface from '../utils/cave-surface.js'
 // px away from all of them together (a fly's own turn of up to
 // FLEE_SPREAD rad either way); it then hangs there only FLEE_HOVER..+RANGE s
 // — and off again at once if anything is still within reach.
+// A bubble bursting on the mud under it (startle) only shoos it: its steam and
+// drops go up, so it is felt POP.high times as far over it as beside it. It
+// goes a little way aside (POP.far px, at PACE.shoo) and keeps about that place
+// from then on, no farther than POP.most px from where it was put, till one
+// bursts there too.
 // Another fly close by is no fright: it is only eased aside, up to APART px/s (a swarm
 // frightened of itself jerked about all the time).
 // It darts to, and lands on, nothing within WARY times the reach of what
@@ -121,8 +126,10 @@ const FLEE_PACE = 1.6
 const PACE = {
   calm: { top: 190, pull: 4, brake: 110 },
   lured: { top: CFG.game.moveSpeed * LURE_PACE, pull: 7, brake: 150 },
-  flee: { top: CFG.game.moveSpeed * FLEE_PACE, pull: 8, brake: 120 }
+  flee: { top: CFG.game.moveSpeed * FLEE_PACE, pull: 8, brake: 120 },
+  shoo: { top: 260, pull: 6, brake: 80 }
 }
+const POP = { reach: 75, wide: 3, high: 2.6, far: [45, 90], most: 110, turn: 1.1 }
 const APART = 70
 const ARRIVE = 4
 const HOVER = 6
@@ -291,6 +298,8 @@ export function create(cfg) {
     parts: cfg.parts,
     legs: LEGS.map(({ shin }) => Parts.legOf(cfg.parts, [THIGH, shin])),
     home: { x: cfg.x, y: cfg.y },
+    nest: { x: cfg.x, y: cfg.y },
+    isShooed: false,
     runs: Surface.crawlRuns(),
     perches: cfg.perches,
     mode: MODE.FLY,
@@ -371,6 +380,33 @@ export function onUpdate(inst, dt, threats, count, seen, body, rest, lure = null
   baited(inst) && inst.mode === MODE.FLY && !inst.dart && (inst.hoverFor = Math.min(inst.hoverFor, BAIT_HOVER))
   lure && inst.mode === MODE.FLY && !inst.dart && (inst.hoverFor = Math.min(inst.hoverFor, LURE_HOVER + LURE_HOVER_RANGE))
   inst.mode === MODE.SIT ? sit(inst, dt) : fly(inst, dt)
+}
+
+/**
+ * A bubble bursts on the mud: near by, the fly goes a little aside and stays about there (see POP).
+ * @param {Object} inst - Fly inst
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {number} r - The bubble's radius (px)
+ */
+export function startle(inst, x, y, r) {
+  const dx = inst.x - x
+  const dy = inst.y - y
+  const isBusy = inst.mode === MODE.CARRY || inst.over === OVER.HERO || inst.fleeFor > 0 || inst.lure || inst.rest
+  if (!inst.seen || isBusy || inst.isShooed || Math.hypot(dx, dy / POP.high) > POP.reach + POP.wide * r) return
+  const away = Math.atan2(dy, dx)
+  for (let n = 0; n < TRIES; n++) {
+    const a = away + (Math.random() * 2 - 1) * POP.turn * (1 + n / TRIES)
+    const far = POP.far[0] + Math.random() * (POP.far[1] - POP.far[0])
+    const tx = inst.x + Math.cos(a) * far
+    const ty = inst.y + Math.sin(a) * far
+    if (!isAir(inst, tx, ty, AIR_PAD) || wary(inst, tx, ty) || !clearWay(inst, tx, ty)) continue
+    takeOff(inst)
+    dartTo(inst, tx, ty)
+    inst.isShooed = true
+    settleBy(inst, tx, ty)
+    return
+  }
 }
 
 /**
@@ -566,8 +602,9 @@ function scared(inst) {
     const th = inst.threats[i]
     const dx = inst.x - th.x
     const dy = inst.y - th.y
+    if (th.who === inst || Math.abs(dx) >= th.r || Math.abs(dy) >= th.r) continue
     const d = Math.hypot(dx, dy)
-    if (th.who === inst || d >= th.r) continue
+    if (d >= th.r) continue
     const w = (th.r - d) / th.r / (d || 1)
     if (th.who) {
       inst.asideX += dx * w
@@ -785,8 +822,18 @@ function inBody(inst, x, y) {
   const v = (y - b.y) / b.ry
   return u * u + v * v < 1
 }
+//
+// Its home from now on at a spot, or as near that as POP.most lets it.
+//
+function settleBy({ home, nest }, x, y) {
+  const off = Math.hypot(x - nest.x, y - nest.y)
+  const share = Math.min(1, POP.most / (off || 1))
+  home.x = nest.x + (x - nest.x) * share
+  home.y = nest.y + (y - nest.y) * share
+}
 function hangAt(inst, time) {
   inst.dart = false
+  inst.isShooed = false
   inst.hoverFor = time
   inst.driftIn = 0
   inst.ax = inst.x
@@ -842,6 +889,7 @@ function steer(inst, dt) {
 //
 function paceOf(inst) {
   if (inst.fleeFor > 0) return PACE.flee
+  if (inst.isShooed) return PACE.shoo
   return inst.lure || inst.rest ? PACE.lured : PACE.calm
 }
 //

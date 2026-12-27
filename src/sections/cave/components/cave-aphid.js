@@ -594,7 +594,7 @@ function driftHost(inst) {
 // POOL_SHORE).
 //
 function canReach(inst, host) {
-  const span = Habitat.poolSpan(Habitat.get()[host.floor])
+  const span = Habitat.poolSpan(Habitat.get()[host.floor], inst.x)
   return !span || Math.max(inst.x, host.x) < span.x1 - POOL_SHORE || Math.min(inst.x, host.x) > span.x2 + POOL_SHORE
 }
 //

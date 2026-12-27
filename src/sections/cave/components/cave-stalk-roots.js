@@ -12,6 +12,7 @@ import * as StalkRoot from '../../../utils/stalk-root.js'
 import { dryTone, DRY_MIX } from '../utils/cave-creature-paint.js'
 import * as Layout from '../utils/cave-layout.js'
 import * as Scene from '../utils/cave-scene.js'
+import * as DenShaft from '../utils/cave-den-shaft.js'
 import * as Surface from '../utils/cave-surface.js'
 //
 // The stalk-eyes' roots in the soil — one living thing (utils/root-net.js:
@@ -75,7 +76,7 @@ const WAY_FORKS = { ...RootNet.THICK.rootlets, run: 60, every: [14, 24], long: [
 const TRUNK_X = 4344
 const NET = {
   hall: { pts: grown([[2440, 1050], [2300, 1200], [2000, 1240], [1500, 1250], [1000, 1250], [600, 1220], [300, 1200], [120, 1230], [30, 1450], [34, 1650], [28, 1850], [34, 2050], [30, 2200], [36, 2330], [44, 2460], [80, 2575], [200, 2625]]), w: [6, 9] },
-  depths: { pts: grown([[200, 2625], [600, 2618], [800, 2636], [940, 2660], [1100, 2720], [1250, 2830], [1400, 2970], [1560, 3110], [1760, 3270], [1980, 3390], [2180, 3450], [2400, 3482], [2800, 3470], [3000, 3492], [3250, 3496], [3440, 3486], [3700, 3450], [4060, 3440], [4230, 3400], [TRUNK_X, 3340]]), w: [9, 11] },
+  depths: { pts: grown([[200, 2625], [600, 2618], [800, 2636], [940, 2660], [1100, 2720], [1250, 2830], [1400, 2970], [1560, 3110], [1760, 3270], [1980, 3406], [2180, 3496], [2400, 3562], [2600, 3590], [2800, 3572], [3000, 3598], [3250, 3610], [3440, 3592], [3700, 3560], [3900, 3552], [4080, 3510], [4230, 3440], [TRUNK_X, 3360]]), w: [9, 11] },
   corridor: { pts: grown([[900, 1832], [1500, 1835], [2100, 1830], [JOIN_X, 1835]]), w: [6, 10] },
   passage: { pts: grown([[JOIN_X, 1835], [3300, 1800], [3900, 1760], [4200, 1780], [4332, 1900], [4350, 2180], [TRUNK_X, 2410]]), w: [9, 10] },
   trunk: { pts: grown([[TRUNK_X, 2410], [4350, 2530]]), w: [10, 11], toBottom: true }
@@ -1004,6 +1005,7 @@ function paintRoot(net, box) {
   const ctx = whole.getContext('2d', { willReadFrequently: true })
   Growth.paint(ctx, { faint: net.faint, limbs: net.limbs, lines: net.all, necks: net.branches.flat() }, INKS, box.x1, box.y1)
   hideBehindStones(ctx, box.x1, box.y1, box)
+  DenShaft.cutOut(ctx, box.x1, box.y1)
   return whole
 }
 function bakeDry(net, group) {
@@ -1023,6 +1025,7 @@ function paintDry(net, dry, box) {
   Growth.paintSolid(ctx, [...net.all.filter(line => !dry.lines.includes(line)), ...net.branches.flat().filter(root => !dry.roots.includes(root))], box.x1, box.y1)
   ctx.globalCompositeOperation = 'source-over'
   hideBehindStones(ctx, box.x1, box.y1, box)
+  DenShaft.cutOut(ctx, box.x1, box.y1)
   return canvas
 }
 //

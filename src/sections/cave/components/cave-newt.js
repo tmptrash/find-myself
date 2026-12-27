@@ -2755,7 +2755,7 @@ function wayOnLine(inst) {
 // short of the pool's water on its floor (Infinity: no water that way).
 //
 function roomToWater(inst, floor) {
-  const span = Habitat.poolSpan(floor)
+  const span = Habitat.poolSpan(floor, inst.x)
   if (!span) return Infinity
   if (inst.dir > 0 && inst.x < span.x1) return span.x1 - POOL_SHORE - inst.x
   return inst.dir < 0 && inst.x > span.x2 ? inst.x - span.x2 - POOL_SHORE : Infinity
@@ -2770,7 +2770,7 @@ function roomToStakes(inst, floor) {
 // Whether any of it out on its floor lies in the pool's water.
 //
 function inWater(inst, floor) {
-  const span = Habitat.poolSpan(floor)
+  const span = Habitat.poolSpan(floor, inst.x)
   if (!span) return false
   for (let i = 0; i < SPINE; i++) {
     if (inst.pden[i] < 0 && inst.xs[i] > span.x1 && inst.xs[i] < span.x2) return true
@@ -2783,7 +2783,7 @@ function inWater(inst, floor) {
 // at the water's edge dryGoal would hold its head there for good).
 //
 function wadeOut(inst, floor) {
-  const span = Habitat.poolSpan(floor)
+  const span = Habitat.poolSpan(floor, inst.x)
   const shore = Habitat.dryGoal(floor, inst.x, inst.x, POOL_SHORE)
   inst.goal = Math.max(floor.x1, Math.min(floor.x2, shore < span.x1 ? shore - LENGTH : shore + LENGTH))
   inst.into = -1
@@ -2800,7 +2800,7 @@ function fallDry(inst, eco) {
   const mid = inst.xs[MIDDLE]
   const under = floorUnder(eco, mid, inst.ys[MIDDLE])
   if (under >= 0 && eco.floors[under].id === Layout.STAKES.on && mid + LENGTH * HALF > STAKES_X) return false
-  const span = under >= 0 ? Habitat.poolSpan(eco.floors[under]) : null
+  const span = under >= 0 ? Habitat.poolSpan(eco.floors[under], inst.x) : null
   if (span && mid + LENGTH * HALF > span.x1 - POOL_SHORE && mid - LENGTH * HALF < span.x2 + POOL_SHORE) return false
   return startFall(inst, eco)
 }

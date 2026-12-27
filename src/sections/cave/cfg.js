@@ -169,15 +169,9 @@ export const CAVE_CFG = {
   // ceiling, under a laid stone (its contact shadow) and over the plants.
   //
   //
-  // The way down out of the cave under the last hall's stalk-eye (cave-den-hole.js): the air in it from the
-  // back wall's tone at the top down into the dark, the packed rim round it and that one's lit edge, the clods that fly up.
+  // The way down out of the cave under the last hall's stalk-eye (cave-den-hole.js): the clods that fly up as it opens.
   //
   denHole: {
-    top: '#07394a',
-    deep: '#0e0a09',
-    void: '#050404',
-    rim: '#2a1e18',
-    lit: '#7a5b44',
     clods: ['#3d2a24', '#59402f', '#2a1f1a']
   },
   earth: {
@@ -1041,7 +1035,7 @@ export const CAVE_CFG = {
     //
     population: {
       glowAphid: { start: 12, low: 12, most: 12, every: [5, 8] },
-      worm: { start: 8, low: 8, most: 8, every: [12, 8] },
+      worm: { start: 11, low: 11, most: 11, every: [12, 8] },
       louse: { start: 2, low: 1, most: 2, every: [35, 45] },
       blindNewt: { start: 2, low: 2, most: 2, every: [25, 20] }
     },

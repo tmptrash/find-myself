@@ -359,15 +359,17 @@ const ROLL_G = 900
 const ROLL_DRAG = 180
 //
 // The last hall's ramp (Layout.RAMP) is smooth from where it falls away on: a ball rolls down it
-// slowed by RAMP_DRAG only, through the cup and off its lip — at LEAP.least px/s or more, it
-// flies on over the lake in one arc (thrown up at LEAP.up), to the first of
+// slowed by RAMP_DRAG only, through the cup and off its lip. Only one that has rolled all the way
+// from the slope's very top (`ranFrom`: where it last lay or rolled back; no farther than LEAP.top) and comes
+// at LEAP.least px/s or more flies on over the lake in one arc (thrown up at LEAP.up), to the first of
 // LEAP.spots none lies within LEAP.apart px of; there it keeps LEAP.keep of its speed
-// at each bounce, and is of the far bank's from then on (its pen's `kin`). Slower, it drops off the lip.
+// at each bounce, and is of the far bank's from then on (its pen's `kin`). Any other goes off
+// the lip at LEAP.short px/s at the most, the way the lip points: into the lake.
 // Something may stand across a floor (eco.gate: the small root on the lip): a ball come from the
 // left bounces off it.
 //
 const RAMP_DRAG = 40
-const LEAP = { least: 130, up: 500, spots: [3590, 3530], apart: 26, land: 3578, keep: 0.16 }
+const LEAP = { top: Layout.RAMP.slopeX + 60, short: 260, least: 130, up: 500, spots: [3590, 3530], apart: 26, land: 3578, keep: 0.16 }
 const FALL_G = 1500
 const REST_SPEED = 7
 const REST_SLOPE = 0.14
@@ -417,6 +419,14 @@ const RIDGE_SLACK = 1
 //
 const WADE_DRAG = 1400
 const WADE_STILL = 25
+//
+// In a muddy pool too deep to wade (Habitat.isDeep) it drowns (drown): a ball driven in (`sent`:
+// from a shove till it lies still again; any other stops at the edge) rolls down the bank under the
+// water, opens there on its back, kicking, its way on dying away (`slow` a second), sinks no
+// faster than `fall` px/s and slides on down the bed at `slide` px/s a px of its slope; once the bed under it is flatter
+// than `flat`, or `long` s after it went under, it fades into the mud over `fade` s and is gone.
+//
+const DROWN = { slow: 2.6, pull: 260, fall: 62, slide: 85, flat: 0.3, long: 9, fade: 1.8, look: 40, span: 6 }
 //
 // A ball in the depths' pool is braked by its water, as in the pocket's:
 // no faster there than POOL_BALL_MOST px/s (kicked hard, it shot through
@@ -722,10 +732,14 @@ export function create(cfg) {
     poisonRun: 0,
     poisonFor: 0,
     dying: false,
+    drownFor: -1,
+    fade: 0,
     dry: 0,
     dead: false,
     tint: null,
     driven: 0,
+    sent: false,
+    ranFrom: cfg.x,
     rushed: 0,
     frameX: cfg.x,
     pace,
@@ -737,6 +751,7 @@ export function create(cfg) {
     cameFrom: 0,
     queued: false,
     pen: null,
+    post: null,
     errand: null,
     lie: 0,
     top: new Float32Array(TOP_HALF * 2 + 1).fill(Infinity),
@@ -853,7 +868,7 @@ export function think(inst, dt, told, eco) {
   const floor = eco.floors[inst.floor]
   keepPastPool(inst, floor)
   inst.poolWait = ball && inGlowPool(inst, floor) && !isPressed(inst, eco.hero) ? inst.poolWait + dt : 0
-  const waded = inWater(inst, floor) && Math.abs(inst.vx) <= WADE_STILL
+  const waded = inWater(inst, floor) && !(inst.sent && Habitat.isDeep(floor)) && Math.abs(inst.vx) <= WADE_STILL
   if (ball && inst.grounded && !inst.stood && inst.curl >= 1 && (waded || inst.poolWait >= POOL_OPEN_WAIT)) {
     inst.vx = 0
     inst.wetFor = WET_BRAVE
@@ -880,7 +895,7 @@ export function think(inst, dt, told, eco) {
   inst.wait -= dt
   if (inst.errand) return headFor(inst, inst.errand)
   if (inst.into >= 0 || inst.wantClimb >= 0 || (inst.wait > 0 && Math.abs(inst.goal - inst.x) > ARRIVE)) return
-  if (inst.awake >= AWAKE && goHome(inst, eco)) return
+  if (inst.awake >= AWAKE && !inst.post && goHome(inst, eco)) return
   const hungry = inst.energy < HUNGRY && !Number.isNaN(told.foodX) && inPen(inst, told.foodX)
   inst.atFood = hungry && Math.abs(told.foodX - inst.x) <= FEED_REACH
   inst.goal = hungry ? told.foodX + (Math.random() * 2 - 1) * FEED_REACH : roamGoal(inst, eco)
@@ -899,7 +914,7 @@ export function think(inst, dt, told, eco) {
  */
 export function canRunErrand(inst) {
   const free = inst.state === STATE.WALK ? inst.curl <= 0 : inst.state === STATE.CURLED && !inst.stood && inst.driven <= 0
-  return inst.live && free && inst.den < 0 && inst.climb < 0 && inst.into < 0 && inst.grounded && !inst.coiled && !inst.poisoned && !inst.dying && !inst.errand
+  return inst.live && free && inst.den < 0 && inst.climb < 0 && inst.into < 0 && inst.grounded && !inst.coiled && !inst.poisoned && !inst.dying && !inst.errand && !inst.post
 }
 
 /**
@@ -1084,6 +1099,30 @@ export function smother(inst) {
 }
 
 /**
+ * It has gone under in water too deep for it: it sinks and is gone (see DROWN).
+ * @param {Object} inst - Woodlouse
+ */
+export function drown(inst) {
+  unplug(inst)
+  inst.dying || dieOnBack(inst)
+  inst.drownFor = 0
+  inst.vy = Math.min(inst.vy, DROWN.fall)
+  inst.grounded = false
+  inst.floor = -1
+  inst.pen = null
+  inst.turn = 1
+}
+
+/**
+ * Whether it is drowning (see DROWN).
+ * @param {Object} inst - Woodlouse
+ * @returns {boolean}
+ */
+export function isDrowning(inst) {
+  return inst.drownFor >= 0
+}
+
+/**
  * Whether it rolls or flies as a ball.
  * @param {Object} inst - Woodlouse
  * @returns {boolean}
@@ -1097,9 +1136,11 @@ export function isOnTheRoll(inst) {
  * header).
  * @param {Object} inst - Woodlouse
  * @param {{x1: number, x2: number}} pen - Its pen (one of Layout.LOUSE_PENS)
+ * @param {{x1: number, x2: number}|null} [post=null] - The stretch of it that it does not leave for now
  */
-export function keepWithin(inst, pen) {
+export function keepWithin(inst, pen, post = null) {
   inst.pen = pen
+  inst.post = post
 }
 
 /**
@@ -2441,7 +2482,8 @@ function offPen(inst, eco) {
   inst.floor >= 0 && inst.pen?.on && eco.floors[inst.floor].id !== inst.pen.on && (inst.pen = null)
 }
 function inPen(inst, x) {
-  return !inst.pen || (x >= inst.pen.x1 && x <= inst.pen.x2)
+  const pen = inst.pen && (inst.post ?? inst.pen)
+  return !pen || (x >= pen.x1 && x <= pen.x2)
 }
 //
 // X brought into its pen — but never farther than where the louse is itself:
@@ -2452,7 +2494,8 @@ function inPen(inst, x) {
 //
 function toPen(inst, x, to = inst.errand ? inst.errand.x : inst.x) {
   if (!inst.pen) return x
-  return Math.max(Math.min(inst.pen.x1, inst.x, to), Math.min(Math.max(inst.pen.x2, inst.x, to), x))
+  const { x1, x2 } = inst.post ?? inst.pen
+  return Math.max(Math.min(x1, inst.x, to), Math.min(Math.max(x2, inst.x, to), x))
 }
 //
 // X kept on its own side of the guarding stalk-eye (see BAR_KEEP).
@@ -2795,7 +2838,7 @@ function roll(inst, dt, eco) {
   const x0 = inst.x
   const onGround = inst.grounded
   inst.atWall = 0
-  const wet = inWater(inst, eco.floors[inst.floor])
+  const wet = isWading(inst, eco.floors[inst.floor])
   const shoved = !wet && pushed(inst, eco.hero, dt)
   inst.grounded ? rollOn(inst, dt, eco) : fall(inst, dt, eco)
   //
@@ -2972,7 +3015,7 @@ function rollOn(inst, dt, eco) {
   leans && !held && (inst.vx = 0)
   const sunk = inGlowPool(inst, floor)
   sunk && (inst.vx = Math.max(-POOL_BALL_MOST, Math.min(POOL_BALL_MOST, inst.vx)))
-  const wet = sunk || inWater(inst, floor)
+  const wet = sunk || isWading(inst, floor)
   const smooth = floor?.id === Layout.RAMP.id && inst.x > Layout.RAMP.slopeX
   const drag = Math.min(Math.abs(inst.vx), ((smooth ? RAMP_DRAG : ROLL_DRAG) + (wet ? WADE_DRAG : 0)) * dt) * Math.sign(inst.vx)
   inst.vx += (leans || wet ? 0 : pull) * dt - drag
@@ -2980,10 +3023,12 @@ function rollOn(inst, dt, eco) {
   brakeAtRidge(inst, floor, -1)
   brakeAtRidge(inst, floor, 1)
   const was = inst.x
+  inst.sent = inst.driven > 0 || (inst.sent && Math.abs(inst.vx) >= REST_SPEED)
+  inst.vx <= REST_SPEED && (inst.ranFrom = inst.x)
   inst.x += inst.vx * dt
   hitWalls(inst)
   floor && stopAtGate(inst, floor, eco.gate)
-  if (floor && leapsOff(inst, floor)) return leap(inst, eco)
+  if (floor && isOffLip(inst, floor)) return inst.ranFrom <= LEAP.top && inst.vx >= LEAP.least ? leap(inst, eco) : dropOff(inst, slope)
   floor && keepBallDry(inst, floor, was)
   const onLine = floor && inst.x > floor.x1 && inst.x < floor.x2
   if (floor && inst.x > floor.x1 - EDGE_OUT && inst.x < floor.x2 + EDGE_OUT && (onLine || groundUnder(inst) !== null)) {
@@ -3006,10 +3051,17 @@ function stopAtGate(inst, floor, gate) {
   inst.atWall = 1
 }
 //
-// Off the ramp's lip, fast enough to fly over the lake (see LEAP).
+// Off the ramp's lip: over the lake, or short of its far bank (see LEAP).
 //
-function leapsOff(inst, floor) {
-  return floor.id === Layout.RAMP.id && inst.x >= floor.x2 && inst.vx >= LEAP.least
+function isOffLip(inst, floor) {
+  return floor.id === Layout.RAMP.id && inst.x >= floor.x2 && inst.vx > 0
+}
+function dropOff(inst, slope) {
+  inst.vx = Math.min(inst.vx, LEAP.short)
+  inst.vy = inst.vx * slope
+  inst.grounded = false
+  inst.floor = -1
+  inst.driven = 0
 }
 function leap(inst, eco) {
   const spot = LEAP.spots.find(x => !eco.lice.some(other => other !== inst && other.live && Math.abs(other.x - x) < LEAP.apart)) ?? LEAP.spots[0]
@@ -3136,6 +3188,7 @@ function restLine(floor) {
 // it opens and walks out).
 //
 function keepBallDry(inst, floor, was) {
+  if (inst.sent && Habitat.isDeep(floor)) return
   const x = Habitat.dryStep(floor, was, inst.x, BALL_R)
   if (x === inst.x) return
   inst.x = x
@@ -3159,7 +3212,7 @@ function wadeOut(inst, floor) {
 //
 function crawlOff(inst, floor) {
   const shore = Habitat.dryGoal(floor, inst.x, inst.x, POOL_SHORE)
-  const span = Habitat.poolSpan(floor)
+  const span = Habitat.poolSpan(floor, inst.x)
   const way = span && shore >= span.x2 ? 1 : -1
   inst.into = -1
   inst.goal = toPen(inst, Math.max(floor.x1, Math.min(floor.x2, shore + way * WALK_OFF)))
@@ -3298,8 +3351,35 @@ function poolSide(inst, floor, goal) {
 // Whether it lies in the pool's water on its floor.
 //
 function inWater(inst, floor) {
-  const span = floor && Habitat.poolSpan(floor)
+  const span = floor && Habitat.poolSpan(floor, inst.x)
   return Boolean(span) && inst.x > span.x1 && inst.x < span.x2
+}
+//
+// Whether the water it lies in slows it as a ball: not where it sinks (see DROWN).
+//
+function isWading(inst, floor) {
+  return inWater(inst, floor) && !Habitat.isDeep(floor)
+}
+//
+// Going under (see DROWN): on down through the water, along the bed, and away into the mud.
+//
+function sink(inst, dt) {
+  inst.drownFor += dt
+  inst.vx *= Math.exp(-DROWN.slow * dt)
+  inst.vy = Math.min(DROWN.fall, inst.vy + DROWN.pull * dt)
+  const bed = bedUnder(inst.x, inst.y)
+  const lies = bed !== null && inst.y + BODY_UP >= bed - 1
+  const left = lies ? bedUnder(inst.x - DROWN.span, inst.y) ?? bed : 0
+  const right = lies ? bedUnder(inst.x + DROWN.span, inst.y) ?? bed : 0
+  const slope = lies ? (right - left) / (DROWN.span * 2) : Infinity
+  inst.x += (inst.vx + (lies ? Math.max(-1, Math.min(1, slope)) * DROWN.slide : 0)) * dt
+  const under = bedUnder(inst.x, inst.y)
+  inst.y = under === null ? inst.y + inst.vy * dt : Math.min(inst.y + inst.vy * dt, Math.max(inst.y - DROWN.fall * dt, under - BODY_UP))
+  if (Math.abs(slope) < DROWN.flat || inst.drownFor > DROWN.long || inst.fade > 0) inst.fade = Math.min(1, inst.fade + dt / DROWN.fade)
+  inst.fade >= 1 && remove(inst)
+}
+function bedUnder(x, y) {
+  return Ground.raycast(x, y - DROWN.look, DROWN.look * 2, true)
 }
 //
 // A wall stops a ball — the cave's side walls, and the depths' right wall
@@ -3503,8 +3583,8 @@ function drawOut(inst, k, parts) {
   const tint = inst.dry > 0 ? dryTint(inst, k) : undefined
   if (turning) return drawTurning(inst, k, parts)
   const stepping = isUpright(inst)
-  stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true) : drawLooseLegs(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left, tint, inst.legPose, inst.dry)
-  inst.rip > 0 ? drawRipping(inst, k, parts, inst.dir, tint) : drawShell(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, 1, 0, inst.left, null, 0, 0, 0, tint)
+  stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true) : drawLooseLegs(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1 - inst.fade, inst.left, tint, inst.legPose, inst.dry)
+  inst.rip > 0 ? drawRipping(inst, k, parts, inst.dir, tint) : drawShell(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, 1 - inst.fade, 0, inst.left, null, 0, 0, 0, tint)
   inst.left < 1 && !(inst.maw.hangs && inst.maw.share > 0) && drawTornEnd(inst, k)
   stepping && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false)
 }
@@ -4083,6 +4163,7 @@ function move(inst, dt, eco, seen) {
   inst.placed = inst.placed && !inst.coiled
   inst.errand && (inst.coiled || inst.den >= 0 || inst.climb >= 0 || inst.driven > 0) && endErrand(inst)
   if (inst.coiled) return
+  if (inst.drownFor >= 0) return sink(inst, dt)
   if (inst.den >= 0) {
     burrow(inst, dt, eco)
     seen && inst.den >= 0 && (inst.stage !== DEN.REST || inst.gnaw) && inst.stage !== DEN.FALL && inst.curl <= 0 ? carry(inst, dt) : (inst.placed = false)

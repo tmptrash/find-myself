@@ -1,5 +1,4 @@
 import * as Panel from '../../../utils/layers-panel.js'
-import * as Row from '../../../utils/panel-row.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Fireflies from '../components/cave-fireflies.js'
 import * as Haggy from '../components/cave-haggy.js'
@@ -29,7 +28,7 @@ import * as SoilPanel from './cave-soil-panel.js'
 // own: unticked, the rock is drawn baked again without them
 // (cave-terrain.js); the cave's background has one too, and a group of its
 // own for what it is made of (cave-rock-panel.js), as has the soil's look
-// (cave-soil-panel.js); a box over the two puts both as they looked before.
+// (cave-soil-panel.js).
 // A watched animal's line runs through its back's points (the middle of its
 // body where it has that apart: mx, my; or each limb's; the slug's: its
 // sole's, column by column). The climber watched, a list of its moods
@@ -47,7 +46,6 @@ export const HERO_SPOT = { BEFORE_LAKE: 'beforeLake', LAST_CORRIDOR: 'lastCorrid
 const HERO_SPOTS = [{ key: HERO_SPOT.BEFORE_LAKE, label: 'before lake' }, { key: HERO_SPOT.LAST_CORRIDOR, label: 'last corridor' }]
 const BACK_TITLE = 'Background'
 const SOIL_TITLE = 'Soil'
-const BEFORE_LABEL = 'old look'
 const FOLD_KEY = 'group.'
 
 /**
@@ -205,9 +203,9 @@ export { onToggleTap, shows, isOn, onUpdate, onDraw, destroy } from '../../../ut
  * @param {() => void} cfg.onLines - Called once the hero's standing lines change (the woodlice more or fewer, a layer he may stand on shown or hidden)
  * @param {(spot: string, on: boolean) => void} cfg.onPlace - One of the hero's boxes (HERO_SPOT) ticked (put him there) or unticked (put him at its other place)
  * @param {(key: string, n: number) => void} cfg.onCount - A count field of a kind the level keeps itself set (LEVEL_KINDS: that many of it now)
- * @param {(rocks: Object) => void} cfg.onBack - The numbers of the cave's back changed (cave-rock-panel.js; `isBefore`: its look before)
+ * @param {(rocks: Object) => void} cfg.onBack - The numbers of the cave's back changed (cave-rock-panel.js)
  * @param {(live: Object) => void} cfg.onBackLive - What of it needs no painting changed
- * @param {(soil: Object) => void} cfg.onSoil - The numbers of the soil's look changed (cave-soil-panel.js; `isBefore`: its look before)
+ * @param {(soil: Object) => void} cfg.onSoil - The numbers of the soil's look changed (cave-soil-panel.js)
  * @returns {Object|null} Panel inst, null when it is not asked for
  */
 export function create(cfg) {
@@ -267,37 +265,28 @@ function countOf(inst, key) {
   return LEVEL_KINDS[key] ? inst.level[LEVEL_KINDS[key]].length : Eco.count(inst.level.eco, key)
 }
 //
-// The look of the soil and of the cave's back: a box that puts both as they
-// were before (never kept: a load starts with the look as designed), then
-// a part of its own rows for each (cave-soil-panel.js, cave-rock-panel.js),
-// what they were set to kept between loads and told the level as the panel
-// opens.
+// The look of the soil and of the cave's back: a part of its own rows for
+// each (cave-soil-panel.js, cave-rock-panel.js), what they were set to kept
+// between loads and told the level as the panel opens.
 //
 function addLook(inst) {
-  const box = Row.tick(false, isBefore => tellLook(inst, isBefore))
-  inst.boxes.append(Row.rowOf(BEFORE_LABEL, box))
   const kept = inst.saved.look ?? {}
   const soil = document.createElement('div')
   const back = document.createElement('div')
   Panel.addPart(inst, SOIL_TITLE, soil, FOLD_KEY + SOIL_TITLE, inst.boxes)
   Panel.addPart(inst, BACK_TITLE, back, FOLD_KEY + BACK_TITLE, inst.boxes)
-  inst.soilRows = SoilPanel.create({ list: soil, kept: kept.soil ?? null, onChange: numbers => setLook(inst, 'soil', numbers, box, inst.cfg.onSoil) })
-  inst.backRows = RockPanel.create({ list: back, kept: kept.rocks ?? null, onChange: numbers => setLook(inst, 'rocks', numbers, box, inst.cfg.onBack), onLive: inst.cfg.onBackLive })
+  inst.soilRows = SoilPanel.create({ list: soil, kept: kept.soil ?? null, onChange: numbers => setLook(inst, 'soil', numbers, inst.cfg.onSoil) })
+  inst.backRows = RockPanel.create({ list: back, kept: kept.rocks ?? null, onChange: numbers => setLook(inst, 'rocks', numbers, inst.cfg.onBack), onLive: inst.cfg.onBackLive })
   Object.keys(inst.soilRows.soil).length && inst.cfg.onSoil({ ...inst.soilRows.soil })
   Object.keys(inst.backRows.rocks).length && inst.cfg.onBack({ ...inst.backRows.rocks })
 }
-function tellLook(inst, isBefore) {
-  inst.cfg.onSoil(isBefore ? { isBefore } : { ...inst.soilRows.soil })
-  inst.cfg.onBack(isBefore ? { isBefore } : { ...inst.backRows.rocks })
-}
 //
-// Numbers of one of the two changed: kept, and shown at once — unless the
-// look before is on.
+// Numbers of one of the two changed: kept, and shown at once.
 //
-function setLook(inst, key, numbers, before, tell) {
+function setLook(inst, key, numbers, tell) {
   inst.saved.look = { ...inst.saved.look, [key]: numbers }
   Panel.save(inst)
-  before.checked || tell(numbers)
+  tell(numbers)
 }
 function setMood(inst, mood) {
   const level = inst.level

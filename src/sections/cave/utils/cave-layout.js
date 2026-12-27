@@ -43,7 +43,7 @@ export const WORLD_W = 4400
 // The folder the level's bakes are kept in between visits (bake-cache.js).
 //
 export const BAKE_SCOPE = 'cave0'
-export const WORLD_H = 3750
+export const WORLD_H = 3960
 //
 // Invisible wall bodies along both edges; the painted earth is wider and
 // ragged, so the hero can tuck slightly into its broken outline.
@@ -263,7 +263,7 @@ const PRONG_FADE = { x1: -20, x2: 76, width: 30, root: 100 }
 export const GUARD_EYE_X = 2925
 const PASSAGE_CREST_X = 3790
 const RIDGE_X = 3584
-const PASSAGE_TOP = [[0, 1872], [180, 1868], [300, 1850], [312, 1856], [326, 1867], [342, 1876], [356, 1872], [372, 1856], [390, 1832], [406, 1814], [420, 1808], [434, 1812], [452, 1832], [472, 1854], [494, 1869], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2060, 1828], [2160, 1790], [2250, 1758], [2340, 1720], [2430, 1686], [2520, 1647], [2600, 1615], [2680, 1579], [2750, 1549], [2810, 1521], [2860, 1496], [2895, 1479], [GUARD_EYE_X, 1462], [2942, 1461], [2968, 1454], [2998, 1443], [3026, 1424], [3056, 1405], [3090, 1394], [3126, 1380], [3158, 1358], [3188, 1339], [3224, 1328], [3262, 1310], [3294, 1287], [3326, 1269], [3362, 1258], [3398, 1239], [3428, 1217], [3458, 1199], [3492, 1181], [3520, 1155], [3546, 1133], [3568, 1120], [RIDGE_X, 1115], [3606, 1117], [3632, 1116], [3664, 1111], [3700, 1108], [3734, 1101], [3764, 1094], [PASSAGE_CREST_X, 1086], [3815, 1088], [3840, 1106], [3860, 1132], [3882, 1168], [3904, 1191], [3930, 1204], [3954, 1228], [3978, 1246], [4004, 1249], [4036, 1236], [4072, 1222], [4104, 1228], [4134, 1240], [4152, 1232], [4170, 1208], [4186, 1192], [4206, 1178], [4224, 1148], [4240, 1120], [4258, 1090], [4280, 1064], [4304, 1050], [WORLD_W, 1046]]
+const PASSAGE_TOP = [[0, 1872], [180, 1868], [300, 1850], [312, 1856], [326, 1867], [342, 1876], [356, 1872], [372, 1856], [390, 1832], [406, 1814], [420, 1808], [434, 1812], [452, 1832], [472, 1854], [494, 1869], [640, 1868], [860, 1872], [1080, 1878], [1300, 1870], [1500, 1876], [1660, 1866], [1740, 1830], [1800, 1816], [1860, 1830], [1940, 1868], [2060, 1828], [2160, 1790], [2250, 1758], [2340, 1720], [2430, 1686], [2520, 1647], [2600, 1615], [2680, 1579], [2750, 1549], [2810, 1521], [2860, 1496], [2895, 1479], [GUARD_EYE_X, 1462], [2942, 1461], [2968, 1457], [2998, 1450], [3026, 1437], [3056, 1425], [3090, 1418], [3126, 1408], [3158, 1394], [3188, 1382], [3224, 1374], [3262, 1363], [3294, 1348], [3326, 1336], [3362, 1329], [3398, 1316], [3428, 1302], [3458, 1290], [3492, 1278], [3520, 1261], [3546, 1247], [3568, 1238], [RIDGE_X, 1235], [3606, 1237], [3632, 1236], [3664, 1231], [3700, 1228], [3734, 1221], [3764, 1214], [PASSAGE_CREST_X, 1206], [3815, 1208], [3840, 1226], [3860, 1252], [3882, 1288], [3904, 1311], [3930, 1324], [3954, 1348], [3978, 1366], [4004, 1369], [4036, 1356], [4072, 1342], [4104, 1348], [4134, 1360], [4152, 1352], [4170, 1328], [4186, 1312], [4206, 1298], [4224, 1268], [4240, 1240], [4258, 1210], [4280, 1184], [4304, 1170], [WORLD_W, 1166]]
 const GLOW_RIDGE_X = 1666
 //
 // The crests of the mounds no woodlouse gets over on its own — only shoved
@@ -280,16 +280,16 @@ export const LOUSE_RIDGES = [{ on: 'passage', x: 420, way: -1 }, { on: 'passage'
 // long to be crossed along its bed (POOL_DEEP of cave-level.js); x1 is where its basin is held to begin (what grows, walks and
 // lands by it keeps to that).
 //
-export const POCKET_POOL = { key: 'cave0-pool', on: 'passage', x1: 3835, x2: WORLD_W - WALL_COLLIDE_W, level: 1132, from: PASSAGE_CREST_X }
+export const POCKET_POOL = { key: 'cave0-pool', on: 'passage', x1: 3835, x2: WORLD_W - WALL_COLLIDE_W, level: 1252, from: PASSAGE_CREST_X }
 //
 // Its floor lies POOL_DEEPEST px under its level at the most. The
-// grasshoppers and the flies live from JUMPER_ABOVE_POOL px over its
-// level down (JUMPER_TOP: a little under the lake's surface, so none ever
-// lives over the lake).
+// flies live from JUMPER_ABOVE_POOL px over its
+// level down (JUMPER_TOP), the grasshoppers all over the cave, the lake hall too, from HOPPER_TOP down.
 //
 const POOL_DEEPEST = 190
 const JUMPER_ABOVE_POOL = 110
 export const JUMPER_TOP = POCKET_POOL.level - JUMPER_ABOVE_POOL
+export const HOPPER_TOP = 200
 //
 // The shaft by the left wall: the corridor's floor ends at SHAFT_X, short
 // of the wall's face, and past its end the hero drops onto the depths'
@@ -434,7 +434,7 @@ const PERCH_Y = 710
 //
 // The same small bare rock over the muddy pool's left part: the hero leaps down onto it off the tongue's tip.
 //
-const POOL_PERCH = { x: 3932, y: 782 }
+const POOL_PERCH = { x: 3932, y: 1112 }
 //
 // The rocks hanging over the stakes (9): from the passage's end across to
 // the far wall, each within a hop of the last (no more than 95 px between
@@ -486,14 +486,14 @@ export const HANG_SHOOTER = { on: 'passage', x: 4010, scale: 0.6, seed: 4263, wa
 // RAMP: a long shelf, level at first (two woodlice live there), then falling away as a slope into a
 // cup and curling up out of it to a lip over the lake: what rolls down it flies off that lip across.
 // The floor, from the slope's foot (DEN_FOOT_X) to the right wall: a muddy pool (DEN_MUD), a
-// bank, a lake of the same mud too deep to wade (DEN_LAKE), and the far bank with a newt's burrow (DEN_BURROW_X) and
+// bank, a clear lake too deep to wade (DEN_LAKE), and the far bank with a newt's burrow (DEN_BURROW_X) and
 // a stalk-eye standing over the way down out of the cave (DEN_EYE_X, DEN_HOLE).
 //
 export const DEN_FLOOR = 'den'
 export const DEN_EYE_X = 3930
 export const DEN_BURROW_X = 3700
 export const DEN_MUD = { key: 'cave0-den-mud', on: DEN_FLOOR, from: 2300, x1: 2336, x2: 2650, level: 3601 }
-export const DEN_LAKE = { key: 'cave0-den-lake', on: DEN_FLOOR, from: 2944, x1: 2962, x2: 3452, level: 3594 }
+export const DEN_LAKE = { on: DEN_FLOOR, x1: 2966, x2: 3444, level: 3614 }
 export const RAMP = { id: 'ramp', x1: 1806, x2: 3124, slopeX: 2492, cupX: 2920 }
 const CRAWL_PIT = { x1: 2012, x2: 2104 }
 export const CRAWL_TIP = { id: 'crawlTip', x1: 1660, x2: CRAWL_PIT.x1 }
@@ -528,14 +528,13 @@ export const DEN_FROM_Y = 2780
 // The roots the eyes' root system puts up over the muddy waters, as
 // POOL_ROOT (`fork`: near where in the system each comes off), no two alike: over the upper
 // pool out of the cave's right wall a long thin one with a beard of rootlets, over the last hall's off its left bank a
-// short thick gnarled one, bare, bent back at its tip, over its lake off the right one a tall one parted into
+// short gnarled one, side roots all along it, bent back at its tip, parted into
 // `arms` (each from the `at`th point of its arch). `bark`: what is its own of cave-pool-root.js BARK. Drops
 // of the pool's own mud fall from their tips onto its water (`level`).
 //
 export const MUD_ROOTS = [
-  { key: 'cave0-mud-root', on: POCKET_POOL.on, level: POCKET_POOL.level, seed: 9581, fork: { x: 4215, y: 1700 }, x: 4262, under: [[4, 490], [44, 380], [70, 275], [78, 170], [62, 80], [28, 30]], arch: [[-3, 18], [-18, 40], [-24, 64], [-50, 78], [-70, 93], [-97, 88], [-124, 92], [-145, 80], [-156, 56]], bark: { hanging: { from: 10, gap: 7, odds: [0, 0.3], reach: 0.85, droop: 1.6 } } },
-  { key: 'cave0-den-mud-root', on: DEN_FLOOR, level: DEN_MUD.level, seed: 9587, fork: { x: 2262, y: 3680 }, x: 2294, under: [[-20, 58], [-6, 24]], arch: [[10, 14], [12, 34], [-4, 50], [-8, 70], [10, 86], [36, 84], [58, 94], [86, 98], [110, 88], [122, 68], [114, 50], [101, 42]], bark: { w: [10, 10, 3], thick: 0.85, hanging: { from: 60, gap: 90, odds: [0, 0], reach: 0.3, droop: 0.4 } } },
-  { key: 'cave0-den-lake-root', on: DEN_FLOOR, level: DEN_LAKE.level, seed: 9593, fork: { x: 3530, y: 3722 }, x: 3482, under: [[34, 96], [12, 58], [6, 24]], arch: [[2, 20], [-5, 48], [2, 78], [-8, 106], [-28, 130], [-56, 141], [-84, 134], [-106, 114], [-118, 90], [-115, 66]], arms: [{ at: 2, pts: [[18, 98], [26, 122], [46, 139], [68, 136], [82, 116], [84, 96]] }, { at: 4, pts: [[-24, 152], [-36, 170], [-58, 176], [-74, 166]] }], bark: { w: [8, 7.5, 2.4], hanging: { from: 30, gap: 40, odds: [0, 0.4], reach: 0.5, droop: 0.7 } } }
+  { key: 'cave0-mud-root', on: POCKET_POOL.on, level: POCKET_POOL.level, seed: 9581, fork: { x: 4215, y: 1700 }, x: 4262, under: [[4, 370], [44, 290], [70, 212], [78, 134], [62, 66], [28, 26]], arch: [[-2, 11], [-14, 25], [-18, 40], [-38, 48], [-53, 58], [-74, 55], [-94, 57], [-110, 50], [-119, 35]], bark: { hanging: { from: 10, gap: 7, odds: [0, 0.3], reach: 0.85, droop: 1.6 } } },
+  { key: 'cave0-den-mud-root', on: DEN_FLOOR, level: DEN_MUD.level, seed: 9587, fork: { x: 2246, y: 3750 }, x: 2294, under: [[-38, 124], [-14, 62], [-6, 24]], arch: [[8, 8], [9, 20], [-3, 30], [-6, 42], [8, 52], [28, 50], [45, 56], [67, 59], [86, 53], [95, 41], [89, 30], [79, 25]], arms: [{ at: 3, pts: [[-17, 48], [-28, 58], [-31, 68], [-23, 77]] }, { at: 7, pts: [[70, 70], [83, 76], [98, 74]] }], bark: { w: [8, 7.5, 2.6], thick: 0.6, hanging: { from: 16, gap: 17, odds: [0, 0.3], reach: 0.6, droop: 0.7 } } }
 ]
 const DEN_END = { round: 14, lean: 6, bow: 9, share: 0.8 }
 const DEN_CLIP_ALONG = 15
@@ -544,12 +543,12 @@ const RAMP_LIP_CLIP = 112
 const RAMP_END_CLIP = 60
 const CRAWL_LIP_CLIP = 44
 const DEPTHS_UNDER = [[0, 3080], [1230, 3080], [1296, 3052], [1318, 2996], [1346, 2936], [1358, 2880], [1384, 2822], [1420, 2778], [1480, 2742], [1560, 2728], [1650, 2736], [1740, 2744], [1840, 2750], [1960, 2742], [2060, 2716], [2170, 2694], [2290, 2706], [2400, 2690], [2540, 2712], [2680, 2700], [2810, 2716], [2950, 2708], [3060, 2726], [3150, 2752], [3240, 2788], [3330, 2816], [3460, 2806], [3600, 2826], [3750, 2812], [3880, 2822], [4000, 2806], [4090, 2792], [DEPTHS_LIP, 2766]]
-const CRAWL_TIP_TOP = [[CRAWL_TIP.x1, 2894], [1730, 2888], [1800, 2896], [1920, 2902], [CRAWL_TIP.x2, 2895]]
-const CRAWL_TIP_UNDER = [[CRAWL_TIP.x1, 2972], [1760, 2992], [1880, 3006], [1950, 2992], [CRAWL_TIP.x2, 2970]]
-const CRAWL_TOP = [[CRAWL.x1, 2890], [2180, 2880], [2300, 2888], [2440, 2882], [2580, 2898], [2720, 2892], [2860, 2908], [3000, 2914], [3110, 2932], [3220, 2962], [3370, 2982], [3540, 2974], [3720, 2986], [3900, 2978], [4060, 2990], [4180, 2984], [WORLD_W, 2966]]
-const CRAWL_UNDER = [[CRAWL.x1, 2962], [2160, 2984], [2320, 3002], [2460, 2988], [2600, 3012], [2780, 3004], [2930, 3022], [3060, 3034], [3180, 3068], [3320, 3092], [3500, 3080], [3680, 3104], [3850, 3088], [4020, 3108], [4180, 3096], [WORLD_W, 3112]]
+const CRAWL_TIP_TOP = [[CRAWL_TIP.x1, 2876], [1730, 2870], [1800, 2878], [1920, 2884], [CRAWL_TIP.x2, 2877]]
+const CRAWL_TIP_UNDER = [[CRAWL_TIP.x1, 2986], [1760, 3018], [1880, 3032], [1950, 3018], [CRAWL_TIP.x2, 2984]]
+const CRAWL_TOP = [[CRAWL.x1, 2872], [2180, 2862], [2300, 2870], [2440, 2864], [2580, 2880], [2720, 2874], [2860, 2890], [3000, 2896], [3110, 2914], [3220, 2944], [3370, 2964], [3540, 2956], [3720, 2968], [3900, 2960], [4060, 2972], [4180, 2966], [WORLD_W, 2948]]
+const CRAWL_UNDER = [[CRAWL.x1, 2976], [2160, 3010], [2320, 3028], [2460, 3014], [2600, 3038], [2780, 3016], [2930, 3034], [3060, 3046], [3180, 3080], [3320, 3118], [3500, 3106], [3680, 3130], [3850, 3114], [4020, 3134], [4180, 3122], [WORLD_W, 3138]]
 const RAMP_TOP = [[RAMP.x1, 3126], [1846, 3118], [1910, 3114], [2000, 3121], [2110, 3116], [2230, 3123], [2340, 3117], [2430, 3113], [2492, 3120], [2536, 3136], [2590, 3162], [2640, 3190], [2700, 3216], [2750, 3246], [2800, 3270], [2846, 3292], [2890, 3303], [2946, 3306], [2992, 3300], [3030, 3286], [3064, 3266], [3096, 3245], [RAMP.x2, 3228]]
-const RAMP_UNDER = [[RAMP.x1, 3176], [1860, 3204], [1990, 3214], [2140, 3206], [2290, 3222], [2420, 3214], [2520, 3232], [2610, 3272], [2700, 3318], [2790, 3356], [2870, 3376], [2950, 3378], [3014, 3362], [3070, 3330], [RAMP.x2, 3288]]
+const RAMP_UNDER = [[RAMP.x1, 3202], [1860, 3250], [1990, 3270], [2140, 3262], [2290, 3278], [2420, 3270], [2520, 3288], [2610, 3328], [2700, 3374], [2790, 3408], [2870, 3414], [2950, 3414], [3014, 3398], [3070, 3364], [RAMP.x2, 3306]]
 const DEN_TOP = [[0, 2846], [1330, 2846], [1346, 2862], [1353, 2882], [1361, 2900], [1375, 2915], [1396, 2927], [1424, 2934], [1470, 2938], [1516, 2931], [1548, 2936], [1572, 2952], [1590, 2978], [1604, 3008], [1624, 3036], [1648, 3066], [1672, 3096], [1694, 3118], [1716, 3134], [1736, 3168], [1752, 3202], [1780, 3224], [1802, 3252], [1824, 3286], [1852, 3302], [1880, 3328], [1902, 3362], [1932, 3382], [1964, 3406], [1988, 3438], [2018, 3454], [2050, 3480], [2076, 3512], [2110, 3530], [2150, 3548], [DEN_FOOT_X, 3574], [2290, 3580], [2322, 3584], [2346, 3604], [2374, 3630], [2406, 3650], [2440, 3656], [2486, 3658], [2524, 3652], [2556, 3630], [2582, 3604], [2608, 3584], [2650, 3576], [2740, 3580], [2840, 3574], [2914, 3578], [2944, 3586], [2966, 3604], [2990, 3632], [3022, 3654], [3060, 3676], [3110, 3690], [3170, 3696], [3240, 3700], [3300, 3692], [3344, 3672], [3380, 3646], [3408, 3620], [3436, 3600], [3462, 3582], [3510, 3576], [3600, 3580], [DEN_BURROW_X, 3574], [3800, 3578], [DEN_EYE_X, 3572], [4040, 3577], [4160, 3572], [4260, 3576], [WORLD_W, 3570]]
 //
 // What of the new hall's soil grows its own plants, by a lot of its own (cave-plants.js): the lot of all
@@ -768,7 +767,7 @@ export const DRY_FLOWER_CLEAR = 80
 // The hall floor's pen is the shelf at the tongue's end, short of its newt's: its three never leave it, gnaw
 // now and then at the roots of the flowers there, and are always made up for out of
 // sight, never by one crawling in. No landing on the top over them scares them; one on the shelf
-// itself throws those near him on their backs (`shaken`: after `air` s in the air already — he drops off
+// itself (till he first comes there they stand under the step, right where he drops: `waitAt`) throws those near him on their backs (`shaken`: after `air` s in the air already — he drops off
 // the step —, within `reach` px of it, no more than `up` px over or under them).
 //
 const CHAMBER_LICE_MOST = 7
@@ -788,7 +787,7 @@ export const LOUSE_PENS = [
   { on: 'passage', x1: 490, x2: 742, count: 5, spared: true, isKept: true, from: GUARD_EYE_X - HERD_CLEAR },
   { on: 'passage', x1: CREST_PEN_X1, x2: POCKET_POOL.x1 - 10, count: 5, every: 4, most: CHAMBER_LICE_MOST, room: { x1: GUARD_EYE_X, x2: WORLD_W } },
   { on: 'passage', x1: THORN_SHOOTERS[0].x + HERD_CLEAR, x2: THORN_SHOOTERS[1].x - HERD_CLEAR, count: 6, spared: true },
-  { on: HALL_FLOOR_ID, x1: SHELF.x1 + 12, x2: 3456, count: 3, isKept: true, from: -Infinity, shaken: { air: 0.15, reach: 170, up: 45 } },
+  { on: HALL_FLOOR_ID, x1: SHELF.x1 + 12, x2: 3456, count: 3, isKept: true, from: -Infinity, shaken: { air: 0.15, reach: 170, up: 45 }, waitAt: [3070, 3103, 3136] },
   { on: RAMP.id, x1: 1860, x2: 2430, count: 2, isKept: true, from: -Infinity, kin: DEN_FAR },
   DEN_FAR,
   { on: CRAWL.id, x1: CRAWL.x1 + 40, x2: CRAWL_TUNNEL_X + 12, count: 10, start: 5, least: 4, every: 14, most: 10, room: { x1: CRAWL.x1, x2: WORLD_W }, isKept: true, from: -Infinity }
@@ -811,11 +810,12 @@ export const FLOOR_SPANS = { [HALL_FLOOR_ID]: SHELF }
 // it; it comes at the hero once he is in its pen, hearing no step of his before.
 // The last hall's far bank has another: it lies down in its burrow (`lurks`)
 // till a woodlouse lies on its back on the bank, or the hero comes to its
-// burrow (`guard`: between these x's), hearing no step of his (`hear`: how far off).
+// burrow (`guard`: between these x's), hearing no step of his (`hear`: how far off); it never leaves its
+// pen, not even for a woodlouse on its back past its end (`stays`).
 //
 export const NEWT_PENS = [
   { on: 'passage', x1: 3300, x2: 3800, count: 1, hear: 350 },
-  { on: DEN_FLOOR, x1: 3486, x2: 3800, count: 1, hear: 0, lurks: true, guard: { x1: 3616, x2: 3800 } },
+  { on: DEN_FLOOR, x1: 3486, x2: 3800, count: 1, hear: 0, lurks: true, stays: true, guard: { x1: 3616, x2: 3800 } },
   { on: HALL_FLOOR_ID, x1: 3510, x2: 3756, count: 1, hear: 0 }
 ]
 //
@@ -831,11 +831,11 @@ export const BURROW_AT = { floor: 'passage', corridor: 770, slope: 3650, tunnel:
 export const BURROW_HALF = 17
 //
 // The earthworms' nets' mouths, by floor: three in the corridor, three in
-// the depths (one by the slope's foot, two past the red pool); and every
-// mouth dug into a floor.
+// the depths (one by the slope's foot, two past the red pool), two in the last hall (on the bank between its
+// waters, by its right wall); and every mouth dug into a floor.
 //
-export const WORM_XS = { passage: [2000, 2300, 2560], depths: [1470, 2900, 2990] }
-export const BURROW_XS = { passage: [BURROW_AT.corridor, BURROW_AT.slope, BURROW_AT.tunnel, ...WORM_XS.passage], depths: WORM_XS.depths, [DEN_FLOOR]: [DEN_BURROW_X], [HALL_FLOOR_ID]: [SHELF_BURROW_X], [CRAWL.id]: [CRAWL_TUNNEL_X] }
+export const WORM_XS = { passage: [2000, 2300, 2560], depths: [1470, 2900, 2990], [DEN_FLOOR]: [2850, 4090] }
+export const BURROW_XS = { passage: [BURROW_AT.corridor, BURROW_AT.slope, BURROW_AT.tunnel, ...WORM_XS.passage], depths: WORM_XS.depths, [DEN_FLOOR]: [DEN_BURROW_X, ...WORM_XS[DEN_FLOOR]], [HALL_FLOOR_ID]: [SHELF_BURROW_X], [CRAWL.id]: [CRAWL_TUNNEL_X] }
 //
 // Where the aphids live (cave-eco.js: a newcomer grows on a plant only
 // here): the chamber right of its stalk-eye — on the chamber's own floor (`on`: the depths' dark hall lies under it, the
@@ -939,7 +939,7 @@ export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 // HOPPER_COUNT grasshoppers (cave-hopper.js): the first put on the soil
 // nearest each of HOPPERS (the passage's crest by the pool, the corridor,
 // the chamber's steps, the depths past their pit), the rest on tops of
-// the soil cave-level.js picks — all under JUMPER_TOP. The flies
+// the soil cave-level.js picks, all over the cave. The flies
 // (cave-fly.js) are two swarms (FLY_SWARMS). The first swarms round the muddy pool in the chamber's pocket, in
 // their zone (`zone`: over its water and the slope down to it, under
 // JUMPER_TOP — room to scatter in, never toward the corridor), each
@@ -953,20 +953,20 @@ export const LANTERN = { x: 195, y: BANK_Y, on: HALL_FLOOR_ID }
 // than `until`, the lake's far bank: his mud lasts just that far from wherever
 // they lift him.
 //
-export const HOPPERS = [{ x: 3780, y: 1105 }, { x: 1350, y: 1860 }, { x: 3420, y: 1217 }, { x: 2050, y: 2780 }]
-export const HOPPER_COUNT = 20
+export const HOPPERS = [{ x: 3780, y: 1207 }, { x: 1350, y: 1860 }, { x: 3420, y: 1306 }, { x: 2050, y: 2780 }]
+export const HOPPER_COUNT = 40
 export const FLY_SWARMS = [
   {
     count: 8,
-    zone: { x1: 3600, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1310 },
+    zone: { x1: 3600, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1430 },
     lure: { x1: 2990, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1480 },
-    home: { x1: 3850, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1140 }
+    home: { x1: 3850, y1: JUMPER_TOP, x2: WORLD_W - WALL_COLLIDE_W, y2: 1260 }
   },
   {
     count: 7,
     zone: { x1: 2230, y1: 3330, x2: 2760, y2: 3590 },
     lure: { x1: 2150, y1: 3300, x2: 2960, y2: 3640 },
-    home: { x1: 2300, y1: 3370, x2: 2690, y2: 3600 },
+    home: { x1: 2300, y1: 3400, x2: 2690, y2: 3600 },
     until: 3480
   }
 ]

@@ -336,6 +336,7 @@ const NOOK_X2 = Layout.entryLip(-1).x
 //
 const LURKER_IN = 150
 const MUD_CLEAR = 42
+const BY_TUNNEL = { x1: Layout.CRAWL_TUNNEL_X - 150, x2: Layout.CRAWL_TUNNEL_X + 40, y1: 2900, y2: 3010 }
 const MUD_ROOF = { y1: 1960, y2: 2260 }
 const LURKER_CLEAR = 130
 const CLEAR = [
@@ -484,7 +485,7 @@ function place() {
   const growth = Layout.FRONT_GROWTH
   const top = topOf(Layout.PLATFORMS.find(p => p.id === growth.on))
   all.forEach(pl => pl.up && pl.x >= growth.x1 && pl.x <= growth.x2 && Math.abs(pl.y - top(pl.x)) <= FRONT_GROWTH_NEAR && (pl.front = true))
-  const kept = thinned(all.filter(pl => !pl.bare)).filter(pl => !isByMud(pl))
+  const kept = oneByTunnel(thinned(all.filter(pl => !pl.bare)).filter(pl => !isByMud(pl)))
   kept.push(dripVine(), ...mudShrooms())
   return kept
 }
@@ -494,6 +495,15 @@ function place() {
 //
 function isByMud(pl) {
   return !pl.up && pl.y > MUD_ROOF.y1 && pl.y < MUD_ROOF.y2 && [...Layout.ROCK_ROOTS, Layout.HANG_SHOOTER].some(spot => Math.abs(spot.x - pl.x) < MUD_CLEAR)
+}
+//
+// Before the mouth of the woodlice's tunnel onto the low way (BY_TUNNEL) only one plant is left
+// standing, the one farthest from it: a thicket there hid who comes out.
+//
+function oneByTunnel(all) {
+  const by = all.filter(pl => pl.up && pl.x > BY_TUNNEL.x1 && pl.x < BY_TUNNEL.x2 && pl.y > BY_TUNNEL.y1 && pl.y < BY_TUNNEL.y2)
+  const left = by.reduce((best, pl) => (best && best.x <= pl.x ? best : pl), null)
+  return all.filter(pl => pl === left || !by.includes(pl))
 }
 //
 // The last hall's plants (see Layout.DEN_GROUNDS): under the depths' slab — its low way in —, under and

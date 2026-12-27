@@ -223,7 +223,7 @@ function runnerSpot({ pos }) {
   return { x: pos.x, y: pos.y, foot: pos }
 }
 function isRunnerIn(runner) {
-  return Runner.isAbout(runner) && !runner.below && !runner.coiled && runner.pos.x < Layout.LAKE_X1 && runner.pos.y < Layout.LAKE_SURFACE_Y
+  return Runner.isAbout(runner) && Runner.isOfHall(runner) && !runner.coiled && runner.pos.x < Layout.LAKE_X1 && runner.pos.y < Layout.LAKE_SURFACE_Y
 }
 function isStriderUp(strider) {
   return !Strider.isUnder(strider) && !Strider.isSunk(strider)

@@ -94,15 +94,18 @@ const SEED = 611
 // Over the bed of the lake and of the pools (POOLS: whose floor, from /
 // to X, the water's surface) the moss is wiped away from the water's surface
 // down to BED_UNDER px under the bed, the first SHORE_FADE px of it thinning
-// out. Nor where the last hall's hole opens later.
+// out. Nor where the last hall's hole opens later, nor round the shelf newt's burrow's mouth (MOUTH_BARE px either side, from MOUTH_FROM_Y down).
 //
+const MOUTH_BARE = 44
+const MOUTH_FROM_Y = 585
 const BED_UNDER = 44
 const SHORE_FADE = 14
 const POOLS = [
   { on: Layout.POCKET_POOL.on, x1: Layout.POCKET_POOL.from, x2: Layout.POCKET_POOL.x2, y: Layout.POCKET_POOL.level },
   { on: Layout.GLOW_POOL.on, x1: Layout.GLOW_POOL.x1, x2: Layout.GLOW_POOL.x2, y: Layout.GLOW_POOL.y },
   ...Layout.DEN_WATERS.map(({ on, x1, x2, level }) => ({ on, x1, x2, y: level })),
-  { on: Layout.DEN_HOLE.on, x1: Layout.DEN_HOLE.x - Layout.DEN_HOLE.bare, x2: Layout.DEN_HOLE.x + Layout.DEN_HOLE.bare, y: Layout.DEN_FROM_Y }
+  { on: Layout.DEN_HOLE.on, x1: Layout.DEN_HOLE.x - Layout.DEN_HOLE.bare, x2: Layout.DEN_HOLE.x + Layout.DEN_HOLE.bare, y: Layout.DEN_FROM_Y },
+  { on: Layout.HALL_FLOOR_ID, x1: Layout.SHELF_BURROW_X - MOUTH_BARE, x2: Layout.SHELF_BURROW_X + MOUTH_BARE, y: MOUTH_FROM_Y }
 ]
 //
 // The small hanging stones with no moss on them (`bare`), and how far from one's middle a spot is still on it (its tip hangs STONE_DEEP px down).

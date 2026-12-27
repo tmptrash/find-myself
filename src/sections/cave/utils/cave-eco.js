@@ -257,6 +257,10 @@ const LOUSE_SENSE_BUSY = 50
 const LOUSE_SENSE_UP = 70
 const LOUSE_BEAST = 160
 const LOUSE_TRAMPLE = 48
+//
+// How far under a water's surface a woodlouse is still taken to be in it.
+//
+const DROWN_DEEP = 200
 const LOUSE_TRAMPLE_SPEED = 60
 const LOUSE_FOOD = 420
 const FLIP_LIE = 2
@@ -576,6 +580,10 @@ const PART_PASSES = 2
 const LEAN_SLACK = 4
 const TIE = 0.05
 const HALF = 0.5
+//
+// How far off its place a woodlouse waiting for the hero paces (postIn).
+//
+const POST_HALF = 5
 
 /**
  * Creates the burrows' living world: its food, its animals at their
@@ -642,6 +650,7 @@ export function create(cfg) {
     tendIn: TEND,
     tunnels: [],
     penAlarms: Layout.NEWT_PENS.map(() => -Infinity),
+    cameTo: new Set(),
     spurned: new WeakMap(),
     pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, still: Boolean(cfg.pitGnawed), gnawing: false, biting: false, dying: false, ready: false, cleared: Boolean(cfg.pitGnawed), waited: 0, crew: [], touches: null, nearest: null, biteIn: 0, mouth: { x: 0, y: 0 } },
     onGnawed: cfg.onGnawed ?? null,
@@ -715,6 +724,7 @@ export function onUpdate(inst, dt, now) {
   markBurrows(inst)
   gnawPit(inst, dt)
   tend(inst, dt)
+  inst.hero.floor >= 0 && comeTo(inst)
   for (let i = 0; i < inst.aphids.length; i++) runAphid(inst, inst.aphids[i], dt)
   for (let i = 0; i < inst.worms.length; i++) runWorm(inst, inst.worms[i], dt)
   for (let i = 0; i < inst.lice.length; i++) runLouse(inst, inst.lice[i], dt)
@@ -862,6 +872,21 @@ export function onDrawBlood(inst, view) {
  */
 export function openWay(inst) {
   inst.way.open = true
+}
+
+/**
+ * The woodlice that have gone under in a water too deep for them begin to drown (Woodlouse.drown).
+ * @param {Object} inst - The world
+ * @param {{x1: number, x2: number, level: number}} water - Its span and its surface
+ * @param {(x: number, y: number) => void} onFall - One goes under at x, y
+ */
+export function drownLice(inst, water, onFall) {
+  for (let i = 0; i < inst.lice.length; i++) {
+    const louse = inst.lice[i]
+    if (!Woodlouse.isAbout(louse) || Woodlouse.isDrowning(louse) || louse.coiled || louse.x < water.x1 || louse.x > water.x2 || louse.y < water.level || louse.y > water.level + DROWN_DEEP) continue
+    Woodlouse.drown(louse)
+    onFall(louse.x, water.level)
+  }
 }
 
 /**
@@ -1944,10 +1969,12 @@ function penPop(pen, kind) {
 function placeLouse(inst, slot, at) {
   if (slot < 0) return false
   const floor = inst.floors[at.floor]
-  const louse = Woodlouse.create({ floor, x: Math.max(floor.x1, Math.min(floor.x2, at.x)), id: slot, parts: inst.parts, holes: inst.holes, way: inst.way })
+  const post = at.pen ? postIn(inst, at.pen) : null
+  const x = post && !at.isLate ? (post.x1 + post.x2) * HALF : at.x
+  const louse = Woodlouse.create({ floor, x: Math.max(floor.x1, Math.min(floor.x2, x)), id: slot, parts: inst.parts, holes: inst.holes, way: inst.way })
   const enter = at.fromOut ? Woodlouse.comeIn : Woodlouse.comeUpAt
   if (at.den >= 0 && (!enter(louse, inst, at.den, TEND) || (isSeen(inst, louse.x, louse.y) && !isWayIn(inst.holes[at.den])))) return false
-  at.pen && Woodlouse.keepWithin(louse, at.pen)
+  at.pen && Woodlouse.keepWithin(louse, at.pen, post)
   at.dir && (louse.dir = at.dir < 0 ? -1 : 1)
   louse.thinkAt = inst.time + Math.random() * THINK.louse[1]
   louse.thoughtAt = inst.time
@@ -2103,7 +2130,7 @@ function keepStocked(inst, pen) {
     if (own.filter(louse => louse.live).length >= most) return
     const from = x ?? inst.view.right + KEPT_OFF
     if (x === null && from > pen.from) return
-    placeLouse(inst, slotFor(inst, true), { floor: floor.i, x: from, den: -1, pen })
+    placeLouse(inst, slotFor(inst, true), { floor: floor.i, x: from, den: -1, pen, isLate: true })
     own.push(inst.lice[inst.lice.length - 1])
   }
 }
@@ -2396,6 +2423,26 @@ function penOf(inst, hole) {
 //
 function roomAt(inst, was) {
   return Layout.LOUSE_PENS.find(p => p.room && p.on === inst.floors[was.floor].id && was.x >= p.room.x1 && was.x <= p.room.x2)
+}
+//
+// The hero has come into a pen whose woodlice waited for him (Layout.LOUSE_PENS `waitAt`): from now on
+// they go about all of it.
+//
+function comeTo(inst) {
+  for (let i = 0; i < Layout.LOUSE_PENS.length; i++) {
+    const pen = Layout.LOUSE_PENS[i]
+    if (!pen.waitAt || inst.cameTo.has(pen) || inst.floors[inst.hero.floor].id !== pen.on || inst.hero.x < pen.x1 || inst.hero.x > pen.x2) continue
+    inst.cameTo.add(pen)
+    inst.lice.forEach(louse => louse.pen === pen && Woodlouse.keepWithin(louse, pen))
+  }
+}
+//
+// Where a woodlouse new in such a pen stands till then: the first of its places no other has (null: none, or he has come).
+//
+function postIn(inst, pen) {
+  if (!pen.waitAt || inst.cameTo.has(pen)) return null
+  const at = pen.waitAt.find(x => !inst.lice.some(louse => louse.live && louse.pen === pen && louse.post && x > louse.post.x1 && x < louse.post.x2))
+  return at === undefined ? null : { x1: at - POST_HALF, x2: at + POST_HALF }
 }
 //
 // Whether a pen (Layout.LOUSE_PENS `room`, `most`) has as many woodlice as
@@ -3440,7 +3487,7 @@ function biteLouse(inst, newt, louse, worth) {
 // one it went for last while that one still lies so —
 // it never turns from one to another of several, it takes the first and
 // eats it —, else the nearest on its floor
-// (shown; a pen's newt's too, in its pen or not): easy prey it goes for
+// (shown; a pen's newt's too, in its pen or not, but for one that never leaves it: `stays`): easy prey it goes for
 // before anything else (see FLIP_LIE) — null: none.
 //
 function flippedNear(inst, newt) {
@@ -3459,7 +3506,7 @@ function flippedNear(inst, newt) {
   return best
 }
 function isFlippedFor(inst, newt, louse) {
-  return inst.shown.louse && Woodlouse.isAbout(louse) && Woodlouse.isHelpless(louse) && hearsFlip(newt, louse) && Newt.canGo(newt, inst.floors[newt.floor], louse.x)
+  return inst.shown.louse && Woodlouse.isAbout(louse) && Woodlouse.isHelpless(louse) && !Woodlouse.isDrowning(louse) && hearsFlip(newt, louse) && !(newt.pen?.stays && (louse.x < newt.pen.x1 || louse.x > newt.pen.x2)) && Newt.canGo(newt, inst.floors[newt.floor], louse.x)
 }
 //
 // Whether a newt knows of a woodlouse on its back without seeing it: on

@@ -4,6 +4,7 @@ import { seamValueNoise } from '../../forest/utils/forest-soil-seam.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
 import * as Burrow from './cave-burrow.js'
+import * as DenShaft from './cave-den-shaft.js'
 import * as Moss from './cave-moss.js'
 import * as Sedge from './cave-sedge.js'
 import * as EdgeShade from './cave-edge-shade.js'
@@ -128,6 +129,7 @@ export function releaseSoil() {
   Ground.scanLines()
   Earth.releaseLayers()
   Platform.releaseLayers()
+  DenShaft.release()
   Burrow.releaseArt()
 }
 
@@ -141,6 +143,7 @@ export function releaseSoil() {
 export function releaseBakeInputs() {
   Earth.releaseLayers()
   Platform.releaseLayers()
+  DenShaft.release()
   Burrow.releaseArt()
   Atlas.release()
 }
@@ -377,7 +380,7 @@ function overlaps(rect, x1, y1, x2, y2) {
 //
 // The ground, on a canvas of its own (with GROUND_PAD px round the rect for
 // what reaches in from outside it): the soil with its stones, the
-// burrows dug in it; then its light taken off — but for what lies under
+// way down and the burrows dug in it; then its light taken off — but for what lies under
 // the lake's water —, all of that at its brightness and contrast (cfg earth.soil); last the moss
 // along its edges (cave-moss.js), its colours as they are — on `mossCtx`,
 // if given, alone too —, and behind it all the soft shade the soil casts on
@@ -392,6 +395,7 @@ function paintGround(ctx, rect, mossCtx) {
   overlaps(wide, Layout.WORLD_W - Layout.WALL_COLLIDE_W * 3, WALL_TOP_Y, Layout.WORLD_W + ART_PAD, Layout.WORLD_H + ART_PAD) && paintWall(gctx, 1)
   paintCeiling(gctx, wide)
   Layout.PLATFORMS.forEach(p => Platform.paint(gctx, wide, p))
+  DenShaft.paint(gctx, wide)
   Burrow.paint(gctx, wide)
   GroundDarkening.darken(gctx, wide.x1, wide.y1, ground.width, ground.height, mask => spareWater(mask, wide))
   gradeGround(gctx, CAVE_CFG.earth.soil)

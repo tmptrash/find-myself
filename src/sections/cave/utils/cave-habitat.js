@@ -41,6 +41,8 @@ const RIDE_SPAN = 12
 const FLAT_ID = 'flat'
 let floors = null
 const pools = new Map()
+const NO_SPANS = []
+const POOLS = [Layout.POCKET_POOL, { ...Layout.GLOW_POOL, level: Layout.GLOW_POOL.y }, ...Layout.DEN_WATERS]
 
 /**
  * The floors (built once per page).
@@ -105,27 +107,26 @@ export function slope(f, x) {
 }
 
 /**
- * The pool's water along a floor (its first and last column, found once):
- * the pocket's, and the depths' once its poison is gone (`glowSafe`: red, it
- * is no water to wade but death — Woodlouse.inGlowPool); null on any other
- * floor.
+ * The water along a floor nearest an X on it (each water's first and last column, found once):
+ * the pocket's, the last hall's two, and the depths' once its poison is gone (`glowSafe`: red, it
+ * is no water to wade but death — Woodlouse.inGlowPool); null on a floor with none.
  * @param {Object} f - Floor
+ * @param {number} x - World X
  * @returns {{x1: number, x2: number}|null}
  */
-export function poolSpan(f) {
-  const pool = poolOf(f)
-  if (!pool) return null
-  if (pools.has(f.id)) return pools.get(f.id)
-  let x1 = Infinity
-  let x2 = -Infinity
-  for (let x = Math.floor(pool.x1); x <= pool.x2; x++) {
-    if (Ground.topAt(f.p, x) - pool.level <= POOL_DEEP) continue
-    x1 = Math.min(x1, x)
-    x2 = Math.max(x2, x)
-  }
-  const span = x1 <= x2 ? { x1, x2 } : null
-  pools.set(f.id, span)
-  return span
+export function poolSpan(f, x) {
+  let best = null
+  for (const span of spansOf(f)) best = !best || offSpan(span, x) < offSpan(best, x) ? span : best
+  return best
+}
+
+/**
+ * Whether a floor's waters are too deep for a woodlouse to wade: what falls in drowns.
+ * @param {Object} f - Floor
+ * @returns {boolean}
+ */
+export function isDeep(f) {
+  return f.id === Layout.POCKET_POOL.on || f.id === Layout.DEN_FLOOR
 }
 
 /**
@@ -139,10 +140,12 @@ export function poolSpan(f) {
  * @returns {number} World X
  */
 export function dryStep(f, from, to, shore) {
-  const span = poolSpan(f)
-  if (!span) return to
-  if (from <= span.x1 - shore) return Math.min(to, span.x1 - shore)
-  return from >= span.x2 + shore ? Math.max(to, span.x2 + shore) : to
+  let x = to
+  for (const span of spansOf(f)) {
+    if (from <= span.x1 - shore) x = Math.min(x, span.x1 - shore)
+    else if (from >= span.x2 + shore) x = Math.max(x, span.x2 + shore)
+  }
+  return x
 }
 
 /**
@@ -156,7 +159,7 @@ export function dryStep(f, from, to, shore) {
  * @returns {number} World X
  */
 export function dryGoal(f, from, x, shore) {
-  const span = poolSpan(f)
+  const span = poolSpan(f, from)
   if (!span || from <= span.x1 - shore || from >= span.x2 + shore) return dryStep(f, from, x, shore)
   const left = span.x1 - shore
   const right = span.x2 + shore
@@ -282,12 +285,23 @@ function lineAt(f, line, x) {
   return line[n] + (line[n + 1] - line[n]) * (at - n)
 }
 //
-// The pool on a floor (its water from x1 to x2, its surface at `level`):
-// none on a floor that has none, nor the depths' while it is red.
+// The spans of the waters on a floor (see poolSpan), and how far an X lies off one (0: in it).
 //
-function poolOf(f) {
-  if (f.id === Layout.POCKET_POOL.on) return Layout.POCKET_POOL
-  if (f.id === Layout.DEN_LAKE.on) return Layout.DEN_LAKE
-  const glow = Layout.GLOW_POOL
-  return f.id === glow.on && f.glowSafe ? { x1: glow.x1, x2: glow.x2, level: glow.y } : null
+function spansOf(f) {
+  if (f.id === Layout.GLOW_POOL.on && !f.glowSafe) return NO_SPANS
+  pools.has(f.id) || pools.set(f.id, POOLS.filter(pool => pool.on === f.id).map(pool => spanOf(f, pool)).filter(Boolean))
+  return pools.get(f.id)
+}
+function spanOf(f, pool) {
+  let x1 = Infinity
+  let x2 = -Infinity
+  for (let x = Math.floor(pool.x1); x <= pool.x2; x++) {
+    if (Ground.topAt(f.p, x) - pool.level <= POOL_DEEP) continue
+    x1 = Math.min(x1, x)
+    x2 = Math.max(x2, x)
+  }
+  return x1 <= x2 ? { x1, x2 } : null
+}
+function offSpan(span, x) {
+  return Math.max(span.x1 - x, x - span.x2, 0)
 }

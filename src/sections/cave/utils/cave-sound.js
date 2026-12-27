@@ -661,8 +661,8 @@ const CRUNCH_TICK_SHARE = 0.6
 // cut, slowed and muffled as the climber's chews are (SWAMP_CHEW).
 //
 const MUNCH = { gain: 0.24, pitch: 0.94, vary: 0.1 }
-const MUNCH_PRESS = { long: [0.2, 0.3], rate: [0.78, 1], lp: [2200, 3200], gain: [0.5, 0.65] }
-const MUNCH_PART = { after: [0.2, 0.27], long: [0.08, 0.13], rate: [1.1, 1.4], lp: [2800, 4200], gain: [0.3, 0.45] }
+const MUNCH_PRESS = { long: [0.06, 0.09], rate: [0.78, 1], lp: [2200, 3200], gain: [0.5, 0.65] }
+const MUNCH_PART = { after: [0.075, 0.1], long: [0.04, 0.06], rate: [1.1, 1.4], lp: [2800, 4200], gain: [0.3, 0.45] }
 //
 // A woodlouse chewing at a root (playGnaw): a short dry rasp — white
 // noise through a band round GNAW_BAND Hz (GNAW_Q), GNAW_TIME s, its

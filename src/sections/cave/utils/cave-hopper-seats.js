@@ -1,6 +1,8 @@
+import * as DenRoot from '../components/cave-den-root.js'
 import * as DryFlowers from '../components/cave-dry-flowers.js'
 import * as GlowShroom from '../components/cave-glow-shroom.js'
 import * as Lantern from '../components/cave-lantern.js'
+import * as PoolRoot from '../components/cave-pool-root.js'
 import * as StalkEye from '../components/cave-stalk-eye.js'
 import * as ThornShooter from '../components/cave-thorn-shooter.js'
 import * as Front from './cave-front.js'
@@ -8,7 +10,8 @@ import * as Front from './cave-front.js'
 // Everything a grasshopper leaps at and sits on besides the soil, which it
 // walks (Hopper's cfg.eyes): the living stalk-eyes, the dry flowers' heads, a
 // withered thorn shooter's dry stalk, the big stones, the
-// small plants' tops, the glowing mushrooms' caps, the lantern mushroom's cap
+// small plants' tops, the glowing mushrooms' caps, the lantern mushroom's cap, the
+// roots drops fall from (ROOT) and the last hall's big root (TREE: TREE_PARTS, one on each)
 // — and the hero himself, his head, while he stands still (HERO_STILL s
 // before the first leaps at him; two at the most, one a side): the moment he
 // moves or jumps they spring off him.
@@ -19,8 +22,8 @@ import * as Front from './cave-front.js'
 // stalk-eye none carries two of them. The stakes' points are no seat: among them it comes down
 // onto the soil itself.
 //
-export const KIND = { EYE: 'eye', FLOWER: 'flower', STICK: 'stick', STONE: 'stone', PLANT: 'plant', SHROOM: 'shroom', CAP: 'cap', HERO: 'hero' }
-const CHANCE = { eye: 1, flower: 1.2, stick: 1.2, stone: 1, plant: 0.8, shroom: 1, cap: 0.7, hero: 3 }
+export const KIND = { EYE: 'eye', FLOWER: 'flower', STICK: 'stick', STONE: 'stone', PLANT: 'plant', SHROOM: 'shroom', CAP: 'cap', ROOT: 'root', TREE: 'tree', HERO: 'hero' }
+const CHANCE = { eye: 1, flower: 1.2, stick: 1.2, stone: 1, plant: 0.8, shroom: 1, cap: 0.7, root: 1.2, tree: 1.2, hero: 3 }
 const HERO_STILL = 1.2
 //
 // Nearer than LEAP_LEAST px it does not leap at a thing: it is there.
@@ -39,6 +42,13 @@ const HEAD_FAN = 0.85
 //
 const STALK_FROM = 0.35
 const STALK_HALF = 0.3
+//
+// Of a root it takes this part of its way from the ground to its tip (share: the drops' own end is let be), of the big
+// one these, standing ROOT_OUT of its width out of its middle line.
+//
+const ROOT_PART = [0.12, 0.84]
+const TREE_PARTS = [[0.18, 0.4], [0.42, 0.62], [0.64, 0.97]]
+const ROOT_OUT = 0.55
 const UP = -Math.PI / 2
 
 /**
@@ -50,6 +60,8 @@ const UP = -Math.PI / 2
  * @param {Object} cfg.front - The stones and the plants (Front inst)
  * @param {Array<Object>} cfg.shrooms - The glowing mushrooms
  * @param {Object} cfg.lantern - The lantern mushroom
+ * @param {Array<Object>} cfg.roots - The roots drops fall from (PoolRoot insts)
+ * @param {Object} cfg.tree - The last hall's big root (DenRoot inst)
  * @param {() => {x: number, y: number, still: number}|null} cfg.heroAt - The hero's middle as he is drawn and how long he has stood still (s); null while he is not about
  * @param {(kind: string) => boolean} cfg.isShown - Whether a kind is drawn (the layers panel)
  * @param {(seat: number) => boolean} cfg.isTaken - Whether a grasshopper sits on it
@@ -64,10 +76,12 @@ export function create(cfg) {
     ...Front.plantTops().map(perch => ({ kind: KIND.PLANT, perch })),
     ...cfg.shrooms.flatMap((shroom, i) => shroom.caps.map(cap => ({ kind: KIND.SHROOM, i, cap }))),
     ...Lantern.capSpots(cfg.lantern).map(spot => ({ kind: KIND.CAP, x: spot.x, y: spot.y })),
+    ...cfg.roots.map(root => ({ kind: KIND.ROOT, root, x: PoolRoot.lineOf(root)[0].x, y: PoolRoot.lineOf(root)[0].y, part: ROOT_PART })),
+    ...TREE_PARTS.map(part => ({ kind: KIND.TREE, part })),
     { kind: KIND.HERO, side: -1 },
     { kind: KIND.HERO, side: 1 }
   ]
-  return { ...cfg, seats, at: { x: 0, y: 0, nx: 0, ny: -1 }, spot: { bulb: true, a: UP, u: 1, side: 1 } }
+  return { ...cfg, seats, at: { x: 0, y: 0, nx: 0, ny: -1 }, ends: [{ x: 0, y: 0 }, { x: 0, y: 0 }], spot: { bulb: true, a: UP, u: 1, side: 1 } }
 }
 
 /**
@@ -139,8 +153,9 @@ export function near(inst, i, x, y, spot) {
   if (seat.kind === KIND.EYE) return StalkEye.nearestSpot(inst.eyes[seat.i], x, y, spot)
   if (inst.isTaken(i)) return Infinity
   if (seat.kind === KIND.FLOWER) return DryFlowers.nearestSeat(inst.flowers, seat.i, x, y, spot)
-  spot.bulb = seat.kind !== KIND.STICK
+  spot.bulb = !isLong(seat)
   spot.a = seat.kind === KIND.HERO ? angleFrom(inst, x, y) : UP
+  seat.part && nearestOnRoot(inst, seat, x, y, spot)
   seat.kind === KIND.STICK && nearestOnStalk(inst.shooters[seat.i], x, y, spot)
   return placeOf(inst, i, spot, inst.at) ? Math.hypot(x - inst.at.x, y - inst.at.y) : Infinity
 }
@@ -158,6 +173,7 @@ export function placeOf(inst, i, spot, out) {
   if (!inst.isShown(seat.kind)) return false
   if (seat.kind === KIND.EYE) return StalkEye.landingAt(inst.eyes[seat.i], spot, out)
   if (seat.kind === KIND.STICK) return onStalk(inst.shooters[seat.i], spot, out)
+  if (seat.part) return onRoot(inst, seat, spot, out)
   if (seat.kind === KIND.HERO) return onHead(inst, seat, spot, out)
   out.nx = 0
   out.ny = -1
@@ -192,6 +208,7 @@ export function nudge(inst, i, vx) {
   const seat = inst.seats[i]
   seat.kind === KIND.FLOWER && DryFlowers.nudge(inst.flowers, seat.i, vx)
   seat.kind === KIND.PLANT && Front.nudge(inst.front, seat.perch, vx)
+  seat.kind === KIND.ROOT && PoolRoot.nudge(seat.root, vx)
   seat.kind === KIND.SHROOM && GlowShroom.nudge(inst.shrooms[seat.i], vx)
 }
 
@@ -211,13 +228,13 @@ export function shake(inst, i, vx) {
 //
 function distanceTo(inst, i, x, y, r, view) {
   const seat = inst.seats[i]
-  if (seat.x !== undefined && (Math.abs(seat.x - x) > r || Math.abs(seat.y - y) > r)) return Infinity
+  if (seat.x !== undefined && !seat.part && (Math.abs(seat.x - x) > r || Math.abs(seat.y - y) > r)) return Infinity
   if (seat.perch && (Math.abs(seat.perch.x - x) > r || Math.abs(seat.perch.y - y) > r)) return Infinity
   if (seat.kind === KIND.HERO && !((inst.heroAt()?.still ?? 0) >= HERO_STILL)) return Infinity
   const { at, spot } = inst
-  spot.bulb = seat.kind !== KIND.STICK
+  spot.bulb = !isLong(seat)
   spot.a = UP
-  spot.u = 1
+  spot.u = seat.part ? (seat.part[0] + seat.part[1]) / 2 : 1
   if (!placeOf(inst, i, spot, at)) return Infinity
   if (at.x < view.left || at.x > view.right || at.y < view.top || at.y > view.bottom) return Infinity
   const d = Math.hypot(at.x - x, at.y - y)
@@ -240,6 +257,56 @@ function onHead(inst, seat, spot, out) {
 function angleFrom(inst, x, y) {
   const hero = inst.heroAt()
   return hero ? Math.atan2(y - hero.y - HEAD_DY, x - hero.x) : UP
+}
+//
+// Whether it is sat on along its length, on one side of it.
+//
+function isLong(seat) {
+  return seat.kind === KIND.STICK || Boolean(seat.part)
+}
+//
+// On a root, `spot.u` of the way along it (within the seat's part of it), on its `spot.side`.
+//
+function onRoot(inst, seat, spot, out) {
+  const last = lastOf(seat)
+  const at = Math.max(seat.part[0], Math.min(seat.part[1], spot.u)) * last
+  const i = Math.min(last - 1, Math.floor(at))
+  const [a, b] = inst.ends
+  pointOf(inst, seat, i, a)
+  pointOf(inst, seat, i + 1, b)
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
+  const off = widthOf(seat, i) * ROOT_OUT
+  spot.bulb = false
+  out.nx = -(b.y - a.y) / len * spot.side
+  out.ny = (b.x - a.x) / len * spot.side
+  out.x = a.x + (b.x - a.x) * (at - i) + out.nx * off
+  out.y = a.y + (b.y - a.y) * (at - i) + out.ny * off
+  return true
+}
+function nearestOnRoot(inst, seat, x, y, spot) {
+  const last = lastOf(seat)
+  const [a, b] = inst.ends
+  let best = Infinity
+  let near = 0
+  for (let i = Math.ceil(seat.part[0] * last); i <= seat.part[1] * last; i++) {
+    pointOf(inst, seat, i, a)
+    const d = Math.hypot(a.x - x, a.y - y)
+    d < best && (best = d, near = i)
+  }
+  const i = Math.min(near, last - 1)
+  pointOf(inst, seat, i, a)
+  pointOf(inst, seat, i + 1, b)
+  spot.u = near / last
+  spot.side = (x - a.x) * -(b.y - a.y) + (y - a.y) * (b.x - a.x) < 0 ? -1 : 1
+}
+function lastOf(seat) {
+  return seat.kind === KIND.TREE ? DenRoot.BIG_ROWS : PoolRoot.lineOf(seat.root).length - 1
+}
+function pointOf(inst, seat, i, out) {
+  seat.kind === KIND.TREE ? DenRoot.pointAt(inst.tree, i, out) : PoolRoot.pointAt(seat.root, i, out)
+}
+function widthOf(seat, i) {
+  return seat.kind === KIND.TREE ? DenRoot.widthAt(i) : PoolRoot.lineOf(seat.root)[i].w
 }
 //
 // On a withered shooter's stalk, `spot.u` of the way up it, on its

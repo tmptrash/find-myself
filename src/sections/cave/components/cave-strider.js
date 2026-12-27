@@ -231,6 +231,7 @@ const SET_AT = [0.22, 0.5, 0.78]
 const SET_SIZE = 0.62
 const SET_SIZE_RANGE = 0.16
 const SET_SEED = 5310
+const LAKE_SET = { id: LINE_ID, at: SET_AT }
 const atlasFor = new WeakMap()
 let atlas = null
 
@@ -303,22 +304,23 @@ export function create(cfg) {
 }
 
 /**
- * Creates the level's striders, spread over the widest open stretch of the
- * lake (between the blocks).
+ * Creates a lake's striders, spread over the widest open stretch of it
+ * (between the blocks).
  * @param {Object} k - Kaplay instance
  * @param {Object} lake - Lake instance (cave-lake.js)
  * @param {Array<{x1: number, x2: number}>} [blocks] - Stretches of the surface none of them crosses
  * @param {Array<{x: number, dir: number}>|null} [kept=null] - Their places as keep gave them (each put back there)
+ * @param {{id: string, at: number[]}} [set] - Their lines' ids begin so, and where on that stretch each starts (shares of it)
  * @returns {Array<Object>} Strider instances
  */
-export function createAll(k, lake, blocks = [], kept = null) {
+export function createAll(k, lake, blocks = [], kept = null, set = LAKE_SET) {
   const rng = createSeededRandom(SET_SEED)
   const span = freeStretch(CaveLake.openSpan(lake), blocks, NaN)
-  return SET_AT.map((share, i) => create({
+  return set.at.map((share, i) => create({
     k,
     lake,
     blocks,
-    id: LINE_ID + i,
+    id: set.id + i,
     x: Number.isFinite(kept?.[i]?.x) ? kept[i].x : span.x1 + (span.x2 - span.x1) * share,
     dir: keptDir(kept?.[i], rng),
     size: SET_SIZE + rng() * SET_SIZE_RANGE,

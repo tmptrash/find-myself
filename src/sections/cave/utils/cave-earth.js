@@ -273,6 +273,23 @@ export function soilLayer(body, seed, key = null) {
 }
 
 /**
+ * Digs a way through a piece of soil already painted, its walls edged as a body's own are.
+ * @param {{canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D}} layer - World-translated, solid soil on it
+ * @param {Object} way
+ * @param {Array<{x: number, y: number}>} way.first - Cut out before the edges are laid
+ * @param {Array<{x: number, y: number}>} way.last - Cut out of everything after that
+ * @param {Array<Object>} way.edges - soilLayer() edges
+ * @param {number} seed - Seed
+ */
+export function digThrough({ canvas, ctx }, way, seed) {
+  const rng = createSeededRandom(seed)
+  cutOut(ctx, way.first)
+  way.edges.forEach(edge => paintEdgeChain(ctx, rng, edge))
+  cutOut(ctx, way.last)
+  hardenEdges(ctx, canvas.width, canvas.height)
+}
+
+/**
  * Paints a soil mass (its layer is built once per page under `opts.key`
  * and reused), shaded behind the platforms unless it is plain.
  * @param {CanvasRenderingContext2D} ctx - World-translated context

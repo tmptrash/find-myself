@@ -120,7 +120,7 @@ export function placeStones(box, inside, names, seed) {
     out.push(stone)
     stone.size === S.middling && gather(rng, names, stone, grid, inside, out)
   })
-  S.boulders && layBoulders(createSeededRandom(seed + BOULDER_SEED), box, inside, names, grid, out)
+  layBoulders(createSeededRandom(seed + BOULDER_SEED), box, inside, names, grid, out)
   return out.sort((a, b) => b.size - a.size)
 }
 //

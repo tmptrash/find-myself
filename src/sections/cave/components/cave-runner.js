@@ -228,7 +228,7 @@ const BRAKE = 2600
 const REVERSE_CHANCE = 0.25
 const END_PAD = 18
 const FEAR_R = 200
-const HOPPER_FEAR_R = 90
+export const HOPPER_FEAR_R = 90
 const FLEE_SPEED = 420
 const FLEE_ACCEL = 5000
 const FLEE_TIME = 0.5
@@ -376,6 +376,10 @@ const CATCH_R = 9
 // Off-view margin (world px) past which a runner is not drawn.
 //
 const CULL_MARGIN = 60
+//
+// Farther than this out of sight its legs are not worked out: they are put down anew once it comes nearer.
+//
+const LEGS_MARGIN = 260
 const MODE = { DASH: 'dash', PAUSE: 'pause' }
 //
 // The level's runners (createAll): how many, spread over the lake hall's
@@ -385,21 +389,30 @@ const MODE = { DASH: 'dash', PAUSE: 'pause' }
 // it alike). The first SET_HUNTERS start on a top in the fireflies' air
 // (its outward normal within TOP_DOWN of straight up, JUMP_HIGH px or more
 // under their highest reach and at most HUNT_BAND px under their lowest),
-// where they will hunt them; the last SET_BELOW live in the corridors
-// under the lake (below: anywhere on the soil's outline lower than the
-// passage's top, Layout.PASSAGE_TOP_Y) — there they start, and there they
-// come back to when something has eaten them (backSpot), never through
-// the way in at the top. More runners made later (spawn) take the same
-// share of them below.
+// where they will hunt them. The others live on the cave's other tiers (TIERS, `count` on each: the hall's
+// own first; the chamber, the corridor, the depths, the last hall — each the soil's outline within
+// its box, a spot in two of them the first one's) — there they start, and there they
+// come back to when something has eaten them (backSpot), out of sight, never through
+// the way in at the top (with no such spot found in TIER_TRIES looks, again TIER_AGAIN s later): their number
+// stays the same. More runners made later (nextTier) go where the fewest are for its count.
 //
 const SET_COUNT = 10
-const SET_BELOW = 3
 const SET_MIN_RUN = 250
 const SET_SIZE = 0.85
 const SET_SIZE_RANGE = 0.3
 const SET_SEED = 5150
 const SET_HUNTERS = 3
 const HUNT_BAND = 120
+const TIERS = [
+  { count: SET_COUNT },
+  { count: 5, x1: 2760, x2: Layout.WORLD_W, y1: 660, y2: 1480 },
+  { count: 6, x1: 0, x2: 2960, y1: 1462, y2: 1900 },
+  { count: 7, x1: 0, x2: Layout.WORLD_W, y1: 1900, y2: Layout.DEN_FROM_Y },
+  { count: 8, x1: 0, x2: Layout.WORLD_W, y1: Layout.DEN_FROM_Y, y2: Infinity }
+]
+const TIER_TRIES = 30
+const TIER_AGAIN = 0.5
+const TIER_CLEAR = 80
 //
 // A runner something caught (snatch) is gone for GONE_TIME..+RANGE s,
 // then comes back — one something holds while it eats it (hold) is gone
@@ -461,7 +474,7 @@ const PIECE_ENDS = [-380, 360]
 const PIECE_KEY = 4096
 const FLESH_W = 44
 const atlasFor = new WeakMap()
-const belowFor = new WeakMap()
+const tierSpotsFor = new WeakMap()
 //
 // The level's runs a runner runs on (levelRuns): every crawl run but
 // those round a floating platform (Layout's FLOAT kind: a small slab
@@ -557,6 +570,7 @@ export function create(cfg) {
     hip: { x: 0, y: 0 },
     hipAt: { x: 0, y: 0 },
     goneFor: 0,
+    isFar: false,
     coiled: false,
     kick: 0,
     pieceLo: -Infinity,
@@ -568,7 +582,7 @@ export function create(cfg) {
     goal: null,
     goalFor: 0,
     hurry: false,
-    below: false,
+    tier: 0,
     landed: 0,
     landedSeen: 0,
     heardAt: 0
@@ -581,96 +595,106 @@ export function create(cfg) {
 /**
  * How many runners a level starts with when none were kept.
  */
-export const DEFAULT_COUNT = SET_COUNT
+export const DEFAULT_COUNT = TIERS.reduce((sum, tier) => sum + tier.count, 0)
 
 /**
  * Creates the level's runners on its crawl runs (Surface.crawlRuns) — as
- * many as were kept (keep), each where it was if that is where it lives
- * (under the lake or not); SET_COUNT of them when none were kept in this
- * form.
+ * many as were kept (keep), each where it was if that is on its own tier;
+ * DEFAULT_COUNT of them when none were kept in this form.
  * @param {Object} k - Kaplay instance
  * @param {Array<Object>|null} [kept=null] - Their places as keep gave them
- * @param {number} [below=SET_BELOW] - How many of them live under the lake (0 for a picture of the hall)
+ * @param {boolean} [isHallOnly=false] - Only the lake hall's own (a picture of the hall)
  * @returns {Array<Object>} Runner instances
  */
-export function createAll(k, kept = null, below = SET_BELOW) {
+export function createAll(k, kept = null, isHallOnly = false) {
   const rng = createSeededRandom(SET_SEED)
   const all = levelRuns()
-  const runs = all.filter(run => run.len >= SET_MIN_RUN && !isBelow(run, run.len * HALF))
+  const runs = hallRuns(all)
   const total = runs.reduce((sum, run) => sum + run.len, 0)
   const tops = huntingTops(runs)
-  const deep = belowSpots(all)
-  const count = kept?.length && kept.every(was => was === null || typeof was.below === 'boolean') ? kept.length : SET_COUNT
-  return Array.from({ length: count }, (_, i) => {
-    const under = deep.length > 0 && i >= count - below
-    const top = !under && i < SET_HUNTERS && tops.length ? tops[Math.floor(rng() * tops.length)] : null
+  const isKept = Boolean(kept?.length) && kept.every(was => was === null || Number.isInteger(was.tier))
+  const tiers = isHallOnly ? Array(SET_COUNT).fill(0) : tiersOf(isKept ? kept.length : DEFAULT_COUNT)
+  return tiers.map((tier, i) => {
+    const top = !tier && i < SET_HUNTERS && tops.length ? tops[Math.floor(rng() * tops.length)] : null
     let pick = rng() * total
-    const spot = under ? deep[Math.floor(rng() * deep.length)] : null
+    const spots = tier ? tierSpots(all, tier) : []
+    const spot = spots.length ? spots[Math.floor(rng() * spots.length)] : null
     const run = spot?.run ?? top?.run ?? runs[i - SET_HUNTERS] ?? runs.find(r => (pick -= r.len) < 0) ?? runs[runs.length - 1]
     const s = spot?.s ?? (top ? top.s : rng() * run.len)
     const dir = rng() < HALF ? -1 : 1
     const size = SET_SIZE + rng() * SET_SIZE_RANGE
     const seed = Math.floor(rng() * SET_SEED)
-    const was = keptOn(all, kept?.[i], under)
+    const was = isKept ? keptOn(all, kept[i], tier) : null
     const inst = create({ k, run: was?.run ?? run, s: was?.s ?? s, dir: was?.dir ?? dir, size, seed })
-    inst.below = under
+    inst.tier = tier
     return inst
   })
 }
 
 /**
- * One more runner of the level's, made now: under the lake (below) or in
- * the hall, anywhere there on a long enough run.
+ * One more runner of the level's, made now, anywhere on its tier.
  * @param {Object} k - Kaplay instance
- * @param {boolean} below - It lives under the lake
+ * @param {number} tier - The tier it lives on (nextTier's)
  * @returns {Object} Runner instance
  */
-export function spawn(k, below) {
+export function spawn(k, tier) {
   const all = levelRuns()
-  const runs = all.filter(run => run.len >= SET_MIN_RUN && !isBelow(run, run.len * HALF))
-  const deep = belowSpots(all)
-  const under = below && deep.length > 0
-  const spot = under ? deep[Math.floor(Math.random() * deep.length)] : null
+  const runs = hallRuns(all)
+  const spots = tier ? tierSpots(all, tier) : []
+  const spot = spots.length ? spots[Math.floor(Math.random() * spots.length)] : null
   const run = spot?.run ?? runs[Math.floor(Math.random() * runs.length)]
   const inst = create({ k, run, s: spot?.s ?? Math.random() * run.len, dir: Math.random() < HALF ? -1 : 1, size: SET_SIZE + Math.random() * SET_SIZE_RANGE, seed: Math.floor(Math.random() * SET_SEED) })
-  inst.below = under
+  inst.tier = tier
   return inst
 }
 
 /**
- * How many of a number of the level's runners live under the lake (the
- * share SET_BELOW of SET_COUNT).
- * @param {number} count - How many runners
+ * The tier with the fewest of some runners for its count (see TIERS): where one more goes.
+ * @param {Array<Object>} runners - Runner instances
  * @returns {number}
  */
-export function belowShare(count) {
-  return Math.round(count * SET_BELOW / SET_COUNT)
+export function nextTier(runners) {
+  return pickTier(runners.map(runner => runner.tier), 1, 1)
 }
 
 /**
- * Where a runner turns up again once something has eaten it: one that
- * lives under the lake somewhere on the soil's outline down there, any
- * other at the way in at the top (entrySpot).
+ * The tier with the most of some runners for its count: where one is taken away.
+ * @param {Array<Object>} runners - Runner instances
+ * @returns {number}
+ */
+export function fullestTier(runners) {
+  return pickTier(runners.map(runner => runner.tier), -1, 0)
+}
+
+/**
+ * Whether a runner lives in the lake hall, not on a tier under or beside it.
  * @param {Object} inst - Runner instance
- * @returns {{x: number, y: number}} World spot (for snatch, comeFrom)
+ * @returns {boolean}
+ */
+export function isOfHall(inst) {
+  return inst.tier === 0
+}
+
+/**
+ * Where a runner turns up again once something has eaten it: one of the lake hall at the
+ * way in at the top (entrySpot), any other somewhere on its own tier out of sight, looked for then.
+ * @param {Object} inst - Runner instance
+ * @returns {{x: number, y: number}|null} World spot (for snatch, hold; null: its tier)
  */
 export function backSpot(inst) {
-  const deep = inst.below ? belowSpots(levelRuns()) : []
-  if (!deep.length) return entrySpot()
-  const at = deep[Math.floor(Math.random() * deep.length)]
-  return { x: at.x, y: at.y }
+  return isOfHall(inst) ? entrySpot() : null
 }
 
 /**
  * Where the runner is, to be kept (createAll puts it back there): its
  * crawl run (its place in Surface.crawlRuns), how far along it, its way,
- * whether it lives under the lake.
+ * its tier.
  * @param {Object} inst - Runner instance
- * @returns {{run: number, s: number, dir: number, below: boolean}|null} Null on a run of another mask
+ * @returns {{run: number, s: number, dir: number, tier: number}|null} Null on a run of another mask
  */
 export function keep(inst) {
   const run = levelRuns().indexOf(inst.run)
-  return run < 0 ? null : { run, s: Math.round(placeOn(inst.run, inst.s)), dir: inst.dir, below: Boolean(inst.below) }
+  return run < 0 ? null : { run, s: Math.round(placeOn(inst.run, inst.s)), dir: inst.dir, tier: inst.tier }
 }
 
 /**
@@ -683,8 +707,9 @@ export function keep(inst) {
  * @param {(f: Object) => void} food.onEat - A firefly is eaten
  * @param {{x: number, y: number}|null} [beast] - A predator's nearest part (the climber): fled as the hero is, never got used to
  * @param {{x: number, y: number}|null} [hopper] - The grasshopper nearest it: fled as the beast is, from nearer (see HOPPER_FEAR_R)
+ * @param {{left: number, top: number, right: number, bottom: number}|null} [view] - Visible world rect: one eaten turns up out of it
  */
-export function onUpdate(inst, heroPos, food = null, beast = null, hopper = null) {
+export function onUpdate(inst, heroPos, food = null, beast = null, hopper = null, view = null) {
   const dt = inst.k.dt()
   if (inst.coiled) {
     inst.tailPhase += dt * (TAIL_HZ + TAIL_RUN_HZ)
@@ -692,7 +717,7 @@ export function onUpdate(inst, heroPos, food = null, beast = null, hopper = null
   }
   if (inst.goneFor > 0) {
     inst.goneFor -= dt
-    inst.goneFor <= 0 && turnUp(inst)
+    inst.goneFor <= 0 && turnUp(inst, view)
     return
   }
   inst.fleeHold = Math.max(0, inst.fleeHold - dt)
@@ -714,7 +739,7 @@ export function onUpdate(inst, heroPos, food = null, beast = null, hopper = null
   move(inst, dt)
   spring(inst, dt)
   placeBody(inst)
-  updateLegs(inst, dt)
+  walkLegs(inst, dt, view)
   food && watch(inst, dt, food)
   aimNeck(inst, inst.hunt?.f, 0, dt)
   inst.dir === inst.faced ? inst.turn = Math.min(1, inst.turn + dt / TURN_TIME) : turnRound(inst)
@@ -778,7 +803,7 @@ export function isDodging(inst) {
  * a while (see GONE_TIME), then turns up at `from` and runs toward where
  * `toward` says then.
  * @param {Object} inst - Runner instance
- * @param {{x: number, y: number}} from - Where it comes back (world)
+ * @param {{x: number, y: number}|null} from - Where it comes back (world; null: somewhere on its own tier, out of sight)
  * @param {() => ({x: number, y: number}|null)} toward - Where it runs once back (null: anywhere)
  */
 export function snatch(inst, from, toward) {
@@ -791,7 +816,7 @@ export function snatch(inst, from, toward) {
  * while more (see GONE_TIME), and turns up at `from` running toward where
  * `toward` says then.
  * @param {Object} inst - Runner instance
- * @param {{x: number, y: number}} from - Where it comes back (world)
+ * @param {{x: number, y: number}|null} from - Where it comes back (world; null: somewhere on its own tier, out of sight)
  * @param {() => ({x: number, y: number}|null)} toward - Where it runs once back (null: anywhere)
  */
 export function hold(inst, from, toward) {
@@ -1072,11 +1097,11 @@ export function onDraw(inst, view) {
 // A kept place on its run — if the runner lives where that place is
 // (under the lake or not).
 //
-function keptOn(runs, was, under) {
+function keptOn(runs, was, tier) {
   const run = runs[was?.run]
-  if (!run || !Number.isFinite(was.s)) return null
+  if (!run || was.tier !== tier || !Number.isFinite(was.s)) return null
   const s = placeOn(run, was.s)
-  return isBelow(run, s) === under ? { run, s, dir: was.dir < 0 ? -1 : 1 } : null
+  return isBelow(run, s) === tier > 1 ? { run, s, dir: was.dir < 0 ? -1 : 1 } : null
 }
 //
 // A place `s` px along a run as a place on it: round a closed run by its
@@ -1094,15 +1119,41 @@ function isBelow(run, s) {
   return Surface.sample(run, s, {}).y > Layout.PASSAGE_TOP_Y
 }
 //
-// Every point of the long runs (SET_MIN_RUN px or more) under the lake:
-// where a runner that lives there may be put (found once per run list).
+// The long runs (SET_MIN_RUN px or more) of the lake hall.
 //
-function belowSpots(runs) {
-  if (belowFor.has(runs)) return belowFor.get(runs)
-  const spots = []
-  runs.forEach(run => run.len >= SET_MIN_RUN && run.pts.forEach((pt, i) => pt.y > Layout.PASSAGE_TOP_Y && spots.push({ run, s: run.s[i], x: pt.x, y: pt.y })))
-  belowFor.set(runs, spots)
+function hallRuns(all) {
+  return all.filter(run => run.len >= SET_MIN_RUN && !isBelow(run, run.len * HALF))
+}
+//
+// Every point of the long runs on a tier but the hall's: where a runner that lives there may be put
+// (found once per run list).
+//
+function tierSpots(runs, tier) {
+  tierSpotsFor.has(runs) || tierSpotsFor.set(runs, spotsByTier(runs))
+  return tierSpotsFor.get(runs)[tier]
+}
+function spotsByTier(runs) {
+  const spots = TIERS.map(() => [])
+  runs.forEach(run => run.len >= SET_MIN_RUN && run.pts.forEach((pt, i) => {
+    const tier = TIERS.findIndex(({ x1, x2, y1, y2 }) => pt.x >= x1 && pt.x <= x2 && pt.y >= y1 && pt.y < y2)
+    tier > 0 && spots[tier].push({ run, s: run.s[i], x: pt.x, y: pt.y })
+  }))
   return spots
+}
+//
+// The tiers of so many runners, the hall's first.
+//
+function tiersOf(count) {
+  const tiers = []
+  while (tiers.length < count) tiers.push(pickTier(tiers, 1, 1))
+  return tiers.sort((a, b) => a - b)
+}
+//
+// The tier that has, with `more` more there, the least (`way` 1) or the most (-1) of the given for its count.
+//
+function pickTier(tiers, way, more) {
+  const shares = TIERS.map((tier, i) => way * (tiers.filter(one => one === i).length + more) / tier.count)
+  return shares.indexOf(Math.min(...shares))
 }
 function crossEntry(inst) {
   const here = inst.run.pts[inst.dir > 0 ? inst.run.pts.length - 1 : 0]
@@ -1138,8 +1189,20 @@ function turnRound(inst) {
 function isEntryTop(p) {
   return p.y < ENTRY_TOP && Math.abs(p.x - Layout.ENTRY_X) < ENTRY_REACH
 }
-function turnUp(inst) {
-  comeFrom(inst, inst.comeFrom, inst.toward?.() ?? null)
+function turnUp(inst, view) {
+  const from = inst.comeFrom ?? unseenSpot(inst, view)
+  from ? comeFrom(inst, from, inst.toward?.() ?? null) : (inst.goneFor = TIER_AGAIN)
+}
+//
+// A spot on its tier out of sight (null: none found now).
+//
+function unseenSpot(inst, view) {
+  const spots = tierSpots(levelRuns(), inst.tier)
+  for (let i = 0; i < TIER_TRIES && spots.length; i++) {
+    const { x, y } = spots[Math.floor(Math.random() * spots.length)]
+    if (!view || x < view.left - TIER_CLEAR || x > view.right + TIER_CLEAR || y < view.top - TIER_CLEAR || y > view.bottom + TIER_CLEAR) return { x, y }
+  }
+  return null
 }
 //
 // Gone from its run (see snatch): out of everything else's way — a
@@ -1777,6 +1840,17 @@ function replant(inst, leg) {
   leg.step = null
   leg.liftU = null
   plantAt(inst, leg)
+}
+//
+// Its legs as it goes: none far out of sight (LEGS_MARGIN).
+//
+function walkLegs(inst, dt, view) {
+  const { pos } = inst
+  const wasFar = inst.isFar
+  inst.isFar = Boolean(view) && (pos.x < view.left - LEGS_MARGIN || pos.x > view.right + LEGS_MARGIN || pos.y < view.top - LEGS_MARGIN || pos.y > view.bottom + LEGS_MARGIN)
+  if (inst.isFar) return
+  wasFar && inst.legs.forEach(leg => replant(inst, leg))
+  updateLegs(inst, dt)
 }
 //
 // Steps the legs on; once all stand, the tripod whose turn it is (or else

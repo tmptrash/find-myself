@@ -734,6 +734,7 @@ const SHORE_BRANCH_PLAT_HIDE_Y = -5000
 //
 const KEY_FLOWER_SEEN = 'forest.flowerSeen'
 const KEY_INTRO_SHOWN = 'forest.introShown'
+const KEY_INTRO_DEATHS = 'forest.introDeaths'
 const KEY_LEVEL_STATE = 'forest.levelState'
 const KEY_LEFT_BRANCH_REACHED = 'forest.leftBranchReached'
 const KEY_RIGHT_BRANCH_REACHED = 'forest.rightBranchReached'
@@ -794,6 +795,11 @@ let forestBirdsAudio = null
 // a movement binding.
 //
 const INTRO_ADVANCE_KEY = 'enter'
+//
+// Not closed yet, it comes back after a death, but not after this many of them
+// (counted anew when the page is reloaded or the level restarted).
+//
+const INTRO_DEATHS_MOST = 2
 //
 // After the opening camera settles, wait this long before showing the controls bubble.
 //
@@ -2119,6 +2125,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     if (await forestBootstrapPause(bootstrap, 93, session)) return
     inst.midges.worldLife = 1
     forgetOncePerPage(KEY_INTRO_SHOWN)
+    forgetOncePerPage(KEY_INTRO_DEATHS)
     inst.pendingForestIntro = !get(KEY_INTRO_SHOWN, false)
     applyLayerVisibility(inst)
     inst.layers = Layers.create(forestLayersCfg(inst))
@@ -2298,7 +2305,21 @@ function startForestIntro(inst) {
   inst.cancelIntroInput = bindStartGameKeys(inst.k, key => key === INTRO_ADVANCE_KEY && StartBubble.dismiss(inst.startBubble)).cancel
 }
 //
-// Closes the controls bubble for good; it never shows again.
+// The hero died with the controls bubble not closed yet: after the last death
+// it is still shown for, it is closed.
+//
+function countIntroDeath(inst) {
+  if (get(KEY_INTRO_SHOWN, false)) return
+  const deaths = get(KEY_INTRO_DEATHS, 0) + 1
+  set(KEY_INTRO_DEATHS, deaths)
+  if (deaths < INTRO_DEATHS_MOST) return
+  inst.pendingForestIntro = false
+  StartBubble.dismiss(inst.startBubble)
+  set(KEY_INTRO_SHOWN, true)
+}
+//
+// Closes the controls bubble: it shows no more till the page is reloaded or
+// the level restarted.
 //
 function finishForestIntro(inst) {
   inst.cancelIntroInput()
@@ -5839,6 +5860,7 @@ function finishDrowning(inst) {
   char && (char.hidden = true)
   chimeForestDeath(inst)
   inst.dropHint && DropHint.onHeroDeath(inst.dropHint)
+  countIntroDeath(inst)
   inst.k.wait(DROWN_RESTART_DELAY, () => {
     set(KEY_RESPAWN_GRACE, true)
     inst.k.go('lesson-forest.0')
@@ -6061,6 +6083,7 @@ function respawnForestHeroAfterTouchDeath(inst) {
   const k = inst.k
   const cfg = inst.forestHeroCreateCfg
   if (!cfg) return
+  countIntroDeath(inst)
   releaseGamePhysicalKeys()
   const pose = forestDeathSpawnPose(inst)
   const prev = inst.heroInst

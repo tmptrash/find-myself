@@ -7,9 +7,10 @@ import * as StartCloud from '../utils/forest-start-cloud.js'
 // (painted by forest-start-cloud.js, its letters by the player's language;
 // thought-bubble.js) over the hero's head.
 // The hero can move while it is up, and trying out what it tells never clears
-// it: not a jump, not a step or two, nor anything that pushes or carries him,
-// nor time. It bursts into fireflies when the player dismisses it (the level
-// calls dismiss) or once he has run DISMISS_DISTANCE px in all on his own legs.
+// it: not a jump, not a step or two, nor anything that pushes or carries him.
+// It bursts into fireflies when the player dismisses it (the level calls
+// dismiss), once he has run DISMISS_DISTANCE px in all on his own legs, or
+// after DURATION_SEC: time enough to read it.
 //
 // It is BUBBLE_W world px wide — wider than the dream so its lettering reads —
 // and not see-through at all (OPACITY), unlike the dreams.
@@ -19,7 +20,8 @@ const SPRITE_PREFIX = 'forest0-start-bubble'
 const GRAIN_SEED = 9320
 const BUBBLE_W = 260
 const OPACITY = 1
-const DISMISS_DISTANCE = 700
+const DISMISS_DISTANCE = 400
+const DURATION_SEC = 8
 let heroes = null
 
 /**
@@ -51,6 +53,7 @@ export function create(cfg) {
       opacity: OPACITY,
       z
     }),
+    age: 0,
     walked: 0,
     lastX: null
   }
@@ -62,6 +65,7 @@ export function create(cfg) {
  * @returns {boolean} True if it shows (its picture is loaded)
  */
 export function show(inst) {
+  inst.age = 0
   inst.walked = 0
   inst.lastX = null
   return ThoughtBubble.show(inst.bubble)
@@ -96,22 +100,23 @@ export function follow(inst, heroInst) {
 }
 
 /**
- * Bursts the bubble once the hero has run away with it, and runs its swell,
- * bob and fireflies. Call once per frame.
+ * Bursts the bubble once the hero has run away with it or its time is up, and
+ * runs its swell, bob and fireflies. Call once per frame.
  * @param {Object} inst - Start bubble inst
  * @param {number} dt - Seconds since the last frame
  * @param {{left: number, top: number, right: number}|null} view - Visible world rect the bubble stays inside
  */
 export function onUpdate(inst, dt, view) {
   const pos = inst.heroInst?.character?.pos ?? null
-  isActive(inst) && pos && countSteps(inst, pos.x)
+  isActive(inst) && pos && wearOut(inst, dt, pos.x)
   ThoughtBubble.onUpdate(inst.bubble, dt, pos, view)
 }
 //
-// Only what he runs himself counts, whichever way.
+// Its time, and his way: only what he runs himself counts, to either side.
 //
-function countSteps(inst, x) {
+function wearOut(inst, dt, x) {
+  inst.age += dt
   inst.heroInst.isRunning && inst.lastX !== null && (inst.walked += Math.abs(x - inst.lastX))
   inst.lastX = x
-  inst.walked >= DISMISS_DISTANCE && dismiss(inst)
+  if (inst.walked >= DISMISS_DISTANCE || inst.age >= DURATION_SEC) dismiss(inst)
 }

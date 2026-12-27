@@ -6,11 +6,10 @@ import * as StartCloud from '../utils/forest-start-cloud.js'
 // The level's opening controls hint: a thought bubble with the hot keys
 // (painted by forest-start-cloud.js, its letters by the player's language;
 // thought-bubble.js) over the hero's head.
-// The hero can move while it is up. It bursts into fireflies after
-// DURATION_SEC, when the player dismisses it (the level calls dismiss) or
-// once the hero has walked DISMISS_DISTANCE px sideways from where it came
-// up (the first GRACE_SEC of movement are ignored, so spawn settle and the
-// camera snap never clear it).
+// The hero can move while it is up, and trying out what it tells never clears
+// it: not a jump, not a step or two, nor anything that pushes or carries him,
+// nor time. It bursts into fireflies when the player dismisses it (the level
+// calls dismiss) or once he has run DISMISS_DISTANCE px in all on his own legs.
 //
 // It is BUBBLE_W world px wide — wider than the dream so its lettering reads —
 // and not see-through at all (OPACITY), unlike the dreams.
@@ -20,9 +19,7 @@ const SPRITE_PREFIX = 'forest0-start-bubble'
 const GRAIN_SEED = 9320
 const BUBBLE_W = 260
 const OPACITY = 1
-const DURATION_SEC = 18
-const DISMISS_DISTANCE = 80
-const GRACE_SEC = 0.45
+const DISMISS_DISTANCE = 700
 let heroes = null
 
 /**
@@ -54,8 +51,8 @@ export function create(cfg) {
       opacity: OPACITY,
       z
     }),
-    timer: 0,
-    spawnX: 0
+    walked: 0,
+    lastX: null
   }
 }
 
@@ -65,8 +62,8 @@ export function create(cfg) {
  * @returns {boolean} True if it shows (its picture is loaded)
  */
 export function show(inst) {
-  inst.timer = 0
-  inst.spawnX = inst.heroInst?.character?.pos?.x ?? 0
+  inst.walked = 0
+  inst.lastX = null
   return ThoughtBubble.show(inst.bubble)
 }
 
@@ -88,19 +85,33 @@ export function dismiss(inst) {
 }
 
 /**
- * Times the bubble out, bursts it once the hero walks away, and runs its
- * swell, bob and fireflies. Call once per frame.
+ * Hangs the bubble over the hero's new body after a death: up, it swells
+ * over him anew.
+ * @param {Object} inst - Start bubble inst
+ * @param {Object} heroInst - The new hero instance
+ */
+export function follow(inst, heroInst) {
+  inst.heroInst = heroInst
+  isActive(inst) && show(inst)
+}
+
+/**
+ * Bursts the bubble once the hero has run away with it, and runs its swell,
+ * bob and fireflies. Call once per frame.
  * @param {Object} inst - Start bubble inst
  * @param {number} dt - Seconds since the last frame
  * @param {{left: number, top: number, right: number}|null} view - Visible world rect the bubble stays inside
  */
 export function onUpdate(inst, dt, view) {
   const pos = inst.heroInst?.character?.pos ?? null
-  isActive(inst) && tickShown(inst, dt, pos)
+  isActive(inst) && pos && countSteps(inst, pos.x)
   ThoughtBubble.onUpdate(inst.bubble, dt, pos, view)
 }
-function tickShown(inst, dt, pos) {
-  inst.timer += dt
-  const walkedAway = inst.timer >= GRACE_SEC && pos && Math.abs(pos.x - inst.spawnX) >= DISMISS_DISTANCE
-  if (inst.timer >= DURATION_SEC || walkedAway) dismiss(inst)
+//
+// Only what he runs himself counts, whichever way.
+//
+function countSteps(inst, x) {
+  inst.heroInst.isRunning && inst.lastX !== null && (inst.walked += Math.abs(x - inst.lastX))
+  inst.lastX = x
+  inst.walked >= DISMISS_DISTANCE && dismiss(inst)
 }

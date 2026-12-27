@@ -19,9 +19,9 @@ import * as BirdSong from '../../../utils/bird-song.js'
 //
 const ROWS = [
   { size: 0.774, pale: 0, birds: 6, loud: 1, dull: 0, blur: 0 },
-  { size: 0.63, pale: 0.64, birds: 5, loud: 0.45, dull: 0.55, blur: forestDepthBlurRadiusPx('nearground') },
-  { size: 0.477, pale: 0.58, birds: 4, loud: 0.2, dull: 0.85, blur: forestDepthBlurRadiusPx('midground') },
-  { size: 0.37, pale: 0.62, birds: 5, loud: 0.1, dull: 1, blur: forestDepthBlurRadiusPx('background') }
+  { size: 0.63, pale: 0.8, birds: 5, loud: 0.45, dull: 0.55, blur: forestDepthBlurRadiusPx('nearground') },
+  { size: 0.477, pale: 0.87, birds: 4, loud: 0.2, dull: 0.85, blur: forestDepthBlurRadiusPx('midground') },
+  { size: 0.37, pale: 0.86, birds: 5, loud: 0.1, dull: 1, blur: forestDepthBlurRadiusPx('background') }
 ]
 const OTHER_ROW = 0.22
 const SIZE_STRAY = 0.08

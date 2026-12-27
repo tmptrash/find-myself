@@ -30,7 +30,6 @@ import * as CavePeek from '../../cave/components/cave-peek.js'
 import { releaseForestArt } from '../utils/forest-menu-bg.js'
 import * as CaveAtlas from '../../cave/utils/cave-atlas.js'
 import * as DreamBubble from '../../../components/dream-bubble.js'
-import { bindPointerActivate } from '../../../utils/pointer-activate.js'
 import { BURROW_FLIES, createForestMidges, gatherForestMidges, updateForestMidges } from '../utils/forest-fireflies.js'
 import { isCrackDecorExcluded, getCrackZone } from '../utils/forest-level-atmosphere.js'
 import * as ForestCave from '../components/forest-cave.js'
@@ -791,10 +790,10 @@ let forestBirdsLoopHandle = null
 //
 let forestBirdsAudio = null
 //
-// The first-visit controls bubble closes on deliberate confirm keys — not
-// movement bindings.
+// The first-visit controls bubble closes on a deliberate confirm key — not
+// a movement binding.
 //
-const INTRO_ADVANCE_KEY_NAMES = ['space', 'enter']
+const INTRO_ADVANCE_KEY = 'enter'
 //
 // After the opening camera settles, wait this long before showing the controls bubble.
 //
@@ -1867,7 +1866,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       pendingForestIntro: false,
       introBubbleDelay: 0,
       introLock: false,
-      introBubbleOnComplete: null,
       cancelIntroInput: null,
       startBranch: branchPlatBundle.startBranch,
       branchPlat,
@@ -2276,7 +2274,7 @@ function createPlayfieldFrameOverlay(k, inst) {
 }
 //
 // Shows the controls bubble once the opening delay has passed, and marks it
-// shown as soon as the bubble is gone (timer or walk-away fallback).
+// shown as soon as it is gone.
 //
 function updateForestIntroBubble(inst, dt) {
   if (inst.pendingForestIntro) {
@@ -2286,56 +2284,26 @@ function updateForestIntroBubble(inst, dt) {
     inst.introBubbleDelay = 0
     startForestIntro(inst)
   }
-  inst.introLock && !StartBubble.isActive(inst.startBubble) && inst.introBubbleOnComplete?.()
+  inst.introLock && !StartBubble.isActive(inst.startBubble) && finishForestIntro(inst)
 }
 //
-// Plays the controls bubble until the player dismisses it (key, click,
-// timer, or walking away). Its key and pointer handlers are page-wide:
-// they are dropped on leaving the scene too (inst.cancelIntroInput), or
-// through them the whole level stayed in memory.
+// Plays the controls bubble until the player dismisses it (Enter, or running
+// away with it). Not Space: that is the jump the bubble itself tells to try.
+// Its key handler is page-wide: it is dropped on leaving the scene too
+// (inst.cancelIntroInput), or through it the whole level stayed in memory.
 //
 function startForestIntro(inst) {
   if (get(KEY_INTRO_SHOWN, false) || isTouchDevice() || !StartBubble.show(inst.startBubble)) return
   inst.introLock = true
-  const introCancels = []
-  const cancelIntroInput = () => {
-    introCancels.forEach(h => h.cancel())
-    introCancels.length = 0
-  }
-  inst.cancelIntroInput = cancelIntroInput
-  inst.introBubbleOnComplete = () => {
-    cancelIntroInput()
-    inst.introLock && finishForestIntro(inst)
-  }
-  //
-  // Space / Enter or click dismisses and unlocks (timer still works as fallback).
-  //
-  const advance = (key) => {
-    INTRO_ADVANCE_KEY_NAMES.includes(key) && advanceForestIntro(inst, { cancel: cancelIntroInput })
-  }
-  introCancels.push(bindStartGameKeys(inst.k, advance))
-  introCancels.push(bindPointerActivate(inst.k, () => {
-    if (!inst.introLock) return false
-    advance(INTRO_ADVANCE_KEY_NAMES[0])
-    return true
-  }))
-}
-//
-// One key press bursts the bubble immediately.
-//
-function advanceForestIntro(inst, introHandlers) {
-  introHandlers.cancel()
-  if (!inst.introLock) return
-  StartBubble.dismiss(inst.startBubble)
-  finishForestIntro(inst)
+  inst.cancelIntroInput = bindStartGameKeys(inst.k, key => key === INTRO_ADVANCE_KEY && StartBubble.dismiss(inst.startBubble)).cancel
 }
 //
 // Closes the controls bubble for good; it never shows again.
 //
 function finishForestIntro(inst) {
+  inst.cancelIntroInput()
   set(KEY_INTRO_SHOWN, true)
   inst.introLock = false
-  inst.introBubbleOnComplete = null
 }
 //
 // Persists forest storage keys before scene leave or native engine teardown.
@@ -6093,7 +6061,6 @@ function respawnForestHeroAfterTouchDeath(inst) {
   const k = inst.k
   const cfg = inst.forestHeroCreateCfg
   if (!cfg) return
-  inst.startBubble && StartBubble.dismiss(inst.startBubble)
   releaseGamePhysicalKeys()
   const pose = forestDeathSpawnPose(inst)
   const prev = inst.heroInst
@@ -6116,7 +6083,7 @@ function respawnForestHeroAfterTouchDeath(inst) {
   inst.heroInst = fresh
   inst.isUpShoreTree = false
   Halo.restart(inst.halo)
-  inst.startBubble && (inst.startBubble.heroInst = fresh)
+  inst.startBubble && StartBubble.follow(inst.startBubble, fresh)
   inst.dreamBubble && (inst.dreamBubble.heroInst = fresh)
   inst.flowerGrab && (inst.flowerGrab.heroInst = fresh)
   inst.predator && (inst.predator.hero = fresh)

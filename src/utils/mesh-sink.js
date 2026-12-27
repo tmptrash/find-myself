@@ -92,8 +92,9 @@ export function joinRows(inst, rows) {
  * Draws it (nothing while it is empty).
  * @param {Object} inst - Mesh inst
  * @param {Object} tex - The texture its uvs are on
+ * @param {{shader: string, uniform: Object, fixed: boolean}} [look] - A shader it is drawn by; `fixed`: with no camera
  */
-export function onDraw(inst, tex) {
+export function onDraw(inst, tex, look) {
   if (!inst.used) return
   const { k, pts, uv, colors, opacities, indices } = inst
   cut(pts, inst.count)
@@ -101,7 +102,7 @@ export function onDraw(inst, tex) {
   cut(colors, inst.count)
   cut(opacities, inst.count)
   cut(indices, inst.used)
-  k.drawPolygon({ pts, uv, colors, opacities, indices, tex })
+  k.drawPolygon({ pts, uv, colors, opacities, indices, tex, ...look })
 }
 function put(inst, x, y, uv, r, g, b, opacity) {
   const { k, spare } = inst

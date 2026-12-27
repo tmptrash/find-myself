@@ -2,6 +2,8 @@ import { CFG } from '../../../cfg.js'
 import { getRGB } from '../../../utils/helper.js'
 import * as BirdBody from '../utils/forest-bird-body.js'
 import * as TreeBird from '../utils/forest-tree-bird.js'
+import * as BirdBlur from '../utils/forest-bird-blur.js'
+import { forestDepthBlurRadiusPx } from '../utils/forest-focus-depth.js'
 import * as BirdSong from '../../../utils/bird-song.js'
 //
 // The little green birds of the forest (drawn by forest-tree-bird.js): they sit on the branches, look about, hop round,
@@ -12,13 +14,14 @@ import * as BirdSong from '../../../utils/bird-song.js'
 //
 // A row (0: the level itself, then the near, the middle and the far one of the backdrop's) moves at its own pace behind the
 // camera: a bird's place is told in its row, and `shift` says how far that row is now off the world. ROWS: how big and how
-// pale birds are there, and how many, how loud (of the nearest's) and how dull their song is.
+// pale birds are there, and how many, how loud (of the nearest's) and how dull their song is,
+// how far out of focus they are: as that row's trees (forest-bird-blur.js).
 //
 const ROWS = [
-  { size: 0.774, pale: 0, birds: 6, loud: 1, dull: 0 },
-  { size: 0.63, pale: 0.64, birds: 5, loud: 0.45, dull: 0.55 },
-  { size: 0.477, pale: 0.8, birds: 4, loud: 0.2, dull: 0.85 },
-  { size: 0.37, pale: 0.76, birds: 5, loud: 0.1, dull: 1 }
+  { size: 0.774, pale: 0, birds: 6, loud: 1, dull: 0, blur: 0 },
+  { size: 0.63, pale: 0.64, birds: 5, loud: 0.45, dull: 0.55, blur: forestDepthBlurRadiusPx('nearground') },
+  { size: 0.477, pale: 0.58, birds: 4, loud: 0.2, dull: 0.85, blur: forestDepthBlurRadiusPx('midground') },
+  { size: 0.37, pale: 0.62, birds: 5, loud: 0.1, dull: 1, blur: forestDepthBlurRadiusPx('background') }
 ]
 const OTHER_ROW = 0.22
 const SIZE_STRAY = 0.08
@@ -129,13 +132,13 @@ const spot = { x: 0, y: 0 }
  * @returns {Object|null} Birds inst, null if their picture is not there
  */
 export function create({ k, rows, share = 1, onSing, onFlap }) {
-  const bodies = rows.map(() => TreeBird.create(k))
-  if (!bodies[0]) return null
+  const body = TreeBird.create(k)
+  if (!body) return null
   const greens = CFG.visual.colors.palette.forestBird.greens.map(green => getRGB(k, green))
   const first = Math.floor(Math.random() * greens.length)
   const voices = Math.random()
   const hazes = CFG.visual.colors.palette.forestBird.hazes.map(haze => getRGB(k, haze))
-  const inst = { k, onSing, onFlap, hazes, rows: rows.map((row, i) => newRow(row, i)), bodies, birds: [], hidden: false }
+  const inst = { k, onSing, onFlap, hazes, rows: rows.map((row, i) => newRow(row, i)), body, blur: BirdBlur.create(k), birds: [], far: [], farPoses: [], view: null, hidden: false }
   inst.rows.forEach((row, i) => {
     const count = Math.max(1, Math.round(ROWS[i].birds * share))
     for (let n = 0; n < count; n++) {
@@ -162,6 +165,7 @@ export function onUpdate(inst, dt, dangers) {
     singOn(bird, dt)
     settlePose(inst, bird, dt)
   })
+  takeFar(inst)
 }
 
 /**
@@ -187,11 +191,13 @@ export function startle(inst, x, y) {
  */
 export function onDraw(inst, row, view) {
   if (!inst || inst.hidden) return
-  const body = inst.bodies[row]
+  const { body, blur, far, farPoses } = inst
+  inst.view = view
   inst.rows.forEach(line => (line.off = line.shift()))
   inst.birds.forEach(bird => placeAcross(inst, bird))
+  if (row) return BirdBlur.onDraw(blur, farPoses, i => far[i].layer === row)
   BirdBody.clear(body)
-  inst.birds.forEach(({ layer, pose }) => layer === row && pose.x > view.x1 - VIEW_PAD && pose.x < view.x2 + VIEW_PAD && TreeBird.lay(body, pose))
+  inst.birds.forEach(({ layer, pose }) => !layer && isInView(pose, view) && TreeBird.lay(body, pose))
   BirdBody.onDraw(body)
 }
 /**
@@ -207,6 +213,23 @@ function crownOver(perches) {
   const ys = perches.map(({ y }) => y)
   return { x1: Math.min(...xs) - CROWN_PAD, y1: Math.min(...ys) - CROWN_PAD, x2: Math.max(...xs) + CROWN_PAD, y2: Math.max(...ys) + CROWN_PAD }
 }
+//
+// Those of the backdrop's rows that show, drawn sharp ahead of the frame, to be laid blurred in it.
+//
+function takeFar(inst) {
+  const { far, farPoses } = inst
+  far.length = 0
+  farPoses.length = 0
+  inst.birds.forEach(bird => {
+    if (!bird.layer || (inst.view && !isInView(bird.pose, inst.view))) return
+    far.push(bird)
+    farPoses.push(bird.pose)
+  })
+  BirdBlur.take(inst.blur, farPoses)
+}
+function isInView({ x }, view) {
+  return x > view.x1 - VIEW_PAD && x < view.x2 + VIEW_PAD
+}
 function newRow({ trees, crowns, shift }, index) {
   return { index, crowns, shift, off: shift(), places: trees.flatMap((tree, i) => tree.map(place => ({ ...place, tree: i, row: index, bird: null }))) }
 }
@@ -218,7 +241,7 @@ function newBird(row, place, tint, haze, voice) {
     fromRow: row, gone: 1, way: isLeft ? -1 : 1, turnT: 1, yawFrom: yaw, phase: Math.random() * TAU, isFlapping: true, flapLeft: 0, power: 0, size: 1 + (Math.random() - 0.5) * 2 * SIZE_STRAY,
     aim: { gape: 0, headYaw: 0, nod: 0, open: 0, beat: 0, tuck: 0, tail: 0, crest: 0, pitch: 0, lift: 0, puff: 0, shut: 0 },
     clocks: { look: Math.random(), blink: laterOf(BLINK), round: laterOf(ROUND), flick: laterOf(FLICK), shake: laterOf(SHAKE), ruffle: laterOf(RUFFLE) }, age: Math.random() * TAU, hop: 0, bob: 0, slope: 0,
-    pose: { x: place.x, y: place.y, size: ROWS[row].size, yaw, pitch: 0, lift: 0, headYaw: 0, nod: 0, gaze: { x: 0, y: 0 }, shut: 0, puff: 0, tint, haze: haze.clone(), pale: ROWS[row].pale, gape: 0, open: 0, beat: 0, follow: 0, tuck: 0, tail: 0, crest: 0 }
+    pose: { x: place.x, y: place.y, size: ROWS[row].size, yaw, pitch: 0, lift: 0, headYaw: 0, nod: 0, gaze: { x: 0, y: 0 }, shut: 0, puff: 0, tint, haze: haze.clone(), pale: ROWS[row].pale, blur: ROWS[row].blur, gape: 0, open: 0, beat: 0, follow: 0, tuck: 0, tail: 0, crest: 0 }
   }
   place.bird = bird
   return bird
@@ -506,6 +529,7 @@ function changeRow(inst, bird, gone) {
   const one = ROWS[from.row]
   const other = ROWS[goal.row]
   pose.pale = one.pale + (other.pale - one.pale) * gone
+  pose.blur = one.blur + (other.blur - one.blur) * gone
   mixColor(pose.haze, inst.hazes[from.row], inst.hazes[goal.row], gone)
   if (bird.layer === goal.row || gone < CHANGE.from) return
   const nearer = inst.rows[Math.min(from.row, goal.row)]

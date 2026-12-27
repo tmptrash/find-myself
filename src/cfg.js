@@ -729,7 +729,7 @@ export const CFG = {
           pupil: '#1d1a17',            // The forest's birds: the pupil on their painted blank eyes
           glint: '#fff8e8',            // Its glint
           maw: '#7a2f33',              // The inside of a singing one's mouth
-          hazes: ['#357f71', '#357f71', '#66918a', '#7fa69d'],    // What they pale into in each row of trees (the first: the level's own, with none): those trees' own crowns
+          hazes: ['#357f71', '#357f71', '#4d8377', '#4a8272'],    // What they pale into in each row of trees (the first: the level's own, with none): those trees' own crowns
           tints: ['#ffffff', '#fff0cf'],   // What each of the runners is seen through
           greens: ['#ffffff', '#e2ff9c', '#b4f59a', '#8fe8a8', '#9adfcf', '#c3d99a', '#a9b878', '#cfe27c', '#8fc07c', '#d9f2b8']    // The green birds, each seen through a mix of two next to each other: as painted, lime, grass, emerald, sea green, sage, olive, yellow green, moss, pale
         },

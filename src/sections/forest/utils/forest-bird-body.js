@@ -284,10 +284,11 @@ export function depthAt({ grid, body: [left, top, w, h] }, x, y) {
 /**
  * Draws all the birds laid since clear().
  * @param {Object} inst - Body inst
+ * @param {Object} [look] - As mesh-sink.js onDraw()'s
  */
-export function onDraw({ k, kind, mesh }) {
+export function onDraw({ k, kind, mesh }, look) {
   const frame = k.getSprite(kind.sprite)?.data?.frames?.[0]
-  frame && MeshSink.onDraw(mesh, frame.tex)
+  frame && MeshSink.onDraw(mesh, frame.tex, look)
 }
 //
 // The cells row by row, each piece told its own (picture px).

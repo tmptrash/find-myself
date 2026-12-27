@@ -87,6 +87,20 @@ export function sampleSmoothly(k, canvas) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
   tex.unbind()
 }
+
+/**
+ * Clears the layer being drawn into to nothing (the engine clears to its
+ * background: set back to it after — read off the engine, opaque as every
+ * scene's is, not asked of the GL every frame).
+ * @param {Object} k - Kaplay instance
+ * @param {WebGLRenderingContext} gl - The engine's GL context
+ */
+export function clearLayer(k, gl) {
+  gl.clearColor(0, 0, 0, 0)
+  gl.clear(gl.COLOR_BUFFER_BIT)
+  const bg = k.getBackground()
+  bg ? gl.clearColor(bg.r / BYTE_MAX, bg.g / BYTE_MAX, bg.b / BYTE_MAX, OPAQUE) : gl.clearColor(0, 0, 0, OPAQUE)
+}
 //
 // The draw, whole, in a layer of a kind; the world rect the layer covers is left on it (`at`).
 //
@@ -108,17 +122,10 @@ function layBack(k, { canvas, at }, paint) {
   k.drawCanvas({ canvas, pos: k.vec2(at.x, at.y + at.h - k.height()), width: at.w, height: at.h, ...paint })
 }
 //
-// The layer cleared to nothing (the engine clears to its background:
-// set back to it after — read off the engine, opaque as every scene's
-// is, not asked of the GL every frame), the draw into it under its
-// matrix.
+// The layer cleared to nothing, the draw into it under its matrix.
 //
 function paint(k, layer) {
-  const gl = layer.gl
-  gl.clearColor(0, 0, 0, 0)
-  gl.clear(gl.COLOR_BUFFER_BIT)
-  const bg = k.getBackground()
-  bg ? gl.clearColor(bg.r / BYTE_MAX, bg.g / BYTE_MAX, bg.b / BYTE_MAX, OPAQUE) : gl.clearColor(0, 0, 0, OPAQUE)
+  clearLayer(k, layer.gl)
   k.pushTransform()
   k.pushMatrix(layer.matrix)
   layer.draw()

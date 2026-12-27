@@ -58,6 +58,12 @@ const WATER_MARGIN = 8
 const POOL_MARGIN = 14
 const POOL_DEEP = 1
 //
+// The pools (waterAt): their floor, their ends and their surface. A point is in
+// one down to BED_REACH px into its bed.
+//
+const POOLS = [Layout.POCKET_POOL, Layout.GLOW_POOL, ...Layout.DEN_WATERS].map(pool => ({ floor: Layout.PLATFORMS.find(p => p.id === pool.on), x1: pool.x1, x2: pool.x2, level: pool.level ?? pool.y }))
+const BED_REACH = 6
+//
 // The lake's water reaches LAKE_BELOW px under its surface at most (no
 // open air there: isOpenAir).
 //
@@ -166,6 +172,24 @@ export function slabEndAt(p, x) {
   const top = y - END_UNDER - END_OVER
   while (y > top && !isSolidIn(m, x, y)) y--
   return y + 1
+}
+
+/**
+ * The surface of the water a world point is in, or stands within `pad` px
+ * over: the lake's, a pool's or one of the last hall's.
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {number} [pad=0] - Px over the surface counted in
+ * @returns {number|null} World Y of the surface; null: there is none
+ */
+export function waterAt(x, y, pad = 0) {
+  for (const { floor, x1, x2, level } of POOLS) {
+    if (x > x1 && x < x2 && y > level - pad && y < Platform.surfaceAt(floor, x) + BED_REACH) return level
+  }
+  if (x < Layout.LAKE_X1 || x > Layout.LAKE_X2 || y <= Layout.LAKE_SURFACE_Y - pad) return null
+  const { x0, tops, beds } = Ground.waterColumns()
+  const i = Math.round(x) - x0
+  return !Number.isNaN(tops[i] ?? NaN) && y < beds[i] + BED_REACH ? Layout.LAKE_SURFACE_Y : null
 }
 
 /**

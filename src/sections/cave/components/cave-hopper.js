@@ -129,12 +129,13 @@ import * as TornPiece from '../utils/cave-torn-piece.js'
 // piece chewed in the jaws (drawChewed: held by its torn end, shrinking),
 // what is left lying with its torn end showing flesh (onDraw), the last
 // piece the end of it (it is gone as the climber's catch is: remove).
-// Fallen into water (the lake, a pool, the red one while it is red) it
-// breaks the surface (cfg.onSplash) and struggles there as a grasshopper
-// does, FLOAT_DIP px deep, bobbing FLOAT_BOB px at FLOAT_HZ, its legs
-// kicking, a ripple every FLOAT_RIPPLE s, for FLOAT_SEC s; then it goes
-// under at SINK_SPEED px/s for SINK_SEC s, fading out all the way, and is
-// gone as a caught one is.
+// Water it keeps off (the lake, the pools, the last hall's: Surface.waterAt),
+// however it got over it — flung off, let go, its leap gone wrong: within
+// DRY.over px over the surface it falls no faster than DRY.slow of its height
+// over DRY.least px a second, its wings spread, and as low as DRY.low it
+// flaps up again (DRY.climb px/s, eased DRY.ease a second) and on the way it
+// faces till it is over the bank, its wings open DRY.on s more; a wall in its
+// way there turns it back.
 // Caught (snatch: the climber's hand has it) it is gone from the cave —
 // put back on its home at once, unseen and still — for GONE_TIME..+RANGE
 // s (longer than the climber may take to bring it to its mouth; asked
@@ -190,14 +191,7 @@ const POOL_SHORE = 4
 const SQUAT = 0.14
 const SQUAT_DIP = 22
 const JUMP_SPEED = 640
-const FLOAT_SEC = 2.6
-const FLOAT_DIP = 4
-const FLOAT_BOB = 2.5
-const FLOAT_HZ = 1.7
-const FLOAT_RIPPLE = 0.45
-const FLOAT_WAVE = 0.3
-const SINK_SEC = 1.6
-const SINK_SPEED = 26
+const DRY = { over: 170, slow: 8, least: 12, low: 34, climb: 90, ease: 7, on: 0.12 }
 const JUMP_ANGLES = [1.1, 1.25, 0.9, 1.4]
 const AIR_OPEN = 0.42
 const OPEN_TIME = 0.12
@@ -382,7 +376,6 @@ const FEELER_AT = toFrame(FEELER_ROOT)
  * @param {number} cfg.top - World Y it lands under
  * @param {Array<Object>} [cfg.perches] - Perches over the soil (runs as Surface's, a `box` round each), filled in later as they come
  * @param {{aim: (x: number, y: number, r: number) => number, nearest: (x: number, y: number, r: number) => number, near: (i: number, x: number, y: number, spot: Object) => number, at: (i: number, spot: Object, out: Object) => boolean, shake: (i: number, vx: number) => void, isCalm: (i: number) => boolean, isHero: (i: number) => boolean, land: (i: number, vx: number) => void}} [cfg.eyes] - What it may sit on: one to leap at and the nearest one within r px (-1: none); how far a point is from one and the spot on it there; where a spot is now (false: it cannot be sat on); its shaking it off (a light thing: the push of its spring); whether it is a quiet perch; whether it is the hero; its landing there, how fast across
- * @param {() => boolean} [cfg.isPoolSafe] - Whether the depths' red pool has cleared: a jump may cross it
  * @param {(x: number, y: number) => void} [cfg.onJump] - It springs off its surface at (x, y)
  * @param {(x: number, y: number, speed: number) => void} [cfg.onLand] - It comes down on the soil at (x, y), so fast (px/s)
  * @returns {Object} Grasshopper inst
@@ -405,7 +398,6 @@ export function create(cfg) {
     from: { x: 0, y: 0, a: 0 },
     landed: 0,
     eyeCool: Math.random() * EYE_COOL,
-    isPoolSafe: cfg.isPoolSafe ?? null,
     mode: MODE.PAUSE,
     run: null,
     s: 0,
@@ -435,8 +427,6 @@ export function create(cfg) {
     face: 1,
     turned: Parts.createTurn(),
     wetFor: -1,
-    wetY: 0,
-    rippleIn: 0,
     airFor: 0,
     flyFor: 0,
     open: 0,
@@ -472,7 +462,6 @@ export function create(cfg) {
     pieces: new Map(),
     mids: null,
     flesh: null,
-    onSplash: cfg.onSplash ?? null,
     onJump: cfg.onJump ?? null,
     onLand: cfg.onLand ?? null
   }
@@ -707,7 +696,6 @@ export function isAbout(inst) {
 export function snatch(inst) {
   inst.goneFor = GONE_TIME + Math.random() * GONE_TIME_RANGE
   inst.turned = Parts.createTurn()
-  inst.wetFor = -1
   if (inst.gone) return
   inst.gone = true
   comeHome(inst)
@@ -758,9 +746,7 @@ export function onDraw(inst, view) {
   inst.pieceHi = BITTEN_CUTS[inst.bites]
   Parts.turnRound(inst.turned, inst.k, inst, TURN_TIME)
   inst.turned.began && inst.feet.forEach(keepStood)
-  Parts.fade(inst.parts, Math.max(0, 1 - sunkFor(inst) / SINK_SEC))
   drawParts(inst, UNIT)
-  Parts.fade(inst.parts, 1)
   inst.pieceHi = Infinity
   dry > 0 && Parts.tint(inst.parts, null, null)
 }
@@ -849,7 +835,7 @@ function drawTurning(inst) {
   const { parts, turned: { round } } = inst
   for (let i = 0; i < inst.feet.length; i++) poseLeg(inst, i)
   drawTurnedSides(inst, false)
-  RoundTurn.drawRound(inst.k, Parts.frameOf(parts), parts.parts.get(BODY.piece), round, { x: 0, y: inst.dip, pivot: BODY.origin, breadth: BROAD, color: Parts.colorOf(parts), angle: BODY.level / DEG, opacity: parts.seen })
+  RoundTurn.drawRound(inst.k, Parts.frameOf(parts), parts.parts.get(BODY.piece), round, { x: 0, y: inst.dip, pivot: BODY.origin, breadth: BROAD, color: Parts.colorOf(parts), angle: BODY.level / DEG })
   drawTurnedSides(inst, true)
 }
 function drawTurnedSides(inst, before) {
@@ -885,7 +871,7 @@ function drawTurnedWing(inst, wing, side, opacity) {
     outward: side * (WING_OUT.folded + (WING_OUT.spread - WING_OUT.folded) * inst.open),
     slant: side * WING_OUT.across,
     color: Parts.colorOf(parts),
-    opacity: opacity * parts.seen
+    opacity
   })
 }
 function drawTurnedFeeler(inst, side, share) {
@@ -898,8 +884,7 @@ function drawTurnedFeeler(inst, side, share) {
     angle: feelerAngle(inst, feeler) - Math.atan2(feeler.tip.y - feeler.root.y, feeler.tip.x - feeler.root.x),
     outward: side * FEELER_OUT.lean,
     size: FEELER_SCALE,
-    color: Parts.colorOf(parts),
-    opacity: parts.seen
+    color: Parts.colorOf(parts)
   })
 }
 //
@@ -1005,7 +990,6 @@ function wholeAgain(inst) {
 //
 function die(inst) {
   inst.dead = true
-  inst.wetFor = -1
   inst.mode = MODE.AIR
   inst.run = null
   inst.vy = Math.max(0, inst.vy)
@@ -1307,17 +1291,7 @@ function walk(inst, dt) {
 //
 function barred(inst, run, s) {
   Surface.sample(run, s, inst.ahead)
-  return inst.ahead.y < inst.top || Layout.isInPool(inst.ahead.x, inst.ahead.y, POOL_SHORE) || isInRedPool(inst, inst.ahead.x, inst.ahead.y, POOL_SHORE)
-}
-function isWater(inst, x, y) {
-  return Layout.isInLake(x, y) || Layout.isInPool(x, y) || isInRedPool(inst, x, y)
-}
-//
-// Whether a point lies in the depths' pool while it is red: cleared
-// (inst.isPoolSafe), a jump may cross it.
-//
-function isInRedPool(inst, x, y, pad = 0) {
-  return !inst.isPoolSafe?.() && Layout.isInGlowPool(x, y, pad)
+  return inst.ahead.y < inst.top || Surface.waterAt(inst.ahead.x, inst.ahead.y, POOL_SHORE) !== null
 }
 //
 // Its body on its run: its middle LIFT over the run's point, its line
@@ -1414,9 +1388,9 @@ function simulate(inst, x, y, vx, vy, t0, flyFor, face) {
     const wasX = f.x
     const wasY = f.y
     airStep(f, SIM_STEP, t, flyFor, face)
-    if (f.x < 0 || f.x > Layout.WORLD_W || f.y < 0 || f.y > Layout.WORLD_H || isWater(inst, f.x, f.y)) return null
+    if (f.x < 0 || f.x > Layout.WORLD_W || f.y < 0 || f.y > Layout.WORLD_H || Surface.waterAt(f.x, f.y, DRY.least) !== null) return null
     const hit = t > SIM_STEP ? meet(inst, wasX, wasY, f.x, f.y) : null
-    if (hit) return hit.y < inst.top || isWater(inst, hit.x, hit.y - LAND_FIND) ? null : nearestOn(inst, hit.x, hit.y, LAND_FIND)
+    if (hit) return hit.y < inst.top || Surface.waterAt(hit.x, hit.y, POOL_SHORE) !== null ? null : nearestOn(inst, hit.x, hit.y, LAND_FIND)
   }
   return null
 }
@@ -1479,14 +1453,13 @@ function springOff(inst) {
 //
 // In the air: its flight on by a step (see airStep); its body turned to
 // the way it faces, pitched a little with its flight; landed where it
-// meets the soil, struggling in the water it falls into (fallIn) — or gone
+// meets the soil, kept off the water under it (keepDry) — or gone
 // for a while and back at its home once that is out of sight, as a caught
 // one, lost (AIR_MOST s, out of the world; that too when the soil it meets
 // has no run to grab: it stopped short of it and fell back onto it every
 // frame, hanging there for good).
 //
 function fly(inst, dt) {
-  if (inst.wetFor >= 0) return drown(inst, dt)
   const wasX = inst.x
   const wasY = inst.y
   airStep(inst, dt, inst.airFor, inst.flyFor, inst.face)
@@ -1501,61 +1474,31 @@ function fly(inst, dt) {
   hit && grab(inst, hit, wasX, wasY)
   if (inst.mode !== MODE.AIR) return
   hit || decide(inst, dt)
-  const top = waterTop(inst)
-  if (top !== null) return fallIn(inst, top)
-  if (inst.airFor < AIR_MOST && inst.y < Layout.WORLD_H) return
+  if (keepDry(inst, dt, Boolean(hit)) || inst.airFor < AIR_MOST && inst.y < Layout.WORLD_H) return
   snatch(inst)
 }
 //
-// The height of the surface of the water its body is in, or null: out of
-// water. The lake is told by a hero's middle, its feet under it
-// (Layout.isInLake), so it is asked for one standing where the body is.
+// Over water it comes down to none of it (see DRY); whether it is over it.
+// `blocked`: it has just run into a wall there.
 //
-function waterTop(inst) {
-  const { x, y } = inst
-  if (Layout.isInLake(x, y - Layout.HERO_FEET_DY)) return Layout.LAKE_SURFACE_Y
-  if (Layout.isInPool(x, y)) return Layout.POCKET_POOL.level
-  return isInRedPool(inst, x, y) ? Layout.GLOW_POOL.y : null
-}
-//
-// Into the water: the surface at `top` broken, its body level on it (see
-// FLOAT_SEC).
-//
-function fallIn(inst, top) {
-  inst.wetFor = 0
-  inst.wetY = top
-  inst.rippleIn = FLOAT_RIPPLE
-  inst.flyFor = 0
-  inst.vx = 0
-  inst.vy = 0
-  inst.hx = inst.face
-  inst.hy = 0
-  inst.gx = 0
-  inst.gy = 1
-  drawKicks(inst)
-  inst.onSplash?.(inst.x, top, 1)
-}
-//
-// In the water: struggling on the surface, then going under (see
-// FLOAT_SEC).
-//
-function drown(inst, dt) {
-  inst.wetFor += dt
-  inst.rippleIn -= dt
-  const under = sunkFor(inst)
-  inst.y = inst.wetY + FLOAT_DIP + Math.sin(inst.wetFor * FLOAT_HZ * TAU) * FLOAT_BOB + under * SINK_SPEED
-  spinKicks(inst, dt)
-  if (inst.rippleIn <= 0 && !under) {
-    inst.rippleIn = FLOAT_RIPPLE
-    inst.onSplash?.(inst.x, inst.wetY, FLOAT_WAVE)
+function keepDry(inst, dt, blocked) {
+  const level = Surface.waterAt(inst.x, inst.y, DRY.over)
+  if (level === null) return false
+  const height = level - inst.y
+  const most = Math.max(0, height - DRY.least) * DRY.slow
+  const low = height < DRY.low
+  if (blocked) {
+    inst.face = -inst.face
+    inst.vx = inst.face * FLY_SPEED
   }
-  under > SINK_SEC && snatch(inst)
-}
-//
-// Seconds it has been going under; 0 on the surface and out of water.
-//
-function sunkFor(inst) {
-  return Math.max(0, inst.wetFor - FLOAT_SEC)
+  if (inst.vy <= most && !low) return true
+  inst.vy = Math.min(inst.vy, most)
+  low && (inst.vy += (-DRY.climb - inst.vy) * Math.min(1, DRY.ease * dt))
+  inst.y = Math.min(inst.y, level - DRY.least)
+  inst.toEye = -1
+  inst.airFor = Math.max(inst.airFor, AIR_OPEN)
+  inst.flyFor = Math.max(inst.flyFor, inst.airFor - AIR_OPEN + DRY.on)
+  return true
 }
 //
 // A leap at a stalk-eye near by, if it is in the mood for it (EYE_CHANCE):
@@ -1832,7 +1775,6 @@ function restOf(inst, i, out) {
 // tucked under it.
 //
 function airLegs(inst) {
-  if (inst.wetFor >= 0) return thrashLegs(inst, KICK_HELD_TUCK, 1)
   for (let i = 0; i < inst.feet.length; i++) {
     const foot = inst.feet[i]
     const n = legOf(i)

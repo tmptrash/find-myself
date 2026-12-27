@@ -5,7 +5,9 @@ import * as Nav from './cave-haggy-nav.js'
 import * as Layout from './cave-layout.js'
 //
 // What the cave's climber (cave-haggy.js) is about: it lives in the last hall. It paces the bank between the
-// muddy pool and the lake to and fro (PHASE.PACE, kept in BANK, from one of its ENDS to the other) and feels the hero anywhere on it (ZONE) — a clean one it rushes at and eats;
+// muddy pool and the lake to and fro (PHASE.PACE), and climbs off it along the underside of the ramp over it (HOME): over the
+// pool to its left part, over the lake to the ramp's lip — there only till the big root has come down (HOME_CUT) —, from one of these
+// places (ENDS) to any other. It feels the hero anywhere on the bank (ZONE) — a clean one it rushes at and eats;
 // covered with mud he is foul to it (prey `foul`): it feels him over and draws its hand back, and does not
 // hear him off its bank at all.
 //
@@ -20,7 +22,10 @@ export const PHASE = { PACE: 'pace', COME: 'come', FIGHT: 'fight', PULL: 'pull',
 export const START = { x: 2790, y: 3460 }
 export const ROOMY = 6
 export const BANK = { x1: 2612, x2: 2950, y1: 3380, y2: 3600 }
-const ENDS = [{ ...BANK, x2: 2690 }, { ...BANK, x1: 2870 }]
+export const HOME = { x1: 2380, x2: 3118, y1: 3320, y2: 3600 }
+const HOME_CUT = { ...HOME, x2: BANK.x2 }
+const ENDS = [{ ...BANK, x2: 2690 }, { ...BANK, x1: 2870 }, { ...HOME, x2: 2470 }, { ...HOME, x1: 3030 }]
+const LIP_END = 3
 const ZONE = { x1: 2606, x2: 2958, y1: 3400, y2: 3640 }
 const CROSSING = { x1: 2612, x2: 4000, y1: 3300, y2: 3600 }
 const HEARD = 3.2
@@ -119,12 +124,14 @@ function tellHero(inst, { hero, isFoul, shakes }) {
   heroPrey.felt = paces && isThere && heroPrey.always && !isFoul && isIn(ZONE, hero)
   heroPrey.shake = paces && shakes
   Haggy.rush(haggy, heroPrey.felt || !paces)
+  Haggy.calm(haggy, !paces)
   return isThere ? hero : null
 }
 function pace(inst, dt, now) {
   const isAtEnd = inst.haggy.body.x > ENDS[inst.end].x1 && inst.haggy.body.x < ENDS[inst.end].x2
-  isAtEnd && (inst.end = 1 - inst.end)
-  Haggy.keepWithin(inst.haggy, inst.haggy.mood === Haggy.MOOD.EXPLORE ? ENDS[inst.end] : BANK)
+  const count = inst.root.isCut ? LIP_END : ENDS.length
+  ;(isAtEnd || inst.end >= count) && (inst.end = (inst.end + 1 + Math.floor(Math.random() * (count - 1))) % count)
+  Haggy.keepWithin(inst.haggy, inst.haggy.mood === Haggy.MOOD.EXPLORE ? ENDS[inst.end] : inst.root.isCut ? HOME_CUT : HOME)
   if (!inst.eye || !inst.root.isCut) return
   const isFar = Boolean(now.hero) && now.hero.x > Layout.DEN_LAKE.x2 && now.hero.y > ZONE.y1
   const noise = isFar ? (now.shakes ? 1 : 0) + (now.isNewtOut ? 1 : 0) : 0

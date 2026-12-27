@@ -1,7 +1,7 @@
 //
 // The soft sway of what grows out of the cave's soil and gives way to the
-// hero and the animals going by: the dry flowers (cave-dry-flowers.js) and the root over
-// the red pool (cave-pool-root.js). The whole of it leans from its foot: its
+// hero and the animals going by: the dry flowers (cave-dry-flowers.js) and the roots over
+// the pools and the muddy rocks (cave-pool-root.js). The whole of it leans from its foot: its
 // top `bend` px aside, on a soft spring (STIFF, DAMP: slow, all but spent
 // after one swing) toward its rest — a slow breath (BREATH of its height, BREATH_HZ)
 // and, the hero passing by, up to LEAN of its height at his run speed (never
@@ -12,7 +12,8 @@
 // A tall one swings slower than a low one (STIFF, DAMP are those of one
 // TALL px high; LONG: within these times). The foot turns CURVE less than the top: dry wood
 // hardly bends. Drawn as a mesh of rows, each turned about the foot as a
-// whole, so it is nowhere sheared nor thinned.
+// whole, so it is nowhere sheared nor thinned. What hangs from a ceiling
+// (`hangs`) sways the same, turned over: its lowest end the most.
 //
 const TALL = 90
 const LONG = [0.55, 1.6]
@@ -31,7 +32,8 @@ const TAU = Math.PI * 2
 /**
  * Creates one thing's sway.
  * @param {Object} cfg
- * @param {number} cfg.tall - How high it stands over its foot (px)
+ * @param {number} cfg.tall - How high it stands over its foot, or how far it hangs under it (px)
+ * @param {boolean} [cfg.hangs=false] - It hangs down from its foot
  * @param {number} [cfg.phase=0] - Where in its breath it starts (rad)
  * @param {number} [cfg.give=1] - How much of the common sway it takes (a stiffer one: less)
  * @returns {Object} Sway inst; `bend`: how far aside its top is now, `speed`: how fast it goes there (a knock adds to it)
@@ -39,7 +41,7 @@ const TAU = Math.PI * 2
 export function create(cfg) {
   const give = cfg.tall * (cfg.give ?? 1)
   const quick = Math.sqrt(Math.max(LONG[0], Math.min(LONG[1], TALL / cfg.tall)))
-  return { tall: cfg.tall, stiff: STIFF * quick * quick, damp: DAMP * quick, lean: give * LEAN, most: give * LEAN_MOST, breath: give * BREATH, phase: cfg.phase ?? 0, bend: 0, speed: 0 }
+  return { tall: cfg.tall, up: cfg.hangs ? -1 : 1, stiff: STIFF * quick * quick, damp: DAMP * quick, lean: give * LEAN, most: give * LEAN_MOST, breath: give * BREATH, phase: cfg.phase ?? 0, bend: 0, speed: 0 }
 }
 
 /**
@@ -62,13 +64,13 @@ export function onUpdate(inst, swayers, span, dt, time) {
 }
 
 /**
- * How far it is turned about its foot `up` px over it.
+ * How far it is turned about its foot `up` px over it (below 0: under it).
  * @param {Object} inst - Sway inst
  * @param {number} up - Px over the foot
  * @returns {number} Radians, over 0: to the right
  */
 export function turnAt(inst, up) {
-  return inst.bend / inst.tall * (1 - CURVE + CURVE * up / inst.tall)
+  return inst.up * inst.bend / inst.tall * (1 - CURVE + CURVE * inst.up * up / inst.tall)
 }
 
 /**

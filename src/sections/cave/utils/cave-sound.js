@@ -653,11 +653,16 @@ const CRUNCH_BAND_RANGE = 1200
 const CRUNCH_TIME = 0.024
 const CRUNCH_TICK_SHARE = 0.6
 //
-// A newt's munch (playMunch): wet smacking (munch-sound.js), MUNCH.pitch as
-// high as it is made, off that by up to MUNCH.vary either way, MUNCH.gain loud
-// right by the hero.
+// A newt's munch (playMunch): meat chewed with water in the mouth
+// (munch-sound.js: MUNCH.pitch as high as it is made, off that by up to
+// MUNCH.vary either way, MUNCH.gain loud right by the hero), and over it the
+// recorded squelch (SWAMP_FILE) — a slice of it as the jaws press
+// (MUNCH_PRESS), a short one as they part (MUNCH_PART, `after` s on), each
+// cut, slowed and muffled as the climber's chews are (SWAMP_CHEW).
 //
-const MUNCH = { gain: 0.26, pitch: 0.82, vary: 0.12 }
+const MUNCH = { gain: 0.24, pitch: 0.94, vary: 0.1 }
+const MUNCH_PRESS = { long: [0.2, 0.3], rate: [0.78, 1], lp: [2200, 3200], gain: [0.5, 0.65] }
+const MUNCH_PART = { after: [0.2, 0.27], long: [0.08, 0.13], rate: [1.1, 1.4], lp: [2800, 4200], gain: [0.3, 0.45] }
 //
 // A woodlouse chewing at a root (playGnaw): a short dry rasp — white
 // noise through a band round GNAW_BAND Hz (GNAW_Q), GNAW_TIME s, its
@@ -1441,14 +1446,20 @@ export function playCrunch(inst, near, strength, time, squash = true, x) {
 }
 
 /**
- * A newt munching with its mouth open: wet, smacking (see MUNCH).
+ * A newt chewing something soft with its mouth open: meat squelching in
+ * water, a smack as the jaws part (see MUNCH).
  * @param {Object} inst - Cave sound instance
  * @param {number} near - 1 by the hero, falling off with distance
  * @param {number} [x] - World X it sounds from (none: the middle)
  */
 export function playMunch(inst, near, x) {
   if (!ready(inst) || near <= 0) return
-  Takes.play(Munch.create(inst.ctx), inst.ctx, Side.at(inst.sides, x).out, MUNCH.gain * near, MUNCH.vary, MUNCH)
+  const at = inst.ctx.currentTime
+  const side = Side.at(inst.sides, x)
+  Takes.play(Munch.create(inst.ctx), inst.ctx, side.out, MUNCH.gain * near, MUNCH.vary, MUNCH)
+  if (!inst.swamp.buffer) return
+  munchSlice(inst, at, MUNCH_PRESS, near, side)
+  munchSlice(inst, at + between(MUNCH_PART.after), MUNCH_PART, near, side)
 }
 
 /**
@@ -2102,6 +2113,13 @@ function padTone(inst, at, f0, f1, attack, time, gain, side) {
   freeOnEnd(osc, g)
   osc.start(at)
   osc.stop(at + time)
+}
+//
+// A slice of the recorded squelch in a newt's munch (see MUNCH_PRESS).
+//
+function munchSlice(inst, at, slice, near, side) {
+  const long = between(slice.long)
+  swampSlice(inst, inst.swamp.buffer, at, loudFrom(inst.swamp, long), long, between(slice.rate), between(slice.lp), between(slice.gain) * near, side)
 }
 //
 // The swamp sound read and decoded (buffer null until it is, and if it

@@ -92,7 +92,7 @@ export function create(k) {
   // no allocation: a creature draws dozens of parts a frame.
   //
   const sprite = { sprite: SPRITE, quad: null, width: 0, height: 0, pos: null, anchor: null, angle: 0, color: null, opacity: 1 }
-  return { k, parts: atlas.parts, anchors: new Map(), v: k.vec2(0, 0), s: k.vec2(1, 1), sprite, limb: { size: 1, mirrored: false, isOpen: true, fine: 2, color: null, opacity: 1 }, near: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), far: k.rgb(far, far, far), tintNear: null, tintFar: null, mixed: null, between: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), seen: 1 }
+  return { k, parts: atlas.parts, anchors: new Map(), v: k.vec2(0, 0), s: k.vec2(1, 1), sprite, limb: { size: 1, mirrored: false, isOpen: true, fine: 2, color: null, opacity: 1 }, near: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), far: k.rgb(far, far, far), tintNear: null, tintFar: null, mixed: null, between: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX) }
 }
 
 /**
@@ -127,15 +127,6 @@ export function colorOf(inst) {
 }
 
 /**
- * Fades what is drawn next (a creature sinking out of sight).
- * @param {Object} inst - Parts inst
- * @param {number} seen - Share of its opacity (1: as painted)
- */
-export function fade(inst, seen) {
-  inst.seen = seen
-}
-
-/**
  * Draws a part with its pivot (sheet px in its piece) at a world point,
  * turned and sized about it.
  * @param {Object} inst - Parts inst
@@ -159,7 +150,7 @@ export function drawPart(inst, name, x, y, pivot, angle, sx, sy = sx, far = fals
   draw.anchor = anchorOf(inst, part, pivot)
   draw.angle = angle
   draw.color = tintOf(inst, far)
-  draw.opacity = opacity * inst.seen
+  draw.opacity = opacity
   inst.k.drawSprite(draw)
 }
 
@@ -187,7 +178,6 @@ export function drawLeg(inst, pieces, joints, size, isMirrored, far) {
   limb.size = size
   limb.mirrored = isMirrored
   limb.color = tintOf(inst, far)
-  limb.opacity = inst.seen
   JoinedLimb.onDraw(inst.k, frameOf(inst), pieces, joints, limb)
 }
 

@@ -64,7 +64,6 @@ import * as Atlas from './cave-atlas.js'
 import * as Scene from './cave-scene.js'
 import * as RootSystem from './cave-root-system.js'
 import * as Seeps from './cave-seeps.js'
-import * as MudSeeps from './cave-mud-seeps.js'
 import * as Slip from './cave-slip.js'
 import * as Layout from './cave-layout.js'
 import * as Surface from './cave-surface.js'
@@ -72,7 +71,6 @@ import * as Swallow from './cave-swallow.js'
 import * as Touch from './cave-touch.js'
 import * as Track from './cave-track.js'
 import * as Den from './cave-den.js'
-import * as DenLake from '../components/cave-den-lake.js'
 import * as Terrain from './cave-terrain.js'
 import * as Backdrop from './cave-backdrop.js'
 import * as Look from './cave-look.js'
@@ -149,10 +147,12 @@ const ERRAND_SHOOTER_CLEAR = 60
 //
 // The flies (cave-fly.js) fear everything that comes near them: the
 // hero within FLY_FEAR.hero px, a newt, a woodlouse or a runner about
-// within its own, the climber, a grasshopper, a strider, the slug — and
+// within its own, the climber (its head `beast`, each of its hands `claws`, BEAST_STIR.s s of a part's way
+// farther as it moves, BEAST_STIR.most px at the most), a grasshopper, a strider, the slug — and
 // one another, close by (they ease aside).
 //
-const FLY_FEAR = { hero: 240, newt: 120, louse: 75, runner: 100, beast: 90, hopper: 90, strider: 80, slug: 100, fly: 34 }
+const BEAST_STIR = { s: 0.35, most: 110 }
+const FLY_FEAR = { hero: 240, newt: 120, louse: 75, runner: 100, beast: 150, claws: 95, hopper: 90, strider: 80, slug: 100, fly: 34 }
 //
 // Grasshoppers added past one at each spot (the layers panel) are put up
 // to this many px either way off it.
@@ -557,16 +557,16 @@ const PIT_WITHER = 6
 // its other root clears into ordinary water over POOL_CLEAR s; it is
 // harmless and dyes the hero no more from POOL_SAFE of that on (it looks like ordinary
 // water by then). Till the root is gnawed through, red drops gather on that
-// root every POOL_DRIP_GAP s (the least and how much more at random).
+// root every POOL_DRIP_GAP s (the least and how much more at random), mud on
+// those over the rocks every ROCK_DRIP_GAP s.
 //
 const POOL_CLEAR = 15
 const POOL_SAFE = 0.6
 const POOL_DRIP_GAP = [1.8, 3.6]
+const ROCK_DRIP_GAP = [1.4, 2.4]
 const SLUG_HEAR = CFG.audio.hear.splash
 const BUZZ_HEAR = CFG.audio.hear.wings
 const HOP_HEAR = CFG.audio.hear.hop
-const HOP_SPLASH = 0.5
-const HOP_SPLASH_PAD = 4
 const HOP_LAND_FULL = 900
 const HOP_LAND_LEAST = 0.35
 //
@@ -1006,6 +1006,7 @@ const BUBBLE_WAVE = 0.04
 // instead of his footfall on the earth.
 //
 const DRIP_WAVE = 0.25
+const WET_CLAWS_WAVE = 0.5
 const POOL_STEP_WAVE = 0.45
 const POOL_LAND_WAVE = 1
 const POOL_STEP_SPLASH = 0.25
@@ -1239,7 +1240,8 @@ function build(k) {
     standing: { x: 0, y: 0, side: 0 },
     haggy: Haggy.create({ k, seed: HAGGY_SEED, at: haggyStart(kept?.haggy), least: Beast.ROOMY }),
     haggyDare: HaggyPrey.createDare(),
-    haggyCtx: { view: { left: 0, top: 0, right: 0, bottom: 0 }, prey: [], onEat: null, beings: [], poles: [], onSeize: null, onJaws: null, onBite: null, onDrop: null, onGrip: null },
+    haggyCtx: { view: { left: 0, top: 0, right: 0, bottom: 0 }, prey: [], onEat: null, beings: [], poles: [], onSeize: null, onJaws: null, onBite: null, onDrop: null, onGrip: null, onWet: null },
+    flyHands: { at: [], now: { x: 0, y: 0 }, visit: null },
     beastAt: { x: 0, y: 0 },
     haggyHeld: null,
     heroPrey: { kind: PREY_HERO, ahead: 0, mouthful: false, tremor: false, shake: false, first: true, always: true, felt: false },
@@ -1380,6 +1382,8 @@ function build(k) {
     poolDrip: null,
     mudRoots: [],
     mudRootDrip: null,
+    rockRoots: [],
+    rockDrip: null,
     dryFlowers: null,
     poolClear: 0,
     glowShrooms: [],
@@ -1455,6 +1459,8 @@ function build(k) {
   inst.haggyCtx.onBite = (prey, bites, x, y) => onHaggyBite(inst, prey, x, y)
   inst.haggyCtx.onDrop = (prey, x, y) => onHaggyDrop(inst, prey, x, y)
   inst.haggyCtx.onGrip = (x, y) => onHaggyGrip(inst, x, y)
+  inst.flyHands.visit = (arm, x, y) => addClaws(inst, arm, x, y)
+  inst.haggyCtx.onWet = (x, y) => onHaggyWet(inst, x, y)
   inst.haggyHeld = (prey, at, angle, bites, kick, chew, claws, jaws) => drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws, jaws)
   const getHeroPos = () => heroPos(inst)
   const getView = () => View.worldRect(inst.view)
@@ -1477,6 +1483,7 @@ function build(k) {
   inst.pitRoots = inst.pitEye >= 0 ? PitRoots.create({ k, root: inst.stalkRoots[inst.pitEye], z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) }) : null
   inst.poolRoot = inst.pitEye >= 0 ? PoolRoot.create({ k, spot: Layout.POOL_ROOT, buried: StalkRoots.mainOf(inst.stalkRoots[inst.pitEye]), dries: true, z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) }) : null
   createMudRoots(inst, getView)
+  createRockRoots(inst, getView)
   inst.pitEye >= 0 && inst.pitDry && dryPit(inst, 1)
   const chamber = inst.pitEye >= 0 ? Burrow.pitFloorUnder(Layout.PIT.gnawX) : null
   const gnawAt = inst.pitRoots && PitRoots.gnawSpot(inst.pitRoots, chamber.x, chamber.y, { x: 0, y: 0 })
@@ -1492,7 +1499,7 @@ function build(k) {
   inst.stink = Stink.create({ k })
   inst.poolFumes = PoolFumes.create({ k, pool: inst.pool, onPop: (x, r) => onMudPop(inst, x, r, inst.pool) })
   inst.poolBank = () => Pool.drawBank(inst.pool)
-  inst.den = Den.create({ k, eco: inst.eco, isRootCut: get(KEY_DEN_ROOT, false), onMudPop: (x, r) => onMudPop(inst, x, r, inst.den.mud), onGnaw: (x, y, isCrunch) => (isCrunch ? onPitGnaw(inst, x, y) : onPitChew(inst, x, y)), onRootCut: (x, y) => onDenRootCut(inst, x, y), onLouseFall: (x, y) => onDenLouseFall(inst, x, y), isOpen: get(KEY_DEN_OPEN, false), eye: inst.stalkEyes[inst.denEye], onOpen: () => onDenOpen(inst), beast: denBeastCalls(inst) })
+  inst.den = Den.create({ k, eco: inst.eco, isRootCut: get(KEY_DEN_ROOT, false), onMudPop: (x, r, pool) => onMudPop(inst, x, r, pool), onGnaw: (x, y, isCrunch) => (isCrunch ? onPitGnaw(inst, x, y) : onPitChew(inst, x, y)), onRootCut: (x, y) => onDenRootCut(inst, x, y), onLouseFall: (x, y) => onDenLouseFall(inst, x, y), isOpen: get(KEY_DEN_OPEN, false), eye: inst.stalkEyes[inst.denEye], onOpen: () => onDenOpen(inst), beast: denBeastCalls(inst) })
   inst.stalkEyes[inst.denEye].hidden = inst.den.hole.isOpen
   inst.den.hole.isOpen && StalkRoots.sever(inst.stalkRoots[inst.denEye])
   inst.dreamBubble = DreamBubble.create({ k, heroInst: inst.heroInst, z: Z_DREAM, url: DREAM_URL, section: SECTION })
@@ -1502,8 +1509,6 @@ function build(k) {
   inst.drip = Drip.create({ k, holes: [...Layout.CHAMBER_DRIPS.map(spot => dripHole(inst, spot))], onHit: (x, y) => onDripHit(inst, x, y) })
   inst.seeps = Seeps.create(k)
   inst.seepDrip = Drip.create({ k, holes: Seeps.holes(), onHit: (x, y) => onSeepHit(inst, x, y), gap: Seeps.DROP_GAP })
-  inst.mudSeeps = MudSeeps.create(k)
-  inst.mudDrip = Drip.create({ k, holes: MudSeeps.holes(), onHit: (x, y) => CaveSound.playSeenDrop(inst.caveSound, heroFocus(inst), x, y), colors: CAVE_CFG.pool.drip, gap: MudSeeps.DROP_GAP })
   createPoolDrip(inst)
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
@@ -1597,7 +1602,7 @@ function onUpdate(inst) {
   updateDryFlowers(inst)
   Drip.onUpdate(inst.drip, k.dt())
   Drip.onUpdate(inst.seepDrip, k.dt())
-  Drip.onUpdate(inst.mudDrip, k.dt())
+  Drip.onUpdate(inst.rockDrip, k.dt())
   Drip.onUpdate(inst.mudRootDrip, k.dt())
   inst.poolDrip && Drip.onUpdate(inst.poolDrip, k.dt())
   Layers.onUpdate(inst.layers)
@@ -1781,8 +1786,8 @@ function updateHero(inst, char) {
   if (!inst.thrown && shows(inst, Layers.LAYER.TRUMPET) && Trumpet.takes(inst.trumpet, x, feet, prevFeet)) return grabByTrumpet(inst, char)
   const onPads = shows(inst, Layers.LAYER.PADS) && Pads.holds(inst.pads, x, feet)
   const held = onPads || (shows(inst, Layers.LAYER.STRIDERS) && inst.striders.some(strider => Strider.holds(strider, x, feet)))
-  char.z = !onPads && isInLakes(x, y + SHORE_DIP) ? Z_WADING_HERO : CFG.visual.zIndex.player
-  wadeLake(inst, char, !held && isInLakes(x, y))
+  char.z = !onPads && isInLakes(inst, x, y + SHORE_DIP) ? Z_WADING_HERO : CFG.visual.zIndex.player
+  wadeLake(inst, char, !held && isInLakes(inst, x, y))
   if (!heroHidden(inst) && Stakes.hits(inst.stakes, x, feet, STAKE_HALF)) return killHero(inst, Layout.STAKES.backX)
   if (poisonedByGlowPool(inst, x, feet)) return killHero(inst, Layout.GLOW_POOL.backX)
   y > FALL_OUT_Y && !inst.leaveDark && killHero(inst)
@@ -1794,7 +1799,7 @@ function updateHero(inst, char) {
 function heroClipOf(inst, char) {
   const feet = char.pos.y + Layout.HERO_FEET_DY
   const pool = mudPoolAt(inst, char.pos.x, feet)
-  if (pool) return pool === inst.pool ? inst.poolBank : inst.den.mudBank
+  if (pool) return pool === inst.pool ? inst.poolBank : pool === inst.den.mud ? inst.den.mudBank : inst.den.lakeBank
   return GlowPool.holds(inst.glowPool, char.pos.x, feet) ? inst.glowBank : null
 }
 //
@@ -1822,7 +1827,7 @@ function poisonedByGlowPool(inst, x, feet) {
 function holdBreath(inst, char) {
   const { x, y } = char.pos
   const head = y + Layout.HERO_FEET_DY - POOL_HEAD
-  inst.underLake = isInLakes(x, y - POOL_HEAD)
+  inst.underLake = isInLakes(inst, x, y - POOL_HEAD)
   const under = !heroHidden(inst) && (inst.underLake || Boolean(mudPoolAt(inst, x, head)))
   Hero.setPanic(inst.heroInst, under || inst.drownFor !== null)
   if (inst.drownFor !== null) return (inst.drownFor += inst.k.dt()) >= LAKE_DROWN_SEC
@@ -1912,17 +1917,7 @@ function createJumpers(inst) {
 function newHopper(inst, i) {
   const spot = inst.hopperHomes[i % inst.hopperHomes.length]
   const off = i < inst.hopperHomes.length ? 0 : (Math.random() * 2 - 1) * JUMPER_SPREAD
-  return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y, top: Layout.JUMPER_TOP, perches: inst.hopperPerches, eyes: hopperEyesOf(inst), isPoolSafe: () => isPoolSafe(inst), onJump: (x, y) => onHopperJump(inst, x, y), onLand: (x, y, speed) => onHopperLand(inst, x, y, speed), onSplash: (x, y, strength) => onHopperSplash(inst, x, y, strength) })
-}
-//
-// A grasshopper in the water breaks its surface (`strength`, 1: as it
-// falls in; less: struggling there).
-//
-function onHopperSplash(inst, x, y, strength) {
-  if (Layout.isInGlowPool(x, y, HOP_SPLASH_PAD)) GlowPool.disturb(inst.glowPool, x, strength * LOUSE_SPLASH)
-  else if (Layout.isInPool(x, y, HOP_SPLASH_PAD)) Pool.disturb(inst.pool, x, strength * LOUSE_SPLASH)
-  else CaveLake.disturb(inst.lake, x, strength * LOUSE_SPLASH)
-  CaveSound.playFishSplash(inst.caveSound, strength * HOP_SPLASH, CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR), x)
+  return Hopper.create({ k: inst.k, parts: inst.jumperParts, x: spot.x + off, y: spot.y, top: Layout.JUMPER_TOP, perches: inst.hopperPerches, eyes: hopperEyesOf(inst), onJump: (x, y) => onHopperJump(inst, x, y), onLand: (x, y, speed) => onHopperLand(inst, x, y, speed) })
 }
 //
 // A grasshopper springs off: a light, soft push-off, as loud as it is
@@ -2267,10 +2262,11 @@ function trackMud(inst, char) {
   const moved = Math.hypot(x - inst.mudX, y - inst.mudY)
   const pool = mudPoolAt(inst, x, feet)
   const wet = pool ? (feet - pool.level) / POOL_HEAD : 0
-  const share = inst.underFor > 0 && !inst.underLake ? 1 : wet
+  const share = pool && inst.underFor > 0 ? 1 : wet
   inst.mudX = x
   inst.mudY = y
-  isPoolSafe(inst) || Mud.dye(inst.mud, Math.max(GlowPool.depthAt(inst.glowPool, x - FOOT_DX, feet), GlowPool.depthAt(inst.glowPool, x + FOOT_DX, feet)) / POOL_HEAD)
+  if (heroHidden(inst)) Mud.fade(inst.mud)
+  else if (!isPoolSafe(inst)) Mud.dye(inst.mud, Math.max(GlowPool.depthAt(inst.glowPool, x - FOOT_DX, feet), GlowPool.depthAt(inst.glowPool, x + FOOT_DX, feet)) / POOL_HEAD)
   share > 0 && (inst.freshMud = true)
   share > 0 ? Mud.soak(inst.mud, share) : Mud.wipe(inst.mud, moved, !char.isGrounded())
   Hero.setLook(inst.heroInst, Mud.lookOf(inst.mud, y))
@@ -2440,12 +2436,30 @@ function flyThreats(inst, hero, lured) {
   for (let i = 0; i < eco.newts.length && shows(inst, Layers.LAYER.BLIND_NEWT); i++) eco.newts[i].live && eco.newts[i].den < 0 && addThreat(inst, eco.newts[i].x, eco.newts[i].y, FLY_FEAR.newt * bold)
   for (let i = 0; i < eco.lice.length && shows(inst, Layers.LAYER.LOUSE); i++) eco.lice[i].live && !eco.lice[i].dead && eco.lice[i].den < 0 && addThreat(inst, eco.lice[i].x, eco.lice[i].y, FLY_FEAR.louse * bold)
   for (let i = 0; i < inst.runners.length && shows(inst, Layers.LAYER.RUNNERS); i++) Runner.isAbout(inst.runners[i]) && addThreat(inst, inst.runners[i].pos.x, inst.runners[i].pos.y, FLY_FEAR.runner * bold)
-  inst.haggy.visible && shows(inst, Layers.LAYER.HAGGY) && addThreat(inst, inst.haggy.body.x, inst.haggy.body.y, FLY_FEAR.beast)
+  inst.haggy.visible && shows(inst, Layers.LAYER.HAGGY) && addBeastThreats(inst)
   for (let i = 0; i < inst.hoppers.length && shows(inst, Layers.LAYER.HOPPERS); i++) isLiveHopper(inst.hoppers[i]) && addThreat(inst, inst.hoppers[i].x, inst.hoppers[i].y, FLY_FEAR.hopper * bold)
   for (let i = 0; i < inst.striders.length && shows(inst, Layers.LAYER.STRIDERS); i++) addThreat(inst, inst.striders[i].x, inst.striders[i].y, FLY_FEAR.strider * bold)
   shows(inst, Layers.LAYER.SLUG) && addThreat(inst, inst.slug.head, inst.slug.y, FLY_FEAR.slug * bold)
   for (let i = 0; i < inst.flies.length && shows(inst, Layers.LAYER.FLIES); i++) Fly.isSeen(inst.flies[i]) && addThreat(inst, inst.flies[i].x, inst.flies[i].y, FLY_FEAR.fly * (1 - lured), inst.flies[i])
   return inst.threatCount
+}
+//
+// The climber and its hands, the farther the faster they move (see BEAST_STIR).
+//
+function addBeastThreats(inst) {
+  const { x, y } = inst.haggy.body
+  addThreat(inst, x, y, FLY_FEAR.beast + stirOf(inst.haggyPace))
+  Haggy.forEachHand(inst.haggy, inst.flyHands.visit)
+}
+function addClaws(inst, arm, x, y) {
+  const { at, now } = inst.flyHands
+  const was = (at[arm.i] ??= { x: 0, y: 0, ok: false })
+  now.x = x
+  now.y = y
+  addThreat(inst, x, y, FLY_FEAR.claws + stirOf(paceOf(was, now, inst.k.dt())))
+}
+function stirOf(pace) {
+  return Math.min(BEAST_STIR.most, pace * BEAST_STIR.s)
 }
 function addThreat(inst, x, y, r, who = null) {
   const pool = inst.flyThreats
@@ -2539,7 +2553,7 @@ function standingHero(inst) {
 // drawn see-through (HIDDEN_HERO_OPACITY) and nothing in the cave heeds
 // him — none sees, hunts, seizes, shoots or flees him (heroPos null, no
 // hero for the burrows' world, as safe as just after a comeback), nor do
-// the stakes hurt him: he walks through them.
+// the stakes hurt him: he walks through them. The red pool leaves no dye on him.
 //
 function heroHidden(inst) {
   return Layers.isOn(inst.layers, Layers.LAYER.HIDDEN_HERO)
@@ -3239,11 +3253,21 @@ function createMudRoots(inst, getView) {
 }
 function onMudDripHit(inst, x, y) {
   CaveSound.playSeenDrop(inst.caveSound, heroFocus(inst), x, y)
-  Pool.disturb(y === Layout.POCKET_POOL.level ? inst.pool : inst.den.mud, x, DRIP_WAVE)
+  mudPoolsOf(inst).forEach(pool => pool.level === y && Pool.disturb(pool, x, DRIP_WAVE))
+}
+//
+// The roots let down over the stakes' hall's muddy rocks (Layout.ROCK_ROOTS),
+// and the drops of mud off their tips, each onto its rock.
+//
+function createRockRoots(inst, getView) {
+  const { k, rootNet } = inst
+  inst.rockRoots = Layout.ROCK_ROOTS.map(spot => PoolRoot.create({ k, spot, buried: StalkRoots.lineNear(rootNet, spot.fork), z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) }))
+  const holes = inst.rockRoots.map(({ tip }, i) => ({ x: tip.x, top: tip.y, floor: Platform.surfaceAt(Layout.PLATFORMS.find(p => p.id === Layout.ROCK_ROOTS[i].rock), tip.x) }))
+  inst.rockDrip = Drip.create({ k, holes, onHit: (x, y) => CaveSound.playSeenDrop(inst.caveSound, heroFocus(inst), x, y), colors: CAVE_CFG.pool.drip, gap: ROCK_DRIP_GAP })
 }
 //
 // The red pool clearing this frame (see POOL_CLEAR). Cleared, it harms
-// nothing more: the woodlice and the grasshoppers take it for water, and
+// nothing more: the woodlice take it for water, and
 // the hero, had its poison just touched him, is rid of it.
 //
 function clearPool(inst) {
@@ -3260,12 +3284,13 @@ function isPoolSafe(inst) {
   return inst.poolClear >= POOL_SAFE
 }
 //
-// The glow of the red drops and of the mud off the roots over the muddy pools (none while the stalk-eyes are hidden).
+// The glow of the red drops and of the mud off the roots over the muddy pools and the rocks (none while the stalk-eyes are hidden).
 //
 function drawPoolDripGlow(inst) {
   if (!shows(inst, Layers.LAYER.STALK_EYE)) return
   inst.poolDrip && Drip.onDrawGlow(inst.poolDrip)
   Drip.onDrawGlow(inst.mudRootDrip)
+  Drip.onDrawGlow(inst.rockDrip)
 }
 //
 // A woodlouse in the pit bites a piece off its stalk-eye's roots: gone
@@ -3309,7 +3334,7 @@ function onPitGnawed(inst) {
 }
 //
 // The dry flowers sway to all that go by, a touch of one (or of a stalk-eye)
-// is heard (cave-touch.js), and the roots over the red pool and the muddy ones sway too:
+// is heard (cave-touch.js), and the roots over the red pool, the muddy ones and the muddy rocks sway too:
 // their drops leave from where their tips are.
 //
 function updateDryFlowers(inst) {
@@ -3318,6 +3343,10 @@ function updateDryFlowers(inst) {
   inst.mudRoots.forEach((root, i) => {
     PoolRoot.onUpdate(root, inst.brushers.bodies, inst.k.dt())
     Drip.moveHole(inst.mudRootDrip, i, root.tip.x, root.tip.y)
+  })
+  inst.rockRoots.forEach((root, i) => {
+    PoolRoot.onUpdate(root, inst.brushers.bodies, inst.k.dt())
+    Drip.moveHole(inst.rockDrip, i, root.tip.x, root.tip.y)
   })
   if (!inst.poolRoot) return
   PoolRoot.onUpdate(inst.poolRoot, inst.brushers.bodies, inst.k.dt())
@@ -3724,7 +3753,7 @@ function killHero(inst, backX = null) {
 //
 function comeBackInDen(inst) {
   const floor = floorNear(inst.deathX, inst.deathY)
-  const isWet = isInLakes(inst.deathX, inst.deathY) || floor?.id !== Layout.DEN_FLOOR
+  const isWet = isInLakes(inst, inst.deathX, inst.deathY) || floor?.id !== Layout.DEN_FLOOR
   const last = inst.safe
   inst.comeback = null
   inst.safe = isWet && last && Den.isOf(last.id) ? last : Den.safeSpot(floor?.id ?? Layout.CRAWL.id, inst.deathX)
@@ -3737,18 +3766,23 @@ function isInDen(y) {
   return y > Layout.DEN_FROM_Y
 }
 //
-// The muddy pool that holds a point (the pocket's, the last hall's), or null.
+// The muddy waters: the pocket's pool, the last hall's and its lake; the one
+// that holds a point, or null.
 //
+function mudPoolsOf(inst) {
+  return [inst.pool, inst.den.mud, inst.den.lake]
+}
 function mudPoolAt(inst, x, y) {
   if (Pool.holds(inst.pool, x, y)) return inst.pool
-  return Pool.holds(inst.den.mud, x, y) ? inst.den.mud : null
+  if (Pool.holds(inst.den.mud, x, y)) return inst.den.mud
+  return Pool.holds(inst.den.lake, x, y) ? inst.den.lake : null
 }
 //
 // Whether he is in the water of a lake with his anchor at (x, y): the hall's
-// (Layout.isInLake), the last hall's.
+// (Layout.isInLake), the last hall's muddy one.
 //
-function isInLakes(x, y) {
-  return Layout.isInLake(x, y) || DenLake.holds(x, y + Layout.HERO_FEET_DY)
+function isInLakes(inst, x, y) {
+  return Layout.isInLake(x, y) || Pool.holds(inst.den.lake, x, y + Layout.HERO_FEET_DY)
 }
 //
 // He comes back at X on the depths' floor (kept, as every such spot is).
@@ -3767,7 +3801,7 @@ function comeBackAt(inst, x) {
 function burstHero(inst, x, y) {
   const pool = mudPoolAt(inst, x, y + Layout.HERO_FEET_DY)
   if (pool) return Pool.disturb(pool, x, POOL_LAND_WAVE)
-  if (isInLakes(x, y)) return
+  if (isInLakes(inst, x, y)) return
   CaveSound.playSparkBurst(inst.caveSound)
   DeathFireflies.burst(inst.deathFlies, x, y, DEATH_BURST_COUNT)
 }
@@ -3798,7 +3832,7 @@ function fallIntoLake(inst, x) {
 }
 function stirLake(inst, x) {
   inst.lakeStirred = true
-  if (isInDen(inst.heroInst.character.pos.y)) return DenLake.splash(inst.den.lake, x, HERO_FALL_WAVE)
+  if (isInDen(inst.heroInst.character.pos.y)) return Pool.disturb(inst.den.lake, x, HERO_FALL_WAVE)
   StriderBridge.breakUp(inst.bridge)
   inst.striders.forEach(strider => Strider.startle(strider, x))
   inst.fish.forEach(fish => Fish.startle(fish, x))
@@ -4130,9 +4164,9 @@ function onSeepHit(inst, x, y) {
 //
 // A step (or a landing) in the pool: a splash, the water rocked at his feet.
 //
-function wadeLakeStep(inst, x, land, isDen) {
+function wadeLakeStep(inst, x, land) {
   CaveSound.playFishSplash(inst.caveSound, land ? POOL_LAND_SPLASH : POOL_STEP_SPLASH, 1)
-  CaveLake.disturb(isDen ? inst.den.lake : inst.lake, x, land ? LAKE_LAND_WAVE : LAKE_STEP_WAVE)
+  CaveLake.disturb(inst.lake, x, land ? LAKE_LAND_WAVE : LAKE_STEP_WAVE)
 }
 function wadeStep(inst, pool, x, land) {
   CaveSound.playFishSplash(inst.caveSound, land ? POOL_LAND_SPLASH : POOL_STEP_SPLASH, 1)
@@ -4155,7 +4189,7 @@ function playHeroStep(inst, hero, land) {
   const pos = hero.character?.pos
   const { wet, glowWet, lakeWet } = waterUnder(inst, pos)
   wet && wadeStep(inst, wet, pos.x, land)
-  lakeWet && wadeLakeStep(inst, pos.x, land, inst.stepPlatform.id === Layout.DEN_FLOOR)
+  lakeWet && wadeLakeStep(inst, pos.x, land)
   glowWet && wadeGlowStep(inst, pos.x, land)
   const muddy = Boolean(inst.stepPlatform?.muddy)
   muddy && CaveSound.playFishSplash(inst.caveSound, land ? POOL_STEP_SPLASH : MUD_STEP_SPLASH, 1)
@@ -4169,13 +4203,13 @@ function playHeroStep(inst, hero, land) {
   land && (inst.landAt = now)
 }
 //
-// Which water his feet are in at `pos`: the pool, the glowing pool, the lake's edge.
+// Which water his feet are in at `pos`: a muddy one, the glowing pool, the lake's edge.
 //
 function waterUnder(inst, pos) {
   return {
     wet: pos ? mudPoolAt(inst, pos.x, pos.y + Layout.HERO_FEET_DY) : null,
     glowWet: Boolean(pos) && GlowPool.holds(inst.glowPool, pos.x, pos.y + Layout.HERO_FEET_DY - FOOT_IN),
-    lakeWet: Boolean(pos) && [Layout.lakeFloor().id, Layout.DEN_FLOOR].includes(inst.stepPlatform?.id) && isInLakes(pos.x, pos.y)
+    lakeWet: Boolean(pos) && inst.stepPlatform?.id === Layout.lakeFloor().id && Layout.isInLake(pos.x, pos.y)
   }
 }
 //
@@ -4255,7 +4289,7 @@ function rideGround(inst, char) {
     // frame and he goes down into the water (updateHero) — parked now,
     // Kaplay would carry him off with it.
     //
-    if (inst.stepPlatform.moving && !span && isInLakes(char.pos.x, char.pos.y)) return
+    if (inst.stepPlatform.moving && !span && isInLakes(inst, char.pos.x, char.pos.y)) return
     if (inst.stepPlatform.moving && !span) return dropOffStep(inst)
     if (!inst.stepPlatform.moving && lineY === null && !Ground.walkUnder(char.pos.x, bottom - STEP_UP, bottom + CATCH_TOL)) return dropOffStep(inst)
     const gap = step.pos.y - bottom
@@ -4743,7 +4777,6 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_UPPER_BED), { draw: () => UpperLake.onDrawBed(inst.upperLake, inst.drawView) }])
   k.add([k.z(Z_UPPER_CHANNELS), { draw: () => UpperLake.onDrawChannels(inst.upperLake, inst.drawView) }])
   k.add([k.z(Z_UPPER_CHANNELS), { draw: () => Seeps.onDraw(inst.seeps, inst.drawView) }])
-  k.add([k.z(Z_UPPER_CHANNELS), { draw: () => MudSeeps.onDraw(inst.mudSeeps, inst.drawView) }])
   k.add([k.z(Z_WATER), { draw: () => UpperLake.onDraw(inst.upperLake, inst.drawView) }])
   k.add([k.z(Z_LAKE_SURFACE), { draw: () => drawLakeSurface(inst) }])
   k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, inst.drawView) }])
@@ -4754,12 +4787,12 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_GLOW), { draw: () => UpperLake.onDrawGlow(inst.upperLake) }])
   k.add([k.z(Z_GLOW), { draw: () => Drip.onDrawGlow(inst.drip) }])
   k.add([k.z(Z_GLOW), { draw: () => Drip.onDrawGlow(inst.seepDrip) }])
-  k.add([k.z(Z_GLOW), { draw: () => Drip.onDrawGlow(inst.mudDrip) }])
   k.add([k.z(Z_GLOW), { draw: () => drawPoolDripGlow(inst) }])
   k.add([k.z(Z_GLOW), { draw: () => Pool.onDrawGlow(inst.pool) }])
   k.add([k.z(Z_STAKES), { draw: () => Stakes.onDraw(inst.stakes) }])
   k.add([k.z(Z_POOL_BED), { draw: () => Den.onDrawBeds(inst.den, inst.drawView) }])
   k.add([k.z(Z_DEN_ROOT), { draw: () => Den.onDrawRoot(inst.den, inst.drawView) }])
+  k.add([k.z(Z_FLOWER_ROOTS), { draw: () => Den.onDrawRootSoil(inst.den, inst.drawView) }])
   k.add([k.z(Z_DEN_HOLE), { draw: () => Den.onDrawHole(inst.den, inst.drawView) }])
   k.add([k.z(Z_DEN_TORN), { draw: () => Den.onDrawTorn(inst.den, false) }])
   k.add([k.z(Z_DEN_LIES), { draw: () => Den.onDrawTorn(inst.den, true) }])
@@ -4863,9 +4896,9 @@ function drawTerrain(inst) {
   shows(inst, Layers.LAYER.MUSHROOM) && Lantern.onDraw(inst.lantern, view)
   Drip.onDraw(inst.drip)
   Drip.onDraw(inst.seepDrip)
-  Drip.onDraw(inst.mudDrip)
   inst.poolDrip && shows(inst, Layers.LAYER.STALK_EYE) && Drip.onDraw(inst.poolDrip)
   shows(inst, Layers.LAYER.STALK_EYE) && Drip.onDraw(inst.mudRootDrip)
+  shows(inst, Layers.LAYER.STALK_EYE) && Drip.onDraw(inst.rockDrip)
 }
 //
 // What the layers panel (cave-layers.js) may hide: each drawn only while
@@ -5041,6 +5074,15 @@ function onHaggyGrip(inst, x, y) {
   const focus = heroFocus(inst)
   shows(inst, Layers.LAYER.HAGGY) && CaveSound.playGrip(inst.caveSound, CaveSound.nearOf(focus, x, y, HaggyPrey.GRIP_HEAR), x)
   Eco.beastGripped(inst.eco, x, y)
+}
+//
+// Its claws have touched water: a drop's sound, and the last hall's waters ring there.
+//
+function onHaggyWet(inst, x, y) {
+  if (!shows(inst, Layers.LAYER.HAGGY)) return
+  CaveSound.playSeenDrop(inst.caveSound, heroFocus(inst), x, y)
+  const pool = mudPoolAt(inst, x, y)
+  pool && Pool.disturb(pool, x, WET_CLAWS_WAVE)
 }
 //
 // A hungry newt has bitten the hero (its jaws closed at x, y, it coming at
@@ -5875,7 +5917,7 @@ function keptPoint(p) {
 //
 function haggyStart(kept) {
   const at = keptPoint(kept)
-  const pen = Beast.BANK
+  const pen = Beast.HOME
   return at && at.x >= pen.x1 && at.x <= pen.x2 && at.y >= pen.y1 && at.y <= pen.y2 ? at : Beast.START
 }
 //

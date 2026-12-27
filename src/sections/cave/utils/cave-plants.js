@@ -489,11 +489,11 @@ function place() {
   return kept
 }
 //
-// Whether a plant hangs by a hole the muddy pool's water drips from, or by the
+// Whether a plant hangs by a root that drips mud there, or by the
 // thorn shooter hanging there (within MUD_CLEAR px of its foot).
 //
 function isByMud(pl) {
-  return !pl.up && pl.y > MUD_ROOF.y1 && pl.y < MUD_ROOF.y2 && [...Layout.MUD_SEEPS, Layout.HANG_SHOOTER].some(spot => Math.abs(spot.x - pl.x) < MUD_CLEAR)
+  return !pl.up && pl.y > MUD_ROOF.y1 && pl.y < MUD_ROOF.y2 && [...Layout.ROCK_ROOTS, Layout.HANG_SHOOTER].some(spot => Math.abs(spot.x - pl.x) < MUD_CLEAR)
 }
 //
 // The last hall's plants (see Layout.DEN_GROUNDS): under the depths' slab — its low way in —, under and

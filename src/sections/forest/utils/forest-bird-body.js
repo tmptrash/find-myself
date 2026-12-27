@@ -90,7 +90,7 @@ export function kindOf(plan) {
   }
   const sheet = layCells(Object.values(pieces))
   const spotOf = spotOn(pieces.body, sheet)
-  return { ...plan, pieces, sheet, core: plan.egg ?? plan.middle, grid: plan.outline ? latheOf(plan, spotOf) : gridOf(plan, spotOf), beakGrid: plan.beak && beakOf(plan.beak, spotOf) }
+  return { ...plan, pieces, sheet, core: plan.egg ?? plan.middle, grid: flatOf(plan.outline ? latheOf(plan, spotOf) : gridOf(plan, spotOf)), beakGrid: plan.beak && flatOf(beakOf(plan.beak, spotOf)) }
 }
 
 /**
@@ -126,10 +126,10 @@ export function create(k, kind, sheet) {
     k.loadSprite(kind.sprite, sheet, { singular: true, filter: 'linear' })
     own.add(kind.sprite)
   }
-  const count = Math.max(kind.grid.points.length, kind.beakGrid?.points.length ?? 0)
+  const count = Math.max(kind.grid.count, kind.beakGrid?.count ?? 0)
   return {
     k, kind, mesh: MeshSink.create(k), pose: null, cos: 1, sin: 0, leanCos: 1, leanSin: 0,
-    at: { x: 0, y: 0, depth: 0 }, uv: { x: 0, y: 0 }, corners: Array.from({ length: 4 }, () => ({ x: 0, y: 0 })), spots: Array.from({ length: count }, () => ({ x: 0, y: 0, aside: 1 }))
+    at: { x: 0, y: 0, depth: 0 }, corners: Array.from({ length: 4 }, () => ({ x: 0, y: 0 })), spots: { x: new Float64Array(count), y: new Float64Array(count), u: new Float64Array(count), v: new Float64Array(count), hazeV: new Float64Array(count) }
   }
 }
 
@@ -486,54 +486,113 @@ function layCorners(inst, name) {
 //
 // A vertex of a piece: of the piece itself, or (pale) of its haze over it.
 //
-function addPoint({ mesh, kind, pose, uv }, name, u, v, at, pale) {
+function addPoint({ mesh, kind, pose }, name, u, v, at, pale) {
   const { box, cell } = kind.pieces[name]
-  uv.x = (cell.x + u - box[0]) / kind.sheet.w
-  uv.y = ((cell.y + v - box[1]) / kind.sheet.h + (pale > 0 ? 1 : 0)) / 2
-  MeshSink.addTinted(mesh, at.x, at.y, uv, pale > 0 ? pose.haze : pose.tint, pale > 0 ? pale : 1)
+  const n = MeshSink.addBlank(mesh, pale > 0 ? pose.haze : pose.tint, pale > 0 ? pale : 1)
+  mesh.pts[n].x = at.x
+  mesh.pts[n].y = at.y
+  mesh.uv[n].x = (cell.x + u - box[0]) / kind.sheet.w
+  mesh.uv[n].y = ((cell.y + v - box[1]) / kind.sheet.h + (pale > 0 ? 1 : 0)) / 2
+}
+//
+// A grid's points as numbers in rows, a number after a number: they are gone over for every bird every frame,
+// and numbers handed on one by one from function to function each leave a piece of garbage behind.
+//
+function flatOf({ points, cols, rows }) {
+  const column = pick => Float64Array.from(points, pick)
+  return {
+    cols,
+    rows,
+    count: points.length,
+    x: column(({ x }) => x),
+    y: column(({ y }) => y),
+    z: column(({ z }) => z),
+    out: column(({ out }) => out),
+    head: column(({ head }) => head),
+    u: column(({ uv }) => uv.x),
+    v: column(({ uv }) => uv.y),
+    hazeV: column(({ hazeUv }) => hazeUv.y),
+    innerU: column(({ uv, inner }) => (inner ?? { uv }).uv.x),
+    innerV: column(({ uv, inner }) => (inner ?? { uv }).uv.y),
+    innerHazeV: column(({ hazeUv, inner }) => (inner ?? { hazeUv }).hazeUv.y),
+    isFringe: Uint8Array.from(points, ({ inner }) => (inner ? 1 : 0))
+  }
 }
 //
 // One half of the body or its beak (side 1: the painted one, -1: its mirror image): only what looks at the viewer.
 //
-function layHalf(inst, { points: grid, cols, rows }, side) {
-  const { mesh, kind, pose, spots, cos } = inst
-  const { core } = kind
-  const puff = 1 + pose.puff * PUFF
-  const isHeadStraight = Math.abs(pose.headYaw) < STRAIGHT && Math.abs(pose.nod) < STRAIGHT
-  for (let i = 0; i < grid.length; i++) {
-    const { y, z, head, out, inner } = grid[i]
-    const aside = inner ? Math.max(0, 1 - Math.abs(Math.sin(pose.yaw + pose.headYaw * head * cos)) / FRINGE_GONE) : 1
-    const x = grid[i].x + out * aside
-    spots[i].aside = aside
-    const at = place(inst, core.x + (x - core.x) * puff, core.y + (y - core.y) * puff, z * side * puff, isHeadStraight ? 0 : head)
-    spots[i].x = at.x
-    spots[i].y = at.y
-  }
+function layHalf(inst, grid, side) {
+  const { mesh, pose, spots } = inst
+  const { count, cols, rows } = grid
+  const { x, y } = spots
+  layPoints(inst, grid, side)
   for (let pass = pose.pale > 0 ? 2 : 1; pass > 0; pass--) {
-    const pale = pose.pale > 0 && pass === 1 ? pose.pale : 0
-    const color = pale > 0 ? pose.haze : pose.tint
+    const isHaze = pose.pale > 0 && pass === 1
     const n = mesh.count
-    for (let i = 0; i < grid.length; i++) MeshSink.addTinted(mesh, spots[i].x, spots[i].y, uvOf(inst.uv, grid[i], spots[i].aside, pale > 0), color, pale > 0 ? pale : 1)
+    MeshSink.addRun(mesh, count, x, y, spots.u, isHaze ? spots.hazeV : spots.v, isHaze ? pose.haze : pose.tint, isHaze ? pose.pale : 1)
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
         const a = row * (cols + 1) + col
         const c = a + cols + 1
-        looks(spots, a, a + 1, c, side) && MeshSink.addTriangle(mesh, n + a, n + a + 1, n + c)
-        looks(spots, a + 1, c + 1, c, side) && MeshSink.addTriangle(mesh, n + a + 1, n + c + 1, n + c)
+        isSeen(x, y, a, a + 1, c, side) && MeshSink.addTriangle(mesh, n + a, n + a + 1, n + c)
+        isSeen(x, y, a + 1, c + 1, c, side) && MeshSink.addTriangle(mesh, n + a + 1, n + c + 1, n + c)
       }
     }
   }
 }
 //
-// Where on the sheet a point's painting is: the nearer the bird is seen from its side (`aside`), the more its very own place.
+// Where a half's points are now (place()'s sums, worked out here in one go: a call a point left a piece of garbage behind for
+// every number handed over) and where on the sheet their painting is: at the fringe the nearer the bird is seen from its side,
+// the more its very own place.
 //
-function uvOf(out, point, aside, isHaze) {
-  const own = isHaze ? point.hazeUv : point.uv
-  if (aside === 1) return own
-  const inner = isHaze ? point.inner.hazeUv : point.inner.uv
-  out.x = inner.x + (own.x - inner.x) * aside
-  out.y = inner.y + (own.y - inner.y) * aside
-  return out
+function layPoints({ kind, pose, spots, cos, sin, leanCos, leanSin }, grid, side) {
+  const { core, middle, axis, neck } = kind
+  const puff = 1 + pose.puff * PUFF
+  const px = kind.scale * pose.size
+  const isHeadStraight = Math.abs(pose.headYaw) < STRAIGHT && Math.abs(pose.nod) < STRAIGHT
+  let bent = 0
+  let turnCos = 1
+  let turnSin = 0
+  let nodCos = 1
+  let nodSin = 0
+  let aside = 1
+  let asideOf = -1
+  for (let i = 0; i < grid.count; i++) {
+    const head = grid.head[i]
+    if (grid.isFringe[i] && asideOf !== head) {
+      asideOf = head
+      aside = Math.max(0, 1 - Math.abs(Math.sin(pose.yaw + pose.headYaw * head * cos)) / FRINGE_GONE)
+    }
+    const own = grid.isFringe[i] ? aside : 1
+    let x = core.x + (grid.x[i] + grid.out[i] * own - core.x) * puff
+    let y = core.y + (grid.y[i] - core.y) * puff
+    let z = grid.z[i] * side * puff
+    if (!isHeadStraight && head > 0) {
+      if (bent !== head) {
+        bent = head
+        turnCos = Math.cos(pose.headYaw * head * cos)
+        turnSin = Math.sin(pose.headYaw * head * cos)
+        nodCos = Math.cos(pose.nod * head)
+        nodSin = Math.sin(pose.nod * head)
+      }
+      const ahead = x - neck.x
+      const over = y - neck.y
+      const seen = ahead * turnCos - z * turnSin
+      z = ahead * turnSin + z * turnCos
+      x = neck.x + seen * nodCos - over * nodSin
+      y = neck.y + seen * nodSin + over * nodCos
+    }
+    const ahead = x - middle.x
+    const over = y - middle.y
+    spots.x[i] = pose.x + ((middle.x + ahead * leanCos - over * leanSin - axis.x) * cos - z * sin) * px
+    spots.y[i] = pose.y + (middle.y + ahead * leanSin + over * leanCos - axis.y) * px - pose.lift
+    spots.u[i] = own === 1 ? grid.u[i] : grid.innerU[i] + (grid.u[i] - grid.innerU[i]) * own
+    spots.v[i] = own === 1 ? grid.v[i] : grid.innerV[i] + (grid.v[i] - grid.innerV[i]) * own
+    spots.hazeV[i] = own === 1 ? grid.hazeV[i] : grid.innerHazeV[i] + (grid.hazeV[i] - grid.innerHazeV[i]) * own
+  }
+}
+function isSeen(x, y, a, b, c, side) {
+  return ((x[b] - x[a]) * (y[c] - y[a]) - (y[b] - y[a]) * (x[c] - x[a])) * side > 0
 }
 function looks(spots, a, b, c, side) {
   return ((spots[b].x - spots[a].x) * (spots[c].y - spots[a].y) - (spots[b].y - spots[a].y) * (spots[c].x - spots[a].x)) * side > 0

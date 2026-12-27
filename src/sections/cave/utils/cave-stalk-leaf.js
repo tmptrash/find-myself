@@ -35,6 +35,10 @@ const TAU = Math.PI * 2
 const BYTE_MAX = 255
 const bakedFor = new WeakMap()
 const shade = { r: 0, g: 0, b: 0 }
+//
+// A leaf's cut on its way to the mesh: its middle, from there to its lit edge, how far along the leaf it is.
+//
+const cut = { x: 0.1, y: 0.1, nx: 0.1, ny: 0.1, along: 0.1 }
 
 /**
  * Creates a plant's leaves: what they are gathered in before each draw.
@@ -48,7 +52,7 @@ export function create(k, palette) {
   bakedFor.set(k, baked)
   baked.has(palette) || bake(k, sprite, CAVE_CFG.stalkLeaf[palette])
   baked.add(palette)
-  return { k, sprite, mesh: MeshSink.create(k), uv: { x: 0, y: 0 }, tint: { r: BYTE_MAX, g: BYTE_MAX, b: BYTE_MAX } }
+  return { k, sprite, mesh: MeshSink.create(k), tint: { r: BYTE_MAX, g: BYTE_MAX, b: BYTE_MAX } }
 }
 
 /**
@@ -63,13 +67,17 @@ export function create(k, palette) {
 export function addAlong(inst, mid, wide, side, n, light) {
   const last = mid.length - 1
   const row = n % BROAD_KINDS
+  dim(inst, light)
   for (let i = 0; i <= last; i++) {
     const a = mid[Math.max(0, i - 1)]
     const b = mid[Math.min(last, i + 1)]
     const long = Math.hypot(b.x - a.x, b.y - a.y) || 1
-    const nx = (b.y - a.y) / long * wide * HALF * side
-    const ny = -(b.x - a.x) / long * wide * HALF * side
-    addPair(inst, mid[i].x, mid[i].y, nx, ny, i / last, row, light)
+    cut.x = mid[i].x
+    cut.y = mid[i].y
+    cut.nx = (b.y - a.y) / long * wide * HALF * side
+    cut.ny = -(b.x - a.x) / long * wide * HALF * side
+    cut.along = i / last
+    addCut(inst, row)
     i > 0 && MeshSink.joinRows(inst.mesh, 2)
   }
 }
@@ -89,8 +97,15 @@ export function addStraight(inst, x, y, a, len, wide, light) {
   const cos = Math.cos(a)
   const sin = Math.sin(a)
   const side = cos < 0 ? -HALF : HALF
-  addPair(inst, x, y, sin * wide * side, -cos * wide * side, 0, SMALL_KIND, light)
-  addPair(inst, x + cos * len, y + sin * len, sin * wide * side, -cos * wide * side, 1, SMALL_KIND, light)
+  dim(inst, light)
+  cut.nx = sin * wide * side
+  cut.ny = -cos * wide * side
+  for (let end = 0; end <= 1; end++) {
+    cut.x = x + cos * len * end
+    cut.y = y + sin * len * end
+    cut.along = end
+    addCut(inst, SMALL_KIND)
+  }
   MeshSink.joinRows(inst.mesh, 2)
 }
 
@@ -116,15 +131,23 @@ export function onDraw({ k, sprite, mesh }) {
   frame && MeshSink.onDraw(mesh, frame.tex)
   MeshSink.clear(mesh)
 }
-function addPair({ mesh, uv, tint }, x, y, nx, ny, along, row, light) {
+function dim({ tint }, light) {
   shade.r = tint.r * light
   shade.g = tint.g * light
   shade.b = tint.b * light
-  uv.x = (PAD * HALF + along * (CELL.w - PAD)) / CELL.w
-  uv.y = (row * CELL.h + 1) / (CELL.h * KINDS.length)
-  MeshSink.addTinted(mesh, x + nx, y + ny, uv, shade, 1)
-  uv.y = ((row + 1) * CELL.h - 1) / (CELL.h * KINDS.length)
-  MeshSink.addTinted(mesh, x - nx, y - ny, uv, shade, 1)
+}
+//
+// The two edges of the leaf at `cut`.
+//
+function addCut({ mesh }, row) {
+  for (let edge = 0; edge < 2; edge++) {
+    const n = MeshSink.addBlank(mesh, shade, 1)
+    const out = edge ? -1 : 1
+    mesh.pts[n].x = cut.x + cut.nx * out
+    mesh.pts[n].y = cut.y + cut.ny * out
+    mesh.uv[n].x = (PAD * HALF + cut.along * (CELL.w - PAD)) / CELL.w
+    mesh.uv[n].y = ((row + edge) * CELL.h + out) / (CELL.h * KINDS.length)
+  }
 }
 function rgba(hex, alpha) {
   const [r, g, b] = parseHex(hex)

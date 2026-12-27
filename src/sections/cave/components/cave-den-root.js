@@ -5,6 +5,8 @@ import * as RootNet from '../../../utils/root-net.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Layout from '../utils/cave-layout.js'
+import * as Platform from '../utils/cave-platform.js'
+import * as Surface from '../utils/cave-surface.js'
 //
 // The big root of the last hall and the small one that holds it up: out of the ramp before its cup
 // the big one arches over the cup, past the lip and out over the lake; the small one grows out of
@@ -16,6 +18,11 @@ import * as Layout from '../utils/cave-layout.js'
 // along a line of rows: the big one's go from where they are held up (UP) to where they lie (DOWN).
 // Drawn just behind the soil, so both come out of it.
 //
+// What they hold the ramp by lies in its soil and stays there (onDrawSoil): GRIPS, each a line from
+// where a trunk goes in, as thick there as the trunk is, thinning on its way through the slab, side
+// roots about it (none nearer than GRIP_IN px to the slab's top or underside), in the same bark. It
+// comes in over the trunk by FADE (`from` to `to` px down) at `x`, `half` px either side.
+//
 const SPRITE = 'cave0-den-root'
 const GRAIN_SEED = 9731
 const SEED = 9737
@@ -25,8 +32,20 @@ const STEP = 8
 const WAVER = 3
 const SWELL = 0.3
 const BIG = { long: 760, half: 38, from: 25, to: 6, rows: 60, limbs: { from: 60, gap: 34, odds: [0, 0.45], reach: 0.55 } }
-const SMALL = { long: 236, half: 18, from: 10, to: 8, rows: 40, limbs: { from: 24, gap: 40, odds: [0, 0], reach: 0.35 } }
+const SMALL = { long: 236, half: 18, from: 5.5, to: 4.5, rows: 40, limbs: { from: 24, gap: 40, odds: [0, 0], reach: 0.35 } }
 const RIM = 4
+const SOIL_SPRITE = 'cave0-den-root-soil'
+const SOIL_SEED = 9743
+const SOIL_PAD = 8
+const GRIP_IN = 7
+const GRIP_LIMBS = { from: 26, gap: 26, odds: [0.1, 0.5], reach: 0.6 }
+const GRIPS = [
+  { way: [[2755, 3246], [2749, 3272], [2752, 3298], [2776, 3322], [2822, 3338], [2878, 3352], [2934, 3357], [2982, 3352]], from: 25, to: 4 },
+  { way: [[2750, 3276], [2736, 3291], [2706, 3286], [2660, 3262], [2608, 3230], [2550, 3204], [2494, 3190]], from: 16, to: 3.5 },
+  { way: [[2752, 3296], [2756, 3316], [2768, 3334]], from: 11, to: 3 },
+  { way: [[3074, 3262], [3071, 3282], [3056, 3304], [3028, 3326], [2996, 3334]], from: 6, to: 2.5 }
+]
+const FADES = [{ x: 2752, half: 34, from: 3248, to: 3266 }, { x: 3073, half: 12, from: 3264, to: 3278 }]
 const UP = [[2745, 3284], [2770, 3192], [2832, 3108], [2925, 3062], [3020, 3070], [3088, 3108], [3156, 3124], [3232, 3112], [3306, 3132], [3352, 3182]]
 const DOWN = [[2745, 3284], [2776, 3210], [2850, 3168], [2960, 3170], [3060, 3190], [3122, 3212], [3178, 3258], [3232, 3328], [3310, 3388], [3400, 3412], [3466, 3402]]
 const FINE = 12
@@ -35,7 +54,7 @@ const FINE = 12
 // through at `bite` (its share), over the ground. Its upper part goes down with the big one, lying
 // along it `under` px under its middle; the lower stays, a stub.
 //
-const HOLD = { at: 0.483, bend: [[-12, 0.35], [6, 0.7]], bite: 0.13, wide: 0.055, thin: 0.86, under: 9 }
+const HOLD = { at: 0.483, bend: [[-12, 0.35], [6, 0.7]], bite: 0.13, wide: 0.055, thin: 0.86, under: 7 }
 //
 // Falling it is drawn down as by a spring (PULL, slowed by SLOW), past where it hangs still only
 // from the lip on (LIP: the share of its way there).
@@ -60,6 +79,8 @@ const TAU = Math.PI * 2
 const LIT = 255
 const BRIDGE_STEP = 14
 const BRIDGE_FROM = 3104
+const RUBBED = 'rgba(0, 0, 0, 1)'
+const LEFT = 'rgba(0, 0, 0, 0)'
 const bakedFor = new WeakMap()
 
 /**
@@ -80,6 +101,7 @@ export function create(cfg) {
   return {
     k,
     quads: bakedFor.get(k),
+    soil: { sprite: SOIL_SPRITE, pos: k.vec2(bakedFor.get(k).soil.x, bakedFor.get(k).soil.y), width: bakedFor.get(k).soil.w, height: bakedFor.get(k).soil.h },
     up,
     down,
     stem,
@@ -174,6 +196,17 @@ export function onDraw(inst, view) {
   addHeld(inst)
   for (let i = 0; i < inst.rows.length; i++) addRow(inst, inst.rows, i, inst.quads.big, BIG.half, i > 0)
   MeshSink.onDraw(inst.mesh, tex)
+}
+
+/**
+ * Draws what of them lies in the ramp's soil (over it).
+ * @param {Object} inst - Den root inst
+ * @param {{left: number, right: number, top: number, bottom: number}} view - Visible world rect
+ */
+export function onDrawSoil(inst, view) {
+  const { pos, width, height } = inst.soil
+  if (view.right < pos.x || view.left > pos.x + width || view.bottom < pos.y || view.top > pos.y + height) return
+  inst.k.drawSprite(inst.soil)
 }
 //
 // The big root's rows as it is now.
@@ -294,7 +327,49 @@ function bake(k) {
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   k.loadSprite(SPRITE, canvas, { singular: true, filter: 'linear' })
   const quad = (spec, top) => ({ x: 0, y: top * SCALE / h, w: spec.long * SCALE / w, h: spec.half * 2 * SCALE / h })
-  return { big: quad(BIG, 0), small: quad(SMALL, BIG.half * 2) }
+  return { big: quad(BIG, 0), small: quad(SMALL, BIG.half * 2), soil: bakeSoil(k) }
+}
+//
+// What lies in the soil (GRIPS), grained: its place in the world.
+//
+function bakeSoil(k) {
+  const rng = createSeededRandom(SOIL_SEED)
+  const ramp = Layout.PLATFORMS.find(p => p.id === Layout.RAMP.id)
+  const isIn = (x, y) => y > Platform.surfaceAt(ramp, x) + GRIP_IN && y < Surface.slabEndAt(ramp, x) - GRIP_IN
+  const taken = new Map()
+  const lines = GRIPS.map(({ way, from, to }) => {
+    const line = RootNet.growLine(rng, way, () => true)
+    RootNet.widen(line, from, to)
+    Growth.thicken(rng, line, SWELL, from)
+    return line
+  })
+  const limbs = lines.flatMap(line => Growth.sprout(rng, line, isIn, GRIP_LIMBS, taken))
+  const box = RootNet.boxOf([...lines, ...limbs], SOIL_PAD)
+  const at = { x: box.x1, y: box.y1, w: box.x2 - box.x1, h: box.y2 - box.y1 }
+  const canvas = document.createElement('canvas')
+  canvas.width = at.w * SCALE
+  canvas.height = at.h * SCALE
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.scale(SCALE, SCALE)
+  Growth.paint(ctx, { limbs, lines, necks: [] }, barkInks(), at.x, at.y)
+  ctx.globalCompositeOperation = 'destination-out'
+  FADES.forEach(fade => fadeIn(ctx, fade, at))
+  applyForestFilmGrainToCanvas(canvas, SOIL_SEED)
+  k.loadSprite(SOIL_SPRITE, canvas, { singular: true, filter: 'linear' })
+  return at
+}
+//
+// Rubs a line's top out, less and less the farther down (FADES).
+//
+function fadeIn(ctx, { x, half, from, to }, at) {
+  const shade = ctx.createLinearGradient(0, from - at.y, 0, to - at.y)
+  shade.addColorStop(0, RUBBED)
+  shade.addColorStop(1, LEFT)
+  ctx.fillStyle = shade
+  ctx.fillRect(x - half - at.x, 0, half * 2, to - at.y)
+}
+function barkInks() {
+  return { ...CAVE_CFG.creature, ...CAVE_CFG.soilRoot, neck: RootNet.NECK }
 }
 //
 // One strip: its line along the strip's middle, wavering, thick to thin,
@@ -313,7 +388,7 @@ function paintStrip(ctx, rng, spec, top) {
   Growth.thicken(rng, line, SWELL)
   const isIn = (x, y) => x > RIM && x < spec.long - RIM && y > RIM && y < spec.half * 2 - RIM
   const limbs = Growth.sprout(rng, line, isIn, spec.limbs, new Map())
-  Growth.paint(own, { limbs, lines: [line], necks: [] }, { ...CAVE_CFG.creature, ...CAVE_CFG.soilRoot, neck: RootNet.NECK }, 0, 0)
+  Growth.paint(own, { limbs, lines: [line], necks: [] }, barkInks(), 0, 0)
   ctx.drawImage(canvas, 0, top)
   canvas.width = 0
   canvas.height = 0

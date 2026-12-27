@@ -1,4 +1,5 @@
 import { getRGB } from '../../../utils/helper.js'
+import * as PolyBatch from '../../../utils/poly-batch.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Haggy from '../components/cave-haggy.js'
 import * as Aphid from '../components/cave-aphid.js'
@@ -81,8 +82,8 @@ const TEND = 1
 //
 const TUNNEL_EVERY = 8
 //
-// A pen with no way in from out of the world that is always to have its woodlice (Layout.LOUSE_PENS
-// `isKept`): one eaten, poisoned, rolled off its floor or gone more than KEPT_NEAR px off the pen is made
+// A pen that is always to have its woodlice (Layout.LOUSE_PENS
+// `isKept`: all its `count`, or `least` of them, the rest coming up its tunnel): one eaten, poisoned, rolled off its floor or gone more than KEPT_NEAR px off the pen is made
 // up for at once, out of the player's sight — in the pen (a spot looked for KEPT_TRIES times), or, all
 // of it seen, KEPT_OFF px past the screen's right edge on its floor, no farther than the pen's `from`: it
 // crawls to it from there. No more than KEPT_OVER over its count of them live at a time. Those rolled down
@@ -93,7 +94,7 @@ const KEPT_OFF = 40
 const KEPT_NEAR = 120
 const KEPT_OVER = 4
 const STRAYS_MOST = 8
-const STRAY_FLOORS = [Layout.PIT.on, Layout.DEN_FLOOR]
+const STRAY_FLOORS = [Layout.PIT.on, Layout.DEN_FLOOR, Layout.RAMP.id]
 //
 // The pit under the depths' stalk-eye (Burrow's `pit` holes, its mouths):
 // none lives in the depths: only the woodlice the hero rolls down there
@@ -162,12 +163,6 @@ const LOOSE_STEP = 3
 // gone off the roots' floor, it gives it up, and another is sent.
 //
 const CORRIDOR_ID = 'passage'
-//
-// A flower in a pen of its own feeders (Layout.LOUSE_PENS `isFeeding`) has
-// one at each of its humps for good: sent back to it whenever anything has
-// taken it off, no bite of theirs taking a hump down past LASTING_EATEN
-// steps (it grows back meanwhile: they never gnaw it away).
-//
 const ERRAND_FIRST = 60
 const ERRAND_EVERY = 50
 const ERRAND_EVERY_RANGE = 70
@@ -179,7 +174,6 @@ const ERRAND_GNAW_RANGE = 3
 const ERRAND_SPARE = 20
 const ERRAND_PACE = 24
 const SPOT_TAKEN = 30
-const LASTING_EATEN = 1
 const ROOT_BITE = 1.3
 const ROOT_BITE_RANGE = 0.9
 const PIT_THROES = 2
@@ -666,7 +660,7 @@ export function create(cfg) {
     ballRow: [],
     ballPairs: [],
     lines: [],
-    stripe: { glow: getRGB(cfg.k, E.colors.newtStripe), core: getRGB(cfg.k, E.colors.newtStripeCore) },
+    stripe: { glow: getRGB(cfg.k, E.colors.newtStripe), core: getRGB(cfg.k, E.colors.newtStripeCore), batch: PolyBatch.create() },
     held: { xs: new Float32Array(HELD_SPINE), ys: new Float32Array(HELD_SPINE), girth: new Float32Array(HELD_SPINE).fill(1), woundX: 0, woundY: 0, wound: { pts: [], pool: [], idx: [], teeth: [], share: -1, rim: getRGB(cfg.k, E.colors.bloodDark), core: getRGB(cfg.k, E.colors.flesh) } },
     blood: Blood.create(cfg.k),
     wounds: [],
@@ -925,7 +919,7 @@ export function setPitRoot(inst, root) {
  */
 export function setRoots(inst, spots, barred, eaten) {
   const flowers = [...new Set(spots.map(spot => spot.flower))].map(flower => spots.filter(spot => spot.flower === flower))
-  inst.roots.jobs = flowers.flatMap(own => (isFeedingPlace(own[0]) ? own.map(spot => rootJob(inst, [spot], true)) : [rootJob(inst, own, false)]))
+  inst.roots.jobs = flowers.map(own => rootJob(inst, own))
   inst.roots.barred = barred
   inst.roots.eaten = eaten
 }
@@ -1851,7 +1845,7 @@ function addLouse(inst, newcomer) {
 //
 function fillPens(inst) {
   for (const pen of Layout.LOUSE_PENS) {
-    for (let i = pennedLice(inst, pen); i < pen.count; i++) addPenLouse(inst, pen, false)
+    for (let i = pennedLice(inst, pen); i < (pen.start ?? pen.count); i++) addPenLouse(inst, pen, false)
   }
   for (const pen of Layout.NEWT_PENS) {
     for (let i = pennedNewts(inst, pen); i < pen.count; i++) addPenNewt(inst, pen, false)
@@ -2099,11 +2093,12 @@ function tend(inst, dt) {
 function keepStocked(inst, pen) {
   const floor = inst.floors.find(f => f.id === pen.on)
   const own = inst.lice.filter(louse => louse.live && !louse.dead && louse.pen && (louse.pen === pen || louse.pen === pen.kin))
+  const least = pen.least ?? pen.count
   const astray = own.filter(louse => louse.pen === pen && !pen.kin && (louse.x < pen.x1 - KEPT_NEAR || louse.x > pen.x2 + KEPT_NEAR))
   const lost = astray.filter(louse => louse.den < 0 && !louse.coiled && !isSeen(inst, louse.x, louse.y) && !isEaten(inst, louse))
-  for (let i = own.length - astray.length; i < pen.count; i++) {
+  for (let i = own.length - astray.length; i < least; i++) {
     const x = unseenIn(inst, pen, floor)
-    const most = pen.count + (x === null ? 0 : KEPT_OVER)
+    const most = least + (x === null ? 0 : KEPT_OVER)
     x !== null && lost.length && Woodlouse.remove(lost.pop())
     if (own.filter(louse => louse.live).length >= most) return
     const from = x ?? inst.view.right + KEPT_OFF
@@ -2292,7 +2287,7 @@ function gnawFlower(inst, job, dt) {
   const crunch = Woodlouse.crunches(louse, dt, dips)
   if (!dips) return
   const mouth = Woodlouse.mouthSpot(louse, inst.roots.mouth)
-  const bites = job.biteIn <= 0 && (!job.isLasting || inst.roots.eaten(job.spot) < LASTING_EATEN)
+  const bites = job.biteIn <= 0
   inst.onChew?.(mouth.x, mouth.y)
   inst.onRootChew?.(job.spot)
   ;(crunch || bites) && inst.onGnaw?.(mouth.x, mouth.y)
@@ -2301,14 +2296,10 @@ function gnawFlower(inst, job, dt) {
   inst.onRootBite?.(job.spot, mouth.x, mouth.y)
 }
 //
-// A flower's roots to be gnawed: at any of its spots by one now and then — or, `isLasting`, at the one
-// given for good.
+// A flower's roots to be gnawed at any of its spots by one now and then.
 //
-function rootJob(inst, spots, isLasting) {
-  return { spots, isLasting, floor: inst.floors.findIndex(f => f.id === spots[0].on), wait: isLasting ? 0 : Math.random() * ERRAND_FIRST, louse: null, spot: null, left: 0, gnaw: 0, biteIn: 0 }
-}
-function isFeedingPlace({ on, x }) {
-  return Layout.LOUSE_PENS.some(pen => pen.isFeeding && pen.on === on && x >= pen.x1 && x <= pen.x2)
+function rootJob(inst, spots) {
+  return { spots, floor: inst.floors.findIndex(f => f.id === spots[0].on), wait: Math.random() * ERRAND_FIRST, louse: null, spot: null, left: 0, gnaw: 0, biteIn: 0 }
 }
 //
 // The woodlouse nearest one of a flower's humps that can get there sent to
@@ -2332,8 +2323,8 @@ function sendToRoot(inst, job) {
     }
   }
   if (!job.louse) return
-  job.left = job.isLasting ? Infinity : Math.abs(job.spot.x - job.louse.x) / ERRAND_PACE + ERRAND_SPARE
-  job.gnaw = job.isLasting ? Infinity : ERRAND_GNAW + Math.random() * ERRAND_GNAW_RANGE
+  job.left = Math.abs(job.spot.x - job.louse.x) / ERRAND_PACE + ERRAND_SPARE
+  job.gnaw = ERRAND_GNAW + Math.random() * ERRAND_GNAW_RANGE
   job.biteIn = ROOT_BITE
   Woodlouse.setErrand(job.louse, job.spot)
 }

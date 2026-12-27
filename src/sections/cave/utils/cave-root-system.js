@@ -12,16 +12,19 @@ import * as Surface from './cave-surface.js'
 // are always laid all of them and in one order: the level and the menu's
 // picture of it (cave-menu-bg.js) then have the same roots.
 //
-// The depths' stalk-eye's own root joins none of them: from its foot it goes
+// The depths' stalk-eye's own root is red: from its foot it goes
 // down across the painted pit's upper way — the woodlice there gnaw it
 // (Layout.PIT gnawX) — and straight on to the red pool (ROOT_WAY, world
 // points), then under that in one layer (underPool): from POOL_LAYER.out px
 // short of its left bank to as far past its right, a knot every
 // POOL_LAYER.step px, POOL_LAYER.under px under its bed — hugging the bowl —,
 // then on down into the soil past it (POOL_LAYER.tail: px on from the last of
-// those) where it thins out.
+// those) where it thins out. Past where it is gnawed a root as red runs off
+// it down round the burrow into the depths' line (PIT_JOIN): only there it is
+// the system's brown.
 //
 const ROOT_WAY = [{ x: 1040, y: 2450 }, { x: 1070, y: 2530 }, { x: 1122, y: 2598 }, { x: 1180, y: 2642 }, { x: 1238, y: 2692 }, { x: 1330, y: 2722 }, { x: 1450, y: 2724 }, { x: 1570, y: 2704 }, { x: 1670, y: 2670 }]
+const PIT_JOIN = { line: 'depths', way: [{ x: 1244, y: 2691 }, { x: 1262, y: 2745 }, { x: 1248, y: 2805 }, { x: 1231, y: 2862 }, { x: 1244, y: 2920 }, { x: 1228, y: 2980 }, { x: 1196, y: 3024 }] }
 const POOL_LAYER = { out: 30, step: 36, under: 14, tail: [{ x: 50, y: 30 }, { x: 115, y: 58 }] }
 
 /**
@@ -49,6 +52,7 @@ export function create(cfg) {
   }))
   const { x, scale, seed, on, way } = Layout.HANG_SHOOTER
   const hang = StalkRoots.create({ ...common, x, y: hangsAt().y, width: ThornShooter.widthAt(scale), seed, on, way, hangs: true, onPulse: () => onHangPulse?.() })
+  StalkRoots.join(cfg.net, eyes[Layout.STALK_EYES.findIndex(spot => spot.pit)], PIT_JOIN.line, PIT_JOIN.way)
   return { shooters, eyes, hang }
 }
 

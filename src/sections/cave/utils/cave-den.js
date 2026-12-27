@@ -1,6 +1,4 @@
-import * as Lake from '../../../components/lake.js'
 import * as DenHole from '../components/cave-den-hole.js'
-import * as DenLake from '../components/cave-den-lake.js'
 import * as DenRoot from '../components/cave-den-root.js'
 import * as PoolFumes from '../components/cave-pool-fumes.js'
 import * as StalkEye from '../components/cave-stalk-eye.js'
@@ -12,7 +10,7 @@ import * as Layout from './cave-layout.js'
 import * as Pool from './cave-pool.js'
 //
 // The last hall (Layout.DEN_FLOOR) and all that goes on in it: its muddy
-// pool, its lake, the big root over it, its climber (cave-den-beast.js), the way
+// pool, its muddy lake, the big root over it, its climber (cave-den-beast.js), the way
 // down out of the cave under its stalk-eye. The level (cave-level.js) runs and
 // draws it, and asks it about its waters and its floors.
 //
@@ -25,7 +23,8 @@ const NEAR_X = 2250
 const FAR_X = 3510
 const FAR_FROM = 3456
 const RAMP_SAFE = { x1: 1880, x2: 2420 }
-const CRAWL_SAFE = { x1: 1740, x2: 4060 }
+const TIP_SAFE = { x1: 1740, x2: 1930 }
+const CRAWL_SAFE = { x1: 2190, x2: 4060 }
 const VIEW_PAD = 80
 //
 // The small root that holds the big one up (cave-den-root.js): a woodlouse come to rest in the
@@ -49,7 +48,7 @@ const GONE_DEEP = 70
  * Creates the hall.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
- * @param {(x: number, r: number) => void} cfg.onMudPop - A bubble burst on the muddy pool
+ * @param {(x: number, r: number, pool: Object) => void} cfg.onMudPop - A bubble burst on the muddy pool or the lake (`pool`)
  * @param {Object} cfg.eco - The cave's animals (cave-eco.js)
  * @param {boolean} cfg.isRootCut - The small root is gnawed through already
  * @param {(x: number, y: number, isCrunch: boolean) => void} cfg.onGnaw - A woodlouse chews (or crunches) at the small root
@@ -64,7 +63,7 @@ const GONE_DEEP = 70
 export function create(cfg) {
   const { k, onMudPop } = cfg
   const mud = Pool.create(k, Layout.DEN_MUD)
-  const lake = DenLake.create({ k })
+  const lake = Pool.create(k, Layout.DEN_LAKE)
   const { x, stand } = Layout.DEN_ROOT
   Eco.setGate(cfg.eco, cfg.isRootCut ? null : { on: Layout.RAMP.id, x: x - GATE_BEFORE })
   const root = DenRoot.create({ k, isCut: cfg.isRootCut })
@@ -86,8 +85,10 @@ export function create(cfg) {
     onLouseFall: cfg.onLouseFall,
     mud,
     mudBank: () => Pool.drawBank(mud),
-    fumes: PoolFumes.create({ k, pool: mud, onPop: onMudPop }),
+    fumes: PoolFumes.create({ k, pool: mud, onPop: (x, r) => onMudPop(x, r, mud) }),
     lake,
+    lakeBank: () => Pool.drawBank(lake),
+    lakeFumes: PoolFumes.create({ k, pool: lake, onPop: (x, r) => onMudPop(x, r, lake) }),
     seen: false
   }
 }
@@ -107,7 +108,8 @@ export function onUpdate(inst, dt, view) {
   if (!inst.seen) return
   Pool.onUpdate(inst.mud)
   PoolFumes.onUpdate(inst.fumes, dt, view)
-  DenLake.onUpdate(inst.lake, dt)
+  Pool.onUpdate(inst.lake)
+  PoolFumes.onUpdate(inst.lakeFumes, dt, view)
 }
 
 /**
@@ -119,7 +121,7 @@ export function onUpdate(inst, dt, view) {
 export function brush(inst, bodies, dt) {
   if (!inst.seen) return
   Pool.brush(inst.mud, bodies, dt)
-  Lake.brushAlgae(inst.lake.algae, bodies, dt)
+  Pool.brush(inst.lake, bodies, dt)
 }
 
 /**
@@ -139,6 +141,7 @@ export function isOf(id) {
  */
 export function safeSpot(id, x) {
   if (id === Layout.RAMP.id) return { id, x: within(RAMP_SAFE, x) }
+  if (id === Layout.CRAWL_TIP.id) return { id, x: within(TIP_SAFE, x) }
   if (id === Layout.CRAWL.id) return { id, x: within(CRAWL_SAFE, x) }
   return { id: Layout.DEN_FLOOR, x: x >= FAR_FROM ? FAR_X : Math.min(NEAR_X, Math.round(x)) }
 }
@@ -151,7 +154,7 @@ export function safeSpot(id, x) {
 export function onDrawBeds(inst, view) {
   if (!inst.seen) return
   Pool.onDrawBed(inst.mud, view)
-  DenLake.onDrawBed(inst.lake)
+  Pool.onDrawBed(inst.lake, view)
 }
 
 /**
@@ -161,6 +164,15 @@ export function onDrawBeds(inst, view) {
  */
 export function onDrawRoot(inst, view) {
   inst.seen && DenRoot.onDraw(inst.root, view)
+}
+
+/**
+ * Draws what of those two roots lies in the soil (over it).
+ * @param {Object} inst - Den inst
+ * @param {{left: number, right: number, top: number, bottom: number}} view - Visible world rect
+ */
+export function onDrawRootSoil(inst, view) {
+  inst.seen && DenRoot.onDrawSoil(inst.root, view)
 }
 
 /**
@@ -208,21 +220,25 @@ export function onDrawMud(inst, view) {
 }
 
 /**
- * Draws the muddy pool's vapour.
+ * Draws its muddy waters' vapour.
  * @param {Object} inst - Den inst
  * @param {{left: number, right: number, top: number, bottom: number}} view - Visible world rect
  */
 export function onDrawSteam(inst, view) {
-  inst.seen && PoolFumes.onDrawSteam(inst.fumes, view)
+  if (!inst.seen) return
+  PoolFumes.onDrawSteam(inst.fumes, view)
+  PoolFumes.onDrawSteam(inst.lakeFumes, view)
 }
 
 /**
- * Draws its lake's water with what is down in it.
+ * Draws its lake's water and bubbles (over the hero down in it).
  * @param {Object} inst - Den inst
  * @param {{left: number, right: number, top: number, bottom: number}} view - Visible world rect
  */
 export function onDrawLake(inst, view) {
-  inst.seen && DenLake.onDraw(inst.lake, view)
+  if (!inst.seen) return
+  Pool.onDraw(inst.lake, view)
+  PoolFumes.onDraw(inst.lakeFumes, view)
 }
 function openHole(hole, onOpen) {
   DenHole.open(hole)
@@ -281,7 +297,7 @@ function sinkLice(inst) {
     if (inst.sunk.has(louse)) continue
     inst.sunk.add(louse)
     louse.vx = 0
-    DenLake.splash(inst.lake, louse.x, LOUSE_WAVE)
+    Pool.disturb(inst.lake, louse.x, LOUSE_WAVE)
     Woodlouse.smother(louse)
     inst.onLouseFall(louse.x, level)
   }

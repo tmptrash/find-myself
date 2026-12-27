@@ -486,7 +486,7 @@ function drawTurning(inst) {
   const { parts } = inst
   for (let i = 0; i < inst.feet.length; i++) poseLeg(inst, i)
   drawTurnedSides(inst, false)
-  RoundTurn.drawRound(inst.k, Parts.frameOf(parts), parts.parts.get(BODY.piece), inst.turned.round, { x: 0, y: 0, pivot: BODY.origin, breadth: BROAD, color: Parts.colorOf(parts), opacity: parts.seen })
+  RoundTurn.drawRound(inst.k, Parts.frameOf(parts), parts.parts.get(BODY.piece), inst.turned.round, { x: 0, y: 0, pivot: BODY.origin, breadth: BROAD, color: Parts.colorOf(parts) })
   drawTurnedSides(inst, true)
 }
 function drawTurnedSides(inst, before) {
@@ -529,7 +529,7 @@ function drawTurnedWing(inst, side, angle, long, across, lean, opacity) {
     outward: side * lean,
     slant: side * WING_OUT.across,
     color: Parts.colorOf(parts),
-    opacity: opacity * parts.seen
+    opacity
   })
 }
 function drawTurnedFeeler(inst, side, share) {
@@ -542,8 +542,7 @@ function drawTurnedFeeler(inst, side, share) {
     angle: FEELER_ANGLE + FEELER_FAR * (1 - share) - Math.atan2(feeler.tip.y - feeler.root.y, feeler.tip.x - feeler.root.x),
     outward: side * FEELER_OUT.lean,
     size: FEELER_SCALE,
-    color: Parts.colorOf(parts),
-    opacity: parts.seen
+    color: Parts.colorOf(parts)
   })
 }
 //
@@ -594,24 +593,56 @@ function wary(inst, x, y) {
 //
 // Off at once, away from what frightened it (see FLEE_SPREAD): a spot
 // FLEE..+RANGE px off in open air, at PACE.flee — cornered (none that
-// way), FLEE_NEAR of that far any way at all (past what it fears, too;
-// TRIES × (CORNER_TRIES - 1) tries: a cramped corridor's ends leave few).
+// way), FLEE_NEAR of that far any way at all, the one of TRIES × (CORNER_TRIES - 1) tries
+// that keeps farthest from what it fears (a cramped corridor's ends leave few: past it, too).
 //
 function flee(inst) {
   const away = Math.atan2(inst.awayY, inst.awayX)
   const turn = (Math.random() * 2 - 1) * FLEE_SPREAD
-  for (let n = 0; n < TRIES * CORNER_TRIES; n++) {
-    const cornered = n >= TRIES
-    const a = cornered ? Math.random() * TAU : away + turn + (Math.random() - HALF) * Math.PI * (n / TRIES)
-    const r = (FLEE + Math.random() * FLEE_RANGE) * (cornered ? FLEE_NEAR : 1)
+  for (let n = 0; n < TRIES; n++) {
+    const a = away + turn + (Math.random() - HALF) * Math.PI * (n / TRIES)
+    const r = FLEE + Math.random() * FLEE_RANGE
+    const x = inst.x + Math.cos(a) * r
+    const y = inst.y + Math.sin(a) * r
+    if (isAir(inst, x, y, AIR_PAD) && clearWay(inst, x, y)) return fleeTo(inst, x, y, r)
+  }
+  let best = -Infinity
+  let bx = 0
+  let by = 0
+  let br = 0
+  for (let n = TRIES; n < TRIES * CORNER_TRIES; n++) {
+    const a = Math.random() * TAU
+    const r = (FLEE + Math.random() * FLEE_RANGE) * FLEE_NEAR
     const x = inst.x + Math.cos(a) * r
     const y = inst.y + Math.sin(a) * r
     if (!isAir(inst, x, y, AIR_PAD) || !clearWay(inst, x, y)) continue
-    takeOff(inst)
-    dartTo(inst, x, y)
-    inst.fleeFor = r / PACE.flee.top + FLEE_TAIL
-    return
+    const room = roomOf(inst, x, y)
+    if (room <= best) continue
+    best = room
+    bx = x
+    by = y
+    br = r
   }
+  best > -Infinity && fleeTo(inst, bx, by, br)
+}
+function fleeTo(inst, x, y, r) {
+  takeOff(inst)
+  dartTo(inst, x, y)
+  inst.fleeFor = r / PACE.flee.top + FLEE_TAIL
+}
+//
+// How well a straight way there keeps clear of what it fears: the room left (px) at the
+// nearest of them, half-way and at its end.
+//
+function roomOf(inst, x, y) {
+  let room = Infinity
+  for (let i = 0; i < inst.threatCount; i++) {
+    const th = inst.threats[i]
+    if (th.who) continue
+    const half = Math.hypot(th.x - (inst.x + x) * HALF, th.y - (inst.y + y) * HALF)
+    room = Math.min(room, Math.min(half, Math.hypot(th.x - x, th.y - y)) - th.r)
+  }
+  return room
 }
 //
 // In the air: hanging about its spot, or darting on its way, or coming

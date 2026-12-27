@@ -454,24 +454,14 @@ export const CAVE_CFG = {
       algaeRoot: '#25282b'      // The small roots at a blade's foot: a dark cool grey (no brown under the water's tint)
     },
     //
-    // The grooves its water has washed down through the soil under it to
-    // the stakes' hall (cave-mud-seeps.js; as water.groove), the drops
-    // falling from them (cave-drip.js), and the mud they have laid on the
-    // rocks they fall on (cave-platform.js): wet at the top, drying down.
+    // The drops of mud falling from the roots over the muddy pools and the
+    // stakes' hall's rocks (cave-pool-root.js, cave-drip.js), and the mud they
+    // have laid on those rocks (cave-platform.js): wet at the top, drying down.
     //
-    groove: {
-      wet: '#0d0906',
-      lip: '#54402c',
-      shade: '#150e08',
-      wall: '#33261a',
-      waterShade: '#2e2212',
-      water: '#46371f',
-      glint: '#8f7a52'
-    },
     drip: {
-      drop: '#5a4728',
-      shine: '#d8c79c',
-      glow: '#7d6844'
+      drop: '#5e3a1b',
+      shine: '#c99a66',
+      glow: '#7a4f2a'
     },
     coat: {
       wet: '#4a3a20',
@@ -1035,7 +1025,7 @@ export const CAVE_CFG = {
   // aphid's glow is the only cool colour down here.
   //
   eco: {
-    floors: ['passage', 'depths', 'hallFloor', 'den', 'ramp'],
+    floors: ['passage', 'depths', 'hallFloor', 'den', 'ramp', 'crawl'],
     //
     // Whether the surface the walkers' rays land on is drawn, as a red
     // line (cave-eco-ray.js): not, but from the layers panel.

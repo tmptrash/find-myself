@@ -1,21 +1,24 @@
 import { createSeededRandom } from './seeded-random.js'
 import * as Samples from './sound-samples.js'
 //
-// Wet munching with the mouth open (the cave's newts), a few takes of it made
-// once an audio context and played as recorded ones are (sound-takes.js). The
-// jaws come shut on something juicy (SQUASH): noise through two bands, as a
-// mouth has, gliding up as it is squeezed and down again, broken up by the
-// juice (GARGLE: its loudness jumps so many times a second). Then the lips
-// part (PART.at s on) with a smack: a pop of sucked-in air and a short hiss
-// after it. All along, bubbles of spit burst (SPIT).
+// Meat chewed in a mouth full of water (the cave's newts), a few takes of it
+// made once an audio context and played as recorded ones are
+// (sound-takes.js), the recorded squelch over them (cave-sound.js playMunch).
+// The jaws press the soft meat (SQUASH): low noise through two bands, as a
+// mouth has, gliding up as it is squeezed and down again, torn by the water
+// (GARGLE: its loudness jumps so many times a second, nearly to nothing).
+// All along the water runs round the mouth in bubbles, low and full (WATER),
+// and fine spit bursts among them (SPIT). Then the lips part (PART.at s on)
+// with a smack: a deep pop of sucked-in air and a short wet hiss after it.
 //
-const VARIANTS = 6
-const LONG = 0.3
+const VARIANTS = 8
+const LONG = 0.46
 const SEED = 4013
-const SQUASH = { long: { least: 0.11, range: 0.04 }, low: { least: 340, range: 120 }, up: 520, over: 2.7, q: 3.2, highQ: 4.5, high: 0.55, loud: 0.62 }
-const GARGLE = { hz: { least: 70, range: 60 }, least: 0.15, ease: 0.0025 }
-const PART = { at: { least: 0.135, range: 0.03 }, pop: { least: 380, range: 170 }, glide: 1.5, decay: 0.012, loud: 0.62, hiss: { least: 1500, range: 700 }, hissQ: 2.2, hissDecay: 0.014, hissLoud: 0.5 }
-const SPIT = { count: { least: 5, range: 5 }, from: 0.02, within: 0.21, hz: { least: 520, range: 1300 }, glide: 0.8, decay: { least: 0.004, range: 0.007 }, loud: { least: 0.08, range: 0.22 } }
+const SQUASH = { long: { least: 0.2, range: 0.07 }, low: { least: 190, range: 90 }, up: 330, over: 2.9, q: 2.2, highQ: 3.4, high: 0.4, loud: 0.6 }
+const GARGLE = { hz: { least: 32, range: 40 }, least: 0.04, ease: 0.004 }
+const PART = { at: { least: 0.235, range: 0.05 }, pop: { least: 250, range: 130 }, glide: 2.2, decay: 0.02, loud: 0.6, hiss: { least: 1100, range: 500 }, hissQ: 1.8, hissDecay: 0.022, hissLoud: 0.34 }
+const WATER = { count: { least: 9, range: 6 }, from: 0.02, within: 0.32, hz: { least: 230, range: 520 }, glide: 1.1, decay: { least: 0.012, range: 0.014 }, loud: { least: 0.14, range: 0.24 } }
+const SPIT = { count: { least: 8, range: 8 }, from: 0.03, within: 0.36, hz: { least: 800, range: 1500 }, glide: 0.7, decay: { least: 0.004, range: 0.006 }, loud: { least: 0.05, range: 0.12 } }
 //
 // The takes of each audio context.
 //
@@ -40,7 +43,8 @@ function makeTake(ctx, rng) {
   const data = buffer.getChannelData(0)
   addSquash(data, ctx.sampleRate, rng)
   addSmack(data, ctx.sampleRate, rng)
-  addSpit(data, ctx.sampleRate, rng)
+  addBubbles(data, ctx.sampleRate, rng, WATER)
+  addBubbles(data, ctx.sampleRate, rng, SPIT)
   return buffer
 }
 function addSquash(data, rate, rng) {
@@ -72,9 +76,9 @@ function addSmack(data, rate, rng) {
   Samples.addBubble(data, rate, { at, hz: Samples.pick(rng, PART.pop), glide: PART.glide, decay: PART.decay, loud: PART.loud })
   Samples.addCrunch(data, rate, rng, { at, hz: Samples.pick(rng, PART.hiss), q: PART.hissQ, decay: PART.hissDecay, loud: PART.hissLoud })
 }
-function addSpit(data, rate, rng) {
-  const count = Math.floor(Samples.pick(rng, SPIT.count))
+function addBubbles(data, rate, rng, bubbles) {
+  const count = Math.floor(Samples.pick(rng, bubbles.count))
   for (let n = 0; n < count; n++) {
-    Samples.addBubble(data, rate, { at: SPIT.from + rng() * SPIT.within, hz: Samples.pick(rng, SPIT.hz), glide: SPIT.glide, decay: Samples.pick(rng, SPIT.decay), loud: Samples.pick(rng, SPIT.loud) })
+    Samples.addBubble(data, rate, { at: bubbles.from + rng() * bubbles.within, hz: Samples.pick(rng, bubbles.hz), glide: bubbles.glide, decay: Samples.pick(rng, bubbles.decay), loud: Samples.pick(rng, bubbles.loud) })
   }
 }

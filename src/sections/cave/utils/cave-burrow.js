@@ -188,6 +188,8 @@ const ARTS = {
   TUNNEL: { picture: 'tunnel', mouth: [175, 425], scale: 0.38, rim: 24, ledge: null, end: [1820, 980], floor: [700, 1110], run: [600, 1000] },
   CORRIDOR: { picture: 'corridor', mouth: [712, 360], scale: 0.26, rim: 38, ledge: null, end: [250, 870], floor: [600, 620] }
 }
+ARTS.CRAWL = { ...ARTS.TUNNEL, scale: 0.27, run: null }
+ARTS.SHELF = { ...ARTS.CORRIDOR, scale: 0.23 }
 const LEDGE_OUT = 8
 const DROP_LIE = 6
 const DEN_STEP = 3
@@ -225,7 +227,8 @@ const PITS = [
   }
 ]
 const LOUSE_HOLES = [
-  { floor: Layout.BURROW_AT.floor, x: Layout.BURROW_AT.tunnel, side: 1, tunnel: true, art: ARTS.TUNNEL }
+  { floor: Layout.BURROW_AT.floor, x: Layout.BURROW_AT.tunnel, side: 1, tunnel: true, art: ARTS.TUNNEL },
+  { floor: Layout.CRAWL.id, x: Layout.CRAWL_TUNNEL_X, side: 1, tunnel: true, art: ARTS.CRAWL }
 ]
 const TRACE = { dx: [-1, -1, 0, 1, 1, 1, 0, -1], dy: [0, -1, -1, -1, 0, 1, 1, 1], diag: Math.SQRT2, most: 100000, straightFirst: [0, 2, 4, 6, 1, 3, 5, 7] }
 const PIT_SEED_AT = 50
@@ -252,6 +255,14 @@ const NEWT_BURROWS = [
     shape: { wall: 12, room: [28, 16] },
     mouths: [
       { x: Layout.DEN_BURROW_X, side: -1 }
+    ]
+  },
+  {
+    floor: Layout.HALL_FLOOR_ID,
+    art: ARTS.SHELF,
+    shape: { wall: 12, room: [28, 16] },
+    mouths: [
+      { x: Layout.SHELF_BURROW_X, side: -1 }
     ]
   }
 ]
@@ -383,7 +394,7 @@ export function get() {
  * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect to cover
  */
 export function paint(ctx, rect) {
-  if (rect.y2 < topY()) return
+  if (rect.y2 < topY() && rect.x2 < Layout.SHELF.x1) return
   const all = get()
   all.nets.forEach(net => overlaps(net.box, rect) && paintUnderTop(ctx, net, paintWorms, WORM_ART.flat))
   all.digs.forEach(dig => overlaps(dig.box, rect) && paintUnderTop(ctx, dig, dig.art ? paintArt : paintDig, 0))
@@ -813,7 +824,7 @@ function lowestTop(floor, x, flat) {
 // the highest point of the floors' base lines (a floor's knots, not its
 // start: the corridor's floor climbs a long way up the chamber) — a
 // picture of the cave above that (the menu's) is painted without laying
-// them out at all. None is dug in a floor with a span of its own (Layout.FLOOR_SPANS).
+// them out at all, as is one left of the tongue's shelf (Layout.SHELF), the only place dug higher up.
 //
 function topY() {
   return Math.min(...CAVE_CFG.eco.floors.filter(id => !Layout.FLOOR_SPANS[id]).map(id => highestOf(Layout.PLATFORMS.find(p => p.id === id)))) - DIG_OVER

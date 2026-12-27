@@ -8,7 +8,8 @@ import * as Look from './cave-haggy-draw.js'
 // The climber (haggy_waggy.png): a blind predator, a heavy head on five
 // long jointless limbs with clawed hands. It goes along ways of the nav
 // graph (cave-haggy-nav.js) over everything solid to it
-// (cave-haggy-solid.js) and never into water.
+// (cave-haggy-solid.js) and never into water: it dreads it — its claws wet by chance,
+// it snatches its hands up and backs off a little (see DREAD).
 // - The head rides its way: its place on the way (the carrot) goes on at
 //   the mood's speed while a hold lies ahead of it — it never passes its
 //   foremost hold, so it always stands or hangs among its hands — and the
@@ -106,6 +107,14 @@ const HOOK_FROM = 70
 const HUNT_FADE = 2.5
 const HUNT_RISE = 5
 const SEIZE_HUNT = 0.6
+//
+// Its dread of water (touchWater): the hand that touched it is snatched away and up at `snatch` px/s, and
+// with it every hand not holding on that side; they are held up shaking by the head (`x`, `y` px
+// from their shoulders, `shake` px at `hz`) for `time` s, taking no hold — and the body starts back (`start`
+// px/s) and goes `back` px back the way it came, its face to the water all that while, at a hunt's pace.
+// `isBrave` (calm): what it is after is worth it, only the hand draws back.
+//
+const DREAD = { time: 1.3, snatch: 380, x: 26, y: 58, shake: 4, hz: 9, start: 130, back: 130 }
 const FIRST_RANK = -2
 const KEPT_RANK = -1
 const HOOK_OUT = 40
@@ -560,6 +569,8 @@ export function create(cfg) {
     within: null,
     rush: false,
     waterAt: -Infinity,
+    backUntil: 0,
+    isBrave: false,
     deafUntil: 0,
     fedUntil: 0,
     foulUntil: 0,
@@ -638,6 +649,7 @@ export function create(cfg) {
  * @param {Array<{x: number, y: number, r: number, live: boolean, prey: Object|null}>} ctx.beings - The living things about (their bodies' middles and radii; live: about right now; prey: what the level knows it by — its `ahead`: how far it reaches on from where it is gripped, px (see aheadOf for its `long` and `least`); `bites`: how many bites it takes to eat (eat.bites when it does not say); `deep`, `back`: how far its hand pushes it into the mouth for a bite and draws it back from it to chew (px; eat.deep, eat.back when it does not say); `mouthful`: small enough to be pushed into the mouth; `tremor`: its running shakes the rock, felt from afar; `shake`: it shakes the rock right now, however it moves (the level sets it); `first`: its first quarry, whose tremor beats any other; `felt`: it is felt wherever it is, still or not, from any way off (the level sets it); `always`: it is taken whenever it is felt (the level sets it) — fed or not, and a meal of anything else is let go for it — null for what it cannot eat): what it may touch
  * @param {Array<{pts: Array<{x: number, y: number}>, live: boolean, who: *}>} [ctx.poles] - Poles its hands may take hold of as it goes by (a stalk-eye's stalk: its joints from its foot up, as they stand now; `live`: it may be held now; `who`: whose it is, for holdsPole) — the same records every frame
  * @param {(x: number, y: number) => void} [ctx.onGrip] - A hand has taken a hold there (to be heard)
+ * @param {(x: number, y: number) => void} [ctx.onWet] - Its claws have touched water there
  * @param {(prey: Object) => (boolean|void)} ctx.onSeize - A hand has caught this prey: it is the climber's now (gone from the world, drawn in the hand); false: it may not (gone already), the hand takes nothing
  * @param {(prey: Object, strength: number, x: number, y: number) => void} ctx.onJaws - Its jaws work on its prey there: 1 as they start to close for a bite (the bite takes eat.bite s), less for a chew
  * @param {(prey: Object, bites: number, x: number, y: number) => boolean} ctx.onBite - Its jaws have closed: it has bitten its prey through (for the bites-th time, at that world point); false once nothing is left of it
@@ -760,6 +772,16 @@ export function rush(inst, on) {
  */
 export function pace(inst, on) {
   inst.paces = on
+}
+
+/**
+ * Tells it whether what it is about is worth getting its hands wet: then water only draws its hand
+ * back, it does not back off from it.
+ * @param {Object} inst - Climber instance
+ * @param {boolean} on - Whether it is
+ */
+export function calm(inst, on) {
+  inst.isBrave = on
 }
 
 /**
@@ -1005,6 +1027,7 @@ function createArm(i, rng) {
     probe: { on: false, a0: 0, a1: 0, t: 0, dur: 1 },
     probeAt: 0,
     retryAt: 0,
+    dreadUntil: 0,
     snap: 0,
     curl: CURL_FREE,
     tension: 0,
@@ -1158,6 +1181,7 @@ function updateFacing(inst, dt) {
   inst.faceSide = f.dx > TURN.faceDx ? 1 : f.dx < -TURN.faceDx ? -1 : inst.faceSide
   for (let i = 0; i < inst.arms.length; i++) sideArm(inst, inst.arms[i])
   if (inst.meal.arm) inst.faceFor = inst.glanceFor = 0
+  else if (isBacking(inst)) inst.faceFor = 0
   else if (inst.glanceFor > 0) glance(inst, dt)
   else if (inst.restFor > 0 || inst.pauseFor > 0) lookAbout(inst, dt)
   else leadFace(inst, dt)
@@ -1211,7 +1235,7 @@ function updateTravel(inst, dt) {
   }
   inst.freezeFor = Math.max(0, inst.freezeFor - dt)
   updatePause(inst, dt)
-  const turned = inst.glanceFor > 0 || (inst.faceSide === inst.faceWant && Math.abs(inst.faceWant - inst.face) < TURNED)
+  const turned = inst.glanceFor > 0 || isBacking(inst) || (inst.faceSide === inst.faceWant && Math.abs(inst.faceWant - inst.face) < TURNED)
   const free = inst.restFor <= 0 && inst.pauseFor <= 0 && inst.freezeFor <= 0 && turned && !inst.meal.arm
   const share = free ? supportShare(inst, m) : 0
   const braced = countState(inst, STATE.REACH) > 0
@@ -1439,6 +1463,12 @@ function planWay(inst) {
     hunting || searching ? arrive(inst) : (inst.restFor = REST)
     return
   }
+  layWay(inst, cur, next, goal)
+}
+//
+// Its way laid anew to a node, from the stretch it is on (`cur` to `next`).
+//
+function layWay(inst, cur, next, goal) {
   const count = Nav.findWay(inst.nav, next, goal, inst.way, inst.avoid, inst.within)
   if (count < 2) return
   const back = inst.way[1] === cur
@@ -1802,7 +1832,8 @@ function setAxis(arm, x, y) {
 //
 function freeHand(inst, arm, px, py, dt) {
   const spot = inst.ideal
-  arm.probe.on ? probeSpot(arm, dt, spot) : hangPose(inst, arm, spot)
+  if (inst.time < arm.dreadUntil) dreadPose(inst, arm, spot)
+  else arm.probe.on ? probeSpot(arm, dt, spot) : hangPose(inst, arm, spot)
   freeSpot(arm, spot)
   followSpot(arm, spot, px, py, dt)
 }
@@ -1840,6 +1871,14 @@ function hangPose(inst, arm, out) {
   const sway = inst.time * ARM_SWAY.hz * Math.PI * 2 + arm.i * ARM_SWAY.apart
   out.x = arm.sx + lerp((arm.sx - inst.body.x) * HANG_OUT, arm.side * FREE_R * arm.own.reach, w) + Math.sin(sway) * ARM_SWAY.x
   out.y = arm.sy + lerp(REACH_MAX * HANG_SHARE * arm.own.reach, -FREE_UP * FREE_R * arm.own.rise, w) + Math.cos(sway * ARM_SWAY.beat) * ARM_SWAY.y
+}
+//
+// Where a hand that has touched water is held (see DREAD).
+//
+function dreadPose(inst, arm, out) {
+  const shake = Math.sin(inst.time * DREAD.hz * FULL_TURN + arm.i) * DREAD.shake
+  out.x = arm.sx + (arm.side || inst.faceSide) * DREAD.x + shake
+  out.y = arm.sy - DREAD.y + shake * HALF
 }
 //
 // A feeling hand's place along its arc: out from near to far and back,
@@ -2606,7 +2645,7 @@ function maybeProbe(inst) {
   let spare = inst.speed > MOVE_EPS ? 1 : 0
   for (let i = 0; i < inst.arms.length; i++) {
     const arm = inst.arms[i]
-    if (arm.state !== STATE.FREE || arm.probe.on || arm.drag || !arm.side) continue
+    if (arm.state !== STATE.FREE || arm.probe.on || arm.drag || !arm.side || inst.time < arm.dreadUntil) continue
     if (spare-- > 0 || inst.time < arm.probeAt) continue
     arm.probeAt = inst.time + m.probeGap * (1 + inst.rng() * PROBE_VARY)
     inst.rng() < m.probeChance && startProbe(inst, arm, m)
@@ -2636,7 +2675,7 @@ function feel(inst, arm, ctx) {
   const tip = inst.hand.palm + inst.hand.finger
   const tx = arm.wx + arm.ax * tip
   const ty = arm.wy + arm.ay * tip
-  if (Nav.inWater(Math.round(tx) | 0, Math.round(ty) | 0)) return touchWater(inst, arm)
+  if (Nav.inWater(Math.round(tx) | 0, Math.round(ty) | 0)) return touchWater(inst, arm, tx, ty)
   if (arm.state === STATE.REACH || inst.meal.arm) return
   arm.probe.on && touchHold(inst, arm, tx, ty) && startReach(inst, arm, moodCfg(inst))
   for (let i = 0; i < ctx.prey.length; i++) {
@@ -2648,18 +2687,47 @@ function feel(inst, arm, ctx) {
   }
 }
 //
-// Water under a hand's claws: the hand draws back at once (a reach is
-// given up), and — at most every waterGap s — it stops going that way:
-// the spot is kept clear of by its ways for a while; roaming it takes
-// another way, stalking it gives the stalk up there.
+// Water under a hand's claws (at x, y): the hand is snatched back at once (a reach is
+// given up), and — at most every waterGap s — it backs off from there (see DREAD):
+// the spot is kept clear of by its ways for a while, and stalking it gives the stalk up there.
 //
-function touchWater(inst, arm) {
-  release(arm)
+function touchWater(inst, arm, x, y) {
+  const side = Math.sign(x - inst.body.x) || inst.faceSide
+  snatch(inst, arm, side)
   if (inst.time - inst.waterAt < SENSE.waterGap) return
   inst.waterAt = inst.time
+  inst.ctx?.onWet?.(x, y)
   shun(inst, arm.wx, arm.wy)
-  if (inst.restFor > 0) return
-  inst.mood === MOOD.STALK ? arrive(inst) : (inst.wantWay = true)
+  if (inst.isBrave) return
+  for (let i = 0; i < inst.arms.length; i++) {
+    const other = inst.arms[i]
+    const isLoose = other !== arm && (other.state === STATE.FREE || other.state === STATE.REACH)
+    isLoose && (other.wx - inst.body.x) * side > 0 && snatch(inst, other, side)
+  }
+  wrench(inst, -side * DREAD.start, -DREAD.start * HALF)
+  inst.meal.arm || backOff(inst, side)
+}
+function snatch(inst, arm, side) {
+  release(arm)
+  arm.dreadUntil = arm.retryAt = inst.time + DREAD.time
+  arm.vx = -side * DREAD.snatch * HALF
+  arm.vy = -DREAD.snatch
+}
+//
+// Back it goes, a little way off from what lies on `side` of it.
+//
+function backOff(inst, side) {
+  inst.mood === MOOD.STALK && arrive(inst)
+  const seg = Math.min(inst.seg, inst.path.length - 2)
+  const next = inst.path[seg + 1]
+  const goal = Nav.goalNode(inst.nav, keptX(inst, inst.body.x - side * DREAD.back), keptY(inst, inst.body.y), next.group, HOLD_REACH)
+  inst.backUntil = inst.time + DREAD.time
+  inst.wantWay = false
+  inst.restFor = inst.pauseFor = inst.freezeFor = 0
+  goal && goal !== next && layWay(inst, inst.path[seg], next, goal)
+}
+function isBacking(inst) {
+  return inst.time < inst.backUntil
 }
 //
 // A hold right at a feeling hand's claws (within PROBE_FEEL px) that it
@@ -3126,6 +3194,7 @@ function strikeAt(inst, x, y, letGo) {
 // paces a place of its own instead of roaming (C.pace).
 //
 function moodCfg(inst) {
+  if (isBacking(inst)) return RUSH_CFG
   if (inst.paces && inst.mood === MOOD.EXPLORE) return C.pace
   return inst.rush && inst.mood === MOOD.STALK ? RUSH_CFG : MOOD_CFG[inst.mood]
 }

@@ -19,10 +19,12 @@ const discUnitCache = new Map()
  * vertex objects are recycled to keep the per-frame allocation near zero).
  * Its indices are written in place too (indexCount of them count): an
  * array emptied and pushed full again every frame is built anew each time.
+ * Its vertices are kept in `spare`: flush cuts `pts` to what a draw needs, and a vertex dropped there
+ * and made anew for the next, longer one was the most of a frame's garbage.
  * @returns {Object} Batch inst
  */
 export function create() {
-  return { pts: [], colors: [], indices: [], indexCount: 0, count: 0 }
+  return { spare: [], pts: [], colors: [], indices: [], indexCount: 0, count: 0 }
 }
 
 /**
@@ -322,7 +324,7 @@ function discUnit(segments) {
   return unit
 }
 function setVertex(inst, i, x, y, color) {
-  const p = inst.pts[i] ?? (inst.pts[i] = { x: 0, y: 0 })
+  const p = inst.pts[i] = inst.spare[i] ??= { x: 0, y: 0 }
   p.x = x
   p.y = y
   inst.colors[i] = color

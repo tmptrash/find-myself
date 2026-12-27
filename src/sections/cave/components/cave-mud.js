@@ -33,7 +33,8 @@ import { CAVE_CFG } from '../cfg.js'
 // the lowest of him. None of it over the water's line on him (LINE_SOFT
 // px soft; all over him: a line OVER_ALL px over him).
 // The red pool in the depths dyes him too (`dyed`: how high on him it came,
-// kept till he is a new hero — nothing wipes it off): below its line his
+// kept till he is a new hero — nothing wipes it off; the layers panel's
+// hidden hero takes none: fade): below its line his
 // picture reddened (CAVE_CFG.redPool.stain, DYE of it, unevenly: DYE_PATCH
 // of that by DYE_SPOT px blotches), a darker tide mark along the line
 // (DYE_MARK px, DYE_MARK_SHARE of redPool.mark), the line itself ragged
@@ -253,6 +254,14 @@ export function soak(inst, share) {
  */
 export function dye(inst, share) {
   inst.dyed = Math.max(inst.dyed, Math.min(1, share))
+}
+
+/**
+ * The red dye gone from him at once, the mud kept.
+ * @param {Object} inst - Mud inst
+ */
+export function fade(inst) {
+  inst.dyed = 0
 }
 
 /**

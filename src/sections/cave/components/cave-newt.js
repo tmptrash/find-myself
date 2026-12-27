@@ -4,10 +4,12 @@ import * as Climb from '../utils/cave-eco-climb.js'
 import * as EcoAtlas from '../utils/cave-eco-atlas.js'
 import * as Habitat from '../utils/cave-habitat.js'
 import * as Layout from '../utils/cave-layout.js'
+import * as Platform from '../utils/cave-platform.js'
 import * as Legs from '../utils/cave-eco-legs.js'
 import * as Rays from '../utils/cave-eco-ray.js'
 import * as Sense from '../utils/cave-eco-sense.js'
 import * as Surface from '../utils/cave-surface.js'
+import * as PolyBatch from '../../../utils/poly-batch.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 //
 // The newts of the burrows (cave-eco.js): blind, told of the world by
@@ -120,6 +122,11 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 // the eye's foot, whatever it is after (a turn too) — one
 // the coil left past that no farther —, and it takes no way up a wall that
 // would bring it over to the other side.
+// In among the stakes no newt goes, whatever it is after, nor past them (the
+// bit of floor by the wall there is shorter than it is): from STAKES_X on its
+// head stops short of them, no turn takes it in, it drops off no ceiling over
+// them, its way up a wall ends where it would come down in there (STAKES_UP px
+// over their floor … STAKES_DOWN under it); one put down there runs out of them.
 // One on a bare floor of its own (cfg.bare: the ready screen's newt, a
 // pen's newt with no burrow, told of nothing) walks that floor's line —
 // no cave round it to feel or climb — and now and then is told to wait
@@ -770,6 +777,10 @@ const PREFIX = 'blindNewt'
 const MIDDLE = Math.round((SPINE - 1) * HALF)
 const GUARD = Layout.STALK_EYES.find(eye => eye.guard)
 const BAR_KEEP = 40
+const STAKES_UP = 70
+const STAKES_DOWN = 20
+const STAKES_X = Layout.STAKES.x1 - 120
+const STAKES_FLOOR = Layout.PLATFORMS.find(p => p.id === Layout.STAKES.on)
 const TAU = Math.PI * 2
 //
 // The pool in the chamber's pocket (Habitat.dryGoal) it keeps out of — it
@@ -1134,7 +1145,7 @@ export function feed(inst, worth) {
  * @param {Object} inst - Newt
  * @param {Object} k - Kaplay instance
  * @param {Object} parts - The animals' parts
- * @param {{glow: Object, core: Object}} colors - The stripe's glow and core colours
+ * @param {{glow: Object, core: Object, batch: Object}} colors - The stripe's glow and core colours, and the PolyBatch it is laid in
  * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
  */
 export function drawStripe(inst, k, parts, colors, view) {
@@ -1971,7 +1982,8 @@ function drawStripeRun(inst, k, colors, run, shade) {
   if (run.length < 2 || lit < STRIPE_LEAST) return
   for (let n = 0; n < STRIPE_GLOW.length; n++) {
     const [width, alpha] = STRIPE_GLOW[n]
-    k.drawLines({ pts: run, width, color: n === STRIPE_GLOW.length - 1 ? colors.core : colors.glow, opacity: alpha * lit, join: 'round' })
+    PolyBatch.addTaperedRibbon(colors.batch, run, width, width, n === STRIPE_GLOW.length - 1 ? colors.core : colors.glow, false)
+    PolyBatch.flush(colors.batch, k, alpha * lit)
   }
 }
 function setState(inst, state) {
@@ -2473,7 +2485,7 @@ function nearestHole(inst, floor, side) {
 }
 //
 // Whether its head can come to x along its floor: neither the guarding
-// stalk-eye's bar nor the pool's water stops it short of there.
+// stalk-eye's bar, the stakes nor the pool's water stops it short of there.
 //
 function canWalkTo(inst, floor, x) {
   return barred(inst, floor, x) === x && Habitat.dryGoal(floor, inst.x, x, POOL_SHORE) === x
@@ -2499,9 +2511,11 @@ function chokeOver(inst, hole) {
 }
 //
 // X kept on its own side of the guarding stalk-eye (BAR_KEEP px short of
-// its foot) while the way past it is shut, on that eye's floor.
+// its foot) while the way past it is shut, on that eye's floor, and short of
+// the stakes.
 //
 function barred(inst, floor, x) {
+  if (floor.id === Layout.STAKES.on) return Math.min(x, STAKES_X)
   if (!isBarred(inst, floor)) return x
   const bar = GUARD.x + inst.barSide * BAR_KEEP
   return inst.barSide > 0 ? Math.max(x, bar) : Math.min(x, bar)
@@ -2509,11 +2523,21 @@ function barred(inst, floor, x) {
 //
 // A step from `from` to `to` kept on its side of the guarding stalk-eye:
 // never past BAR_KEEP short of its foot — or, left past that, no farther.
+// The stakes the same.
 //
 function barStep(inst, floor, from, to) {
+  if (floor.id === Layout.STAKES.on) return Math.min(to, Math.max(from, STAKES_X))
   if (!isBarred(inst, floor)) return to
   const bar = GUARD.x + inst.barSide * BAR_KEEP
   return inst.barSide > 0 ? Math.max(to, Math.min(from, bar)) : Math.min(to, Math.max(from, bar))
+}
+//
+// Whether a point lies on the stakes' own floor.
+//
+function isAmongStakes(x, y) {
+  if (x <= STAKES_X || x > STAKES_FLOOR.x2) return false
+  const top = Platform.surfaceAt(STAKES_FLOOR, x)
+  return y > top - STAKES_UP && y < top + STAKES_DOWN
 }
 function sideOfBar(x) {
   return x >= GUARD.x ? 1 : -1
@@ -2665,7 +2689,7 @@ function isOut(inst) {
 function pivotOf(inst, floor, dx) {
   const way = Math.min(LENGTH, Math.abs(dx))
   const ends = inst.pen && !inst.rush ? inst.pen : floor
-  const room = Math.min(inst.dir > 0 ? ends.x2 - inst.x : inst.x - ends.x1, roomToWater(inst, floor)) - TURN_PAD
+  const room = Math.min(inst.dir > 0 ? ends.x2 - inst.x : inst.x - ends.x1, roomToWater(inst, floor), roomToStakes(inst, floor)) - TURN_PAD
   return Math.min(LENGTH, Math.max(way, LENGTH - Math.max(0, room))) * HALF
 }
 //
@@ -2737,6 +2761,12 @@ function roomToWater(inst, floor) {
   return inst.dir < 0 && inst.x > span.x2 ? inst.x - span.x2 - POOL_SHORE : Infinity
 }
 //
+// The same before it comes in among the stakes.
+//
+function roomToStakes(inst, floor) {
+  return floor.id === Layout.STAKES.on && inst.dir > 0 && inst.x <= STAKES_X ? STAKES_X - inst.x : Infinity
+}
+//
 // Whether any of it out on its floor lies in the pool's water.
 //
 function inWater(inst, floor) {
@@ -2764,11 +2794,12 @@ function wadeOut(inst, floor) {
 //
 // A drop off a wall or a ceiling it chooses (FALL_CHANCE, running on or
 // back from a danger): only where all of it lands clear of the pool's
-// water, POOL_SHORE px short of it.
+// water, POOL_SHORE px short of it, and none of it among the stakes.
 //
 function fallDry(inst, eco) {
   const mid = inst.xs[MIDDLE]
   const under = floorUnder(eco, mid, inst.ys[MIDDLE])
+  if (under >= 0 && eco.floors[under].id === Layout.STAKES.on && mid + LENGTH * HALF > STAKES_X) return false
   const span = under >= 0 ? Habitat.poolSpan(eco.floors[under]) : null
   if (span && mid + LENGTH * HALF > span.x1 - POOL_SHORE && mid - LENGTH * HALF < span.x2 + POOL_SHORE) return false
   return startFall(inst, eco)
@@ -2888,7 +2919,7 @@ function reachAlong(run, s, way, p) {
     const at = s + way * next
     if (!run.closed && (at < 0 || at > run.len)) break
     Surface.sample(run, at, p)
-    if (p.y < Layout.PASSAGE_TOP_Y + WALL_TOP || p.y > lowest) break
+    if (p.y < Layout.PASSAGE_TOP_Y + WALL_TOP || p.y > lowest || isAmongStakes(p.x, p.y)) break
     left ||= Math.abs(p.nx) > OFF_FLOOR_NX || p.ny > OFF_FLOOR_NY
     rise = Math.max(rise, from - p.y)
     d = next

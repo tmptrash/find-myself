@@ -28,7 +28,7 @@ import * as Surface from '../utils/cave-surface.js'
 // goes down across the pit's way — the woodlice there gnaw it (painted,
 // bitten and dried by cave-pit-roots.js: paintOwn) — and straight on to lie
 // under the red pool's bed, red as the eye is (create `inks`:
-// CAVE_CFG.redEye).
+// CAVE_CFG.redEye); a root as red runs off it into the depths' line (join), brown only there.
 // The corridor's own line (`corridor`: under its floor) runs into the line under the chamber (`passage`: from
 // JOIN_X on in the slab between the chamber's floor and the depths'
 // ceiling, down the same mass to the trunk). Each stalk-eye's own root sweeps round into the trunk's
@@ -77,8 +77,8 @@ const NET = {
   hall: { pts: grown([[2440, 1050], [2300, 1200], [2000, 1240], [1500, 1250], [1000, 1250], [600, 1220], [300, 1200], [120, 1230], [30, 1450], [34, 1650], [28, 1850], [34, 2050], [30, 2200], [36, 2330], [44, 2460], [80, 2575], [200, 2625]]), w: [6, 9] },
   depths: { pts: grown([[200, 2625], [600, 2618], [800, 2636], [940, 2660], [1100, 2720], [1250, 2830], [1400, 2970], [1560, 3110], [1760, 3270], [1980, 3390], [2180, 3450], [2400, 3482], [2800, 3470], [3000, 3492], [3250, 3496], [3440, 3486], [3700, 3450], [4060, 3440], [4230, 3400], [TRUNK_X, 3340]]), w: [9, 11] },
   corridor: { pts: grown([[900, 1832], [1500, 1835], [2100, 1830], [JOIN_X, 1835]]), w: [6, 10] },
-  passage: { pts: grown([[JOIN_X, 1835], [3300, 1800], [3900, 1760], [4200, 1780], [4332, 1900], [4350, 2180], [TRUNK_X, 2410]]), w: [10, 15] },
-  trunk: { pts: grown([[TRUNK_X, 2410], [4350, 2530]]), w: [15, 19], toBottom: true }
+  passage: { pts: grown([[JOIN_X, 1835], [3300, 1800], [3900, 1760], [4200, 1780], [4332, 1900], [4350, 2180], [TRUNK_X, 2410]]), w: [9, 10] },
+  trunk: { pts: grown([[TRUNK_X, 2410], [4350, 2530]]), w: [10, 11], toBottom: true }
 }
 //
 // The lines of NET that are one root, each running on from the last's end:
@@ -105,9 +105,9 @@ const LINK_BASE = 0.85
 const LINK_TAIL = 150
 const LINK_DIM = 90
 const LINKS = {
-  right: { on: 'passage', to: 'passage', pts: [[3500, 2050], [3600, 1830], [3560, 1600], [3740, 1430], [4120, 1560], [4290, 1850], [4330, 2120]], w: [12, 10], dim: 0.08 },
-  up: { on: 'right', pts: [[3740, 1430], [3820, 1230], [4180, 1080], [4340, 880], [4350, 520], [4385, 330]], w: [10, 3], dim: 0.14 },
-  vault: { on: 'hall', pts: [[2440, 1050], [2580, 960], [2630, 810], [2780, 690], [2950, 635], [3300, 610]], w: [10, 3], dim: 0.14 },
+  right: { on: 'passage', to: 'passage', pts: [[3500, 2050], [3600, 1850], [3570, 1690], [3740, 1540], [4120, 1610], [4290, 1850], [4330, 2120]], w: [12, 10], dim: 0.08 },
+  up: { on: 'right', pts: [[3740, 1540], [3820, 1420], [4180, 1370], [4336, 1080], [4350, 520], [4385, 330]], w: [10, 3], dim: 0.14 },
+  vault: { on: 'hall', pts: [[2440, 1050], [2580, 960], [2630, 810], [2780, 690], [2950, 646], [3130, 674], [3420, 668]], w: [10, 3], dim: 0.14 },
   west: { on: 'hall', pts: [[40, 1300], [70, 1050], [230, 900], [430, 870], [640, 940]], w: [10, 3], dim: 0.12 },
   tail: { on: 'corridor', pts: [[940, 2062], [760, 1975], [560, 1925], [380, 1900]], w: [9, 2.5], dim: 0.14 },
   shaft: { on: 'hall', to: 'depths', pts: [[36, 2000], [110, 2150], [140, 2330], [200, 2490], [420, 2590], [660, 2690], [830, 2850]], w: [10, 8], dim: 0.1 },
@@ -177,6 +177,15 @@ const BOND_SAG = 30
 const BOND_KNOTS = 4
 const BOND_W = 8
 const BOND_SEED = 7369
+//
+// A root laid to an end of its own joined to the root system after all (join):
+// a root as thick as it is there, JOIN.w px, through points of its own from it
+// into a line of the system. In inks of its own it goes over into the
+// system's brown from JOIN.fade.from px off where it comes into that line on,
+// all brown JOIN.fade.to px off it.
+//
+const JOIN = { seed: 7393, w: [8.6, 7.6], sway: [10, 5], fade: { from: 120, to: 26 } }
+const JOIN_LIMBS = { from: 60, gap: 60, odds: [0, 0.4], reach: 0.55 }
 //
 // Roots that dry (create `dries`: the group of DRIES they dry with — the
 // thorn shooters' own and the bond between them, the depths' stalk-eye's
@@ -420,6 +429,39 @@ export function bond(net, a, b) {
 }
 
 /**
+ * Joins a root that ends by itself (`way`) to a line of the root system (see
+ * JOIN): it is painted and dries with that root, and the impulses come up to
+ * its plant from the system by it.
+ * @param {Object} net - The root system's trunk (createNet)
+ * @param {Object} inst - The root's inst (create)
+ * @param {string} name - The line
+ * @param {Array<{x: number, y: number}>} way - The points it goes through: off the root, …, onto the line
+ */
+export function join(net, inst, name, way) {
+  const rng = createSeededRandom(JOIN.seed)
+  const main = inst.roots[0][0]
+  const into = net.lines[name]
+  const from = main[Path.nearest(main, way[0])]
+  const to = into[Path.nearest(into, way[way.length - 1])]
+  const straight = Path.even(RootNet.growLine(rng, [from, ...way.slice(1, -1), to].map(p => [p.x, p.y]), inSoil))
+  const out = Path.even(Path.leave(straight, main, BOND_BACK))
+  const line = Path.even(Path.settled(Path.enter(out, into, BOND_BACK), inSoil))
+  RootNet.widen(line, ...JOIN.w)
+  Growth.meander(rng, line, inSoil, JOIN.sway)
+  Path.cutStart(line, main)
+  Path.cutEnd(line, into)
+  Growth.thicken(rng, line, THICK)
+  easeLit(line, main)
+  markHid(line)
+  Path.take(net.taken, line)
+  inst.lines.push(line)
+  inst.limbs.push(...Growth.sprout(rng, line, keepsLimb, JOIN_LIMBS, net.taken))
+  const feed = main.slice(0, Path.nearest(main, line[0]) + 1)
+  onAlong(feed, line, 0)
+  inst.path = feedPath({ main: feed, last: Path.nearest(into, line[line.length - 1]) }, net.lines, name)
+}
+
+/**
  * Its plant is torn out: no impulse runs up it any more.
  * @param {Object} inst - Roots inst
  */
@@ -643,9 +685,24 @@ function tintOwn(inst, ctx, ox, oy) {
   Growth.paint(tctx, { limbs: inst.limbs, lines: inst.lines, necks: inst.roots[0] }, { ...INKS, ...inst.inks }, ox, oy)
   tctx.globalCompositeOperation = 'destination-out'
   Growth.paintSolid(tctx, [...inst.net.all, ...inst.net.branches.flat()], ox, oy)
+  inst.lines.forEach(line => fadeOut(tctx, line[line.length - 1], ox, oy))
   ctx.drawImage(tint, 0, 0)
   tint.width = 0
   tint.height = 0
+}
+//
+// Its own inks gone, more and more toward where it joins the system (see
+// JOIN.fade): the brown under them shows there.
+//
+function fadeOut(ctx, at, ox, oy) {
+  const { from, to } = JOIN.fade
+  const x = at.x - ox
+  const y = at.y - oy
+  const shade = ctx.createRadialGradient(x, y, to, x, y, from)
+  shade.addColorStop(0, SOLID)
+  shade.addColorStop(1, `${SOLID}${CLEAR}`)
+  ctx.fillStyle = shade
+  ctx.fillRect(x - from, y - from, from * 2, from * 2)
 }
 //
 // The root system (none while the stalk-eyes are hidden): its baked cells

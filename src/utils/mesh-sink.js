@@ -39,16 +39,51 @@ export function addPoint(inst, x, y, uv, light, opacity) {
 }
 
 /**
- * Adds a vertex of a colour.
+ * Adds a vertex of a colour for the caller to put in its place itself (pts[n], uv[n]): what goes through many of them a
+ * frame, for whose every number handed to a function here a piece of garbage would be left behind.
  * @param {Object} inst - Mesh inst
- * @param {number} x - World X
- * @param {number} y - World Y
- * @param {{x: number, y: number}} uv - Its place on the texture
+ * @param {{r: number, g: number, b: number}} color - What the picture is seen through
+ * @param {number} opacity - 0 … 1
+ * @returns {number} n
+ */
+export function addBlank(inst, color, opacity) {
+  const n = inst.count++
+  takeSpare(inst, n)
+  const own = inst.colors[n]
+  own.r = color.r
+  own.g = color.g
+  own.b = color.b
+  inst.opacities[n] = opacity
+  return n
+}
+
+/**
+ * Adds many vertices of one colour at once, their numbers in rows (typed arrays: nothing is left behind).
+ * @param {Object} inst - Mesh inst
+ * @param {number} count - How many
+ * @param {ArrayLike<number>} xs - Each one's world X
+ * @param {ArrayLike<number>} ys - World Y
+ * @param {ArrayLike<number>} us - Place across the texture
+ * @param {ArrayLike<number>} vs - And down it
  * @param {{r: number, g: number, b: number}} color - What the picture is seen through
  * @param {number} opacity - 0 … 1
  */
-export function addTinted(inst, x, y, uv, { r, g, b }, opacity) {
-  put(inst, x, y, uv, r, g, b, opacity)
+export function addRun(inst, count, xs, ys, us, vs, { r, g, b }, opacity) {
+  for (let i = 0; i < count; i++) {
+    const n = inst.count++
+    takeSpare(inst, n)
+    const pt = inst.pts[n]
+    const at = inst.uv[n]
+    const color = inst.colors[n]
+    pt.x = xs[i]
+    pt.y = ys[i]
+    at.x = us[i]
+    at.y = vs[i]
+    color.r = r
+    color.g = g
+    color.b = b
+    inst.opacities[n] = opacity
+  }
 }
 
 /**
@@ -105,11 +140,11 @@ export function onDraw(inst, tex, look) {
   k.drawPolygon({ pts, uv, colors, opacities, indices, tex, ...look })
 }
 function put(inst, x, y, uv, r, g, b, opacity) {
-  const { k, spare } = inst
   const n = inst.count++
-  const pt = spare.pts[n] ??= k.vec2(0, 0)
-  const at = spare.uv[n] ??= k.vec2(0, 0)
-  const color = spare.colors[n] ??= k.rgb(0, 0, 0)
+  takeSpare(inst, n)
+  const pt = inst.pts[n]
+  const at = inst.uv[n]
+  const color = inst.colors[n]
   pt.x = x
   pt.y = y
   at.x = uv.x
@@ -117,10 +152,16 @@ function put(inst, x, y, uv, r, g, b, opacity) {
   color.r = r
   color.g = g
   color.b = b
-  inst.pts[n] = pt
-  inst.uv[n] = at
-  inst.colors[n] = color
   inst.opacities[n] = opacity
+}
+//
+// Its n-th vertex is the one it has kept for that place (made the first time).
+//
+function takeSpare(inst, n) {
+  const { k, spare } = inst
+  inst.pts[n] = spare.pts[n] ??= k.vec2(0, 0)
+  inst.uv[n] = spare.uv[n] ??= k.vec2(0, 0)
+  inst.colors[n] = spare.colors[n] ??= k.rgb(0, 0, 0)
 }
 function cut(list, count) {
   list.length !== count && (list.length = count)

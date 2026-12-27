@@ -85,6 +85,7 @@ const lines = new Map()
 const store = { tried: false, read: false }
 let water = null
 let moving = []
+let gap = null
 
 /**
  * A ray straight down onto the platforms: the highest point of any platform's
@@ -104,6 +105,7 @@ export function raycast(x, fromY, depth, still = false, half = FOOT_SUPPORT_HALF
   const to = Math.round(x) + half
   let best = null
   for (let i = 0; i < platforms.length; i++) {
+    if (isGap(platforms[i], x)) continue
     const line = lineOf(platforms[i])
     for (let c = from; c <= to; c++) best = higher(best, line.raw[c - line.x0], fromY, depth)
   }
@@ -130,6 +132,15 @@ export function setMovingLines(list) {
 }
 
 /**
+ * A hole through a platform that was not there from the start: nothing of it bears anything between
+ * its ends (null: none).
+ * @param {{on: string, x1: number, x2: number}|null} span - The platform's id and the hole's ends
+ */
+export function setGap(span) {
+  gap = span
+}
+
+/**
  * Where a falling hero's body comes to rest at X: the highest walking line
  * point of any platform between fromY and toY (his centre no farther than
  * CATCH_OVERHANG past its ends), with that line's ends.
@@ -143,7 +154,7 @@ export function walkUnder(x, fromY, toY, still = false) {
   let best = null
   Layout.PLATFORMS.forEach(p => {
     const line = lineOf(p)
-    const y = line.walk[Math.round(x) - line.walkX0]
+    const y = isGap(p, x) ? undefined : line.walk[Math.round(x) - line.walkX0]
     if (x < line.x1 - CATCH_OVERHANG || x > line.x2 + CATCH_OVERHANG) return
     if (y === undefined || Number.isNaN(y) || y < fromY || y > toY || (best && y >= best.y)) return
     best = { platform: p, y, x1: line.x1, x2: line.x2 }
@@ -165,6 +176,7 @@ export function walkUnder(x, fromY, toY, still = false) {
  */
 export function walkOn(p, x) {
   if (p.moving) return walkOnMoving(p, x)
+  if (isGap(p, x)) return null
   const line = lineOf(p)
   const y = line.walk[Math.round(x) - line.walkX0]
   return y === undefined || Number.isNaN(y) ? null : y
@@ -247,6 +259,9 @@ export function standPoseOn(p, x) {
   const sx = Math.round(Math.max(minX, Math.min(maxX, x)))
   const y = line.walk[sx - line.walkX0]
   return { x: sx, y: (Number.isNaN(y) ? topAt(p, sx) : y) - Layout.HERO_FEET_DY }
+}
+function isGap(p, x) {
+  return gap !== null && p.id === gap.on && x >= gap.x1 && x <= gap.x2
 }
 //
 // The higher of a best point so far and y, y counted only within the ray

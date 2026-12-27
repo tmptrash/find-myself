@@ -91,22 +91,25 @@ const RGBA = 4
 const TAU = Math.PI * 2
 const SEED = 611
 //
-// Over the bed of the lake and of the two pools (POOLS: whose floor, from /
+// Over the bed of the lake and of the pools (POOLS: whose floor, from /
 // to X, the water's surface) the moss is wiped away from the water's surface
 // down to BED_UNDER px under the bed, the first SHORE_FADE px of it thinning
-// out.
+// out. Nor where the last hall's hole opens later.
 //
 const BED_UNDER = 44
 const SHORE_FADE = 14
 const POOLS = [
   { on: Layout.POCKET_POOL.on, x1: Layout.POCKET_POOL.from, x2: Layout.POCKET_POOL.x2, y: Layout.POCKET_POOL.level },
-  { on: Layout.GLOW_POOL.on, x1: Layout.GLOW_POOL.x1, x2: Layout.GLOW_POOL.x2, y: Layout.GLOW_POOL.y }
+  { on: Layout.GLOW_POOL.on, x1: Layout.GLOW_POOL.x1, x2: Layout.GLOW_POOL.x2, y: Layout.GLOW_POOL.y },
+  ...Layout.DEN_WATERS.map(({ on, x1, x2, level }) => ({ on, x1, x2, y: level })),
+  { on: Layout.DEN_HOLE.on, x1: Layout.DEN_HOLE.x - Layout.DEN_HOLE.bare, x2: Layout.DEN_HOLE.x + Layout.DEN_HOLE.bare, y: Layout.DEN_FROM_Y }
 ]
 //
-// The small hanging stones with no moss on them (`bare`), and how far from one's middle a spot is still on it.
+// The small hanging stones with no moss on them (`bare`), and how far from one's middle a spot is still on it (its tip hangs STONE_DEEP px down).
 //
 const BARE_STONES = Layout.PLATFORMS.filter(p => p.bare)
 const STONE_REACH = 60
+const STONE_DEEP = 110
 
 /**
  * Grows the moss over a painted ground.
@@ -183,7 +186,7 @@ function wayOut(solid, x, y) {
   return solid(Math.round(x + way.x * ROOM), Math.round(y + way.y * ROOM)) ? null : way
 }
 function isOnBareStone({ x, y }) {
-  return BARE_STONES.some(stone => Math.abs(stone.x - x) < STONE_REACH && Math.abs(stone.y - y) < STONE_REACH)
+  return BARE_STONES.some(stone => Math.abs(stone.x - x) < STONE_REACH && y > stone.y - STONE_REACH && y < stone.y + STONE_DEEP)
 }
 //
 // How thick the moss is at a world point (0: none).

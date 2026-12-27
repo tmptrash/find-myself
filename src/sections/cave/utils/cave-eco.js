@@ -56,7 +56,7 @@ import * as Sense from './cave-eco-sense.js'
 // layers panel, setCount) is what that kind then tends to, low and most
 // alike; each woodlouse and newt has its slot in what the climber is
 // told of (a new one made as more are needed). The pens (Layout.LOUSE_PENS,
-// Layout.NEWT_PEN) keep their own counts apart (their newcomers under
+// Layout.NEWT_PENS) keep their own counts apart (their newcomers under
 // PEN_KEY and the pen's place, NEWT_PEN_KEY): the rest of each kind are
 // free and go wherever they will.
 //
@@ -93,6 +93,7 @@ const KEPT_OFF = 40
 const KEPT_NEAR = 120
 const KEPT_OVER = 4
 const STRAYS_MOST = 8
+const STRAY_FLOORS = [Layout.PIT.on, Layout.DEN_FLOOR]
 //
 // The pit under the depths' stalk-eye (Burrow's `pit` holes, its mouths):
 // none lives in the depths: only the woodlice the hero rolls down there
@@ -342,12 +343,11 @@ const FIGHT_BLOOD = 7
 const HERO_NEAR = 110
 //
 // The newts' pen's newt hears the hero running or jumping by its pen
-// (a step or a landing of his on its floor within PEN_HEAR px of the
+// (a step or a landing of his on its floor within the pen's `hear` px of the
 // pen's ends, or in it): for PEN_ALARM s after that it is called as by
 // him stepping into its pen — out of its burrow and at him, as far as its
 // pen lets it (cave-newt.js keepWithin).
 //
-const PEN_HEAR = 350
 const PEN_ALARM = 3
 const BLOCK_PAD = 12
 const PREY = { APHID: 'aphid', WORM: 'worm', LOUSE: 'louse', RUNNER: 'runner', HOPPER: 'hopper', SPOT: 'spot', HERO: 'hero' }
@@ -647,7 +647,7 @@ export function create(cfg) {
     biteAt: { x: 0, y: 0 },
     tendIn: TEND,
     tunnels: [],
-    penAlarmUntil: -Infinity,
+    penAlarms: Layout.NEWT_PENS.map(() => -Infinity),
     spurned: new WeakMap(),
     pit: { holes: burrows.holes.flatMap((hole, i) => (hole.pit ? [i] : [])), gnawed: cfg.pitGnawed ? 1 : 0, still: Boolean(cfg.pitGnawed), gnawing: false, biting: false, dying: false, ready: false, cleared: Boolean(cfg.pitGnawed), waited: 0, crew: [], touches: null, nearest: null, biteIn: 0, mouth: { x: 0, y: 0 } },
     onGnawed: cfg.onGnawed ?? null,
@@ -658,7 +658,8 @@ export function create(cfg) {
     onRootChew: cfg.onRootChew ?? null,
     roots: { jobs: [], barred: null, eaten: null, mouth: { x: 0, y: 0 } },
     way: { open: Boolean(cfg.wayOpen) },
-    arrive: { glowAphid: 0, louse: 0, blindNewt: 0, [NEWT_PEN_KEY]: 0, ...Object.fromEntries(Layout.LOUSE_PENS.map((pen, i) => [PEN_KEY + i, 0])) },
+    gate: null,
+    arrive: { glowAphid: 0, louse: 0, blindNewt: 0, ...Object.fromEntries(Layout.NEWT_PENS.map((pen, i) => [NEWT_PEN_KEY + i, 0])), ...Object.fromEntries(Layout.LOUSE_PENS.map((pen, i) => [PEN_KEY + i, 0])) },
     pops: { ...E.population },
     shown: { glowAphid: true, worm: true, louse: true, blindNewt: true, runner: true, climber: true, ray: E.showGround },
     beings: [],
@@ -702,7 +703,7 @@ export function keep(inst) {
     aphids: inst.aphids.filter(aphid => aphid.live).map(aphid => ({ host: aphid.host, at: aphid.at })),
     worms: inst.worms.filter(worm => worm.live).map(worm => ({ net: worm.index, at: wormPoint(worm) })),
     lice: inst.lice.filter(louse => louse.live && !Woodlouse.isDoomed(louse)).map(louse => ({ floor: louse.floor, x: Math.round(louse.x), dir: louse.dir, den: louse.den, pen: Layout.LOUSE_PENS.indexOf(louse.pen) })),
-    newts: inst.newts.filter(newt => newt.live).map(newt => ({ floor: newt.floor, x: Math.round(newt.x), dir: newt.dir, den: newt.den, pen: Boolean(newt.pen) }))
+    newts: inst.newts.filter(newt => newt.live).map(newt => ({ floor: newt.floor, x: Math.round(newt.x), dir: newt.dir, den: newt.den, pen: Layout.NEWT_PENS.indexOf(newt.pen) }))
   }
 }
 
@@ -867,6 +868,15 @@ export function onDrawBlood(inst, view) {
  */
 export function openWay(inst) {
   inst.way.open = true
+}
+
+/**
+ * Something stands across a floor, that no ball rolls by from the left (null: nothing any more).
+ * @param {Object} inst - The world
+ * @param {{on: string, x: number}|null} gate - The floor's id and where on it
+ */
+export function setGate(inst, gate) {
+  inst.gate = gate
 }
 
 /**
@@ -1065,12 +1075,34 @@ export function heroLanded(inst, x, y, on, air) {
       d <= shaken.reach && air >= shaken.air && Math.abs(louse.y - y) <= shaken.up && Woodlouse.jolt(louse, inst.floors[louse.floor], x)
       continue
     }
-    if (d > FLIP_R || air < HARD_AIR) {
+    if (d > FLIP_R || air < HARD_AIR || (louse.pen?.isApart && !isNearest(inst, louse, x))) {
       Woodlouse.startle(louse, inst.floors[louse.floor])
       continue
     }
     Woodlouse.jolt(louse, inst.floors[louse.floor], x)
   }
+}
+
+/**
+ * The woodlice out on a floor within a stretch of it (alive, none dying).
+ * @param {Object} inst - The world
+ * @param {string} on - The floor's id
+ * @param {number} x1 - World X
+ * @param {number} x2 - World X
+ * @returns {Array<Object>} Woodlice
+ */
+export function liceOn(inst, on, x1, x2) {
+  const floor = Habitat.floorOf(on)
+  return inst.lice.filter(louse => louse.live && !Woodlouse.isDoomed(louse) && louse.floor === floor && louse.den < 0 && louse.x >= x1 && louse.x <= x2)
+}
+
+/**
+ * Whether a newt that lies down in its burrow till something comes (Layout.NEWT_PENS `lurks`) is out of it.
+ * @param {Object} inst - The world
+ * @returns {boolean}
+ */
+export function isLurkerOut(inst) {
+  return inst.newts.some(newt => newt.live && newt.pen?.lurks && newt.den < 0)
 }
 
 /**
@@ -1604,7 +1636,7 @@ function settleKept(inst, kept) {
   for (const was of kept.worms ?? []) isChamberOf(inst.nets[was.net], was.at) && placeWorm(inst, was.net, was.at)
   while (inst.worms.length < E.population.worm.start) addWorm(inst)
   for (const was of kept.lice ?? []) keptOnFloor(inst, was) && !isCrowded(inst, roomAt(inst, was)) && placeLouse(inst, slotFor(inst, true), { ...was, pen: Layout.LOUSE_PENS[was.pen] })
-  for (const was of kept.newts ?? []) keptOnFloor(inst, was) && placeNewt(inst, slotFor(inst, false), { ...was, pen: was.pen ? Layout.NEWT_PEN : null })
+  for (const was of kept.newts ?? []) keptOnFloor(inst, was) && placeNewt(inst, slotFor(inst, false), { ...was, pen: Layout.NEWT_PENS[was.pen] })
 }
 //
 // A free slot of the climber's list for a woodlouse or a newt — one more
@@ -1821,7 +1853,9 @@ function fillPens(inst) {
   for (const pen of Layout.LOUSE_PENS) {
     for (let i = pennedLice(inst, pen); i < pen.count; i++) addPenLouse(inst, pen, false)
   }
-  for (let i = pennedNewts(inst); i < Layout.NEWT_PEN.count; i++) addPenNewt(inst, false)
+  for (const pen of Layout.NEWT_PENS) {
+    for (let i = pennedNewts(inst, pen); i < pen.count; i++) addPenNewt(inst, pen, false)
+  }
 }
 //
 // A woodlouse for a pen (one of Layout.LOUSE_PENS): at the level's start
@@ -1842,6 +1876,12 @@ function addPenLouse(inst, pen, newcomer) {
   return placeLouse(inst, slotFor(inst, true), { floor: floor.i, x, den: hole ? inst.holes.indexOf(hole) : -1, fromOut: Boolean(hole), pen })
 }
 //
+// Whether none of the others of its pen lies nearer an x.
+//
+function isNearest(inst, louse, x) {
+  return !inst.lice.some(other => other !== louse && other.live && other.pen === louse.pen && other.floor === louse.floor && Math.abs(other.x - x) < Math.abs(louse.x - x))
+}
+//
 // Whether a hole leads out of the world (a tunnel): the way the woodlice
 // come into the cave.
 //
@@ -1849,35 +1889,32 @@ function isWayIn(hole) {
   return hole.tunnel
 }
 //
-// The pen's newt (Layout.NEWT_PEN): a newcomer up its burrow (if no newt
+// A pen's newt (Layout.NEWT_PENS): a newcomer up its burrow (if no newt
 // lies in it), else on its floor there — false when there is no slot
 // for it.
 //
-function addPenNewt(inst, newcomer) {
-  const pen = Layout.NEWT_PEN
+function addPenNewt(inst, pen, newcomer) {
   const floor = inst.floors.find(f => f.id === pen.on)
-  const holes = inst.holes.filter(hole => hole.reserved && !hole.lodge.who)
+  const holes = inst.holes.filter(hole => hole.reserved && hole.floor === floor.i && !hole.lodge.who)
   const hole = holes.length ? holes[Math.floor(Math.random() * holes.length)] : null
   const x = hole ? hole.x : pen.x1 + Math.random() * (pen.x2 - pen.x1)
-  return placeNewt(inst, slotFor(inst, false), { floor: floor.i, x, den: newcomer && hole ? inst.holes.indexOf(hole) : -1, pen })
+  return placeNewt(inst, slotFor(inst, false), { floor: floor.i, x, den: (newcomer || pen.lurks) && hole ? inst.holes.indexOf(hole) : -1, pen })
 }
 //
-// The newt burrows in the newts' pen are kept for its newts.
+// The newt burrows in the newts' pens are kept for their newts.
 //
 function reservePenBurrow(inst) {
-  const pen = Layout.NEWT_PEN
-  const floor = inst.floors.find(f => f.id === pen.on)
-  for (const hole of inst.holes) hole.reserved = hole.kind === Burrow.HOLE_KIND.NEWT && hole.floor === floor.i && hole.x >= pen.x1 && hole.x <= pen.x2
+  for (const hole of inst.holes) hole.reserved = hole.kind === Burrow.HOLE_KIND.NEWT && Layout.NEWT_PENS.some(pen => pen.on === inst.floors[hole.floor].id && hole.x >= pen.x1 && hole.x <= pen.x2)
 }
 //
-// How many woodlice live in a pen now; how many newts in the newts' pen;
+// How many woodlice live in a pen now; how many newts in a newts' pen;
 // how many of a list live in none.
 //
 function pennedLice(inst, pen) {
   return inst.lice.reduce((sum, louse) => sum + (louse.live && louse.pen === pen ? 1 : 0), 0)
 }
-function pennedNewts(inst) {
-  return inst.newts.reduce((sum, newt) => sum + (newt.live && newt.pen ? 1 : 0), 0)
+function pennedNewts(inst, pen) {
+  return inst.newts.reduce((sum, newt) => sum + (newt.live && newt.pen === pen ? 1 : 0), 0)
 }
 function unpenned(list) {
   return list.reduce((sum, animal) => sum + (animal.live && !animal.dead && !animal.pen ? 1 : 0), 0)
@@ -2056,12 +2093,13 @@ function tend(inst, dt) {
 //
 // A pen always to have its woodlice brought up to its count (see KEPT_TRIES): with a spot
 // in it out of sight one of its own gone astray out of sight is set down there, else a new one; with
-// none, a new one comes from afar while there are fewer of its own than its count.
+// none, a new one comes from afar while there are fewer of its own than its count. Those in its
+// `kin` pen count as its own; such a pen's are let be wherever they go: they come back by themselves.
 //
 function keepStocked(inst, pen) {
   const floor = inst.floors.find(f => f.id === pen.on)
-  const own = inst.lice.filter(louse => louse.live && !louse.dead && louse.pen === pen)
-  const astray = own.filter(louse => louse.x < pen.x1 - KEPT_NEAR || louse.x > pen.x2 + KEPT_NEAR)
+  const own = inst.lice.filter(louse => louse.live && !louse.dead && louse.pen && (louse.pen === pen || louse.pen === pen.kin))
+  const astray = own.filter(louse => louse.pen === pen && !pen.kin && (louse.x < pen.x1 - KEPT_NEAR || louse.x > pen.x2 + KEPT_NEAR))
   const lost = astray.filter(louse => louse.den < 0 && !louse.coiled && !isSeen(inst, louse.x, louse.y) && !isEaten(inst, louse))
   for (let i = own.length - astray.length; i < pen.count; i++) {
     const x = unseenIn(inst, pen, floor)
@@ -2088,7 +2126,7 @@ function isEaten(inst, louse) {
   return inst.newts.some(newt => newt.tear?.prey === louse)
 }
 function clearStrays(inst) {
-  const strays = inst.lice.filter(louse => louse.live && !louse.dead && !louse.pen && inst.floors[louse.floor]?.id === Layout.PIT.on)
+  const strays = inst.lice.filter(louse => louse.live && !louse.dead && !louse.pen && STRAY_FLOORS.includes(inst.floors[louse.floor]?.id))
   if (strays.length <= STRAYS_MOST) return
   const gone = strays.find(louse => louse.den < 0 && !louse.coiled && !isEaten(inst, louse) && !isSeen(inst, louse.x, louse.y))
   gone && Woodlouse.remove(gone)
@@ -2572,7 +2610,11 @@ function runLouse(inst, louse, dt) {
     Woodlouse.think(louse, since, senseLouse(inst, louse), inst)
     louse.atFood && feedLouse(inst, louse)
   }
-  const move = stride(louse, dt, seen, since > 0)
+  //
+  // One of a ramp's (`kin`) rolls on and flies over the lake frame by frame out of sight too: in a
+  // big step it would come down short of the far bank.
+  //
+  const move = stride(louse, dt, seen || Boolean(louse.pen?.kin && Woodlouse.isOnTheRoll(louse)), since > 0)
   move > 0 && Woodlouse.onUpdate(louse, move, inst, seen)
   const thud = Woodlouse.thudOf(louse)
   thud > 0 && seen && inst.shown.louse && inst.onThud?.(louse.x, louse.y, thud)
@@ -2713,7 +2755,7 @@ function biteHero(inst, newt) {
 //
 // What a newt out in the cave knows (in a burrow, nothing — but a pen's
 // newt the hero stepping into its pen, or running or jumping by it (see
-// PEN_HEAR): told.call; any, a woodlouse thrown
+// PEN_ALARM): told.call; any, a woodlouse thrown
 // on its back near by, or a worm lying out: told.flipX): the hero on its body
 // (a pen's newt: in its pen), what its head touches, a woodlouse thrown
 // on its back near by; else where the ground last shook — the climber's
@@ -2732,7 +2774,7 @@ function senseNewt(inst, newt) {
   told.contact = false
   told.quiet = false
   told.want = 0
-  told.call = Boolean(newt.pen) && (heroInPen(inst, newt) || inst.time < inst.penAlarmUntil)
+  told.call = Boolean(newt.pen) && (heroInPen(inst, newt) || inst.time < inst.penAlarms[Layout.NEWT_PENS.indexOf(newt.pen)])
   told.callX = inst.hero.x
   newt.worm = wormFor(inst, newt)
   told.flipX = newt.den >= 0 ? (flippedNear(inst, newt) ?? newt.worm ?? leftoverOf(inst, newt))?.x ?? NaN : NaN
@@ -2833,20 +2875,22 @@ function mayBite(inst, newt) {
   return huntsHero(inst) && !newt.tear && !Newt.isFeeding(newt)
 }
 //
-// A step or a landing of the hero's at x on a floor (its index): by the
-// newts' pen, its newt hears it (see PEN_HEAR).
+// A step or a landing of the hero's at x on a floor (its index): by a
+// newts' pen, its newt hears it (see PEN_ALARM).
 //
 function alarmPen(inst, x, floor) {
-  const pen = Layout.NEWT_PEN
-  if (floor < 0 || inst.floors[floor].id !== pen.on || x < pen.x1 - PEN_HEAR || x > pen.x2 + PEN_HEAR) return
-  inst.penAlarmUntil = inst.time + PEN_ALARM
+  Layout.NEWT_PENS.forEach((pen, i) => {
+    const hears = floor >= 0 && pen.hear > 0 && inst.floors[floor].id === pen.on && x >= pen.x1 - pen.hear && x <= pen.x2 + pen.hear
+    hears && (inst.penAlarms[i] = inst.time + PEN_ALARM)
+  })
 }
 //
-// Whether the hero stands on a pen's newt's floor in its pen.
+// Whether the hero stands on a pen's newt's floor in its pen (or in the part of it that one guards).
 //
 function heroInPen(inst, newt) {
   const hero = inst.hero
-  return hero.live && hero.floor === newt.floor && hero.x >= newt.pen.x1 && hero.x <= newt.pen.x2
+  const own = newt.pen.guard ?? newt.pen
+  return hero.live && hero.floor === newt.floor && hero.x >= own.x1 && hero.x <= own.x2
 }
 //
 // A pen's newt with the hero in its pen: he is its prey, before anything
@@ -3818,7 +3862,7 @@ function welcome(inst, dt) {
     const pen = Layout.LOUSE_PENS[i]
     arriveIf(inst, dt, PEN_KEY + i, penPop(pen, pop.louse), pennedLice(inst, pen), true) && addPenLouse(inst, pen, true)
   }
-  arriveIf(inst, dt, NEWT_PEN_KEY, penPop(Layout.NEWT_PEN, pop.blindNewt), pennedNewts(inst), true) && addPenNewt(inst, true)
+  Layout.NEWT_PENS.forEach((pen, i) => arriveIf(inst, dt, NEWT_PEN_KEY + i, penPop(pen, pop.blindNewt), pennedNewts(inst, pen), true) && addPenNewt(inst, pen, true))
 }
 //
 // One kind's clock: true when a newcomer is due now.

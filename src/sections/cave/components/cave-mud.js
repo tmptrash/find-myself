@@ -267,6 +267,16 @@ export function wipe(inst, px, airborne) {
 }
 
 /**
+ * How far he has to go yet till his mud lures the flies only `share`.
+ * @param {Object} inst - Mud inst
+ * @param {number} share - 0 … 1 (lureShare)
+ * @returns {number} Px (as wipe takes them, not airborne)
+ */
+export function runLeft(inst, share) {
+  return Math.max(0, inst.level > 0 ? inst.dirt - share / inst.level : 0) * CLEAN_RUN
+}
+
+/**
  * Clean again at once (a new hero after a death).
  * @param {Object} inst - Mud inst
  */

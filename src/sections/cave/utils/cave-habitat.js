@@ -287,6 +287,7 @@ function lineAt(f, line, x) {
 //
 function poolOf(f) {
   if (f.id === Layout.POCKET_POOL.on) return Layout.POCKET_POOL
+  if (f.id === Layout.DEN_LAKE.on) return Layout.DEN_LAKE
   const glow = Layout.GLOW_POOL
   return f.id === glow.on && f.glowSafe ? { x1: glow.x1, x2: glow.x2, level: glow.y } : null
 }

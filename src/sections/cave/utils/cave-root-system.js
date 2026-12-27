@@ -5,6 +5,7 @@ import * as ThornShooter from '../components/cave-thorn-shooter.js'
 import * as Ground from './cave-ground.js'
 import * as Layout from './cave-layout.js'
 import * as Platform from './cave-platform.js'
+import * as Surface from './cave-surface.js'
 //
 // The roots of all the thorn shooters and stalk-eyes run into the cave's one
 // root system. Each looks for its way among those laid before it, so they
@@ -28,10 +29,11 @@ const POOL_LAYER = { out: 30, step: 36, under: 14, tail: [{ x: 50, y: 30 }, { x:
  * @param {Object} cfg - What every one of them is made with (StalkRoots.create: k, z, net, getView, getHeroPos, isShown, drawn), and:
  * @param {(i: number) => void} [cfg.onShooterPulse] - An impulse has come to the i-th shooter's foot
  * @param {(i: number) => void} [cfg.onEyePulse] - An impulse has come to the i-th stalk-eye's foot
- * @returns {{shooters: Array<Object>, eyes: Array<Object>}} Their roots, in the order of Layout.THORN_SHOOTERS and Layout.STALK_EYES
+ * @param {() => void} [cfg.onHangPulse] - An impulse has come to the hanging shooter's foot
+ * @returns {{shooters: Array<Object>, eyes: Array<Object>, hang: Object}} Their roots, in the order of Layout.THORN_SHOOTERS and Layout.STALK_EYES, and the hanging shooter's
  */
 export function create(cfg) {
-  const { onShooterPulse, onEyePulse, ...common } = cfg
+  const { onShooterPulse, onEyePulse, onHangPulse, ...common } = cfg
   const shooters = Layout.THORN_SHOOTERS.map((spot, i) => StalkRoots.create({
     ...common,
     ...rootOf(spot, ThornShooter.widthAt(spot.scale)),
@@ -45,7 +47,9 @@ export function create(cfg) {
     ...(spot.pit ? pitRoot() : null),
     onPulse: () => onEyePulse?.(i)
   }))
-  return { shooters, eyes }
+  const { x, scale, seed, on, way } = Layout.HANG_SHOOTER
+  const hang = StalkRoots.create({ ...common, x, y: hangsAt().y, width: ThornShooter.widthAt(scale), seed, on, way, hangs: true, onPulse: () => onHangPulse?.() })
+  return { shooters, eyes, hang }
 }
 
 /**
@@ -55,6 +59,16 @@ export function create(cfg) {
  */
 export function rootedOn(spot) {
   return { x: spot.x, y: Ground.topAt(Layout.PLATFORMS.find(p => p.id === spot.on), spot.x) }
+}
+
+/**
+ * Where the hanging thorn shooter's foot is (Layout.HANG_SHOOTER): on the
+ * underside of the soil it hangs from.
+ * @returns {{x: number, y: number}}
+ */
+export function hangsAt() {
+  const { x, on } = Layout.HANG_SHOOTER
+  return { x, y: Surface.slabEndAt(Layout.PLATFORMS.find(p => p.id === on), x) }
 }
 function rootOf(spot, width) {
   return { ...rootedOn(spot), width, seed: spot.seed, on: spot.on }

@@ -393,6 +393,7 @@ const RIGHT_ANGLE = Math.PI / 2
  * @param {(x: number, y: number) => void} [cfg.onStick] - A thorn has gone into the soil at a point
  * @param {boolean} [cfg.withered=false] - It is dry already (see WITHER): it never moves
  * @param {number} [cfg.guard=0] - The side it keeps the hero from (-1: left, 1: right; see HURRY_R): past it that way, he is hurried at as far as it shoots
+ * @param {boolean} [cfg.hangs=false] - It hangs head down: it lives in a world turned over about its foot's line, and is drawn turned back
  * @param {() => void} [cfg.onWither] - It has begun to wither
  * @param {() => void} [cfg.onLodge] - Another's fang has gone into it for good (see fangsOf)
  * @param {Array<Array<number>>|null} [cfg.fangs] - Those in it already, as fangsOf gave them
@@ -477,7 +478,8 @@ export function create(cfg) {
     batch: PolyBatch.create(),
     colors: creatureColors(k),
     brush: Brush.create((cfg.seed ?? SEED) + Math.round(x), SEG_LEN * scale * SEGMENTS),
-    hidden: false
+    hidden: false,
+    turn: cfg.hangs ? { at: k.vec2(0, y * 2), over: k.vec2(1, -1) } : null
   }
   inst.group = newGroup([inst])
   inst.lean = inst.side
@@ -564,7 +566,7 @@ export function onUpdate(inst, dt) {
     inst.thorns[i].gone && inst.thorns.splice(i, 1)
   }
   for (let i = inst.shards.length - 1; i >= 0; i--) {
-    flyShard(inst.shards[i], dt)
+    flyShard(inst.shards[i], dt, inst.turn ? -SHARD_FALL : SHARD_FALL)
     inst.shards[i].t >= inst.shards[i].life && inst.shards.splice(i, 1)
   }
 }
@@ -1392,9 +1394,9 @@ function shatter(inst, thorn) {
     })
   }
 }
-function flyShard(shard, dt) {
+function flyShard(shard, dt, fall) {
   shard.t += dt
-  shard.vy += SHARD_FALL * dt
+  shard.vy += fall * dt
   shard.x += shard.vx * dt
   shard.y += shard.vy * dt
   shard.a += shard.spin * dt
@@ -1524,6 +1526,20 @@ function pointOn(pts, u, out) {
 //
 function onDraw(inst) {
   if (inst.hidden) return
+  inst.turn ? drawTurned(inst) : drawAll(inst)
+}
+//
+// One that hangs, drawn turned over about its foot's line (cave-hang-shooter.js).
+//
+function drawTurned(inst) {
+  const { k, turn } = inst
+  k.pushTransform()
+  k.pushTranslate(turn.at)
+  k.pushScale(turn.over)
+  drawAll(inst)
+  k.popTransform()
+}
+function drawAll(inst) {
   isOutOfView(inst) || addPlant(inst)
   inst.thorns.forEach(thorn => thorn.fade >= 1 && addFlying(inst, thorn))
   inst.shards.forEach(shard => addShard(inst, shard))

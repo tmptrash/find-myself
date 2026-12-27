@@ -357,6 +357,17 @@ const RIGHT_TIME = 0.9
 const HOP = 150
 const ROLL_G = 900
 const ROLL_DRAG = 180
+//
+// The last hall's ramp (Layout.RAMP) is smooth from where it falls away on: a ball rolls down it
+// slowed by RAMP_DRAG only, through the cup and off its lip — at LEAP.least px/s or more, it
+// flies on over the lake in one arc (thrown up at LEAP.up), to the first of
+// LEAP.spots none lies within LEAP.apart px of; there it keeps LEAP.keep of its speed
+// at each bounce, and is of the far bank's from then on (its pen's `kin`). Slower, it drops off the lip.
+// Something may stand across a floor (eco.gate: the small root on the lip): a ball come from the
+// left bounces off it.
+//
+const RAMP_DRAG = 40
+const LEAP = { least: 130, up: 500, spots: [3590, 3530], apart: 26, land: 3578, keep: 0.16 }
 const FALL_G = 1500
 const REST_SPEED = 7
 const REST_SLOPE = 0.14
@@ -750,6 +761,7 @@ export function create(cfg) {
     stoneAt: NaN,
     stoneT: NaN,
     atWall: 0,
+    leapt: false,
     stuckL: false,
     stuckR: false,
     jamL: false,
@@ -1060,6 +1072,24 @@ export function fling(inst, fromX, side = 0) {
   inst.shunFor = SHUN
   unplug(inst)
   setState(inst, STATE.ROLLING)
+}
+
+/**
+ * The stalk-eye that held it has strangled it: let go of, it turns over and dies there.
+ * @param {Object} inst - Woodlouse
+ */
+export function smother(inst) {
+  inst.coiled = false
+  sicken(inst)
+}
+
+/**
+ * Whether it rolls or flies as a ball.
+ * @param {Object} inst - Woodlouse
+ * @returns {boolean}
+ */
+export function isOnTheRoll(inst) {
+  return inst.state === STATE.ROLLING
 }
 
 /**
@@ -2943,7 +2973,8 @@ function rollOn(inst, dt, eco) {
   const sunk = inGlowPool(inst, floor)
   sunk && (inst.vx = Math.max(-POOL_BALL_MOST, Math.min(POOL_BALL_MOST, inst.vx)))
   const wet = sunk || inWater(inst, floor)
-  const drag = Math.min(Math.abs(inst.vx), (ROLL_DRAG + (wet ? WADE_DRAG : 0)) * dt) * Math.sign(inst.vx)
+  const smooth = floor?.id === Layout.RAMP.id && inst.x > Layout.RAMP.slopeX
+  const drag = Math.min(Math.abs(inst.vx), ((smooth ? RAMP_DRAG : ROLL_DRAG) + (wet ? WADE_DRAG : 0)) * dt) * Math.sign(inst.vx)
   inst.vx += (leans || wet ? 0 : pull) * dt - drag
   Math.abs(inst.vx) < REST_SPEED && Math.abs(slope) < REST_SLOPE && (inst.vx = 0)
   brakeAtRidge(inst, floor, -1)
@@ -2951,6 +2982,8 @@ function rollOn(inst, dt, eco) {
   const was = inst.x
   inst.x += inst.vx * dt
   hitWalls(inst)
+  floor && stopAtGate(inst, floor, eco.gate)
+  if (floor && leapsOff(inst, floor)) return leap(inst, eco)
   floor && keepBallDry(inst, floor, was)
   const onLine = floor && inst.x > floor.x1 && inst.x < floor.x2
   if (floor && inst.x > floor.x1 - EDGE_OUT && inst.x < floor.x2 + EDGE_OUT && (onLine || groundUnder(inst) !== null)) {
@@ -2962,6 +2995,32 @@ function rollOn(inst, dt, eco) {
   offPen(inst, eco)
   inst.grounded = under !== null
   inst.y = under === null ? inst.y : under - BALL_R
+}
+//
+// A ball come from the left against what stands across its floor (see RAMP_DRAG).
+//
+function stopAtGate(inst, floor, gate) {
+  if (!gate || gate.on !== floor.id || inst.x > gate.x || inst.x < gate.x - BALL_R) return
+  inst.x = gate.x - BALL_R
+  inst.vx = Math.min(inst.vx, -inst.vx * WALL_BOUNCE)
+  inst.atWall = 1
+}
+//
+// Off the ramp's lip, fast enough to fly over the lake (see LEAP).
+//
+function leapsOff(inst, floor) {
+  return floor.id === Layout.RAMP.id && inst.x >= floor.x2 && inst.vx >= LEAP.least
+}
+function leap(inst, eco) {
+  const spot = LEAP.spots.find(x => !eco.lice.some(other => other !== inst && other.live && Math.abs(other.x - x) < LEAP.apart)) ?? LEAP.spots[0]
+  const deep = LEAP.land - BALL_R - inst.y
+  const time = (LEAP.up + Math.sqrt(LEAP.up * LEAP.up + 2 * FALL_G * deep)) / FALL_G
+  inst.vx = (spot - inst.x) / time
+  inst.vy = -LEAP.up
+  inst.grounded = false
+  inst.leapt = true
+  inst.floor = -1
+  inst.driven = 0
 }
 //
 // A ball nothing drives, coming to a mound that is against it going that way
@@ -3251,7 +3310,7 @@ function inWater(inst, floor) {
 // frame.
 //
 function hitWalls(inst) {
-  const x1 = Math.max(Layout.wallFaceOver(-1, inst.y - BALL_R, inst.y + BALL_R), Ground.dropFaceX(inst.x, inst.y + BALL_R)) + BALL_R
+  const x1 = Math.max(Layout.wallFaceOver(-1, inst.y - BALL_R, inst.y + BALL_R), Ground.dropFaceX(inst.x, inst.y + BALL_R), Platform.denWallX(inst.x - BALL_R, inst.y - BALL_R, inst.y + BALL_R)) + BALL_R
   const x2 = Math.min(Layout.wallFaceOver(1, inst.y - BALL_R, inst.y + BALL_R), Platform.depthsWallX(inst.x + BALL_R, inst.y - BALL_R, inst.y + BALL_R)) - BALL_R
   if (inst.x >= x1 && inst.x <= x2) return
   inst.atWall = inst.x < x1 ? -1 : 1
@@ -3359,7 +3418,8 @@ function ballAt(inst, out) {
 // it, the ground shaken; how fast it hit kept (thud) for its sound. The
 // ground is felt from FALL_LOOK of its radius over its middle: a slope it
 // runs into side on (its middle already under the slope's top there) is
-// met — landed on, rising or falling —, never passed through.
+// met — landed on, rising or falling —, never passed through (but the
+// lip it has just flown off, on its way up: see LEAP).
 //
 function fall(inst, dt, eco) {
   inst.vy += FALL_G * dt
@@ -3367,7 +3427,8 @@ function fall(inst, dt, eco) {
   hitWalls(inst)
   const drop = inst.vy * dt
   const from = inst.y - BALL_R * FALL_LOOK
-  const under = Ground.raycast(inst.x, from, inst.y + BALL_R + Math.max(0, drop) + 1 - from, true)
+  const flies = inst.leapt && inst.vy < 0
+  const under = flies ? null : Ground.raycast(inst.x, from, inst.y + BALL_R + Math.max(0, drop) + 1 - from, true)
   if (under === null || (inst.vy <= 0 && under >= inst.y + BALL_R)) {
     inst.y += drop
     return
@@ -3376,10 +3437,13 @@ function fall(inst, dt, eco) {
   inst.thud = Math.max(inst.thud, inst.vy)
   inst.y = under - BALL_R
   inst.floor = Habitat.near(inst.x, under, GROUND_PROBE, EDGE_SLACK)
+  const kin = inst.pen?.kin
   offPen(inst, eco)
   inst.vy = hard ? -inst.vy * BOUNCE : 0
   inst.grounded = !hard
-  inst.vx *= LAND_KEEP
+  inst.vx *= inst.leapt ? LEAP.keep : LAND_KEEP
+  inst.leapt && kin && (inst.pen = kin)
+  inst.leapt = inst.leapt && hard
   Sense.shake(eco.tremors, eco.time, inst.x, under, inst.floor, LAND_TREMOR, Sense.SRC.LOUSE)
 }
 //

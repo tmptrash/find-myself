@@ -43,6 +43,11 @@ const SAND_UNDER_WATER = 3
 const SAND_SEED = 7790
 const SAND_GRAIN_SEED = 7796
 const PEBBLES = { count: 9, h: 4, range: 5, pad: 14 }
+//
+// Its water reaches no farther than this under its surface (px): below its
+// bed lie the ways of the last hall.
+//
+const HOLD_DEEP = 160
 const bakedFor = new WeakMap()
 
 /**
@@ -55,7 +60,7 @@ export function create(cfg) {
   const { k } = cfg
   const spot = Layout.GLOW_POOL
   const floor = Layout.PLATFORMS.find(p => p.id === spot.on)
-  const columns = runAround(Pool.columnsUnder(spot.x - BANK_LOOK, spot.x + BANK_LOOK, spot.y, WET, SHORE, LIP), spot.x)
+  const columns = Pool.runAround(Pool.columnsUnder(spot.x - BANK_LOOK, spot.x + BANK_LOOK, spot.y, WET, SHORE, LIP), spot.x)
   const water = Water.create({
     k,
     key: WATER_KEY,
@@ -93,7 +98,8 @@ export function setClear(inst, share) {
  * @returns {boolean}
  */
 export function holds(inst, x, y) {
-  return x >= inst.x1 && x < inst.x2 && y > Water.surfaceAt(inst.water, x)
+  const top = x >= inst.x1 && x < inst.x2 ? Water.surfaceAt(inst.water, x) : Infinity
+  return y > top && y < top + HOLD_DEEP
 }
 
 /**
@@ -156,17 +162,4 @@ export function onDraw(inst, view) {
  */
 export function drawBank(inst) {
   inst.k.drawPolygon(inst.bank)
-}
-//
-// The one run of side by side columns that holds a world X (its water
-// from bank to bank; columns elsewhere under its level — over the floor
-// beyond its banks — left out).
-//
-function runAround(columns, x) {
-  const mid = Math.max(0, columns.findIndex(column => column.x >= x))
-  let a = mid
-  let b = mid
-  while (a > 0 && columns[a - 1].x === columns[a].x - 1) a--
-  while (b < columns.length - 1 && columns[b + 1].x === columns[b].x + 1) b++
-  return columns.slice(a, b + 1)
 }

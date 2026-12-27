@@ -245,6 +245,14 @@ const NEWT_BURROWS = [
     mouths: [
       { x: Layout.BURROW_AT.slope, side: -1 }
     ]
+  },
+  {
+    floor: Layout.DEN_FLOOR,
+    art: ARTS.CORRIDOR,
+    shape: { wall: 12, room: [28, 16] },
+    mouths: [
+      { x: Layout.DEN_BURROW_X, side: -1 }
+    ]
   }
 ]
 const DEN = {

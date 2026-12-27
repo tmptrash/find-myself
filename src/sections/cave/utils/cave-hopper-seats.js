@@ -7,7 +7,7 @@ import * as Front from './cave-front.js'
 //
 // Everything a grasshopper leaps at and sits on besides the soil, which it
 // walks (Hopper's cfg.eyes): the living stalk-eyes, the dry flowers' heads, a
-// withered thorn shooter's dry stalk, the stakes' points, the big stones, the
+// withered thorn shooter's dry stalk, the big stones, the
 // small plants' tops, the glowing mushrooms' caps, the lantern mushroom's cap
 // — and the hero himself, his head, while he stands still (HERO_STILL s
 // before the first leaps at him; two at the most, one a side): the moment he
@@ -16,10 +16,11 @@ import * as Front from './cave-front.js'
 // A leap goes at a kind first (CHANCE: how often each is taken of those within
 // reach), then at any of that kind there: picked all alike, the many small
 // plants would leave nothing for the few flowers and for him. But for a
-// stalk-eye none carries two of them.
+// stalk-eye none carries two of them. The stakes' points are no seat: among them it comes down
+// onto the soil itself.
 //
-export const KIND = { EYE: 'eye', FLOWER: 'flower', STICK: 'stick', STAKE: 'stake', STONE: 'stone', PLANT: 'plant', SHROOM: 'shroom', CAP: 'cap', HERO: 'hero' }
-const CHANCE = { eye: 1, flower: 1.2, stick: 1.2, stake: 0.7, stone: 1, plant: 0.8, shroom: 1, cap: 0.7, hero: 3 }
+export const KIND = { EYE: 'eye', FLOWER: 'flower', STICK: 'stick', STONE: 'stone', PLANT: 'plant', SHROOM: 'shroom', CAP: 'cap', HERO: 'hero' }
+const CHANCE = { eye: 1, flower: 1.2, stick: 1.2, stone: 1, plant: 0.8, shroom: 1, cap: 0.7, hero: 3 }
 const HERO_STILL = 1.2
 //
 // Nearer than LEAP_LEAST px it does not leap at a thing: it is there.
@@ -46,7 +47,6 @@ const UP = -Math.PI / 2
  * @param {Array<Object>} cfg.eyes - The living stalk-eyes
  * @param {Object} cfg.flowers - The dry flowers (DryFlowers inst)
  * @param {Array<Object>} cfg.shooters - The thorn shooters
- * @param {Array<{tipX: number, tipY: number}>} cfg.stakes - The stakes
  * @param {Object} cfg.front - The stones and the plants (Front inst)
  * @param {Array<Object>} cfg.shrooms - The glowing mushrooms
  * @param {Object} cfg.lantern - The lantern mushroom
@@ -60,7 +60,6 @@ export function create(cfg) {
     ...cfg.eyes.map((eye, i) => ({ kind: KIND.EYE, i })),
     ...cfg.flowers.flowers.map((flower, i) => ({ kind: KIND.FLOWER, i })),
     ...cfg.shooters.map((shooter, i) => ({ kind: KIND.STICK, i })),
-    ...cfg.stakes.map(stake => ({ kind: KIND.STAKE, x: stake.tipX, y: stake.tipY })),
     ...Front.stoneTops().map(top => ({ kind: KIND.STONE, x: top.x, y: top.y })),
     ...Front.plantTops().map(perch => ({ kind: KIND.PLANT, perch })),
     ...cfg.shrooms.flatMap((shroom, i) => shroom.caps.map(cap => ({ kind: KIND.SHROOM, i, cap }))),

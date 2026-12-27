@@ -63,6 +63,7 @@ import * as Brush from '../utils/cave-brush.js'
 // a little all the same, living or not (brush, cave-brush.js).
 //
 export const Z_EYE = CFG.visual.zIndex.player - 0.5
+const DEG = 180 / Math.PI
 const Z_OVER = CFG.visual.zIndex.player + 0.6
 const WATCH_REACH = 800
 const TENSE_FAR = 600
@@ -373,6 +374,12 @@ const THROES_LID_RANGE = 0.18
 const THROES_LID_EASE = 35
 const THROES_LID_AJAR = 0.3
 const DRY_DROOP = 0.7
+//
+// Torn out and thrown (carry), its stalk goes limp till it lies along the ground: LIE_FROM rad off its
+// line at the foot, bent back by LIE_BEND rad to its eye.
+//
+const LIE_FROM = -0.3
+const LIE_BEND = 0.42
 const DRY_LID = 0.5
 //
 // Shaking something off (shake: a firefly that has settled on it): its
@@ -551,7 +558,9 @@ export function create(cfg) {
     flick: 0,
     flickTo: 0,
     flickFor: 0,
-    hidden: false
+    hidden: false,
+    torn: null,
+    layer: null
   }
   inst.paint = inst.colors
   cfg.drawn === false || addLayers(inst)
@@ -796,6 +805,52 @@ export function setDry(inst, share) {
 }
 
 /**
+ * Torn out of the ground: it lets go what it holds and is blind for good;
+ * from now on it is wherever it is carried.
+ * @param {Object} inst - Stalk-eye inst
+ */
+export function uproot(inst) {
+  blind(inst)
+  inst.torn = { x: 0, y: 0, turn: 0, lies: 0 }
+}
+
+/**
+ * Where it is carried, torn out (see uproot).
+ * @param {Object} inst - Stalk-eye inst
+ * @param {number} x - Px its foot is off the place it stood at, across
+ * @param {number} y - And down
+ * @param {number} turn - How far it is turned about its foot (rad)
+ * @param {number} [lies=0] - How far it has gone limp (0 … 1: it lies along the ground)
+ */
+export function carry(inst, x, y, turn, lies = 0) {
+  inst.torn.x = x
+  inst.torn.y = y
+  inst.torn.turn = turn
+  inst.torn.lies = lies
+}
+
+/**
+ * Has it drawn at another place among the cave's layers (it lies in the grass, torn out).
+ * @param {Object} inst - Stalk-eye inst
+ * @param {number} z - Z of its plant
+ */
+export function layAt(inst, z) {
+  inst.layer && (inst.layer.z = z)
+}
+
+/**
+ * Goes over to its foot's place, torn out: what is drawn then, till
+ * k.popTransform, has the foot at its origin.
+ * @param {Object} inst - Stalk-eye inst
+ */
+export function pushFoot(inst) {
+  const { k, torn } = inst
+  k.pushTransform()
+  k.pushTranslate(k.vec2(inst.x + torn.x, inst.y + torn.y))
+  k.pushRotate(torn.turn * DEG)
+}
+
+/**
  * What a grasshopper may land on and walk once it stands dead and still
  * (see PERCH_PAD): points round its stalk and bulb with their outward
  * normals (world) — null while it lives or moves.
@@ -803,7 +858,7 @@ export function setDry(inst, share) {
  * @returns {Array<{x: number, y: number, nx: number, ny: number}>|null}
  */
 export function perchOf(inst) {
-  if (!inst.still) return null
+  if (!inst.still || inst.torn) return null
   const pts = inst.pts
   const eye = inst.eye
   const r = bulbR(inst) + PERCH_PAD
@@ -1621,11 +1676,12 @@ function standStraight(inst, dt) {
 // own at rest (less the more it bows at the hero; spent or asleep,
 // drooping on over that way), and the bow at him — and sways a little behind the one below
 // (shuddering as it flinches); none of it as far as it stands straight
-// (standStraight).
+// (standStraight) or has gone limp, torn out (LIE_FROM).
 //
 function poseStalk(inst) {
   const pts = inst.pts
   const free = 1 - inst.straight
+  const lies = inst.torn?.lies ?? 0
   const relax = Math.max(0, 1 - Math.abs(inst.bow) / LEAN)
   const droop = Math.sign(REST_LEAN) * (SPENT_DROOP * Math.max(inst.spent, 1 - inst.awake) + DRY_DROOP * inst.dry)
   pts[0].x = inst.x
@@ -1633,7 +1689,8 @@ function poseStalk(inst) {
   for (let i = 1; i <= SEGMENTS; i++) {
     const u = i / SEGMENTS
     const sway = (Math.sin(inst.time * SWAY_SPEED - i * SWAY_LAG) * SWAY + Math.sin(inst.joltT * JOLT_HZ - i * SWAY_LAG) * JOLT * inst.jolt) * u * (1 - inst.dry)
-    const a = -Math.PI / 2 + ((REST_LEAN + REST_BEND * u) * relax + sway + (inst.bow + inst.toss + inst.flick + inst.brush.angle) * u + droop * u) * free
+    const stand = -Math.PI / 2 + ((REST_LEAN + REST_BEND * u) * relax + sway + (inst.bow + inst.toss + inst.flick + inst.brush.angle) * u + droop * u) * free
+    const a = stand + (-Math.PI / 2 + LIE_FROM + LIE_BEND * u - stand) * lies
     pts[i].x = pts[i - 1].x + Math.cos(a) * inst.segLen
     pts[i].y = pts[i - 1].y + Math.sin(a) * inst.segLen
   }
@@ -1736,9 +1793,18 @@ function tickBlink(inst, dt) {
 //
 function onDraw(inst) {
   if (inst.hidden || isOutOfView(inst)) return
+  inst.torn && pushTorn(inst)
   addPlant(inst)
   inst.surge >= 0 && addSurge(inst)
   PolyBatch.flush(inst.batch, inst.k)
+  inst.torn && inst.k.popTransform()
+}
+//
+// Torn out, it is drawn as it stood, moved with its foot (see carry).
+//
+function pushTorn(inst) {
+  pushFoot(inst)
+  inst.k.pushTranslate(inst.k.vec2(-inst.x, -inst.y))
 }
 //
 // The plant queued in its batch: the leaves standing up behind it, its thorns, its stalk and vein, its leaves, the rest of the
@@ -1919,7 +1985,7 @@ function addSurge(inst) {
 // Its own two draw layers: the plant (Z) and what lies over prey (Z_OVER).
 //
 function addLayers(inst) {
-  inst.k.add([inst.k.z(Z_EYE), { draw: () => onDraw(inst) }])
+  inst.layer = inst.k.add([inst.k.z(Z_EYE), { draw: () => onDraw(inst) }])
   inst.k.add([inst.k.z(Z_OVER), { draw: () => onDrawOver(inst) }])
 }
 //

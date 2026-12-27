@@ -61,6 +61,12 @@ const LAKE_PAD = 40
 const LAKE_OVER = 80
 const LAKE_DEEP = 320
 //
+// The last hall's waters (Layout.DEN_WATERS) are closer in: its bank between
+// them is short.
+//
+const DEN_PAD = 6
+const DEN_OVER = 6
+//
 // Spacing: nodes, holds, the link test's steps (room for the head at
 // each) and the step its line is checked for soil at, the lookup cells,
 // and how many rings of cells a nearest-node lookup tries before it looks
@@ -76,6 +82,12 @@ const LINK_CHECK = 8
 const LINK_LINE = 4
 const GRID = 64
 const NEAREST_RINGS = 6
+//
+// A bridge (setBridge): a node at every BRIDGE_EVERY-th of its points; its ends are linked to nodes whose
+// edge is within BRIDGE_SPAN px (it steps over from the ground).
+//
+const BRIDGE_EVERY = 2
+const BRIDGE_SPAN = A.length * 1.7
 //
 // An opening (a shaft, a niche, a gap between a ledge and a wall): a node
 // whose edge has soil across from it, straight out along its normal,
@@ -115,13 +127,42 @@ export function get() {
  * @param {string} scope - The bake store's folder (Layout.BAKE_SCOPE)
  */
 export function keepBakes(scope) {
-  if (!nav || navFromStore) return
+  if (!nav || navFromStore || nav.isKept) return
+  nav.isKept = true
   BakeCache.keepJson(scope, NAV_BAKE, {
     nodes: nav.nodes.map(node => ({ ...node, links: node.links.map(next => next.id) })),
     groups: [...nav.groups.entries()].map(([id, members]) => [id, members.map(node => node.id)]),
     grips: [...nav.grips.entries()],
     biggest: nav.biggest
   })
+}
+
+/**
+ * A way through the air that is not always there: something hangs along a line it can take hold of
+ * from under (the last hall's big root come down over its lake). Nodes under it, linked to one another
+ * and to every node about its ends the body can go straight to; holds on it.
+ * @param {Array<{x: number, y: number}>|null} pts - The line, left to right (null: it is not there)
+ */
+export function setBridge(pts) {
+  const n = get()
+  dropBridge(n)
+  if (!pts) return
+  const nodes = pts.map((p, i) => ({ id: n.nodes.length + i, x: p.x, y: p.y, nx: 0, ny: 1, h: A.hangH, top: false, ox: p.x, oy: p.y + A.hangH, narrow: false, turned: false, links: [], group: -1 })).filter((node, i) => i % BRIDGE_EVERY === 0 && hasRoom(node.ox, node.oy))
+  nodes.forEach((node, i) => {
+    node.id = n.nodes.length + i
+    i > 0 && link(nodes[i - 1], node)
+  })
+  const ends = nodes.length ? [nodes[0], nodes[nodes.length - 1]] : []
+  ends.forEach(end => n.nodes.forEach(node => {
+    const isNear = vecLen(node.ox - end.ox, node.oy - end.oy) <= LINK_MAX && vecLen(node.x - end.x, node.y - end.y) <= BRIDGE_SPAN
+    isNear && isAirBetween(end, node) && link(end, node)
+  }))
+  const grips = pts.map(p => ({ x: p.x, y: p.y, nx: 0, ny: 1, hangs: true }))
+  grips.forEach(grip => addTo(n.grips, grip.x, grip.y, grip))
+  n.nodes.push(...nodes)
+  nodes.forEach(node => addTo(n.cells, node.ox, node.oy, node))
+  joinGroups(n, nodes)
+  n.bridge = { nodes, grips }
 }
 
 /**
@@ -328,17 +369,56 @@ export function findWay(n, from, to, out, avoid, within = null) {
  */
 export function inLakeZone(x, y) {
   if (Solid.isOverPads(x, y)) return false
+  if (Layout.DEN_WATERS.some(water => x > water.x1 - DEN_PAD && x < water.x2 + DEN_PAD && y > water.level - DEN_OVER)) return true
   return x > Layout.LAKE_X1 - LAKE_PAD && x < Layout.LAKE_X2 + LAKE_PAD && y > Layout.LAKE_SURFACE_Y - LAKE_OVER && y < Layout.LAKE_SURFACE_Y + LAKE_DEEP
 }
 
 /**
- * Whether a point is in the water: the lake under its surface.
+ * Whether a point is in the water: the lake, or one of the last hall's, under its surface.
  * @param {number} x - World X
  * @param {number} y - World Y
  * @returns {boolean}
  */
 export function inWater(x, y) {
-  return x > Layout.LAKE_X1 && x < Layout.LAKE_X2 && y > Layout.LAKE_SURFACE_Y && y < Layout.LAKE_SURFACE_Y + LAKE_DEEP
+  const inBig = x > Layout.LAKE_X1 && x < Layout.LAKE_X2 && y > Layout.LAKE_SURFACE_Y && y < Layout.LAKE_SURFACE_Y + LAKE_DEEP
+  return inBig || Layout.DEN_WATERS.some(water => x > water.x1 && x < water.x2 && y > water.level)
+}
+//
+// The bridge taken away again: its nodes, links and holds (the groups it joined stay one).
+//
+function dropBridge(n) {
+  if (!n.bridge) return
+  const { nodes, grips } = n.bridge
+  n.bridge = null
+  const own = new Set(nodes)
+  nodes.forEach(node => node.links.forEach(next => own.has(next) || (next.links = next.links.filter(one => !own.has(one)))))
+  n.nodes.length -= nodes.length
+  nodes.forEach(node => takeFrom(n.cells, node.ox, node.oy, node))
+  grips.forEach(grip => takeFrom(n.grips, grip.x, grip.y, grip))
+  n.groups.forEach((members, id) => n.groups.set(id, members.filter(node => !own.has(node))))
+}
+function takeFrom(cells, x, y, item) {
+  const cell = cells.get(cellKey(Math.floor(x / GRID), Math.floor(y / GRID)))
+  cell && cell.splice(cell.indexOf(item), 1)
+}
+//
+// All the groups the bridge's nodes are linked to are one with it from now on: the biggest of them.
+//
+function joinGroups(n, nodes) {
+  const ids = [...new Set(nodes.flatMap(node => node.links.map(next => next.group)))].filter(id => id >= 0)
+  if (!ids.length) return
+  const to = ids.reduce((best, id) => (n.groups.get(id).length > n.groups.get(best).length ? id : best))
+  const members = n.groups.get(to)
+  for (const id of ids) {
+    if (id === to) continue
+    const moved = n.groups.get(id)
+    moved.forEach(node => (node.group = to))
+    members.push(...moved)
+    n.groups.set(id, [])
+    n.openings.set(id, [])
+  }
+  nodes.forEach(node => (node.group = to))
+  members.push(...nodes)
 }
 //
 // Builds the ways: holds and nodes along every crawl run, each node

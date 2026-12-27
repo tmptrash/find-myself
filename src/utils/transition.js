@@ -34,6 +34,7 @@ const BLACK_PAUSE_DURATION = 0.5     // Black screen hold before the level loads
 const FADE_TO_BLACK_DURATION = 0.8   // Fade overlay to black from a non-level scene
 const ESCAPE_ARM_DELAY = 0.3         // Esc only escapes to the menu after this long
 const FOREST_PRELEVEL_SCENE = 'lesson-forest.0'
+const MENU_SCENE = 'menu'
 const FOREST_PREWARM_BAR_START = 5
 const FOREST_PREWARM_BAR_END = 38
 const FOREST_BOOTSTRAP_BAR_START = FOREST_PREWARM_BAR_END
@@ -225,7 +226,7 @@ export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
     transitionInterval = liveK.onUpdate(updateTransition)
     installTransitionEscapeInput(liveK, inst, escapeToMenu)
     liveK.transitionCleanup = () => {
-      transitionInterval.cancel()
+      transitionInterval?.cancel()
       cancelTransitionSkipInput(inst)
       overlay.exists() && liveK.destroy(overlay)
       if (liveK._transitionOverlay === overlay) liveK._transitionOverlay = null
@@ -346,9 +347,10 @@ export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
     transitionInterval?.cancel?.()
     BootLoader.hideLoader()
     //
-    // Go to next level — fade-in comes from level-fade-in.js (k.go).
+    // Go to next level — fade-in comes from level-fade-in.js (k.go) —, or
+    // back to the menu the way every scene goes there (its pictures readied).
     //
-    finalizeTransitionToLevel()
+    nextLevel === MENU_SCENE ? escapeToMenu() : finalizeTransitionToLevel()
   }
   const ensureTransitionEngineBound = () => {
     if (inst.skipped) return

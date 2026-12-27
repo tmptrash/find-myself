@@ -1,6 +1,7 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { noise1 } from '../../../utils/value-noise.js'
 import * as Layout from './cave-layout.js'
+import * as Platform from './cave-platform.js'
 import * as Surface from './cave-surface.js'
 //
 // The channels the upper lake's water has washed down through its soil to
@@ -48,6 +49,12 @@ import * as Surface from './cave-surface.js'
 // DELTA_MAIN as wide, to its drops. None of them is straight: each is bowed
 // up to DELTA_BOW px.
 //
+// The muddy pool's (Layout.MUD_SEEPS) run through far more soil and aside:
+// laid straight up as the others, by MUD_SEED on, with MUD_WIDTHS and forks
+// MUD_SPREAD px apart, then leaned over, eased at both ends, from each one's
+// hole to under the spot of the pool's bed it comes from, each wandering on
+// its own (MUD_WANDER, by heights MUD_APART px apart).
+//
 const SEED = 7790
 const MOUTH_UNDER = 12
 const MOUTH_STRAIGHT = 8
@@ -84,6 +91,11 @@ const SEEP_WIDTHS = [0.7, 2.5, 3, 2.7]
 const SEEP_SPREAD = 58
 const SEEP_PAST = 30
 const SEEP_THREE = 0.06
+const MUD_SEED = 7811
+const MUD_WIDTHS = [0.8, 1.9, 2.8]
+const MUD_SPREAD = 40
+const MUD_WANDER = [{ len: 170, amp: 34, seed: 7812 }, ...WANDER]
+const MUD_APART = 911
 const DELTA_SEED = 7801
 const DELTA_CHANCE = 0.6
 const DELTA_UP = 30
@@ -100,6 +112,7 @@ const DELTA_STEP = 18
 const DELTA_BOW = 7
 let laid = null
 let seepsLaid = null
+let mudsLaid = null
 
 /**
  * The channels as laid (once): every piece's middle line (points with
@@ -122,6 +135,18 @@ export function get() {
 export function seeps() {
   seepsLaid ??= Layout.SOIL_SEEPS.map(laySeep)
   return seepsLaid
+}
+
+/**
+ * The muddy pool's channels as laid (once), all in one: each from the
+ * pool's bed down to its hole over one of the rocks (Layout.MUD_SEEPS).
+ * @returns {{pieces: Array<Array<{x: number, y: number, w: number}>>, joints: Array<{x: number, y: number, r: number}>, end: number}}
+ */
+export function muds() {
+  if (mudsLaid) return mudsLaid
+  mudsLaid = { pieces: [], joints: [], end: Infinity }
+  Layout.MUD_SEEPS.forEach((spot, i) => layMud(mudsLaid, spot, i))
+  return mudsLaid
 }
 
 /**
@@ -181,9 +206,35 @@ function laySeep(x, i) {
   layRoot(createSeededRandom(SEEP_SEED + i), out, x, { bedAt: () => -SEEP_PAST, over: 0, widths: SEEP_WIDTHS, spread: SEEP_SPREAD, three: SEEP_THREE })
   return wandered(out)
 }
-function wandered(set) {
-  set.pieces.forEach(piece => piece.forEach(wander))
-  set.joints.forEach(wander)
+//
+// One of the muddy pool's channels added to the rest (see MUD_WIDTHS).
+//
+function layMud(all, spot, i) {
+  const slab = Layout.PLATFORMS.find(p => p.id === Layout.POCKET_POOL.on)
+  const endAt = x => Surface.slabEndAt(slab, x)
+  const off = spot.from - spot.x
+  const out = { pieces: [], joints: [], end: Infinity }
+  layRoot(createSeededRandom(MUD_SEED + i), out, spot.x, { bedAt: x => Platform.surfaceAt(slab, x + off), over: BED_OVER, widths: MUD_WIDTHS, spread: MUD_SPREAD, three: SEEP_THREE, endAt })
+  const under = endAt(spot.x)
+  const deep = under - Platform.surfaceAt(slab, spot.from)
+  out.pieces.forEach(piece => piece.forEach(pt => leanOver(pt, under, deep, off)))
+  out.joints.forEach(pt => leanOver(pt, under, deep, off))
+  wandered(out, () => under, MUD_WANDER, i * MUD_APART)
+  all.pieces.push(...out.pieces)
+  all.joints.push(...out.joints)
+  all.end = Math.min(all.end, out.end)
+}
+//
+// A point moved aside by as much of `off` as it is up from the channel's
+// hole (`under`) to the bed `deep` px over it.
+//
+function leanOver(pt, under, deep, off) {
+  const u = Math.max(0, Math.min(1, (under - pt.y) / deep))
+  pt.x += off * u * u * (3 - 2 * u)
+}
+function wandered(set, endAt = Layout.ceilingBottomAt, waves = WANDER, off = 0) {
+  set.pieces.forEach(piece => piece.forEach(pt => wander(pt, endAt, waves, off)))
+  set.joints.forEach(pt => wander(pt, endAt, waves, off))
   return set
 }
 //
@@ -194,8 +245,8 @@ function wandered(set) {
 // to the first fork, then its branches and twigs.
 //
 function layRoot(rng, out, x, plan) {
-  const { widths } = plan
-  const under = Surface.soilEndAt(x)
+  const { widths, endAt = Surface.soilEndAt } = plan
+  const under = endAt(x)
   const own = createSeededRandom(DELTA_SEED + x)
   const parts = own() < DELTA_CHANCE
   const straight = parts ? DELTA_UP + own() * DELTA_UP_RANGE : MOUTH_STRAIGHT
@@ -204,7 +255,7 @@ function layRoot(rng, out, x, plan) {
   let from = { x, y: under - straight, r: widths[0] }
   out.end = Math.min(out.end, under)
   out.pieces.push(pieceOf(rng, { x, y: under + MOUTH_UNDER }, from, widths[0] * (parts ? DELTA_MAIN : 1), widths[0], parts ? DELTA_BOW : 0))
-  parts && layDelta(own, out, x, under, straight, widths[0])
+  parts && layDelta(own, out, x, under, straight, widths[0], endAt)
   let lean = 0
   for (let i = 1; i <= kinks; i++) {
     lean += (rng() * 2 - 1) * TRUNK_SWAY
@@ -220,13 +271,13 @@ function layRoot(rng, out, x, plan) {
 // The thinner ways it parts in over its mouth (see DELTA_CHANCE), off its
 // straight last stretch.
 //
-function layDelta(rng, out, x, under, up, w) {
+function layDelta(rng, out, x, under, up, w, endAt) {
   const ways = DELTA_WAYS + (rng() < HALF ? 1 : 0)
   const first = rng() < HALF ? -1 : 1
   for (let i = 0; i < ways; i++) {
     const side = i % 2 ? -first : first
     const toX = x + side * (DELTA_REACH + rng() * DELTA_REACH_RANGE) * (i > 1 ? DELTA_WIDER : 1)
-    const end = Surface.soilEndAt(toX)
+    const end = endAt(toX)
     if (Math.abs(end - under) > DELTA_STEP) continue
     out.end = Math.min(out.end, end)
     out.pieces.push(pieceOf(rng, { x: toX, y: end + MOUTH_UNDER }, { x, y: under - up * (1 - (ways - 1 - i) * DELTA_NEXT) }, w * DELTA_TIP, w * DELTA_W, DELTA_BOW))
@@ -276,8 +327,8 @@ function pieceOf(rng, a, b, w1, w2, bowMost) {
 // A point of a middle line moved as the whole of it wanders (WANDER), its
 // width uneven (UNEVEN). By its height alone: what met there still meets.
 //
-function wander(pt) {
-  const over = Math.max(0, Math.min(1, (Layout.ceilingBottomAt(pt.x) - pt.y) / WANDER_IN))
+function wander(pt, endAt, waves, off) {
+  const over = Math.max(0, Math.min(1, (endAt(pt.x) - pt.y) / WANDER_IN))
   pt.w && (pt.w *= 1 + (noise1((pt.x + pt.y) / UNEVEN_LEN, UNEVEN_SEED) - HALF) * UNEVEN)
-  WANDER.forEach(({ len, amp, seed }) => (pt.x += (noise1(pt.y / len, seed) * 2 - 1) * amp * over))
+  waves.forEach(({ len, amp, seed }) => (pt.x += (noise1((pt.y + off) / len, seed) * 2 - 1) * amp * over))
 }

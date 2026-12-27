@@ -43,6 +43,7 @@ import * as Surface from './cave-surface.js'
 const SHADE = CAVE_CFG.earth.shade
 const SHADE_AMOUNT = 0.2
 const SEED = 7300
+const DEN_SEED = 9137
 const GARDEN_SEED = 7450
 const GARDEN_LEFT_FROM = 2380
 const GARDEN_LEFT_CLEAR = 30
@@ -334,6 +335,8 @@ const NOOK_X2 = Layout.entryLip(-1).x
 // bank's tip.
 //
 const LURKER_IN = 150
+const MUD_CLEAR = 42
+const MUD_ROOF = { y1: 1960, y2: 2260 }
 const LURKER_CLEAR = 130
 const CLEAR = [
   { x: Layout.BANK_TIP_X - LURKER_IN, r: LURKER_CLEAR, kitR: 0, on: [Layout.lakeFloor().id] },
@@ -342,7 +345,8 @@ const CLEAR = [
   { x: Layout.ENTRY_X, r: Layout.ENTRY_HALF_W + 50, kitR: 0, on: [Layout.START_PLATFORM] },
   { x: (Layout.entryLip(-1).x + Layout.entryLip(1).x) * HALF, r: (Layout.entryLip(1).x - Layout.entryLip(-1).x) * HALF + ENTRY_RIM, kitR: 0, on: [CEILING] },
   { x: (NOOK_X1 + NOOK_X2) * HALF, r: (NOOK_X2 - NOOK_X1) * HALF + NOOK_PAD, kitR: (NOOK_X2 - NOOK_X1) * HALF + NOOK_PAD, on: [CEILING] },
-  ...[Layout.POCKET_POOL, Layout.GLOW_POOL].map(pool => ({ x: (pool.x1 + pool.x2) * HALF, r: (pool.x2 - pool.x1) * HALF + POOL_CLEAR, kitR: (pool.x2 - pool.x1) * HALF + POOL_CLEAR, on: [pool.on] })),
+  ...[Layout.POCKET_POOL, Layout.GLOW_POOL, ...Layout.DEN_WATERS].map(pool => ({ x: (pool.x1 + pool.x2) * HALF, r: (pool.x2 - pool.x1) * HALF + POOL_CLEAR, kitR: (pool.x2 - pool.x1) * HALF + POOL_CLEAR, on: [pool.on] })),
+  { x: Layout.DEN_HOLE.x, r: Layout.DEN_HOLE.bare, kitR: Layout.DEN_HOLE.bare, on: [Layout.DEN_HOLE.on] },
   ...Layout.SEEP_SPOTS.map(spot => ({ x: spot.x, r: DRIP_CLEAR, kitR: DRIP_CLEAR, on: [CEILING] })),
   ...Layout.DRY_FLOWERS.map(flower => ({ x: flower.x, r: Layout.DRY_FLOWER_CLEAR, kitR: DRY_FLOWER_KIT_CLEAR, on: [flower.on] })),
   { x: (SLUG_PRONG.x1 + SLUG_PRONG.x2) * HALF, r: (SLUG_PRONG.x2 - SLUG_PRONG.x1) * HALF + PRONG_END_CLEAR, kitR: (SLUG_PRONG.x2 - SLUG_PRONG.x1) * HALF + PRONG_END_CLEAR, on: [Layout.SLUG.on] },
@@ -460,28 +464,53 @@ function place() {
   const rng = createSeededRandom(SEED)
   const hangs = []
   const out = []
-  Layout.PLATFORMS.filter(p => p.kind === Layout.PLATFORM_KIND.LEDGE).forEach(p => {
+  Layout.PLATFORMS.filter(p => p.kind === Layout.PLATFORM_KIND.LEDGE && !isDen(p) && p.id !== Layout.PIT.on).forEach(p => {
     growUnder(rng, hangs, { ...runOf(p), on: p.id }, x => Platform.undersideAt(p, x))
     placeOnEnd(rng, hangs, p, -1)
     placeOnEnd(rng, hangs, p, 1)
   })
   const ceiling = { from: Layout.WALL_COLLIDE_W + WALL_CLEAR, to: Layout.WORLD_W - Layout.WALL_COLLIDE_W - WALL_CLEAR, on: CEILING }
   growUnder(rng, hangs, ceiling, Layout.ceilingBottomAt)
-  Layout.PLATFORMS.filter(p => p.kind !== Layout.PLATFORM_KIND.FLOAT).forEach(p => growOnTop(rng, out, p))
+  Layout.PLATFORMS.filter(p => p.kind !== Layout.PLATFORM_KIND.FLOAT && !isDen(p)).forEach(p => growOnTop(rng, out, p))
   hangs.forEach(pl => out.push(pl))
+  growInDen(out)
   placeOnWall(rng, out, -1)
   placeOnWall(rng, out, 1)
   placeInEntry(rng, out)
   placeOnBank(rng, out)
-  Layout.PLATFORMS.filter(p => p.kind === Layout.PLATFORM_KIND.FLOAT && p.w >= FLOAT_PLANT_MIN_W).forEach(p => placeOnFloat(rng, out, p))
+  Layout.PLATFORMS.filter(p => p.kind === Layout.PLATFORM_KIND.FLOAT && p.w >= FLOAT_PLANT_MIN_W).forEach(p => placeOnFloat(rng, p.bare ? [] : out, p))
   const garden = gardenOf(out)
   const all = [...out, ...garden].map(pl => (pl.box.y2 < Layout.PASSAGE_TOP_Y || pl.turned ? pl : shrunk(pl, BURROW_SIZE)))
   const growth = Layout.FRONT_GROWTH
   const top = topOf(Layout.PLATFORMS.find(p => p.id === growth.on))
   all.forEach(pl => pl.up && pl.x >= growth.x1 && pl.x <= growth.x2 && Math.abs(pl.y - top(pl.x)) <= FRONT_GROWTH_NEAR && (pl.front = true))
-  const kept = thinned(all.filter(pl => !pl.bare))
+  const kept = thinned(all.filter(pl => !pl.bare)).filter(pl => !isByMud(pl))
   kept.push(dripVine(), ...mudShrooms())
   return kept
+}
+//
+// Whether a plant hangs by a hole the muddy pool's water drips from, or by the
+// thorn shooter hanging there (within MUD_CLEAR px of its foot).
+//
+function isByMud(pl) {
+  return !pl.up && pl.y > MUD_ROOF.y1 && pl.y < MUD_ROOF.y2 && [...Layout.MUD_SEEPS, Layout.HANG_SHOOTER].some(spot => Math.abs(spot.x - pl.x) < MUD_CLEAR)
+}
+//
+// The last hall's plants (see Layout.DEN_GROUNDS): under the depths' slab — its low way in —, under and
+// on the soil of the hall itself.
+//
+function growInDen(out) {
+  const rng = createSeededRandom(DEN_SEED)
+  const hangs = []
+  Layout.PLATFORMS.filter(p => p.kind === Layout.PLATFORM_KIND.LEDGE && (isDen(p) || p.id === Layout.PIT.on)).forEach(p => {
+    const run = runOf(p)
+    growUnder(rng, hangs, { ...run, from: Math.max(run.from, Layout.DEN_X1), on: p.id }, x => Platform.undersideAt(p, x))
+  })
+  Layout.PLATFORMS.filter(isDen).forEach(p => growOnTop(rng, out, p))
+  hangs.forEach(pl => out.push(pl))
+}
+function isDen(p) {
+  return Layout.DEN_GROUNDS.includes(p.id)
 }
 //
 // Between the two thorn shooters only one of THIN_KEEP of the plants on the soil's top is left: they hid what goes on there.
@@ -499,7 +528,9 @@ function thinned(all) {
 // The islands standing along a platform's top.
 //
 function growOnTop(rng, out, p) {
-  const top = { ...runOf(p), on: p.id, stones: Platform.stoneSpansOn(p), bigStones: bigStonesOn(p), ground: topOf(p) }
+  const run = runOf(p)
+  const from = p.id === Layout.DEN_FLOOR ? Layout.DEN_X1 : run.from
+  const top = { from, to: run.to, on: p.id, stones: Platform.stoneSpansOn(p), bigStones: bigStonesOn(p), ground: topOf(p) }
   Isles.along(rng, top.from, top.to, Isles.SURFACE.TOP, top.ground).forEach(isle => isle.members.forEach(member => {
     const n = Isles.countOf(rng, member, isle.depth)
     for (let i = 0; i < n; i++) standIn(rng, out, isle, member, top)

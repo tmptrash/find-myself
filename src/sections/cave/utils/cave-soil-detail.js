@@ -141,7 +141,7 @@ export function paint(layer, p, lasts) {
   const rng = createSeededRandom(SEED + p.seed)
   const { ctx } = layer
   const under = lowestSoil(layer, lasts)
-  const open = openLine(layer, layer.surface)
+  const open = openTop(layer, p)
   const top = { line: layer.surface, open, way: 1 }
   ctx.save()
   ctx.globalCompositeOperation = 'source-atop'
@@ -442,6 +442,15 @@ function openLine(layer, line) {
     open[i] = Math.max(0, Math.min(1, out / OPEN_FADE))
   }
   return open
+}
+//
+// How open a platform's top is: as any edge, but none of it where it lies buried
+// in the mass next to it (its `buried`).
+//
+function openTop(layer, p) {
+  const open = openLine(layer, layer.surface)
+  if (p.buried === undefined) return open
+  return open.map((share, i) => Math.min(share, Math.max(0, (layer.x + i - p.buried) / OPEN_FADE)))
 }
 //
 // The lowest solid px of every column (world Y, NaN where a column holds

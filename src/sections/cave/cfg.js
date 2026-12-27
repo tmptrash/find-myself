@@ -168,6 +168,18 @@ export const CAVE_CFG = {
   // cave-earth.js): the cool depth shade pulled over the walls and the
   // ceiling, under a laid stone (its contact shadow) and over the plants.
   //
+  //
+  // The way down out of the cave under the last hall's stalk-eye (cave-den-hole.js): the air in it from the
+  // back wall's tone at the top down into the dark, the packed rim round it and that one's lit edge, the clods that fly up.
+  //
+  denHole: {
+    top: '#07394a',
+    deep: '#0e0a09',
+    void: '#050404',
+    rim: '#2a1e18',
+    lit: '#7a5b44',
+    clods: ['#3d2a24', '#59402f', '#2a1f1a']
+  },
   earth: {
     shade: '#0b1216',           // Cool blue-black depth shade
     //
@@ -440,6 +452,31 @@ export const CAVE_CFG = {
       algaeLight: '#56522a',
       algaeDark: '#25240f',
       algaeRoot: '#25282b'      // The small roots at a blade's foot: a dark cool grey (no brown under the water's tint)
+    },
+    //
+    // The grooves its water has washed down through the soil under it to
+    // the stakes' hall (cave-mud-seeps.js; as water.groove), the drops
+    // falling from them (cave-drip.js), and the mud they have laid on the
+    // rocks they fall on (cave-platform.js): wet at the top, drying down.
+    //
+    groove: {
+      wet: '#0d0906',
+      lip: '#54402c',
+      shade: '#150e08',
+      wall: '#33261a',
+      waterShade: '#2e2212',
+      water: '#46371f',
+      glint: '#8f7a52'
+    },
+    drip: {
+      drop: '#5a4728',
+      shine: '#d8c79c',
+      glow: '#7d6844'
+    },
+    coat: {
+      wet: '#4a3a20',
+      thick: '#2e2312',
+      sheen: '#b8a478'
     },
     glow: '#d2bd7c',            // The faint light of the silt stirring in it: a dim warm gold
     glowHalo: '#e8d79a'         // Its soft sheen over the water
@@ -798,6 +835,27 @@ export const CAVE_CFG = {
       openings: 0.5
     },
     //
+    // Pacing a place of its own (the bank between the last hall's mud and its
+    // lake): to and fro at a walk, with a short stop now and then.
+    //
+    pace: {
+      speed: 44,
+      follow: 4,
+      holds: 3,
+      reaches: 1,
+      stepGap: 0.2,
+      reachTime: [0.5, 0.8],
+      reachSpeed: 240,
+      lead: 50,
+      stride: 80,
+      pauseEvery: [5, 9],
+      pause: [0.7, 1.6],
+      probeChance: 0.6,
+      probeGap: 1.6,
+      probeTime: [1, 1.8],
+      openings: 0
+    },
+    //
     // Searching where it last felt prey: slower than roaming, careful —
     // stopping often for short whiles and feeling about with every free
     // limb it can.
@@ -977,7 +1035,7 @@ export const CAVE_CFG = {
   // aphid's glow is the only cool colour down here.
   //
   eco: {
-    floors: ['passage', 'depths', 'hallFloor'],
+    floors: ['passage', 'depths', 'hallFloor', 'den', 'ramp'],
     //
     // Whether the surface the walkers' rays land on is drawn, as a red
     // line (cave-eco-ray.js): not, but from the layers panel.

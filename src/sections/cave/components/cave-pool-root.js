@@ -1,14 +1,17 @@
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
+import * as BakeCache from '../../../utils/bake-cache.js'
 import * as RootNet from '../../../utils/root-net.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Layout from '../utils/cave-layout.js'
+import * as Burrow from '../utils/cave-burrow.js'
 import * as Platform from '../utils/cave-platform.js'
 import * as Sway from '../utils/cave-soft-sway.js'
 import * as StalkRoots from './cave-stalk-roots.js'
 //
-// The root the depths' red stalk-eye puts up out of the ground over the
-// red pool (Layout.POOL_ROOT): out of its own buried root that
+// A root of the stalk-eyes' put up out of the ground over a pool, drops
+// falling from its tip. The depths' red stalk-eye's over the red pool
+// (Layout.POOL_ROOT) comes out of its own buried root that
 // runs under the pool's bed (cave-stalk-roots.js), up through the soil of
 // the right bank and on in the air, arching back over the water — no thicker
 // than the root it comes out of, knotted, tapering to the tip the red drops gather on (`tip`:
@@ -23,12 +26,12 @@ import * as StalkRoots from './cave-stalk-roots.js'
 // It dries with the eye (setDry): its dry
 // copy, in the dry root inks, drawn over it as far as it has dried. Baked
 // once per live k (film grain as on every bake), the two copies on one
-// atlas.
+// atlas. The two over the muddy pools (Layout.MUD_ROOTS) come off the
+// brown root system itself, in its inks; they never dry (one copy), and show
+// in a burrow's hollow only as faintly as that system does.
 //
-const SPRITE = 'cave0-pool-root'
 const PAD = 6
 const ATLAS_GAP = 2
-const GRAIN_SEED = 9562
 const SWAY_ROWS = 14
 //
 // Dry wood, it sways as a dry flower does: only as the hero goes by the
@@ -39,7 +42,6 @@ const SWAY_ROWS = 14
 //
 const UNDER = 140
 const GIVE = 0.4
-const SEED = 9573
 //
 // Its widths: FORK_W where it leaves the buried root (that one's own there
 // at the most), GROUND_W where it comes out of the ground, TIP_W at its tip. KNOTS knuckles
@@ -65,13 +67,21 @@ const ANCHOR = { ...RootNet.THICK.rootlets, every: [12, 22], long: [14, 28], tur
 // Px from the root's tip no rootlet hangs: the drop gathers there alone.
 //
 const TIP_CLEAR = 26
+const HALF = 0.5
+//
+// How far down under the ground it grips the soil (px): a long one is bare deeper.
+//
+const ANCHOR_DEEP = 120
 const bakedFor = new WeakMap()
+const INKS = { rootContour: CAVE_CFG.soilRoot.rootContour, root: CAVE_CFG.soilRoot.root, rootLight: CAVE_CFG.soilRoot.rootLight }
 
 /**
  * The hanging root (baked on this k if it is not yet).
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
- * @param {Object} cfg.root - The depths' stalk-eye's roots inst (StalkRoots.create): its buried root is what this one comes up out of
+ * @param {Object} cfg.spot - Which one: Layout.POOL_ROOT or one of Layout.MUD_ROOTS
+ * @param {Array<{x: number, y: number, s: number, w: number}>} cfg.buried - The buried line it comes up out of
+ * @param {boolean} [cfg.dries=false] - It is the red eye's, in its inks, and dries with it (setDry)
  * @param {number} cfg.z - Draw layer (just over the soil)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @param {() => boolean} [cfg.isShown] - Whether its stalk-eye is shown (the layers panel)
@@ -79,19 +89,22 @@ const bakedFor = new WeakMap()
  */
 export function create(cfg) {
   const { k } = cfg
-  const bake = bakedFor.get(k) ?? bakeRoot(k, StalkRoots.mainOf(cfg.root))
+  bakedFor.has(k) || bakedFor.set(k, new Map())
+  const baked = bakedFor.get(k)
+  baked.has(cfg.spot.key) || baked.set(cfg.spot.key, bakeRoot(k, cfg))
+  const bake = baked.get(cfg.spot.key)
   const inst = {
     k,
     bake,
     tip: { ...bake.tip },
     sway: Sway.create({ tall: bake.foot.y - bake.y, give: GIVE }),
-    mesh: Sway.createMesh(k, SPRITE, SWAY_ROWS),
+    mesh: Sway.createMesh(k, cfg.spot.key, SWAY_ROWS),
     dry: 0,
     getView: cfg.getView,
     isShown: cfg.isShown ?? null,
-    draw: { sprite: SPRITE, quad: null, pos: k.vec2(bake.x, bake.foot.y), width: bake.w, height: bake.y + bake.h - bake.foot.y, opacity: 1 },
+    draw: { sprite: cfg.spot.key, quad: null, pos: k.vec2(bake.x, bake.foot.y), width: bake.w, height: bake.y + bake.h - bake.foot.y, opacity: 1 },
     living: partsOf(k, bake, bake.living),
-    dried: partsOf(k, bake, bake.dried)
+    dried: bake.dried && partsOf(k, bake, bake.dried)
   }
   k.add([k.z(cfg.z), { draw: () => onDraw(inst) }])
   return inst
@@ -128,7 +141,7 @@ function onDraw(inst) {
   const { bake } = inst
   if (bake.x > view.right || bake.x + bake.w < view.left || bake.y > view.bottom || bake.y + bake.h < view.top) return
   drawCopy(inst, inst.living, 1)
-  inst.dry > 0 && drawCopy(inst, inst.dried, inst.dry)
+  inst.dried && inst.dry > 0 && drawCopy(inst, inst.dried, inst.dry)
 }
 //
 // One copy of it: what lies in the soil as it is, what stands in the air
@@ -154,13 +167,13 @@ function partsOf(k, bake, quad) {
 }
 //
 // The root's lines and rootlets: from the buried root's point under the pool's
-// right bank up to the ground, on through the air to its tip, and the
-// stretch of the buried root round the fork.
+// bank up to the ground, on through the air to its tip, and, `joined`, the
+// stretch of the buried root round the fork (else it begins at that one's edge:
+// that one is painted by itself, and would show there twice).
 //
-function layRoot(buried) {
-  const rng = createSeededRandom(SEED)
-  const spot = Layout.POOL_ROOT
-  const floor = Layout.PLATFORMS.find(p => p.id === Layout.GLOW_POOL.on)
+function layRoot(spot, buried, joined) {
+  const rng = createSeededRandom(spot.seed)
+  const floor = Layout.PLATFORMS.find(p => p.id === spot.on)
   const ground = Platform.surfaceAt(floor, spot.x)
   const at = nearestIndex(buried, spot.fork)
   const fork = buried[at]
@@ -171,9 +184,15 @@ function layRoot(buried) {
   knot(rng, air)
   const length = air[air.length - 1].s
   const hanging = RootNet.sproutAll(rng, [air.filter(p => p.s < length - TIP_CLEAR)], HANGING.every[0], anywhere, HANGING)
-  const anchor = RootNet.sproutAll(rng, [under], 0, (x, y) => y > Platform.surfaceAt(floor, x), ANCHOR)
-  const lines = [buried.slice(Math.max(0, at - BURIED_AROUND), at + BURIED_AROUND + 1), under, air]
+  const anchor = RootNet.sproutAll(rng, [under.filter(p => under[under.length - 1].s - p.s < ANCHOR_DEEP)], 0, (x, y) => y > Platform.surfaceAt(floor, x), ANCHOR)
+  const lines = joined ? [buried.slice(Math.max(0, at - BURIED_AROUND), at + BURIED_AROUND + 1), under, air] : [clearOf(under, fork.w * HALF), air]
   return { lines, rootlets: [...hanging, ...anchor], air, foot: { x: spot.x, y: Math.round(ground) } }
+}
+//
+// A line without what of it lies within `r` px of its start.
+//
+function clearOf(pts, r) {
+  return pts.filter(p => p.s >= r)
 }
 //
 // Knuckles along a line: KNOTS places swollen by KNOT_W of its width there,
@@ -194,32 +213,34 @@ function anywhere() {
   return true
 }
 //
-// The index of a line's point nearest a world X.
+// The index of a line's point nearest a world point (`y` left out: nearest
+// its X).
 //
-function nearestIndex(pts, x) {
-  return pts.reduce((best, p, i) => (Math.abs(p.x - x) < Math.abs(pts[best].x - x) ? i : best), 0)
+function nearestIndex(pts, { x, y }) {
+  const away = p => Math.hypot(p.x - x, y === undefined ? 0 : p.y - y)
+  return pts.reduce((best, p, i) => (away(p) < away(pts[best]) ? i : best), 0)
 }
 //
-// The bake on this k: the living copy and the dry one side by side,
-// grained, loaded.
+// The bake on this k: the living copy and, for one that dries, the dry one
+// beside it, grained, loaded.
 //
-function bakeRoot(k, buried) {
-  const root = layRoot(buried)
+function bakeRoot(k, { spot, buried, dries }) {
+  const root = layRoot(spot, buried, dries)
   const box = RootNet.boxOf([...root.lines, ...root.rootlets], PAD)
   const w = box.x2 - box.x1
   const h = box.y2 - box.y1
   const atlas = document.createElement('canvas')
-  atlas.width = w * 2 + ATLAS_GAP * 3
+  atlas.width = dries ? w * 2 + ATLAS_GAP * 3 : w + ATLAS_GAP * 2
   atlas.height = h + ATLAS_GAP * 2
   const ctx = atlas.getContext('2d')
   const copies = [ATLAS_GAP, w + ATLAS_GAP * 2]
-  paintCopy(ctx, root, box, copies[0], CAVE_CFG.redEye)
-  paintCopy(ctx, root, box, copies[1], StalkRoots.dryInks())
-  applyForestFilmGrainToCanvas(atlas, GRAIN_SEED)
-  k.loadSprite(SPRITE, atlas, { singular: true, filter: 'linear' })
+  paintCopy(ctx, root, box, copies[0], dries ? CAVE_CFG.redEye : INKS, !dries)
+  dries && paintCopy(ctx, root, box, copies[1], StalkRoots.dryInks(), false)
+  applyForestFilmGrainToCanvas(atlas, spot.seed)
+  k.loadSprite(spot.key, atlas, { singular: true, filter: 'linear' })
   const quad = ox => ({ x: ox / atlas.width, y: ATLAS_GAP / atlas.height, w: w / atlas.width, h: h / atlas.height })
-  const bake = { x: box.x1, y: box.y1, w, h, living: quad(copies[0]), dried: quad(copies[1]), foot: root.foot, tip: tipOf(root.air), span: spanOf(root) }
-  bakedFor.set(k, bake)
+  const bake = { x: box.x1, y: box.y1, w, h, living: quad(copies[0]), dried: dries ? quad(copies[1]) : null, foot: root.foot, tip: tipOf(root.air), span: spanOf(root) }
+  BakeCache.freeCanvas(atlas)
   return bake
 }
 //
@@ -237,14 +258,19 @@ function spanOf({ air, foot }) {
   return { x1: foot.x, x2: foot.x, y1: Math.min(...air.map(p => p.y)), y2: foot.y + UNDER }
 }
 //
-// One copy of the root in its inks, laid on the atlas at `ox`.
+// One copy of the root in its inks, laid on the atlas at `ox` (`behind`: the
+// burrows it crosses lie in front of it).
 //
-function paintCopy(ctx, root, box, ox, inks) {
+function paintCopy(ctx, root, box, ox, inks, behind) {
   const canvas = document.createElement('canvas')
   canvas.width = box.x2 - box.x1
   canvas.height = box.y2 - box.y1
   const cctx = canvas.getContext('2d')
   RootNet.paint(cctx, { lines: root.lines, roots: [], rootlets: root.rootlets }, inks, box.x1, box.y1, RootNet.THICK.look)
+  if (behind) {
+    cctx.translate(-box.x1, -box.y1)
+    Burrow.cutBores(cctx, box, StalkRoots.BORE_SHOW)
+  }
   ctx.drawImage(canvas, ox, ATLAS_GAP)
   canvas.width = 0
   canvas.height = 0

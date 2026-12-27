@@ -381,6 +381,7 @@ export function create(config) {
     runDuringFlicker,
     spritePrefix: HERO_SPRITE_PREFIX,
     speed: CFG.game.moveSpeed,
+    runWay: 0,        // Which way he runs this frame (runStep): -1 left, 1 right, 0 not
     runCarry: 0,      // Fraction of a pixel his last run step left over (runStep)
     jumpForce: config.jumpForce ?? CFG.game.jumpForce,
     direction: 1,
@@ -1162,6 +1163,7 @@ function onUpdate(inst) {
   // Handle movement input (check if spawned first)
   //
   const isTold = inst.isSpawned && !inst.controlsDisabled
+  inst.runWay = 0
   isTold || (inst._effectivelyMoving = false)
   if (isTold) {
     let isMovingLeft = false
@@ -1493,6 +1495,7 @@ function onUpdate(inst) {
 //
 function runStep(inst, dir) {
   inst.direction = dir
+  inst.runWay = dir
   if (inst.carrierPinned) return
   const dx = dir * inst.speed * inst.k.dt() + inst.runCarry
   const step = inst.freePos ? dx : Math.round(dx)
@@ -1901,6 +1904,15 @@ export function isTucked(inst) {
  */
 export function exactX(inst) {
   return inst.character.pos.x + inst.runCarry
+}
+
+/**
+ * The pace he runs at by his keys now.
+ * @param {Object} inst - Hero instance
+ * @returns {number} Px/s, left below 0; 0: he does not run
+ */
+export function runPace(inst) {
+  return inst.runWay * inst.speed
 }
 
 /**

@@ -73,6 +73,11 @@ const TUFT_LEAN = 0.5
 const TUFT_W = 1.3
 const PAD = 6
 const HIT_IN = 6
+//
+// No farther than this under a stake's foot (px): below the soil it stands in
+// lie the ways of the last hall.
+//
+const HIT_UNDER = 40
 const HIT_WIDE = 0.35
 const HALF = 0.5
 const bakedFor = new WeakSet()
@@ -118,7 +123,7 @@ export function hits(inst, x, feetY, half) {
   if (x < Layout.STAKES.x1 - half || x > Layout.STAKES.x2 + half) return false
   for (let i = 0; i < inst.stakes.length; i++) {
     const stake = inst.stakes[i]
-    if (Math.abs(stake.tipX - x) <= half + stake.w * HIT_WIDE && feetY >= stake.tipY + HIT_IN) return true
+    if (Math.abs(stake.tipX - x) <= half + stake.w * HIT_WIDE && feetY >= stake.tipY + HIT_IN && feetY <= stake.y + HIT_UNDER) return true
   }
   return false
 }

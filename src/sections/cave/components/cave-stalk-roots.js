@@ -21,9 +21,8 @@ import * as Surface from '../utils/cave-surface.js'
 // down it — past the shaft into the depths — round into the depths'
 // floor; knots no farther apart down the wall than its narrow soil lets
 // a line roam: it runs down it, never tangled), running on into the line
-// under that floor (its `depths` line: on under the glowing pool, the
-// passage and the stakes' hall, deep under their floors, into the slab's
-// mass at the world's right end and up it to TRUNK_X), and that on into
+// under that floor (its `depths` line: down through the soil left of the last hall and on deep under
+// that one's floor and its waters into the right wall's soil and up it to TRUNK_X), and that on into
 // the trunk — down on out of the world's bottom there as one thick root.
 // The depths' stalk-eye's own root joins no line (create `way`: WAY): it
 // goes down across the pit's way — the woodlice there gnaw it (painted,
@@ -76,7 +75,7 @@ const WAY_FORKS = { ...RootNet.THICK.rootlets, run: 60, every: [14, 24], long: [
 const TRUNK_X = 4344
 const NET = {
   hall: { pts: grown([[2440, 1050], [2300, 1200], [2000, 1240], [1500, 1250], [1000, 1250], [600, 1220], [300, 1200], [120, 1230], [30, 1450], [34, 1650], [28, 1850], [34, 2050], [30, 2200], [36, 2330], [44, 2460], [80, 2575], [200, 2625]]), w: [6, 9] },
-  depths: { pts: grown([[200, 2625], [600, 2618], [800, 2636], [940, 2646], [1100, 2648], [1250, 2648], [1400, 2644], [1600, 2636], [2000, 2630], [2420, 2632], [2800, 2624], [3250, 2632], [3700, 2632], [4060, 2622], [4230, 2578], [TRUNK_X, 2582]]), w: [9, 11] },
+  depths: { pts: grown([[200, 2625], [600, 2618], [800, 2636], [940, 2660], [1100, 2720], [1250, 2830], [1400, 2970], [1560, 3110], [1760, 3270], [1980, 3390], [2180, 3450], [2400, 3482], [2800, 3470], [3000, 3492], [3250, 3496], [3440, 3486], [3700, 3450], [4060, 3440], [4230, 3400], [TRUNK_X, 3340]]), w: [9, 11] },
   corridor: { pts: grown([[900, 1832], [1500, 1835], [2100, 1830], [JOIN_X, 1835]]), w: [6, 10] },
   passage: { pts: grown([[JOIN_X, 1835], [3300, 1800], [3900, 1760], [4200, 1780], [4332, 1900], [4350, 2180], [TRUNK_X, 2410]]), w: [10, 15] },
   trunk: { pts: grown([[TRUNK_X, 2410], [4350, 2530]]), w: [15, 19], toBottom: true }
@@ -141,9 +140,8 @@ const LINK_SEED = 7457
 const LIMB_SEED = 977
 const SIDE_SEED = 7523
 const NET_SEED = 7333
-const ROOT_LINE = { passage: 'corridor', depths: 'depths', [Layout.START_PLATFORM]: 'hall' }
+const ROOT_LINE = { passage: 'corridor', depths: 'depths', [Layout.DEN_FLOOR]: 'depths', [Layout.START_PLATFORM]: 'hall' }
 const SOIL_PAD = 10
-const BORE_SHOW = 0.3
 const CELL = 32
 const STRIP = 8
 const EDGE = 1
@@ -231,6 +229,11 @@ const bakedFor = new WeakMap()
 const glowFor = new WeakSet()
 
 /**
+ * How much of a root shows across a burrow's hollow it passes behind.
+ */
+export const BORE_SHOW = 0.3
+
+/**
  * Lays a stalk-eye's roots out under its foot (once) — the trunk bakes
  * and draws them with its own (createNet) — and draws the impulses along
  * them every frame.
@@ -249,6 +252,7 @@ const glowFor = new WeakSet()
  * @param {string} cfg.on - The floor it stands on (the trunk's line its root runs to: ROOT_LINE)
  * @param {string} [cfg.dries] - The group of DRIES its root dries with as its plant withers (see DRY_INKS); none: it never dries
  * @param {Array<{x: number, y: number}>} [cfg.way] - The points its root grows through to an end of its own, joining no line (see WAY)
+ * @param {boolean} [cfg.hangs=false] - Its plant hangs head down from the soil over it: its `way` goes up
  * @param {Object<string, string>} [cfg.inks] - Inks of its own for its roots (an `unseen` one's only: paintOwn)
  * @param {boolean} [cfg.unseen=false] - Its root is not baked with the root system's (cave-pit-roots.js paints it: paintOwn) — the impulses still run up it
  * @param {boolean} [cfg.drawn=true] - It draws its impulses on its own layer (false: none drawn — a backdrop's root, baked with its trunk only)
@@ -281,6 +285,7 @@ export function create(cfg) {
     inks: cfg.inks ?? null,
     path: cfg.way ? root.main : feedPath(root, cfg.net.lines, line),
     pulses: [],
+    severed: false,
     restUntil: [0],
     time: 0,
     nextIn: 0,
@@ -415,6 +420,15 @@ export function bond(net, a, b) {
 }
 
 /**
+ * Its plant is torn out: no impulse runs up it any more.
+ * @param {Object} inst - Roots inst
+ */
+export function sever(inst) {
+  inst.severed = true
+  inst.pulses.length = 0
+}
+
+/**
  * Runs the impulses along the roots: sets one off now and then while the
  * hero is near, moves each on and hands those come to the foot to the
  * stalk (onPulse). Call once per frame.
@@ -422,6 +436,7 @@ export function bond(net, a, b) {
  * @param {number} dt - Frame time (s)
  */
 export function onUpdate(inst, dt) {
+  if (inst.severed) return
   inst.time += dt
   if (inst.isShown && !inst.isShown()) {
     inst.pulses.length = 0
@@ -448,7 +463,7 @@ export function onUpdate(inst, dt) {
  * @param {number} y
  */
 export function feel(inst, x, y) {
-  if ((inst.isShown && !inst.isShown()) || isDrying(inst)) return
+  if ((inst.isShown && !inst.isShown()) || inst.severed || isDrying(inst)) return
   for (let r = 0; r < inst.roots.length; r++) {
     if (inst.time < inst.restUntil[r]) continue
     const s = nearestOn(inst.roots[r][0], x, y)
@@ -484,6 +499,17 @@ export function ownBox(inst, pad) {
  */
 export function mainOf(inst) {
   return inst.roots[0][0]
+}
+
+/**
+ * The line of the root system — its lines and the links between them — that
+ * comes nearest a world point.
+ * @param {Object} net - The root system's trunk (createNet)
+ * @param {{x: number, y: number}} at - World point
+ * @returns {Array<{x: number, y: number, s: number, w: number}>} Its points
+ */
+export function lineNear(net, at) {
+  return net.all.reduce((best, pts) => (awayFrom(pts, at) < awayFrom(best, at) ? pts : best))
 }
 
 /**
@@ -590,10 +616,11 @@ function paintWith(inst, net) {
 // its last stretch on to its last point straight, wherever its soil ran out
 // short of it — by a pool's bed.
 //
-function layFree(rng, growth, { x, y, width, way }) {
-  const soil = (px, py) => py < y + StalkRoot.FREE || inSoil(px, py)
+function layFree(rng, growth, { x, y, width, way, hangs }) {
+  const down = hangs ? -1 : 1
+  const soil = (px, py) => (py - y) * down < StalkRoot.FREE || inSoil(px, py)
   const to = way[way.length - 1]
-  const main = RootNet.growLine(rng, [[x, y - StalkRoot.TOP], [x, y + StalkRoot.DIP], ...way.map(p => [p.x, p.y])], soil)
+  const main = RootNet.growLine(rng, [[x, y - StalkRoot.TOP * down], [x, y + StalkRoot.DIP * down], ...way.map(p => [p.x, p.y])], soil)
   const last = main[main.length - 1]
   main.push({ x: to.x, y: to.y, s: last.s + Math.hypot(to.x - last.x, to.y - last.y), w: 0 })
   RootNet.widen(main, width, WAY.tip)
@@ -1060,4 +1087,10 @@ function lineFor(on, x) {
 //
 function grown(pts) {
   return pts.map(([x, y]) => [x, Layout.grownY(y)])
+}
+//
+// How near a line comes to a world point.
+//
+function awayFrom(pts, { x, y }) {
+  return pts.reduce((least, p) => Math.min(least, Math.hypot(p.x - x, p.y - y)), Infinity)
 }

@@ -12,17 +12,18 @@ import * as Surface from './cave-surface.js'
 // lit; the water at the bottom, dark along the wall that shades it, then in
 // the lake's own colour (CAVE_CFG.water.channel); and the light on the water,
 // a thread broken where GLINT_LIT of a noise (GLINT_LEN px a wave) leaves it.
+// Another water's own colours (paint `inks`) take the place of these.
 //
-const G = CAVE_CFG.water.groove
+const INKS = { ...CAVE_CFG.water.groove, water: CAVE_CFG.water.channel }
 const COATS = [
-  { color: G.wet, alpha: 0.08, share: 1, grow: 7, dx: 0, dy: 0.6 },
-  { color: G.wet, alpha: 0.1, share: 1, grow: 4.5, dx: 0, dy: 0.6 },
-  { color: G.wet, alpha: 0.14, share: 1, grow: 2.4, dx: 0, dy: 0.3 },
-  { color: G.lip, alpha: 0.35, share: 1, grow: 0.7, dx: 0.3, dy: 0.3 },
-  { color: G.shade, alpha: 0.9, share: 1, grow: 0.2, dx: 0, dy: 0 },
-  { color: G.wall, alpha: 1, share: 0.76, grow: 0, dx: 0.7, dy: 0.3 },
-  { color: G.waterShade, alpha: 1, share: 0.68, grow: 0, dx: 0.2, dy: 0 },
-  { color: CAVE_CFG.water.channel, alpha: 1, share: 0.5, grow: 0, dx: 0.45, dy: 0.2 }
+  { ink: 'wet', alpha: 0.08, share: 1, grow: 7, dx: 0, dy: 0.6 },
+  { ink: 'wet', alpha: 0.1, share: 1, grow: 4.5, dx: 0, dy: 0.6 },
+  { ink: 'wet', alpha: 0.14, share: 1, grow: 2.4, dx: 0, dy: 0.3 },
+  { ink: 'lip', alpha: 0.35, share: 1, grow: 0.7, dx: 0.3, dy: 0.3 },
+  { ink: 'shade', alpha: 0.9, share: 1, grow: 0.2, dx: 0, dy: 0 },
+  { ink: 'wall', alpha: 1, share: 0.76, grow: 0, dx: 0.7, dy: 0.3 },
+  { ink: 'waterShade', alpha: 1, share: 0.68, grow: 0, dx: 0.2, dy: 0 },
+  { ink: 'water', alpha: 1, share: 0.5, grow: 0, dx: 0.45, dy: 0.2 }
 ]
 const GLINT = { share: 0.12, grow: 0, dx: 0.1, dy: 0 }
 const GLINT_ALPHA = 0.22
@@ -36,10 +37,11 @@ const ALPHA = 3
  * Paints channels as grooves in the soil, the light on their water over them.
  * @param {CanvasRenderingContext2D} ctx - World-translated context
  * @param {{pieces: Array, joints: Array}} laid - Channels (cave-channels.js)
+ * @param {{wet: string, lip: string, shade: string, wall: string, waterShade: string, water: string, glint: string}} [inks] - The colours of their soil and water (the lake's by default)
  */
-export function paint(ctx, laid) {
-  COATS.forEach(coat => fillCoat(ctx, laid, coat))
-  paintGlints(ctx, laid)
+export function paint(ctx, laid, inks = INKS) {
+  COATS.forEach(coat => fillCoat(ctx, laid, coat, inks))
+  paintGlints(ctx, laid, inks)
 }
 
 /**
@@ -67,8 +69,8 @@ export function keepInSoil(ctx, box, bake, from, isKept = null) {
 // One coat of every channel (see COATS): one shape, so nothing shows where
 // its pieces lie over each other.
 //
-function fillCoat(ctx, { pieces, joints }, coat) {
-  ctx.fillStyle = coat.color
+function fillCoat(ctx, { pieces, joints }, coat, inks) {
+  ctx.fillStyle = inks[coat.ink]
   ctx.globalAlpha = coat.alpha
   ctx.beginPath()
   pieces.forEach(piece => addPoly(ctx, Channels.outlineOf(piece, coat)))
@@ -80,8 +82,8 @@ function fillCoat(ctx, { pieces, joints }, coat) {
 // The light on the water in them (see GLINT_LIT): the stretches of each
 // piece's middle line it lies on.
 //
-function paintGlints(ctx, { pieces }) {
-  ctx.fillStyle = G.glint
+function paintGlints(ctx, { pieces }, inks) {
+  ctx.fillStyle = inks.glint
   ctx.globalAlpha = GLINT_ALPHA
   ctx.beginPath()
   pieces.forEach(piece => {

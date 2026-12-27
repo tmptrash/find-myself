@@ -43,7 +43,6 @@ import * as Surface from './cave-surface.js'
 // the hero (onDrawBed), under the water.
 //
 const COLORS = CAVE_CFG.pool
-const WATER_KEY = 'cave0-pool'
 const SHALLOW = 1
 const BED_LOOK = 230
 const WET = 10
@@ -57,7 +56,7 @@ const SAND_UNDER_WATER = 3
 const SAND_PAD = 8
 const SAND_SEED = 7750
 const SAND_GRAIN_SEED = 7760
-const SAND_SPRITE = 'cave0-pool-sand-v4'
+const SAND_PART = '-sand-v4'
 const PEBBLE_SINK = 0.3
 const ALGAE = [{ t: 0.3, kind: 'grass' }, { t: 0.78, kind: 'grass' }]
 //
@@ -82,17 +81,17 @@ const TAU = Math.PI * 2
 const bakedFor = new WeakMap()
 
 /**
- * The pool on this k.
+ * A muddy pool on this k: the pocket's, or another of the same water.
  * @param {Object} k - Kaplay instance
+ * @param {{key: string, on: string, from: number, x2: number, level: number}} [spec=Layout.POCKET_POOL] - Which: its sprites' name, its floor, where to look for its water, its surface
  * @returns {Object} Pool instance
  */
-export function create(k) {
-  const spec = Layout.POCKET_POOL
+export function create(k, spec = Layout.POCKET_POOL) {
   const floor = Layout.PLATFORMS.find(p => p.id === spec.on)
   const columns = columnsUnder(spec.from, spec.x2, spec.level)
   const water = Water.create({
     k,
-    key: WATER_KEY,
+    key: spec.key,
     columns,
     surfaceY: spec.level,
     waveX1: columns[0].x,
@@ -102,10 +101,13 @@ export function create(k) {
   })
   const look = { ...SAND_LOOK, least: spec.level + SAND_UNDER_WATER }
   const bedAt = x => Platform.surfaceAt(floor, x)
-  const sand = bakedFor.get(k) ?? bakeSand(k, { sprite: SAND_SPRITE, seed: SAND_SEED, grainSeed: SAND_GRAIN_SEED, look, bedAt, x1: water.x1, x2: water.x2 - 1, level: spec.level })
-  bakedFor.set(k, sand)
+  const baked = bakedFor.get(k) ?? new Map()
+  const sprite = spec.key + SAND_PART
+  const sand = baked.get(spec.key) ?? bakeSand(k, { sprite, seed: SAND_SEED, grainSeed: SAND_GRAIN_SEED, look, bedAt, x1: water.x1, x2: water.x2 - 1, level: spec.level })
+  baked.set(spec.key, sand)
+  bakedFor.set(k, baked)
   const algae = Lake.createAlgaeField(k, { paint: COLORS.paint, x1: water.x1, x2: water.x2, surfaceY: spec.level, rimAt: x => Sand.topAt(look, bedAt, x), bedAt, tufts: ALGAE })
-  return { k, water, x1: water.x1, x2: water.x2, level: spec.level, floor, sand, algae, columns, bank: bankUnder(k, water.x1, water.x2, spec.level), under: { pos: k.vec2(water.x1, spec.level), width: water.x2 - water.x1, height: BED_LOOK }, halo: getRGB(k, COLORS.glowHalo), glow: CaveGlow.create(k) }
+  return { k, water, x1: water.x1, x2: water.x2, level: spec.level, floor, sprite, sand, algae, columns, bank: bankUnder(k, water.x1, water.x2, spec.level), under: { pos: k.vec2(water.x1, spec.level), width: water.x2 - water.x1, height: BED_LOOK }, halo: getRGB(k, COLORS.glowHalo), glow: CaveGlow.create(k) }
 }
 
 /**
@@ -190,6 +192,23 @@ export function columnsUnder(x1, x2, level, wet = WET, shallow = SHALLOW, lip = 
 }
 
 /**
+ * The one run of side by side columns that holds a world X (a pool's
+ * water from bank to bank; columns elsewhere under its level — over the
+ * floor beyond its banks — left out).
+ * @param {Array<{x: number}>} columns - columnsUnder's
+ * @param {number} x - World X
+ * @returns {Array<{x: number}>}
+ */
+export function runAround(columns, x) {
+  const mid = Math.max(0, columns.findIndex(column => column.x >= x))
+  let a = mid
+  let b = mid
+  while (a > 0 && columns[a - 1].x === columns[a].x - 1) a--
+  while (b < columns.length - 1 && columns[b + 1].x === columns[b].x + 1) b++
+  return columns.slice(a, b + 1)
+}
+
+/**
  * Draws its sheen over the water (it glows by itself).
  * @param {Object} inst - Pool instance
  */
@@ -267,7 +286,7 @@ export function onDrawBed(inst, view) {
   const k = inst.k
   const box = inst.sand
   if (view.right < box.x1 || view.left > box.x2 || view.bottom < box.y1 || view.top > box.y2) return
-  k.drawSprite({ sprite: SAND_SPRITE, pos: k.vec2(box.x1, box.y1) })
+  k.drawSprite({ sprite: inst.sprite, pos: k.vec2(box.x1, box.y1) })
   Lake.drawAlgaeField(k, inst.algae)
 }
 

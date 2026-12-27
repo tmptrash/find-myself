@@ -104,7 +104,7 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 // stirring on the way it faces (flinch: its strike thrown toward it, see
 // FLINCH_GAP; cave-eco.js FLINCH_R says which) — and now and then catches it
 // with that strike (lunged).
-// One kept in a pen (keepWithin: a stretch of its floor, Layout.NEWT_PEN)
+// One kept in a pen (keepWithin: a stretch of its floor, Layout.NEWT_PENS)
 // goes nowhere past its ends (its goals brought into it, whatever it is
 // after: cave-eco.js tells it of no prey out of it), never climbs, and
 // hides down its pen's burrow often (PEN_HIDE of its roams, for
@@ -1203,7 +1203,7 @@ export function roomIn(inst, i) {
  * Keeps it in a pen: on its floor between the pen's ends only, hiding
  * down the burrow there (see the header).
  * @param {Object} inst - Newt
- * @param {{x1: number, x2: number}} pen - Its pen (Layout.NEWT_PEN)
+ * @param {{x1: number, x2: number}} pen - Its pen (one of Layout.NEWT_PENS)
  */
 export function keepWithin(inst, pen) {
   inst.pen = pen
@@ -1338,7 +1338,7 @@ export function isInBore(inst) {
  * @param {Object} inst - Newt
  * @param {Object} eco - The burrows' world
  * @param {number} hole - The burrow's index (one no other newt lies in)
- * @param {number} after - Seconds until it comes out
+ * @param {number} after - Seconds until it comes out (one that lurks: not till it is called)
  */
 export function comeUpAt(inst, eco, hole, after) {
   const at = inst.holes[hole]
@@ -1350,7 +1350,7 @@ export function comeUpAt(inst, eco, hole, after) {
   inst.denS = at.den.len
   inst.stage = DEN.REST
   inst.restAt = eco.time
-  inst.emergeAt = eco.time + after
+  inst.emergeAt = inst.pen?.lurks ? Infinity : eco.time + after
   at.lodge.who = inst
   setState(inst, STATE.HIDING)
   lieIn(inst, hole)
@@ -2406,10 +2406,10 @@ function comeOutAt(inst, x, eco) {
 //
 // Lying in a burrow, hungry: once it has lain there DEN_HUNGRY_STAY s and
 // fears nothing any more, it comes up to hunt (now, not when its time
-// down there would be up).
+// down there would be up). One that lurks waits to be called, hungry or not.
 //
 function hungryInDen(inst, eco) {
-  if (!isHungry(inst) || inst.fear > 0 || inst.stage !== DEN.REST) return
+  if (inst.pen?.lurks || !isHungry(inst) || inst.fear > 0 || inst.stage !== DEN.REST) return
   inst.emergeAt = Math.min(inst.emergeAt, Math.max(eco.time, inst.restAt + DEN_HUNGRY_STAY))
 }
 //
@@ -2435,7 +2435,7 @@ function goHome(inst, floor) {
   if (hole < 0) return false
   inst.into = hole
   inst.goal = inst.holes[hole].x
-  inst.waitFor = inst.pen ? PEN_SLEEP + Math.random() * PEN_SLEEP_RANGE : SLEEP + Math.random() * SLEEP_RANGE
+  inst.waitFor = inst.pen?.lurks ? Infinity : inst.pen ? PEN_SLEEP + Math.random() * PEN_SLEEP_RANGE : SLEEP + Math.random() * SLEEP_RANGE
   setState(inst, STATE.HOME)
   return true
 }
@@ -2446,6 +2446,7 @@ function goHome(inst, floor) {
 function roam(inst, floor) {
   inst.state === STATE.ROAM || setState(inst, STATE.ROAM)
   if (Math.abs(inst.goal - inst.x) > ARRIVE) return
+  if (inst.pen?.lurks && goHome(inst, floor)) return
   if (!isHungry(inst) && Math.random() < (inst.pen ? PEN_HIDE : WANDER_OFF) && goHome(inst, floor)) return
   if (Math.random() < WALL_CHANCE && toWall(inst, floor)) return
   inst.goal = toPen(inst, Math.max(floor.x1, Math.min(floor.x2, keepOff(inst, inst.x + (Math.random() - HALF) * 2 * ROAM))))
@@ -2658,11 +2659,13 @@ function isOut(inst) {
 // to go `dx` px back (px back from its head): its middle — or, its goal
 // nearer than its length, half way to it, so its head comes out right there
 // (never past it, to turn round again), as far as there is room ahead of it
-// for its tail to swing out (none out of its pen).
+// for its tail to swing out (never out of its pen: with none given there at
+// all it always turned about its middle and missed a mouth near by for good).
 //
 function pivotOf(inst, floor, dx) {
   const way = Math.min(LENGTH, Math.abs(dx))
-  const room = inst.pen && !inst.rush ? 0 : Math.min(inst.dir > 0 ? floor.x2 - inst.x : inst.x - floor.x1, roomToWater(inst, floor)) - TURN_PAD
+  const ends = inst.pen && !inst.rush ? inst.pen : floor
+  const room = Math.min(inst.dir > 0 ? ends.x2 - inst.x : inst.x - ends.x1, roomToWater(inst, floor)) - TURN_PAD
   return Math.min(LENGTH, Math.max(way, LENGTH - Math.max(0, room))) * HALF
 }
 //

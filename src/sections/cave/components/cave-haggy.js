@@ -179,6 +179,7 @@ const GROUND_STEP = 6
 //
 const START_SPOT = { x: 620, y: 470 }
 const ROOMY_NODES = 40
+const FOUL = 3.4
 const REST = 2
 const REST_RANGE = 4
 const AHEAD_FULL = 0.6
@@ -530,7 +531,7 @@ export function create(cfg) {
   const nav = Nav.get()
   const rng = createSeededRandom(cfg.seed)
   const at = cfg.at ?? START_SPOT
-  const start = Nav.nearestRoomyNode(nav, at.x, at.y, ROOMY_NODES)
+  const start = Nav.nearestRoomyNode(nav, at.x, at.y, cfg.least ?? ROOMY_NODES)
   const inst = {
     k,
     rng,
@@ -561,6 +562,8 @@ export function create(cfg) {
     waterAt: -Infinity,
     deafUntil: 0,
     fedUntil: 0,
+    foulUntil: 0,
+    paces: false,
     standAt: null,
     stillAt: { x: 0, y: 0 },
     stillFor: 0,
@@ -748,6 +751,26 @@ export function keepWithin(inst, box) {
  */
 export function rush(inst, on) {
   inst.rush = on
+}
+
+/**
+ * Makes it pace a place of its own (C.pace's gait) instead of roaming slowly.
+ * @param {Object} inst - Climber instance
+ * @param {boolean} on - Whether it paces
+ */
+export function pace(inst, on) {
+  inst.paces = on
+}
+
+/**
+ * Something wrenches its body about (it hangs on to what it holds).
+ * @param {Object} inst - Climber instance
+ * @param {number} vx - Px/s across
+ * @param {number} vy - Px/s down
+ */
+export function wrench(inst, vx, vy) {
+  inst.swing.vx += vx
+  inst.swing.vy += vy
 }
 
 /**
@@ -2378,7 +2401,7 @@ function isPoleTaken(inst, arm, pole) {
 //
 // The hands on poles, every step: each one's hold (or the hold it
 // reaches for) is where its pole's joint is now — the stalk sways, and
-// the hand with it; a pole gone is let go (a reach for it given up).
+// the hand with it, or is carried off, torn out (StalkEye.carry); a pole gone is let go (a reach for it given up).
 //
 function followPoles(inst) {
   for (let i = 0; i < inst.arms.length; i++) {
@@ -2390,10 +2413,13 @@ function followPoles(inst) {
       continue
     }
     const at = h.pole.pts[h.poleI]
-    h.x += at.x - h.gx
-    h.y += at.y - h.gy
-    h.gx = at.x
-    h.gy = at.y
+    const torn = h.pole.who?.torn
+    const x = at.x + (torn?.x ?? 0)
+    const y = at.y + (torn?.y ?? 0)
+    h.x += x - h.gx
+    h.y += y - h.gy
+    h.gx = x
+    h.gy = y
   }
 }
 //
@@ -2435,7 +2461,7 @@ function edgeAhead(inst, lead, out) {
 // Whether a hand can take a hold: within reach and not too near, not
 // another hand's (within grip.gap px), its line there from its side's rim
 // not behind the head (unless it is stuck), something solid under the
-// claws (a pole's hold is on its stalk: nothing of the cave's under it), its
+// claws (a pole's hold is on its stalk, a bridge's on what hangs in the air: nothing of the cave's under it), its
 // wrist clear of anything hard and a straight clear way to it from the
 // shoulder.
 //
@@ -2443,7 +2469,7 @@ function canHold(inst, arm, g) {
   const d = vecLen(g.x - arm.sx, g.y - arm.sy)
   if (d > HOLD_REACH || d < ARM_MIN || isTaken(inst, arm, g.x, g.y)) return false
   if (inst.stuckFor < LOOSE_AFTER && runBehind(inst, arm, g.x, g.y) > BEHIND_TAKE) return false
-  if (!g.pole && !Solid.isSolid(Math.round(g.x - g.nx * inst.hand.depth) | 0, Math.round(g.y - g.ny * inst.hand.depth) | 0)) return false
+  if (!g.pole && !g.hangs && !Solid.isSolid(Math.round(g.x - g.nx * inst.hand.depth) | 0, Math.round(g.y - g.ny * inst.hand.depth) | 0)) return false
   aimHand(arm, g.x, g.y, inst.hand.palm, inst.aim)
   return isWristClear(inst.aim.x, inst.aim.y) && isWayClear(arm.sx, arm.sy, inst.aim.x, inst.aim.y, LIMB.radius)
 }
@@ -2896,14 +2922,26 @@ function senseTouch(inst) {
   for (let j = 0; j < count; j++) {
     const b = beings[j]
     if (!b.live || !b.prey || ((dull || inst.rush) && !b.prey.always)) continue
+    if (b.prey.foul && inst.time < inst.foulUntil) continue
     const arm = handOn(inst, b)
     if (!arm && !limbOn(inst, b) && !headOn(inst, b)) continue
+    if (b.prey.foul && arm) return shrinkFrom(inst, arm)
     dropFor(inst, b.prey)
     if (arm && inst.hunt >= SEIZE_HUNT && (arm.state !== STATE.HOLD || inst.anchored - 1 >= GRIP.minSupport)) return seize(inst, arm, b)
     notice(inst, b)
     turnToward(inst, b, true)
     inst.freezeFor > 0 || strikeAt(inst, b.x + inst.beingVx[j] * STRIKE_TIME, b.y + inst.beingVy[j] * STRIKE_TIME, true)
   }
+}
+//
+// A hand has felt over what is foul to it (prey.foul: the hero covered with
+// mud): it draws back — one it does not hang by —, and for FOUL s the
+// climber minds nothing of that kind and goes its way.
+//
+function shrinkFrom(inst, arm) {
+  inst.foulUntil = inst.time + FOUL
+  arm.state === STATE.HOLD || release(arm)
+  wanderOff(inst)
 }
 //
 // The hand that is on a living thing: one whose palm and fingers (from
@@ -2956,7 +2994,7 @@ function senseTremor(inst) {
   let felt = -1
   let best = SENSE.tremor.reach
   for (let j = 0; j < count; j++) {
-    if ((dull || inst.rush) && !beings[j].prey?.always) continue
+    if (((dull || inst.rush) && !beings[j].prey?.always) || (beings[j].prey?.foul && inst.time < inst.foulUntil)) continue
     const d = tremorOf(inst, beings[j], j)
     const rank = d < SENSE.tremor.reach || (d < Infinity && beings[j].prey?.felt) ? rankOf(beings[j], j === kept, d) : d
     if (rank >= best) continue
@@ -3084,9 +3122,11 @@ function strikeAt(inst, x, y, letGo) {
   inst.strikeAt = inst.time + STRIKE_GAP
 }
 //
-// The gait of its mood now: a rushed hunt's when it rushes (see RUSH_CFG).
+// The gait of its mood now: a rushed hunt's when it rushes (see RUSH_CFG), a pacing one's when it
+// paces a place of its own instead of roaming (C.pace).
 //
 function moodCfg(inst) {
+  if (inst.paces && inst.mood === MOOD.EXPLORE) return C.pace
   return inst.rush && inst.mood === MOOD.STALK ? RUSH_CFG : MOOD_CFG[inst.mood]
 }
 //

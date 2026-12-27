@@ -1,6 +1,7 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
 import { noise1 } from '../../../utils/value-noise.js'
+import { CAVE_CFG } from '../cfg.js'
 import * as Atlas from './cave-atlas.js'
 import * as Earth from './cave-earth.js'
 import * as SoilDetail from './cave-soil-detail.js'
@@ -262,6 +263,7 @@ const layers = new Map()
 const boxes = new Map()
 const surfaces = new Map()
 const floatSolids = new Map()
+const MUD_COAT = { least: 5, more: 34, len: 6, edge: 2, glint: 5, lit: 0.45, alpha: 0.86, edgeAlpha: 0.6, sheenAlpha: 0.6 }
 const bulges = new Map()
 const bigStones = new Map()
 const stoneSpans = new Map()
@@ -293,8 +295,9 @@ export function layerOf(p) {
   if (layers.has(p.id)) return layers.get(p.id)
   const float = p.kind === Layout.PLATFORM_KIND.FLOAT
   const layer = float ? floatLayer(p) : Earth.soilLayer(bodyOf(p), p.seed, FRONT_KEY + p.id)
-  p.topClip && clipTop(layer, p.topClip, p)
+  p.topClip && [p.topClip].flat().forEach(clip => clipTop(layer, clip, p))
   p.roughFace && roughen(layer, p.roughFace, p.seed)
+  p.muddy && coatInMud(layer, p)
   const { tops, lasts } = LayerScan.columns(layer)
   layer.surface = tops
   surfaces.set(p.id, { x0: layer.x, tops: layer.surface })
@@ -410,6 +413,25 @@ export function depthsWallX(reach, top, bottom) {
     if (undersideAt(slab, x) >= top) return x
   }
   return Infinity
+}
+
+/**
+ * The last hall's left wall (Layout.DEN_WALL) by a body from `top` to
+ * `bottom` reaching left to `reach`: the X of its face at the body's top,
+ * as depthsWallX of the right one; -Infinity anywhere else.
+ * @param {number} reach - The body's left side (world X)
+ * @param {number} top - Its top (world Y)
+ * @param {number} bottom - Its bottom (world Y)
+ * @returns {number} World X of the wall's face there
+ */
+export function denWallX(reach, top, bottom) {
+  const wall = Layout.DEN_WALL
+  if (top < wall.y1 || reach > wall.x2) return -Infinity
+  const slab = Layout.PLATFORMS.find(p => p.id === wall.on)
+  for (let x = wall.x2; x >= wall.x1; x -= WALL_SCAN) {
+    if (undersideAt(slab, x) >= top) return x
+  }
+  return -Infinity
 }
 
 /**
@@ -718,6 +740,34 @@ function floatLayer(p) {
   return { canvas, ctx, x, y }
 }
 //
+// Mud dripped onto a rock (Layout `muddy`): over all of its top, running
+// down its sides in tongues (MUD_COAT: `least` px deep, `more` by a noise
+// `len` px a wave, longer still by its square for a few), thick at
+// its lower edge, its wet lip catching the light.
+//
+function coatInMud(layer, p) {
+  const { ctx } = layer
+  const { tops } = LayerScan.columns({ ...layer, scan: null })
+  const colors = CAVE_CFG.pool.coat
+  ctx.save()
+  ctx.globalCompositeOperation = 'source-atop'
+  tops.forEach((top, i) => {
+    if (Number.isNaN(top)) return
+    const x = layer.x + i
+    const n = noise1(x / MUD_COAT.len, p.seed)
+    const deep = Math.round(MUD_COAT.least + MUD_COAT.more * n * n)
+    fillMud(ctx, x, top, deep, colors.wet, MUD_COAT.alpha)
+    fillMud(ctx, x, top + deep - MUD_COAT.edge, MUD_COAT.edge, colors.thick, MUD_COAT.edgeAlpha)
+    noise1(x / MUD_COAT.glint, p.seed + 1) > MUD_COAT.lit && fillMud(ctx, x, top + 1, 1, colors.sheen, MUD_COAT.sheenAlpha)
+  })
+  ctx.restore()
+}
+function fillMud(ctx, x, y, h, color, alpha) {
+  ctx.fillStyle = color
+  ctx.globalAlpha = alpha
+  ctx.fillRect(x, y, 1, h)
+}
+//
 // Where a ledge runs on into the mass beside it below its face, its soil
 // fades out over JOIN_FEATHER px toward its end, so no straight seam shows
 // over the mass's own soil — down to FEATHER_ABOVE_UNDER px over its
@@ -792,7 +842,7 @@ function surfaceStones(layer, p) {
   const to = span.freeR ? span.x2 - SURFACE_END_CLEAR : Math.min(span.x2, Layout.WORLD_W - Layout.WALL_COLLIDE_W)
   const spots = SPOTS.filter(spot => spot.on === p.id)
   for (let x = from + rng() * CLUSTER_GAP; x < to; x += clusterGap(p, x, rng)) {
-    const clear = !spots.some(spot => Math.abs(spot.x - x) < SPOT_CLEAR) && !byMouth(p, x) && !(p === Layout.lakeFloor() && x > Layout.LAKE_X1 - LAKE_CLEAR && x < Layout.LAKE_X2 + LAKE_CLEAR) && !inGlowPool(p, x) && !onPitMouth(p, x)
+    const clear = !spots.some(spot => Math.abs(spot.x - x) < SPOT_CLEAR) && !byMouth(p, x) && !(p === Layout.lakeFloor() && x > Layout.LAKE_X1 - LAKE_CLEAR && x < Layout.LAKE_X2 + LAKE_CLEAR) && !inGlowPool(p, x) && !onPitMouth(p, x) && !inDenWater(p, x) && !onRampSlope(p, x)
     clear && stoneCluster(layer, p, rng, names, x, bag)
   }
 }
@@ -835,6 +885,19 @@ function onPitMouth(p, x) {
 function inGlowPool(p, x) {
   const pool = Layout.GLOW_POOL
   return p.id === pool.on && x > pool.x1 - GLOW_POOL_CLEAR && x < pool.x2 + GLOW_POOL_CLEAR
+}
+//
+// Whether a cluster at x would reach into one of the last hall's waters.
+//
+function inDenWater(p, x) {
+  return Layout.DEN_WATERS.some(water => water.on === p.id && x > water.x1 - CLUSTER_REACH && x < water.x2 + CLUSTER_REACH)
+}
+//
+// Whether a cluster at x would lie on the ramp's slope, in its cup or on
+// its lip: the woodlice's balls roll there.
+//
+function onRampSlope(p, x) {
+  return p.id === Layout.RAMP.id && x > Layout.RAMP.slopeX - CLUSTER_REACH
 }
 //
 // One cluster round x: the big stone (recorded for the front), the small
@@ -984,7 +1047,7 @@ function bottomLine(p, x) {
   return ay + (by - ay) * u * u * (BOTTOM_EASE - (BOTTOM_EASE - 1) * u)
 }
 //
-// A platform's painted top trimmed (its `topClip`): from world X `from` on
+// A platform's painted top trimmed (its `topClip`, one or several): from world X `from` on
 // to its right end — or from its left end up to world X `to` —, nothing
 // of it over world Y `y` — or, with `along`, over its top line (baseAt)
 // and `along` px under it, every CLIP_STEP px: the cut follows its free

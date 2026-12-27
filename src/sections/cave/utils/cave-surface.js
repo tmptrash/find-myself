@@ -155,6 +155,20 @@ export function soilEndAt(x) {
 }
 
 /**
+ * Where a slab's soil ends at its underside at a world X, as painted.
+ * @param {Object} p - PLATFORMS entry
+ * @param {number} x - World X
+ * @returns {number} World Y
+ */
+export function slabEndAt(p, x) {
+  const m = solidMask()
+  let y = Math.round(Platform.undersideAt(p, x)) + END_UNDER
+  const top = y - END_UNDER - END_OVER
+  while (y > top && !isSolidIn(m, x, y)) y--
+  return y + 1
+}
+
+/**
  * Whether a world point is in the open air of the cave: neither in the
  * soil nor within `pad` px of it, nor over the lake's water within `pad`
  * px of its surface.
@@ -598,6 +612,7 @@ function bridgeTight(tight, pts) {
 }
 function isUnderWater(p) {
   if (isInPool(p, Layout.POCKET_POOL, Layout.POCKET_POOL.level) || isInPool(p, Layout.GLOW_POOL, Layout.GLOW_POOL.y)) return true
+  if (Layout.DEN_WATERS.some(water => isInPool(p, water, water.level))) return true
   const { x0, tops, beds } = Ground.waterColumns()
   for (let c = Math.round(p.x) - WATER_MARGIN; c <= Math.round(p.x) + WATER_MARGIN; c++) {
     const i = c - x0

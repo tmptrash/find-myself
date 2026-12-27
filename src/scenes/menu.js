@@ -221,12 +221,11 @@ const MENU_MIDGE_Z = 4
 //
 // The forest's birds, as in the level: the green ones in front of the trees and their apples (those of the rows behind
 // are drawn with their row), the runners in front of the other animals, keeping off the lake and the cave's mouth by
-// MENU_RUNNER_GAP px. No hero stands among them: they are heard MENU_BIRD_HEARD as loud as right by him.
+// MENU_RUNNER_GAP px.
 //
 const MENU_TREE_BIRD_Z = 3.7
 const MENU_RUNNER_Z = 3.55
 const MENU_RUNNER_GAP = 42
-const MENU_BIRD_HEARD = 0.4
 const BIRD_ROW = { LEVEL: 0, NEAR: 1, MID: 2, FAR: 3 }
 //
 // The small plants and the grass stand in front of the animals, as in the
@@ -251,11 +250,10 @@ const MENU_VALERA_RIGHT_SHARE = 0.4
 const MENU_VALERA_Z = 3.6
 const MENU_VALERA_ROOTS_Z = MENU_BUG_TUNNEL_Z
 //
-// Valera's wings in the backdrop: no hero walks near it there, so
-// it whirrs as if the hero stood this near (loudness goes with its square:
-// about half of its full whirr) whenever it flies.
+// No hero walks in the backdrop's forest: all its sounds are heard as if he stood on the stump, his
+// middle this far over its cut, by the level's own rules (Sound.setEar).
 //
-const MENU_VALERA_HUM_LEVEL = 0.7
+const MENU_EAR_OVER_STUMP = 37
 //
 // Draw layers.
 //
@@ -465,6 +463,8 @@ export function sceneMenu(k) {
       drawScale: layout.heroScale
     })
     const forestLayout = forestMenuLayout(k.width(), k.height())
+    const forestEar = forestEarOnStump(forestLayout)
+    Sound.setEar(sound, forestEar, { left: 0, top: 0, right: k.width(), bottom: k.height() })
     const forestPieces = loadMenuForestLayerSprites(k)
     const plantSway = PlantSway.create(k, MENU_GRASS_Z)
     const inst = {
@@ -509,6 +509,7 @@ export function sceneMenu(k) {
         shadowColor: CFG.visual.colors.menu.closedShadow
       }),
       forestLayout,
+      forestEar,
       forestPieces,
       forestEyes: ChainBuoy.create({ k, spots: forestLayout.eyeSpots, earthBottomY: k.height() }),
       lake: createMenuLake(k, forestLayout),
@@ -1878,8 +1879,8 @@ function createMenuBirds(inst) {
   const birds = TreeBirds.create({
     k,
     share: k.width() / CFG.visual.forest.worldWidth,
-    onSing: (song, x, y, loud, dull) => Sound.playBirdSong(inst.sound, song, menuBirdHeard(inst) * loud, dull, x),
-    onFlap: (x, y, loud) => Sound.playBirdFlap(inst.sound, menuBirdHeard(inst) * loud, x),
+    onSing: (song, x, y, loud, dull) => Sound.playBirdSong(inst.sound, song, menuBirdHeard(inst, x, y, CFG.audio.hear.song) * loud, dull, x),
+    onFlap: (x, y, loud) => Sound.playBirdFlap(inst.sound, menuBirdHeard(inst, x, y, CFG.audio.hear.wings) * loud, x),
     rows: [
       { trees: [...trees, ...onScreen(k, ChainBuoy.birdPerches(forestEyes, () => true))], crowns: TreeBirds.crownsOver(trees), shift: () => 0 },
       ...backRows.map(row => ({ trees: onScreen(k, row?.perches ?? []), crowns: row?.crowns ?? [], shift: () => 0 }))
@@ -1906,16 +1907,22 @@ function createMenuRunners(inst, ants) {
     gaps: [AppleBug.holeClearSpan(forestLayout.bugHoleX)],
     groundAt: forestLayout.groundAt,
     ants,
-    onStep: (x, y, run) => Sound.playBirdStep(inst.sound, menuBirdHeard(inst), run, x)
+    onStep: (x, y, run) => Sound.playBirdStep(inst.sound, menuBirdHeard(inst, x, y, CFG.audio.hear.step), run, x)
   })
   k.add([k.z(MENU_RUNNER_Z), { draw: () => RunnerBirds.onDraw(runners, inst.view) }])
   return runners
 }
 //
+// Where the backdrop's forest is heard from: the hero's middle, were he on the stump.
+//
+function forestEarOnStump({ stumpX, groundY, scale }) {
+  return { x: stumpX, y: groundY - (Stump.STUMP_H + MENU_EAR_OVER_STUMP) * scale }
+}
+//
 // The birds are heard with the forest only.
 //
-function menuBirdHeard(inst) {
-  return MENU_BIRD_HEARD * inst.bgOpacity[BACKDROP_FOREST]
+function menuBirdHeard(inst, x, y, reach) {
+  return Sound.heard(inst.sound, x, y, reach) * inst.bgOpacity[BACKDROP_FOREST]
 }
 function updateMenuBirds(inst, life, dt) {
   const dangers = Dangers.gather(life.dangers, null, inst.crawler, life.bug, life.valera, inst.tomatoes, inst.k.time())
@@ -1949,17 +1956,16 @@ function createMenuValera(inst) {
     ],
     rest: MENU_VALERA_REST,
     scale,
-    getHeroPos: () => menuHeroInValeraSpace(inst),
+    getHeroPos: () => inValeraSpace(inst, inst.heroInst.character?.pos),
+    getEarPos: () => inValeraSpace(inst, inst.forestEar),
     isVisible: () => backdropShown(inst) && inst.bgOpacity[BACKDROP_FOREST] > MENU_FADE_EPS,
     sound: inst.sound,
-    humFloor: MENU_VALERA_HUM_LEVEL,
     z: MENU_VALERA_Z,
     rootsZ: MENU_VALERA_ROOTS_Z
   })
 }
-function menuHeroInValeraSpace(inst) {
-  const pos = inst.heroInst.character?.pos
-  return pos ? { x: pos.x / inst.forestLayout.scale, y: pos.y / inst.forestLayout.scale } : null
+function inValeraSpace({ forestLayout }, pos) {
+  return pos ? { x: pos.x / forestLayout.scale, y: pos.y / forestLayout.scale } : null
 }
 //
 // The menu's bakes (see MENU_BAKE_SCOPE) settled: what of the cave's world

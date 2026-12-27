@@ -194,7 +194,6 @@ const pictureByK = new WeakMap()
  * @param {Function} [cfg.isVisible] - () => boolean; hidden and still while false
  * @param {Object} [cfg.sound] - Sound instance for its wings
  * @param {(x: number) => void} [cfg.onStab] - It has run its tail into the ground at world X
- * @param {number} [cfg.humFloor=0] - Least loudness (0..1) of the wings however far the hero is (a backdrop where no hero walks by)
  * @param {number} cfg.z - Its draw layer
  * @param {number} cfg.rootsZ - Draw layer of its root under the ground
  * @returns {Object|null} Valera inst (null if the picture is not baked or there are no stops)
@@ -218,7 +217,6 @@ export function create(cfg) {
     sound: cfg.sound,
     onStab: cfg.onStab ?? null,
     stabT: 0,
-    humFloor: cfg.humFloor ?? 0,
     routeMinX: Math.min(...spanXs) - ROUTE_MARGIN,
     routeMaxX: Math.max(...spanXs) + ROUTE_MARGIN,
     state: STATES.SIT,
@@ -709,13 +707,12 @@ function updateLimbs(inst, dt) {
   pose.flick = Math.max(0, pose.flick - dt / FLICK_SEC)
 }
 //
-// The wings' buzz while they beat, louder the nearer the ear (never under
-// humFloor).
+// The wings' buzz while they beat, louder the nearer the ear.
 //
 function updateHum(inst, ear) {
   if (!inst.sound) return
   const { head } = inst.body
-  const near = Math.max(inst.humFloor, ear ? Hearing.nearOf(ear, head.x, head.y, HUM_HEAR) : 0)
+  const near = ear ? Hearing.nearOf(ear, head.x, head.y, HUM_HEAR) : 0
   const speed = isAirborne(inst) ? Math.hypot(inst.flight.vx, inst.flight.vy) : 0
   Sound.setWingHum(inst.sound, inst.pose.beat > HUM_LEAST_BEAT ? near : 0, 1 + speed * HUM_RATE_PER_V, head.x)
 }

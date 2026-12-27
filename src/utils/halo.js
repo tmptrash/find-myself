@@ -21,7 +21,8 @@ import { get, set } from './progress.js'
 // LOOK s (lookAt), while it is there. The things are given in the order he needs them: only the
 // first he is not past (`isDone`) may wink —
 // with all of its name together (the bombs in their trees), as he comes near
-// any of them. One that stands aside of that order (`isAside`: an apple just
+// any of them. Whose turn it is is looked at anew only as the hero moves (STILL px from where it was looked at last): while he just
+// stands, it stays as it is, whatever goes on round him. One that stands aside of that order (`isAside`: an apple just
 // grown) winks whatever he needs now, after what is winking. Each
 // has a layer right under its own and one right over it. The level hears
 // of a thing once, as it begins to wink (onWink), and lets its sound be heard
@@ -34,6 +35,7 @@ const AGAIN = 1.5
 const NEAR = 300
 const LOOK = 3.4
 const START = 1.6
+const STILL = 24
 //
 // The sketch's beats, each [from, how long] in s from DELAY s after the wink's start.
 //
@@ -144,7 +146,7 @@ const winked = {}
 export function create({ k, section, onWink, things, isOnce = false }) {
   loadedFor.has(k) || loadLook(k)
   winked[section] ??= new Set(get(`${section}.${KEPT}`, []))
-  const inst = { k, box: { x: 0, y: 0, w: 0, h: 0 }, section, onWink, isOnce, winked: winked[section], again: null, first: null, isBack: false, lights: things.map(newLight), shown: null, t: 0, waitFor: START, canLook: true, v: k.vec2(0, 0), at: k.vec2(0, 0), colors: colorsOf(k) }
+  const inst = { k, box: { x: 0, y: 0, w: 0, h: 0 }, section, onWink, isOnce, winked: winked[section], again: null, first: null, isBack: false, turn: null, now: null, next: null, seenFrom: { x: Infinity, y: Infinity }, lights: things.map(newLight), shown: null, t: 0, waitFor: START, canLook: true, v: k.vec2(0, 0), at: k.vec2(0, 0), colors: colorsOf(k) }
   inst.lights.forEach(light => {
     k.add([k.z(light.under), { draw: () => drawHalo(inst, light) }])
     k.add([k.z(light.over), { draw: () => drawOver(inst, light) }])
@@ -164,11 +166,11 @@ export function onUpdate(inst, dt, hero, canLook = true) {
   inst.t += dt
   inst.shown && inst.t >= LOOK && (inst.shown = null)
   hero && (inst.waitFor -= dt)
-  inst.isBack || inst.waitFor > 0 || comeBack(inst)
   inst.canLook = canLook
-  const next = firstLight(inst) ?? nextLight(inst)
+  hero && !inst.isBack && comeBack(inst)
+  hero && far(inst.seenFrom, hero) > STILL && takeTurn(inst, hero)
   inst.lights.forEach(light => {
-    updateLight(inst, light, light.isAside || light.name === next?.name || light.name === inst.shown?.name ? hero : null)
+    updateLight(inst, light, light.isAside || (light.name === inst.turn && isNeeded(inst, light)) || light.name === inst.shown?.name ? hero : null)
     moveLight(light, momentOf(inst, light))
   })
 }
@@ -181,7 +183,7 @@ export function onUpdate(inst, dt, hero, canLook = true) {
  * @returns {{x: number, y: number}|null} Null: he needs none, or it is not there now
  */
 export function nextTo(inst, hero) {
-  const next = nextLight(inst)
+  const next = inst.lights.find(light => light.name === inst.turn && isNeeded(inst, light)) ?? nextLight(inst)
   if (!next) return null
   const spots = inst.lights.filter(({ name }) => name === next.name).map(({ where, at }) => (where ?? at)()).filter(Boolean)
   return spots.reduce((best, spot) => (best && far(best, hero) <= far(spot, hero) ? best : spot), null)
@@ -189,15 +191,12 @@ export function nextTo(inst, hero) {
 
 /**
  * Whose turn it is, for the layers panel: the one that winks, else the last that has and he is not
- * past, else the one to wink next; and the one that comes after it.
+ * past, else the one to wink next; and the one that comes after it. One out of the order (isAside) takes no turn.
  * @param {Object} inst - Halo inst
  * @returns {{now: string|null, next: string|null}} Their names (null: none)
  */
-export function turnOf(inst) {
-  const { lights, shown, isOnce } = inst
-  const now = shown?.name ?? (isOnce ? lastWinked(inst) : null) ?? nextLight(inst)?.name ?? null
-  const from = lights.findIndex(({ name }) => name === now)
-  return { now, next: lights.find((light, i) => i > from && light.name !== now && isNeeded(inst, light))?.name ?? null }
+export function turnOf({ now, next }) {
+  return { now, next }
 }
 
 /**
@@ -243,6 +242,23 @@ export function lookAt(inst) {
 function nextLight(inst) {
   return inst.lights.find(light => isNeeded(inst, light))
 }
+//
+// Whose turn it is as things are now, seen from where the hero is.
+//
+function takeTurn(inst, { x, y }) {
+  Object.assign(inst.seenFrom, { x, y })
+  inst.turn = (firstLight(inst) ?? nextLight(inst))?.name ?? null
+  const winking = inst.shown && !inst.shown.isAside ? inst.shown.name : null
+  tellTurn(inst, winking ?? (inst.isOnce ? lastWinked(inst) : null) ?? inst.turn)
+}
+//
+// The panel's: that one, and the next after it he needs.
+//
+function tellTurn(inst, name) {
+  const from = inst.lights.findIndex(light => light.name === name)
+  inst.now = name
+  inst.next = inst.lights.find((light, i) => i > from && light.name !== name && isNeeded(inst, light))?.name ?? null
+}
 function isNeeded(inst, light) {
   return !light.isAside && !(inst.isOnce && hasWinked(inst, light)) && !light.isDone()
 }
@@ -284,6 +300,7 @@ function keepWink(inst, light) {
   const wink = winkOf(light)
   inst.again === light.name && (inst.again = null)
   inst.first = null
+  light.isAside || tellTurn(inst, light.name)
   inst.winked.delete(wink)
   inst.winked.add(wink)
   light.isAside || set(`${inst.section}.${KEPT}`, [...inst.winked].filter(one => !inst.lights.some(({ name, isAside }) => isAside && one.startsWith(`${name} `))))

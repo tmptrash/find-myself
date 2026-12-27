@@ -405,8 +405,8 @@ export async function startAudioContext(inst) {
   ctx && !document.hidden && isAsleep(ctx) && ctx.resume().catch(ignoreWakeError)
 }
 /**
- * Sets where a level's sounds are heard from: the hero (see heard). With
- * none set — the menu, the intro — every sound is as loud as it is made,
+ * Sets where a level's sounds are heard from: the hero (see heard), or in
+ * the menu's forest the stump. With none set — the intro — every sound is as loud as it is made,
  * in the middle; else from its side of him (sound-side.js).
  * @param {Object} instance - Sound instance from create()
  * @param {{x: number, y: number}|null} pos - The listener's world point (null: none)

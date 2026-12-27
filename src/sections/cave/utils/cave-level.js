@@ -1883,7 +1883,8 @@ function updateJumpers(inst) {
 function updateDream(inst) {
   const char = inst.heroInst?.character
   const about = !inst.dead && !inst.underLake && !inst.inTrumpet && !inst.crossedLake && !FlyLift.isOn(inst.lift) && Boolean(char?.exists?.())
-  DreamBubble.onUpdate(inst.dreamBubble, inst.k.dt(), about && isByLake(char.pos) && fitsDream(inst, char.pos))
+  const view = View.worldRect(inst.view, inst.dreamView)
+  DreamBubble.onUpdate(inst.dreamBubble, inst.k.dt(), about, about && isByLake(char.pos) && fitsDream(view, char.pos), true, view)
 }
 //
 // Whether a point lies by the lake, where the hero may dream (DREAM_ZONE).
@@ -1894,8 +1895,7 @@ function isByLake(at) {
 //
 // Whether the dream's bubble by a point lies whole in the view.
 //
-function fitsDream(inst, at) {
-  const view = View.worldRect(inst.view, inst.dreamView)
+function fitsDream(view, at) {
   return at.x >= view.left && at.x + DREAM_REACH.right <= view.right && at.y - DREAM_REACH.up >= view.top
 }
 //

@@ -13,6 +13,13 @@ import { FOREST_PAL } from '../sections/forest/utils/forest-palette.js'
 // cave's: dream-bubble.js) and the forest's opening controls bubble are
 // each one of these.
 //
+// It hangs by the hero as he moves, but not for long (isLeft): it is to go at
+// his LEAVE_JUMPS-th jump, or once the player has led him LEAVE_DISTANCE px off
+// the place it came up at. What pushes or throws him alone never clears it.
+//
+const LEAVE_JUMPS = 2
+const LEAVE_DISTANCE = 100
+//
 // The picture is drawn `width` world px wide, baked BAKE_RES times sharper
 // and drawn linear (it stays smooth while it swells and on scaled touch
 // views). Its tail's last bubble (TAIL_X / TAIL_Y of the picture) stands
@@ -136,6 +143,8 @@ export function create(cfg) {
     shiftX: 0,
     shiftY: 0,
     hasAnchor: false,
+    fromX: 0,
+    fromJumps: 0,
     fireflies: [],
     blast: null,
     blastAnchor: k.vec2(BODY_MID_X * 2 - 1, BODY_MID_Y * 2 - 1),
@@ -158,10 +167,13 @@ export function create(cfg) {
 /**
  * Starts the bubble swelling up from its tail (no-op without its picture).
  * @param {Object} inst - Bubble inst
+ * @param {Object} heroInst - The hero it comes up over (see isLeft)
  * @returns {boolean} True if it shows now
  */
-export function show(inst) {
+export function show(inst, heroInst) {
   if (!inst.sprite) return false
+  inst.fromX = heroInst?.character?.pos?.x ?? 0
+  inst.fromJumps = heroInst?.jumps ?? 0
   inst.visible = true
   inst.show = 0
   inst.time = 0
@@ -175,6 +187,19 @@ export function show(inst) {
  */
 export function isShown(inst) {
   return inst.visible
+}
+
+/**
+ * True once a shown bubble is to go: the hero has jumped twice under it, or
+ * the player has led him off its place.
+ * @param {Object} inst - Bubble inst
+ * @param {Object} heroInst - The hero it is over
+ * @returns {boolean}
+ */
+export function isLeft(inst, heroInst) {
+  const pos = heroInst?.character?.pos
+  if (!inst.visible || !pos) return false
+  return heroInst.jumps - inst.fromJumps >= LEAVE_JUMPS || (heroInst._effectivelyMoving && Math.abs(pos.x - inst.fromX) >= LEAVE_DISTANCE)
 }
 
 /**

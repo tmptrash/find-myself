@@ -6,8 +6,9 @@ import * as ThoughtBubble from './thought-bubble.js'
 // off and his eyes are shut (Hero.dozeShare reaches 1), a thought bubble
 // (thought-bubble.js) with the level's own picture (cfg.url: the forest's
 // assets/forest/level_end.png, the cave's assets/cave0/level_start.png)
-// swells up beside his head and bobs gently. The moment he moves it bursts
-// into fireflies.
+// swells up beside his head and bobs gently. He may wake and stir under it: it
+// bursts into fireflies once he has jumped twice or left its place
+// (ThoughtBubble.isLeft).
 //
 // It dreams up only SHOWS_MAX times in a level (counted in the saved
 // progress under the level's section, SHOWS_KEY), and never while the caller says no (the forest: the
@@ -77,33 +78,35 @@ export function create(cfg) {
 
 /**
  * Shows the bubble once the hero's eyes have shut (if it still may), bursts
- * it into fireflies when he moves, and drifts the fireflies.
+ * it into fireflies once he has left it, and drifts the fireflies.
  * @param {Object} inst - Bubble inst
  * @param {number} dt - Seconds since the last frame
- * @param {boolean} allowed - False keeps a new bubble from showing, bursts one that shows and keeps the hero awake (his eyes stay open)
+ * @param {boolean} isAbout - False (he is dead, carried off, out of sight) bursts a bubble that shows and keeps the hero awake (his eyes stay open)
+ * @param {boolean} [mayShow=isAbout] - False keeps a new bubble from showing here, and the hero awake
  * @param {boolean} [mayDoze=true] - False keeps the hero awake (his doze timer does not run)
+ * @param {{left: number, top: number, right: number}|null} [view=null] - Visible world rect the bubble stays inside as he moves
  */
-export function onUpdate(inst, dt, allowed, mayDoze = true) {
+export function onUpdate(inst, dt, isAbout, mayShow = isAbout, mayDoze = true, view = null) {
   const shown = ThoughtBubble.isShown(inst.bubble)
   inst.gapT = inst.wasShown && !shown ? SHOW_GAP_SEC : Math.max(0, inst.gapT - dt)
   inst.wasShown = shown
   inst.shows >= SHOWS_MAX && !shown && tickAwake(inst, dt)
-  Hero.setDozes(inst.heroInst, allowed && (shown || (mayDoze && inst.gapT <= 0 && inst.shows < SHOWS_MAX)))
+  Hero.setDozes(inst.heroInst, isAbout && (shown || (mayShow && mayDoze && inst.gapT <= 0 && inst.shows < SHOWS_MAX)))
   const doze = Hero.dozeShare(inst.heroInst)
   doze <= 0 && (inst.dreamedThisDoze = false)
   inst.shutT = doze >= 1 ? inst.shutT + dt : 0
   if (shown) {
-    (doze < 1 || !allowed) && ThoughtBubble.burst(inst.bubble)
-  } else if (allowed && inst.shutT >= SHOW_DELAY_SEC && !inst.dreamedThisDoze && inst.shows < SHOWS_MAX) {
+    (!isAbout || ThoughtBubble.isLeft(inst.bubble, inst.heroInst)) && ThoughtBubble.burst(inst.bubble)
+  } else if (isAbout && mayShow && inst.shutT >= SHOW_DELAY_SEC && !inst.dreamedThisDoze && inst.shows < SHOWS_MAX) {
     startDream(inst)
   }
-  ThoughtBubble.onUpdate(inst.bubble, dt, inst.heroInst?.character?.pos ?? null)
+  ThoughtBubble.onUpdate(inst.bubble, dt, inst.heroInst?.character?.pos ?? null, view)
 }
 //
 // A new dream: counted for this run of the app.
 //
 function startDream(inst) {
-  if (!ThoughtBubble.show(inst.bubble)) return
+  if (!ThoughtBubble.show(inst.bubble, inst.heroInst)) return
   inst.dreamedThisDoze = true
   inst.shows++
   set(inst.showsKey, inst.shows)

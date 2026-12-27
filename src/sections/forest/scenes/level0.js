@@ -2294,8 +2294,8 @@ function updateForestIntroBubble(inst, dt) {
   inst.introLock && !StartBubble.isActive(inst.startBubble) && finishForestIntro(inst)
 }
 //
-// Plays the controls bubble until the player dismisses it (Enter, or running
-// away with it). Not Space: that is the jump the bubble itself tells to try.
+// Plays the controls bubble until the player dismisses it (Enter, two jumps or
+// running off from it). Not Space: that is the jump the bubble itself tells to try.
 // Its key handler is page-wide: it is dropped on leaving the scene too
 // (inst.cancelIntroInput), or through it the whole level stayed in memory.
 //
@@ -6366,6 +6366,7 @@ function onUpdate(inst) {
     const drownChar = inst.heroInst?.character
     inst.forestDrownHeroClipLock && drownChar && (drownChar.hidden = true)
     Predator.hush(inst.predator)
+    inst.dreamBubble && DreamBubble.onUpdate(inst.dreamBubble, k.dt(), false)
     updateForestCamera(inst)
     return
   }
@@ -6422,8 +6423,9 @@ function onUpdate(inst) {
   // No dozing off while the controls bubble at the start is up or still to
   // come: the dream's timer starts once it is gone.
   //
-  inst.dreamBubble && DreamBubble.onUpdate(inst.dreamBubble, k.dt(), isDreamBubbleAllowed(k, inst, char, heroX), !inst.pendingForestIntro && !StartBubble.isActive(inst.startBubble))
-  StartBubble.onUpdate(inst.startBubble, k.dt(), forestBubbleView(k, inst))
+  const bubbleView = forestBubbleView(k, inst)
+  inst.dreamBubble && DreamBubble.onUpdate(inst.dreamBubble, k.dt(), !ValeraCine.isCameraAway(inst.valeraCine), isDreamBubbleAllowed(k, inst, char, heroX), !inst.pendingForestIntro && !StartBubble.isActive(inst.startBubble), bubbleView)
+  StartBubble.onUpdate(inst.startBubble, k.dt(), bubbleView)
   const grounded = char.isGrounded?.() ?? false
   const justLanded = grounded && !inst.wasGrounded
   const justJumped = !grounded && inst.wasGrounded && char.vel.y < 0
@@ -6643,13 +6645,14 @@ function tryStartForestFlowerGrab(inst) {
 }
 //
 // While the flower drags the hero away the level only runs the sequence,
-// particles, the bursting controls bubble and camera. The camera
+// particles, the bursting bubbles and camera. The camera
 // follows him a little way down the root tunnel on top of its regular
 // horizontal follow.
 //
 function updateForestFlowerGrabFrame(inst) {
   const k = inst.k
   FlowerGrab.onUpdate(inst.flowerGrab, k.dt())
+  inst.dreamBubble && DreamBubble.onUpdate(inst.dreamBubble, k.dt(), false)
   StartBubble.onUpdate(inst.startBubble, k.dt(), forestBubbleView(k, inst))
   inst.footParticles && ForestFootParticles.onUpdate(inst.footParticles, k.dt())
   updateForestCamera(inst)
@@ -6892,12 +6895,11 @@ function buildForestValeraStops(inst) {
   return stops
 }
 //
-// The dream bubble may show: the camera is on the hero (not away showing
-// where Valera flew), he is off the start branch and clear of the big trees'
-// trunks, and the bubble fits the screen.
+// A dream bubble may come up: the hero is off the start branch and clear of the
+// big trees' trunks, and the bubble fits the screen.
 //
 function isDreamBubbleAllowed(k, inst, char, heroX) {
-  return !ValeraCine.isCameraAway(inst.valeraCine) && !isHeroOnStartBranch(inst, char) &&
+  return !isHeroOnStartBranch(inst, char) &&
     !isHeroTouchingBigTreeTrunk(inst, heroX) && isDreamBubbleOnScreen(k, inst, char)
 }
 //
@@ -7040,7 +7042,7 @@ function isDreamBubbleOnScreen(k, inst, char) {
 }
 //
 // What the camera shows of the world (null before the camera exists): the
-// controls bubble keeps inside it.
+// thought bubbles keep inside it.
 //
 function forestBubbleView(k, inst) {
   const cam = inst.camera

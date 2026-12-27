@@ -396,6 +396,7 @@ export function create(config) {
     surfaceCandidates: [], // Platforms the leg rays test this frame
     surfaceRay: null, // Optional (x, fromY, depth) => surface Y | null — a level's ground line for the feet
     isRunning: false,
+    jumps: 0,         // Jumps of his own so far (no trampoline's throw)
     wasJumping: false,
     jumpPhase: 'none', // 'squashing', 'jumping', 'none'
     squashTimer: 0,   // Timer for pre-jump squash animation
@@ -1171,7 +1172,7 @@ function onUpdate(inst) {
       runStep(inst, 1)
     }
     //
-    // Effective movement this frame, read by the horizontal-fall twig
+    // Effective movement this frame, read by the horizontal-fall twig and the thought bubbles
     //
     inst._effectivelyMoving = isMovingLeft || isMovingRight
     pollJumpInput(inst)
@@ -1280,6 +1281,7 @@ function onUpdate(inst) {
       //
       // Squash animation complete - actually jump!
       //
+      inst.jumps++
       inst.character.vel.y = -inst.jumpForce
       inst.jumpTakeoffSpeed = inst.jumpForce
       inst.canJump = false

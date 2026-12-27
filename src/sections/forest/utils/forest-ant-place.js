@@ -1,11 +1,9 @@
 import * as PlantSway from './forest-plant-sway.js'
 import * as PlantVein from './forest-plant-vein.js'
-import * as AntBark from './forest-ant-bark.js'
 //
 // Where the forest's ants (components/ants.js) go. Every place is a line lying on what is
 // painted: a blade of grass, a leaf's vein, a groove of the bark, a stone's edge, a stem, a
-// passage of the anthill. They walk on these and on the ground's line, nowhere else — but for a round trunk
-// they have the whole skin of (`bark`, forest-ant-bark.js).
+// passage of the anthill. They walk on these and on the ground's line, nowhere else.
 //
 // A line is so wide either side of its points (`half`); the points may live, and the ants go
 // along with them; what stands on it may be bent aside (`shift`) or rock round its foot
@@ -95,12 +93,10 @@ export function onPlants(sway, over) {
  * @param {Object} place - A place
  * @param {number} at - 0 its foot … 1 its end
  * @param {number} side - How far off it: -1 … 1 of its half width
- * @param {{x: number, y: number, a: number, long: number}} out - Written: the point, the line's way there (rad) and its length by the pace there (of a trunk's bark more: AntBark.pointOn)
+ * @param {{x: number, y: number, a: number, long: number}} out - Written: the point, the line's way there (rad) and its length by the pace there
  * @returns {Object} `out`
  */
-export function pointOn(place, at, side, out) {
-  if (place.bark) return AntBark.pointOn(place, at, side, out)
-  const { line, half, from, shift } = place
+export function pointOn({ line, half, from, shift }, at, side, out) {
   const last = line.length - 1
   const i = Math.max(0, Math.min(last - 1, Math.floor(at * last)))
   const u = at * last - i
@@ -236,12 +232,10 @@ export function underLeaves(way, step) {
  * How much of an ant shows at a part of a line.
  * @param {Object} place - A place
  * @param {number} at - 0 its foot … 1 its end
- * @param {number} side - How far off it: -1 … 1
  * @returns {number} 0 (leaves lie over it) … 1
  */
-export function seenAt(place, at, side) {
-  if (place.bark) return AntBark.seenAt(place, at, side)
-  return place.seen ? halfAt(place.seen, at) : 1
+export function seenAt({ seen }, at) {
+  return seen ? halfAt(seen, at) : 1
 }
 
 /**

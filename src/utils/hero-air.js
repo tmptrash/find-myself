@@ -105,6 +105,14 @@ export function standUp(inst, share) {
   })
   tell(inst)
 }
+/**
+ * How much lower than standing he is, caught by the ground with so much of the tuck left.
+ * @param {number} share - 1 … 0
+ * @returns {number} Px
+ */
+export function sunkBy(share) {
+  return (STAND.top - CAUGHT.top) * smooth(share)
+}
 function newSpring() {
   return { at: 0, speed: 0 }
 }

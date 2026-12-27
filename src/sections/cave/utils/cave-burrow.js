@@ -805,10 +805,10 @@ function lowestTop(floor, x, flat) {
 // the highest point of the floors' base lines (a floor's knots, not its
 // start: the corridor's floor climbs a long way up the chamber) — a
 // picture of the cave above that (the menu's) is painted without laying
-// them out at all.
+// them out at all. None is dug in a floor with a span of its own (Layout.FLOOR_SPANS).
 //
 function topY() {
-  return Math.min(...CAVE_CFG.eco.floors.map(id => highestOf(Layout.PLATFORMS.find(p => p.id === id)))) - DIG_OVER
+  return Math.min(...CAVE_CFG.eco.floors.filter(id => !Layout.FLOOR_SPANS[id]).map(id => highestOf(Layout.PLATFORMS.find(p => p.id === id)))) - DIG_OVER
 }
 function highestOf(p) {
   return p.top ? Math.min(...p.top.map(([, y]) => y)) : p.y

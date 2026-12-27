@@ -85,7 +85,10 @@ const MIN_AIR_TIME_FOR_JUMP = 0.06
 // height in one frame. Instead he unfolds over LAND_UNFOLD_SEC — however
 // little he was tucked: a short unfold over a slight tuck still read as a
 // jerk up — his feet right on the ground (HeroAir.standUp): they never leave
-// the platform, only the body straightens. A tuck that lifts the feet less
+// the platform, only the body straightens. Running on, he does so at once
+// instead, his body let down by as much as he was tucked (LAND_SINK_MOST px
+// at the most) and up again at LAND_SINK_RATE a second: on a small rock he
+// was over it before he had unfolded, and slid across it in one pose. A tuck that lifts the feet less
 // than LAND_UNFOLD_MIN_RISE px just snaps.
 //
 const LAND_SNAP_FRAMES = 2
@@ -98,6 +101,12 @@ const NO_SHIFT = { x: 0, y: 0 }
 const LET_GO = 1
 const LAND_UNFOLD_SEC = 0.22
 const LAND_UNFOLD_MIN_RISE = 6
+const LAND_SINK_MOST = 7
+const LAND_SINK_RATE = 11
+//
+// Come down, he runs on from this phase of the run: the foot that was behind in the air is behind.
+//
+const LAND_RUN_PHASE = 0.5
 const JUMP_SQUASH_TIME = 0.03
 const JUMP_CEILING_CLEARANCE = 44
 //
@@ -404,6 +413,7 @@ export function create(config) {
     landSnapFrames: 0, // Frames left after touchdown in which the body stands on the ground at once
     landUnfold: 0,    // Tuck share (1 at a jump's top) a hero caught tucked still unfolds from
     landUnfoldFrom: 1, // Tuck share the unfold started at
+    landSink: 0,      // How far down his running body still is after a tucked landing (px)
     eyeOffsetX: 0,
     eyeOffsetY: 0,
     targetEyeX: 0,
@@ -1383,9 +1393,10 @@ function onUpdate(inst) {
       showInAir(inst)
       syncJumpCollision(inst)
     if (!inst.wasJumping) {
-      inst.runPhase = 0
+      inst.runPhase = LAND_RUN_PHASE
       inst.isRunning = false
       inst.wasJumping = true
+      inst.landSink = 0
       inst.jumpPhase = 'jumping'
     }
     inst.character.flipX = inst.direction === -1
@@ -1427,6 +1438,7 @@ function onUpdate(inst) {
     //
     // Caught tucked: he stands up from it before idle or the run
     //
+    isMoving && inst.landUnfold > 0 && runOutOfTuck(inst)
     if (inst.landUnfold > 0 && unfoldLanding(inst)) {
       inst.character.flipX = inst.direction === -1
       return
@@ -2067,12 +2079,14 @@ function posePicture(inst, touchdown) {
   const dt = inst.runPoseOn ? inst.k.dt() : 0
   inst.runPoseOn = on
   if (!on) {
+    inst.landSink = 0
     isIdleSprite(inst.currentEyeSprite) ? poseIdle(inst, landed) : poseStanding(inst)
     return
   }
   inst.standLegsOn = false
   inst.surfaceCandidates = inst.k.get(CFG.game.platformName)
-  HeroLegs.pose(inst.legs, { x: ch.pos.x, y: ch.pos.y, facing: inst.direction, phase: inst.runPhase, groundAt: inst.groundAt, dt })
+  inst.landSink *= Math.exp(-LAND_SINK_RATE * dt)
+  HeroLegs.pose(inst.legs, { x: ch.pos.x, y: ch.pos.y, facing: inst.direction, phase: inst.runPhase, groundAt: inst.groundAt, dt, sink: inst.landSink })
   inst.standDy = inst.legs.bodyDy
 }
 //
@@ -2115,6 +2129,14 @@ function poseInAir(inst, held) {
   held || (inst.airY = pos.y)
   HeroLegs.poseAir(inst.airLegs, { x: pos.x, y: inst.airY, facing: inst.direction, bodyDy: air.bodyDy, lean: air.lean, feet: air.feet })
   inst.standDy = 0
+}
+//
+// Caught tucked, and running on (see LAND_SINK_MOST).
+//
+function runOutOfTuck(inst) {
+  inst.landSink = Math.min(LAND_SINK_MOST, HeroAir.sunkBy(inst.landUnfold))
+  inst.landUnfold = 0
+  inst.runPhase = LAND_RUN_PHASE
 }
 //
 // Runs a tucked landing's unfold on; true while it still shows (as

@@ -971,13 +971,13 @@ export const CAVE_CFG = {
   // hall, the chamber it runs into, the depths under the corridor (their
   // floor, `depths`), and the animals that live there by
   // their own needs, with or without the hero. `floors`: the platforms
-  // they walk (cave-habitat.js).
+  // they walk (cave-habitat.js; of the hall's floor only its far end: Layout.FLOOR_SPANS).
   // Colours: what they have dug into the soil (cave-burrow.js) is painted
   // in the soil's own brown a few shades darker, never black; the glowing
   // aphid's glow is the only cool colour down here.
   //
   eco: {
-    floors: ['passage', 'depths'],
+    floors: ['passage', 'depths', 'hallFloor'],
     //
     // Whether the surface the walkers' rays land on is drawn, as a red
     // line (cave-eco-ray.js): not, but from the layers panel.

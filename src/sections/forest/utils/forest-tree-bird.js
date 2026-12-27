@@ -12,11 +12,15 @@ const KIND = BirdBody.kindOf({
   scale: 0.06,
   seed: 8800,
   body: [196, 68, 586, 524],
-  egg: { x: 470, y: 334, long: 268, high: 222, lean: -0.6, deep: 205 },
+  outline: {
+    deep: 205,
+    cuts: [[74, 553, 561], [84, 505, 610], [98, 474, 640], [116, 432, 668], [140, 394, 690], [164, 372, 698], [190, 344, 698], [218, 312, 716], [256, 280, 726], [304, 254, 732], [354, 234, 734], [404, 220, 724], [452, 218, 700], [496, 240, 662], [532, 272, 624], [558, 322, 580], [574, 380, 526], [582, 440, 480]]
+  },
+  beak: { cuts: [[690, 166, 211, 50], [708, 163, 213, 44], [730, 164, 208, 33], [756, 168, 194, 19], [782, 175, 184, 4]] },
   axis: { x: 474, y: 676 },
   middle: { x: 470, y: 350 },
   neck: { x: 548, y: 270 },
-  head: { x: 0.74, y: -0.67, from: 30, to: 190 },
+  head: { x: 0, y: -1, from: -140, to: 140 },
   eye: { x: 628, y: 186, r: 25, pupil: 20 },
   cheek: [560, 200, 34, 34],
   mouth: {
@@ -65,7 +69,7 @@ const LEAVES = [{ name: 'crestBig', x: 586, y: 104, along: -2.5 }, { name: 'cres
 // The lower half of the beak: it opens round its hinge by `open` rad at the most, laid in cuts along the beak (picture X's).
 //
 const JAW = { x: 696, y: 200, open: 0.95, cuts: [684, 704, 723.4, 782] }
-const jawDepth = JAW.cuts.map(x => [0, 1].map(edge => BirdBody.depthAt(KIND, x, KIND.pieces.jaw.box[1 + edge * 2])))
+const jawDepth = JAW.cuts.map(x => [0, 1].map(edge => BirdBody.beakDepth(KIND, x, KIND.pieces.jaw.box[1 + edge * 2])))
 const picture = lazyPicture(URL, img => BirdBody.cutSheet(img, KIND), true)
 const from = { x: 0, y: 0, z: 0 }
 const right = { x: 0, y: 0, z: 0 }
@@ -120,7 +124,8 @@ export function lay(inst, pose) {
   layTail(inst)
   LEAVES.forEach(leaf => layLeaf(inst, leaf))
   BirdBody.layBody(inst)
-  layJaw(inst)
+  layJaw(inst, -near)
+  layJaw(inst, near)
   layWing(inst, near > 0 ? 'wingNear' : 'wingFar', near)
 }
 function layLeg(inst, { name, x, z }) {
@@ -139,14 +144,14 @@ function layTail(inst) {
 function layLeaf(inst, { name, x, y, along }) {
   layAlong(inst, name, x, y, along - inst.pose.crest, CREST, 1)
 }
-function layJaw(inst) {
+function layJaw(inst, side) {
   const [, y1, , y2] = inst.kind.pieces.jaw.box
   const turn = inst.pose.gape * JAW.open
   const cos = Math.cos(turn)
   const sin = Math.sin(turn)
   JAW.cuts.forEach((x, i) => {
-    layJawPoint(inst, edges[0], x - JAW.x, y1 - JAW.y, cos, sin, jawDepth[i][0])
-    layJawPoint(inst, edges[1], x - JAW.x, y2 - JAW.y, cos, sin, jawDepth[i][1])
+    layJawPoint(inst, edges[0], x - JAW.x, y1 - JAW.y, cos, sin, jawDepth[i][0] * side)
+    layJawPoint(inst, edges[1], x - JAW.x, y2 - JAW.y, cos, sin, jawDepth[i][1] * side)
     BirdBody.layCut(inst, 'jaw', x, edges[0], edges[1], i === 0)
   })
 }

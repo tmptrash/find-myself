@@ -329,9 +329,10 @@ export function sampleBodyTones(canvas, hip = HeroPicture.RUN_HIP_POINTS[NEAR_LE
  * @param {number} cfg.phase - Gait phase 0..1
  * @param {function(number, number): (number|null)} cfg.groundAt - Surface Y under (x, from y), null when none
  * @param {number} cfg.dt - Seconds since the last pose (0 snaps the body to its surface height)
+ * @param {number} [cfg.sink=0] - How far down the body is let over its legs (px)
  */
 export function pose(inst, cfg) {
-  const { x, y, facing, phase, groundAt, dt } = cfg
+  const { x, y, facing, phase, groundAt, dt, sink = 0 } = cfg
   const flatGround = y + HeroPicture.FEET_Y - HALF
   const count = inst.hips.length
   let sum = 0
@@ -349,7 +350,7 @@ export function pose(inst, cfg) {
   })
   const target = planted ? clampShift(sum / planted) : 0
   inst.shift = dt > 0 ? inst.shift + (target - inst.shift) * Math.min(1, dt * SURFACE_SHIFT_RATE) : target
-  inst.bodyDy = inst.shift + BOB * 0.5 * Math.cos(phase * Math.PI * 2 * count)
+  inst.bodyDy = inst.shift + sink + BOB * 0.5 * Math.cos(phase * Math.PI * 2 * count)
   inst.bodyX = x
   inst.bodyTop = y + inst.bodyDy - HALF
   inst.facing = facing

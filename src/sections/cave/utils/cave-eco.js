@@ -161,6 +161,12 @@ const LOOSE_STEP = 3
 // gone off the roots' floor, it gives it up, and another is sent.
 //
 const CORRIDOR_ID = 'passage'
+//
+// A flower in a pen of its own feeders (Layout.LOUSE_PENS `isFeeding`) has
+// one at each of its humps for good: sent back to it whenever anything has
+// taken it off, no bite of theirs taking a hump down past LASTING_EATEN
+// steps (it grows back meanwhile: they never gnaw it away).
+//
 const ERRAND_FIRST = 60
 const ERRAND_EVERY = 50
 const ERRAND_EVERY_RANGE = 70
@@ -172,6 +178,7 @@ const ERRAND_GNAW_RANGE = 3
 const ERRAND_SPARE = 20
 const ERRAND_PACE = 24
 const SPOT_TAKEN = 30
+const LASTING_EATEN = 1
 const ROOT_BITE = 1.3
 const ROOT_BITE_RANGE = 0.9
 const PIT_THROES = 2
@@ -907,11 +914,8 @@ export function setPitRoot(inst, root) {
  * @param {(spot: Object) => number} eaten - How many steps the hump at a spot is eaten down by now (0: whole)
  */
 export function setRoots(inst, spots, barred, eaten) {
-  const flowers = [...new Set(spots.map(spot => spot.flower))]
-  inst.roots.jobs = flowers.map(flower => {
-    const own = spots.filter(spot => spot.flower === flower)
-    return { spots: own, floor: inst.floors.findIndex(f => f.id === own[0].on), wait: Math.random() * ERRAND_FIRST, louse: null, spot: null, left: 0, gnaw: 0, biteIn: 0 }
-  })
+  const flowers = [...new Set(spots.map(spot => spot.flower))].map(flower => spots.filter(spot => spot.flower === flower))
+  inst.roots.jobs = flowers.flatMap(own => (isFeedingPlace(own[0]) ? own.map(spot => rootJob(inst, [spot], true)) : [rootJob(inst, own, false)]))
   inst.roots.barred = barred
   inst.roots.eaten = eaten
 }
@@ -1056,11 +1060,16 @@ export function heroLanded(inst, x, y, on, air) {
     const louse = inst.lice[i]
     const d = Math.abs(louse.x - x)
     if (louse.floor !== floor || d > CURL_R || !Woodlouse.isAbout(louse)) continue
+    const shaken = louse.pen?.shaken
+    if (shaken) {
+      d <= shaken.reach && air >= shaken.air && Math.abs(louse.y - y) <= shaken.up && Woodlouse.jolt(louse, inst.floors[louse.floor], x)
+      continue
+    }
     if (d > FLIP_R || air < HARD_AIR) {
       Woodlouse.startle(louse, inst.floors[louse.floor])
       continue
     }
-    Woodlouse.jolt(louse, inst.floors[louse.floor])
+    Woodlouse.jolt(louse, inst.floors[louse.floor], x)
   }
 }
 
@@ -2060,7 +2069,7 @@ function keepStocked(inst, pen) {
     x !== null && lost.length && Woodlouse.remove(lost.pop())
     if (own.filter(louse => louse.live).length >= most) return
     const from = x ?? inst.view.right + KEPT_OFF
-    if (from > pen.from) return
+    if (x === null && from > pen.from) return
     placeLouse(inst, slotFor(inst, true), { floor: floor.i, x: from, den: -1, pen })
     own.push(inst.lice[inst.lice.length - 1])
   }
@@ -2245,13 +2254,23 @@ function gnawFlower(inst, job, dt) {
   const crunch = Woodlouse.crunches(louse, dt, dips)
   if (!dips) return
   const mouth = Woodlouse.mouthSpot(louse, inst.roots.mouth)
-  const bites = job.biteIn <= 0
+  const bites = job.biteIn <= 0 && (!job.isLasting || inst.roots.eaten(job.spot) < LASTING_EATEN)
   inst.onChew?.(mouth.x, mouth.y)
   inst.onRootChew?.(job.spot)
   ;(crunch || bites) && inst.onGnaw?.(mouth.x, mouth.y)
   if (!bites) return
   job.biteIn = ROOT_BITE + Math.random() * ROOT_BITE_RANGE
   inst.onRootBite?.(job.spot, mouth.x, mouth.y)
+}
+//
+// A flower's roots to be gnawed: at any of its spots by one now and then — or, `isLasting`, at the one
+// given for good.
+//
+function rootJob(inst, spots, isLasting) {
+  return { spots, isLasting, floor: inst.floors.findIndex(f => f.id === spots[0].on), wait: isLasting ? 0 : Math.random() * ERRAND_FIRST, louse: null, spot: null, left: 0, gnaw: 0, biteIn: 0 }
+}
+function isFeedingPlace({ on, x }) {
+  return Layout.LOUSE_PENS.some(pen => pen.isFeeding && pen.on === on && x >= pen.x1 && x <= pen.x2)
 }
 //
 // The woodlouse nearest one of a flower's humps that can get there sent to
@@ -2275,8 +2294,8 @@ function sendToRoot(inst, job) {
     }
   }
   if (!job.louse) return
-  job.left = Math.abs(job.spot.x - job.louse.x) / ERRAND_PACE + ERRAND_SPARE
-  job.gnaw = ERRAND_GNAW + Math.random() * ERRAND_GNAW_RANGE
+  job.left = job.isLasting ? Infinity : Math.abs(job.spot.x - job.louse.x) / ERRAND_PACE + ERRAND_SPARE
+  job.gnaw = job.isLasting ? Infinity : ERRAND_GNAW + Math.random() * ERRAND_GNAW_RANGE
   job.biteIn = ROOT_BITE
   Woodlouse.setErrand(job.louse, job.spot)
 }

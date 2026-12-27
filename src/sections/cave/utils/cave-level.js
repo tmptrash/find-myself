@@ -1647,7 +1647,7 @@ function updateHero(inst, char) {
   const held = onPads || (shows(inst, Layers.LAYER.STRIDERS) && inst.striders.some(strider => Strider.holds(strider, x, feet)))
   char.z = !onPads && Layout.isInLake(x, y + SHORE_DIP) ? Z_WADING_HERO : CFG.visual.zIndex.player
   wadeLake(inst, char, !held && Layout.isInLake(x, y))
-  if (Stakes.hits(inst.stakes, x, feet, STAKE_HALF)) return killHero(inst, Layout.STAKES.backX)
+  if (!heroHidden(inst) && Stakes.hits(inst.stakes, x, feet, STAKE_HALF)) return killHero(inst, Layout.STAKES.backX)
   if (poisonedByGlowPool(inst, x, feet)) return killHero(inst, Layout.GLOW_POOL.backX)
   y > FALL_OUT_Y && killHero(inst)
 }
@@ -2354,7 +2354,8 @@ function standingHero(inst) {
 // The layers panel's `hidden hero` ticked (a debug aid): the hero is
 // drawn see-through (HIDDEN_HERO_OPACITY) and nothing in the cave heeds
 // him — none sees, hunts, seizes, shoots or flees him (heroPos null, no
-// hero for the burrows' world, as safe as just after a comeback).
+// hero for the burrows' world, as safe as just after a comeback), nor do
+// the stakes hurt him: he walks through them.
 //
 function heroHidden(inst) {
   return Layers.isOn(inst.layers, Layers.LAYER.HIDDEN_HERO)
@@ -4197,7 +4198,7 @@ function settleOnStep(inst, char) {
 // never drawn in the rock): back out of a wall's broken face (the side
 // walls', the depths' right wall's: Platform.depthsWallX — moveBack; the
 // tongue's underside over the prong as drawn: Layout.prongWallX, read
-// once — prongUnder) — only while he is in play (not dead, nor in the
+// once — prongUnder; the face of the step down onto the tongue's shelf: Ground.dropFaceX) — only while he is in play (not dead, nor in the
 // trumpet). His middle is his X, not his hitbox's (that shifts a few px as
 // his sprite's frame changes size, and would nudge him off the wall as he
 // stops).
@@ -4211,8 +4212,9 @@ function keepOffWalls(inst, char) {
   const bottom = top + box.height
   inst.prongUnder ??= Layout.prongUnderOf(Surface.isSoil)
   const left = Math.max(Layout.wallFaceOver(-1, top, bottom) - WALL_TOUCH, Layout.prongWallX(mid, top, bottom, inst.prongUnder)) + half
+  const face = Ground.dropFaceX(mid, bottom) + SIDE_HALF
   const right = Math.min(Layout.wallFaceOver(1, top, bottom), Platform.depthsWallX(mid + half, top, bottom)) + WALL_TOUCH - half
-  let x = Math.max(left, Math.min(right, mid))
+  let x = Math.max(left, face, Math.min(right, mid))
   const grounded = inst.rodeStep || char.isGrounded()
   const floor = grounded && inst.stepPlatform?.moving ? Ground.walkUnder(mid, bottom - UNDER_REACH, bottom + UNDER_REACH, true)?.platform : null
   floor && (x = offLedge(floor, offLedge(floor, x, half, bottom, -1), half, bottom, 1))

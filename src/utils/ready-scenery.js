@@ -219,7 +219,7 @@ export function walkedGround() {
 }
 
 /**
- * What the ants climb, as it stands in the view: each piece's middle, foot and size.
+ * What the fireflies rest on, as it stands in the view: each piece's middle, foot and size.
  * @returns {{trunks: Array<Object>, plants: Array<Object>, front: Array<Object>}} Pieces {s, x, y, w, h, flip}: the big trees, what grows at their feet and along the ground, the boulders with the grass before them
  */
 export function laidPieces() {

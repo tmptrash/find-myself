@@ -148,6 +148,8 @@ const K = PLATFORM_KIND
 // ledge growing out of it there — a soft band `width` px in from it, see
 // cave-earth.js fades), `edgeGap` (a box its underside's edge is not laid
 // in) and
+// `drop` (from x1 to x2 its top falls to the right by a face nobody stands on: off its lip one falls,
+// from its foot one only jumps up: cave-ground.js),
 // `closeFeet` (a stretch from x1 to x2 where the hero's feet keep close to
 // steep soil: cave-ground.js), `roughFace` (an upright face of it broken into
 // ribs: see PRONG_FACE). A float is `w` px wide, centred on `x`, the middle of
@@ -197,10 +199,15 @@ const HALL_UNDERSIDE = grownKnots([[0, 1314], [70, 1326], [150, 1318], [215, 135
 // that eye. The
 // tongue's tip is such a round nose too (TONGUE_END, trimmed along its own
 // curve: TONGUE_TIP_CLIP).
+// Short of its tip the tongue's top steps down (SHELF) onto a shelf, by a face the hero jumps back
+// up (he rises some 97 px): two woodlice sit there under it at a dry flower's roots (LOUSE_PENS,
+// DRY_FLOWERS); past them a low swell of soil, and from it the shelf sinks a little to the tip.
 //
 const TONGUE_TIP_X = 3780
-const TONGUE_TOP = [[2330, 772], [2470, 724], [2620, 650], [2760, 590], [2900, 552], [3100, 536], [3350, 534], [3600, 540], [TONGUE_TIP_X, 548]]
-const TONGUE_UNDER = [[2260, 1560], [2360, 1520], [2460, 1400], [2560, 1240], [2640, 1136], [2672, 1112], [2682, 1102], [2687, 1066], [2694, 985], [2700, 940], [2714, 880], [2722, 838], [2748, 796], [2795, 768], [2870, 736], [2945, 688], [3040, 676], [3110, 648], [3205, 660], [3290, 641], [3350, 655], [3440, 626], [3530, 640], [3610, 618], [3700, 624], [TONGUE_TIP_X, 618]]
+const TONGUE_TOP = [[2330, 772], [2470, 724], [2620, 650], [2760, 590], [2900, 552], [3100, 536], [3350, 533], [3430, 536], [3480, 535], [3497, 540], [3506, 551], [3511, 568], [3515, 585], [3523, 599], [3534, 608], [3552, 613], [3600, 616], [3660, 614], [3692, 608], [3716, 600], [3734, 600], [3756, 606], [TONGUE_TIP_X, 612]]
+export const SHELF = { x1: 3536, x2: TONGUE_TIP_X }
+const SHELF_DROP = { x1: 3494, x2: 3556 }
+const TONGUE_UNDER = [[2260, 1560], [2360, 1520], [2460, 1400], [2560, 1240], [2640, 1136], [2672, 1112], [2682, 1102], [2687, 1066], [2694, 985], [2700, 940], [2714, 880], [2722, 838], [2748, 796], [2795, 774], [2870, 762], [2945, 734], [3040, 738], [3110, 712], [3205, 728], [3290, 704], [3350, 722], [3440, 700], [3530, 738], [3610, 726], [3700, 736], [TONGUE_TIP_X, 708]]
 const PRONG = { x1: 2600, x2: 2900, top: 1062, rootBottom: 1212, end: { round: 24, lean: 4, bow: 10, share: 1 }, clip: { from: 2865, along: 17 } }
 const PRONG_TOP = [[PRONG.x1, 1026], [2682, 1026], [2694, 1031], [2704, 1041], [2716, 1046], [2734, 1054], [2756, 1056], [2790, 1058], [2850, 1061], [PRONG.x2, 1066]]
 const PRONG_BOTTOM = [[PRONG.x1, PRONG.rootBottom], [2650, 1206], [2690, 1194], [2725, 1179], [2762, 1167], [2800, 1159], [2838, 1153], [2870, 1150], [2894, 1149], [PRONG.x2, 1150]]
@@ -470,6 +477,7 @@ export const PLATFORMS = [
     fadeUnder: { x1: PRONG.x1 + PRONG_FADE.x1, x2: PRONG.x1 + PRONG_FADE.x2, width: PRONG_FADE.width },
     end: TONGUE_END,
     topClip: TONGUE_TIP_CLIP,
+    drop: SHELF_DROP,
     roughFace: PRONG_FACE,
     kind: K.LEDGE,
     seed: 31
@@ -574,6 +582,7 @@ export const DRY_FLOWERS = [
   { on: 'passage', x: 3582, tall: 80, lean: -1, look: FLOWER.PODS, bow: 3, head: 1.1, outer: [-1], seed: 383 },
   { on: 'depths', x: 1560, tall: 90, lean: 1, look: FLOWER.CONE, bow: 4, head: 1.05, outer: [1], seed: 389 },
   { on: 'depths', x: 2780, tall: 62, lean: -1, look: FLOWER.BELLS, bow: -2, head: 0.95, outer: [-1, 1], seed: 397 },
+  { on: HALL_FLOOR_ID, x: 3618, tall: 46, lean: 1, look: FLOWER.ROSETTE, bow: 0, head: 0.9, outer: [], seed: 409 },
   { on: 'depths', x: 3120, tall: 98, lean: 1, look: FLOWER.LANTERN, bow: 2, head: 1.1, outer: [-1], seed: 401 }
 ]
 export const DRY_FLOWER_CLEAR = 80
@@ -614,6 +623,11 @@ export const HAGGY_ZONE = { x1: STAKES.backX + HAGGY_ZONE_PAST, x2: DEPTHS_END, 
 // comes up the tunnel — each one rolled out of the pen was made up for by
 // a newcomer and then crawled back, and they gathered by the pool without
 // end.
+// The last pen is the shelf at the tongue's end: its two never leave it — they sit gnawing at the
+// roots of the flower there, one on either side (`isFeeding`: cave-eco.js), always made up for out of
+// sight, never by one crawling in. No landing on the top over them scares them; one on the shelf
+// itself throws them both on their backs (`shaken`: after `air` s in the air already — he drops off
+// the step —, within `reach` px of it, no more than `up` px over or under them).
 //
 const CHAMBER_LICE_MOST = 7
 const CREST_PEN_X1 = 3724
@@ -621,8 +635,14 @@ const HERD_CLEAR = 110
 export const LOUSE_PENS = [
   { on: 'passage', x1: 490, x2: 742, count: 5, spared: true, isKept: true, from: GUARD_EYE_X - HERD_CLEAR },
   { on: 'passage', x1: CREST_PEN_X1, x2: POCKET_POOL.x1 - 10, count: 5, every: 4, most: CHAMBER_LICE_MOST, room: { x1: GUARD_EYE_X, x2: WORLD_W } },
-  { on: 'passage', x1: THORN_SHOOTERS[0].x + HERD_CLEAR, x2: THORN_SHOOTERS[1].x - HERD_CLEAR, count: 6, spared: true }
+  { on: 'passage', x1: THORN_SHOOTERS[0].x + HERD_CLEAR, x2: THORN_SHOOTERS[1].x - HERD_CLEAR, count: 6, spared: true },
+  { on: HALL_FLOOR_ID, x1: SHELF.x1 + 12, x2: 3690, count: 2, isKept: true, from: -Infinity, isFeeding: true, shaken: { air: 0.15, reach: 170, up: 45 } }
 ]
+//
+// The stretch of a platform its animals live on, where that is not all of
+// it (cave-habitat.js): of the hall's floor only the tongue's shelf.
+//
+export const FLOOR_SPANS = { [HALL_FLOOR_ID]: SHELF }
 //
 // The blind newt's pen in the chamber right of its stalk-eye, up to the
 // mouth of the burrow going down under the slope there (cave-burrow.js:

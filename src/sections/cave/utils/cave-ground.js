@@ -21,6 +21,8 @@ import * as LayerScan from './cave-layer-scan.js'
 // STEEP_SPAN px either side), down to STEEP_HALF_W —: held on the highest
 // point WALK_HALF_W away up a steep climb, he stood well over the soil
 // drawn under him.
+// Down a platform's `drop` there is no walking line at all, from DROP_EASE px under its lip's to DROP_FOOT px
+// over its foot's: he falls there, along its face (dropFaceX), which stops him at its foot before that line ends.
 //
 const WALK_HALF_W = 9
 const WALK_SMOOTH = 5
@@ -35,6 +37,10 @@ const WALK_SINK_MAX = 1
 const STEEP_HALF_W = 3
 const STEEP_SPAN = 12
 const STEEP_NARROW = 12
+const DROP_EASE = 8
+const DROP_FOOT = 17
+const DROP_BITE = 4
+const DROP_NEAR = 30
 //
 // A falling hero is caught only with at least this much of him over the
 // platform: his centre at most CATCH_OVERHANG px past a line's end.
@@ -177,6 +183,24 @@ export function topAt(p, x) {
 }
 
 /**
+ * The face of a platform's drop (its `drop`) by a body at x with its feet at `feet`, on the drop or
+ * right by its foot: the soil's last X that stands over those feet; -Infinity anywhere else.
+ * @param {number} x - World X of its middle
+ * @param {number} feet - World Y of its feet
+ * @returns {number}
+ */
+export function dropFaceX(x, feet) {
+  for (let i = 0; i < Layout.PLATFORMS.length; i++) {
+    const p = Layout.PLATFORMS[i]
+    if (!p.drop || x < p.drop.x1 || x > p.drop.x2 + DROP_NEAR || feet > topAt(p, p.drop.x2) + DROP_NEAR) continue
+    let face = -Infinity
+    for (let at = p.drop.x1; at <= p.drop.x2 && topAt(p, at) < feet - DROP_BITE; at++) face = at
+    return face
+  }
+  return -Infinity
+}
+
+/**
  * The lake's water column by column, scanned off the lake floor's art once
  * per page: where it starts (the surface) and the soil under it (its bed); NaN where a column has none.
  * @returns {{x0: number, tops: Float32Array, beds: Float32Array}}
@@ -259,6 +283,7 @@ function lineOf(p) {
   trimEnds(raw.tops)
   bridgeGaps(raw.tops)
   const walk = walkLine(raw.tops, c => halfUnder(p, raw, c))
+  p.drop && cutDrop(walk, raw.x0 - WALK_HALF_W, p.drop)
   const first = raw.tops.findIndex(y => !Number.isNaN(y))
   const last = raw.tops.findLastIndex(y => !Number.isNaN(y))
   const line = { x0: raw.x0, raw: raw.tops, x1: raw.x0 + first, x2: raw.x0 + last, walkX0: raw.x0 - WALK_HALF_W, walk }
@@ -424,6 +449,14 @@ function walkLine(tops, halfAt) {
   walk.forEach((y, c) => Number.isNaN(y) || (walk[c] = Math.min(y, high[c] + WALK_SINK_MAX)))
   clipToReach(walk, tops)
   return walk
+}
+//
+// No walking line down a drop's face (see DROP_EASE).
+//
+function cutDrop(walk, x0, { x1, x2 }) {
+  const lip = walk[x1 - x0] + DROP_EASE
+  const foot = walk[x2 - x0] - DROP_FOOT
+  for (let c = x1 - x0; c <= x2 - x0; c++) walk[c] > lip && walk[c] < foot && (walk[c] = NaN)
 }
 //
 // The half width of the support under his feet at a platform's raw column c

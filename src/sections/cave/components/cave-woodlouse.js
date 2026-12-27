@@ -519,10 +519,14 @@ const NUDGE = 70
 //   legs folded away, the ring open (nothing drawn inside it: what is
 //   behind shows through); the ring's middle is BALL_R px over the ground
 //   and the ring turns as it rolls;
-// - thrown on its back, it goes over in the air: a hop of FLIP_HOP px
-//   and half a turn in FLIP_TIME s; there its legs wave in the air (LEGS:
-//   where along its back each is hinged; SPLAY rad apart at the ends,
-//   waving WAVE rad at WAVE_HZ, each LEG_PHASE on from the one before);
+// - thrown on its back by a landing (TOSS), it flies up as a thing thrown
+//   does and turns half over in the air, at one pace, away from where he
+//   came down, drawing its ends in as it flies; it comes down on its back,
+//   bounces a little and rocks itself still. Turning over to die it only
+//   rolls: a hop of FLIP_HOP px and half a turn in FLIP_TIME s. There its
+//   legs wave in the air (LEGS: where along its back each is hinged; SPLAY
+//   rad apart at the ends, waving WAVE rad at WAVE_HZ, each LEG_PHASE on
+//   from the one before);
 // - righting itself (RIGHT_TIME s), it first rocks (ROCKS swings of up
 //   to ROCK_TURN rad over the first ROCK of the time), then rolls on over
 //   the other half turn with a hop of RIGHT_HOP px.
@@ -591,6 +595,16 @@ const LEG_STRETCH = 1.25
 const HIP_DOWN = 1
 const FLIP_TIME = 0.38
 const FLIP_HOP = 13
+//
+// The toss: `up` px high, up to `less` of it less at `far` px from the
+// landing, `vary` of it more or less by chance; `g`: what pulls it down
+// (px/s²); `drift`: how fast it is carried off meanwhile (px/s); `lag`: how
+// long the blow takes to reach it (s a px); `bend`: how far it bends round
+// in the air (rad); `bounce`: how much of its height it bounces up once;
+// it rocks `rock` rad at `rockHz` rad/s, dying away at `calm` per s.
+//
+const TOSS = { up: 40, less: 0.35, far: 150, vary: 0.12, g: 1150, drift: 44, lag: 0.0005, bend: 0.8, bounce: 0.09, rock: 0.24, rockHz: 13, calm: 4.5 }
+const TOSS_OVER = 1.5
 const ROCK = 0.5
 const ROCKS = 3
 const ROCK_TURN = 0.4
@@ -724,6 +738,7 @@ export function create(cfg) {
     goal: cfg.x,
     wait: Math.random() * PAUSE_RANGE,
     flipFor: 0,
+    toss: { up: 0, time: 0, way: 0, vx: 0 },
     stood: false,
     restL: false,
     restR: false,
@@ -969,8 +984,9 @@ export function dropAt(inst, x, y) {
  * the pool's water: it runs out of it, see wadeOut); a ball only hops.
  * @param {Object} inst - Woodlouse
  * @param {Object} floor - Its floor
+ * @param {number} x - World X of the landing
  */
-export function jolt(inst, floor) {
+export function jolt(inst, floor, x) {
   if (inst.climb >= 0) return curlUp(inst)
   if (inst.state === STATE.CURLED || inst.state === STATE.ROLLING) {
     inst.vy = -HOP
@@ -983,6 +999,7 @@ export function jolt(inst, floor) {
   inst.flipFor = FLIP + Math.random() * FLIP_RANGE
   inst.into = -1
   setState(inst, STATE.UPSIDE)
+  throwUp(inst, x)
 }
 
 /**
@@ -1071,7 +1088,10 @@ export function lieFor(inst, time) {
  * @param {Object} inst - Woodlouse
  */
 export function seize(inst) {
-  inst.state === STATE.RECOVER && setState(inst, STATE.UPSIDE)
+  if (inst.state === STATE.RECOVER) {
+    setState(inst, STATE.UPSIDE)
+    inst.t = TOSS_OVER
+  }
   inst.flipFor = Math.max(inst.flipFor, inst.t + BITTEN_HOLD)
 }
 
@@ -3171,7 +3191,10 @@ function dieOnBack(inst) {
   inst.into = -1
   inst.vx = 0
   inst.flipFor = Infinity
-  flipped || setState(inst, STATE.UPSIDE)
+  if (flipped) return
+  inst.toss.time = 0
+  inst.toss.way = inst.dir
+  setState(inst, STATE.UPSIDE)
 }
 //
 // Dying on its back (see DRY_TIME): drying, browning, its kick dying away
@@ -3223,12 +3246,12 @@ function inWater(inst, floor) {
 // A wall stops a ball — the cave's side walls, and the depths' right wall
 // (the corridor's slab come down to its floor, Platform.depthsWallX: past
 // its face the floor's line runs on up inside the soil, and a ball pushed
-// on rode up it into the wall and stayed there): put back at the face,
+// on rode up it into the wall and stayed there), and the face of a step in its floor (Ground.dropFaceX): put back at the face,
 // bounced off it (WALL_BOUNCE of its speed), `atWall` that side this
 // frame.
 //
 function hitWalls(inst) {
-  const x1 = Layout.wallFaceOver(-1, inst.y - BALL_R, inst.y + BALL_R) + BALL_R
+  const x1 = Math.max(Layout.wallFaceOver(-1, inst.y - BALL_R, inst.y + BALL_R), Ground.dropFaceX(inst.x, inst.y + BALL_R)) + BALL_R
   const x2 = Math.min(Layout.wallFaceOver(1, inst.y - BALL_R, inst.y + BALL_R), Platform.depthsWallX(inst.x + BALL_R, inst.y - BALL_R, inst.y + BALL_R)) - BALL_R
   if (inst.x >= x1 && inst.x <= x2) return
   inst.atWall = inst.x < x1 ? -1 : 1
@@ -3501,7 +3524,7 @@ function layOut(inst) {
   inst.laid = true
   if (turning) layTurning(inst)
   else if (inst.climb >= 0) layOnWall(inst)
-  else layShell(inst.sx, inst.sy, inst.x + inst.slip.x, ground - up - hopOf(inst) + inst.slip.y + inst.lie, inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * inst.dir + shakeOf(inst), inst.curl, inst.dir, inst.left, isUpright(inst) ? inst.bend : 0, true)
+  else layShell(inst.sx, inst.sy, inst.x + inst.slip.x, ground - up - hopOf(inst) + inst.slip.y + inst.lie, inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * (inst.toss.way || inst.dir) + shakeOf(inst), inst.curl, inst.dir, inst.left, isUpright(inst) ? inst.bend : tossBend(inst), true)
   !turning && inst.nodShare > NOD_LEAST && isUpright(inst) && nod(inst, inst.tilt)
   clearGround(inst, turning)
   inst.maw.share > 0 && (inst.maw.hangs ? hangFrom(inst, inst.y + middleUp(inst) - SPINE_UP) : drawToMaw(inst))
@@ -3826,7 +3849,7 @@ function shakeOf(inst) {
 // itself.
 //
 function spinOf(inst) {
-  if (inst.state === STATE.UPSIDE) return Math.PI * ease(Math.min(1, inst.t / FLIP_TIME))
+  if (inst.state === STATE.UPSIDE) return inst.toss.time > 0 ? tossSpin(inst) : Math.PI * ease(Math.min(1, inst.t / FLIP_TIME))
   if (inst.state !== STATE.RECOVER || inst.flipFor <= 0) return 0
   const u = Math.min(1, inst.t / RIGHT_TIME)
   return u < ROCK ? Math.PI + Math.sin(u / ROCK * ROCKS * Math.PI) * ROCK_TURN * u / ROCK : Math.PI * (1 + ease((u - ROCK) / (1 - ROCK)))
@@ -3836,9 +3859,57 @@ function spinOf(inst) {
 // it rolls back onto its feet.
 //
 function hopOf(inst) {
-  if (inst.state === STATE.UPSIDE) return Math.sin(Math.min(1, inst.t / FLIP_TIME) * Math.PI) * FLIP_HOP
+  if (inst.state === STATE.UPSIDE) return inst.toss.time > 0 ? tossHop(inst) : Math.sin(Math.min(1, inst.t / FLIP_TIME) * Math.PI) * FLIP_HOP
   if (inst.state !== STATE.RECOVER || inst.flipFor <= 0) return 0
   return Math.sin(Math.max(0, Math.min(1, inst.t / RIGHT_TIME) - ROCK) / (1 - ROCK) * Math.PI) * RIGHT_HOP
+}
+//
+// Thrown up by a landing at x (see TOSS): how high, how long it flies, which way it goes over.
+//
+function throwUp(inst, x) {
+  const { toss } = inst
+  const far = Math.abs(inst.x - x)
+  toss.up = TOSS.up * (1 - TOSS.less * Math.min(1, far / TOSS.far)) * (1 + (Math.random() * 2 - 1) * TOSS.vary)
+  toss.time = 2 * Math.sqrt(2 * toss.up / TOSS.g)
+  toss.way = Math.sign(inst.x - x) || inst.dir
+  toss.vx = toss.way * TOSS.drift
+  inst.vx = 0
+  inst.t = -far * TOSS.lag
+}
+//
+// On its back: carried off a little while it is in the air, over its ground; heard as it comes down; its time up, it rights itself.
+//
+function lieOnBack(inst, dt, eco, seen) {
+  const { toss } = inst
+  const floor = eco.floors[inst.floor]
+  const flies = toss.time > 0 && inst.t - dt < toss.time
+  if (flies && floor) {
+    inst.t > 0 && stepHeld(inst, floor, inst.x + toss.vx * dt)
+    seen ? feelGround(inst, floor, dt) : lieOnLine(inst, floor, dt)
+    inst.t >= toss.time && (inst.thud = TOSS.g * toss.time * HALF)
+  }
+  inst.t >= inst.flipFor && inst.left >= 1 && setState(inst, STATE.RECOVER)
+}
+function tossSpin({ t, toss }) {
+  const down = t - toss.time
+  if (down < 0) return Math.PI * Math.max(0, t) / toss.time
+  return Math.PI + Math.sin(down * TOSS.rockHz) * TOSS.rock * Math.exp(-down * TOSS.calm)
+}
+function tossHop({ t, toss }) {
+  const u = Math.max(0, t) / toss.time
+  if (u < 1) return arcUp(u) * toss.up
+  return arcUp(Math.min(1, (u - 1) / Math.sqrt(TOSS.bounce))) * toss.up * TOSS.bounce
+}
+//
+// How far its body bends as it is thrown (rad): from the bend it stood in, its ends drawn in in the air, straight again once down.
+//
+function tossBend({ state, t, toss, bend }) {
+  if (state !== STATE.UPSIDE || toss.time <= 0) return 0
+  const u = Math.min(1, Math.max(0, t) / toss.time)
+  return bend * (1 - u) + arcUp(u) * TOSS.bend
+}
+function arcUp(u) {
+  return 4 * u * (1 - u)
 }
 //
 // How hard its loose legs kick: on its back, righting itself, or only
@@ -3955,7 +4026,7 @@ function move(inst, dt, eco, seen) {
   }
   inst.atRoot = false
   if (ball) roll(inst, dt, eco)
-  else if (inst.state === STATE.UPSIDE) inst.t >= inst.flipFor && inst.left >= 1 && setState(inst, STATE.RECOVER)
+  else if (inst.state === STATE.UPSIDE) lieOnBack(inst, dt, eco, seen)
   else if (inst.state === STATE.RECOVER) inst.t >= (inst.flipFor > 0 ? RIGHT_TIME : OPEN_TIME * inst.pace.open) && standUp(inst)
   else if (inst.climb >= 0) climbOn(inst, dt)
   else walk(inst, dt, eco, seen)

@@ -7,6 +7,13 @@ import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-para
 // is laid over an egg (it lies within the painted outline, or a gap shows down the breast) — its near half, and mirrored its far one — so the bird turns round showing its breast
 // and both its eyes, bends its neck, nods. All birds of one depth are one mesh.
 //
+// Or it is laid over a shape turned as on a lathe (`outline`): every level cut through the bird is an ellipse as wide as it is
+// painted there. Its head turned, each cut is turned by a share of that told by its height alone, so nothing on its breast
+// folds and its sides stay round, however far it looks round. The feathers sticking out past the outline (FRINGE px)
+// are seen only where the bird is seen from its side: gone by FRINGE_GONE of a quarter turn (its sine). By then its
+// painting is taken from no nearer the painted edge than INNER.most of the way there, drawn in from INNER.from on (down and up: INNER_Y): the edge itself is
+// ragged and see-through, and would show down the middle of its breast.
+//
 // A place on a bird is told in px of its picture (facing right) and `z`, how far out of the picture towards the viewer; its
 // feet stand at the plan's `axis`, which it also turns round. `yaw`: 0 to the right … PI / 2 at the viewer … PI to the left.
 //
@@ -25,6 +32,15 @@ const WHITE = '#ffffff'
 //
 const COLS = 10
 const ROWS = 8
+const FRINGE = 22
+const FRINGE_GONE = 0.3
+const INNER = { from: 0.76, most: 0.9 }
+const INNER_Y = [92, 548]
+//
+// Such a cut's depth by its half breadth: about as much for the narrow head, no more than about the plan's `deep` for the wide belly.
+//
+const ROUND = 1.27
+const BEAK_ROWS = 4
 const STILL = 0.01
 const STRAIGHT = 0.002
 const HALF = 0.5
@@ -50,7 +66,9 @@ const baked = new WeakMap()
  * @param {number} plan.scale - World px per picture px
  * @param {number} plan.seed - Of its grain
  * @param {Array<number>} plan.body - The body's box on the picture [x, y, w, h]
- * @param {{x: number, y: number, long: number, high: number, lean: number, deep: number}} plan.egg - The egg it is laid over: its middle, half axes, how it leans (rad), half its breadth
+ * @param {{x: number, y: number, long: number, high: number, lean: number, deep: number}} [plan.egg] - The egg it is laid over: its middle, half axes, how it leans (rad), half its breadth
+ * @param {{deep: number, cuts: Array<Array<number>>}} [plan.outline] - Or its painted outline, from its crown down to its belly: [y, x of its back, x of its breast] each, and half its breadth
+ * @param {{cuts: Array<Array<number>>}} [plan.beak] - Then its beak, laid by itself, from its root to its tip: [x, y of its upper edge, y of its lower one, half its breadth] each
  * @param {{x: number, y: number}} plan.axis - Where its feet stand
  * @param {{x: number, y: number}} plan.middle - What it rocks round (pitch)
  * @param {{x: number, y: number}} plan.neck - What its head turns round
@@ -71,7 +89,8 @@ export function kindOf(plan) {
     lid: { rect: plan.cheek, root: [plan.cheek[0], plan.cheek[1]], along: 0, box: [0, 0, plan.cheek[2], plan.cheek[3]] }
   }
   const sheet = layCells(Object.values(pieces))
-  return { ...plan, pieces, sheet, grid: gridOf(plan, pieces.body, sheet) }
+  const spotOf = spotOn(pieces.body, sheet)
+  return { ...plan, pieces, sheet, core: plan.egg ?? plan.middle, grid: plan.outline ? latheOf(plan, spotOf) : gridOf(plan, spotOf), beakGrid: plan.beak && beakOf(plan.beak, spotOf) }
 }
 
 /**
@@ -107,10 +126,10 @@ export function create(k, kind, sheet) {
     k.loadSprite(kind.sprite, sheet, { singular: true, filter: 'linear' })
     own.add(kind.sprite)
   }
-  const count = (COLS + 1) * (ROWS + 1)
+  const count = Math.max(kind.grid.points.length, kind.beakGrid?.points.length ?? 0)
   return {
     k, kind, mesh: MeshSink.create(k), pose: null, cos: 1, sin: 0, leanCos: 1, leanSin: 0,
-    at: { x: 0, y: 0, depth: 0 }, uv: { x: 0, y: 0 }, corners: Array.from({ length: 4 }, () => ({ x: 0, y: 0 })), spots: Array.from({ length: count }, () => ({ x: 0, y: 0 }))
+    at: { x: 0, y: 0, depth: 0 }, uv: { x: 0, y: 0 }, corners: Array.from({ length: 4 }, () => ({ x: 0, y: 0 })), spots: Array.from({ length: count }, () => ({ x: 0, y: 0, aside: 1 }))
   }
 }
 
@@ -240,10 +259,13 @@ export function layBody(inst) {
   const { pose, sin } = inst
   const isAside = Math.abs(sin) < STILL && Math.abs(pose.headYaw) < STILL
   const near = inst.cos >= 0 ? 1 : -1
-  isAside || layHalf(inst, -near)
-  layHalf(inst, near)
+  isAside || layHalf(inst, inst.kind.grid, -near)
+  layHalf(inst, inst.kind.grid, near)
   layEye(inst, 1)
   layEye(inst, -1)
+  if (!inst.kind.beakGrid) return
+  isAside || layHalf(inst, inst.kind.beakGrid, -near)
+  layHalf(inst, inst.kind.beakGrid, near)
 }
 
 /**
@@ -253,7 +275,11 @@ export function layBody(inst) {
  * @param {number} y
  * @returns {number}
  */
-export function bulge({ egg }, x, y) {
+export function bulge({ egg, outline }, x, y) {
+  if (outline) {
+    const { middle, half, deep } = cutAt(outline, y)
+    return half ? deep * Math.sqrt(Math.max(0, 1 - ((x - middle) / half) ** 2)) : 0
+  }
   const cos = Math.cos(egg.lean)
   const sin = Math.sin(egg.lean)
   const along = ((x - egg.x) * cos + (y - egg.y) * sin) / egg.long
@@ -262,23 +288,18 @@ export function bulge({ egg }, x, y) {
 }
 
 /**
- * How far out of the picture the laid body is at a point of it: as bulge(), but straight between the grid's points, as it is drawn.
+ * How far out of the picture the beak laid by itself is at a point of it.
  * @param {Object} kind - kindOf()'s
  * @param {number} x - Picture px
  * @param {number} y
  * @returns {number}
  */
-export function depthAt({ grid, body: [left, top, w, h] }, x, y) {
-  const across = Math.max(0, Math.min(COLS, (x - left) / w * COLS))
-  const along = Math.max(0, Math.min(ROWS, (y - top) / h * ROWS))
-  const col = Math.min(COLS - 1, Math.floor(across))
-  const row = Math.min(ROWS - 1, Math.floor(along))
-  const u = across - col
-  const v = along - row
-  const at = row * (COLS + 1) + col
-  const upper = grid[at].z * (1 - u) + grid[at + 1].z * u
-  const lower = grid[at + COLS + 1].z * (1 - u) + grid[at + COLS + 2].z * u
-  return upper * (1 - v) + lower * v
+export function beakDepth({ beak: { cuts } }, x, y) {
+  const i = Math.max(0, Math.min(cuts.length - 2, cuts.findLastIndex(([from]) => from <= x)))
+  const share = Math.max(0, Math.min(1, (x - cuts[i][0]) / (cuts[i + 1][0] - cuts[i][0])))
+  const [, top, bottom, deep] = cuts[i].map((one, n) => one + (cuts[i + 1][n] - one) * share)
+  const off = (y - (top + bottom) * HALF) / ((bottom - top) * HALF)
+  return deep * Math.sqrt(Math.max(0, 1 - off * off))
 }
 
 /**
@@ -313,17 +334,66 @@ function layCells(pieces) {
   return { w: wide, h: y + high + CELL_GAP }
 }
 //
-// The body's points, each with its place on the sheet: in the picture (`uv`) and in its haze (`hazeUv`).
+// A point's place on the sheet: in the picture (`uv`) and in its haze (`hazeUv`).
 //
-function gridOf(plan, { box, cell }, sheet) {
+function spotOn({ box, cell }, sheet) {
+  return (x, y) => {
+    const u = (cell.x + x - box[0]) / sheet.w
+    const v = (cell.y + y - box[1]) / sheet.h / 2
+    return { uv: { x: u, y: v }, hazeUv: { x: u, y: v + HALF } }
+  }
+}
+//
+// The points of the body laid over an egg.
+//
+function gridOf(plan, spotOf) {
   const [x, y, w, h] = plan.body
-  return Array.from({ length: (COLS + 1) * (ROWS + 1) }, (_, i) => {
+  const points = Array.from({ length: (COLS + 1) * (ROWS + 1) }, (_, i) => {
     const px = x + w * (i % (COLS + 1)) / COLS
     const py = y + h * Math.floor(i / (COLS + 1)) / ROWS
-    const u = (cell.x + px - box[0]) / sheet.w
-    const v = (cell.y + py - box[1]) / sheet.h / 2
-    return { x: px, y: py, z: bulge(plan, px, py), head: headShare(plan, px, py), uv: { x: u, y: v }, hazeUv: { x: u, y: v + HALF } }
+    return { x: px, y: py, z: bulge(plan, px, py), out: 0, head: headShare(plan, px, py), ...spotOf(px, py), inner: null }
   })
+  return { points, cols: COLS, rows: ROWS }
+}
+//
+// The points of the body laid over its outline: a row a cut, evenly round it from its back to its breast, and one more past either
+// for the feathers there (`out`: how far off the outline, px).
+//
+function latheOf(plan, spotOf) {
+  const points = plan.outline.cuts.flatMap(([y]) => {
+    const { middle, half, deep } = cutAt(plan.outline, y)
+    return Array.from({ length: COLS + 1 }, (_, col) => {
+      const turn = Math.PI * (Math.max(1, Math.min(COLS - 1, col)) - 1) / (COLS - 2)
+      const x = middle - half * Math.cos(turn)
+      const out = col === 0 ? -FRINGE : col === COLS ? FRINGE : 0
+      return { x, y, z: out ? 0 : deep * Math.sin(turn), out, head: headShare(plan, x, y), ...spotOf(x + out, y), inner: spotOf(middle + half * drawnIn(-Math.cos(turn)), Math.max(INNER_Y[0], Math.min(INNER_Y[1], y))) }
+    })
+  })
+  return { points, cols: COLS, rows: plan.outline.cuts.length - 1 }
+}
+function drawnIn(share) {
+  const far = Math.abs(share)
+  return far > INNER.from ? Math.sign(share) * (INNER.from + (far - INNER.from) * (INNER.most - INNER.from) / (1 - INNER.from)) : share
+}
+//
+// The beak's: a row round it at each of its cuts.
+//
+function beakOf({ cuts }, spotOf) {
+  const points = Array.from({ length: BEAK_ROWS + 1 }, (_, row) => Math.PI * row / BEAK_ROWS).flatMap(turn => cuts.map(([x, top, bottom, deep]) => {
+    const y = (top + bottom) * HALF - (bottom - top) * HALF * Math.cos(turn)
+    return { x, y, z: deep * Math.sin(turn), out: 0, head: 1, ...spotOf(x, y), inner: null }
+  }))
+  return { points, cols: cuts.length - 1, rows: BEAK_ROWS }
+}
+//
+// The level cut through a bird at a height of its picture: its middle, half its width, half its depth.
+//
+function cutAt({ deep, cuts }, y) {
+  const i = Math.max(0, Math.min(cuts.length - 2, cuts.findLastIndex(([at]) => at <= y)))
+  const share = Math.max(0, Math.min(1, (y - cuts[i][0]) / (cuts[i + 1][0] - cuts[i][0])))
+  const [, back, breast] = cuts[i].map((one, n) => one + (cuts[i + 1][n] - one) * share)
+  const half = (breast - back) * HALF
+  return { middle: (back + breast) * HALF, half, deep: ROUND * half / Math.hypot(1, half / deep) }
 }
 function headShare({ head, middle }, x, y) {
   const far = (x - middle.x) * head.x + (y - middle.y) * head.y
@@ -423,16 +493,19 @@ function addPoint({ mesh, kind, pose, uv }, name, u, v, at, pale) {
   MeshSink.addTinted(mesh, at.x, at.y, uv, pale > 0 ? pose.haze : pose.tint, pale > 0 ? pale : 1)
 }
 //
-// One half of the egg (side 1: the painted one, -1: its mirror image): only what looks at the viewer.
+// One half of the body or its beak (side 1: the painted one, -1: its mirror image): only what looks at the viewer.
 //
-function layHalf(inst, side) {
-  const { mesh, kind, pose, spots } = inst
-  const { grid, egg } = kind
+function layHalf(inst, { points: grid, cols, rows }, side) {
+  const { mesh, kind, pose, spots, cos } = inst
+  const { core } = kind
   const puff = 1 + pose.puff * PUFF
   const isHeadStraight = Math.abs(pose.headYaw) < STRAIGHT && Math.abs(pose.nod) < STRAIGHT
   for (let i = 0; i < grid.length; i++) {
-    const { x, y, z, head } = grid[i]
-    const at = place(inst, egg.x + (x - egg.x) * puff, egg.y + (y - egg.y) * puff, z * side * puff, isHeadStraight ? 0 : head)
+    const { y, z, head, out, inner } = grid[i]
+    const aside = inner ? Math.max(0, 1 - Math.abs(Math.sin(pose.yaw + pose.headYaw * head * cos)) / FRINGE_GONE) : 1
+    const x = grid[i].x + out * aside
+    spots[i].aside = aside
+    const at = place(inst, core.x + (x - core.x) * puff, core.y + (y - core.y) * puff, z * side * puff, isHeadStraight ? 0 : head)
     spots[i].x = at.x
     spots[i].y = at.y
   }
@@ -440,16 +513,27 @@ function layHalf(inst, side) {
     const pale = pose.pale > 0 && pass === 1 ? pose.pale : 0
     const color = pale > 0 ? pose.haze : pose.tint
     const n = mesh.count
-    for (let i = 0; i < spots.length; i++) MeshSink.addTinted(mesh, spots[i].x, spots[i].y, pale > 0 ? grid[i].hazeUv : grid[i].uv, color, pale > 0 ? pale : 1)
-    for (let row = 0; row < ROWS; row++) {
-      for (let col = 0; col < COLS; col++) {
-        const a = row * (COLS + 1) + col
-        const c = a + COLS + 1
+    for (let i = 0; i < grid.length; i++) MeshSink.addTinted(mesh, spots[i].x, spots[i].y, uvOf(inst.uv, grid[i], spots[i].aside, pale > 0), color, pale > 0 ? pale : 1)
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const a = row * (cols + 1) + col
+        const c = a + cols + 1
         looks(spots, a, a + 1, c, side) && MeshSink.addTriangle(mesh, n + a, n + a + 1, n + c)
         looks(spots, a + 1, c + 1, c, side) && MeshSink.addTriangle(mesh, n + a + 1, n + c + 1, n + c)
       }
     }
   }
+}
+//
+// Where on the sheet a point's painting is: the nearer the bird is seen from its side (`aside`), the more its very own place.
+//
+function uvOf(out, point, aside, isHaze) {
+  const own = isHaze ? point.hazeUv : point.uv
+  if (aside === 1) return own
+  const inner = isHaze ? point.inner.hazeUv : point.inner.uv
+  out.x = inner.x + (own.x - inner.x) * aside
+  out.y = inner.y + (own.y - inner.y) * aside
+  return out
 }
 function looks(spots, a, b, c, side) {
   return ((spots[b].x - spots[a].x) * (spots[c].y - spots[a].y) - (spots[b].y - spots[a].y) * (spots[c].x - spots[a].x)) * side > 0

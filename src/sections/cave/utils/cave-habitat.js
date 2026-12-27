@@ -223,8 +223,9 @@ export function near(x, y, reach, slack = 0) {
 //
 function build(id, i) {
   const p = Layout.PLATFORMS.find(q => q.id === id)
-  let x1 = Math.max(p.x1, Layout.WALL_COLLIDE_W + WALL_IN)
-  let x2 = Math.min(p.x2, Layout.WORLD_W - Layout.WALL_COLLIDE_W - WALL_IN)
+  const own = Layout.FLOOR_SPANS[id] ?? p
+  let x1 = Math.max(own.x1, Layout.WALL_COLLIDE_W + WALL_IN)
+  let x2 = Math.min(own.x2, Layout.WORLD_W - Layout.WALL_COLLIDE_W - WALL_IN)
   while (x1 < x2 && Ground.walkOn(p, x1) === null) x1 += STEP
   while (x2 > x1 && Ground.walkOn(p, x2) === null) x2 -= STEP
   while (x1 < x2 && isWallFoot(p, x1, 1)) x1 += STEP

@@ -21,9 +21,8 @@ import * as Locale from '../utils/locale.js'
 import * as TextLine from '../utils/text-line.js'
 import { isTouchDevice } from '../utils/touch-input.js'
 import * as Scenery from '../utils/ready-scenery.js'
-import * as ReadyAntPlace from '../utils/ready-ant-place.js'
+import * as ReadyRest from '../utils/ready-rest.js'
 import { createStrewnMidges, setMidgesCalm, updateForestMidges } from '../sections/forest/utils/forest-fireflies.js'
-import * as Ants from '../sections/forest/components/ants.js'
 import { drawForestFilmGrainWorldPatch } from '../sections/forest/utils/forest-parallax-grain.js'
 import * as EyeHud from '../utils/eye-hud.js'
 import * as ReadyBirds from '../components/ready-birds.js'
@@ -143,14 +142,14 @@ const Z_TITLE = 15
 // description, which stays.
 //
 const Z_BIRDS = Z_SCENERY + 0.05
-const Z_ANTS = Z_SCENERY + 0.1
+const Z_RESTING = Z_SCENERY + 0.1
 const Z_NEWT = Z_SCENERY + 0.2
 const Z_VEIL = Z_SCENERY + 0.3
 const Z_DESCRIPTION = Z_SCENERY + 0.5
 const Z_SPIDER = 50
 const Z_FRONT_STONES = Z_SPIDER + 1
-const Z_FRONT_ANTS = Z_FRONT_STONES + 0.1
-const Z_FRONT_BIRD = Z_FRONT_ANTS + 0.1
+const Z_FRONT_RESTING = Z_FRONT_STONES + 0.1
+const Z_FRONT_BIRD = Z_FRONT_RESTING + 0.1
 const Z_HINT = 100
 const Z_FILM_GRAIN = Z_HINT + 5
 //
@@ -194,11 +193,6 @@ let FIREFLY_MIN_Y = FIREFLY_EDGE_INSET
 let FIREFLY_MAX_Y = CFG.visual.screen.height - FIREFLY_EDGE_INSET
 let FIREFLY_MIN_X = FIREFLY_EDGE_INSET
 let FIREFLY_MAX_X = CFG.visual.screen.width - FIREFLY_EDGE_INSET
-//
-// The ants: how big beside the forest's (the hero is as much bigger here), one on every so many px of the ground.
-//
-const ANT_SCALE = 1.3
-const ANT_GROUND_STEP = 90
 //
 // The night's sounds (night-sounds.js): the crickets sing on all along;
 // an owl calls far off now and then — first OWL_FIRST..+RANGE s in, then
@@ -601,7 +595,7 @@ export function sceneReady(k) {
     // sky under it.
     //
     const title = ReadyTitle.create({ k, size: TITLE_SIZE })
-    const { ground, antLines, perches } = buildReadyStaticSprite(k)
+    const { ground, rests, perches } = buildReadyStaticSprite(k)
     k.add([k.pos(0, 0), k.z(Z_SKY), { draw() { spiderState.departureFade > 0 && onDrawBg(k, READY_SKY_SPRITE) } }])
     k.add([k.pos(0, 0), k.z(Z_SCENERY), { draw() { spiderState.departureFade > 0 && onDrawBg(k, READY_STATIC_SPRITE) } }])
     k.add([k.pos(0, 0), k.z(Z_FRONT_STONES), { draw() { onDrawBg(k, READY_STONES_SPRITE, spiderState.departureFade) } }])
@@ -613,21 +607,8 @@ export function sceneReady(k) {
     //
     // Wandering fireflies over the whole screen (see FIREFLY_COUNT).
     //
-    const fireflies = createStrewnMidges(k, { minX: FIREFLY_MIN_X, maxX: FIREFLY_MAX_X, minY: FIREFLY_MIN_Y, maxY: FIREFLY_MAX_Y }, FIREFLY_COUNT, Z_FIREFLIES, { spots: ReadyAntPlace.perches(antLines, VIEW_W), z: Z_ANTS, frontZ: Z_FRONT_ANTS })
+    const fireflies = createStrewnMidges(k, { minX: FIREFLY_MIN_X, maxX: FIREFLY_MAX_X, minY: FIREFLY_MIN_Y, maxY: FIREFLY_MAX_Y }, FIREFLY_COUNT, Z_FIREFLIES, { spots: rests.spots, z: Z_RESTING, frontZ: Z_FRONT_RESTING })
     k.onUpdate(() => updateFireflies(k, fireflies, spiderState))
-    //
-    // The forest's ants on the trees, the boulders, the plants, the grass and the ground.
-    //
-    const ants = Ants.create({
-      k,
-      places: ReadyAntPlace.create(antLines, Z_ANTS, Z_FRONT_ANTS),
-      grounds: [{ x1: 0, x2: VIEW_W }],
-      groundAt: x => ground[Math.max(0, Math.min(ground.length - 1, Math.round(x)))],
-      groundZ: Z_ANTS,
-      groundStep: ANT_GROUND_STEP,
-      scale: ANT_SCALE
-    })
-    k.onUpdate(() => updateAnts(k, ants, spiderState))
     //
     // The green birds on the trees behind.
     //
@@ -694,7 +675,7 @@ export function sceneReady(k) {
     //
     // The green bird of the front trees, afraid of the hero and the newt.
     //
-    const frontBird = ReadyFrontBird.create({ k, trees: Scenery.laidFrontPerches(), stones: ReadyAntPlace.stoneTops(antLines), scale: Scenery.size(), z: Z_FRONT_BIRD, w: VIEW_W })
+    const frontBird = ReadyFrontBird.create({ k, trees: Scenery.laidFrontPerches(), stones: rests.stoneTops, scale: Scenery.size(), z: Z_FRONT_BIRD, w: VIEW_W })
     const scares = { newtHead: { x: 0, y: 0 }, newtBody: { x: 0, y: 0 } }
     k.onUpdate(() => ReadyFrontBird.onUpdate(frontBird, k.dt(), spiderState.departureFade, scaresOf(scares, hero, newt)))
     k.add([k.pos(0, 0), k.z(Z_VEIL), { draw() { drawDepartureVeil(k, spiderState) } }])
@@ -823,25 +804,25 @@ function drawDepartureVeil(k, { departureFade }) {
 }
 //
 // Bakes the sky, the scenery and the boulders before it into sprites (or
-// takes them as kept). The ground the hero and the newt walk and the ants'
-// ways come back, and where birds may sit.
+// takes them as kept). The ground the hero and the newt walk comes back,
+// where the fireflies rest and where birds may sit.
 //
 function buildReadyStaticSprite(k) {
   const names = readyBakeNames()
   const kept = keptReadyBackground(k, names)
   if (kept) return kept
   const ground = Scenery.walkedGround()
-  const antLines = ReadyAntPlace.lay(ground)
+  const rests = ReadyRest.lay(ground)
   const perches = Scenery.laidPerches()
   bakeScenery(k, READY_SKY_SPRITE, names.sky, Scenery.paintSky)
   bakeScenery(k, READY_STATIC_SPRITE, names.picture, ctx => Scenery.paint(ctx, paintVignette, textSpots()))
   bakeScenery(k, READY_STONES_SPRITE, names.stones, Scenery.paintFront)
   Scenery.release()
   BakeCache.keepJson(READY_BAKE_SCOPE, names.ground, Array.from(ground))
-  BakeCache.keepJson(READY_BAKE_SCOPE, names.ants, antLines)
+  BakeCache.keepJson(READY_BAKE_SCOPE, names.rests, rests)
   BakeCache.keepJson(READY_BAKE_SCOPE, names.perches, perches)
   BakeCache.save(READY_BAKE_SCOPE)
-  return { ground, antLines, perches }
+  return { ground, rests, perches }
 }
 //
 // Where the words lie over the soil: the caption, the language switch and the
@@ -926,16 +907,16 @@ function bakeScenery(k, sprite, name, paint) {
 //
 function readyBakeNames() {
   const size = `${Math.round(VIEW_W * VIEW_SCALE)}x${Math.round(VIEW_H * VIEW_SCALE)}`
-  return { sky: `${READY_SKY_SPRITE}-${size}`, picture: `${READY_STATIC_SPRITE}-${size}`, stones: `${READY_STONES_SPRITE}-${size}`, ground: `ready-ground-${size}`, ants: `ready-ants-${size}`, perches: `ready-perches-${size}` }
+  return { sky: `${READY_SKY_SPRITE}-${size}`, picture: `${READY_STATIC_SPRITE}-${size}`, stones: `${READY_STONES_SPRITE}-${size}`, ground: `ready-ground-${size}`, rests: `ready-rests-${size}`, perches: `ready-perches-${size}` }
 }
 //
 // The sky, the scenery and its front stones loaded as kept, the ground
-// line, the ants' ways and the birds' perches; null unless all of them were kept.
+// line, the fireflies' rests and the birds' perches; null unless all of them were kept.
 //
 function keptReadyBackground(k, names) {
   const ground = BakeCache.json(READY_BAKE_SCOPE, names.ground)
-  const antLines = ground && BakeCache.json(READY_BAKE_SCOPE, names.ants)
-  const perches = antLines && BakeCache.json(READY_BAKE_SCOPE, names.perches)
+  const rests = ground && BakeCache.json(READY_BAKE_SCOPE, names.rests)
+  const perches = rests && BakeCache.json(READY_BAKE_SCOPE, names.perches)
   const sky = perches && BakeCache.image(READY_BAKE_SCOPE, names.sky)
   const picture = sky && BakeCache.image(READY_BAKE_SCOPE, names.picture)
   const stones = picture && BakeCache.image(READY_BAKE_SCOPE, names.stones)
@@ -944,7 +925,7 @@ function keptReadyBackground(k, names) {
   k.loadSprite(READY_SKY_SPRITE, sky, bakeSpriteOpts())
   k.loadSprite(READY_STATIC_SPRITE, picture, bakeSpriteOpts())
   k.loadSprite(READY_STONES_SPRITE, stones, bakeSpriteOpts())
-  return { ground: Float32Array.from(ground), antLines, perches }
+  return { ground: Float32Array.from(ground), rests, perches }
 }
 //
 // The soil's corners darkened (see VIGNETTE_ALPHA).
@@ -1123,14 +1104,6 @@ function createReadyHero(k) {
 function updateFireflies(k, fireflies, { departureFade }) {
   setMidgesCalm(fireflies, departureFade >= 1)
   updateForestMidges(fireflies, k.dt(), 1)
-}
-//
-// The ants, fading with the scene as the hero goes.
-//
-function updateAnts(k, ants, { departureFade }) {
-  Ants.setFade(ants, departureFade)
-  Ants.setHidden(ants, departureFade <= 0)
-  Ants.onUpdate(ants, k.dt())
 }
 //
 // The night's sounds while the ready scene is on: the crickets' chirps

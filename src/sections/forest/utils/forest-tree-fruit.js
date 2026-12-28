@@ -2,6 +2,7 @@ import { CFG } from '../../../cfg.js'
 import * as Sound from '../../../utils/sound.js'
 import * as Body from './forest-fruit-body.js'
 import { FOREST_PAL, forestRgb } from './forest-palette.js'
+import { applyForestFilmGrainToCanvas } from './forest-parallax-grain.js'
 import { unloadSprite } from '../../../utils/sprite-unload.js'
 
 //
@@ -27,6 +28,12 @@ const BITE_FLESH_W = 2
 //
 const LEAF = { root: 0.85, deep: 2, stemX: -0.35, tries: 7 }
 const FRUIT_GROUND_FADE_SEC = 0.9
+//
+// A piece bitten out of it: pale flesh with a crust of its skin, PIECE.r px in radius, lumpy (its outline's radii, shares of that), the
+// flesh reaching up to `crust` of the radius under the skin's edge; the skin is taken off the picture `off` of the apple's radius from its middle.
+//
+const PIECE = { r: 3.6, lumps: [1, 0.86, 0.98, 0.8, 0.94, 1.02, 0.84, 0.95], crust: 0.42, off: { x: 0.25, y: 0.1 }, seed: 0.37 }
+const piecesByK = new WeakMap()
 //
 // A watering sprouts its apple this long after it. The apple swells from
 // its stem over APPLE_GROW_SEC (from APPLE_GROW_FROM of its size, a little
@@ -61,14 +68,13 @@ const RAD_TO_DEG = 180 / Math.PI
 //
 const ANCHOR_DROP_LEFT_PAD = 16
 const ANCHOR_DROP_RIGHT_PAD = 12
-const FRUIT_Z = CFG.visual.zIndex.platforms - 1
 const FRUIT_FALL_GRAVITY = 1650
 //
 // Once down it is a body that rolls (forest-fruit-body.js), never farther than ROLL_ROOM px either way
 // from where it came down, nor nearer than SHORE_ROOM px to the lake, STEM_ROOM px to the stem of the
 // trampoline mushroom under the branch. Once the hero has rolled it (forest-apple-roll.js) it may go
 // all the way between the lake and the end of the level's ground (levelInst.appleGround: its right end and
-// the ground's top at an X), up and down whatever lies there.
+// the ground's top at an X, where it is trodden bare).
 //
 const ROLL_ROOM = 48
 const SHORE_ROOM = 30
@@ -91,20 +97,6 @@ const rollScratch = { span: { x1: 0, x2: 0 } }
 // hero once (halo.js), on whichever visit of the level it has grown.
 //
 let applesGrown = 0
-
-/**
- * X centre of the strip between trunk and branch trampoline (for anchor foliage pick).
- * @param {Object} cfg
- * @param {number} cfg.trunkX
- * @param {number} cfg.trunkHalf
- * @param {number} cfg.branchTrampX
- * @param {number} cfg.trampClearHalf
- * @returns {number}
- */
-export function computeForestAnchorFruitDropX(cfg) {
-  const { x1, x2 } = forestAnchorFruitGroundClearSpan(cfg)
-  return (x1 + x2) * 0.5
-}
 
 /**
  * World X span on the ground kept clear for the knocked anchor apple (between
@@ -448,28 +440,40 @@ export function drawForestFruitAt(k, fruit, x, y, { zoom = 1, opacity = 1, color
 }
 
 /**
- * Registers a fixed draw layer for tree fruits.
+ * The picture of a piece bitten out of an apple, for whoever chews it (baked once per live k).
  * @param {Object} k - Kaplay inst
- * @param {Object} levelInst - Forest level inst (needs treeFruitSpots)
- * @param {number} [z=FRUIT_Z] - Draw layer
- * @returns {Object} The layer's game object
+ * @param {{canvas: HTMLCanvasElement, sprite: string, w: number, dx: number, dy: number}} picture - The apple's
+ * @returns {{sprite: string, size: number}} Its sprite and how wide and high it is (world px)
  */
-export function mountForestTreeFruitLayer(k, levelInst, z = FRUIT_Z) {
-  return k.add([
-    k.z(z),
-    {
-      draw() {
-        drawForestTreeFruits(levelInst)
-      }
-    }
-  ])
+export function forestFruitPiece(k, picture) {
+  if (piecesByK.has(k)) return piecesByK.get(k)
+  const scale = picture.canvas.width / picture.w
+  const canvas = paintPiece(picture, scale)
+  const piece = { sprite: `${picture.sprite}-piece`, size: canvas.width / scale }
+  k.loadSprite(piece.sprite, canvas)
+  piecesByK.set(k, piece)
+  return piece
 }
 
 /**
- * Draws fruits when the main tree is visible.
- * @param {Object} inst - Forest level inst
+ * Registers the draw layers for tree fruits: the ones on the tree and falling, and the ones that have come down.
+ * @param {Object} k - Kaplay inst
+ * @param {Object} levelInst - Forest level inst (needs treeFruitSpots)
+ * @param {number} z - Draw layer of the first
+ * @param {number} groundZ - Of the others: with the animals that go about the ground
+ * @returns {Array<Object>} The layers' game objects
  */
-function drawForestTreeFruits(inst) {
+export function mountForestTreeFruitLayers(k, levelInst, z, groundZ) {
+  return [
+    k.add([k.z(z), { draw: () => drawForestTreeFruits(levelInst, false) }]),
+    k.add([k.z(groundZ), { draw: () => drawForestTreeFruits(levelInst, true) }])
+  ]
+}
+
+//
+// Draws the fruits that show, of those that have come down to the ground or of the others.
+//
+function drawForestTreeFruits(inst, areDown) {
   const spots = inst.treeFruitSpots
   if (!spots?.length) return
   const k = inst.k
@@ -481,7 +485,7 @@ function drawForestTreeFruits(inst) {
   const maxX = camX + half
   for (let i = 0; i < spots.length; i++) {
     const fruit = spots[i]
-    if (fruit.removed || fruit.carried) continue
+    if (fruit.removed || fruit.carried || isDown(fruit) !== areDown) continue
     if (fruit.x < minX || fruit.x > maxX) continue
     let op = 1
     fruit.fadeOutStarted && (op *= Math.max(0, 1 - (fruit.fadeOutT ?? 0) / FRUIT_GROUND_FADE_SEC))
@@ -490,6 +494,12 @@ function drawForestTreeFruits(inst) {
   }
 }
 
+//
+// Whether it has touched the ground.
+//
+function isDown({ attached, settled, bounceCount = 0 }) {
+  return !attached && (Boolean(settled) || bounceCount > 0)
+}
 //
 // A fruit drawn from its picture: its body's centre on the fruit, at its
 // full size once off the tree; eating it only cuts bites out of it.
@@ -688,6 +698,33 @@ function cutBite(ctx, x, y, r) {
   ctx.stroke()
   ctx.restore()
 }
+//
+// A lump of flesh, the skin along its upper edge.
+//
+function paintPiece({ canvas: src, w, dx, dy }, scale) {
+  const r = PIECE.r * scale
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = Math.ceil(r * 2) + 2
+  const middle = canvas.width / 2
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  const flesh = forestRgb(FOREST_PAL.forestTreeFruit.light)
+  ctx.beginPath()
+  PIECE.lumps.forEach((lump, i) => {
+    const turn = i / PIECE.lumps.length * Math.PI * 2
+    ctx.lineTo(middle + Math.cos(turn) * r * lump, middle + Math.sin(turn) * r * lump)
+  })
+  ctx.closePath()
+  ctx.clip()
+  const { off } = PIECE
+  const apple = w / 2 * scale
+  ctx.drawImage(src, middle + dx * scale + off.x * apple, middle + dy * scale + off.y * apple)
+  ctx.fillStyle = `rgb(${flesh.r}, ${flesh.g}, ${flesh.b})`
+  ctx.beginPath()
+  ctx.arc(middle, middle + r * PIECE.crust, r, 0, Math.PI * 2)
+  ctx.fill()
+  applyForestFilmGrainToCanvas(canvas, PIECE.seed)
+  return canvas
+}
 function stepFallingFruit(fruit, dt, floorY, levelInst) {
   const restY = floorY - fruit.r + Body.SINK
   fruit.vx = fruit.vx ?? 0
@@ -725,7 +762,7 @@ function rollFruit(fruit, dt, levelInst) {
   const { span } = rollScratch
   if (fruit.isRolledFar) {
     forestFruitRollSpan(levelInst, span)
-    Body.roll(fruit, dt, span, levelInst?.appleGround?.at)
+    Body.roll(fruit, dt, span, levelInst?.appleGround?.at, levelInst?.appleGround?.bare)
     return
   }
   span.x1 = Math.max(fruit.landX - ROLL_ROOM, (levelInst?.lakeX2 ?? -Infinity) + SHORE_ROOM)

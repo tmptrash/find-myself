@@ -1,5 +1,7 @@
 import * as Body from './predator-body.js'
 import * as Predator from './predator.js'
+import { JAW_OPEN, SNOUT_REACH } from './predator-draw.js'
+import * as FruitBody from '../utils/forest-fruit-body.js'
 import * as DenNest from '../utils/forest-den-nest.js'
 import { isRideTurning, isTwigOnPredator } from '../utils/forest-horiz-fall-twig.js'
 import { drawStaticDecorSprite } from '../utils/forest-static-bake.js'
@@ -7,7 +9,8 @@ import { drawStaticDecorSprite } from '../utils/forest-static-bake.js'
 // The centipede that lives in the forest's cave (forest-cave.js): it lies curled round its eggs
 // (forest-den-nest.js), as the scolopendra mothers do, its head before them to the way out. Whoever comes to the
 // very mouth makes it run out up the burrow, rear up there, hiss and throw itself at him till he is gone. Then it
-// goes back in and curls up again. An apple means nothing to it.
+// goes back in and curls up again. An apple means nothing to it: only the one the bird has come for it eats up, come home from
+// the chase, before it lies down.
 //
 // A bird that comes right in to peck at an apple (runner-birds.js) wakes it: it starts up and is after it, out of the
 // burrow and all the way to the left big tree. There it gives up, hisses, and walks home by and by, stopping to
@@ -77,23 +80,41 @@ const HALT = { least: 0.5, range: 1.1 }
 const STROLL = { least: 62, range: 48 }
 const SPOTS = { far: 150, high: 100, sec: 1.8, tired: 2.5 }
 //
-// Paces (px/s): out, throwing itself at someone, after a bird, at the hero on its way, home, round the eggs; the least it
+// Paces (px/s): out, throwing itself at someone, after a bird, at the hero on its way, home, round the eggs, up to its apple; the least it
 // bends round at. It gathers pace at PACE_EASE a second and slows down at PACE_BRAKE. Standing, it turns round only for what is TURN_FROM px off to its other side.
 //
-const PACE = { out: 430, lunge: 580, chase: 450, attack: 300, home: 135, curl: 70, bend: 150 }
+const PACE = { out: 430, lunge: 580, chase: 450, attack: 300, home: 135, curl: 70, eat: 135, bend: 150 }
 const PACE_EASE = 9
 const PACE_BRAKE = 30
 const TURN_FROM = 40
 //
 // Its head thrown up as it hisses, as it runs (px), and how high it goes on its legs, lying and up (px).
 //
-const LIFT = { hiss: 26, run: 5, rest: 0 }
+const LIFT = { hiss: 26, run: 5, rest: 0, bite: -6, chew: 9 }
 const CLEAR = { up: 7, lie: 1.5 }
 const CLEAR_EASE = 5
 //
+// Its meal, the apple a body that rolls (forest-fruit-body.js). Coming up to it, it knocks it on with its snout, once for every MEAL.nudges
+// (px/s), from MEAL.nudgeGap px off it, and goes after it (running out after the bird it knocked it down by MEAL.kicked). A bite: it draws its
+// head back MEAL.pull px with its jaws opening (AIM), shoots forward (LUNGE), its jaws shutting from MEAL.shutFrom of it on, which shoves the
+// apple (MEAL.shove px/s); a piece comes off where their tips meet, it jerks back with it (BACK) and chews (CHEW), parting its jaws MEAL.times
+// times by MEAL.part; MEAL_SEC s each. What is left of the apple is sent rolling by MEAL.jerk px/s, away from it or back to it, whichever way
+// it has more room (MEAL.drift px about a place MEAL.room px before the eggs): so it turns over and shifts, and the next bite comes on another
+// side of it. It reaches back MEAL.back px at the most for one that has rolled up to it. One that will not lie still it holds down after
+// MEAL.patience s. Its head drawn back, the body gives way behind it over MEAL.soft px or so.
+//
+const MEAL = {
+  bites: 5, nudges: [115, 65], nudgeGap: 5, kicked: 30, pull: 17, shutFrom: 0.6, shove: 26,
+  jerk: { least: 70, range: 55 }, away: 0.5, room: 14, drift: 8, times: 4, part: 0.3, patience: 2.2, back: 26, soft: 62
+}
+const BITE = { AIM: 'aim', LUNGE: 'lunge', BACK: 'back', CHEW: 'chew' }
+const MEAL_SEC = { aim: 0.46, lunge: 0.26, back: 0.32, chew: 0.92 }
+const BITE_NEXT = { aim: BITE.LUNGE, lunge: BITE.BACK, back: BITE.CHEW, chew: BITE.AIM }
+const PULL_EASE = 12
+//
 // What it does; AWAY it goes by itself, ABROAD it is out on the ground on its own feet, the hero its only care.
 //
-const DOING = { REST: 'rest', OUT: 'out', HOME: 'home', CURL: 'curl', WAKE: 'wake', CHASE: 'chase', LOST: 'lost', BACK: 'back', ATTACK: 'attack', AWAY: 'away' }
+const DOING = { REST: 'rest', OUT: 'out', HOME: 'home', CURL: 'curl', WAKE: 'wake', CHASE: 'chase', LOST: 'lost', BACK: 'back', ATTACK: 'attack', EAT: 'eat', AWAY: 'away' }
 const ABROAD = [DOING.LOST, DOING.BACK, DOING.ATTACK]
 const FACE = { calm: 'search', run: 'stalk', hiss: 'hunt', lunge: 'lunge' }
 const NEAR = 6
@@ -114,10 +135,11 @@ const RIGHT = 0
  * @param {{x: number, y: number}} cfg.nest - The nest's middle on the floor
  * @param {(x: number) => number} cfg.floorAt - The way under it: the ground's line and past the lip the cave's floor
  * @param {(x: number, fromY: number, depth: number) => number|null} cfg.surfaceRay - The uneven surface under a foot
+ * @param {{find: () => Object|null, finish: (fruit: Object) => void, onBite: (x: number) => void}} cfg.food - The apple down in its cave (a tree fruit spot), its end, a bite of it heard
  * @returns {Object} Den centipede inst (`hear(x, y)`: tells it of an animal by the cave this frame, before onUpdate — it minds the nearest of them)
  */
 export function create(cfg) {
-  const { k, body, treeX, mouthX, rockX, groundY, nest, floorAt, surfaceRay } = cfg
+  const { k, body, treeX, mouthX, rockX, groundY, nest, floorAt, surfaceRay, food } = cfg
   const x = nest.x + ROUND
   const heard = { hero: null, other: null, far: Infinity, at: { x: 0, y: 0 } }
   body.landAt = floorAt
@@ -131,6 +153,10 @@ export function create(cfg) {
     middleX: (mouthX + rockX) / 2,
     groundY,
     nest,
+    food,
+    isHungry: false,
+    meal: { left: MEAL.bites, phase: BITE.AIM, t: 0, nudged: 0, waited: 0, isShoved: false, x: 0, over: 0, from: 0 },
+    pull: 0,
     doing: DOING.HOME,
     goal: { x, yaw: RIGHT, z: LANES.far },
     pace: 0,
@@ -193,6 +219,15 @@ export function wake(inst, bird) {
  */
 export function isAsleep({ doing, restLeft }) {
   return doing === DOING.REST && restLeft <= 0
+}
+
+/**
+ * Whether it means to eat up the apple in its cave: it is after the bird that came for it, or back and at it.
+ * @param {Object} inst - Den centipede inst
+ * @returns {boolean}
+ */
+export function wantsApple(inst) {
+  return inst.isHungry
 }
 
 /**
@@ -285,6 +320,7 @@ export function onUpdate(inst, dt) {
   inst.restLeft = Math.max(0, inst.restLeft - dt)
   inst.tiredLeft = Math.max(0, inst.tiredLeft - dt)
   LIVES[inst.doing](inst, dt)
+  drawBack(inst, dt)
   const isBending = Math.abs(inst.head.yaw - inst.goal.yaw) > TURNED
   const pace = isBending ? Math.max(PACE.bend, paceTo(inst)) : paceTo(inst)
   inst.pace += (pace - inst.pace) * Math.min(1, dt * (pace < inst.pace ? PACE_BRAKE : PACE_EASE))
@@ -292,9 +328,10 @@ export function onUpdate(inst, dt) {
   const lies = inst.doing === DOING.REST
   body.isLying = lies
   body.bodyClear += ((lies || inst.doing === DOING.CURL ? CLEAR.lie : CLEAR.up) - body.bodyClear) * Math.min(1, dt * CLEAR_EASE)
-  body.headLift = isHissing(inst) && inst.doing !== DOING.ATTACK ? LIFT.hiss : RUNS.includes(inst.doing) ? LIFT.run : LIFT.rest
+  body.headLift = isHissing(inst) && inst.doing !== DOING.ATTACK ? LIFT.hiss : RUNS.includes(inst.doing) ? LIFT.run : inst.doing === DOING.EAT ? liftAtMeal(inst.meal) : LIFT.rest
+  body.bite = inst.doing === DOING.EAT ? jawsAtMeal(inst.meal) : 0
   body.isAfterPrey = inst.doing === DOING.CHASE
-  body.slopePitch = slopeUnder(inst)
+  body.slopePitch = inst.doing === DOING.EAT ? pitchAtMeal(inst, slopeUnder(inst)) : slopeUnder(inst)
   body.aimAt = target(inst)
   body.idleTime = inst.pace < 1 ? body.idleTime + dt : 0
   body.turnPace = inst.pace
@@ -396,7 +433,7 @@ function turnToGoal({ goal, head }) {
   Math.abs(off) > TURN_FROM && (goal.yaw = off > 0 ? RIGHT : LEFT)
 }
 //
-// Woken: it rears up where it lies, then runs after the bird.
+// Woken: it rears up where it lies, then runs after the bird, knocking the apple off its place.
 //
 function wakeUp(inst, dt) {
   const { body, goal, head } = inst
@@ -404,7 +441,11 @@ function wakeUp(inst, dt) {
   goal.x = head.x
   goal.yaw = head.yaw
   inst.doingLeft -= dt
-  if (inst.doingLeft <= 0) inst.doing = DOING.CHASE
+  if (inst.doingLeft > 0) return
+  inst.doing = DOING.CHASE
+  inst.isHungry = true
+  const fruit = inst.food.find()
+  fruit && FruitBody.push(fruit, MEAL.kicked)
 }
 //
 // To the left big tree; the bird past it by then (it leapt back over it), it stops where it is.
@@ -496,8 +537,129 @@ function home(inst) {
   goal.z = LANES.far
   goal.yaw = RIGHT
   if ((heard.hero || heard.other) && head.x < nest.x + ROUND) return comeOut(inst)
+  if (inst.isHungry && head.x > inst.mouthX) return startMeal(inst)
   if (head.x < nest.x + BEHIND) return
   inst.doing = DOING.CURL
+}
+//
+// Home from the chase: at the apple, if it still lies there before it.
+//
+function startMeal(inst) {
+  const fruit = inst.food.find()
+  inst.isHungry = Boolean(fruit) && fruit.x > inst.head.x
+  if (!inst.isHungry) return
+  inst.doing = DOING.EAT
+  Object.assign(inst.meal, { phase: BITE.AIM, t: 0, nudged: 0, waited: 0, isShoved: false, x: fruit.x - MEAL.room })
+}
+//
+// Up to the apple, a bite, chewing, and after what is left of it wherever it has rolled; then on round its eggs.
+//
+function eat(inst, dt) {
+  const { head, goal, heard, body, food, meal } = inst
+  const fruit = food.find()
+  body.state = FACE.calm
+  goal.yaw = RIGHT
+  goal.z = 0
+  if (heard.hero || heard.other) return comeOut(inst)
+  if (!fruit && meal.phase !== BITE.BACK && meal.phase !== BITE.CHEW) return endMeal(inst)
+  const jawsX = fruit ? placeToBite(inst, fruit) : head.x
+  meal.over = Math.max(0, Math.min(MEAL.back, head.x - jawsX))
+  if (meal.phase === BITE.AIM) {
+    goal.x = Math.max(head.x, jawsX)
+    if (isStillGoing(inst, fruit)) {
+      meal.waited += dt
+      meal.waited > MEAL.patience && FruitBody.halt(fruit)
+      return
+    }
+    meal.waited = 0
+  } else goal.x = head.x
+  meal.t += dt
+  if (meal.phase === BITE.LUNGE && !meal.isShoved && meal.t >= MEAL_SEC.lunge * MEAL.shutFrom) {
+    meal.isShoved = true
+    FruitBody.push(fruit, MEAL.shove)
+  }
+  if (meal.t < MEAL_SEC[meal.phase]) return
+  meal.phase === BITE.LUNGE && takeBite(inst, fruit)
+  meal.phase = BITE_NEXT[meal.phase]
+  meal.t = 0
+  meal.isShoved = false
+}
+//
+// On its way to the apple, knocking it on; it waits till it lies still.
+//
+function isStillGoing({ head, goal, meal }, fruit) {
+  if (meal.t > 0) return false
+  if (meal.left === MEAL.bites && meal.nudged < MEAL.nudges.length && goal.x - head.x < MEAL.nudgeGap && !FruitBody.isRolling(fruit)) {
+    FruitBody.push(fruit, MEAL.nudges[meal.nudged++])
+    return true
+  }
+  return FruitBody.isRolling(fruit) || goal.x - head.x > NEAR / 2
+}
+//
+// Where its head is to be for its jaws' tips to meet where the next bite ends, however steep the ground: the first place left of the apple
+// that is far enough.
+//
+function placeToBite({ body, meal }, fruit) {
+  const reach = body.segments[0].radius + SNOUT_REACH
+  const spotX = fruit.x - FruitBody.biteLine(fruit, LEFT, meal.left)
+  let x = spotX
+  while (Math.hypot(spotX - x, fruit.y - headYAt(body, x)) < reach && spotX - x < reach) x--
+  return x
+}
+function headYAt(body, x) {
+  return body.landAt(x) - Body.HEAD_RIDE - body.bodyClear - LIFT.bite
+}
+//
+// Its head is bent to the apple, the opening of its jaws round it.
+//
+function pitchAtMeal({ body, food }, slope) {
+  const fruit = food.find()
+  if (!fruit) return slope
+  const head = body.segments[0]
+  return Math.atan2(fruit.y - head.y, Math.max(1, fruit.x - head.x)) - body.mouth * JAW_OPEN / 2
+}
+function takeBite({ meal, food }, fruit) {
+  FruitBody.bite(fruit, LEFT, meal.left, Math.random)
+  meal.left--
+  food.onBite(fruit.x)
+  if (meal.left <= 0) return food.finish(fruit)
+  const drift = fruit.x - meal.x
+  const isAway = drift > MEAL.drift ? false : drift < -MEAL.drift || Math.random() < MEAL.away
+  FruitBody.push(fruit, (isAway ? 1 : -1) * laterOf(MEAL.jerk))
+}
+function endMeal(inst) {
+  inst.meal.left = MEAL.bites
+  inst.meal.over = 0
+  inst.isHungry = false
+  inst.doing = DOING.HOME
+}
+//
+// How open its jaws are at its meal: 0 … 1.
+//
+function jawsAtMeal({ phase, t }) {
+  const share = t / MEAL_SEC[phase]
+  if (phase === BITE.AIM) return Math.min(1, share * 1.5)
+  if (phase === BITE.LUNGE) return share < MEAL.shutFrom ? 1 : (1 - share) / (1 - MEAL.shutFrom)
+  return phase === BITE.CHEW ? MEAL.part * Math.sin(Math.PI * MEAL.times * share) ** 2 : 0
+}
+function liftAtMeal({ phase }) {
+  return phase === BITE.CHEW || phase === BITE.BACK ? LIFT.chew : LIFT.bite
+}
+//
+// How far back along its trail its head is: drawn back between two bites, at the apple as it lunges.
+//
+function drawBack(inst, dt) {
+  const { meal } = inst
+  const isEating = inst.doing === DOING.EAT
+  const isAt = !isEating || (meal.phase === BITE.AIM && meal.t <= 0)
+  if (isEating && meal.phase === BITE.LUNGE) {
+    const share = Math.min(1, meal.t / MEAL_SEC.lunge / MEAL.shutFrom)
+    inst.pull = meal.over + (meal.from - meal.over) * (1 - share * share * (3 - 2 * share))
+    return
+  }
+  const to = (isEating ? meal.over : 0) + (isAt ? 0 : MEAL.pull)
+  inst.pull += (to - inst.pull) * Math.min(1, dt * PULL_EASE)
+  meal.from = inst.pull
 }
 //
 // Round them, till its head lies before them.
@@ -524,7 +686,8 @@ const LIVES = {
   [DOING.CHASE]: chase,
   [DOING.LOST]: lose,
   [DOING.BACK]: walkBack,
-  [DOING.ATTACK]: attack
+  [DOING.ATTACK]: attack,
+  [DOING.EAT]: eat
 }
 //
 // Its head is up at the mouth.
@@ -631,10 +794,11 @@ function layBody(inst, body, dt) {
   Body.layOnTrail(body, dt, trailAt.bind(null, inst))
 }
 //
-// Where its head was `gone` px ago.
+// Where its head was `along` px ago, and a bit more with the head drawn back.
 //
-function trailAt(inst, gone, out) {
+function trailAt(inst, along, out) {
   const { trail, head } = inst
+  const gone = along + inst.pull * Math.exp(-along / MEAL.soft)
   const at = (gone - trail.rest) / STEP
   const i = Math.min(TRAIL_COUNT - 2, Math.floor(at))
   const u = at < 0 ? gone / Math.max(trail.rest, 1e-6) : Math.min(1, at - i)

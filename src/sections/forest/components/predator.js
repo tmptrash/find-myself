@@ -34,7 +34,7 @@ const DRAW_Z = CFG.visual.zIndex.player - 1
 // never moves on its own: only the lower jaw — the poison claws — opens
 // (PredatorDraw.JAW_REST, JAW_OPEN).
 //
-// The mouth is open while it attacks (MOUTH_BY_STATE) and as it writhes under a stick. It opens at MOUTH_OPEN_EASE and shuts
+// The mouth is open while it attacks (MOUTH_BY_STATE) as it writhes under a stick and as far as its owner has it open to eat (`bite`). It opens at MOUTH_OPEN_EASE and shuts
 // at MOUTH_SHUT_EASE per second.
 //
 const HEAD_PITCH_MAX = 1
@@ -202,7 +202,8 @@ export function create(cfg) {
     slopePitch: 0,
     drawAmid: null,
     isAfterPrey: false,
-    writhe: 0
+    writhe: 0,
+    bite: 0
   }
   inst.groundAt = x => predatorSurfaceAt(inst, x)
   Fright.init(inst)
@@ -570,7 +571,7 @@ function tickMouth(inst, dt) {
   inst.headPitch += (headPitchTarget(inst) - inst.headPitch) * Math.min(1, dt * HEAD_PITCH_EASE)
 }
 function mouthTarget(inst) {
-  return Fright.isHissing(inst) ? 1 : MOUTH_BY_STATE[inst.state] ?? inst.writhe
+  return Fright.isHissing(inst) ? 1 : MOUTH_BY_STATE[inst.state] ?? Math.max(inst.writhe, inst.bite)
 }
 //
 // The angle (rad, down positive) of the line from the head to what it goes

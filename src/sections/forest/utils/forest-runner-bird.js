@@ -2,12 +2,12 @@ import * as BirdBody from './forest-bird-body.js'
 import { lazyPicture, pictureOf } from './forest-picture.js'
 //
 // The spotted bird that runs about the forest's ground, put together from the pieces of assets/forest/runner.png: the
-// body with the head, and two legs, each cut at the ankle into a shin and a foot. The painting's eye is blank: the pupil
-// is drawn on it. How it lives is told in components/runner-birds.js.
+// body with the head, the lower half of the beak, which opens, and two legs, each cut at the ankle into a shin and a foot. The
+// painting's eye is blank: the pupil is drawn on it. How it lives is told in components/runner-birds.js.
 //
 const URL = 'forest/compact/runner.webp'
 const KIND = BirdBody.kindOf({
-  sprite: 'forest0-runner-bird-v1',
+  sprite: 'forest0-runner-bird-v2',
   scale: 0.056,
   seed: 8850,
   body: [248, 22, 936, 610],
@@ -18,7 +18,12 @@ const KIND = BirdBody.kindOf({
   head: { x: 0.99, y: -0.14, from: 110, to: 310 },
   eye: { x: 1000, y: 278, r: 28, pupil: 23 },
   cheek: [925, 298, 36, 36],
+  mouth: {
+    hole: [[1074, 311.5], [1097, 308], [1130, 302], [1155, 296.5], [1182, 294], [1182, 299], [1160, 310], [1135, 325], [1114, 337], [1103, 341]],
+    maw: [[1074, 311], [1097, 307], [1140, 299.5], [1124, 317], [1104, 338]]
+  },
   pieces: {
+    jaw: { rect: [1066, 286, 122, 60], root: [1074, 311], along: 0, box: [-8, -25, 114, 35], clip: [[1074, 310.5], [1097, 306.5], [1130, 300.5], [1155, 295], [1178, 293], [1181, 296], [1160, 309], [1135, 324], [1114, 336], [1103, 341]] },
     shinNear: { rect: [352, 762, 156, 232], root: [478, 795], along: 2.09, box: [-34, -36, 214, 36] },
     footNear: { rect: [304, 940, 204, 156], root: [375, 975], along: 0, box: [-74, -26, 134, 120] },
     shinFar: { rect: [806, 776, 190, 190], root: [838, 808], along: 0.778, box: [-34, -36, 196, 36] },
@@ -46,6 +51,11 @@ const TOES = 0.3
 // The shin leans no farther than this share of its length: then the hip goes along.
 //
 const MOST_ASIDE = 0.86
+//
+// The beak: its lower half turns down round JAW, by `open` rad at the most; what it holds is at GRIP, between its halves by their tips.
+//
+const JAW = { x: 1074, y: 311, open: 0.62 }
+const GRIP = { x: 1158, y: 301, drop: 24 }
 const picture = lazyPicture(URL, img => BirdBody.cutSheet(img, KIND), true)
 const from = { x: 0, y: 0, z: 0 }
 const right = { x: 0, y: 0, z: 0 }
@@ -88,11 +98,24 @@ export function strideOf(rush) {
  * @param {number} pose.rush - 0 walking … 1 at full run
  * @param {number} pose.leap - Its legs drawn up in a leap: 0 … 1
  * @param {number} pose.slope - The ground's fall ahead of it (px down a px forward)
+ * @param {number} pose.gape - How wide its beak is open: 0 … 1
  */
 export function lay(inst, pose) {
   BirdBody.take(inst, pose)
   LEGS.forEach((leg, i) => layLeg(inst, leg, i / LEGS.length))
   BirdBody.layBody(inst)
+  layJaw(inst)
+}
+
+/**
+ * Where what a runner holds in its beak is.
+ * @param {Object} inst - Body inst
+ * @param {Object} pose - As lay()'s
+ * @returns {{x: number, y: number}} World point, the same object at every call
+ */
+export function beakAt(inst, pose) {
+  BirdBody.take(inst, pose)
+  return BirdBody.place(inst, GRIP.x, GRIP.y + GRIP.drop * pose.gape, 0, 1)
 }
 function mix({ walk, run }, rush) {
   return walk + (run - walk) * rush
@@ -114,6 +137,15 @@ function layLeg(inst, leg, offset) {
   const hipY = ankleY - Math.sqrt(leg.long * leg.long - reach * reach)
   layPart(inst, leg.shin, axis.x + x - reach, hipY, Math.atan2(ankleY - hipY, reach), 0, leg.z)
   layPart(inst, leg.foot, axis.x + x, ankleY, step.turn + LEAP.turn * pose.leap + Math.atan(pose.slope), TOES, leg.z)
+}
+function layJaw(inst) {
+  const turn = inst.pose.gape * JAW.open
+  const cos = Math.cos(turn)
+  const sin = Math.sin(turn)
+  set(from, JAW.x, JAW.y, 0)
+  set(right, cos, sin, 0)
+  set(down, -sin, cos, 0)
+  BirdBody.layPiece(inst, 'jaw', from, right, down, 1)
 }
 function layPart(inst, name, x, y, turn, toes, z) {
   const cos = Math.cos(turn)

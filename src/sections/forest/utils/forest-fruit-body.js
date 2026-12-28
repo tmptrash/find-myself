@@ -31,11 +31,15 @@ const SOLE = 1.3
 const ROUND = 0.5
 const GRASS = { drag: 1.6, grip: 7 }
 //
-// Sent off by the hero it rolls on far by its own weight (SENT: the grass's hold on it then), and down any slope: SLOPE.down px/s² by how
-// steep it is; up one it is held back only by SLOPE.up, so that a good push takes it over the anthill. Come to the end of its room slower than ENDS px/s it stays there, whatever the slope.
+// Sent off by the hero it rolls on far by its own weight (SENT: the grass's hold on it then), and down any slope: SLOPE px/s² by how
+// steep it is. On BARE earth, trodden hard, next to nothing slows it: once it
+// comes to the anthill it rolls all the way past it, along its foot. One that has been bitten is no ball any more: the grass holds it, and a slope
+// moves it by BITTEN of that only. Come to the end of its room slower than ENDS px/s it stays there, whatever the slope.
 //
 const SENT = { drag: 0.8, grip: 4 }
-const SLOPE = { down: 520, up: 150 }
+const BARE = { drag: 0.05, grip: 0 }
+const SLOPE = 520
+const BITTEN = 0.1
 const ENDS = 60
 const SLOPE_PX = 4
 const KNOCK = 0.35
@@ -132,12 +136,14 @@ export function pace(fruit) {
  * @param {number} dt - Frame delta
  * @param {{x1: number, x2: number}} span - Where its middle may be: it rolls back off either end
  * @param {(x: number) => number} [groundAt] - The uneven ground under it (world Y), when it is not flat
+ * @param {{x1: number, x2: number}|null} [bare=null] - Where the ground is bare, for one rolled by the hero
  */
-export function roll(fruit, dt, span, groundAt) {
+export function roll(fruit, dt, span, groundAt, bare = null) {
   if (!fruit.isLoose) return
   const steps = Math.max(1, Math.ceil(dt / STEP))
   for (let i = 0; i < steps && fruit.isLoose; i++) {
-    turnOn(fruit, dt / steps, groundAt ? groundAt(fruit.x + SLOPE_PX) - groundAt(fruit.x - SLOPE_PX) : 0)
+    const isOnBare = bare && fruit.x > bare.x1 && fruit.x < bare.x2
+    turnOn(fruit, dt / steps, isOnBare ? BARE : SENT, groundAt ? groundAt(fruit.x + SLOPE_PX) - groundAt(fruit.x - SLOPE_PX) : 0)
     groundAt && carryOver(fruit, groundAt(fruit.x))
   }
   if (fruit.x < span.x1 || fruit.x > span.x2) {
@@ -156,15 +162,6 @@ export function roll(fruit, dt, span, groundAt) {
 export function halt(fruit) {
   fruit.spin = 0
   fruit.isLoose = false
-}
-
-/**
- * How high the middle of what is left of it lies.
- * @param {Object} fruit - Tree fruit spot
- * @returns {number} World Y
- */
-export function middleY(fruit) {
-  return fruit.y + stand(fruit).below
 }
 
 /**
@@ -204,12 +201,12 @@ function carryOver(fruit, groundY) {
   fruit.y += groundY - fruit._restFloorY
   fruit._restFloorY = groundY
 }
-function turnOn(fruit, dt, fall) {
+function turnOn(fruit, dt, sent, fall) {
   const was = stand(fruit)
   const heavy = fruit.r * fruit.r * ROUND + was.high * was.high
-  const { drag, grip } = fruit.isRolledFar ? SENT : GRASS
-  const isUphill = fall * (fruit.spin ?? 0) < 0
-  const down = (isUphill ? SLOPE.up : SLOPE.down) * fall / (SLOPE_PX * 2) / was.high
+  const isBitten = Boolean(fruit.biteVersion)
+  const { drag, grip } = fruit.isRolledFar && !isBitten ? sent : GRASS
+  const down = SLOPE * (isBitten ? BITTEN : 1) * fall / (SLOPE_PX * 2) / was.high
   fruit.spin = held((fruit.spin ?? 0) - PULL * was.off / heavy * dt + down * dt)
   fruit.spin *= Math.exp(-drag * dt)
   fruit.spin -= Math.sign(fruit.spin) * Math.min(Math.abs(fruit.spin), grip * dt)

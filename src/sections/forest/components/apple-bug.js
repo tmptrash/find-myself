@@ -42,7 +42,7 @@ import { getRGB } from '../../../utils/helper.js'
 // An apple falling or lying by the tree makes it turn sharply and run for
 // it; it grabs the apple in its mouth and carries it home. The flower's
 // falling water hitting it on its way scares it: it turns, drops what it
-// carries and flees into the burrow, and comes straight out again. The crawler
+// carries and flees into the burrow, to stay there for a good while. The crawler
 // has no taste for apples; the ground's birds (runner-birds.js) have, and run from it.
 //
 // Its burrow is a shaft going down from a mouth on the ground into a cave,
@@ -359,12 +359,10 @@ const TONGUE_SLACK_AT_ONCE = 0.2
 // an ant or the flower's drop (forest-bug-hunt.js): it walks to where the prey is most of its tongue off, its head
 // turned to it as soon as it is before it, looks at it for STALK.look s and shoots; the prey gone too far by then,
 // it takes a new place for it, STALK.moves times at the most, and gives it up after STALK.most s. An ant it
-// chews is so big (px). The drop it has shot comes down: once it is DROP_SCARE px over the ground it frightens the
-// bug home, as the flower's water does.
+// chews is so big (px).
 //
 const STALK = { stroll: 0.95, look: 0.35, moves: 3, most: 9 }
 const ANT_R = 1.8
-const DROP_SCARE = 60
 //
 // For the fireflies over the stump it puts its front feet up on the stump's side: its body goes over (REAR.sec s, down
 // again in REAR.down s) from the ground to a way of its own, from REAR.before px of the ground round the
@@ -542,7 +540,9 @@ const pictureByK = new WeakMap()
  * @param {Object} cfg.levelInst - Forest level inst (its treeFruitSpots are the apples)
  * @param {Object} [cfg.midges] - Midges controller (prey over the lake)
  * @param {Object} [cfg.flower] - Water flower inst (its falling water scares the bug)
- * @param {Object} [cfg.predator] - Crawler inst (the bug leaves an apple it eats)
+ * @param {Object} [cfg.predator] - Crawler inst
+ * @param {() => boolean} [cfg.isCrawlerAsleep] - It lies in its den: the bug has no fear of it then
+ * @param {number} [cfg.appleX2] - It goes for any apple on the ground as far right as this (PARAMS.appleRight past the trunk by default)
  * @param {Object} [cfg.ants] - The forest's ants (ants.js): it eats one now and then (see setAnts)
  * @param {Object} [cfg.sound] - Sound instance (its tongue and its jaws are heard)
  * @param {number} cfg.tunnelZ - Draw layer of the burrow (and the apples in its cave)
@@ -550,7 +550,7 @@ const pictureByK = new WeakMap()
  * @returns {Object|null} Bug inst (null if its pictures are not baked)
  */
 export function create(cfg) {
-  const { k, holeX, groundY, groundLine, lakeX2, treeX, levelInst, midges = null, ants = null, flower = null, predator = null, fieldTrampX = null, sound = null } = cfg
+  const { k, holeX, groundY, groundLine, lakeX2, treeX, levelInst, midges = null, ants = null, flower = null, predator = null, fieldTrampX = null, sound = null, appleX2 = null, isCrawlerAsleep = null } = cfg
   const baked = pictureByK.get(k)
   if (!baked) return null
   const { bug, tunnel } = baked
@@ -579,7 +579,6 @@ export function create(cfg) {
     onWay: 1,
     stump: null,
     stalk: null,
-    hasShotDrop: false,
     rear: { share: 0, way: null, ways: null },
     ground: null,
     u: 0,
@@ -603,7 +602,8 @@ export function create(cfg) {
     lipX2: holeX + tunnel.lip.x2,
     wanderX2: Math.max(treeX + PARAMS.wanderReach, fieldTrampX === null ? -Infinity : fieldTrampX + FIELD_WANDER_PAST),
     appleX1: treeX - PARAMS.appleLeft,
-    appleX2: treeX + PARAMS.appleRight,
+    appleX2: appleX2 ?? treeX + PARAMS.appleRight,
+    isCrawlerAsleep,
     levelInst,
     midges,
     flower,
@@ -915,7 +915,7 @@ function updateBehaviour(inst, dt) {
   if ((inst.wary || inst.bombCowerLeft > 0) && WATCHFUL.has(inst.state)) return tickWary(inst, dt)
   updatePanic(inst)
   UNDERGROUND.has(inst.state) && (crawlerRunsOver(inst) || comesOutLate(inst)) && hideFromRun(inst)
-  TUNNEL_ALERT.has(inst.state) && inst.hushLeft <= 0 && !inst.rushingOut && findApple(inst) && rushOutOfTunnel(inst)
+  TUNNEL_ALERT.has(inst.state) && inst.hushLeft <= 0 && !inst.rushingOut && !inst.scared && findApple(inst) && rushOutOfTunnel(inst)
   switch (inst.state) {
     case STATES.REST: return tickRest(inst)
     case STATES.DESCEND: return tickDescend(inst, dt)
@@ -1629,7 +1629,7 @@ function findApple(inst) {
   return inst.levelInst.treeFruitSpots?.find(fruit => isAppleFree(inst, fruit) && isSafeAt(inst, fruit.x, APPLE_SPARE)) ?? null
 }
 //
-// Not taken by anyone, nor rolled by the hero away from the tree.
+// Not taken by anyone, and not farther off than it goes for one.
 //
 function isAppleFree(inst, fruit) {
   return Boolean(fruit) && !fruit.attached && !fruit.removed && !fruit.carried &&
@@ -1652,19 +1652,16 @@ function releaseApple(inst) {
   inst.fruit = null
 }
 //
-// The flower's water falling on it or near it (bursting on its back if it
-// hits it): the bug jerks, drops what it carries and flees into the burrow
-// to hide longer.
+// The flower's water falling on it (it bursts on its back) or so close by that it is splashed: the bug jerks, drops what it
+// carries and flees into the burrow, to stay there for long. Water that comes down farther off it does not mind.
 //
 function checkWater(inst) {
   if (inst.state === STATES.SINK || inst.state === STATES.FLEE) return
   const water = WaterFlower.fallingWater(inst.flower)
   if (!water) return
-  const hit = hitsBody(inst, water)
-  const isShotDown = inst.hasShotDrop && water.y > inst.surfaceY - DROP_SCARE * inst.zoom
-  if (inst.hasShotDrop ? !isShotDown && !hit : !hit && !nearBody(inst, water)) return
-  inst.hasShotDrop = false
-  hit && WaterFlower.burstFallingWater(inst.flower)
+  const off = offBody(inst, water)
+  if (off > PARAMS.waterSplash) return
+  off <= 0 && WaterFlower.burstFallingWater(inst.flower)
   inst.carrying && throwApple(inst)
   inst.fruit && releaseApple(inst)
   retractTongue(inst)
@@ -1705,24 +1702,17 @@ function startle(inst) {
   if (inst.facing !== -side) return startTurn(inst, -side, PARAMS.turnHurried)
   inst.pitchEase.v = STARTLE_NOSE_UP * POSE_RATE * Math.E
 }
-function hitsBody(inst, water) {
+//
+// How far from its body the water is, 0 or less: on it.
+//
+function offBody(inst, water) {
   const { box } = inst.bug
   const bodyY = inst.groundY - inst.lift
   const xa = inst.x + inst.f * box.x1
   const xb = inst.x + inst.f * box.x2
   const nx = Math.max(Math.min(xa, xb), Math.min(water.x, Math.max(xa, xb)))
   const ny = Math.max(bodyY + box.y1, Math.min(water.y, inst.groundY))
-  return Math.hypot(water.x - nx, water.y - ny) <= water.r
-}
-//
-// The water falls within waterScareReach (across) of its body.
-//
-function nearBody(inst, water) {
-  const { box } = inst.bug
-  const xa = inst.x + inst.f * box.x1
-  const xb = inst.x + inst.f * box.x2
-  const gap = Math.max(0, Math.min(xa, xb) - water.x, water.x - Math.max(xa, xb))
-  return gap - water.r <= PARAMS.waterScareReach
+  return Math.hypot(water.x - nx, water.y - ny) - water.r
 }
 //
 // A crawler it can see (in front of it only; one behind its back does not
@@ -1881,6 +1871,7 @@ function homeSecNow(inst, way) {
 // stands in before it runs in).
 //
 function crawlerSec(inst, atWorst) {
+  if (inst.isCrawlerAsleep?.()) return Infinity
   const doorX = inst.mouthX - DOOR_DX + inst.bug.box.x1 * inst.zoom
   return Predator.secTo(inst.predator, doorX, inst.lipX2, atWorst)
 }
@@ -2579,7 +2570,7 @@ function catchPrey(inst) {
   const { tongue } = inst
   tongue.phase = TONGUE.BACK
   if (tongue.kind === Hunt.PREY.DROP) {
-    inst.hasShotDrop = WaterFlower.pierce(inst.flower)
+    WaterFlower.pierce(inst.flower)
     tongue.prey = null
     return
   }

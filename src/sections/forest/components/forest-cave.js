@@ -59,6 +59,10 @@ const ROCK_ANTS = { n: 6, step: 9, half: 1 }
 // Where birds sit on it, from the same corner: in the bushes on its top, on its ledge.
 //
 const ROCK_PERCHES = [[-56, -166], [-26, -172], [2, -168], [-62, -93], [-22, -90]]
+//
+// The bare middle of its top, where Valera sits.
+//
+const ROCK_TOP_AT = { x: -18, y: -156 }
 const EDGE_OVER = ROOM + 24
 const VIEW_SPAN = { x1: -396, x2: 116 }
 const HERO_VIEW_SIDE = 0.06
@@ -167,6 +171,16 @@ export function antPlace(worldW, floorY, z) {
  */
 export function birdPerches(worldW, floorY) {
   return ROCK_PERCHES.map(([x, y]) => ({ x: worldW - EDGE_MARGIN + x, y: floorY + y }))
+}
+
+/**
+ * The top of the big rock, for whoever sits on it.
+ * @param {number} worldW - The level's width
+ * @param {number} floorY - Its ground line's Y
+ * @returns {{x: number, y: number}}
+ */
+export function rockTop(worldW, floorY) {
+  return { x: worldW - EDGE_MARGIN + ROCK_TOP_AT.x, y: floorY + ROCK_TOP_AT.y }
 }
 
 /**

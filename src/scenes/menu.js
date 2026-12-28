@@ -224,6 +224,7 @@ const MENU_MIDGE_Z = 4
 //
 const MENU_TREE_BIRD_Z = 3.7
 const MENU_RUNNER_Z = 3.55
+const MENU_FALLEN_FRUIT_Z = 3.54
 const MENU_RUNNER_GAP = 42
 const BIRD_ROW = { LEVEL: 0, NEAR: 1, MID: 2, FAR: 3 }
 //
@@ -1128,7 +1129,7 @@ function showForestLife(inst, dt) {
   Anthill.setHidden(life.anthill, hidden)
   AppleBug.setHidden(life.bug, hidden)
   WaterFlower.setHidden(life.flower, hidden)
-  life.fruitLayer.hidden = hidden
+  life.fruitLayers.forEach(layer => (layer.hidden = hidden))
   life.birds && (life.birds.hidden = hidden)
   life.runners && (life.runners.hidden = hidden)
   updateForestMidges(life.midges, dt, hidden ? 0 : OPAQUE)
@@ -1147,7 +1148,7 @@ function updateMenuForestLife(inst, dt) {
   //
   // An apple falls with the level's soft thud, heard with the forest only.
   //
-  life.orchard.sound = life.fruitLayer.hidden ? null : inst.sound
+  life.orchard.sound = life.fruitLayers[0].hidden ? null : inst.sound
   TreeFruit.tickForestTreeFruits(life.orchard, dt, inst.forestLayout.groundY)
   updateMenuWaterCycle(life, dt)
 }
@@ -1838,7 +1839,7 @@ function createMenuForestLife(inst) {
     flower,
     anthill,
     ants,
-    fruitLayer: TreeFruit.mountForestTreeFruitLayer(k, orchard, MENU_FRUIT_Z),
+    fruitLayers: TreeFruit.mountForestTreeFruitLayers(k, orchard, MENU_FRUIT_Z, MENU_FALLEN_FRUIT_Z),
     bug: AppleBug.create({
       k,
       holeX: bugHoleX,
@@ -1904,7 +1905,8 @@ function createMenuRunners(inst, ants, orchard) {
     food: {
       find: () => TreeFruit.forestFruitOnGround(orchard),
       finish: fruit => TreeFruit.finishForestFruit(orchard, fruit),
-      onPeck: x => Sound.playBugChew(inst.sound, menuBirdHeard(inst, x, forestLayout.groundY, CFG.audio.hear.step), x)
+      onPeck: x => Sound.playBugChew(inst.sound, menuBirdHeard(inst, x, forestLayout.groundY, CFG.audio.hear.step), x),
+      piece: TreeFruit.forestFruitPiece(k, orchard.treeApples.picture)
     },
     onStep: (x, y, run) => Sound.playBirdStep(inst.sound, menuBirdHeard(inst, x, y, CFG.audio.hear.step), run, x)
   })

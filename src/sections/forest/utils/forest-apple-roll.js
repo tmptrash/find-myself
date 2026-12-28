@@ -5,7 +5,7 @@ import { forestFruitRollSpan, letForestFruitRollFar } from './forest-tree-fruit.
 //
 // The hero rolls a fallen apple before him: his feet, FOOT_HALF px either side of his middle, meet it
 // as he runs and send it off AHEAD times as fast as he goes, so it rolls on a little, slows down in the
-// grass and is met again. Slower than WALK px/s he pushes nothing.
+// grass and is met again. Slower than WALK px/s he pushes nothing. One that has been bitten rolls no more for him: he steps over it.
 //
 const FOOT_HALF = 11
 const AHEAD = 1.15
@@ -61,7 +61,7 @@ export function onUpdate(inst, levelInst, { x, footY, grounded }, floorY, dt) {
   }
 }
 function isLoose(fruit) {
-  return !fruit.attached && !fruit.removed && !fruit.carried && !fruit.airborne && !fruit.fadeOutStarted
+  return !fruit.attached && !fruit.removed && !fruit.carried && !fruit.airborne && !fruit.fadeOutStarted && !fruit.biteVersion
 }
 //
 // Only what lies ahead of him is sent on: one he has stepped over stays behind.

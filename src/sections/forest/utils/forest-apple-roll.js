@@ -4,11 +4,11 @@ import { forestFruitRollSpan, letForestFruitRollFar } from './forest-tree-fruit.
 
 //
 // The hero rolls a fallen apple before him: his feet, FOOT_HALF px either side of his middle, meet it
-// as he runs and send it off AHEAD times as fast as he goes, so it rolls on a little, slows down in the
+// as he runs and send it off AHEAD times as fast as he goes, so it rolls well away from him, slows down in the
 // grass and is met again. Slower than WALK px/s he pushes nothing. One that has been bitten rolls no more for him: he steps over it.
 //
 const FOOT_HALF = 11
-const AHEAD = 1.15
+const AHEAD = 1.6
 const WALK = 30
 //
 // Come down on it out of the air with no run, he squeezes it out to the side it lies on at this pace (px/s).
@@ -18,7 +18,7 @@ const SQUEEZE = 105
 // Toward the end of its room it is sent ever slower (px/s for each px left), so it stops there by itself
 // and he steps over it.
 //
-const END_SLOW = 1.6
+const END_SLOW = 1.2
 //
 // Sent off from rest (slower than REST of the pace it is given) it is heard: as loud as this share of its fall.
 //

@@ -36,7 +36,7 @@ const GRASS = { drag: 1.6, grip: 7 }
 // comes to the anthill it rolls all the way past it, along its foot. One that has been bitten is no ball any more: the grass holds it, and a slope
 // moves it by BITTEN of that only. Come to the end of its room slower than ENDS px/s it stays there, whatever the slope.
 //
-const SENT = { drag: 0.8, grip: 4 }
+const SENT = { drag: 0.6, grip: 2.6 }
 const BARE = { drag: 0.05, grip: 0 }
 const SLOPE = 520
 const BITTEN = 0.1
@@ -47,7 +47,7 @@ const KEPT = 0.45
 const STILL = 0.5
 const SINK_RATE = 22
 const STEP = 1 / 120
-const MOST = 36
+const MOST = 60
 //
 // It lies this many px in the ground: nested in the grass, not hovering over it.
 //

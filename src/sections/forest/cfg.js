@@ -73,7 +73,8 @@ const APPLE_BUG = {
   // of the speed's rise, so a dash is that fast as soon as it is under way (0.5: at peak).
   //
   stroll: { speed: 130, dashMin: 0.9, dashMax: 1.8, pauseMin: 0.3, pauseMax: 0.8 },  // Long even runs, few stops
-  fetch: { speed: 190, dashMin: 0.5, dashMax: 0.9, pauseMin: 0.03, pauseMax: 0.08 },  // ~110 px/s: on its way to an apple
+  fetch: { speed: 190, dashMin: 0.5, dashMax: 0.9, pauseMin: 0.03, pauseMax: 0.08 },  // ~110 px/s: on its way to the flower's drop
+  snatch: { speed: 1200, dashMin: 3, dashMax: 3, pauseMin: 0, pauseMax: 0, dashStart: 0.5, pickUp: 4500 },  // To an apple: has it before the hero is down from his branch
   run: { speed: 300, dashMin: 0.4, dashMax: 0.6, pauseMin: 0.01, pauseMax: 0.04, dashStart: 0.5 },  // Home with an apple: hurries to hide it
   flee: { speed: 300, dashMin: 0.45, dashMax: 0.7, pauseMin: 0, pauseMax: 0.02, dashStart: 0.5 },  // Scared of the water: no stops
   //
@@ -84,7 +85,7 @@ const APPLE_BUG = {
   dive: { speed: 620, dashMin: 3, dashMax: 3, pauseMin: 0, pauseMax: 0, dashStart: 0.5 },  // Then down the shaft's wall, its tail after it at once
   turnDuration: 0.56,               // Its head round towards the viewer, its body after it
   turnHurried: 0.32,                // The same turn when it runs from something
-  turnBolt: 0.16,                   // And with the centipede on its way to its burrow
+  turnBolt: 0.16,                   // And with the centipede on its way to its burrow, or to an apple
   stepDuration: 0.085,
   stepLift: 4,
   //

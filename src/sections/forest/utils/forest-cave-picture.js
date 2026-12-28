@@ -18,21 +18,21 @@ import { forestBareStones } from './forest-stones.js'
 // mouth's right side round under the rock, its left side and its bottom well in the soil; the floor is a line of
 // its own (floorRise), as is the mouth's far edge.
 //
-export const DEPTH = 236
+export const DEPTH = 158
 export const MOUTH = { x1: -197, x2: -88 }
 const SKY = -60
 const DEEP = 60
 const OUTLINE = [
-  [-214, SKY], [-214, DEPTH + DEEP], [80, DEPTH + DEEP], [85, 208], [77, 194], [82, 177], [79, 162], [68, 149], [53, 142], [36, 132], [17, 131], [-3, 123], [-19, 118],
-  [-31, 104], [-45, 95], [-52, 80], [-64, 69], [-69, 52], [-80, 41], [-81, 27], [-90, 15], [MOUTH.x2, 2], [MOUTH.x2, SKY]
+  [-214, SKY], [-214, DEPTH + DEEP], [80, DEPTH + DEEP], [85, 139], [77, 125], [82, 108], [79, 93], [68, 80], [53, 73], [36, 63], [17, 64], [-3, 60], [-19, 61],
+  [-31, 54], [-45, 53], [-52, 46], [-64, 45], [-69, 37], [-80, 34], [-81, 24], [-90, 15], [MOUTH.x2, 2], [MOUTH.x2, SKY]
 ]
 //
 // The floor's way down ([x, y]), its bends rounded over FLOOR_ROUND px to either side, and the slow and
 // quick waves on it (px high, px long): none by the mouth's lip, all of them WAVES_FROM.over px on.
 //
 const FLOOR_WAY = [
-  [-214, 0], [-184, 0], [-173, 14], [-159, 29], [-148, 53], [-131, 72], [-118, 97], [-99, 117], [-85, 144], [-67, 164], [-49, 191], [-30, 208], [-8, 219], [20, 226], [42, 224],
-  [58, 219], [73, 206], [88, 186]
+  [-214, 0], [-184, 0], [-173, 14], [-159, 29], [-148, 53], [-131, 72], [-118, 97], [-101, 113], [-85, 131], [-67, 138], [-49, 146], [-30, 148], [-8, 151], [20, 154], [42, 152],
+  [58, 147], [73, 136], [88, 117]
 ]
 const FLOOR_ROUND = 7
 const WAVES = { slow: 5, slowLen: 47, quick: 2.6, quickLen: 14 }
@@ -96,7 +96,7 @@ const FAR_MOSS = [{ x1: -188, x2: -166 }, { x1: -152, x2: -138 }, { x1: -124, x2
 const STONES = [{ x: -139, r: 6 }, { x: -92, r: 8 }, { x: -42, r: 6 }, { x: -24, r: 5 }, { x: 64, r: 11 }]
 const FRONT_STONES = [{ x: -115, r: 5 }, { x: -63, r: 6 }, { x: -36, r: 4 }, { x: 52, r: 5 }]
 const STONE_SINK = 0.35
-const HAIRS = [{ x: -77, y: 44, len: 15 }, { x: -58, y: 74, len: 18 }, { x: -38, y: 99, len: 16 }, { x: -10, y: 120, len: 20 }, { x: 15, y: 130, len: 14 }, { x: 40, y: 134, len: 18 }, { x: 64, y: 147, len: 14 }]
+const HAIRS = [{ x: -77, y: 35, len: 13 }, { x: -58, y: 45, len: 16 }, { x: -38, y: 53, len: 14 }, { x: -10, y: 60, len: 18 }, { x: 15, y: 63, len: 13 }, { x: 40, y: 65, len: 16 }, { x: 64, y: 78, len: 14 }]
 const HAIR = { w: 1.7, sway: 7, side: 0.45, fork: 0.55 }
 
 /**

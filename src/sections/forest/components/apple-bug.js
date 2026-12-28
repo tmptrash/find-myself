@@ -227,7 +227,7 @@ const HEAD_GRAB_DIP = 0.4
 const DASH_RAMP = 0.15
 const DASH_PACE = 0.75
 //
-// However it starts, it picks up its pace by PICK_UP px/s a second: never at full run from one frame to the next.
+// However it starts, it picks up its pace by PICK_UP px/s a second: never at full run from one frame to the next (after an apple by its `pickUp`).
 //
 const PICK_UP = 2000
 //
@@ -388,13 +388,14 @@ const FLICK_LOUD = 0.35
 // Apple: it is held this share of its radius in front of the mouth and a
 // little lower; the bug grabs it over GRAB_DURATION. Inside, it comes out
 // for an apple after APPLE_NOTICE_DELAY (unless it hides scared). The apple
-// comes off the ground into its mouth over TAKE_SEC.
+// comes off the ground into its mouth over TAKE_SEC, once its jaws have no more than GRAB_NEAR px to go to it.
 //
 const APPLE_HOLD_AHEAD = 0.55
 const APPLE_HOLD_DROP = 0.15
-const GRAB_DURATION = 0.28
+const GRAB_DURATION = 0.12
 const APPLE_NOTICE_DELAY = 0.5
 const TAKE_SEC = 0.14
+const GRAB_NEAR = 14
 //
 // Biting the flower's full drop (when the level asks for it): it stops
 // with its mouth BITE_REACH of the drop's radius off its centre, aims its
@@ -1426,8 +1427,8 @@ function dropInTunnel(inst) {
 }
 //
 // Runs for its apple (wherever it rolls), turns to face it if it came down
-// behind it and grabs it once it lies still; it gives up if the apple is
-// gone.
+// behind it and grabs it once it is on the ground, rolling or not: out of its burrow it has it
+// before the hero is down from the branch. It gives up if the apple is gone.
 //
 function tickApple(inst, dt) {
   const fruit = inst.fruit
@@ -1437,9 +1438,14 @@ function tickApple(inst, dt) {
   }
   const dir = Math.sign(fruit.x - inst.x) || inst.facing
   inst.goalX = fruit.x - dir * (inst.bug.reach.low + fruit.r * APPLE_HOLD_AHEAD)
-  if (!walk(inst, dt, PARAMS.fetch)) return
+  if ((inst.goalX - inst.x) * dir > GRAB_NEAR) {
+    walk(inst, dt, PARAMS.snatch)
+    return
+  }
+  inst.vx = 0
+  inst.dash.active = false
   if (inst.facing !== dir) return startTurn(inst, dir)
-  inst.turnT >= 1 && fruit.settled && !FruitBody.isRolling(fruit) && startGrab(inst)
+  inst.turnT >= 1 && TreeFruit.isForestFruitOnGround(fruit) && startGrab(inst)
 }
 function tickGrab(inst, dt) {
   inst.headTarget = HEAD_GRAB_DIP
@@ -1449,13 +1455,9 @@ function tickGrab(inst, dt) {
     return startOuting(inst)
   }
   //
-  // Rolled away from under its jaws, it goes after it again.
+  // Between its jaws already: it rolls no farther.
   //
-  if (FruitBody.isRolling(inst.fruit)) {
-    restHead(inst)
-    inst.state = STATES.APPLE
-    return
-  }
+  FruitBody.halt(inst.fruit)
   if (inst.stateLeft > 0) return
   inst.taken = { x: inst.fruit.x, y: inst.fruit.y, at: inst.time }
   TreeFruit.carryForestFruit(inst.fruit)
@@ -2000,6 +2002,10 @@ function crawlerHead(inst) {
 // Dashing aside from where the hero landed; then back to its hunt or stroll.
 //
 function tickDodge(inst, dt) {
+  if (claimApple(inst)) {
+    inst.dodgeBack = null
+    return
+  }
   if (!walk(inst, dt, PARAMS.flee)) return
   inst.dodgeLeft -= dt
   if (inst.dodgeLeft > 0) return
@@ -2087,7 +2093,7 @@ function walk(inst, dt, mode) {
   const u = Math.min(1, dash.t / dash.dur)
   const start = mode.dashStart ?? 0
   const speed = mode.speed * inst.slopeCos
-  const pace = Math.min(speed * dashPace(start + (1 - start) * u), before + PICK_UP * dt)
+  const pace = Math.min(speed * dashPace(start + (1 - start) * u), before + (mode.pickUp ?? PICK_UP) * dt)
   const step = Math.min(Math.abs(gap), pace * dt)
   inst.x += dir * step
   inst.vx = dir * step / dt
@@ -2121,7 +2127,7 @@ function startTurn(inst, dir, turnFor = turnSec(inst)) {
   inst.dash.active = false
 }
 function turnSec(inst) {
-  if (inst.panic) return PARAMS.turnBolt
+  if (inst.panic || inst.state === STATES.APPLE) return PARAMS.turnBolt
   return HURRIED.has(inst.state) ? PARAMS.turnHurried : PARAMS.turnDuration
 }
 function updateTurn(inst, dt) {

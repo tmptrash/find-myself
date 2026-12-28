@@ -15,17 +15,17 @@ import { drawStaticDecorSprite, ensureStaticDecorSprite, staticBakeHolder } from
 const ROOM = CFG.visual.forest.caveRoom
 const EDGE_MARGIN = CFG.visual.forest.sideMargin + ROOM
 const ROCK = [
-  { x1: CavePicture.MOUTH.x2 + 6, x2: -72, y2: 36 },
-  { x1: -72, x2: -58, y2: 50 },
-  { x1: -58, x2: -44, y2: 72 },
-  { x1: -44, x2: -24, y2: 94 },
-  { x1: -24, x2: 14, y2: 116 },
-  { x1: 14, x2: 56, y2: 131 },
-  { x1: 56, x2: ROOM, y2: 146 }
+  { x1: CavePicture.MOUTH.x2 + 6, x2: -72, y2: 30 },
+  { x1: -72, x2: -58, y2: 38 },
+  { x1: -58, x2: -44, y2: 46 },
+  { x1: -44, x2: -24, y2: 53 },
+  { x1: -24, x2: 14, y2: 58 },
+  { x1: 14, x2: 56, y2: 62 },
+  { x1: 56, x2: ROOM, y2: 76 }
 ]
 const ROCK_TOP = -900
 const ROCK_OVER = 7
-const FAR_WALL = { x1: 78, y1: 146 }
+const FAR_WALL = { x1: 78, y1: 76 }
 //
 // The hero walks its uneven floor on a slab kept under him (bear), its top at the floor's line where he is.
 // Going out he must clear the corner of the forest's ground: within LIP.from..to the line is taken up to
@@ -42,7 +42,7 @@ const WALK_X2 = 56
 //
 const NEST_X = 10
 const BAKE_ID = 'forest-cave'
-const BAKE_KEY = 'v14'
+const BAKE_KEY = 'v15'
 const LAYERS = {
   back: { paint: CavePicture.paint, seed: 0.71 },
   plants: { paint: CavePicture.paintPlants, seed: 0.63 },

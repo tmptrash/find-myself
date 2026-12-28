@@ -37,6 +37,10 @@ const LEFT = { after: 14, fade: 3 }
 //
 const APART = { near: 0.95, pace: 34 }
 //
+// Bouncing no higher than this many of its radii over the ground it can be grasped there.
+//
+const GRASP_HIGH = 3.5
+//
 // A piece bitten out of it: pale flesh with a crust of its skin, PIECE.r px in radius, lumpy (its outline's radii, shares of that), the
 // flesh reaching up to `crust` of the radius under the skin's edge; the skin is taken off the picture `off` of the apple's radius from its middle.
 //
@@ -400,6 +404,16 @@ export function letForestFruitRollFar(fruit) {
 export function forestFruitRollSpan(levelInst, span) {
   span.x1 = (levelInst?.lakeX2 ?? -Infinity) + SHORE_ROOM
   span.x2 = levelInst?.appleGround?.x2 ?? Infinity
+}
+
+/**
+ * Whether an apple is down on the ground: lying, rolling, or in its last low bounces there.
+ * @param {Object} fruit - Tree fruit spot
+ * @returns {boolean}
+ */
+export function isForestFruitOnGround(fruit) {
+  if (!isDown(fruit)) return false
+  return !fruit.airborne || (fruit._restFloorY != null && fruit._restFloorY - fruit.y < fruit.r * GRASP_HIGH)
 }
 
 /**

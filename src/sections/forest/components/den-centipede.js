@@ -222,11 +222,20 @@ export function hearHero(inst, pos, isInside) {
  * @returns {boolean} Whether it does: only at home
  */
 export function wake(inst, bird) {
-  if (!isAsleep(inst)) return false
+  if (!isLying(inst)) return false
   inst.doing = DOING.WAKE
   inst.doingLeft = WAKE
   inst.prey = bird
   return true
+}
+
+/**
+ * Whether it lies round its eggs, be it that it has only just lain down.
+ * @param {Object} inst - Den centipede inst
+ * @returns {boolean}
+ */
+export function isLying({ doing }) {
+  return doing === DOING.REST
 }
 
 /**

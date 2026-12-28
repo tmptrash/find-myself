@@ -992,6 +992,11 @@ const VALERA_BRANCH_SHARE = 0.4
 const VALERA_BOMB_TREE_GAP = 70
 const VALERA_ISLAND_SHARE = 1
 //
+// The hero swimming up to the island on the centipede's stick, nearer than `from` px to its place there, drives it up: it hangs
+// in the air `up` px over the island till he is `to` px away again, or gone: `under` px below the island's top, where the flower drags him.
+//
+const VALERA_OVER_ISLAND = { from: 420, to: 470, up: 270, under: 50 }
+//
 // Its root by the bomb tree: aslant to the left, away from the cave. On stone, over the cave and on the island, it has none.
 //
 const VALERA_BOMB_TREE_SOIL = { lean: -0.6 }
@@ -1869,6 +1874,8 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       trampPad,
       branchTrampPad,
       branchTrampBounceAir: false,
+      isHeroUp: false,
+      isByIsland: false,
       branchJumpBehind: false,
       trampBounceAir: false,
       trampState: trampBundle.state,
@@ -5086,16 +5093,27 @@ function createForestRunners(inst, groundLine) {
     moundX: anthillX(),
     den: {
       mouthX: inst.den.mouthX,
-      isQuiet: () => DenCentipede.isAsleep(inst.den) && !ValeraCine.isCameraAway(inst.valeraCine),
+      isClear: () => !DenCentipede.isOnGround(inst.den) && !DenCentipede.wantsApple(inst.den),
+      isQuiet: () => DenCentipede.isLying(inst.den) && !ValeraCine.isCameraAway(inst.valeraCine),
       wake: bird => DenCentipede.wake(inst.den, bird),
       chaser: () => DenCentipede.chaserOf(inst.den)
     },
     onStep: (x, y, run) => Sound.playBirdStep(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.step), run, x)
   })
   k.add([k.z(RUNNER_Z), {
-    update: () => RunnerBirds.onUpdate(inst.runners, k.dt(), forestDangers(inst), isForestHeroUnseen(inst) ? null : inst.heroInst?.character?.pos, inst.valera, inst.dangers.bug),
+    update: () => RunnerBirds.onUpdate(inst.runners, k.dt(), forestDangers(inst), isForestHeroUnseen(inst) ? null : inst.heroInst?.character?.pos, inst.valera, inst.dangers.bug, isForestHeroUp(inst)),
     draw: () => RunnerBirds.onDraw(inst.runners, forestCameraViewXRange(k, inst, 0))
   }])
+}
+//
+// Whether the hero is off the ground: on wood, or bouncing on a mushroom or a stalk-eye, till he stands on the ground again; a mere jump is not it.
+//
+function isForestHeroUp(inst) {
+  const char = inst.heroInst?.character
+  if (!char?.pos || isForestHeroUnseen(inst)) return inst.isHeroUp = false
+  if (inst.trampBounceAir || inst.branchTrampBounceAir || inst.chainEyeBounceAir || isHeroOnForestWoodPerch(inst, char)) inst.isHeroUp = true
+  else if (char.isGrounded?.()) inst.isHeroUp = false
+  return inst.isHeroUp
 }
 //
 // A row's trees whose perches the camera ever comes to.
@@ -6947,8 +6965,19 @@ function buildForestValeraStops(inst) {
   const flower = inst.eyeFlower
   if (!flower) return stops
   const islandX = flower.baseX + (flower.walkX2 - flower.baseX) * VALERA_ISLAND_SHARE
-  stops.push({ x: islandX, y: EyeFlower.surfaceY(flower, islandX), perch: perch.GROUND, isRock: true })
+  stops.push({ x: islandX, y: EyeFlower.surfaceY(flower, islandX), perch: perch.GROUND, isRock: true, isTaken: () => isHeroByIsland(inst), hoverUp: VALERA_OVER_ISLAND.up })
   return stops
+}
+//
+// The hero has come to the flower's island and is still there (see VALERA_OVER_ISLAND).
+//
+function isHeroByIsland(inst) {
+  const char = inst.heroInst?.character
+  const stop = inst.valera?.stops.at(-1)
+  if (!stop || !char?.pos || inst.deathHandled || inst.drowning || char.pos.y > stop.y + VALERA_OVER_ISLAND.under) return inst.isByIsland = false
+  const isCarried = HorizFallTwig.isHeroRidingPredator(inst.shoreFallTwigs, char) || FlowerGrab.isActive(inst.flowerGrab)
+  const far = Math.abs(char.pos.x - stop.x)
+  return inst.isByIsland = inst.isByIsland ? far < VALERA_OVER_ISLAND.to : isCarried && far < VALERA_OVER_ISLAND.from
 }
 //
 // A dream bubble may come up: the hero is off the start branch and clear of the

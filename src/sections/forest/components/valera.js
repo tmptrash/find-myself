@@ -28,7 +28,7 @@ import { FOREST_PAL } from '../utils/forest-palette.js'
 // one it stays for good, only looking at the hero as he comes (a resting
 // one leaves each stop after a random rest instead, from the last one back to
 // the first, and sleeps it out whoever is near, but for its first PARAMS.doze s). A bomb bursting near sends it up over its stop, and it comes down onto the same
-// one (startle). Come to a new stop, it sleeps there first (PARAMS.nap), whoever is near; chased on
+// one (startle); a stop whose `isTaken` says so it leaves for the air above it too, and stays up there for as long. Come to a new stop, it sleeps there first (PARAMS.nap), whoever is near; chased on
 // meanwhile, it wakes when it has slept and only then flies on. How it is drawn: utils/forest-valera-body.js.
 //
 const STATES = {
@@ -132,6 +132,10 @@ const BACK_MAX = 140
 const ROUTE_MARGIN = 120
 const LAND_CLEAR = 30
 //
+// So near across (px) it is over its stop as it flies.
+//
+const OVER_GOAL = 60
+//
 // Light pupils in the painted black eyes dart like an insect's: a new
 // spot every DART_MIN..MAX s (snapping there at EYE_SNAP); a hero within
 // wakeReach they stay on (all the way round once he is EYE_LOOK_FULL px off).
@@ -181,8 +185,8 @@ const QUIVER = { px: 3.2, hz: 17, fade: 0.09 }
 //
 // Hovering over its stop after a bomb that burst within BURST_REACH px: HOVER.up px
 // over it, drifting round a lying eight, HOVER.x and HOVER.y px either way, hz
-// times a second, its body hanging and swinging under it. After HOVER.stay s
-// it comes down.
+// times a second, its body hanging and swinging under it. After HOVER.stay s, or that long
+// after the stop is no longer taken, it comes down.
 //
 const HOVER = { up: 200, x: 38, y: 11, hz: 0.16, stay: 1.2 }
 const BURST_REACH = 1100
@@ -192,10 +196,11 @@ const pictureByK = new WeakMap()
  * Creates Valera sitting at one of the stops. Needs load(k) to have
  * resolved first. Each stop is where it sits and what chases it on: a stop
  * with heroOn leaves once that check is true. A stop whose isShut is true is
- * left at once and passed over. At the last stop it stays, whoever comes.
+ * left at once and passed over. At the last stop it stays, whoever comes; while a stop's isTaken
+ * is true it hangs in the air `hoverUp` px over it.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
- * @param {Array<{x: number, y: number, perch: string, heroOn?: Function, isShut?: () => boolean, wood?: Object, soil?: Object, isRock?: boolean}>} cfg.stops - Its stops in order (perch: PERCH.BRANCH or PERCH.GROUND; y the surface it stands on; wood: the branch there, one of WOOD; soil: the ground there, forest-valera-root.js settle()'s; isRock: it is of stone, its tail only hangs there)
+ * @param {Array<{x: number, y: number, perch: string, heroOn?: Function, isShut?: () => boolean, wood?: Object, soil?: Object, isRock?: boolean, isTaken?: () => boolean, hoverUp?: number}>} cfg.stops - Its stops in order (perch: PERCH.BRANCH or PERCH.GROUND; y the surface it stands on; wood: the branch there, one of WOOD; soil: the ground there, forest-valera-root.js settle()'s; isRock: it is of stone, its tail only hangs there)
  * @param {{min: number, max: number}|null} [cfg.rest=null] - With it, it ignores the hero and leaves every stop after a random rest of min..max seconds, round and round
  * @param {number} [cfg.scale=1] - Drawn size (a scene painted smaller than the level); it lives in its own space, its stops and hero given there (screen / scale)
  * @param {number} [cfg.startStop=0] - Stop it starts at (the first if there is no such stop)
@@ -435,7 +440,7 @@ function tickState(inst, dt, hero) {
 //
 function tickSit(inst, dt, hero) {
   inst.goal.wood && tickWinding(inst, dt)
-  if (inst.isStartled) return riseToHover(inst)
+  if (inst.isStartled || isGoalTaken(inst)) return riseToHover(inst)
   inst.napLeft = Math.max(0, inst.napLeft - dt)
   inst.dozeIn -= dt
   inst.isCalled ||= readyToLeave(inst, dt, hero)
@@ -469,7 +474,7 @@ function hopOf(t) {
   return u < 1 ? CRY.hop * Math.sin(Math.PI * u) : 0
 }
 //
-// A bomb burst: up it goes, straight over its stop.
+// A bomb burst, or its stop is taken: up it goes, straight over it.
 //
 function riseToHover(inst) {
   inst.isStartled = false
@@ -575,7 +580,10 @@ function overGoal({ goal }) {
   return { x: goal.x, y: goal.y - LAND_CLEAR }
 }
 function hoverSpot({ goal }) {
-  return { x: goal.x, y: goal.y - HOVER.up }
+  return { x: goal.x, y: goal.y - (goal.hoverUp ?? HOVER.up) }
+}
+function isGoalTaken({ goal }) {
+  return Boolean(goal.isTaken?.())
 }
 function fly(inst, dt) {
   Flight.onUpdate(inst.flight, dt)
@@ -584,8 +592,21 @@ function fly(inst, dt) {
 }
 function tickFly(inst, dt) {
   fly(inst, dt)
+  isGoalTaken(inst) && (!inst.isHovering || inst.hoverLeft > 0) && isOverGoal(inst) && turnUp(inst)
   if (!Flight.isThere(inst.flight)) return
   inst.isHovering && inst.hoverLeft <= 0 ? startHover(inst) : startLand(inst)
+}
+//
+// Come to its stop, or on its way down to it, and that is taken: up over it.
+//
+function isOverGoal({ x, goal }) {
+  return Math.abs(x - goal.x) <= OVER_GOAL
+}
+function turnUp(inst) {
+  inst.isHovering = true
+  inst.leads = false
+  inst.hoverLeft = 0
+  Flight.glide(inst.flight, [hoverSpot(inst)], { speed: PARAMS.flySpeed })
 }
 //
 // The ground under its way: the lower of the places it goes between that lie on it.
@@ -608,7 +629,7 @@ function tickHover(inst, dt) {
   inst.hoverT += dt
   Flight.hold(inst.flight, x + Math.sin(inst.hoverT * HOVER.hz * TAU) * HOVER.x, y + Math.sin(inst.hoverT * HOVER.hz * 2 * TAU) * HOVER.y)
   fly(inst, dt)
-  inst.hoverLeft -= dt
+  inst.hoverLeft = isGoalTaken(inst) ? HOVER.stay : inst.hoverLeft - dt
   if (inst.hoverLeft > 0) return
   inst.hoverLeft = HOVER.stay
   Flight.glide(inst.flight, [overGoal(inst)], { speed: PARAMS.flySpeed })

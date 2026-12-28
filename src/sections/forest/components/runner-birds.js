@@ -115,10 +115,11 @@ const GAPE = 0.9
 //
 const CRUMB = { size: { least: 0.22, range: 0.24 }, side: 34, up: { least: 8, range: 34 }, fall: 520, sec: { least: 1.6, range: 1.6 }, fade: 0.6, most: 40, over: 1 }
 //
-// In the cave: it goes down there DEN.wait s after the apple has come to rest, creeping (DEN.pace px/s), wakes the centipede with the DEN.pecks'th peck and
+// In the cave: it sets out for it as soon as the hero is off the ground (`isHeroUp`), once the apple has lain there DEN.wait s, waits DEN.before px before the
+// mouth till the centipede lies still, creeps down (DEN.pace px/s), wakes the centipede with the DEN.pecks'th peck and
 // runs for the left end of the ground, GAP.near..far px ahead of the centipede's head: at its utmost pace when nearer, at CHASED_PACE when farther.
 //
-const DEN = { wait: 1.3, pace: 105, pecks: 2, edge: 60, off: 250 }
+const DEN = { wait: 1.3, pace: 105, pecks: 2, edge: 60, off: 250, before: 295 }
 const GAP = { near: 120, far: 260 }
 const CHASED_PACE = 430
 const CHASED_ROOM = 40
@@ -172,8 +173,8 @@ const RAD_TO_DEG = 180 / Math.PI
  * @param {{find: () => Object|null, finish: (fruit: Object) => void, onPeck: (x: number) => void, piece: {sprite: string, size: number}}} cfg.food - The apple on the ground (a tree fruit spot), its end, a peck at it heard,
  *   what a piece of it looks like
  * @param {number} [cfg.moundX] - The middle of the anthill the hero cannot walk over
- * @param {{mouthX: number, isQuiet: () => boolean, wake: (place: {x: number, y: number}) => boolean, chaser: () => ({x: number}|null)}} [cfg.den] - The centipede's cave: where it begins, whether nothing stirs
- *   there, wakes the centipede, its head while it is after a bird
+ * @param {{mouthX: number, isClear: () => boolean, isQuiet: () => boolean, wake: (place: {x: number, y: number}) => boolean, chaser: () => ({x: number}|null)}} [cfg.den] - The centipede's cave: where it begins, whether the
+ *   centipede is neither out of it nor at the apple, whether it lies still there, wakes the centipede, its head while it is after a bird
  * @param {(x: number, y: number, run: number) => void} [cfg.onStep] - A foot of one comes down at a world point; run: 0 walking … 1 at full run
  * @returns {Object|null} Runners inst, null if their picture is not there
  */
@@ -194,11 +195,12 @@ export function create({ k, x1, x2, gaps, groundAt, ants, food, moundX = null, d
  * @param {{x: number, y: number}|null} hero - The hero's own among them
  * @param {{x: number, y: number}|null} valera - Valera's: those after an apple do not mind it
  * @param {{x: number, y: number}|null} bug - The apple bug's: those after an apple mind it in their own way
+ * @param {boolean} [isHeroUp=false] - The hero is off the ground: on a branch, or bouncing on a mushroom or an eye
  */
-export function onUpdate(inst, dt, dangers, hero, valera, bug) {
+export function onUpdate(inst, dt, dangers, hero, valera, bug, isHeroUp = false) {
   if (!inst || inst.hidden || dt <= 0) return
   tellOthers(inst, dangers, hero, valera, bug)
-  minding(inst, dt, hero)
+  minding(inst, dt, hero, isHeroUp)
   inst.birds.forEach(bird => {
     const feared = inst.eaters.includes(bird) ? inst.others : dangers
     bird.state === STATE.CHASED || beAfraid(inst, bird, dt, feared)
@@ -320,7 +322,7 @@ function tellOthers(inst, dangers, hero, valera, bug) {
 //
 // The apple on the ground, and who is to have it: both birds, down in the cave the nearer one, till it is gone. One that may not go for it now lives on as ever.
 //
-function minding(inst, dt, hero) {
+function minding(inst, dt, hero, isHeroUp) {
   const { eaters } = inst
   const fruit = inst.food.find()
   fruit === inst.fruit || changeFruit(inst, fruit)
@@ -334,7 +336,7 @@ function minding(inst, dt, hero) {
   if (inst.isShy && isAcross(inst, hero, fruit)) inst.noticeLeft = FOOD.across
   else inst.noticeLeft = !eaters.length && isIn && FruitBody.isRolling(fruit) ? DEN.wait : inst.noticeLeft - dt
   if (eaters.length && eaters.every(isRunning)) return
-  if (!isToBeHad(inst, fruit)) return dismiss(inst, 0)
+  if (!isToBeHad(inst, fruit, isHeroUp)) return dismiss(inst, 0)
   const isRaced = !isIn && isRivalWithin(inst, fruit.x, RIVAL.from)
   if (isRaced && isDrivenOff(inst, fruit)) return giveUp(inst)
   callEaters(inst, fruit, isIn || isRaced ? 1 : BIRDS)
@@ -406,12 +408,13 @@ function isRunning({ state }) {
   return RUNS.includes(state)
 }
 //
-// Whether the apple may be gone for: it has lain there a while, no other animal is by it; in the cave, nothing stirs there.
+// Whether the apple may be gone for: it has lain there a while, no other animal is by it; in the cave, the hero is
+// off the ground as it sets out, and the centipede neither about outside nor after the apple itself.
 //
-function isToBeHad(inst, fruit) {
+function isToBeHad(inst, fruit, isHeroUp) {
   const [eater] = inst.eaters
   if (inst.noticeLeft > 0) return false
-  if (isInDen(inst, fruit)) return inst.den.isQuiet() || Boolean(eater?.isSneaking && eater.x > inst.den.mouthX)
+  if (isInDen(inst, fruit)) return isDownIn(inst, eater) || (inst.den.isClear() && (isHeroUp || Boolean(eater?.isSneaking)))
   return nearestOf(inst, fruit.x, inst.groundAt(fruit.x), inst.others) > GUARDED && (spotBy(inst, fruit, 1) ?? spotBy(inst, fruit, -1)) !== null
 }
 function isAcross({ moundX }, hero, fruit) {
@@ -419,6 +422,9 @@ function isAcross({ moundX }, hero, fruit) {
 }
 function isInDen({ den }, fruit) {
   return Boolean(den && fruit) && fruit.x > den.mouthX
+}
+function isDownIn({ den }, bird) {
+  return Boolean(bird?.isSneaking) && bird.x > den.mouthX
 }
 function nearestBird(birds, taken, x) {
   return birds.reduce((best, bird) => (isRunning(bird) || taken.includes(bird) || (best && Math.abs(best.x - x) <= Math.abs(bird.x - x)) ? best : bird), null)
@@ -464,7 +470,8 @@ function sideOf(inst, bird) {
 // To the apple: at a run, slowing down as it comes near; down in the cave it creeps.
 //
 function fetch(inst, bird) {
-  const { fruit } = inst
+  const { fruit, den } = inst
+  if (bird.isSneaking && !isDownIn(inst, bird) && !den.isQuiet()) return waitBefore(inst, bird)
   const side = sideOf(inst, bird)
   const at = spotBy(inst, fruit, side)
   if (at === null) {
@@ -478,7 +485,7 @@ function fetch(inst, bird) {
   const isTooNear = isNearer && off < FOOD.tooNear
   bird.isYielding = isNearer && off < FOOD.back
   bird.goalX = at
-  const isIn = bird.isSneaking && bird.x > inst.den.mouthX - DEN.edge
+  const isIn = bird.isSneaking && bird.x > den.mouthX - DEN.edge
   bird.pace = isIn ? DEN.pace * Math.max(0.4, Math.min(1, off / FOOD.slow)) : Math.max(FOOD.least, FOOD.pace * Math.min(1, off / FOOD.slow))
   bird.haste = bird.pace > PACE.walk ? HASTE.dash : HASTE.stop
   setAim(bird, isIn ? POSE.seek : bird.pace > FULL_RUN / 2 ? POSE.run : POSE.walk)
@@ -489,6 +496,18 @@ function fetch(inst, bird) {
   if ((FruitBody.isRolling(fruit) && !isTooNear) || bird.turnT < 1) return
   bird.hasEaten = false
   stopFor(bird, STATE.BITE, PECK.lasts)
+}
+//
+// The centipede has not lain down yet: it runs up to the cave and waits a little way off, looking there.
+//
+function waitBefore({ den }, bird) {
+  bird.goalX = den.mouthX - DEN.before
+  bird.isYielding = false
+  const off = Math.abs(bird.goalX - bird.x)
+  bird.pace = off < FOOD.near ? 0 : Math.max(FOOD.least, FOOD.pace * Math.min(1, off / FOOD.slow))
+  bird.haste = bird.pace > PACE.walk ? HASTE.dash : HASTE.stop
+  setAim(bird, bird.pace > FULL_RUN / 2 ? POSE.run : bird.pace > 0 ? POSE.walk : POSE.alert)
+  bird.pace > 0 || turnTo(bird, 1)
 }
 //
 // A peck at the apple: the head back, down into it — a piece is off in the beak, and it rolls over —, up; chewing, swallowing, a look round, on to where it lies now.

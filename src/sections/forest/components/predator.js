@@ -206,7 +206,9 @@ export function create(cfg) {
     drawAmid: null,
     isAfterPrey: false,
     writhe: 0,
-    bite: 0
+    bite: 0,
+    mouthful: 0,
+    drawMorsel: null
   }
   inst.groundAt = x => predatorSurfaceAt(inst, x)
   Fright.init(inst)

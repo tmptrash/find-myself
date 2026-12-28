@@ -227,12 +227,14 @@ const NO_EYES = []
 // DOZE_DELAY_SEC, the hero first looks straight ahead (DOZE_LOOK_SEC), then
 // his lids close slowly over DOZE_CLOSE_SEC through the DOZE_LIDS frames
 // (how far each has closed) until his eyes are shut. Any move wakes him.
-// All of it with the dream's own wait (dream-bubble.js) takes 2 s: the
-// level's hint comes soon after he stops.
+// All of it takes 1.8 s: the level's hint, swelling up as his lids close
+// (dream-bubble.js), comes soon after he stops. While it is up (setDreams)
+// his lids go down again as soon as he stands still, and nothing about him
+// opens his eyes.
 //
 const DOZE_DELAY_SEC = 0.8
 const DOZE_LOOK_SEC = 0.25
-const DOZE_CLOSE_SEC = 0.75
+export const DOZE_CLOSE_SEC = 0.75
 const DOZE_LIDS = [0.25, 0.33, 0.41, 0.49, 0.57, 0.65, 0.73, 0.82]
 //
 // His gestures (hero-gesture.js). Turned side on, standing, he is the run body over
@@ -393,7 +395,6 @@ export function create(config) {
     runWay: 0,        // Which way he runs this frame (runStep): -1 left, 1 right, 0 not
     runCarry: 0,      // Fraction of a pixel his last run step left over (runStep)
     jumpForce: config.jumpForce ?? CFG.game.jumpForce,
-    burden: 0,
     direction: 1,
     canJump: true,
     runPhase: 0,      // Gait phase 0..1 while running
@@ -410,6 +411,7 @@ export function create(config) {
     freePos: false,   // Set by a level while he rides something moving slowly: his position is not rounded to whole pixels
     dozeStill: false, // Stands still on the ground, as dozing off counts it
     dozeT: 0,         // Seconds he has stood still on the ground
+    dreams: false,    // A dream's bubble is up over him (setDreams)
     legs: HeroLegs.create(k, runBodyTonesFor.get(k) ?? null),
     standLegs: HeroLegs.create(k, idleBodyTonesFor.get(k) ?? null, { standing: true }),
     standLegsOn: false, // The idle body stands on its live legs this frame
@@ -602,15 +604,6 @@ export function setPanic(inst, on) {
 }
 
 /**
- * Weighs the hero down: he runs slower and jumps lower.
- * @param {Object} inst - Hero instance
- * @param {number} share - So much of his run and his jump is gone, 0 (none) … 1
- */
-export function setBurden(inst, share) {
-  inst.burden = share
-}
-
-/**
  * Holds the hero upright in the air, or under water: he hangs there as he
  * stands, his legs down, whatever he was at — a jump's frames stop.
  * @param {Object} inst - Hero instance
@@ -686,12 +679,12 @@ export function setGaze(inst, pos) {
 }
 
 /**
- * Whether he can look at a thing now: his eyes open, not in a panic nor dizzy.
+ * Whether he can look at a thing now: his eyes open, not in a panic, nor dizzy, nor asleep under a dream.
  * @param {Object} inst - Hero instance
  * @returns {boolean}
  */
-export function canLook({ eyesClosed, panic, gesture }) {
-  return !eyesClosed && !panic && !HeroGesture.isDizzy(gesture)
+export function canLook(inst) {
+  return !inst.eyesClosed && !inst.panic && !HeroGesture.isDizzy(inst.gesture) && !isDreaming(inst)
 }
 
 /**
@@ -727,14 +720,14 @@ export function standsStill(inst) {
 
 /**
  * Has the hero turn side on and look down or up at something, or ahead, while
- * he stands still (null: no more). Turned the other way already, he first turns back
+ * he stands still (null: no more), but not under a dream. Turned the other way already, he first turns back
  * to the player, then to it.
  * @param {Object} inst - Hero instance
  * @param {{dir: number, up?: boolean, ahead?: boolean, pitch?: number}|null} look - The side it is on (-1 left, 1 right), whether it is up or just ahead, or how steeply it lies (pitchTo)
  */
 export function setSideLook(inst, look) {
   const isOtherWay = look && look.dir !== inst.direction && HeroGesture.turnShare(inst.gesture) > 0
-  const asked = isOtherWay ? null : look
+  const asked = isOtherWay || isDreaming(inst) ? null : look
   HeroGesture.setLook(inst.gesture, asked)
   asked && HeroGesture.isLooking(inst.gesture) && (inst.direction = asked.dir)
 }
@@ -1021,6 +1014,25 @@ export function setDozes(inst, dozes) {
   if (!inst || inst.dozes === dozes) return
   inst.dozes = dozes
   inst.dozeT = 0
+}
+
+/**
+ * How far his lids have closed as he dozes off: 0 open … 1 shut.
+ * @param {Object} inst - Hero instance
+ * @returns {number}
+ */
+export function lidShare(inst) {
+  if (!inst?.dozes) return 0
+  return Math.max(0, Math.min(1, (inst.dozeT - DOZE_DELAY_SEC - DOZE_LOOK_SEC) / DOZE_CLOSE_SEC))
+}
+
+/**
+ * Tells him whether a dream's bubble is up over him: standing still he sleeps under it.
+ * @param {Object} inst - Hero instance
+ * @param {boolean} dreams
+ */
+export function setDreams(inst, dreams) {
+  inst && (inst.dreams = dreams)
 }
 
 /**
@@ -1387,8 +1399,8 @@ function onUpdate(inst) {
       // Squash animation complete - actually jump!
       //
       inst.jumps++
-      inst.jumpTakeoffSpeed = inst.jumpForce * (1 - inst.burden)
-      inst.character.vel.y = -inst.jumpTakeoffSpeed
+      inst.character.vel.y = -inst.jumpForce
+      inst.jumpTakeoffSpeed = inst.jumpForce
       inst.canJump = false
       inst.isSquashing = false
       inst.squashTimer = 0
@@ -1590,7 +1602,7 @@ function runStep(inst, dir) {
   inst.direction = dir
   inst.runWay = dir
   if (inst.carrierPinned) return
-  const dx = dir * inst.speed * (1 - inst.burden) * inst.k.dt() + inst.runCarry
+  const dx = dir * inst.speed * inst.k.dt() + inst.runCarry
   const step = inst.freePos ? dx : Math.round(dx)
   inst.runCarry = dx - step
   inst.character.moveBy(step, 0)
@@ -2957,12 +2969,20 @@ function tickGesture(inst, isMoving, isGrounded) {
   inst.dozeStill = still
 }
 //
+// Whether he stands still under a dream's bubble: asleep, or about to be.
+//
+function isDreaming({ dreams, dozeStill }) {
+  return dreams && dozeStill
+}
+//
 // Counts how long he has stood still so; anything else wakes him, and
-// neither a look at something, a squat nor a shaken leg lets him doze off.
+// neither a look at something, a squat nor a shaken leg lets him doze off. Under
+// a dream he does not wait to doze off again, nor squats, nor wakes as he shakes a leg.
 //
 function tickDoze(inst) {
-  const awake = !inst.dozeStill || isGazing(inst) || HeroGesture.legShake(inst.gesture) !== null || HeroGesture.isDizzy(inst.gesture) || HeroGesture.isCrouching(inst.gesture) || HeroGesture.isLooking(inst.gesture)
-  inst.dozeT = awake ? 0 : inst.dozeT + inst.k.dt()
+  inst.dreams && HeroGesture.putOffCrouch(inst.gesture)
+  const awake = !inst.dozeStill || isGazing(inst) || (!inst.dreams && HeroGesture.legShake(inst.gesture) !== null) || HeroGesture.isDizzy(inst.gesture) || HeroGesture.isCrouching(inst.gesture) || HeroGesture.isLooking(inst.gesture)
+  inst.dozeT = awake ? 0 : Math.max(inst.dozeT, inst.dreams ? DOZE_DELAY_SEC : 0) + inst.k.dt()
 }
 //
 // A dozing hero's eyes: first they ease to straight ahead, then the lids

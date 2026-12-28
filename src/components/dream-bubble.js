@@ -2,11 +2,12 @@ import * as Hero from './hero.js'
 import { forgetOncePerPage, get, set } from '../utils/progress.js'
 import * as ThoughtBubble from './thought-bubble.js'
 //
-// The hero's dream — a level's hint at how it is passed: once he has dozed
-// off and his eyes are shut (Hero.dozeShare reaches 1), a thought bubble
+// The hero's dream — a level's hint at how it is passed: as he dozes off and
+// his lids close (Hero.lidShare), in step with them, a thought bubble
 // (thought-bubble.js) with the level's own picture (cfg.url: the forest's
 // assets/forest/level_end.png, the cave's assets/cave0/level_start.png)
-// swells up beside his head and bobs gently. He may wake and stir under it: it
+// swells up beside his head and bobs gently. He may wake and stir under it (as he
+// stands still again his eyes shut at once: Hero.setDreams): it
 // bursts into fireflies once he has jumped twice or left its place
 // (ThoughtBubble.isLeft).
 //
@@ -30,10 +31,6 @@ const SHOWS_KEY = 'dreamShows'
 const AWAKE_KEY = 'dreamAwakeSec'
 const AWAKE_RESET_SEC = 30 * 60
 const AWAKE_SAVE_SEC = 30
-//
-// It waits SHOW_DELAY_SEC after his eyes shut.
-//
-const SHOW_DELAY_SEC = 0.2
 
 /**
  * Waits for a level's bubble picture (once per page).
@@ -63,21 +60,20 @@ export function create(cfg) {
   forgetOncePerPage(awakeKey)
   return {
     heroInst,
-    bubble: ThoughtBubble.create({ k, url, spritePrefix: `${SPRITE_PREFIX}-${section}`, grainSeed: GRAIN_SEED, width: BUBBLE_W, z }),
+    bubble: ThoughtBubble.create({ k, url, spritePrefix: `${SPRITE_PREFIX}-${section}`, grainSeed: GRAIN_SEED, width: BUBBLE_W, appearSec: Hero.DOZE_CLOSE_SEC, z }),
     showsKey,
     awakeKey,
     shows: get(showsKey, 0),
     awakeSec: get(awakeKey, 0),
     awakeSavedSec: 0,
     dreamedThisDoze: false,
-    shutT: 0,
     wasShown: false,
     gapT: 0
   }
 }
 
 /**
- * Shows the bubble once the hero's eyes have shut (if it still may), bursts
+ * Shows the bubble as the hero's eyes close (if it still may), bursts
  * it into fireflies once he has left it, and drifts the fireflies.
  * @param {Object} inst - Bubble inst
  * @param {number} dt - Seconds since the last frame
@@ -92,14 +88,13 @@ export function onUpdate(inst, dt, isAbout, mayShow = isAbout, mayDoze = true, v
   inst.wasShown = shown
   inst.shows >= SHOWS_MAX && !shown && tickAwake(inst, dt)
   Hero.setDozes(inst.heroInst, isAbout && (shown || (mayShow && mayDoze && inst.gapT <= 0 && inst.shows < SHOWS_MAX)))
-  const doze = Hero.dozeShare(inst.heroInst)
-  doze <= 0 && (inst.dreamedThisDoze = false)
-  inst.shutT = doze >= 1 ? inst.shutT + dt : 0
+  Hero.dozeShare(inst.heroInst) <= 0 && (inst.dreamedThisDoze = false)
   if (shown) {
     (!isAbout || ThoughtBubble.isLeft(inst.bubble, inst.heroInst)) && ThoughtBubble.burst(inst.bubble)
-  } else if (isAbout && mayShow && inst.shutT >= SHOW_DELAY_SEC && !inst.dreamedThisDoze && inst.shows < SHOWS_MAX) {
+  } else if (isAbout && mayShow && Hero.lidShare(inst.heroInst) > 0 && !inst.dreamedThisDoze && inst.shows < SHOWS_MAX) {
     startDream(inst)
   }
+  Hero.setDreams(inst.heroInst, ThoughtBubble.isShown(inst.bubble))
   ThoughtBubble.onUpdate(inst.bubble, dt, inst.heroInst?.character?.pos ?? null, view)
 }
 //

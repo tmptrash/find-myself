@@ -74,6 +74,7 @@ let fullscreenBtn = null
 let escBtn = null
 let kaplayRef = null
 let backVisible = true
+let fullscreenShare = 1
 //
 // Whether the loader is on screen, whether a level is being entered (the
 // Back button hides under the one and through the other).
@@ -185,6 +186,17 @@ export function setBackVisible(visible) {
 export function setBackHeld(held) {
   backHeld = held
   setBackVisible(backVisible)
+}
+
+/**
+ * Lets the fullscreen button go out with a scene and come back; gone, it takes no tap.
+ * @param {number} share - How much of it shows: 0 … 1
+ */
+export function setFullscreenShare(share) {
+  if (!fullscreenBtn || share === fullscreenShare) return
+  fullscreenShare = share
+  fullscreenBtn.style.opacity = share
+  fullscreenBtn.style.pointerEvents = share > 0 ? '' : 'none'
 }
 
 /**

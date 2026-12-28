@@ -212,6 +212,10 @@ const JAW_TIP_W = 0.5
 const JAW_SAG = 2.4
 const JAW_CLAW_FROM = 5
 const MOUTH_FILL = 0.84
+//
+// What it chews sits between its jaws, this share of the way from their hinge to their tips.
+//
+const MORSEL_AT = 1
 const OPEN_LEAST = 0.02
 //
 // The teeth, bared as it opens its mouth (grown out once the jaw has dropped
@@ -357,6 +361,26 @@ export function onDraw(inst) {
   //
   inst.overLake && PolyBatch.clampBelow(batch, inst.water.surfaceY + WATER_CUT_SINK, inst.water.x1, inst.water.x2)
   PolyBatch.flush(batch, k, 1)
+}
+
+/**
+ * Where what it has in its mouth is: between its jaws, near their tips.
+ * @param {Object} inst - Predator inst
+ * @param {{x: number, y: number}} out - Written: world point
+ */
+export function mouthAt(inst, out) {
+  const { reach } = jawLine(inst)
+  const angle = Math.atan2(SNOUT_DROP - HINGE.y, inst.segments[0].radius + SNOUT_REACH - HINGE.x) + (JAW_REST + jawDrop(inst)) / 2
+  headPoint(inst, HINGE.x + Math.cos(angle) * reach * MORSEL_AT, HINGE.y + Math.sin(angle) * reach * MORSEL_AT, out)
+}
+//
+// A bite of what it eats is a picture: the body so far goes to the screen before it, its teeth and jaw come over it.
+//
+function drawMorsel(inst) {
+  const { batch, k, at } = inst.look
+  PolyBatch.flush(batch, k, 1)
+  mouthAt(inst, at)
+  inst.drawMorsel(at.x, at.y)
 }
 function isInView(inst) {
   const k = inst.k
@@ -614,7 +638,8 @@ function drawHead(inst) {
   placeJaw(inst)
   drawFeeler(inst, FEELERS[0], colors.legShade)
   isOpen && drawMouth(inst)
-  inst.tongue > TONGUE_LEAST && drawTongue(inst)
+  inst.tongue > TONGUE_LEAST && inst.mouthful <= 0 && drawTongue(inst)
+  inst.mouthful > 0 && drawMorsel(inst)
   isOpen && drawTeeth(inst)
   Math.sin(inst.segments[0].yaw) > TURNED_LEAST ? drawTurnedFace(inst) : drawSideFace(inst)
   drawFeeler(inst, FEELERS[1], colors.leg)

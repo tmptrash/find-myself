@@ -97,6 +97,7 @@ const VIEW_PAD = 40
 const BUG_POINTS = [-28, 0, 28]
 const BUG = { reach: 18, fullSpeed: 90 }
 const PREDATOR = { reach: 20, fullSpeed: 55, force: 0.2 }
+const BIRD = { reach: 14, fullSpeed: 260, force: 0.7 }
 const GAIT = 0.9
 const STRIDE = 46
 const ANIMAL_TALL = 32
@@ -129,10 +130,11 @@ const bakedByK = new WeakMap()
  * @param {function(number): number} cfg.baseY - World Y of the ground under an X
  * @param {number} [cfg.scale=1] - The blades' and clumps' size over the level's
  * @param {number} [cfg.dense=1] - How many times closer its clumps stand than the level's
+ * @param {{x1: number, x2: number, baseY: function(number): number}} [cfg.far] - A run nobody ever gets to: grass to look at only
  * @returns {Object} Grass inst (`tufts`: every tuft's foot, world X, its height and its tallest blade)
  */
 export function create(cfg) {
-  const { k, x1, x2, isSpotFree, footAt, baseY, scale = 1, dense = 1 } = cfg
+  const { k, x1, x2, isSpotFree, footAt, baseY, scale = 1, dense = 1, far = null } = cfg
   const atlas = bakeAtlas(k)
   const rng = createSeededRandom(LAYOUT_SEED)
   const inst = {
@@ -151,6 +153,7 @@ export function create(cfg) {
   for (let x = x1 + rng() * CLUMP_GAP_MIN * gap; x < x2; x += (CLUMP_GAP_MIN + rng() * CLUMP_GAP_RANGE) * gap) {
     isSpotFree(x, CLUMP_HALF * scale) && plantClump(inst, rng, x, footAt, baseY, scale)
   }
+  far && plantFar(inst, rng, far, gap)
   inst.blades.sort(byX)
   return inst
 }
@@ -217,6 +220,15 @@ export function addFlyer(inst, flyer, time) {
 }
 
 /**
+ * Reports the runner birds (after addFlyer: the list keeps its order).
+ * @param {Object} inst - Grass inst
+ * @param {Object|null} runners - Runner birds inst
+ */
+export function addBirds(inst, runners) {
+  runners?.birds.forEach(bird => addMover(inst, bird.x, runners.hidden || bird.leap ? 0 : BIRD.reach, BIRD.fullSpeed, BIRD.force))
+}
+
+/**
  * Pushes the blades the movers pass and lets every blade in view swing.
  * @param {Object} inst - Grass inst
  * @param {number} dt - Frame delta
@@ -277,6 +289,14 @@ export function antPlaces({ atlas, tufts, scale }, z, isShown) {
       turn: { at: { x: blade.x, y: blade.y }, angle: () => blade.rest + blade.ang },
       isShown
     }))
+}
+//
+// The run out of reach; its tufts are none of those the animals are told of.
+//
+function plantFar(inst, rng, { x1, x2, baseY }, gap) {
+  const told = inst.tufts.length
+  for (let x = x1 + rng() * CLUMP_GAP_MIN * gap; x < x2; x += (CLUMP_GAP_MIN + rng() * CLUMP_GAP_RANGE) * gap) plantClump(inst, rng, x, at => at, baseY, inst.scale)
+  inst.tufts.length = told
 }
 //
 // One clump: a few tufts of blades round x, on the ground under each.

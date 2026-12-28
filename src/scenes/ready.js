@@ -276,8 +276,8 @@ const HERO_EYE_CANVAS_Y = 28
 // while it stands between two bursts puts it in a closed-eyes idle until the input
 // rests again.
 // The scene stays whole till it turns back at the right margin to look at
-// the eye: then everything but the eye, the title and the texts goes out
-// slowly, over DEPART_FADE_TIME s (see updateReadyDepartureFade), the newt
+// the eye: then everything but the eye, the title and the fireflies goes out
+// slowly, over DEPART_FADE_TIME s (see updateReadyDepartureFade), the words and the newt
 // with it (its feet unheard once less than NEWT_HEARD of the scene is left).
 //
 const HERO_N_MOUSE_STILL_DELAY = 10
@@ -525,6 +525,7 @@ export function sceneReady(k) {
       entry.stopNewt?.()
       entry.stopNight?.()
       Fullscreen.setBackVisible(true)
+      Fullscreen.setFullscreenShare(1)
       releasePictureWork()
     }
     k.onSceneLeave(leave)
@@ -711,7 +712,10 @@ export function sceneReady(k) {
         hintFlickerTime = 0
       }
       const hintOp = HINT_MIN_OPACITY + (HINT_MAX_OPACITY - HINT_MIN_OPACITY) * (hintFlickerTime / HINT_FLICKER_DURATION)
-      TextLine.setOpacity(hint, hintOp)
+      TextLine.setOpacity(hint, hintOp * spiderState.departureFade)
+      caption.forEach(line => TextLine.setOpacity(line, spiderState.departureFade))
+      LanguageSwitch.setOpacity(languages, spiderState.departureFade)
+      Fullscreen.setFullscreenShare(spiderState.departureFade)
       //
       // Title subtle flicker
       //
@@ -846,7 +850,7 @@ function switchY() {
 }
 //
 // The caption's lines, each with a soft dark rim round its letters: the roots
-// and the strata run under them. They stay as the rest fades with the hero.
+// and the strata run under them.
 //
 function createCaption(k) {
   const { lines, size } = captionSet()
@@ -870,7 +874,7 @@ function onPress(switcher, x, y) {
   way ? turnLanguage(switcher, way) : switcher.exitToMenu()
 }
 function turnLanguage({ languages, sound, leave }, way) {
-  if (leave.wanted) return
+  if (leave.wanted || !LanguageSwitch.isShown(languages)) return
   LanguageSwitch.turn(languages, way)
   Sound.playMenuClickSound(sound)
 }
@@ -1215,9 +1219,9 @@ function standOnGround(hero) {
 // The backdrop stays whole while the hero walks right. As he turns back at
 // the right margin to look at the eye (lookLeft) it goes out over
 // DEPART_FADE_TIME s — the stars, the moon, the baked scenery with its big
-// stones, the newt, the film grain — and stays out for his last walk off;
-// the centre eye, the title, the description and the hint stay lit all
-// the way.
+// stones, the newt, the film grain, the description, the language switch, the
+// hint and the fullscreen button — and stays out for his last walk off; the centre eye, the title
+// and the fireflies stay lit all the way.
 //
 function updateReadyDepartureFade(runner, spiderState) {
   spiderState.departureFade = 1

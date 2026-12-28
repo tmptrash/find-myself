@@ -182,15 +182,15 @@ export function paintLow(ctx) {
 // The soil round the hollow with its torn edge and the moss on it, on a
 // canvas of its own: the level's own soil, the hollow cut out of it, loose
 // earth along its floor and under its roof, nothing over the ground line but
-// moss; it runs out into the level's.
+// moss; it runs out into the level's. To the right of the mouth the ground goes on over the line (forest-floor.js), so no edge is there.
 //
 function paintGround(box, field, origin) {
   const inWorld = pointAt => (x, y) => pointAt(x - origin.x, y - origin.y)
   return SoilEdge.paint({
     box: { x1: box.x1 + origin.x, y1: box.y1 + origin.y, x2: box.x2 + origin.x, y2: box.y2 + origin.y },
-    openAt: inWorld((x, y) => (y < 0 ? 1 : SoilEdge.openBy(edgeAt(field, x, y)))),
+    openAt: inWorld((x, y) => (y < 0 && x <= MOUTH.x2 ? 1 : SoilEdge.openBy(edgeAt(field, x, Math.max(0, y))))),
     paintEdges: layer => edgeLines(layer, box, field, origin).forEach((edge, i) => SoilDetail.paintEdge(layer, edge, SEED.soil + i)),
-    keepAt: inWorld((x, y) => SoilEdge.beltAt(edgeAt(field, x, y), x, y))
+    keepAt: inWorld((x, y) => (y < 0 && x > MOUTH.x2 ? 0 : SoilEdge.beltAt(edgeAt(field, x, y), x, y)))
   })
 }
 //

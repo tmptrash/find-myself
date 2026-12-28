@@ -154,14 +154,13 @@ export function lay(inst, pts, wFoot, wTip, kin, thorns, eyeR, anger) {
  * @param {Array<Object>} leaves - Its leaves (forest-stalk-leaves.js leavesOf)
  * @param {{x: number, y: number}} foot - Where it stands
  * @param {number} time - Seconds
- * @param {number} push - How far its foot is knocked aside (px)
  * @param {number} anger - 0 (calm) … 1
  * @param {boolean} isFront - Which of them
  */
-export function layLeaves(inst, leaves, foot, time, push, anger, isFront) {
+export function layLeaves(inst, leaves, foot, time, anger, isFront) {
   for (let i = 0; i < leaves.length; i++) {
     const leaf = leaves[i]
-    leaf.isFront === isFront && layPiece(inst, CELLS.leaves[leaf.cell], foot.x + leaf.x, foot.y, Leaves.turnOf(leaf, time, push, anger), leaf.size, 1, 0)
+    leaf.isFront === isFront && layPiece(inst, CELLS.leaves[leaf.cell], foot.x + leaf.x, foot.y, Leaves.turnOf(leaf, time, anger), leaf.size, 1, 0)
   }
 }
 

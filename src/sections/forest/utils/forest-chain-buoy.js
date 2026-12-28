@@ -22,7 +22,7 @@ import * as Valera from '../components/valera.js'
 //
 // Segmented stalk-eye creatures, wild ones: a stalk of the forest's red bark
 // all in hooked thorns, a collar of them round the eye (forest-stalk-bark.js), a white eye-berry
-// with a shaded underside, a rosette of toothed leaves at the foot (forest-stalk-leaves.js). Each stalk sways on its own phase;
+// with a shaded underside, a rosette of toothed leaves at the foot (forest-stalk-leaves.js), each of them swinging by itself when touched. Each stalk sways on its own phase;
 // pupils track the hero.
 //
 const BUOY_SEGMENT_COUNT_DEFAULT = 7
@@ -131,6 +131,11 @@ const JOLT_CRAWLER_BAND = 90
 const JOLT_MAX_STEP = 80
 const JOLT_COOLDOWN = 0.6
 const JOLT_MAX_DT = 0.05
+//
+// The hero among a stalk's leaves (his feet no higher than LEAF_HERO.tall px over its ground) brushes them: `reach` px to either side, with all his
+// strength at `run` px/s across and at `fall` px/s up or down.
+//
+const LEAF_HERO = { tall: 46, reach: 15, run: 420, fall: 620 }
 const GIVE_SEED_MULT = 1000
 //
 // A segment is a bone of one length: swayed or knocked aside it leans, its
@@ -293,6 +298,8 @@ export function create(cfg) {
     platformXMargin: platformXMargin ?? 36,
     time: 0,
     prevHeroX: null,
+    prevHeroY: null,
+    heroBody: { x: 0, reach: LEAF_HERO.reach, vx: 0, share: 0, fall: 0 },
     bodyBatch: PolyBatch.create(),
     bark: StalkBark.create(k)
   }
@@ -327,6 +334,7 @@ export function clearRoots(inst, layers, buried = null) {
 export function onUpdate(inst, heroX, heroY, dt, sights = [], seesHero = true, predator = null) {
   inst.time += dt
   const prevHeroX = inst.prevHeroX ?? heroX
+  const hero = heroThrough(inst, heroX, heroY, dt)
   const crawler = crawlerHead(predator)
   const prevCrawlerX = inst.prevCrawlerX ?? crawler?.x
   inst.buoys.forEach(buoy => {
@@ -337,10 +345,28 @@ export function onUpdate(inst, heroX, heroY, dt, sights = [], seesHero = true, p
     knockBuoy(buoy, prevHeroX, heroX, JOLT_HERO_FACE, Math.abs(heroY + JOLT_HERO_FOOT_DROP - buoy.groundY) <= JOLT_HERO_BAND)
     crawler && knockBuoy(buoy, prevCrawlerX, crawler.x, JOLT_CRAWLER_FACE, Math.abs(crawler.y - buoy.groundY) <= JOLT_CRAWLER_BAND)
     updateBuoyJolt(buoy, dt)
+    heroY + JOLT_HERO_FOOT_DROP > buoy.groundY - LEAF_HERO.tall && StalkLeaves.brush(buoy.leaves, buoy.x, hero, dt)
+    StalkLeaves.onUpdate(buoy.leaves, buoy.joltD[0], dt)
   })
   inst.prevHeroX = heroX
+  inst.prevHeroY = heroY
   inst.prevCrawlerX = crawler?.x ?? null
 }
+
+/**
+ * Lets whatever else goes along the ground push the leaves at the stalks' feet.
+ * @param {Object} inst - Chain-buoy inst
+ * @param {Array<{x: number, reach: number, vx: number, share: number, force: number}>} movers - The grass's movers (forest-grass.js)
+ * @param {number} from - The first of them that counts
+ * @param {number} count - How many there are
+ * @param {number} dt - Frame delta
+ */
+export function brushLeaves(inst, movers, from, count, dt) {
+  for (const { x, leaves } of inst.buoys) {
+    for (let i = from; i < count; i++) StalkLeaves.brush(leaves, x, movers[i], dt)
+  }
+}
+
 /**
  * The things worth watching for onUpdate's sights: the centipede's head
  * while it shows and Valera's head while it shows and is awake.
@@ -441,11 +467,11 @@ export function onDraw(inst, colors, view = null) {
 function drawBark(bark, buoys, time) {
   StalkBark.clear(bark)
   for (let i = 0; i < buoys.length; i++) {
-    const { chainPts, segmentWidth, seed, thorns, leaves, joltD, eyeRadius, anger } = buoys[i]
+    const { chainPts, segmentWidth, seed, thorns, leaves, eyeRadius, anger } = buoys[i]
     const w = segmentWidth * BUOY_STALK_W + BUOY_CONTOUR_PAD
-    StalkBark.layLeaves(bark, leaves, chainPts[0], time, joltD[0], anger, false)
+    StalkBark.layLeaves(bark, leaves, chainPts[0], time, anger, false)
     StalkBark.lay(bark, chainPts, w, w * BUOY_STALK_TIP_FRAC, seed, thorns, eyeRadius ?? BUOY_EYE_RADIUS, anger)
-    StalkBark.layLeaves(bark, leaves, chainPts[0], time, joltD[0], anger, true)
+    StalkBark.layLeaves(bark, leaves, chainPts[0], time, anger, true)
   }
   StalkBark.onDraw(bark)
 }
@@ -812,6 +838,20 @@ function knockBuoy(buoy, prevX, x, face, onGround) {
   if ((prevX + lead - buoy.x) * (x + lead - buoy.x) > 0) return
   buoy.joltV[0] += Math.sign(x - prevX) * JOLT_IMPULSE / buoy.give.dense
   buoy.joltCool = JOLT_COOLDOWN
+}
+//
+// The hero as he goes through the leaves; put elsewhere at once he touches none.
+//
+function heroThrough(inst, x, y, dt) {
+  const { heroBody: body, prevHeroX, prevHeroY } = inst
+  const dx = x - (prevHeroX ?? x)
+  const dy = y - (prevHeroY ?? y)
+  const isMoved = dt > 0 && Math.abs(dx) <= JOLT_MAX_STEP && Math.abs(dy) <= JOLT_MAX_STEP
+  body.x = x
+  body.vx = isMoved ? dx / dt : 0
+  body.share = Math.min(1, Math.abs(body.vx) / LEAF_HERO.run)
+  body.fall = isMoved ? Math.max(-1, Math.min(1, dy / dt / LEAF_HERO.fall)) : 0
+  return body
 }
 //
 // The centipede's head while it crawls on land in sight (null otherwise).

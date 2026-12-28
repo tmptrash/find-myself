@@ -9,8 +9,8 @@ import * as Ants from './ants.js'
 // legs first, higher and higher, till he is covered with them; then they have him (onCovered: the level kills him). Who has only
 // set his foot on it and turns back is let go of: some way off they drop off him one after another, the quicker the more he
 // moves, lie dazed a moment and run home into their holes. With many of them on him, or a few once he is past its top,
-// they hold on wherever he runs, weigh him down, spread all over him and have him all the same.
-// Flung by a stalk-eye beside it he gets past them unseen.
+// they hold on wherever he runs, spread all over him and have him all the same.
+// Flung by a stalk-eye beside it he gets past them unseen; riding the centipede he is let be, those on him let go.
 // These are ants of their own, apart from the ones that go about the forest (components/ants.js,
 // which draws them).
 //
@@ -25,8 +25,8 @@ const ALARM = 0.07
 const PHASE = { RUSH: 0, CLIMB: 1, SIT: 2, FALL: 3, HOME: 4 }
 //
 // So many come a second, so many are out at the most, and so many on him are the end of him. Over HALF
-// on him, or GRIP once he is past the mound's top, he is rid of them no more: TAKEN s later it is the end of him, though no
-// more come. The first ones keep to the lowest LOW of his height.
+// on him, or GRIP once he is past the mound's top, he is rid of them no more: TAKEN s later (PAST sooner in the
+// second case) it is the end of him, though no more come. The first ones keep to the lowest LOW of his height.
 //
 const RATE = 90
 const MOST = 170
@@ -34,11 +34,8 @@ const FULL = 130
 const HALF = 20
 const GRIP = 3
 const TAKEN = 1.8
+const PAST = 0.8
 const LOW = 0.3
-//
-// He is rid of them no more: they take so much of his run and his jump, `full` of them on him the `most`.
-//
-const WEIGHT = { most: 0.9, full: 14 }
 //
 // How fast they run and climb (px/s, each by its own share of that), how near his feet they
 // start to climb, how far from the mound's middle they still go after him and hold on to him.
@@ -107,8 +104,9 @@ export function create({ k, ants, anthill, z, heroZ, sound, hold, onCovered }) {
  * @param {Object|null} hero - Hero inst they may go for (null: he is not there for them)
  * @param {number} dt - Frame delta
  * @param {boolean} [isFlung=false] - He flies off a stalk-eye: they do not notice him
+ * @param {boolean} [isRiding=false] - He rides the centipede: they let him be
  */
-export function onUpdate(inst, hero, dt, isFlung = false) {
+export function onUpdate(inst, hero, dt, isFlung = false, isRiding = false) {
   if (!inst) return
   const step = Math.min(dt, MAX_DT)
   const char = hero?.character?.pos ? hero.character : null
@@ -116,17 +114,17 @@ export function onUpdate(inst, hero, dt, isFlung = false) {
   inst.hero = char && inst.dead <= 0 ? hero : null
   inst.hero && follow(inst, hero, char, step)
   inst.dead > 0 && (inst.dead -= step) <= 0 && inst.list.forEach(ant => isOnHero(ant) && letGo(inst, ant))
-  const isOn = Boolean(char) && inst.dead <= 0 && isAtMound(inst, char, step, isFlung)
+  const isOn = Boolean(char) && inst.dead <= 0 && isAtMound(inst, char, step, isFlung || isRiding)
   isOn && !inst.ants.isHidden && pourOut(inst, step)
-  char && Hero.setBurden(hero, burdenOf(inst))
   if (!inst.list.length) return
-  const isThere = Boolean(char) || inst.dead > 0
+  const isAfterHim = Boolean(char) && !isRiding
+  const isThere = isAfterHim || inst.dead > 0
   for (let i = 0; i < inst.list.length; i++) live(inst, inst.list[i], step, isThere, isOn)
   inst.list = inst.list.filter(ant => !ant.isGone)
   const on = countOn(inst)
   scare(inst, hero, on)
   patter(inst, on, step)
-  if (!char || inst.dead > 0) {
+  if (!isAfterHim || inst.dead > 0) {
     inst.taken = 0
     return
   }
@@ -164,11 +162,11 @@ function follow(inst, hero, char, dt) {
 // Whether he is on the mound or low over it and they have noticed him; whether he is past its top then, seen from
 // where he came to it.
 //
-function isAtMound(inst, char, dt, isFlung) {
+function isAtMound(inst, char, dt, isUnseen) {
   const { anthill } = inst
   const side = Math.sign(char.pos.x - anthill.x)
   const isUp = Anthill.isUpMound(anthill, char.pos.x)
-  if (!isUp || isFlung) {
+  if (!isUp || isUnseen) {
     inst.from = side
     inst.felt = 0
     inst.isPast = false
@@ -197,14 +195,11 @@ function holding({ list }) {
   for (let i = 0; i < list.length; i++) isOnHero(list[i]) && n++
   return n
 }
-function burdenOf(inst) {
-  return inst.taken > 0 ? WEIGHT.most * Math.min(1, holding(inst) / WEIGHT.full) : 0
-}
 //
 // Too many on him to be rid of: those on his legs go on up, all over him.
 //
 function takeHim(inst) {
-  inst.taken = Number.EPSILON
+  inst.taken = inst.isPast ? PAST : Number.EPSILON
   inst.list.forEach(ant => {
     if (!isOnHero(ant)) return
     ant.up = Math.max(ant.up, Math.random() * BODY.high)

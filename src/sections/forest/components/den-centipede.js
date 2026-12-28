@@ -1,6 +1,7 @@
 import * as Body from './predator-body.js'
 import * as Predator from './predator.js'
-import { JAW_OPEN, SNOUT_REACH } from './predator-draw.js'
+import { JAW_OPEN, SNOUT_REACH, mouthAt } from './predator-draw.js'
+import * as AppleCrumb from '../utils/forest-apple-crumb.js'
 import * as FruitBody from '../utils/forest-fruit-body.js'
 import * as DenNest from '../utils/forest-den-nest.js'
 import { isRideTurning, isTwigOnPredator } from '../utils/forest-horiz-fall-twig.js'
@@ -10,7 +11,7 @@ import { drawStaticDecorSprite } from '../utils/forest-static-bake.js'
 // (forest-den-nest.js), as the scolopendra mothers do, its head before them to the way out. Whoever comes to the
 // very mouth makes it run out up the burrow, rear up there, hiss and throw itself at him till he is gone. Then it
 // goes back in and curls up again. An apple means nothing to it: only the one the bird has come for it eats up, come home from
-// the chase, before it lies down.
+// the chase, before it lies down, and one that lies by it with nobody coming for it (OWN_MEAL). A bird that only looks in it drives off from the mouth (shoo).
 //
 // A bird that comes right in to peck at an apple (runner-birds.js) wakes it, and so does the hero down in its cave: it starts up and
 // is after him, out of the burrow and all the way to the left big tree. The hero in its way as it is after a bird it throws itself at. There it gives up, hisses, and walks home by and by, stopping to
@@ -84,6 +85,15 @@ const WAKE = 0.5
 const COWER = 6
 const HURRY = 2
 const APPLE_NEAR = 70
+//
+// It has lain with an apple in its cave for OWN_MEAL.wait s: it gets up and eats it itself; with a bird on its way for it it waits on, up to OWN_MEAL.most s.
+//
+const OWN_MEAL = { wait: 5, most: 10 }
+//
+// Getting up to eat an apple of its own accord it goes past it towards the mouth, ROUND_APPLE px to the left of it, no nearer to the lip than ROUND_LIP px if there is room, and turns round there.
+//
+const ROUND_APPLE = 60
+const ROUND_LIP = 25
 const CHASE_PAST = 60
 const LOST = 2.4
 const LOST_HISS = 0.5
@@ -105,7 +115,7 @@ const IN_WAY = 260
 // Paces (px/s): out, throwing itself at someone, after a bird, at the hero on its way, home, round the eggs, up to its apple; the least it
 // bends round at. It gathers pace at PACE_EASE a second and slows down at PACE_BRAKE. Standing, it turns round only for what is TURN_FROM px off to its other side.
 //
-const PACE = { out: 430, lunge: 580, chase: 450, attack: 300, flee: 460, home: 135, curl: 70, eat: 135, bend: 150 }
+const PACE = { out: 430, lunge: 580, chase: 450, attack: 300, flee: 460, home: 135, curl: 70, eat: 135, round: 110, bend: 150 }
 const PACE_EASE = 9
 const PACE_BRAKE = 30
 const TURN_FROM = 40
@@ -127,16 +137,21 @@ const CLEAR_EASE = 5
 //
 const MEAL = {
   bites: 5, nudges: [115, 65], nudgeGap: 5, kicked: 30, pull: 17, shutFrom: 0.6, shove: 26,
-  jerk: { least: 70, range: 55 }, away: 0.5, room: 14, drift: 8, times: 4, part: 0.3, patience: 2.2, back: 26, soft: 62
+  jerk: { least: 70, range: 55 }, away: 0.5, room: 14, drift: 8, times: 4, part: 0.3, patience: 2.2, back: 48, soft: 62
 }
 const BITE = { AIM: 'aim', LUNGE: 'lunge', BACK: 'back', CHEW: 'chew' }
 const MEAL_SEC = { aim: 0.46, lunge: 0.26, back: 0.32, chew: 0.92 }
 const BITE_NEXT = { aim: BITE.LUNGE, lunge: BITE.BACK, back: BITE.CHEW, chew: BITE.AIM }
 const PULL_EASE = 12
 //
+// The piece it has bitten off is in its jaws till it has chewed it up: `bites` times, `hz` a second, smaller each time, up to `crumbs` crumbs falling; `size` times a
+// bird's piece. The jaws stand apart by `held` round a whole one; it turns `turn` rad a bite.
+//
+const CHEW = { bites: 5, hz: 4.2, crumbs: 3, size: 2.3, held: 0.42, turn: 0.7 }
+//
 // What it does; AWAY it goes by itself, ABROAD it is out on the ground on its own feet, the hero its only care.
 //
-const DOING = { REST: 'rest', OUT: 'out', HOME: 'home', CURL: 'curl', WAKE: 'wake', CHASE: 'chase', LOST: 'lost', BACK: 'back', ATTACK: 'attack', FLEE: 'flee', EAT: 'eat', AWAY: 'away' }
+const DOING = { REST: 'rest', OUT: 'out', HOME: 'home', CURL: 'curl', WAKE: 'wake', CHASE: 'chase', LOST: 'lost', BACK: 'back', ATTACK: 'attack', FLEE: 'flee', ROUND: 'round', EAT: 'eat', AWAY: 'away' }
 const ABROAD = [DOING.LOST, DOING.BACK, DOING.ATTACK]
 const HURRIES = [DOING.HOME, DOING.CURL]
 const FACE = { calm: 'search', run: 'stalk', hiss: 'hunt', lunge: 'lunge' }
@@ -158,7 +173,8 @@ const RIGHT = 0
  * @param {{x: number, y: number}} cfg.nest - The nest's middle on the floor
  * @param {(x: number) => number} cfg.floorAt - The way under it: the ground's line and past the lip the cave's floor
  * @param {(x: number, fromY: number, depth: number) => number|null} cfg.surfaceRay - The uneven surface under a foot
- * @param {{find: () => Object|null, finish: (fruit: Object) => void, onBite: (x: number) => void}} cfg.food - The apple down in its cave (a tree fruit spot), its end, a bite of it heard
+ * @param {{find: () => Object|null, finish: (fruit: Object, isOwn: boolean) => void, onBite: (x: number) => void, isAwaited: () => boolean, piece: {sprite: string, size: number}}} cfg.food - The apple down in its cave (a tree fruit spot), its end (`isOwn`: no bird had come for it),
+ *   a bite of it heard, whether a bird is on its way for it, what a piece of it looks like
  * @param {() => number|null} cfg.stickX - World X where the stick hanging on the right big tree comes down (null: there is none)
  * @returns {Object} Den centipede inst (`hear(x, y)`: tells it of an animal by the cave this frame, before onUpdate — it minds the nearest of them)
  */
@@ -169,7 +185,6 @@ export function create(cfg) {
   body.landAt = floorAt
   body.surfaceRay = surfaceRay
   body.shedX = mouthX - OUT.leash
-  body.drawAmid = drawNest.bind(null, k, DenNest.bake(k, nest.x, nest.y))
   Predator.lead(body)
   const inst = {
     k,
@@ -184,6 +199,9 @@ export function create(cfg) {
     isHungry: false,
     meal: { left: MEAL.bites, phase: BITE.AIM, t: 0, nudged: 0, waited: 0, isShoved: false, x: 0, over: 0, from: 0 },
     pull: 0,
+    chewed: 0,
+    crumbs: AppleCrumb.create({ k, piece: food.piece, groundAt: floorAt }),
+    mouth: { x: 0, y: 0 },
     doing: DOING.HOME,
     goal: { x, yaw: RIGHT, z: LANES.far },
     pace: 0,
@@ -195,6 +213,8 @@ export function create(cfg) {
     warned: { x: (mouthX + rockX) / 2, y: groundY },
     hissLeft: 0,
     calmFor: 0,
+    lainFor: 0,
+    isOwnMeal: false,
     restLeft: 0,
     fedLeft: 0,
     tiredLeft: 0,
@@ -211,6 +231,8 @@ export function create(cfg) {
     strollLeft: 0
   }
   inst.hear = hearAnimal.bind(null, inst)
+  body.drawAmid = drawNest.bind(null, inst, DenNest.bake(k, nest.x, nest.y))
+  body.drawMorsel = drawMorsel.bind(null, inst)
   curlUp(inst)
   body.liftNow = 0
   Predator.standLegs(body)
@@ -252,6 +274,17 @@ export function wake(inst, bird) {
   inst.doingLeft = WAKE
   inst.prey = bird
   inst.isAfterHero = false
+  return true
+}
+
+/**
+ * A bird looks in at the mouth: it runs out at it, no farther than the mouth.
+ * @param {Object} inst - Den centipede inst
+ * @returns {boolean} Whether it does: only at home
+ */
+export function shoo(inst) {
+  if (!isLying(inst)) return false
+  comeOut(inst)
   return true
 }
 
@@ -374,6 +407,8 @@ export function onUpdate(inst, dt) {
   const hasStick = isLoaded(inst)
   hasStick && isOnGround(inst) && letGo(inst)
   inst.doing === DOING.AWAY && !hasStick && isFreeAway(body) && (inst.isScared || body.state === FACE.calm) && takeBack(inst)
+  chew(inst, dt)
+  AppleCrumb.onUpdate(inst.crumbs, dt)
   inst.fedLeft = Math.max(0, inst.fedLeft - dt)
   inst.tiredLeft = Math.max(0, inst.tiredLeft - dt)
   if (inst.doing === DOING.AWAY) {
@@ -394,7 +429,7 @@ export function onUpdate(inst, dt) {
   body.isLying = lies
   body.bodyClear += ((lies || inst.doing === DOING.CURL ? CLEAR.lie : CLEAR.up) - body.bodyClear) * Math.min(1, dt * CLEAR_EASE)
   body.headLift = isHissing(inst) && inst.doing !== DOING.ATTACK ? LIFT.hiss : RUNS.includes(inst.doing) ? LIFT.run : inst.doing === DOING.EAT ? liftAtMeal(inst.meal) : LIFT.rest
-  body.bite = inst.doing === DOING.EAT ? jawsAtMeal(inst.meal) : 0
+  body.bite = CHEW.held * body.mouthful + (inst.doing === DOING.EAT ? jawsAtMeal(inst.meal) : 0)
   body.isAfterPrey = inst.doing === DOING.CHASE
   body.slopePitch = inst.doing === DOING.EAT ? pitchAtMeal(inst, slopeUnder(inst)) : slopeUnder(inst)
   body.aimAt = target(inst)
@@ -488,7 +523,7 @@ function forgetOthers(heard) {
 //
 // What it does, by `doing`. Lying round its eggs.
 //
-function rest(inst) {
+function rest(inst, dt) {
   inst.body.state = FACE.calm
   const { hero, other } = inst.heard
   if (inst.intruder) {
@@ -497,7 +532,15 @@ function rest(inst) {
     inst.doingLeft = WAKE
     return
   }
-  ;(hero || (other && inst.restLeft <= 0)) && comeOut(inst)
+  if (hero || (other && inst.restLeft <= 0)) return comeOut(inst)
+  inst.lainFor = inst.food.find() ? inst.lainFor + dt : 0
+  if (inst.lainFor > (inst.food.isAwaited() ? OWN_MEAL.most : OWN_MEAL.wait)) getUpToEat(inst)
+}
+function getUpToEat(inst) {
+  inst.isHungry = true
+  inst.isOwnMeal = true
+  inst.goal.yaw = LEFT
+  inst.doing = DOING.ROUND
 }
 //
 // The hero is down in its cave: after him, as after a bird.
@@ -550,6 +593,7 @@ function wakeUp(inst, dt) {
   inst.doing = DOING.CHASE
   if (inst.isAfterHero) return
   inst.isHungry = true
+  inst.isOwnMeal = false
   const fruit = inst.food.find()
   fruit && FruitBody.push(fruit, MEAL.kicked)
 }
@@ -710,6 +754,21 @@ function home(inst) {
   inst.doing = DOING.CURL
 }
 //
+// Up from its eggs, past the apple and round, to come at it as it does from the mouth. Once it has begun to turn it turns to the end, its bend carrying it on.
+//
+function goRound(inst) {
+  const { head, goal, heard, body, food, mouthX } = inst
+  const fruit = food.find()
+  body.state = FACE.calm
+  goal.z = 0
+  if (inst.intruder) return goAfterHero(inst)
+  if (heard.hero || heard.other) return comeOut(inst)
+  if (fruit) goal.x = Math.min(mouthX + ROUND_LIP, fruit.x - ROUND_APPLE)
+  if (goal.yaw === LEFT && fruit && head.x - goal.x > NEAR) return
+  goal.yaw = RIGHT
+  if (head.yaw < TURNED) inst.doing = DOING.HOME
+}
+//
 // Home from the chase: at the apple, if it still lies there before it.
 //
 function startMeal(inst) {
@@ -787,14 +846,38 @@ function pitchAtMeal({ body, food }, slope) {
   const head = body.segments[0]
   return Math.atan2(fruit.y - head.y, Math.max(1, fruit.x - head.x)) - body.mouth * JAW_OPEN / 2
 }
-function takeBite({ meal, food }, fruit) {
+function takeBite(inst, fruit) {
+  const { meal, food, body, isOwnMeal } = inst
   FruitBody.bite(fruit, LEFT, meal.left, Math.random)
   meal.left--
+  body.mouthful = 1
+  inst.chewed = 0
+  dropCrumbs(inst)
   food.onBite(fruit.x)
-  if (meal.left <= 0) return food.finish(fruit)
+  if (meal.left <= 0) return food.finish(fruit, isOwnMeal)
   const drift = fruit.x - meal.x
   const isAway = drift > MEAL.drift ? false : drift < -MEAL.drift || Math.random() < MEAL.away
   FruitBody.push(fruit, (isAway ? 1 : -1) * laterOf(MEAL.jerk))
+}
+//
+// The piece in its jaws, whatever it does meanwhile.
+//
+function chew(inst, dt) {
+  const { body } = inst
+  if (body.mouthful <= 0) return
+  const was = Math.floor(inst.chewed)
+  inst.chewed += dt * CHEW.hz
+  if (Math.floor(inst.chewed) === was) return
+  body.mouthful = Math.max(0, 1 - Math.floor(inst.chewed) / CHEW.bites)
+  dropCrumbs(inst)
+}
+function dropCrumbs(inst) {
+  const { body, mouth, crumbs } = inst
+  mouthAt(body, mouth)
+  AppleCrumb.spill(crumbs, mouth.x, mouth.y, 0, CHEW.crumbs)
+}
+function drawMorsel({ body, crumbs, chewed }, x, y) {
+  AppleCrumb.drawPiece(crumbs, x, y, Math.sqrt(body.mouthful) * CHEW.size, Math.floor(chewed) * CHEW.turn, 1)
 }
 function endMeal(inst) {
   inst.meal.left = MEAL.bites
@@ -858,6 +941,7 @@ const LIVES = {
   [DOING.BACK]: walkBack,
   [DOING.ATTACK]: attack,
   [DOING.FLEE]: flee,
+  [DOING.ROUND]: goRound,
   [DOING.EAT]: eat
 }
 //
@@ -992,6 +1076,7 @@ function slopeUnder({ head, body }) {
   const way = Math.cos(head.yaw)
   return Math.atan((body.landAt(head.x + SLOPE_PX) - body.landAt(head.x - SLOPE_PX)) / (SLOPE_PX * 2)) * way
 }
-function drawNest(k, nest) {
+function drawNest({ k, crumbs }, nest) {
   drawStaticDecorSprite(k, nest)
+  AppleCrumb.onDraw(crumbs)
 }

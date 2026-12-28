@@ -1,6 +1,6 @@
 import { FOREST_PAL, forestRgb, forestFlatSkyRgb } from './forest-palette.js'
 import * as Soil from './forest-soil.js'
-import { forestFloorPainterColors, loadForestFloorHill, paintForestFloorHill, releaseForestFloorHill } from '../components/forest-floor.js'
+import { forestFloorPainterColors, loadForestFloorHill, paintForestFloorFoot, paintForestFloorHill, releaseForestFloorHill } from '../components/forest-floor.js'
 import { getCrackZone } from './forest-level-atmosphere.js'
 import * as ForestCave from '../components/forest-cave.js'
 import { CFG } from '../../../cfg.js'
@@ -482,6 +482,7 @@ function paintFrontScene(ctx, rows, width, height, layout, scale) {
   paintCave(ctx, width, groundY, toX, scale)
   const mouth = { x1: toX(ForestCave.mouthLeftX(LEVEL_WORLD_W)), x2: toX(ForestCave.rockX(LEVEL_WORLD_W)) }
   paintForestFloorHill(ctx, mouth.x2, groundY, scale)
+  paintForestFloorFoot(ctx, mouth.x2, groundY, scale, { x1: ForestCave.rockX(LEVEL_WORLD_W), edgeX: LEVEL_WORLD_W })
   const stones = paintGroundStones(ctx, toX, layout, scale)
   const rimColors = forestFloorPainterColors().rim
   ctx.save()

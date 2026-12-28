@@ -1157,7 +1157,7 @@ function updateMenuForestLife(inst, dt) {
   updateMenuWaterCycle(life, dt)
 }
 //
-// The crawler, the bug and Valera by the ground bend the plants, the grass
+// The crawler, the bug, the runner birds and Valera by the ground bend the plants, the grass
 // and the flower they brush past, as in the level.
 //
 function updateMenuGrass(inst, dt) {
@@ -1165,8 +1165,10 @@ function updateMenuGrass(inst, dt) {
   ForestGrass.beginMovers(grass)
   ForestGrass.addAnimals(grass, forestLife?.bug, AppleBug.isOnSurface(forestLife?.bug), inst.crawler)
   ForestGrass.addFlyer(grass, Valera.overGround(forestLife?.valera, inst.valeraOverGround), inst.k.time())
+  ForestGrass.addBirds(grass, forestLife?.runners)
   ForestGrass.onUpdate(grass, dt, null)
   PlantSway.onUpdate(inst.plantSway, grass.movers, grass.moverCount, dt, null)
+  ChainBuoy.brushLeaves(inst.forestEyes, grass.movers, 0, grass.moverCount, dt)
   for (let i = 0; forestLife && i < grass.moverCount; i++) WaterFlower.onBrushed(forestLife.flower, grass.movers[i], dt)
 }
 //

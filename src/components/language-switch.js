@@ -82,6 +82,7 @@ export function create(cfg) {
     time: 0,
     pressed: NEXT,
     since: NUDGE_TIME,
+    opacity: 1,
     onSwitch
   }
   k.getSprite(ARROW_SPRITE) || loadArrow(k, h * scale / ARROW_H)
@@ -97,12 +98,32 @@ export function create(cfg) {
  * @param {Object} inst - Language switch inst
  * @param {number} x - View X
  * @param {number} y - View Y
- * @returns {number} -1 the previous language, 1 the next, 0 the point is off the switch
+ * @returns {number} -1 the previous language, 1 the next, 0 the point is off the switch or the switch does not show
  */
 export function wayAt(inst, x, y) {
+  if (!isShown(inst)) return 0
   const reach = inst.aside + inst.w * HALF + PRESS_ROOM
   if (Math.abs(x - inst.x) > reach || Math.abs(y - inst.y) > inst.pressH * HALF) return 0
   return x < inst.x ? PREVIOUS : NEXT
+}
+
+/**
+ * Sets how opaque the switch is drawn.
+ * @param {Object} inst - Language switch inst
+ * @param {number} opacity - 0..1
+ */
+export function setOpacity(inst, opacity) {
+  inst.opacity = opacity
+  TextLine.setOpacity(inst.name, opacity)
+}
+
+/**
+ * Whether anything of the switch is seen: one all gone takes no press.
+ * @param {Object} inst - Language switch inst
+ * @returns {boolean}
+ */
+export function isShown({ opacity }) {
+  return opacity > 0
 }
 
 /**
@@ -146,7 +167,7 @@ function onDraw(inst) {
   drawArrow(inst, NEXT)
 }
 function drawArrow(inst, way) {
-  const { k, x, y, w, h, aside } = inst
+  const { k, x, y, w, h, aside, opacity } = inst
   const left = 1 - inst.since / NUDGE_TIME
   const nudge = way === inst.pressed ? NUDGE * left * left * Math.abs(Math.sin(Math.PI * NUDGE_SWINGS * (1 - left))) : 0
   const stir = STIR * Math.sin(inst.time * STIR_PACE)
@@ -156,7 +177,8 @@ function drawArrow(inst, way) {
     anchor: 'center',
     width: w,
     height: h,
-    flipX: way === PREVIOUS
+    flipX: way === PREVIOUS,
+    opacity
   })
 }
 //

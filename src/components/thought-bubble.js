@@ -32,7 +32,7 @@ const TAIL_Y = 0.951
 const TAIL_DX = 16
 const TAIL_DY = -40
 //
-// It swells in over APPEAR_SEC from APPEAR_SCALE of its size (eased out)
+// It swells in over APPEAR_SEC (unless asked otherwise) from APPEAR_SCALE of its size (eased out)
 // and bobs BOB_PX up and down every BOB_SEC. A cloud, it is a little
 // see-through: `opacity` at its fullest (OPACITY, unless asked otherwise).
 //
@@ -123,17 +123,19 @@ export async function load(url, width) {
  * @param {number} cfg.grainSeed - Film grain seed of its bake
  * @param {number} cfg.width - Width in world px at its full size
  * @param {number} [cfg.opacity=OPACITY] - How opaque it is at its fullest
+ * @param {number} [cfg.appearSec=APPEAR_SEC] - How long it swells up
  * @param {number} [cfg.z] - Draw z; default just over the hero
  * @returns {Object} Bubble inst
  */
 export function create(cfg) {
-  const { k, url, drawing = null, width, opacity = OPACITY, z = Z } = cfg
+  const { k, url, drawing = null, width, opacity = OPACITY, appearSec = APPEAR_SEC, z = Z } = cfg
   const picture = drawing ?? pictures.get(url) ?? null
   const inst = {
     k,
     picture,
     width,
     opacity,
+    appearSec,
     sprite: picture && bake(k, picture, `${cfg.spritePrefix}-${width}`, width, cfg.grainSeed),
     visible: false,
     show: 0,
@@ -231,7 +233,7 @@ export function onUpdate(inst, dt, heroPos, view = null) {
   inst.hasAnchor = Boolean(heroPos)
   heroPos && (inst.anchorX = heroPos.x, inst.anchorY = heroPos.y)
   if (inst.visible) {
-    inst.show = Math.min(1, inst.show + dt / APPEAR_SEC)
+    inst.show = Math.min(1, inst.show + dt / inst.appearSec)
     inst.time += dt
     keepInView(inst, view)
   }

@@ -2128,7 +2128,8 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       x2: ForestCave.mouthLeftX(WORLD_W) - GRASS_MOUTH_GAP,
       isSpotFree: (x, halfW) => isForestFloorSpotFree(inst, forestFloorBlockers, x, halfW),
       footAt: forestGrassFoot.bind(null, inst, forestStoneFeet(inst, forestFloorBlockers)),
-      baseY: x => ForestGroundLine.surfaceY(groundLine, x, FLOOR_Y)
+      baseY: x => ForestGroundLine.surfaceY(groundLine, x, FLOOR_Y),
+      far: { x1: ForestCave.rockX(WORLD_W) + GRASS_MOUTH_GAP, x2: WORLD_W, baseY: x => ForestFloor.footY(inst.forestFloor, x) }
     })
     createForestGrassLayer(k, inst)
     inst.anthill = Anthill.create({ k, x: anthillX(), groundY: FLOOR_Y, z: ANTHILL_NEST_Z, moundZ: ANTHILL_MOUND_Z, floorY: HERO_FLOOR_Y })
@@ -2813,7 +2814,7 @@ function createForestLeftTreeGreens(k, sway, plants) {
 }
 //
 // Reports the hero, the apple bug, the centipede's segments that are on
-// the ground and Valera by it to the grass (in a fixed order, so it can tell their speeds),
+// the ground, Valera by it and the runner birds to the grass (in a fixed order, so it can tell their speeds),
 // then lets it and every other plant on the ground swing.
 //
 function tickForestGrass(inst, dt) {
@@ -2826,9 +2827,11 @@ function tickForestGrass(inst, dt) {
   ForestGrass.addMover(grass, char?.pos?.x ?? 0, heroOnFloor ? GRASS_HERO_REACH : 0)
   ForestGrass.addAnimals(grass, inst.appleBug, AppleBug.isOnSurface(inst.appleBug) && shows(inst, Layers.LAYER.APPLE_BUG), forestCentipedeOut(inst))
   ForestGrass.addFlyer(grass, Valera.overGround(inst.valera, inst.valeraOverGround), grass.k.time())
+  ForestGrass.addBirds(grass, inst.runners)
   const view = forestCameraViewXRange(grass.k, inst, FOREST_DECOR_CULL_MARGIN)
   ForestGrass.onUpdate(grass, dt, view)
   PlantSway.onUpdate(inst.plantSway, grass.movers, grass.moverCount, dt, view)
+  inst.chainBuoys && ChainBuoy.brushLeaves(inst.chainBuoys, grass.movers, 1, grass.moverCount, dt)
   WaterFlower.onHeroPassing(inst.waterFlower, char?.pos ? { x: char.pos.x, footY } : null, dt)
   for (let i = 1; i < grass.moverCount; i++) WaterFlower.onBrushed(inst.waterFlower, grass.movers[i], dt)
 }
@@ -5100,6 +5103,7 @@ function createForestRunners(inst, groundLine) {
       isClear: () => !DenCentipede.isOnGround(inst.den) && !DenCentipede.wantsApple(inst.den),
       isQuiet: () => DenCentipede.isLying(inst.den) && !ValeraCine.isCameraAway(inst.valeraCine),
       wake: bird => DenCentipede.wake(inst.den, bird),
+      shoo: () => DenCentipede.shoo(inst.den),
       chaser: () => DenCentipede.chaserOf(inst.den)
     },
     onStep: (x, y, run) => Sound.playBirdStep(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.step), run, x)
@@ -5159,7 +5163,8 @@ function updateForestAnts(inst, dt) {
   const hero = isForestHeroUnseen(inst) ? null : inst.heroInst
   Anthill.bear(inst.anthill, hero?.character)
   AntTickle.onUpdate(inst.antTickle, AntSwarm.isOut(inst.antSwarm) ? null : hero, dt)
-  AntSwarm.onUpdate(inst.antSwarm, isForestRespawnGrace(inst) || inst.deathHandled ? null : hero, dt, Boolean(inst.chainEyeBounceAir))
+  const isRiding = HorizFallTwig.isHeroShieldedByTwig(inst.shoreFallTwigs, hero?.character)
+  AntSwarm.onUpdate(inst.antSwarm, isForestRespawnGrace(inst) || inst.deathHandled ? null : hero, dt, Boolean(inst.chainEyeBounceAir), isRiding)
 }
 //
 // The left tree, its roots clear of the lake.
@@ -5980,7 +5985,9 @@ function createForestDen(inst, groundLine) {
     surfaceRay: (x, fromY, depth) => ForestCave.raycast(pit, x, fromY, depth) ?? ForestGroundLine.raycast(groundLine, x, fromY, depth),
     food: {
       find: () => (showsApples(inst) ? forestAppleInDen(inst) : null),
-      finish: fruit => finishForestFruit(inst, fruit),
+      finish: (fruit, isOwn) => finishForestDenMeal(inst, fruit, isOwn),
+      isAwaited: () => RunnerBirds.isComingToDen(inst.runners),
+      piece: forestFruitPiece(k, inst.treeApples.picture),
       onBite: x => Sound.playBugChew(inst.sound, Sound.heard(inst.sound, x, FLOOR_Y, CFG.audio.hear.step), x)
     },
     stickX: () => HorizFallTwig.fallX(inst.shoreFallTwigs)
@@ -6018,6 +6025,13 @@ function forestCentipedeOut(inst) {
 //
 function forestAppleInDen(inst) {
   return inst.den ? forestFruitOnGround(inst, inst.den.mouthX + APPLE_IN_DEN) : null
+}
+//
+// The centipede has eaten up the apple in its cave: the birds that never got at it come to look.
+//
+function finishForestDenMeal(inst, fruit, isOwn) {
+  finishForestFruit(inst, fruit)
+  isOwn && RunnerBirds.onRobbed(inst.runners)
 }
 function noteForestAppleInDen(inst) {
   if (inst.hasAppleBeenInDen || !forestAppleInDen(inst)) return

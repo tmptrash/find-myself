@@ -128,14 +128,15 @@ const FIELD_WANDER_PAST = 220
 // running CRAWLER_RUN_DIST px away from it —, and its strolls keep
 // that far from the centipede's head; the hero landing within
 // HERO_LAND_SCARE px makes it start and dash HERO_DODGE_DIST px aside, away
-// from him (past him, with less than DODGE_ROOM px left on that side), wait
-// DODGE_WAIT s there and go back to what it was doing (him just walking by
-// does not).
+// from him, whatever it is at out there and as often as he does it, as far as
+// the lake's edge (past him only with less than DODGE_ROOM px left on that side),
+// wait DODGE_WAIT s there and go back to what it was doing, to the apple it was after
+// too (him just walking by does not).
 //
 const CRAWLER_NEAR_FEAR = 190
 const CRAWLER_RUN_DIST = 170
-const HERO_LAND_SCARE = 160
-const HERO_DODGE_DIST = 120
+const HERO_LAND_SCARE = 180
+const HERO_DODGE_DIST = 170
 const DODGE_ROOM = 60
 const DODGE_WAIT = 1.4
 //
@@ -820,18 +821,21 @@ export function wantDropBite(inst, wanted) {
 }
 
 /**
- * The hero landed at heroX: hunting or strolling within HERO_LAND_SCARE of
+ * The hero landed at heroX: out in the open within HERO_LAND_SCARE of
  * him, the bug dashes HERO_DODGE_DIST aside, away from him (no further than
- * its grounds' ends), then goes back to what it was doing.
+ * its grounds' ends), then goes back to what it was doing. With an apple in its
+ * mouth it is running home already.
  * @param {Object|null} inst - Bug inst
  * @param {number} heroX - Where the hero landed (world X)
  */
 export function onHeroLanded(inst, heroX) {
-  if (!inst || (inst.state !== STATES.HUNT && inst.state !== STATES.WANDER)) return
+  if (!inst || !WATCHFUL.has(inst.state)) return
   if (Math.abs(heroX - inst.x) > HERO_LAND_SCARE) return
   const side = Math.sign(inst.x - heroX) || 1
-  const away = strollSpot(inst, inst.x + side * HERO_DODGE_DIST)
-  runAside(inst, Math.abs(away - inst.x) < DODGE_ROOM ? strollSpot(inst, heroX - side * HERO_DODGE_DIST) : away)
+  const away = groundSpot(inst, inst.x + side * HERO_DODGE_DIST)
+  inst.bombCowerLeft = 0
+  restHead(inst)
+  runAside(inst, (away - inst.x) * side < DODGE_ROOM ? groundSpot(inst, heroX - side * HERO_DODGE_DIST) : away)
 }
 
 /**
@@ -1782,17 +1786,18 @@ function runFromCrawler(inst) {
   if (inst.state === STATES.DODGE) return true
   const away = strollSpot(inst, inst.x + Math.sign(inst.x - head.x) * CRAWLER_RUN_DIST)
   if (Math.abs(away - inst.x) < DODGE_ROOM) return false
-  inst.fruit && releaseApple(inst)
   runAside(inst, away)
   return true
 }
 //
-// Off to a spot at once with a little start, and back to its hunting or its
-// stroll after a while.
+// Off to a spot at once with a little start, and back to its hunting, its
+// stroll or the apple it was after when it has stood there a while.
 //
 function runAside(inst, goalX) {
+  const wasAtApple = Boolean(inst.fruit)
+  wasAtApple && releaseApple(inst)
   retractTongue(inst)
-  inst.state !== STATES.DODGE && (inst.dodgeBack = inst.state === STATES.HUNT ? STATES.HUNT : STATES.WANDER)
+  inst.state !== STATES.DODGE && (inst.dodgeBack = wasAtApple ? STATES.APPLE : inst.state === STATES.HUNT ? STATES.HUNT : STATES.WANDER)
   inst.hop = STARTLE_HOP
   inst.goalX = goalX
   inst.dodgeLeft = DODGE_WAIT
@@ -1805,6 +1810,12 @@ function runAside(inst, goalX) {
 //
 function strollSpot(inst, x) {
   return besideMouth(inst, Math.max(inst.wanderX1, Math.min(inst.wanderX2, x)))
+}
+//
+// The nearest place to an X it can run to: from the lake's edge on, as far as it goes for apples.
+//
+function groundSpot(inst, x) {
+  return besideMouth(inst, Math.max(inst.lakeX2 + PARAMS.lakeStandMin, Math.min(inst.appleX2, x)))
 }
 //
 // Stands still, its tongue in, pressed to the ground when the crawler is
@@ -2007,14 +2018,14 @@ function crawlerHead(inst) {
 // Dashing aside from where the hero landed; then back to its hunt or stroll.
 //
 function tickDodge(inst, dt) {
-  if (claimApple(inst)) {
+  if (inst.dodgeBack !== STATES.APPLE && claimApple(inst)) {
     inst.dodgeBack = null
     return
   }
   if (!walk(inst, dt, PARAMS.flee)) return
   inst.dodgeLeft -= dt
   if (inst.dodgeLeft > 0) return
-  inst.state = inst.dodgeBack ?? STATES.WANDER
+  inst.state = inst.dodgeBack === STATES.HUNT ? STATES.HUNT : STATES.WANDER
   inst.dodgeBack = null
   inst.state === STATES.WANDER && (inst.goalX = wanderGoal(inst))
 }

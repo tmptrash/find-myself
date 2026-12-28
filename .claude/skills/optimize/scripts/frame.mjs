@@ -7,8 +7,8 @@
 // the emptiest, and those not drawn once meanwhile.
 // In a level the hero runs to and fro, so that the camera moves.
 //
-import { DESKTOP, FOREST, LANDSCAPE, PORTRAIT, median, open, run, say, sleep } from '../../game-test/scripts/kit.mjs'
-import { SCENE_INST, mb, watchPage } from './hooks.mjs'
+import { DESKTOP, FOREST, LANDSCAPE, PORTRAIT, keep, median, open, run, say, sleep } from '../../game-test/scripts/kit.mjs'
+import { MB, SCENE_INST, mb, watchPage } from './hooks.mjs'
 const SETTLE = 3500
 const PLAIN_SEC = 6
 const LOOK_SEC = 8
@@ -19,6 +19,7 @@ const P95 = 0.95
 const EMPTY_FROM = 0.6
 const EMPTY_BYTES = 1e6
 const scene = process.argv[2] ?? FOREST
+const view = process.argv[3] ?? 'desktop'
 const isLevel = scene.startsWith('lesson-')
 await run(async (page, errors) => {
   await open(page, scene)
@@ -32,7 +33,7 @@ await run(async (page, errors) => {
   const look = await page.evaluate(endLook)
   report(plain, look)
   errors.length && say(`errors: ${errors.join(' | ')}`)
-}, { view: VIEWS[process.argv[3] ?? 'desktop'], before: watchPage })
+}, { view: VIEWS[view], before: watchPage })
 async function play(page, sec) {
   const until = Date.now() + sec * 1000
   for (let key = 'ArrowRight'; Date.now() < until; key = key === 'ArrowRight' ? 'ArrowLeft' : 'ArrowRight') {
@@ -54,6 +55,13 @@ function report({ frames, draws, grown, sec }, { n, pushes, triangles, off, clea
   const idle = textures.filter(t => !t.binds)
   const empty = textures.filter(t => t.empty >= EMPTY_FROM && t.w * t.h * 4 > EMPTY_BYTES)
   say(`-- pictures on the GPU: ${textures.length}, ${mb(bytes(textures))} MB; not drawn meanwhile ${idle.length}, ${mb(bytes(idle))} MB`)
+  const place = `${scene} ${view}`
+  const numbers = [
+    ['frame', median(frames), 'мс'], ['p95', sorted[Math.floor(sorted.length * P95)], 'мс'], ['draws', draws / frames.length, ''], ['garbage', grown / sec / MB, 'МБ'],
+    ['pieces', pushes / n, ''], ['triangles', triangles / n, ''], ['off', off / n, ''], ['clear', clear / n, ''], ['over', over / n, ''],
+    ['textures', textures.length, ''], ['gpu', bytes(textures) / MB, 'МБ'], ['idle', bytes(idle) / MB, 'МБ']
+  ]
+  numbers.forEach(([name, value, unit]) => keep(place, name, value, unit))
   list('the biggest', textures)
   list('not drawn meanwhile', idle)
   list('mostly empty', empty)

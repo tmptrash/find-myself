@@ -4,7 +4,7 @@
 // the argument (the cave by default); the last commit's beside it where its
 // server runs.
 //
-import { BASE_PORT, CAVE, PORTRAIT, WORK_PORT, open, run, say, sleep } from './kit.mjs'
+import { BASE_PORT, CAVE, PORTRAIT, WORK_PORT, keep, open, run, say, sleep } from './kit.mjs'
 const SETTLE = 4000
 const MB = 1048576
 const scene = process.argv[2] ?? CAVE
@@ -19,6 +19,7 @@ async function measure(port) {
     await sleep(300)
     const left = await page.evaluate(() => window.__canvases())
     const { usedSize } = await cdp.send('Runtime.getHeapUsage')
+    keep(scene, 'peak', peak / MB, 'МБ', port === BASE_PORT ? 'before' : 'after')
     say(`${port === BASE_PORT ? 'base' : 'work'}  ${scene}: canvases peak ${mb(peak)} MB, after GC ${mb(left)} MB, heap ${mb(usedSize)} MB`)
   }, { view: PORTRAIT, before: countCanvases })
 }

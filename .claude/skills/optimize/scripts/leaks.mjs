@@ -5,8 +5,8 @@
 // nodes, the canvases, the pictures on the GPU. The first round fills
 // caches; what goes on growing after it by about as much a round is a leak.
 //
-import { CAVE, FOREST, run, open, say, sleep } from '../../game-test/scripts/kit.mjs'
-import { mb, watchPage } from './hooks.mjs'
+import { CAVE, FOREST, keep, open, run, say, sleep } from '../../game-test/scripts/kit.mjs'
+import { MB, mb, watchPage } from './hooks.mjs'
 const ROUNDS = +(process.argv[2] ?? 3)
 const ROUTE = [FOREST, 'menu', CAVE, 'menu']
 const STAY = 2500
@@ -25,8 +25,16 @@ await run(async (page, errors) => {
   }
   const [was, now] = marks.slice(-2)
   say(line('the last round added', Object.fromEntries(Object.keys(now).map(key => [key, now[key] - was[key]]))))
+  const numbers = [['heap', now.heap / MB, 'МБ'], ['canvases', now.canvases / MB, 'МБ'], ['gpu', now.bytes / MB, 'МБ'], ['listeners', now.listeners, ''], ['heapGrowth', growth(marks, 'heap') / MB, 'МБ'], ['gpuGrowth', growth(marks, 'bytes') / MB, 'МБ']]
+  numbers.forEach(([name, value, unit]) => keep('trips', name, value, unit))
   errors.length && say(`errors: ${errors.join(' | ')}`)
 }, { before: watchPage, tries: 1 })
+//
+// By how much a round it grew, the first one (it fills caches) left out: one round alone differs from the next by a MB or two.
+//
+function growth(marks, key) {
+  return marks.length < 3 ? 0 : (marks.at(-1)[key] - marks[1][key]) / (marks.length - 2)
+}
 async function go(page, scene) {
   await page.evaluate(async scene => {
     const { goAfterPreparingAssets } = await import('/src/utils/lesson-assets.js')

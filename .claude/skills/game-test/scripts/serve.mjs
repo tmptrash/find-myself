@@ -19,7 +19,7 @@ import * as FirstPictures from '../../../../scripts/first-pictures.js'
 import * as LoaderStills from '../../../../scripts/loader-stills.js'
 import { BASE_PORT, WORK_PORT, say } from './kit.mjs'
 const PROJECT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const LINKED = ['assets', 'node_modules']
+const PACKAGES = 'node_modules'
 const MARK = '  ;(window.__bar ??= []).push([Math.round(performance.now()), '
 const HANDLES = [
   { file: '/cave/utils/cave-level.js', at: 'bindLeave(inst)\n', add: '  window.__cave = inst\n' },
@@ -55,8 +55,15 @@ function checkOut(ref) {
   if (fs.existsSync(dir)) return dir
   fs.mkdirSync(dir)
   execSync(`git archive ${sha} | tar -x --exclude assets -C "${dir}"`, { cwd: PROJECT })
-  LINKED.forEach(name => fs.symlinkSync(path.join(PROJECT, name), path.join(dir, name)))
+  fs.symlinkSync(path.join(PROJECT, 'assets'), path.join(dir, 'assets'))
+  fs.symlinkSync(packages(PROJECT), path.join(dir, PACKAGES))
   return dir
+}
+//
+// Where the packages are: a git worktree has none of its own but its checkout's.
+//
+function packages(dir) {
+  return fs.existsSync(path.join(dir, PACKAGES, 'kaplay')) ? path.join(dir, PACKAGES) : packages(path.dirname(dir))
 }
 //
 // A module with its handles in; one whose place in the code is gone is an

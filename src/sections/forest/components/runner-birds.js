@@ -17,13 +17,13 @@ import * as RunnerBird from '../utils/forest-runner-bird.js'
 // They love apples: for one lying on the ground both come running from anywhere, and peck it up, one from either side: a piece comes off in a
 // beak, the apple rolls over to the other bird and back with its peck; they lift their heads and chew, crumbs falling, swallow and step after it. With the hero on the ground by the
 // apple, on his way to it or rolling it, they fear him just as with no apple about (up on the stump or a branch he is no matter), and are back
-// at it as soon as he has left it. The apple sent over the anthill by him, who has to find his way past it, it does not trust for a while. Valera and the apple bug it does not mind then, all the others it fears as ever; the bug carrying the apple off, both run far away. Into the centipede's cave the
-// nearer one creeps for an apple too, once nothing stirs there; its pecking wakes the centipede, which is after it all the way to the left big tree.
+// at it as soon as he has left it; as he rolls it on they come after him, a little way behind, and never go far from him (TRAIL). The apple sent over the anthill by him, who has to find his way past it, it does not trust for a while. Valera and the apple bug it does not mind then, all the others it fears as ever; the bug carrying the apple off, both run far away. Into the centipede's cave the
+// nearer one runs in for an apple too, as soon as the hero has gone from there and neither he nor anything else is in its way, and nothing stirs in it; its first bite wakes the centipede, which is after it all the way to the left big tree.
 //
 const BIRDS = 2
 const SIZE_STRAY = 0.06
 const TAU = Math.PI * 2
-const STATE = { STAND: 'stand', WALK: 'walk', DASH: 'dash', SEEK: 'seek', PECK: 'peck', GULP: 'gulp', SUN: 'sun', FLEE: 'flee', FETCH: 'fetch', BITE: 'bite', CHASED: 'chased' }
+const STATE = { STAND: 'stand', WALK: 'walk', DASH: 'dash', SEEK: 'seek', PECK: 'peck', GULP: 'gulp', SUN: 'sun', FLEE: 'flee', FETCH: 'fetch', TRAIL: 'trail', BITE: 'bite', CHASED: 'chased' }
 //
 // Px/s: walking, dashing at an ant, running away (the centipede at its fastest makes 640). How fast it gets
 // to its pace (a second).
@@ -99,6 +99,14 @@ const REACH = 17
 const SHY = { from: 210, to: 260, high: 80, hold: 0.7 }
 const GUARDED = 200
 //
+// After the hero rolling the apple on: the first of them `gap` px off him, the other `apart` px farther, as fast as it takes (`ease` a second
+// of the way left, no slower than `least` px/s nor faster than FOOD.pace); come nearer to its place than `still` px it stands and looks, till that is `off` px away.
+// He comes at them: they back away, no farther than that. One before him runs past him to behind him once he is `pass` px from it; nearer than `close` px it runs as it can.
+// `hold` s after he has gone from the apple, it at rest, those he is not in the way of go for it; the others stay about him so for `covet` s more, and past him to it once he comes at them.
+// An apple rolls by his feet no farther than `feet` px from him; it changes sides for them at `turn` px from him.
+//
+const TRAIL = { gap: 235, apart: 75, ease: 4.5, least: 60, still: 12, off: 45, pass: 195, close: 115, hold: 1.2, covet: 20, feet: 120, turn: 18 }
+//
 // The apple bug, no farther than RIVAL.from px from the apple, comes for it: only the nearer bird stays after it then, on the side away from the bug, snatches
 // one bite and runs. With the bug within RIVAL.near px of it, or RIVAL.by px of the apple, it runs with none; the apple is not thought of again for RIVAL.scare s.
 //
@@ -114,12 +122,12 @@ const GAPE = 0.9
 //
 const CRUMB = { size: { least: 0.22, range: 0.24 }, side: 34, up: { least: 8, range: 34 }, fall: 520, sec: { least: 1.6, range: 1.6 }, fade: 0.6, most: 40, over: 1 }
 //
-// In the cave: it sets out for it as soon as the hero is off the ground (`isHeroUp`), once the apple has lain there DEN.wait s, waits DEN.before px before the
-// mouth till the centipede lies still, creeps down (DEN.pace px/s), wakes the centipede with the DEN.pecks'th peck and
+// In the cave: it sets out for it once the apple has lain there DEN.wait s and the hero is SHY.from px away from the mouth and not between them, or off the ground (`isHeroUp`), waits DEN.before px before the
+// mouth till the centipede lies still, runs right down to the apple as fast as it can, slowing over the last DEN.slow px; its first bite wakes the centipede, and it
 // runs for the left end of the ground, GAP.near..far px ahead of the centipede's head: at its utmost pace when nearer, at CHASED_PACE when farther.
 // Nearer to its mouth than DEN.off px they never go but for an apple (`ownX2`: where their own ground ends).
 //
-const DEN = { wait: 1.3, pace: 105, pecks: 2, edge: 60, off: 420, before: 295 }
+const DEN = { wait: 1.3, slow: 130, edge: 60, off: 420, before: 295 }
 const GAP = { near: 120, far: 260 }
 const CHASED_PACE = 430
 const CHASED_ROOM = 40
@@ -182,7 +190,7 @@ export function create({ k, x1, x2, gaps, groundAt, ants, food, moundX = null, d
   const body = RunnerBird.create(k)
   if (!body) return null
   const ground = roomyGround(x1, x2, gaps)
-  const inst = { k, ...ground, ownX2: den ? Math.min(ground.x2, den.mouthX - DEN.off) : ground.x2, gaps, groundAt, ants, food, moundX, den, onStep, body, crumbs: [], at: k.vec2(0, 0), hidden: false, birds: [], fruit: null, eaters: [], noticeLeft: 0, isShy: false, lowLeft: 0, feared: null, rival: null, others: [] }
+  const inst = { k, ...ground, ownX2: den ? Math.min(ground.x2, den.mouthX - DEN.off) : ground.x2, gaps, groundAt, ants, food, moundX, den, onStep, body, crumbs: [], at: k.vec2(0, 0), hidden: false, birds: [], fruit: null, eaters: [], noticeLeft: 0, isShy: false, lowLeft: 0, feared: null, rolledLeft: 0, covetLeft: 0, rollWay: 1, isHeroUp: false, rival: null, others: [], butHero: [] }
   const tints = CFG.visual.colors.palette.forestBird.tints
   for (let i = 0; i < BIRDS; i++) inst.birds.push(newBird(inst, placeBy((i + 0.3 + Math.random() * 0.4) / BIRDS, inst), getRGB(k, tints[i])))
   return inst
@@ -202,9 +210,10 @@ export function onUpdate(inst, dt, dangers, hero, valera, bug, isHeroUp = false)
   if (!inst || inst.hidden || dt <= 0) return
   tellOthers(inst, dangers, hero, valera, bug)
   watchHero(inst, dt, hero)
-  minding(inst, dt, hero, isHeroUp)
+  inst.isHeroUp = isHeroUp
+  minding(inst, dt, hero)
   inst.birds.forEach(bird => {
-    const feared = inst.eaters.includes(bird) ? inst.others : dangers
+    const feared = inst.eaters.includes(bird) ? inst.others : bird.state === STATE.TRAIL ? inst.butHero : dangers
     bird.state === STATE.CHASED || beAfraid(inst, bird, dt, feared)
     LIVES[bird.state](inst, bird, dt)
     move(inst, bird, dt, feared)
@@ -269,6 +278,7 @@ const LIVES = {
   [STATE.SUN]: sun,
   [STATE.FLEE]: flee,
   [STATE.FETCH]: fetch,
+  [STATE.TRAIL]: trail,
   [STATE.BITE]: biteApple,
   [STATE.CHASED]: runForLife
 }
@@ -278,7 +288,7 @@ function newBird(inst, x, tint) {
   const way = Math.random() < 0.5 ? -1 : 1
   const yaw = way > 0 ? 0 : Math.PI
   return {
-    state: STATE.STAND, x, vx: 0, pace: 0, haste: HASTE.stop, goalX: x, way, left: laterOf(STAND), hungry: laterOf(HUNGRY), prey: null, watched: null, preyX: 0, mealLeft: 0, hasEaten: false, restFor: 0, pecked: 0, think: 0, mouthful: 0, chewed: 0, swallow: 0, wantGape: 0, isAlert: false, isBacking: false, isSneaking: false, high: 0, nod: 0,
+    state: STATE.STAND, x, vx: 0, pace: 0, haste: HASTE.stop, goalX: x, way, left: laterOf(STAND), hungry: laterOf(HUNGRY), prey: null, watched: null, preyX: 0, mealLeft: 0, hasEaten: false, restFor: 0, think: 0, mouthful: 0, chewed: 0, swallow: 0, wantGape: 0, isAlert: false, isTrailing: false, passTo: 0, isBacking: false, isSneaking: false, high: 0, nod: 0,
     turnT: 1, turnSec: TURN.calm, yawFrom: yaw, leap: null, ground: inst.groundAt(x), feet: [inst.groundAt(x), inst.groundAt(x)], aim: { ...POSE.stand }, lookLeft: 0, blinkLeft: laterOf(BLINK), age: Math.random() * TAU,
     pose: { x, y: inst.groundAt(x), size: 1 + (Math.random() - 0.5) * 2 * SIZE_STRAY, yaw, feet: [0, 0], tilts: [0, 0], pitch: POSE.stand.pitch, lift: 0, headYaw: 0, nod: 0, gaze: { x: 0, y: 0 }, shut: 0, puff: 0, tint, pale: 0, phase: Math.random(), going: 0, rush: 0, leap: 0, gape: 0 },
     wantYaw: 0, wantNod: 0, down: 0
@@ -312,13 +322,17 @@ function gapBy(x, gaps) {
   return gaps.find(({ x1, x2 }) => x > x1 - REST && x < x2 + REST)
 }
 //
-// All that those at the apple fear: the hero and the apple bug they mind in their own way.
+// All that those at the apple fear: the hero and the apple bug they mind in their own way; and those about the hero with it: all but him.
 //
 function tellOthers(inst, dangers, hero, valera, bug) {
-  const { others } = inst
+  const { others, butHero } = inst
   others.length = 0
+  butHero.length = 0
   inst.rival = dangers.includes(bug) ? bug : null
-  dangers.forEach(danger => danger === hero || danger === valera || danger === bug || others.push(danger))
+  dangers.forEach(danger => {
+    danger === hero || butHero.push(danger)
+    danger === hero || danger === valera || danger === bug || others.push(danger)
+  })
 }
 //
 // The hero while those after an apple fear him: down on the ground, or gone up from it only just now.
@@ -331,26 +345,107 @@ function watchHero(inst, dt, hero) {
 //
 // The apple on the ground, and who is to have it: both birds, down in the cave the nearer one, till it is gone. One that may not go for it now lives on as ever.
 //
-function minding(inst, dt, hero, isHeroUp) {
+function minding(inst, dt, hero) {
   const { eaters } = inst
   const fruit = inst.food.find()
   fruit === inst.fruit || changeFruit(inst, fruit)
   if (!fruit) return
   const isIn = isInDen(inst, fruit)
-  const from = inst.isShy ? SHY.to : SHY.from
-  inst.isShy = Boolean(inst.feared) && !isIn && (Math.abs(hero.x - fruit.x) < from || isSentByHero(fruit))
-  if (inst.isShy) {
+  inst.isShy = Boolean(inst.feared) && (isIn ? isHeroByDen(inst) : Math.abs(hero.x - fruit.x) < shyOf(inst) || isSentByHero(fruit))
+  const isRolledOn = isTrailed(inst, dt, fruit)
+  inst.feared && inst.birds.forEach(bird => (isRolledOn || (!eaters.includes(bird) && isWaitingFor(inst, bird, fruit))) && callAfterHero(bird))
+  if (inst.isShy && !isIn) {
     inst.noticeLeft = isAcross(inst, hero, fruit) ? FOOD.across : Math.max(inst.noticeLeft, FOOD.notice.least)
     return dismiss(inst, 0)
   }
   inst.noticeLeft = !eaters.length && isIn && FruitBody.isRolling(fruit) ? DEN.wait : inst.noticeLeft - dt
+  if (inst.isShy || inst.rolledLeft > 0) return dismiss(inst, 0)
   if (eaters.length && eaters.every(isRunning)) return
-  if (!isToBeHad(inst, fruit, isHeroUp)) return dismiss(inst, 0)
+  if (!isToBeHad(inst, fruit)) return dismiss(inst, 0)
   const isRaced = !isIn && isRivalWithin(inst, fruit.x, RIVAL.from)
   if (isRaced && isDrivenOff(inst, fruit)) return giveUp(inst)
   callEaters(inst, fruit, isIn || isRaced ? 1 : BIRDS)
   eaters.forEach(bird => sendTo(inst, bird, isIn))
   FruitBody.isRolling(fruit) && eaters.forEach(bird => stopWithFeet(bird, fruit))
+}
+function shyOf({ isShy }) {
+  return isShy ? SHY.to : SHY.from
+}
+//
+// The hero by the cave's mouth or down in it, with none of them there yet.
+//
+function isHeroByDen(inst) {
+  const { feared, den, isHeroUp, eaters } = inst
+  return !isHeroUp && !eaters.some(bird => isAtDen(inst, bird)) && feared.x > den.mouthX - shyOf(inst)
+}
+//
+// Whether they are to come after the hero: he rolls the apple on, or has only just done so and is by it still.
+//
+function isTrailed(inst, dt, fruit) {
+  const { feared } = inst
+  const isRolled = feared !== null && FruitBody.isRolling(fruit) && (isSentByHero(fruit) || Math.abs(feared.x - fruit.x) < TRAIL.feet)
+  const isOn = isRolled || (inst.isShy && inst.rolledLeft > 0)
+  inst.rolledLeft = isOn ? TRAIL.hold : feared ? Math.max(0, inst.rolledLeft - dt) : 0
+  inst.covetLeft = isOn ? TRAIL.covet : inst.covetLeft - dt
+  if (isOn && Math.abs(fruit.x - feared.x) > TRAIL.turn) inst.rollWay = Math.sign(fruit.x - feared.x)
+  return inst.rolledLeft > 0
+}
+function callAfterHero(bird) {
+  if (bird.leap || isRunning(bird) || bird.state === STATE.TRAIL) return
+  bird.state = STATE.TRAIL
+  bird.prey = null
+  bird.isSneaking = false
+  bird.isTrailing = true
+  bird.passTo = 0
+}
+//
+// It keeps near the hero, as far off as it dares, for the apple's sake: behind him as he rolls it; once he has left it, as soon as he comes
+// at it, past him to where the apple is.
+//
+function trail(inst, bird) {
+  const { feared, fruit, birds, x1 } = inst
+  if (!feared || !fruit || !(inst.rolledLeft > 0 || isWaitingFor(inst, bird, fruit))) {
+    bird.passTo = 0
+    return stopFor(bird, STATE.STAND, STAND.least)
+  }
+  const side = Math.sign(bird.x - feared.x) || -inst.rollWay
+  const far = Math.abs(bird.x - feared.x)
+  const better = inst.rolledLeft > 0 ? -inst.rollWay : Math.sign(fruit.x - feared.x) || side
+  choosePass(inst, bird, side, far, better)
+  const to = bird.passTo || side
+  const rank = birds.filter(other => other !== bird && (other.x - feared.x) * to > 0 && (bird.x - other.x) * to > 0).length
+  bird.goalX = clearOfGaps(Math.max(x1, Math.min(trailEnd(inst), feared.x + to * (TRAIL.gap + rank * TRAIL.apart))), inst.gaps)
+  const off = Math.abs(bird.goalX - bird.x)
+  bird.isTrailing = off > (bird.isTrailing ? TRAIL.still : TRAIL.off)
+  const isHasty = bird.passTo !== 0 || far < TRAIL.close
+  bird.pace = !bird.isTrailing ? 0 : isHasty ? PACE.flee : Math.max(TRAIL.least, Math.min(FOOD.pace, off * TRAIL.ease))
+  bird.haste = !bird.isTrailing ? HASTE.stop : isHasty ? HASTE.flee : HASTE.dash
+  setAim(bird, bird.pace > FULL_RUN / 2 ? POSE.run : bird.isTrailing ? POSE.walk : POSE.alert)
+  bird.isTrailing || turnTo(bird, -side)
+}
+//
+// Whether it is to run past the hero, and to which side: he has come near it on its wrong side, or driven it into a corner.
+//
+function choosePass(inst, bird, side, far, better) {
+  if (bird.passTo) {
+    if (side === bird.passTo && far > TRAIL.pass) bird.passTo = 0
+    return
+  }
+  const wanted = far < TRAIL.pass && side !== better ? better : far < TRAIL.close ? -side : 0
+  if (wanted && isRoomBy(inst, wanted) && (wanted === better || !isRoomBy(inst, side))) bird.passTo = wanted
+}
+function isRoomBy(inst, side) {
+  const { feared, x1 } = inst
+  return (side > 0 ? trailEnd(inst) - feared.x : feared.x - x1) > TRAIL.pass
+}
+function trailEnd({ den, x2 }) {
+  return den ? Math.min(x2, den.mouthX - DEN.before) : x2
+}
+//
+// The hero has left the apple he rolled there, but stands between it and the bird.
+//
+function isWaitingFor(inst, bird, fruit) {
+  return inst.covetLeft > 0 && isBarred(inst, bird, fruit)
 }
 //
 // The apple bug coming for the apple (see RIVAL).
@@ -383,6 +478,8 @@ function stopWithFeet(bird, fruit) {
 function changeFruit(inst, fruit) {
   const { eaters, fruit: was } = inst
   inst.fruit = fruit
+  inst.rolledLeft = 0
+  inst.covetLeft = 0
   inst.noticeLeft = laterOf(FOOD.notice) + (isInDen(inst, fruit) ? DEN.wait : 0)
   const left = eaters.slice()
   dismiss(inst, 0)
@@ -416,13 +513,13 @@ function isRunning({ state }) {
   return RUNS.includes(state)
 }
 //
-// Whether the apple may be gone for: it has lain there a while, no other animal is by it; in the cave, the hero is
-// off the ground as it sets out, and the centipede neither about outside nor after the apple itself.
+// Whether the apple may be gone for: it has lain there a while, no other animal is by it; in the cave, the centipede is
+// neither about outside nor after the apple itself.
 //
-function isToBeHad(inst, fruit, isHeroUp) {
+function isToBeHad(inst, fruit) {
   const [eater] = inst.eaters
   if (inst.noticeLeft > 0) return false
-  if (isInDen(inst, fruit)) return isDownIn(inst, eater) || (inst.den.isClear() && (isHeroUp || Boolean(eater?.isSneaking)))
+  if (isInDen(inst, fruit)) return isDownIn(inst, eater) || inst.den.isClear()
   return nearestOf(inst, fruit.x, inst.groundAt(fruit.x), inst.others) > GUARDED && (spotBy(inst, fruit, 1) ?? spotBy(inst, fruit, -1)) !== null
 }
 //
@@ -432,10 +529,11 @@ function isSentByHero(fruit) {
   return Boolean(fruit.isRolledFar) && !fruit.biteVersion && FruitBody.isRolling(fruit)
 }
 //
-// The hero is on the ground near a bird, or between it and the apple.
+// The hero is on the ground near a bird, or between it and the apple; one that is by the cave already goes on into it.
 //
-function isBarred({ feared, den }, bird, fruit) {
-  if (feared === null || isInDen({ den }, fruit)) return false
+function isBarred(inst, bird, fruit) {
+  const { feared, isHeroUp } = inst
+  if (feared === null || (isInDen(inst, fruit) && (isHeroUp || isAtDen(inst, bird)))) return false
   return Math.abs(feared.x - bird.x) < FEAR || (feared.x - bird.x) * (feared.x - fruit.x) < 0
 }
 function isAcross({ moundX }, hero, fruit) {
@@ -443,6 +541,9 @@ function isAcross({ moundX }, hero, fruit) {
 }
 function isInDen({ den }, fruit) {
   return Boolean(den && fruit) && fruit.x > den.mouthX
+}
+function isAtDen({ den }, bird) {
+  return bird.isSneaking && bird.x > den.mouthX - DEN.edge
 }
 function isDownIn({ den }, bird) {
   return Boolean(bird?.isSneaking) && bird.x > den.mouthX
@@ -506,10 +607,10 @@ function fetch(inst, bird) {
   const isTooNear = isNearer && off < FOOD.tooNear
   bird.isYielding = isNearer && off < FOOD.back
   bird.goalX = at
-  const isIn = bird.isSneaking && bird.x > den.mouthX - DEN.edge
-  bird.pace = isIn ? DEN.pace * Math.max(0.4, Math.min(1, off / FOOD.slow)) : Math.max(FOOD.least, FOOD.pace * Math.min(1, off / FOOD.slow))
+  const [pace, slow] = bird.isSneaking ? [PACE.flee, DEN.slow] : [FOOD.pace, FOOD.slow]
+  bird.pace = Math.max(FOOD.least, pace * Math.min(1, off / slow))
   bird.haste = bird.pace > PACE.walk ? HASTE.dash : HASTE.stop
-  setAim(bird, isIn ? POSE.seek : bird.pace > FULL_RUN / 2 ? POSE.run : POSE.walk)
+  setAim(bird, bird.pace > FULL_RUN / 2 ? POSE.run : POSE.walk)
   if (off > FOOD.near && !isTooNear) return
   bird.pace = 0
   bird.haste = HASTE.stop
@@ -625,7 +726,6 @@ function takePiece(inst, bird, fruit) {
   fruit.pecksLeft ??= FOOD.pecks
   FruitBody.bite(fruit, bird.way > 0 ? Math.PI : 0, fruit.pecksLeft, Math.random)
   fruit.pecksLeft--
-  bird.pecked++
   bird.restFor = laterOf(FOOD.rest)
   bird.mouthful = 1
   bird.chewed = 0
@@ -633,12 +733,10 @@ function takePiece(inst, bird, fruit) {
   food.onPeck(fruit.x)
   if (fruit.pecksLeft <= 0) {
     food.finish(fruit)
-    bird.pecked = 0
     stopFor(bird, STATE.GULP, PECK.gulp)
     if (!bird.isSneaking) return true
   } else FruitBody.push(fruit, wayFor(inst, bird, fruit) * laterOf(FOOD.jerk))
-  if (!bird.isSneaking || (fruit.pecksLeft > 0 && bird.pecked < DEN.pecks) || !den.wake(bird.pose)) return false
-  bird.pecked = 0
+  if (!bird.isSneaking || !den.wake(bird.pose)) return false
   bird.isSneaking = false
   bird.state = STATE.CHASED
   return true

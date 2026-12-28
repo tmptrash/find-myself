@@ -103,6 +103,19 @@ export function outFile(name) {
   fs.mkdirSync(OUT, { recursive: true })
   return path.join(OUT, name)
 }
+
+/**
+ * Keeps a measured number for the before / after table (the optimize skill's stats.mjs sets STATS); without it does nothing.
+ * @param {string} place - Scene, with the view after a space if there are several
+ * @param {string} name - What was measured
+ * @param {number} value - The number
+ * @param {string} unit - Its unit
+ * @param {string} [when] - 'before' or 'after' (STATS_WHEN)
+ */
+export function keep(place, name, value, unit, when = process.env.STATS_WHEN) {
+  const { STATS, STATS_PART: part } = process.env
+  STATS && fs.appendFileSync(STATS, `${JSON.stringify({ kind: 'measure', part, when, place, name, value, unit })}\n`)
+}
 export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 export const say = text => process.stdout.write(`${text}\n`)
 export const median = list => [...list].sort((a, b) => a - b)[list.length >> 1]

@@ -3,7 +3,7 @@
 // the last commit's (BASE_PORT) and the working tree's (PORT) turn about. Run it alone: anything beside it
 // spoils the times.
 //
-import { BASE_PORT, CAVE, WORK_PORT, median, open, run, say, sleep } from './kit.mjs'
+import { BASE_PORT, CAVE, WORK_PORT, keep, median, open, run, say, sleep } from './kit.mjs'
 const scene = process.argv[2] ?? CAVE
 const RUNS = +(process.env.RUNS || 3)
 const KEEP = 3500
@@ -17,4 +17,9 @@ for (let n = 0; n < RUNS; n++) {
     })
   }
 }
-for (const [port, t] of Object.entries(times)) say(`${+port === BASE_PORT ? 'base' : 'work'}  cold ${median(t.cold)} ms (${t.cold.join(' ')})  warm ${median(t.warm)} ms (${t.warm.join(' ')})`)
+for (const [port, t] of Object.entries(times)) {
+  const when = +port === BASE_PORT ? 'before' : 'after'
+  t.cold.forEach(ms => keep(scene, 'cold', ms / 1000, 'с', when))
+  t.warm.forEach(ms => keep(scene, 'warm', ms / 1000, 'с', when))
+  say(`${+port === BASE_PORT ? 'base' : 'work'}  cold ${median(t.cold)} ms (${t.cold.join(' ')})  warm ${median(t.warm)} ms (${t.warm.join(' ')})`)
+}

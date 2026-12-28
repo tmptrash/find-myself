@@ -21,6 +21,7 @@ Start the servers as the `game-test` skill says: the working tree and the last c
 | `frame.mjs [scene] [portrait\|landscape]` | the page's time a frame, draw calls, garbage a second; who draws off the screen or with no opacity, who paints most of the screen, who sends most triangles; the pictures on the GPU: the biggest, the mostly empty, those not drawn |
 | `leaks.mjs [rounds]` | menu → forest → menu → cave → menu, round after round in one page: heap, listeners, nodes, canvases, pictures on the GPU, a GC before each reading |
 | `code.mjs` | names declared nowhere, imports of what is not there, unused names, exports and modules, files of `assets/` no code names |
+| `stats.mjs start\|fix\|back\|measure\|table` | keeps the numbers and the changes, and prints the report's before / after tables (below) |
 | `play.mjs` | the game played by its keys: ready → menu → level, a run, a jump, a death and the return, back to the menu, for both levels |
 | `profile.mjs cold\|warm\|play [scene]` * | the functions the time goes to |
 | `load-time.mjs [scene]` * | cold and warm load against the last commit's |
@@ -28,7 +29,7 @@ Start the servers as the `game-test` skill says: the working tree and the last c
 
 Scenes: `ready`, `menu`, `lesson-forest.0`, `lesson-cave.0`. Measure both levels, the menu and ready; the levels on a phone too.
 
-Write the numbers down: they are the "before" column of the report.
+Begin with `node stats.mjs start` (it notes the commit everything is compared with, and says how to serve it): the "before" of the report is measured against that very commit at the end, side by side with the "after", so commits made on the way do not spoil it. The numbers seen now are for finding what to work on.
 
 ## 3. Make the list
 
@@ -71,16 +72,21 @@ For each finding, the biggest first:
 1. One change, as small as the gain allows, in the style of `CLAUDE.md`.
 2. Measured again by the same script. No gain beyond the noise → taken back.
 3. Proof that nothing else changed: a bake → `fingerprint.mjs`, no difference (or, where the pixels must differ, before / after side by side at the size it is played at); a drawing → a screenshot of the same place and moment; behaviour → the animal watched on and off the screen, and both ways over its edge.
-4. `smoke.mjs` after every few; the piece goes on only when it is clean.
+4. Noted at once, in Russian, with its numbers: `node stats.mjs fix '<area>' '<what>' '<was>' '<now>' '<how it was checked>'`; one tried and taken back: `stats.mjs back … '<why>'`. A run may be cut off: what is not noted is lost to the report.
+5. `smoke.mjs` after every few; the piece goes on only when it is clean.
 
 A bigger rebuild (another way of storing a level, an engine change) with a gain under about 10 % is only proposed, not done.
 
 ## 5. At the end
 
-1. All the scripts of step 2 once more, on the last state of the code, at the places measured before.
+1. `node stats.mjs measure`, in the background, with nothing beside it (both versions, turn about, three rounds, about half an hour; a part at a time: `measure frame`, `leaks`, `load`, `memory`, `files`). A number that came out worse is looked into before the report, not left out of it.
 2. `play.mjs`, `smoke.mjs` and `npx vite build` (`--outDir` in the scratchpad) all clean; the phone checks of `mobile-check` for whatever could be seen.
 3. What was learned that the next one must know (a new helper, a thing turned down and why, its numbers) goes into `.claude/rules/`, short.
-4. The report, in Russian: a table «было → стало» (frame time, draw calls, garbage, load cold and warm, RAM, GPU memory, weight of the load, for each scene), what was done by area, the bugs mended, what was tried and taken back, what was left and why, what only a real device can show. Files are named, no code shown.
+4. The report, in Russian. It always ends with the detailed statistics, `node stats.mjs table`, printed **whole in the answer itself** (the user does not see a tool's output):
+   - **Замеры**: for every scene and view what was measured before and after and the difference in per cent — frame time, draw calls, garbage, pieces drawn and drawn for nothing, overdraw, GPU memory, RAM, growth over the trips, first and repeated load, code and assets. A difference marked «шум» is no gain and no loss: the runs of the two versions overlap (the animals live by chance: one run of the very same code differed from another by up to 15 %). With this many rows a few pass for a difference by chance all the same: one nothing done can explain is measured again with `ROUNDS=6` before it is believed. What was really won in a frame is shown by a change's own number, taken at one place with the rest held still.
+   - **Что сделано**: every change with its area, its own number before and after, and how it was checked. **Проверено и отменено**: the same for those taken back.
+   - the count of files and lines changed.
+   Before the tables, in a few lines: the main gains, the bugs mended, what got worse and why, what was left, what only a real device can show. Files are named, no code shown.
 
 Commit and push only when asked (`commit` skill).
 

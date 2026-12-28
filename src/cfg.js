@@ -578,7 +578,7 @@ export const CFG = {
         },
         //
         // How that flower is painted (forest-eye-flower-picture.js), each
-        // material dark to light: the bark of its stalk and vines, its leaves, its
+        // material dark to light: the bark of its stalk and vines, its
         // eyes.
         //
         forestEyeFlowerPaint: {
@@ -587,12 +587,6 @@ export const CFG = {
           bark: '#a63b36',
           barkLight: '#cc5f4c',
           barkPale: '#e39272',
-          leafRim: '#24381f',
-          leafDark: '#2f5530',
-          leaf: '#4d7a35',
-          leafLight: '#86a13d',
-          leafPale: '#c2c562',
-          leafTip: '#b98a3e',          // Its tip, dried
           eyeRim: '#4a2a22',
           whiteDeep: '#a57f6c',
           whiteShade: '#d2b595',

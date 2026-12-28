@@ -76,10 +76,10 @@ const APPLE_BUG = {
   fetch: { speed: 190, dashMin: 0.5, dashMax: 0.9, pauseMin: 0.03, pauseMax: 0.08 },  // ~110 px/s: on its way to the flower's drop
   snatch: { speed: 1200, dashMin: 3, dashMax: 3, pauseMin: 0, pauseMax: 0, dashStart: 0.5, pickUp: 4500 },  // To an apple: has it before the hero is down from his branch
   run: { speed: 300, dashMin: 0.4, dashMax: 0.6, pauseMin: 0.01, pauseMax: 0.04, dashStart: 0.5 },  // Home with an apple: hurries to hide it
-  flee: { speed: 300, dashMin: 0.45, dashMax: 0.7, pauseMin: 0, pauseMax: 0.02, dashStart: 0.5 },  // Scared of the water: no stops
+  flee: { speed: 300, dashMin: 0.45, dashMax: 0.7, pauseMin: 0, pauseMax: 0.02, dashStart: 0.5 },  // Scared: no stops
   //
   // Home before the centipede: no pauses, no slowing down at a dash's end, as
-  // fast as it takes to be in first, from speed up to speedMost (330..600 px/s).
+  // fast as it takes to be in first, from speed up to speedMost (330..600 px/s); from the flower's water at speedMost.
   //
   bolt: { speed: 440, speedMost: 800, dashMin: 3, dashMax: 3, pauseMin: 0, pauseMax: 0, dashStart: 0.5 },
   dive: { speed: 620, dashMin: 3, dashMax: 3, pauseMin: 0, pauseMax: 0, dashStart: 0.5 },  // Then down the shaft's wall, its tail after it at once

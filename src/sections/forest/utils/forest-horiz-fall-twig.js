@@ -15,6 +15,7 @@ import { DEPTH_TILT, rideTurnShare, samplePredatorSpineHitPoints } from '../comp
 // the branch top, so the stump reaches up into the branch.
 //
 const TWIG_ATTACH_BELOW_BRANCH = 15
+const TWIG_HANG_AT = 0.62
 const TWIG_MAIN_LEN = 64
 const TWIG_MAIN_W = 10
 const RAD_TO_DEG = 180 / Math.PI
@@ -534,6 +535,15 @@ export function surfaceBelow(inst, x, fromY, depth) {
 export function hangingAt(inst) {
   const twig = inst?.twigs[0]
   return twig && !inst.dropped && !inst.regrowing && twig.phase === 'idle' ? twig : null
+}
+
+/**
+ * World X under the middle of the stick as it falls.
+ * @param {Object|null} inst - Twig inst
+ * @returns {number|null}
+ */
+export function fallX(inst) {
+  return inst ? hangX(inst) + Math.cos(TWIG_HANG_ANGLE) * TWIG_MAIN_LEN / 2 : null
 }
 
 /**
@@ -1127,14 +1137,19 @@ function isRidePlatformPassed(k, other, plat) {
 }
 
 function resetTwigsToHang(inst) {
-  const span = inst.branchX2 - inst.branchX1
   inst.twigs.length = 0
   hideRidePlatform(inst)
-  const x = inst.branchX1 + span * 0.62
+  const x = hangX(inst)
   const y = inst.branchY + TWIG_ATTACH_BELOW_BRANCH
   inst.twigs.push(makeTwigState(x, y, 0, TWIG_HANG_ANGLE))
 }
 
+//
+// Where on the branch it hangs.
+//
+function hangX({ branchX1, branchX2 }) {
+  return branchX1 + (branchX2 - branchX1) * TWIG_HANG_AT
+}
 function beginTwigRegrow(inst) {
   resetTwigsToHang(inst)
   inst.regrowing = true

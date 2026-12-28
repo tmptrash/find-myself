@@ -42,7 +42,7 @@ import { getRGB } from '../../../utils/helper.js'
 // An apple falling or lying by the tree makes it turn sharply and run for
 // it; it grabs the apple in its mouth and carries it home. The flower's
 // falling water hitting it on its way scares it: it turns, drops what it
-// carries and flees into the burrow, to stay there for a good while. The crawler
+// carries and bolts into the burrow, faster than from anything else, to stay there for a good while. The crawler
 // has no taste for apples; the ground's birds (runner-birds.js) have, and run from it.
 //
 // Its burrow is a shaft going down from a mouth on the ground into a cave,
@@ -631,6 +631,7 @@ export function create(cfg) {
     bombCowerLeft: 0,
     crawlerDist: null,
     panic: false,
+    isSoaked: false,
     bolt: { ...PARAMS.bolt },
     stateLeft: 0,
     dark: PARAMS.tunnelBugDark,
@@ -1655,7 +1656,7 @@ function releaseApple(inst) {
 }
 //
 // The flower's water falling on it (it bursts on its back) or down by it, PARAMS.waterSplash px off at the most: the bug jerks, drops what it
-// carries and flees into the burrow, to stay there for long. Water that comes down farther off it does not mind.
+// carries and bolts into the burrow as fast as it ever can, to stay there for long. Water that comes down farther off it does not mind.
 //
 function checkWater(inst) {
   if (inst.state === STATES.SINK || inst.state === STATES.FLEE) return
@@ -1667,6 +1668,8 @@ function checkWater(inst) {
   inst.carrying && throwApple(inst)
   inst.fruit && releaseApple(inst)
   retractTongue(inst)
+  inst.panic = true
+  inst.isSoaked = true
   startle(inst)
   inst.scared = true
   inst.fled = true
@@ -1697,11 +1700,12 @@ function applePlace(inst) {
 function startle(inst) {
   const side = Math.sign(inst.x - inst.mouthX) || 1
   inst.hop = STARTLE_HOP
+  const turnFor = inst.panic ? PARAMS.turnBolt : PARAMS.turnHurried
   if (inst.turnT < 1) {
-    inst.turnFor = PARAMS.turnHurried
+    inst.turnFor = turnFor
     return
   }
-  if (inst.facing !== -side) return startTurn(inst, -side, PARAMS.turnHurried)
+  if (inst.facing !== -side) return startTurn(inst, -side, turnFor)
   inst.pitchEase.v = STARTLE_NOSE_UP * POSE_RATE * Math.E
 }
 //
@@ -1940,11 +1944,12 @@ function comeNearer(inst) {
 }
 //
 // On its way home: whether it has to bolt (then it does till it is in), and how
-// fast, so as to be in before the crawler is there.
+// fast, so as to be in before the crawler is there; from the flower's water at its utmost.
 //
 function updatePanic(inst) {
   if (!HOMEWARD.has(inst.state)) {
     inst.panic = false
+    inst.isSoaked = false
     return
   }
   const left = crawlerSec(inst, false)
@@ -1960,7 +1965,7 @@ function updatePanic(inst) {
   const run = Math.abs(inst.mouthX - DOOR_DX - inst.x)
   const rest = homeSecNow(inst, HOME.BOLT) - run / HOME.BOLT.pace
   const spare = left - rest - PANIC_SPARE
-  inst.bolt.speed = spare > 0 ? Math.max(speed, Math.min(speedMost, run / spare / DASH_PACE)) : speedMost
+  inst.bolt.speed = spare > 0 && !inst.isSoaked ? Math.max(speed, Math.min(speedMost, run / spare / DASH_PACE)) : speedMost
 }
 //
 // Down in the burrow as the crawler comes running over it: it gets deeper in and

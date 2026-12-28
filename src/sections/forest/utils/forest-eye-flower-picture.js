@@ -2,6 +2,7 @@ import { createCanvasAtlasBuilder } from '../../../utils/helper.js'
 import { fbm2 } from '../../../utils/gradient-noise.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { FOREST_PAL, forestRgb } from './forest-palette.js'
+import { forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 
 //
@@ -9,7 +10,7 @@ import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-para
 // code once a live k in the manner of the level's paintings: soft tones laid in
 // strokes along what grows, a thin warm rim, light from the upper left, the
 // level's grain. Straight tiles, bent along the plant's lines as it moves:
-// its stalk's and vines' bark (BARK) and its long folded leaves (LEAVES of them);
+// its stalk's and vines' bark (BARK) and its toothed leaves, painted ones laid straight (MIDRIBS);
 // and round ones: an eye's ball (BALLS of them), the cup it sits in with the red of its stem
 // running up over it, its pupil, and its lid coming down (LIDS places of it, the last one shut). DENSE px of a tile to a world px.
 //
@@ -30,18 +31,23 @@ const PATCH = { along: 0.012, across: 0.07, strong: 0.26 }
 const JOINT = { every: 58, wide: 7, dark: 0.32, swell: 0.12, uneven: 0.35 }
 const RIM_PX = 3
 //
-// A leaf, px of the tile: narrow at its foot, broadest BROAD of the way up, drawn out to
-// a point; folded along its midrib, its upper half in the light, its lower one in the shade;
-// side veins VEIN px apart, slanting toward its tip by SLANT.
+// A leaf, px of the tile, and how broad it is for its length, its thorns with it. The painted ones (the stalk-eyes' too, forest-stalk-leaves.js): each one's midrib
+// on the sheet from its foot to its tip (px); laid over themselves once more as light, LEAF_LIGHT strongly, as those are.
 //
-const LEAVES = 3
-const LEAF = { w: 400, h: 56, seed: 47 }
-const BROAD = 0.42
-const FOOT_WIDE = 0.3
-const EDGE = { along: 0.022, by: 0.1 }
-const MIDRIB = { bow: 0.12, wide: 0.075 }
-const VEIN = { every: 21, slant: 26, wide: 0.13, strong: 0.24 }
-const LEAF_TIP = { from: 0.7, strong: 0.5 }
+const LEAF = { w: 400, h: 136 }
+export const LEAF_BROAD = LEAF.h / LEAF.w
+const LEAF_URL = 'forest/compact/eye_leafs.webp'
+const LEAF_LIGHT = 0.4
+const MIDRIBS = [
+  [[413, 573], [365, 533], [300, 500], [235, 480], [170, 473], [105, 482], [37, 512]],
+  [[715, 573], [670, 512], [610, 452], [550, 405], [485, 365], [420, 337], [341, 323]],
+  [[1747, 573], [1795, 533], [1860, 500], [1925, 482], [1990, 475], [2060, 485], [2131, 512]],
+  [[972, 573], [950, 505], [905, 410], [850, 322], [790, 238], [722, 170], [607, 107]],
+  [[1187, 573], [1212, 505], [1262, 405], [1325, 310], [1398, 225], [1475, 155], [1562, 99]],
+  [[1455, 573], [1500, 512], [1562, 452], [1625, 400], [1690, 362], [1745, 338], [1813, 324]]
+]
+const RIB_STEPS = 40
+const CORNERS = 4
 //
 // An eye's ball, px of the tile across, and what is laid over it. The cup and the
 // red run off its left edge, where its stem comes: BLUSH how far they go over it.
@@ -60,35 +66,28 @@ export const LIDS = 7
 const LID = { edge: 0.11, seed: 131 }
 const PUPIL = { size: 56, dark: 0.7, glint: { x: -0.3, y: -0.34, r: 0.17 } }
 const lookByK = new WeakMap()
+const leafPicture = lazyPicture(LEAF_URL, straighten, true)
 
 /**
- * The flower's tiles, all of one atlas, painted the first time a live k asks.
+ * Makes the flower's tiles, all of one atlas, once a live k.
+ * @param {Object} k - Kaplay instance
+ */
+export async function load(k) {
+  if (lookByK.has(k)) return
+  const leaves = await pictureOf(leafPicture)
+  if (!leaves || lookByK.has(k)) return
+  lookByK.set(k, bakeLook(k, leaves))
+  forgetPicture(leafPicture)
+}
+
+/**
+ * The flower's tiles.
  * @param {Object} k - Kaplay instance
  * @returns {{stalk: Object, vine: Object, leaves: Object[], balls: Object[], cup: Object, pupil: Object, lids: Object[]}} Its tiles
- *   (createCanvasAtlasBuilder's)
+ *   (createCanvasAtlasBuilder's); undefined before load() is done
  */
-export function load(k) {
-  const made = lookByK.get(k)
-  if (made) return made
-  const tones = paintTones()
-  const atlas = createCanvasAtlasBuilder(null, ATLAS)
-  let seed = GRAIN_SEED
-  const bake = canvas => {
-    applyForestLayerGradeToCanvas(canvas, FOREST_LAYER_GRADE.material, seed++)
-    return atlas.register(canvas)
-  }
-  const look = {
-    stalk: bake(paintBark(BARK.stalk, tones)),
-    vine: bake(paintBark(BARK.vine, tones)),
-    leaves: Array.from({ length: LEAVES }, (_, i) => bake(paintLeaf(LEAF.seed + i, tones))),
-    balls: Array.from({ length: BALLS }, (_, i) => bake(paintBall(i, tones))),
-    cup: bake(paintCup(tones)),
-    pupil: bake(paintPupil(tones)),
-    lids: Array.from({ length: LIDS }, (_, i) => bake(paintLid((i + 1) / LIDS, tones)))
-  }
-  atlas.build(k)
-  lookByK.set(k, look)
-  return look
+export function lookOf(k) {
+  return lookByK.get(k)
 }
 
 /**
@@ -101,6 +100,26 @@ export function stripWide(w) {
   return w + SOFT_PX * 2 / DENSE
 }
 
+function bakeLook(k, leaves) {
+  const tones = paintTones()
+  const atlas = createCanvasAtlasBuilder(null, ATLAS)
+  let seed = GRAIN_SEED
+  const bake = canvas => {
+    applyForestLayerGradeToCanvas(canvas, FOREST_LAYER_GRADE.material, seed++)
+    return atlas.register(canvas)
+  }
+  const look = {
+    stalk: bake(paintBark(BARK.stalk, tones)),
+    vine: bake(paintBark(BARK.vine, tones)),
+    leaves: leaves.map(bake),
+    balls: Array.from({ length: BALLS }, (_, i) => bake(paintBall(i, tones))),
+    cup: bake(paintCup(tones)),
+    pupil: bake(paintPupil(tones)),
+    lids: Array.from({ length: LIDS }, (_, i) => bake(paintLid((i + 1) / LIDS, tones)))
+  }
+  atlas.build(k)
+  return look
+}
 function paintTones() {
   return Object.fromEntries(Object.entries(FOREST_PAL.forestEyeFlowerPaint).map(([name, hex]) => [name, forestRgb(hex)]))
 }
@@ -151,39 +170,86 @@ function paintBark({ w, h, seed }, tones) {
   })
 }
 //
-// A leaf along x, its tip to the right.
+// The painted leaves cut out of their sheet and laid straight along x, their tips to the right, their upper edges up. A leaf leaning left is turned over.
 //
-function paintLeaf(seed, tones) {
+function straighten(sheet) {
+  const { width, height } = sheet
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.drawImage(sheet, 0, 0)
+  ctx.globalCompositeOperation = 'screen'
+  ctx.globalAlpha = LEAF_LIGHT
+  ctx.drawImage(sheet, 0, 0)
+  const source = ctx.getImageData(0, 0, width, height)
+  canvas.width = 0
+  return MIDRIBS.map(rib => straightLeaf(source, rib))
+}
+function straightLeaf(source, rib) {
   const { w, h } = LEAF
-  const row = [tones.leafDark, tones.leaf, tones.leafLight, tones.leafPale]
+  const line = alongRib(rib, w)
+  const side = Math.sign(rib.at(-1)[0] - rib[0][0])
   return painted(w, h, (x, y, out) => {
-    const u = x / w
-    const full = h * HALF - SOFT_PX
-    const upper = y < h * HALF ? 0 : 1
-    const half = full * leafHalf(u) * (1 + EDGE.by * fbm2(x * EDGE.along, upper * 9, seed + 3, 3) - EDGE.by)
-    const off = y - h * HALF
-    const v = off / Math.max(1, half)
-    const rib = v - MIDRIB.bow * Math.sin(u * Math.PI * 1.3)
-    const isLit = rib < 0
-    const slant = (x - Math.abs(rib) * VEIN.slant) / VEIN.every
-    const vein = Math.exp(-(((slant - Math.round(slant)) / VEIN.wide) ** 2)) * Math.min(1, Math.abs(rib) * 3)
-    const lit = (isLit ? 0.62 - Math.abs(rib + 0.4) * 0.3 : 0.2 + rib * 0.16) +
-      0.24 * fbm2(x * 0.035, y * 0.3, seed, 3) + 0.2 * fbm2(x * 0.012, y * 0.05, seed + 1, 2) + vein * (isLit ? VEIN.strong : VEIN.strong * HALF) * HALF
-    toneOf(row, lit, out)
-    blend(out, tones.leafTip, soft((u - LEAF_TIP.from) / (1 - LEAF_TIP.from)) * LEAF_TIP.strong)
-    blend(out, isLit ? tones.leafPale : tones.leafLight, Math.exp(-((rib / MIDRIB.wide) ** 2)) * 0.75 * (1 - u))
-    const inside = half - Math.abs(off)
-    blend(out, tones.leafRim, soft((RIM_PX - inside) / RIM_PX))
-    return inside / SOFT_PX + HALF
+    const { x: px, y: py, dx, dy, scale } = line[Math.floor(x)]
+    const off = (y - h * HALF) * scale * side
+    return sampleInto(source, px - dy * off, py + dx * off, out)
   })
 }
 //
-// Half a leaf's breadth along it, 0 … 1.
+// `count` spots at even distances along a smooth line through the points, the way it goes at each and how many px of the sheet are one of the tile.
 //
-function leafHalf(u) {
-  if (u < BROAD) return FOOT_WIDE + (1 - FOOT_WIDE) * Math.sin(u / BROAD * Math.PI * HALF)
-  const v = (u - BROAD) / (1 - BROAD)
-  return Math.max(0, 1 - v ** 1.9)
+function alongRib(rib, count) {
+  const fine = []
+  for (let i = 0; i < rib.length - 1; i++) {
+    const [p0, p1, p2, p3] = [rib[i - 1] ?? rib[i], rib[i], rib[i + 1], rib[i + 2] ?? rib[i + 1]]
+    for (let s = 0; s < RIB_STEPS; s++) fine.push([0, 1].map(axis => smoothAt(p0[axis], p1[axis], p2[axis], p3[axis], s / RIB_STEPS)))
+  }
+  fine.push(rib.at(-1))
+  const far = [0]
+  for (let i = 1; i < fine.length; i++) far.push(far[i - 1] + Math.hypot(fine[i][0] - fine[i - 1][0], fine[i][1] - fine[i - 1][1]))
+  const scale = far.at(-1) / count
+  let i = 1
+  return Array.from({ length: count }, (_, n) => {
+    const at = (n + HALF) * scale
+    while (i < fine.length - 1 && far[i] < at) i++
+    const [x1, y1] = fine[i - 1]
+    const [x2, y2] = fine[i]
+    const long = far[i] - far[i - 1]
+    const u = (at - far[i - 1]) / long
+    return { x: x1 + (x2 - x1) * u, y: y1 + (y2 - y1) * u, dx: (x2 - x1) / long, dy: (y2 - y1) / long, scale }
+  })
+}
+function smoothAt(a, b, c, d, t) {
+  return HALF * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)
+}
+//
+// The sheet's colour between its px, weighed by their opacity; returns the opacity there.
+//
+function sampleInto({ data, width, height }, x, y, out) {
+  const x0 = Math.floor(x - HALF)
+  const y0 = Math.floor(y - HALF)
+  const fx = x - HALF - x0
+  const fy = y - HALF - y0
+  let r = 0
+  let g = 0
+  let b = 0
+  let alpha = 0
+  for (let c = 0; c < CORNERS; c++) {
+    const px = x0 + (c & 1)
+    const py = y0 + (c >> 1)
+    if (px < 0 || py < 0 || px >= width || py >= height) continue
+    const i = (py * width + px) * CORNERS
+    const share = (c & 1 ? fx : 1 - fx) * (c >> 1 ? fy : 1 - fy) * data[i + 3] / 255
+    r += data[i] * share
+    g += data[i + 1] * share
+    b += data[i + 2] * share
+    alpha += share
+  }
+  out.r = alpha ? r / alpha : 0
+  out.g = alpha ? g / alpha : 0
+  out.b = alpha ? b / alpha : 0
+  return alpha
 }
 //
 // An eye's ball: painted as a round thing, in slightly uneven strokes.

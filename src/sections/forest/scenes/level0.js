@@ -14,7 +14,7 @@ import * as TrampMushroom from '../utils/forest-tramp-mushroom.js'
 import { downloadPicture } from '../utils/forest-picture.js'
 import * as Predator from '../components/predator.js'
 import * as DenCentipede from '../components/den-centipede.js'
-import { toCanvas, createCanvasAtlasBuilder, shuffledCopy, bindBackToMenuKeys, bindStartGameKeys, releaseGamePhysicalKeys } from '../../../utils/helper.js'
+import { toCanvas, createCanvasAtlasBuilder, shuffledCopy, bindBackToMenuKeys, bindStartGameKeys, isAnyKeyDown, releaseGamePhysicalKeys } from '../../../utils/helper.js'
 import {
   FOREST_PAL,
   forestRgb,
@@ -554,6 +554,10 @@ const HORIZ_PLATFORM_H = 16
 // Hero branch collision sits slightly below the visible branch surface.
 //
 const BRANCH_PLAT_COLLISION_DROP_Y = 2
+//
+// The right tree's branch falls away to its end: on the flat collider he stands this much lower, else a foot hangs over the bark.
+//
+const SHORE_BRANCH_COLLISION_DROP_Y = 5
 const SPAWN_MODE_BRANCH = 'branch'
 const SPAWN_MODE_GROUND = 'ground'
 //
@@ -1505,7 +1509,7 @@ export async function prewarmForestLevel0HeavyAssets(k, onProgress) {
   onProgress?.(5)
   await yieldForGpu(1)
   if (forestPrewarmStale(k, serial)) return false
-  await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Valera.load(k), Anthill.load(k), loadTreeBird(), loadRunnerBird(), StalkBark.load()])
+  await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Valera.load(k), Anthill.load(k), loadTreeBird(), loadRunnerBird(), StalkBark.load(), EyeFlower.load(k)])
   if (forestPrewarmStale(k, serial)) return false
   await bakeForestLeftTree(k)
   if (forestPrewarmStale(k, serial)) return false
@@ -1585,7 +1589,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     // The left big tree is a picture (forest-left-tree.js); its start branch
     // and the hangs its watered apples grow on sit at fixed places on it.
     //
-    await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Valera.load(k), Anthill.load(k), loadTreeBird(), loadRunnerBird(), StalkBark.load()])
+    await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Valera.load(k), Anthill.load(k), loadTreeBird(), loadRunnerBird(), StalkBark.load(), EyeFlower.load(k)])
     if (forestInitStale(session)) return
     const leftTree = await bakeForestLeftTree(k)
     if (forestInitStale(session)) return
@@ -2042,7 +2046,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     const shoreBranch = inst.shoreTree?.treeData?.horizBranch
     if (shoreBranch) {
       const shorePlatBundle = createForestHorizBranchPlatforms(
-        k, shoreBranch, 'shoreBranch', BRANCH_PLAT_COLLISION_DROP_Y, SHORE_BRANCH_PLAT_HIDE_X, SHORE_BRANCH_PLAT_HIDE_Y
+        k, shoreBranch, 'shoreBranch', SHORE_BRANCH_COLLISION_DROP_Y, SHORE_BRANCH_PLAT_HIDE_X, SHORE_BRANCH_PLAT_HIDE_Y
       )
       inst.shoreBranchPlat = shorePlatBundle.plats[0]
       inst.shoreBranchPlatSegs = shorePlatBundle
@@ -2056,7 +2060,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
         k,
         branchX1: shoreBranch.x1,
         branchX2: shoreBranch.x2,
-        branchY: shorePlatBundle.homes[0].y,
+        branchY: shoreBranch.physY + BRANCH_PLAT_COLLISION_DROP_Y,
         look: ShoreTree.fallTwigLook(inst.shoreTree, HorizFallTwig.HORIZ_FALL_TWIG_STICK_LEN)
       })
       inst.shoreFallTwigs.onCycleReset = () => {
@@ -5978,7 +5982,8 @@ function createForestDen(inst, groundLine) {
       find: () => (showsApples(inst) ? forestAppleInDen(inst) : null),
       finish: fruit => finishForestFruit(inst, fruit),
       onBite: x => Sound.playBugChew(inst.sound, Sound.heard(inst.sound, x, FLOOR_Y, CFG.audio.hear.step), x)
-    }
+    },
+    stickX: () => HorizFallTwig.fallX(inst.shoreFallTwigs)
   })
 }
 function tickForestDen(inst, dt) {
@@ -6476,7 +6481,7 @@ function onUpdate(inst) {
   inst.shoreFallTwigs && HorizFallTwig.tickTwigPredatorRide(inst.shoreFallTwigs, k.dt())
   inst.predator && (inst.predator.homeX = predatorHomeX(inst.trampState?.x ?? inst.predator.homeX, inst.bombTreeXs))
   inst.flowerGrab && FlowerGrab.onUpdate(inst.flowerGrab, k.dt())
-  inst.valeraCine && ValeraCine.onUpdate(inst.valeraCine, k.dt(), !inst.deathHandled && !inst.drowning)
+  inst.valeraCine && ValeraCine.onUpdate(inst.valeraCine, k.dt(), !inst.deathHandled && !inst.drowning, isForestHeroSteered(k))
   tickForestDen(inst, k.dt())
   noteForestAppleInDen(inst)
   syncPredatorStickDrawOrder(inst)
@@ -6768,6 +6773,13 @@ function finishForestFlowerGrab(k) {
   set(KEY_LAST_LESSON, FLOWER_GRAB_NEXT_LESSON)
   set(KEY_CAVE_SAFE_SPOT, null)
   createLevelTransition(k, FLOWER_GRAB_TRANSITION_FROM)
+}
+//
+// Whether the player tells the hero to run or to jump, by a key or a button on the screen.
+//
+function isForestHeroSteered(k) {
+  const { moveLeft, moveRight, jump } = CFG.controls
+  return isAnyKeyDown(k, moveLeft) || isAnyKeyDown(k, moveRight) || isAnyKeyDown(k, jump) || TouchControls.isJumpHeld()
 }
 function isForestHeroUnseen(inst) {
   return ValeraCine.isHeroUnseen(inst.valeraCine) || isForestHeroHidden(inst)

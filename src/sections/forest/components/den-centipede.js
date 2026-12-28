@@ -14,7 +14,8 @@ import { drawStaticDecorSprite } from '../utils/forest-static-bake.js'
 //
 // A bird that comes right in to peck at an apple (runner-birds.js) wakes it, and so does the hero down in its cave: it starts up and
 // is after him, out of the burrow and all the way to the left big tree. The hero in its way as it is after a bird it throws itself at. There it gives up, hisses, and walks home by and by, stopping to
-// taste the air; the hero in its way on the ground it throws itself at. That is when a stick can be dropped onto its back:
+// taste the air. Under the right big tree it stops with its back below the stick, goes on, turns round, stops there once more on its way back and only
+// then goes home (TOUR); the hero in its way on the ground it throws itself at. That is when a stick can be dropped onto its back:
 // with it it goes by itself (predator.js): to and fro under the tree a few times, then home, at the hero if he comes near, and shakes the stick off before the
 // burrow; calmed down it goes in.
 //
@@ -91,6 +92,12 @@ const HALT = { least: 0.5, range: 1.1 }
 const STROLL = { least: 62, range: 48 }
 const SPOTS = { far: 150, high: 100, sec: 1.8, tired: 2.5 }
 //
+// Its walk under the right big tree: where its head goes in turn, px to the right of where the hanging stick comes down, and how long it stands there (s).
+// Its head HALF its length past that place, its middle is under the stick.
+//
+const HALF = 70
+const TOUR = [{ at: HALF, sec: 3 }, { at: 200, sec: 0 }, { at: -HALF, sec: 3 }, { at: -200, sec: 0.3 }]
+//
 // Running after a bird it goes for the hero this near before it (px); at him, it does not lose him any nearer, nor in his leap.
 //
 const IN_WAY = 260
@@ -152,10 +159,11 @@ const RIGHT = 0
  * @param {(x: number) => number} cfg.floorAt - The way under it: the ground's line and past the lip the cave's floor
  * @param {(x: number, fromY: number, depth: number) => number|null} cfg.surfaceRay - The uneven surface under a foot
  * @param {{find: () => Object|null, finish: (fruit: Object) => void, onBite: (x: number) => void}} cfg.food - The apple down in its cave (a tree fruit spot), its end, a bite of it heard
+ * @param {() => number|null} cfg.stickX - World X where the stick hanging on the right big tree comes down (null: there is none)
  * @returns {Object} Den centipede inst (`hear(x, y)`: tells it of an animal by the cave this frame, before onUpdate — it minds the nearest of them)
  */
 export function create(cfg) {
-  const { k, body, treeX, mouthX, rockX, groundY, nest, floorAt, surfaceRay, food } = cfg
+  const { k, body, treeX, mouthX, rockX, groundY, nest, floorAt, surfaceRay, food, stickX } = cfg
   const x = nest.x + ROUND
   const heard = { hero: null, other: null, far: Infinity, at: { x: 0, y: 0 } }
   body.landAt = floorAt
@@ -171,6 +179,8 @@ export function create(cfg) {
     groundY,
     nest,
     food,
+    stickX,
+    tour: { at: TOUR.length, left: 0 },
     isHungry: false,
     meal: { left: MEAL.bites, phase: BITE.AIM, t: 0, nudged: 0, waited: 0, isShoved: false, x: 0, over: 0, from: 0 },
     pull: 0,
@@ -335,6 +345,7 @@ export function putOut(inst, x) {
 function letGo(inst) {
   if (inst.doing === DOING.AWAY) return
   inst.doing = DOING.AWAY
+  inst.tour.at = TOUR.length
   inst.prey = null
   inst.body.quarry = null
   inst.body.bodyClear = CLEAR.up
@@ -569,6 +580,8 @@ function chase(inst) {
   giveUp(inst)
 }
 function giveUp(inst) {
+  const under = inst.stickX()
+  under !== null && inst.head.x < under - HALF && startLeg(inst, 0)
   inst.doing = DOING.LOST
   inst.doingLeft = LOST
   inst.goal.x = inst.head.x
@@ -589,7 +602,7 @@ function lose(inst, dt) {
 function startBack(inst) {
   inst.doing = DOING.BACK
   inst.prey = null
-  inst.strollPace = STROLL.least
+  inst.strollPace = laterOf(STROLL)
   inst.strollLeft = laterOf(WALK)
 }
 function walkBack(inst, dt) {
@@ -598,7 +611,7 @@ function walkBack(inst, dt) {
   goal.x = nest.x
   goal.z = 0
   goal.yaw = RIGHT
-  if (spots(inst)) return
+  if (spots(inst) || isOnTour(inst, dt)) return
   inst.strollLeft -= dt
   if (inst.strollLeft <= 0) {
     const isHalt = inst.strollPace > 0
@@ -606,6 +619,25 @@ function walkBack(inst, dt) {
     inst.strollLeft = laterOf(isHalt ? HALT : WALK)
   }
   if (head.x > mouthX - OUT.leash) inst.doing = DOING.HOME
+}
+//
+// To and fro under the right big tree, as TOUR has it; whether it still does.
+//
+function isOnTour(inst, dt) {
+  const { tour, goal, head } = inst
+  const under = inst.stickX()
+  if (tour.at >= TOUR.length || under === null) return false
+  goal.x = under + TOUR[tour.at].at
+  goal.yaw = goal.x > head.x + NEAR ? RIGHT : goal.x < head.x - NEAR ? LEFT : head.yaw
+  if (Math.abs(goal.x - head.x) > NEAR) return true
+  tour.left -= dt
+  if (tour.left <= 0) startLeg(inst, tour.at + 1)
+  return true
+}
+function startLeg(inst, at) {
+  inst.tour.at = at
+  inst.tour.left = TOUR[at]?.sec ?? 0
+  inst.strollPace = laterOf(STROLL)
 }
 //
 // The hero on the ground by it: at him.
@@ -638,6 +670,7 @@ function laterOf({ least, range }) {
 //
 function runHome(inst) {
   inst.doing = DOING.FLEE
+  inst.tour.at = TOUR.length
   inst.isScared = false
   inst.prey = null
   inst.hissLeft = 0

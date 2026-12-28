@@ -101,11 +101,12 @@ const GUARDED = 200
 //
 // After the hero rolling the apple on: the first of them `gap` px off him, the other `apart` px farther, as fast as it takes (`ease` a second
 // of the way left, no slower than `least` px/s nor faster than FOOD.pace); come nearer to its place than `still` px it stands and looks, till that is `off` px away.
-// He comes at them: they back away, no farther than that. One before him runs past him to behind him once he is `pass` px from it; nearer than `close` px it runs as it can.
-// `hold` s after he has gone from the apple, it at rest, those he is not in the way of go for it; the others stay about him so for `covet` s more, and past him to it once he comes at them.
-// An apple rolls by his feet no farther than `feet` px from him; it changes sides for them at `turn` px from him.
+// They come behind him, so to the left of him as he rolls it to the cave: one before him runs past him there at once. He comes at them: they back away, no farther than that;
+// nearer than `close` px one runs as it can.
+// `hold` s after he has gone from the apple, it at rest, those he is not in the way of go for it; the others stay about him so for `covet` s more, and past him to it once he is `pass` px from them.
+// An apple rolls by his feet no farther than `feet` px from him; the way he rolls it changes for them once it has been `turn` px off him the other way for `sure` s.
 //
-const TRAIL = { gap: 235, apart: 75, ease: 4.5, least: 60, still: 12, off: 45, pass: 195, close: 115, hold: 1.2, covet: 20, feet: 120, turn: 18 }
+const TRAIL = { gap: 235, apart: 75, ease: 4.5, least: 60, still: 12, off: 45, pass: 195, close: 115, hold: 1.2, covet: 20, feet: 120, turn: 18, sure: 0.6 }
 //
 // The apple bug, no farther than RIVAL.from px from the apple, comes for it: only the nearer bird stays after it then, on the side away from the bug, snatches
 // one bite and runs. With the bug within RIVAL.near px of it, or RIVAL.by px of the apple, it runs with none; the apple is not thought of again for RIVAL.scare s.
@@ -190,7 +191,7 @@ export function create({ k, x1, x2, gaps, groundAt, ants, food, moundX = null, d
   const body = RunnerBird.create(k)
   if (!body) return null
   const ground = roomyGround(x1, x2, gaps)
-  const inst = { k, ...ground, ownX2: den ? Math.min(ground.x2, den.mouthX - DEN.off) : ground.x2, gaps, groundAt, ants, food, moundX, den, onStep, body, crumbs: [], at: k.vec2(0, 0), hidden: false, birds: [], fruit: null, eaters: [], noticeLeft: 0, isShy: false, lowLeft: 0, feared: null, rolledLeft: 0, covetLeft: 0, rollWay: 1, isHeroUp: false, rival: null, others: [], butHero: [] }
+  const inst = { k, ...ground, ownX2: den ? Math.min(ground.x2, den.mouthX - DEN.off) : ground.x2, gaps, groundAt, ants, food, moundX, den, onStep, body, crumbs: [], at: k.vec2(0, 0), hidden: false, birds: [], fruit: null, eaters: [], noticeLeft: 0, isShy: false, lowLeft: 0, feared: null, rolledLeft: 0, covetLeft: 0, rollWay: 1, otherWayFor: 0, isHeroUp: false, rival: null, others: [], butHero: [] }
   const tints = CFG.visual.colors.palette.forestBird.tints
   for (let i = 0; i < BIRDS; i++) inst.birds.push(newBird(inst, placeBy((i + 0.3 + Math.random() * 0.4) / BIRDS, inst), getRGB(k, tints[i])))
   return inst
@@ -385,10 +386,19 @@ function isTrailed(inst, dt, fruit) {
   const { feared } = inst
   const isRolled = feared !== null && FruitBody.isRolling(fruit) && (isSentByHero(fruit) || Math.abs(feared.x - fruit.x) < TRAIL.feet)
   const isOn = isRolled || (inst.isShy && inst.rolledLeft > 0)
+  const isAnew = inst.covetLeft <= 0
   inst.rolledLeft = isOn ? TRAIL.hold : feared ? Math.max(0, inst.rolledLeft - dt) : 0
   inst.covetLeft = isOn ? TRAIL.covet : inst.covetLeft - dt
-  if (isOn && Math.abs(fruit.x - feared.x) > TRAIL.turn) inst.rollWay = Math.sign(fruit.x - feared.x)
+  isOn && noteWay(inst, dt, fruit.x - feared.x, isAnew)
   return inst.rolledLeft > 0
+}
+//
+// A kick back is no new way yet: they would run to and fro past him.
+//
+function noteWay(inst, dt, off, isAnew) {
+  const way = Math.sign(off)
+  inst.otherWayFor = Math.abs(off) > TRAIL.turn && way !== inst.rollWay ? inst.otherWayFor + dt : 0
+  if (inst.otherWayFor > (isAnew ? 0 : TRAIL.sure)) inst.rollWay = way
 }
 function callAfterHero(bird) {
   if (bird.leap || isRunning(bird) || bird.state === STATE.TRAIL) return
@@ -424,14 +434,14 @@ function trail(inst, bird) {
   bird.isTrailing || turnTo(bird, -side)
 }
 //
-// Whether it is to run past the hero, and to which side: he has come near it on its wrong side, or driven it into a corner.
+// Whether it is to run past the hero, and to which side: it is before him as he rolls the apple, he has come near it on its wrong side, or driven it into a corner.
 //
 function choosePass(inst, bird, side, far, better) {
   if (bird.passTo) {
     if (side === bird.passTo && far > TRAIL.pass) bird.passTo = 0
     return
   }
-  const wanted = far < TRAIL.pass && side !== better ? better : far < TRAIL.close ? -side : 0
+  const wanted = side !== better && (inst.rolledLeft > 0 || far < TRAIL.pass) ? better : far < TRAIL.close ? -side : 0
   if (wanted && isRoomBy(inst, wanted) && (wanted === better || !isRoomBy(inst, side))) bird.passTo = wanted
 }
 function isRoomBy(inst, side) {

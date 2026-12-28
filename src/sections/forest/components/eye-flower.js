@@ -15,7 +15,7 @@ import * as BakeCache from '../../../utils/bake-cache.js'
 //
 // Hill island in the left lake carrying a doll's-eyes bush: a red stalk whose
 // top branches into short red stems, each holding a white eye-berry with a
-// dark pupil, over long grass blades. The closer the hero comes, the harder
+// dark pupil, over long toothed leaves. The closer the hero comes, the harder
 // the whole bush bends and stretches to him, and every berry watches him.
 //
 // The island runs off the left edge of the playfield (its left part sits under
@@ -221,19 +221,19 @@ const OPEN_FAR = 850
 const OPEN_NEAR = 450
 const OPEN_SPEED = 1.2
 //
-// Long grass-like blades of the bush. `follow` is how far a blade turns toward
+// The bush's long toothed leaves. `follow` is how far a blade turns toward
 // the hero at full lean (back blades on the far side barely move), `reach` the
 // share of the root-to-hero distance it stretches over.
 //
 const BLADES = [
-  { dx: -14, angle: -2.55, len: 70, w: 9, phase: 0.4, follow: 0.25, reach: 0.18 },
-  { dx: -9, angle: -2.2, len: 92, w: 10, phase: 1.3, follow: 0.45, reach: 0.3 },
-  { dx: -5, angle: -1.9, len: 64, w: 8, phase: 2.2, follow: 0.6, reach: 0.38 },
-  { dx: -2, angle: -1.65, len: 104, w: 10, phase: 0.2, follow: 0.75, reach: 0.5 },
-  { dx: 2, angle: -1.4, len: 96, w: 11, phase: 0.9, follow: 0.9, reach: 0.62 },
-  { dx: 5, angle: -1.15, len: 84, w: 10, phase: 2.8, follow: 1, reach: 0.72 },
-  { dx: 8, angle: -0.9, len: 76, w: 9, phase: 1.9, follow: 1, reach: 0.58 },
-  { dx: 11, angle: -0.6, len: 58, w: 8, phase: 3.4, follow: 0.85, reach: 0.42 }
+  { dx: -14, angle: -2.55, len: 70, phase: 0.4, follow: 0.25, reach: 0.18 },
+  { dx: -9, angle: -2.2, len: 92, phase: 1.3, follow: 0.45, reach: 0.3 },
+  { dx: -5, angle: -1.9, len: 64, phase: 2.2, follow: 0.6, reach: 0.38 },
+  { dx: -2, angle: -1.65, len: 104, phase: 0.2, follow: 0.75, reach: 0.5 },
+  { dx: 2, angle: -1.4, len: 96, phase: 0.9, follow: 0.9, reach: 0.62 },
+  { dx: 5, angle: -1.15, len: 84, phase: 2.8, follow: 1, reach: 0.72 },
+  { dx: 8, angle: -0.9, len: 76, phase: 1.9, follow: 1, reach: 0.58 },
+  { dx: 11, angle: -0.6, len: 58, phase: 3.4, follow: 0.85, reach: 0.42 }
 ]
 const BLADE_SEGMENTS = 14
 const BLADE_REST_BEND = 0.35
@@ -480,6 +480,15 @@ const SOFT_DT = 1 / 240
 const DRAW_CULL_PAD = 24
 
 /**
+ * Loads the plant's picture, before create().
+ * @param {Object} k - Kaplay inst
+ * @returns {Promise<void>}
+ */
+export function load(k) {
+  return Picture.load(k)
+}
+
+/**
  * Creates the island, its walkable collider and the eye-flower plant.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay inst
@@ -549,8 +558,8 @@ export function create(cfg) {
     stemPts: makePoints(STEM_SEGMENTS + 1),
     head: { x: baseX, y: baseY - STEM_LEN },
     berries: BERRIES.map(berry => ({ ...berry, pts: makePoints(BERRY_STEM_SEGMENTS + 1), swing: { v: 0, vel: 0 }, at0: null, gaze: { x: 0, y: 0, tx: 0, ty: 0, hold: 0 }, blink: newBlink() })),
-    blades: BLADES.map(blade => ({ ...blade, pts: makePoints(BLADE_SEGMENTS + 1), swing: { v: 0, vel: 0 }, k: BLADE_SWING.k + BLADE_SWING.kRange * Math.abs(Math.sin(blade.phase)) })),
-    ...createStrips(k, Picture.load(k), BLADES),
+    blades: BLADES.map(blade => ({ ...blade, w: blade.len * Picture.LEAF_BROAD, pts: makePoints(BLADE_SEGMENTS + 1), swing: { v: 0, vel: 0 }, k: BLADE_SWING.k + BLADE_SWING.kRange * Math.abs(Math.sin(blade.phase)) })),
+    ...createStrips(k, Picture.lookOf(k), BLADES),
     grab: null
   }
   k.add([
@@ -1016,7 +1025,7 @@ function tickLeanHeroAim(inst, hero, dt) {
   lag.vy *= LEAN_AIM_MOST / pace
 }
 //
-// Grass blade: a slightly curved rest pose blended toward a bowed arc that
+// A leaf: a slightly curved rest pose blended toward a bowed arc that
 // stretches over its share of the way to the hero.
 //
 function updateBlade(inst, blade, t, dt) {

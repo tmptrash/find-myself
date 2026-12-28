@@ -9,6 +9,10 @@ import * as Valera from '../components/valera.js'
 // until it is back the level's creatures do not see him and nothing can hurt
 // him (see isHeroUnseen): he is not on the screen.
 //
+// The player running or jumping calls it back: from wherever it is it comes over to the hero in CALLED_SEC and does
+// not go after that flight again. A key held since before it left counts only once it has been held for HELD_SEC more: he
+// mostly runs or jumps as Valera takes off, and would never see it fly.
+//
 // The camera flies like one held in hands: over TRAVEL_SEC it eases from the
 // hero to the flying Valera (a smoothstep), its aim trailing Valera softly
 // (AIM_RATE a second); over RETURN_SEC it eases back. With Valera landed it settles
@@ -22,6 +26,8 @@ import * as Valera from '../components/valera.js'
 const HOLD_SEC = 1.7
 const TRAVEL_SEC = 1.3
 const RETURN_SEC = 1.5
+const CALLED_SEC = 0.55
+const HELD_SEC = 0.7
 const AIM_RATE = 7
 const SWING_PX = 28
 const SWING_IN_SEC = 1
@@ -58,6 +64,10 @@ export function create(cfg) {
     // Progress (0..1) of the camera's current flight and where it started from
     u: 0,
     from: 0,
+    returnSec: RETURN_SEC,
+    // The player has called the camera back from this flight; how long a key held since before it still does not
+    isCalledBack: false,
+    heldLeft: 0,
     time: 0,
     swingT: Infinity,
     head: { x: 0, y: 0 },
@@ -70,8 +80,9 @@ export function create(cfg) {
  * @param {Object} inst - Film inst
  * @param {number} dt - Frame delta (s)
  * @param {boolean} heroAlive - False while the hero is dying or drowning: the film is dropped
+ * @param {boolean} isSteered - The player holds a run or a jump key
  */
-export function onUpdate(inst, dt, heroAlive) {
+export function onUpdate(inst, dt, heroAlive, isSteered) {
   if (!heroAlive) {
     resetFilm(inst)
     return
@@ -79,6 +90,7 @@ export function onUpdate(inst, dt, heroAlive) {
   Valera.headPos(inst.valera, inst.head) && trailValera(inst, dt)
   inst.time += dt
   tickPhase(inst, dt)
+  heedPlayer(inst, dt, isSteered)
 }
 
 /**
@@ -178,12 +190,24 @@ function trailValera({ head, last, t }, dt) {
 function tickPhase(inst, dt) {
   inst.swingT += dt
   const flying = Valera.isMoving(inst.valera) && !Valera.isNearlyLanded(inst.valera)
-  flying && (inst.phase === PHASE.IDLE || inst.phase === PHASE.RETURN) && startLeave(inst)
+  flying || (inst.isCalledBack = false)
+  flying && !inst.isCalledBack && (inst.phase === PHASE.IDLE || inst.phase === PHASE.RETURN) && startLeave(inst)
   inst.phase === PHASE.LEAVE && tickLeave(inst, dt)
   inst.phase === PHASE.HOLD && tickHold(inst, dt, flying)
   inst.phase === PHASE.RETURN && tickReturn(inst, dt)
 }
+//
+// The keys let go of once, the next press counts at once.
+//
+function heedPlayer(inst, dt, isSteered) {
+  inst.heldLeft = isSteered ? inst.heldLeft - dt : 0
+  if (!isSteered || inst.heldLeft > 0 || inst.phase === PHASE.IDLE || inst.returnSec === CALLED_SEC) return
+  inst.isCalledBack = true
+  startReturn(inst, CALLED_SEC)
+}
 function startLeave(inst) {
+  inst.heldLeft = HELD_SEC
+  inst.returnSec = RETURN_SEC
   inst.phase = PHASE.LEAVE
   inst.u = 0
   inst.from = inst.t
@@ -200,15 +224,16 @@ function tickHold(inst, dt, flying) {
   if (flying) return
   inst.swingT === Infinity && (inst.swingT = 0)
   inst.holdLeft -= dt
-  inst.holdLeft <= 0 && startReturn(inst)
+  inst.holdLeft <= 0 && startReturn(inst, RETURN_SEC)
 }
-function startReturn(inst) {
+function startReturn(inst, sec) {
   inst.phase = PHASE.RETURN
+  inst.returnSec = sec
   inst.u = 0
   inst.from = inst.t
 }
 function tickReturn(inst, dt) {
-  inst.u = Math.min(1, inst.u + dt / RETURN_SEC)
+  inst.u = Math.min(1, inst.u + dt / inst.returnSec)
   inst.t = inst.from * (1 - ease(inst.u))
   inst.u >= 1 && finishReturn(inst)
 }

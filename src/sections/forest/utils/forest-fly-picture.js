@@ -2,17 +2,20 @@ import { CFG } from '../../../cfg.js'
 import { getRGB } from '../../../utils/helper.js'
 //
 // The look of the forest's small flies (forest-fireflies.js flies them), painted by code once per live k: a
-// little dark fly seen from the side, its wings a blur (WINGS strokes of them), and once more as it sits, its wings laid
+// little dark fly seen from the side, its wings at WINGS places of their beat, from up over it to down by its sides, and once more as it sits, its wings laid
 // along its back. One sheet, so all of them go in one batch.
 //
-const SPRITE = 'forest-fly-v1'
+const SPRITE = 'forest-fly-v2'
 const DENSITY = 5
-const CELL = { w: 9, h: 8 }
-const WINGS = 2
+const CELL = { w: 9, h: 10 }
+const WINGS = 5
 const SITTING = WINGS
 const FRAMES = WINGS + 1
-const WING_HZ = 21
-const WING_SEEN = 0.42
+//
+// The wings beat BEAT.hz times a second, up and down, now quicker and now slower (by `jerk` of a beat, every `every` s): seen to beat, not a blur.
+//
+const BEAT = { hz: 8, jerk: 0.35, every: 0.9 }
+const WING = { seen: 0.6, long: 1.95, wide: 0.72, up: 1.75, down: -0.6, apart: 0.35 }
 const TAU = Math.PI * 2
 //
 // A fly's radius (its size in the swarm) to its picture's size; turning round it gets no narrower than NARROW.
@@ -50,7 +53,7 @@ export function onDraw({ k, pos, white }, x, y, radius, facing, time, isSitting,
   const scale = SIZE.base * Math.min(1, radius) + SIZE.more * radius
   pos.x = x
   pos.y = y
-  k.drawSprite({ sprite: SPRITE, frame: isSitting ? SITTING : Math.floor(time * WING_HZ) % WINGS, pos, anchor: 'center', width: Math.max(NARROW, Math.abs(facing)) * CELL.w * scale, height: CELL.h * scale, flipX: facing < 0, color: white, opacity })
+  k.drawSprite({ sprite: SPRITE, frame: isSitting ? SITTING : strokeAt(time), pos, anchor: 'center', width: Math.max(NARROW, Math.abs(facing)) * CELL.w * scale, height: CELL.h * scale, flipX: facing < 0, color: white, opacity })
 }
 
 /**
@@ -60,6 +63,13 @@ export function onDraw({ k, pos, white }, x, y, radius, facing, time, isSitting,
  */
 export function bodyColor(k) {
   return getRGB(k, CFG.visual.colors.palette.fly.body)
+}
+//
+// Which place of their beat the wings are at: down and up again.
+//
+function strokeAt(time) {
+  const beat = time * BEAT.hz + Math.sin(time * TAU / BEAT.every) * BEAT.jerk
+  return Math.round(Math.abs(1 - 2 * (beat - Math.floor(beat))) * (WINGS - 1))
 }
 function bake(k) {
   bakedFor.add(k)
@@ -77,20 +87,30 @@ function bake(k) {
   k.loadSprite(SPRITE, canvas, { sliceX: FRAMES, singular: true, filter: 'linear' })
 }
 //
-// Headed right: the wings in the air over it, up at one stroke and level at the next; its legs hang.
+// Headed right, its legs hanging; the wings turn round their roots on its back, the far one a little behind the near one.
 //
 function paintFlying(ctx, stroke) {
   const { wing } = CFG.visual.colors.palette.fly
   ctx.rotate(-HANG)
-  ctx.globalAlpha = WING_SEEN
-  part(ctx, wing, -0.7, -1.5, 2.1, 0.8, stroke ? 0.15 : 0.95)
-  part(ctx, wing, 0.5, -1.7, 1.9, 0.75, stroke ? -0.35 : -1.1)
-  ctx.globalAlpha = 1
+  const turn = WING.down + (WING.up - WING.down) * stroke / (WINGS - 1)
+  paintWing(ctx, wing, turn - WING.apart)
   paintBody(ctx, 0.5)
+  paintWing(ctx, wing, turn)
+}
+//
+// A wing raised `turn` rad off its back (under 0: down by its side).
+//
+function paintWing(ctx, color, turn) {
+  ctx.save()
+  ctx.translate(0.35, -0.55)
+  ctx.rotate(turn)
+  ctx.globalAlpha = WING.seen
+  part(ctx, color, -WING.long, 0, WING.long, WING.wide, 0)
+  ctx.restore()
 }
 function paintSitting(ctx) {
   paintBody(ctx, 1)
-  ctx.globalAlpha = WING_SEEN * 1.4
+  ctx.globalAlpha = WING.seen
   part(ctx, CFG.visual.colors.palette.fly.wing, -1.1, -0.65, 2.2, 0.65, -0.12)
 }
 //

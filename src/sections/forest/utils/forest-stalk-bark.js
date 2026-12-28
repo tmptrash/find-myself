@@ -10,7 +10,7 @@ import * as Thorn from './forest-thorn.js'
 // with thorns (forest-thorn.js), a rosette of leaves at its foot (forest-stalk-leaves.js). The pieces stand on one small sheet, QUALITY px a world px; the bark is under a dark rim RIM px wide.
 //
 const URL = 'forest/compact/loader_kit.webp'
-const SPRITE = 'forest0-stalk-bark-v4'
+const SPRITE = 'forest0-stalk-bark-v5'
 const SEED = 7219
 const QUALITY = 4
 const RIM = 0.7

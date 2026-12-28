@@ -917,11 +917,12 @@ const ANTHILL_MOUND_Z = GROUND_STONE_Z - 0.1
 const ANT_ON_HERO_Z = CFG.visual.zIndex.player + 0.05
 const FOREST_FLOOR_FRONT_Z = GROUND_FRONT_Z - 1
 const GROUND_STONE_FRONT_Z = FOREST_FLOOR_FRONT_Z - 0.5
-const FOREST_FLOOR_STALK_EYE_CLEAR_HALF = 22
 //
-// The leaves at a stalk-eye's foot reach this far to either side: the ground is flat under them, no stone stands before them.
+// The leaves at a stalk-eye's foot reach this far to either side: the ground is flat under them, no stone stands before them
+// and no small one hides behind them (whoever walks there would step up on nothing),
+// no plant of the forest floor grows among them.
 //
-const STALK_EYE_LEAVES_HALF = 32
+const STALK_EYE_LEAVES_HALF = 50
 //
 // Grass: in front of the hero, the bug and the centipede; it ends before the
 // cave's mouth. Things on the ground bend it within
@@ -1954,7 +1955,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       predator,
       sound,
       fieldTrampX: branchTrampX,
-      appleX2: Anthill.clearSpan(anthillX()).x1,
+      lastTreeX: forestShoreTreeTrunkXFromTramp(trampX),
       isCrawlerAsleep: () => Boolean(inst.den) && DenCentipede.isAsleep(inst.den),
       tunnelZ: BUG_TUNNEL_Z,
       z: BUG_Z
@@ -2920,7 +2921,7 @@ function buildForestFloorBlockers(trampX, branchTrampX, buoySpots, shoreTreeLayo
     { x: trampX, half: TRAMP_MUSHROOM_CLEAR_HALF },
     { x: branchTrampX, half: TRAMP_MUSHROOM_CLEAR_HALF },
     { x: STUMP_X, half: STUMP_CLEAR_HALF },
-    ...(buoySpots ?? []).map(s => ({ x: s.x, half: FOREST_FLOOR_STALK_EYE_CLEAR_HALF })),
+    ...(buoySpots ?? []).map(s => ({ x: s.x, half: STALK_EYE_LEAVES_HALF })),
     ...(earTreeSpots ?? []).map(s => ({ x: s.x, half: EAR_TREE_TRUNK_CLEAR_HALF }))
   ]
   treeFruitAnchorCfg && blockers.push(forestAnchorFruitForestFloorBlocker(treeFruitAnchorCfg))
@@ -4170,7 +4171,7 @@ function placeGroundStonePlan(canvas, x, bounds, front, appleSpan, sink) {
   if (onAppleStrip && canvas.width >= GROUND_STONE_SMALL_W) return null
   if (Math.abs(worldX - STUMP_X) < STUMP_CLEAR_HALF + half && canvas.width >= GROUND_STONE_SMALL_W) return null
   if ([...LEFT_TREE_CLEAR_SPANS, anthillClearSpan()].some(span => worldX + half >= span.x1 && worldX - half <= span.x2)) return null
-  if (front && forestStalkEyeXs(rightTrampX()).some(eyeX => Math.abs(worldX - eyeX) < STALK_EYE_LEAVES_HALF + half)) return null
+  if ((front || canvas.width < GROUND_STONE_SMALL_W) && forestStalkEyeXs(rightTrampX()).some(eyeX => Math.abs(worldX - eyeX) < STALK_EYE_LEAVES_HALF + half)) return null
   return {
     canvas,
     front,
@@ -5071,7 +5072,7 @@ function createForestRunners(inst, groundLine) {
     x1: lakeX2 + RUNNER_LAKE_GAP,
     x2: ForestCave.mouthLeftX(WORLD_W) - RUNNER_MOUTH_GAP,
     gaps: [BUG_HOLE_CLEAR_SPAN],
-    groundAt: x => (x > inst.den.mouthX ? ForestCave.floorAt(inst.pit, x) : ForestGroundLine.surfaceY(groundLine, x, FLOOR_Y)),
+    groundAt: x => (x > inst.den.mouthX ? ForestCave.floorAt(inst.pit, x) : ForestGroundLine.surfaceY(groundLine, x, FLOOR_Y, 0)),
     ants,
     food: {
       find: () => (showsApples(inst) ? forestFruitOnGround(inst) : null),
@@ -5089,7 +5090,7 @@ function createForestRunners(inst, groundLine) {
     onStep: (x, y, run) => Sound.playBirdStep(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.step), run, x)
   })
   k.add([k.z(RUNNER_Z), {
-    update: () => RunnerBirds.onUpdate(inst.runners, k.dt(), forestDangers(inst), isForestHeroUnseen(inst) ? null : inst.heroInst?.character?.pos, inst.valera),
+    update: () => RunnerBirds.onUpdate(inst.runners, k.dt(), forestDangers(inst), isForestHeroUnseen(inst) ? null : inst.heroInst?.character?.pos, inst.valera, inst.dangers.bug),
     draw: () => RunnerBirds.onDraw(inst.runners, forestCameraViewXRange(k, inst, 0))
   }])
 }

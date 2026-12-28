@@ -129,11 +129,12 @@ export function isLowPiece(inst, canvas, top) {
  * @param {number} x - World X
  * @param {number} fromY - Ray start Y
  * @param {number} depth - Ray length (px, downwards)
+ * @param {number} [half=FOOT_SUPPORT_HALF] - How far the sole reaches to either side (0: right at x)
  * @returns {number|null} Surface Y
  */
-export function raycast(inst, x, fromY, depth) {
+export function raycast(inst, x, fromY, depth, half = FOOT_SUPPORT_HALF) {
   let best = null
-  for (let col = Math.round(x) - FOOT_SUPPORT_HALF; col <= Math.round(x) + FOOT_SUPPORT_HALF; col++) {
+  for (let col = Math.round(x) - half; col <= Math.round(x) + half; col++) {
     const y = surfaceAt(inst, col)
     if (y === null || y < fromY || y > fromY + depth) continue
     best = best === null ? y : Math.min(best, y)
@@ -148,11 +149,12 @@ export function raycast(inst, x, fromY, depth) {
  * @param {Object} inst - Ground line inst
  * @param {number} x - World X
  * @param {number} flatY - Surface Y where the line has nothing (the walker's flat ground)
+ * @param {number} [half] - As raycast()'s
  * @returns {number} Surface Y
  */
-export function surfaceY(inst, x, flatY) {
+export function surfaceY(inst, x, flatY, half) {
   const fromY = inst.floorY - MAX_HEIGHT - WALKER_RAY_PAD
-  return raycast(inst, x, fromY, MAX_HEIGHT + WALKER_RAY_PAD * 2) ?? flatY
+  return raycast(inst, x, fromY, MAX_HEIGHT + WALKER_RAY_PAD * 2, half) ?? flatY
 }
 //
 // The line over one world column: the highest of the ground's surface and

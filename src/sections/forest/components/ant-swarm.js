@@ -44,10 +44,13 @@ const CHASE = 210
 const STEPS_PER_PX = 0.4
 const TURN = 14
 //
-// His body as they see it (px): his soles under his middle, his height, half his width, how far
-// in from his outline they keep; under `legs` they are on one leg or the other.
+// His body as they see it (px): his soles under his middle, his height, half his width. Where on him that is they are told
+// by the pose he is drawn in (Hero.spotOnShape): they bend with his legs and lean, squat and stretch with his body. From one pose
+// to another, onto him and from a leg onto his body they slip over SLIP a second (all but 1/e of the way).
 //
-const BODY = { sole: Hero.HERO_FEET_OFFSET_Y, high: 66, half: 17, inset: 0.92, legs: 14, legFrom: 0.45 }
+const BODY = { sole: Hero.HERO_FEET_OFFSET_Y, high: 66, half: 17 }
+const SLIP = 18
+const EDGE = 0.01
 //
 // In its place on him an ant creeps about it (px either way, at its own pace, rad/s).
 //
@@ -85,7 +88,7 @@ const MAX_DT = 0.05
  * @returns {Object} Swarm inst
  */
 export function create({ k, ants, anthill, z, heroZ, sound, hold, onCovered }) {
-  const inst = { k, ants, anthill, sound, hold, onCovered, list: [], due: 0, patterIn: 0, body: { x: 0, y: 0, vx: 0 }, dead: 0, taken: 0, felt: 0, isScared: false }
+  const inst = { k, ants, anthill, sound, hold, onCovered, list: [], due: 0, patterIn: 0, body: { x: 0, y: 0, vx: 0 }, hero: null, shape: Hero.newShape(), stillLegs: null, spot: { x: 0, y: 0 }, dead: 0, taken: 0, felt: 0, isScared: false }
   k.add([k.z(z), { draw: () => onDraw(inst, false) }])
   k.add([k.z(heroZ), { draw: () => onDraw(inst, true) }])
   return inst
@@ -103,7 +106,8 @@ export function onUpdate(inst, hero, dt, isCalm = false) {
   const step = Math.min(dt, MAX_DT)
   const char = hero?.character?.pos ? hero.character : null
   if (step <= 0) return
-  char && inst.dead <= 0 && follow(inst, hero, char, step)
+  inst.hero = char && inst.dead <= 0 ? hero : null
+  inst.hero && follow(inst, hero, char, step)
   inst.dead > 0 && (inst.dead -= step) <= 0 && inst.list.forEach(ant => isOnHero(ant) && letGo(inst, ant))
   const isOn = Boolean(char) && inst.dead <= 0 && isAtMound(inst, char, step)
   isOn && !isCalm && !inst.ants.isHidden && pourOut(inst, step)
@@ -123,6 +127,9 @@ export function onUpdate(inst, hero, dt, isCalm = false) {
   if (on < FULL && inst.taken < TAKEN) return
   inst.taken = 0
   inst.dead = inst.hold
+  inst.hero = null
+  inst.stillLegs ??= Hero.createStandLegs(inst.k)
+  Hero.standingShape(inst.stillLegs, char.pos.x, char.pos.y, inst.shape)
   inst.isScared = false
   inst.onCovered()
 }
@@ -210,6 +217,14 @@ function newAnt({ anthill, list }) {
     up,
     side,
     at: 0,
+    isRight: side > 0,
+    upNow: 0,
+    sideNow: 0,
+    fit: 0,
+    offX: 0,
+    offY: 0,
+    slipX: 0,
+    slipY: 0,
     beat: Math.random() * Math.PI * 2,
     creep: CREEP.pace + Math.random() * CREEP.range,
     vx: 0,
@@ -228,7 +243,7 @@ function live(inst, ant, dt, isThere, isOn) {
   if (ant.phase === PHASE.RUSH) return rush(inst, ant, dt, isThere && inst.dead <= 0)
   if (!isThere || (!isOn && inst.dead <= 0 && Math.random() < dt * letGoRate(inst))) return letGo(inst, ant)
   ant.phase === PHASE.CLIMB && climb(ant, dt)
-  sit(inst, ant, dt)
+  sit(ant, dt)
 }
 function letGoRate({ body, anthill, taken }) {
   if (taken > 0 || Math.abs(body.x - anthill.x) < CHASE) return 0
@@ -246,6 +261,9 @@ function rush(inst, ant, dt, isAfterHim) {
   }
   if (Math.abs(dx) < AT_FEET && body.y + BODY.sole > surfaceAt(anthill, body.x) - FEET) {
     ant.phase = PHASE.CLIMB
+    ant.fit = 0
+    ant.offX = ant.x - body.x
+    ant.offY = ant.y - body.y
     return
   }
   ant.share = Math.min(1, ant.share + dt * 2)
@@ -269,37 +287,55 @@ function run({ anthill }, ant, way, dt) {
   const { x, y } = ant
   ant.x += way * RUN * ant.pace * dt
   ant.y = anthill.groundY - Plan.heightAt(ant.x - anthill.x) * ant.share - 1
-  walked(ant, x, y, dt)
+  walked(ant, ant.x - x, ant.y - y, dt)
 }
 function climb(ant, dt) {
   ant.at = Math.min(ant.up, ant.at + CLIMB * ant.pace * dt)
   ant.at >= ant.up && (ant.phase = PHASE.SIT)
 }
 //
-// Where it is on him: as high as it has got, as far to its side as he is wide there.
+// Where it is on him: as high as it has got, as far to its side as it creeps. On his legs it keeps to its own.
 //
-function sit({ body }, ant, dt) {
-  const { x, y } = ant
+function sit(ant, dt) {
+  const { upNow, sideNow } = ant
   ant.beat += ant.creep * dt
   const isUp = ant.phase === PHASE.SIT
-  const up = Math.max(0, ant.at + (isUp ? Math.sin(ant.beat * 0.8) * CREEP.y : 0))
-  const side = up < BODY.legs ? Math.sign(ant.side || 1) * Math.max(BODY.legFrom, Math.abs(ant.side)) : ant.side
-  const wander = Math.cos(ant.beat) * (isUp ? CREEP.x : SWAY)
-  const wide = halfAt(up) * BODY.inset
-  ant.x = body.x + Math.max(-wide, Math.min(wide, side * wide + wander))
-  ant.y = body.y + BODY.sole - up
-  walked(ant, x + body.vx * dt, y, dt)
-}
-function halfAt(up) {
-  const over = up - (BODY.high - BODY.half)
-  return over <= 0 ? BODY.half : Math.sqrt(Math.max(0, BODY.half * BODY.half - over * over))
+  const wander = Math.cos(ant.beat) * (isUp ? CREEP.x : SWAY) / BODY.half
+  ant.upNow = Math.max(0, Math.min(1, (ant.at + (isUp ? Math.sin(ant.beat * 0.8) * CREEP.y : 0)) / BODY.high))
+  ant.sideNow = Math.max(-1, Math.min(1, ant.side + wander))
+  walked(ant, (ant.sideNow - sideNow) * BODY.half, (upNow - ant.upNow) * BODY.high, dt)
+  const left = Math.exp(-SLIP * dt)
+  ant.slipX *= left
+  ant.slipY *= left
 }
 //
-// Its legs go and it turns by the way it has come from (x, y).
+// All that are on him, set on his outline as he is drawn this frame.
 //
-function walked(ant, x, y, dt) {
-  const dx = ant.x - x
-  const dy = ant.y - y
+function setOnHim(inst) {
+  const { hero, shape, list, spot } = inst
+  hero?.character?.exists?.() && Hero.shapeNow(hero, shape)
+  if (!shape.legs) return
+  for (let i = 0; i < list.length; i++) isOnHero(list[i]) && setOn(shape, list[i], spot)
+}
+function setOn(shape, ant, spot) {
+  const isLow = Hero.isLegHigh(ant.upNow)
+  const side = isLow ? Math.max(EDGE, Math.abs(ant.sideNow)) * (ant.isRight ? 1 : -1) : ant.sideNow
+  const { x, y } = Hero.spotOnShape(shape, ant.upNow, side, spot)
+  const fit = (shape.kind * 2 + (isLow ? 1 : 0)) * shape.facing
+  if (fit !== ant.fit) {
+    ant.fit = fit
+    ant.slipX = ant.offX - x + shape.x
+    ant.slipY = ant.offY - y + shape.y
+  }
+  ant.x = x + ant.slipX
+  ant.y = y + ant.slipY
+  ant.offX = ant.x - shape.x
+  ant.offY = ant.y - shape.y
+}
+//
+// Its legs go and it turns by the way it has come.
+//
+function walked(ant, dx, dy, dt) {
   const far = Math.hypot(dx, dy)
   if (far <= 0) return
   ant.steps += far * STEPS_PER_PX
@@ -347,8 +383,10 @@ function patter(inst, on, dt) {
   const crowd = Math.min(1, Math.max(on, inst.list.length / 2) / FULL)
   CaveSound.playRustle(inst.sound, PATTER.loud * crowd, inst.body.x)
 }
-function onDraw({ ants, list }, isHeroLayer) {
+function onDraw(inst, isHeroLayer) {
+  const { ants, list } = inst
   if (ants.isHidden) return
+  isHeroLayer && setOnHim(inst)
   for (let i = 0; i < list.length; i++) {
     const ant = list[i]
     const { phase } = ant

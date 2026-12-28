@@ -1,7 +1,7 @@
 import { CFG } from '../../../cfg.js'
 import { predatorBackCatchPoint } from '../components/predator.js'
 import * as EyeFlower from '../components/eye-flower.js'
-import { beginIslandShoreRetreat, FLEE_RUN_SPEED, isWaitingAtIsland, RIDE_WALK_SPEED } from '../components/predator-move.js'
+import { beginIslandShoreRetreat, FLEE_RUN_SPEED, isAtShed, isWaitingAtIsland, RIDE_WALK_SPEED, startBearing } from '../components/predator-move.js'
 import { getRGB } from '../../../utils/helper.js'
 import { DEPTH_TILT, rideTurnShare, samplePredatorSpineHitPoints } from '../components/predator-body.js'
 
@@ -58,8 +58,8 @@ const TWIG_FALL_FACE = 1
 const TWIG_SEAT_SLIDE_RATE = 6
 const TWIG_SEAT_SLIDE_MIN = 60
 //
-// The centipede shakes a stick off that nobody rides: it bears it SHED.after s, with a few short jerks in between
-// (SHED.tries: when; SHED.trySec long, SHED.tryHard strong), then writhes for SHED.sec s, ever harder, till the
+// The centipede shakes a stick off that nobody rides: it bears it to its burrow (predator-move.js isAtShed), with a few short jerks on the way
+// (SHED.tries: when, all before SHED.after; SHED.trySec long, SHED.tryHard strong), there it writhes for SHED.sec s, ever harder, till the
 // stick slides toward its tail (SHED.slide px) and flies off. A rider sets the clock back to nothing; on the run or in the water it stands still.
 // Its writhing rises and dies away at SHED.ease a second.
 //
@@ -1252,13 +1252,22 @@ function tickShedding(inst, dt) {
   const pred = inst.predator
   const twig = mountedTwig(inst)
   if (!pred) return
-  if (!twig || inst.riderLocked || inst.riderAirborne) inst.carriedFor = 0
+  if (!twig || inst.riderLocked || inst.riderAirborne) {
+    inst.carriedFor = 0
+    startBearing(pred)
+  }
   const isAtEase = Boolean(twig) && !inst.riderLocked && !inst.riderAirborne && !inst.rideTurnPending && !isPredatorSteeringItself(pred) && !pred.swimming && !pred.obj.hidden
-  isAtEase && (inst.carriedFor += dt)
+  isAtEase && (inst.carriedFor = borneFor(inst.carriedFor, dt, isAtShed(pred)))
   const wanted = isAtEase ? writheNow(inst.carriedFor) : 0
   pred.writhe += (wanted - pred.writhe) * Math.min(1, dt * SHED.ease)
   if (wanted === 0 && pred.writhe < SHED.still) pred.writhe = 0
   inst.carriedFor >= SHED.after + SHED.sec && throwOff(inst, twig, pred)
+}
+//
+// Its patience is not at its end before it is by its burrow; there it is at once.
+//
+function borneFor(t, dt, isThere) {
+  return isThere || t >= SHED.after ? Math.max(t, SHED.after) + dt : Math.min(t + dt, SHED.after - dt)
 }
 function writheNow(t) {
   if (t >= SHED.after) return SHED.from + (1 - SHED.from) * Math.min(1, (t - SHED.after) / SHED.sec * 2)

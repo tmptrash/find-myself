@@ -1846,6 +1846,7 @@ function createMenuForestLife(inst) {
       groundY,
       lakeX2: lake.x2,
       treeX: appleTreeX,
+      lastTreeX: forestLayout.rightTreeX,
       levelInst: orchard,
       midges,
       ants,
@@ -1928,7 +1929,7 @@ function menuBirdHeard(inst, x, y, reach) {
 function updateMenuBirds(inst, life, dt) {
   const dangers = Dangers.gather(life.dangers, null, inst.crawler, life.bug, life.valera, null, inst.tomatoes, inst.k.time())
   TreeBirds.onUpdate(life.birds, dt, dangers)
-  RunnerBirds.onUpdate(life.runners, dt, dangers, null, life.valera)
+  RunnerBirds.onUpdate(life.runners, dt, dangers, null, life.valera, life.dangers.bug)
 }
 //
 // Valera between the two branches (see MENU_VALERA_REST), in its own space:

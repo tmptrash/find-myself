@@ -92,7 +92,8 @@ const APPLE_BUG = {
   //
   hideMin: 3,                       // At the start and after a crawler sent it in
   hideMax: 6,
-  waterSplash: 10,                  // The flower's water coming down this near its body splashes it: as good as a hit
+  waterHit: 10,                     // The flower's water coming down on it is minded this near its back
+  waterSplash: 90,                  // Coming down by it, this far from its body at the most: as good as a hit
   scaredHide: 25,                   // After the flower's water hit it: long enough to roll an apple away to the anthill
   appleHideMin: 5,                  // After it took an apple home
   appleHideMax: 8,
@@ -159,10 +160,10 @@ const APPLE_BUG = {
   wanderMax: 10,
   wanderReach: 170,                 // Past the trunk's middle
   //
-  // Apples it notices: falling or lying this far left and right of the trunk (the level has it go farther right: appleX2).
+  // Apples it notices: falling or lying from this far left of its tree's trunk to this far past the right big tree's.
   //
   appleLeft: 200,
-  appleRight: 300,
+  appleRight: 40,
   //
   // The burrow: a shaft from a mouth on the ground down into a cave. After
   // it ran into the mouth with an apple the bug shows up in the cave's left

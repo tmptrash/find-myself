@@ -15,7 +15,8 @@ import { drawStaticDecorSprite } from '../utils/forest-static-bake.js'
 // A bird that comes right in to peck at an apple (runner-birds.js) wakes it: it starts up and is after it, out of the
 // burrow and all the way to the left big tree. There it gives up, hisses, and walks home by and by, stopping to
 // taste the air; the hero in its way on the ground it throws itself at. That is when a stick can be dropped onto its back:
-// with it it goes by itself (predator.js), till it has shaken the stick off and calmed down.
+// with it it goes by itself (predator.js): to and fro under the tree a few times, then home, and shakes the stick off before the
+// burrow; calmed down it goes in.
 //
 // It is afraid of the bombs: one bursts while it is out, and it runs home from wherever it is, minding nobody, and does not
 // come out for a while. With the stick on its back it runs from the burst by itself, and into the lake.
@@ -155,6 +156,7 @@ export function create(cfg) {
   const heard = { hero: null, other: null, far: Infinity, at: { x: 0, y: 0 } }
   body.landAt = floorAt
   body.surfaceRay = surfaceRay
+  body.shedX = mouthX - OUT.leash
   body.drawAmid = drawNest.bind(null, k, DenNest.bake(k, nest.x, nest.y))
   Predator.lead(body)
   const inst = {

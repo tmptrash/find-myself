@@ -48,6 +48,15 @@ const HERO_SCALE = 1
 // RUN_STEPS_PER_CYCLE times per gait cycle. HERO_FEET_OFFSET_Y is the feet
 // line below the hero's centre.
 //
+//
+// His shape for what sits on him (shapeNow): its poses, how much of his height his legs are, the row his body ends at, how
+// far in from his outline is the outermost place (px), and the row of a body never looked at.
+//
+const SHAPE = { STAND: 1, RUN: 2, AIR: 3, STILL: 4 }
+const SHAPE_LEGS = 0.2
+const SHAPE_BOTTOM = HeroPicture.BODY_BOTTOM_Y - 2
+const SHAPE_INSET = 1.5
+const SHAPE_USUAL = { left: 31, right: 64 }
 const RUN_BODY_SPRITE = `${HERO_SPRITE_PREFIX}-run-body`
 const RUN_BLANK_SPRITE = `${HERO_SPRITE_PREFIX}-run-blank`
 const AIR_BODY_SPRITE = `${HERO_SPRITE_PREFIX}-air-body`
@@ -773,6 +782,80 @@ export function stayAtEase(inst) {
  */
 export function spotUpLeg(inst, leg, up, out) {
   return HeroLegs.spotUpLeg(inst.standLegs, leg, up, out)
+}
+
+/**
+ * A shape of his, for shapeNow and standingShape to write into and spotOnShape to read.
+ * @returns {Object} Shape: `kind` tells one pose from another
+ */
+export function newShape() {
+  return { kind: 0, legs: null, top: 0, x: 0, y: 0, shakeX: 0, shakeY: 0, facing: 1, stretch: 0 }
+}
+
+/**
+ * His shape as he is drawn this frame, standing, running or in the air: what sits on him keeps to it (spotOnShape).
+ * @param {Object} inst - Hero instance
+ * @param {Object} out - Written: a shape
+ */
+export function shapeNow(inst, out) {
+  const { character: { pos, flipX }, airPoseOn, runPoseOn, direction } = inst
+  const shake = inst.panic ? inst.shake : NO_SHAKE
+  const isStanding = !airPoseOn && !runPoseOn
+  const facing = isStanding ? (flipX ? -1 : 1) : direction
+  const legs = airPoseOn ? inst.airLegs : runPoseOn ? inst.legs : inst.standLegs
+  setShape(out, legs, pos.x, airPoseOn ? inst.airY : pos.y, facing, airPoseOn ? SHAPE.AIR : runPoseOn ? SHAPE.RUN : SHAPE.STAND)
+  out.shakeX = shake.x
+  out.shakeY = shake.y
+  out.stretch = airPoseOn ? inst.air.stretch : 0
+}
+
+/**
+ * The shape of him standing at a spot on level ground, with no hero there any more.
+ * @param {Object} legs - Legs from createStandLegs()
+ * @param {number} x - World X of his middle
+ * @param {number} y - World Y of his middle
+ * @param {Object} out - Written: a shape
+ */
+export function standingShape(legs, x, y, out) {
+  poseStandingLegs(legs, x, y, y + HERO_FEET_OFFSET_Y)
+  setShape(out, legs, x, y, 1, SHAPE.STILL)
+  out.shakeX = 0
+  out.shakeY = 0
+  out.stretch = 0
+}
+
+/**
+ * Whether a place on him is on his legs.
+ * @param {number} up - 0 his soles … 1 the top of his head
+ * @returns {boolean}
+ */
+export function isLegHigh(up) {
+  return up < SHAPE_LEGS
+}
+
+/**
+ * A place on him as he is posed: on a leg, bent as it is, or on his body, leaning and long as it is.
+ * @param {Object} shape - Shape (shapeNow, standingShape)
+ * @param {number} up - 0 his soles … 1 the top of his head; under SHAPE_LEGS it is on a leg
+ * @param {number} side - -1 his outline on the left … 1 on the right
+ * @param {{x: number, y: number}} out - Written: world px
+ * @returns {{x: number, y: number}} `out`
+ */
+export function spotOnShape(shape, up, side, out) {
+  const { legs, x, y, facing, top, stretch, shakeX, shakeY } = shape
+  if (isLegHigh(up)) HeroLegs.spotOnLeg(legs, side * facing < 0 ? 0 : 1, up / SHAPE_LEGS, Math.abs(side) * 2 - 1, SHAPE_INSET, out)
+  else {
+    const row = SHAPE_BOTTOM - (up - SHAPE_LEGS) / (1 - SHAPE_LEGS) * (SHAPE_BOTTOM - top)
+    const { left, right } = legs.silhouette?.[Math.round(row)] ?? SHAPE_USUAL
+    const dx = ((left + right + 1 - SPRITE_SIZE) * facing + side * (right + 1 - left)) / 2 - side * SHAPE_INSET
+    const arm = HeroSkin.LEAN_PIVOT_Y + overMiddle(row, stretch)
+    const turn = legs.lean * Math.PI / 180
+    out.x = x + dx * Math.cos(turn) + arm * Math.sin(turn)
+    out.y = y + legs.bodyDy + HeroSkin.LEAN_PIVOT_Y + dx * Math.sin(turn) - arm * Math.cos(turn)
+  }
+  out.x += shakeX
+  out.y += shakeY
+  return out
 }
 
 /**
@@ -2375,6 +2458,22 @@ function drawAirPose(inst) {
   drawAirBody(inst, head, cut, stretch, cut - head + stretch, opacity)
   HeroLegs.drawFront(airLegs, opacity, legsLook(look, airLegs))
   drawGaze(inst)
+}
+function setShape(out, legs, x, y, facing, kind) {
+  out.legs = legs
+  out.kind = kind
+  out.x = x
+  out.y = y
+  out.facing = facing
+  out.top = Math.max(0, legs.silhouette?.findIndex(Boolean) ?? 0) + SHAPE_INSET
+}
+//
+// How far over his picture's middle a row of it is drawn, his body `stretch` px longer than painted (drawAirPose).
+//
+function overMiddle(row, stretch) {
+  const head = HeroPicture.AIR_HEAD_ROW
+  const share = Math.max(0, Math.min(1, (HeroSkin.CUT_ROW - row) / (HeroSkin.CUT_ROW - head)))
+  return SPRITE_SIZE / 2 - row + stretch * share
 }
 //
 // The air body's rows `from` … `to`, drawn `height` px high from `raised` px over

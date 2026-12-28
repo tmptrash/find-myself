@@ -4,7 +4,7 @@ import * as PredatorDraw from './predator-draw.js'
 import { bodyGround, isOverLake, tickLegs } from './predator-ik.js'
 import { initEyes, tickEyes } from './predator-eyes.js'
 import * as Fright from './predator-fright.js'
-import { RUSH_PACE, secToSpan, tickMove, startFleeMove } from './predator-move.js'
+import { BEAR_PASSES, RUSH_PACE, secToSpan, tickMove, startFleeMove } from './predator-move.js'
 import * as Sound from '../../../utils/sound.js'
 
 //
@@ -136,7 +136,7 @@ const SWIM_SHORE_RAMP_PX = 56
  * @param {{x1: number, x2: number, surfaceY: number}} [cfg.water] - Lake span the crawler can swim across
  * @param {number} [cfg.fleeLeftX] - Far-left swim target when fleeing left
  * @param {number} [cfg.homeX] - Roam-home X (the roam strip's right end)
- * @param {number} [cfg.roamLeftX] - Left end of the roam strip; set, the idle crawler walks random spots between it and homeX
+ * @param {number} [cfg.roamLeftX] - Left end of the roam strip; set, the crawler with a stick on its back walks to and fro between it and homeX
  * @param {number} [cfg.rushPace] - The most it ever runs (px/s): what the apple bug reckons with
  * @param {number} [cfg.lakeBehindZ] - Draw z while any body part is over the lake (or it swims): behind the water, its bed, its stones and rim
  * @param {{x1: number, x2: number, z: number}} [cfg.frontSpan] - While any body part is within x1..x2 it draws at z (in front of a big prop there)
@@ -158,6 +158,8 @@ export function create(cfg) {
     homeX: cfg.homeX ?? cfg.x,
     roamLeftX: cfg.roamLeftX ?? null,
     roamGoalX: null,
+    passesLeft: BEAR_PASSES,
+    shedX: null,
     rushPace: cfg.rushPace ?? RUSH_PACE,
     frontSpan: cfg.frontSpan ?? null,
     lakeZ: cfg.lakeBehindZ ?? null,

@@ -26,10 +26,12 @@ const WRITHE_STOP = 9
 const ROAM_SPEEDS = [0, 18, 34, 52, 74]
 const ROAM_HOME_WANDER_PX = 72
 //
-// With a roam strip (roamLeftX..homeX) the crawler walks to random spots of it
-// instead of lingering at home, a little faster so it crosses the strip.
+// With a roam strip (roamLeftX..homeX, under the right big tree) it is there with a stick on its back: it goes from one end of
+// the strip to the other BEAR_PASSES times, a little faster, then away with the stick to where it sheds it (shedX, before its burrow).
 //
 const ROAM_STRIP_SPEEDS = [0, 34, 52, 74, 110]
+const BEAR_HOME_SPEEDS = [0, 74, 92, 110, 110]
+export const BEAR_PASSES = 2
 const ROAM_GOAL_ARRIVE_PX = 24
 //
 // Near home a heading flip waits at least this long after the previous one —
@@ -184,6 +186,24 @@ export function tickMove(inst, dt) {
   } else tickRoamHome(inst, dt)
   inst.x += inst.vx * dt
   keepInside(inst)
+}
+
+/**
+ * It has a stick on its back anew, or its rider has got off: it walks to and fro under the tree from the start.
+ * @param {Object} inst - Predator inst
+ */
+export function startBearing(inst) {
+  inst.roamGoalX = null
+  inst.passesLeft = BEAR_PASSES
+}
+
+/**
+ * Whether it has borne the stick to where it sheds it.
+ * @param {Object} inst - Predator inst
+ * @returns {boolean}
+ */
+export function isAtShed(inst) {
+  return inst.shedX != null && inst.passesLeft <= 0 && Math.abs(inst.shedX - inst.x) <= ROAM_GOAL_ARRIVE_PX
 }
 
 /**
@@ -346,7 +366,7 @@ function tickRoamHome(inst, dt) {
   const away = home != null && (strip || Math.abs(dx) > ROAM_HOME_WANDER_PX)
   inst.roamTurnCooldown = Math.max(0, (inst.roamTurnCooldown ?? 0) - dt)
   if (inst.burst <= 0) {
-    const speeds = strip ? ROAM_STRIP_SPEEDS : ROAM_SPEEDS
+    const speeds = !strip ? ROAM_SPEEDS : inst.passesLeft > 0 ? ROAM_STRIP_SPEEDS : BEAR_HOME_SPEEDS
     inst.speedTarget = speeds[Math.floor(Math.random() * speeds.length)]
     inst.burst = 0.2 + Math.random() * 0.7
     if (!inst.holdFacing) {
@@ -366,14 +386,15 @@ function tickRoamHome(inst, dt) {
 }
 
 //
-// Picks a new random spot of the roam strip once the current one is reached.
+// The end of the roam strip it goes to: the farther one first, the other once it is there; after the last of them, home.
 //
 function pickRoamGoal(inst) {
   const left = clamp(inst.roamLeftX, inst.minX, inst.maxX)
   const right = clamp(inst.homeX, left, inst.maxX)
-  const stale = inst.roamGoalX == null || inst.roamGoalX < left || inst.roamGoalX > right
-  if (!stale && Math.abs(inst.roamGoalX - inst.x) > ROAM_GOAL_ARRIVE_PX) return
-  inst.roamGoalX = left + Math.random() * (right - left)
+  const isThere = inst.roamGoalX != null && Math.abs(inst.roamGoalX - inst.x) <= ROAM_GOAL_ARRIVE_PX
+  isThere && inst.passesLeft > 0 && inst.passesLeft--
+  if (inst.passesLeft <= 0 && inst.shedX != null) inst.roamGoalX = inst.shedX
+  else if (inst.roamGoalX == null || isThere) inst.roamGoalX = inst.x > (left + right) / 2 ? left : right
 }
 
 function softenHeadPose(inst, dt) {

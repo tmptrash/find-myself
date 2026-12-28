@@ -11,7 +11,7 @@ import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-para
 // level's grain. Straight tiles, bent along the plant's lines as it moves:
 // its stalk's and vines' bark (BARK) and its long folded leaves (LEAVES of them);
 // and round ones: an eye's ball (BALLS of them), the cup it sits in with the red of its stem
-// running up over it, and its pupil. DENSE px of a tile to a world px.
+// running up over it, its pupil, and its lid coming down (LIDS places of it, the last one shut). DENSE px of a tile to a world px.
 //
 const DENSE = 4
 const ATLAS = { filter: 'linear', singular: true }
@@ -53,13 +53,18 @@ const LIGHT = { x: -0.42, y: -0.55, z: 0.72 }
 const BLUSH = { from: -0.98, to: -0.15, strong: 0.62 }
 const CUP = { edge: -0.7, teeth: 5, tooth: 0.2 }
 const THREADS = { count: 9, reach: 1.15, spread: 1.9, wide: 1.7, wander: 0.5, steps: 14 }
+//
+// A lid goes round the ball as a skin does, its edge `edge` of the ball's half wide.
+//
+export const LIDS = 7
+const LID = { edge: 0.11, seed: 131 }
 const PUPIL = { size: 56, dark: 0.7, glint: { x: -0.3, y: -0.34, r: 0.17 } }
 const lookByK = new WeakMap()
 
 /**
  * The flower's tiles, all of one atlas, painted the first time a live k asks.
  * @param {Object} k - Kaplay instance
- * @returns {{stalk: Object, vine: Object, leaves: Object[], balls: Object[], cup: Object, pupil: Object}} Its tiles
+ * @returns {{stalk: Object, vine: Object, leaves: Object[], balls: Object[], cup: Object, pupil: Object, lids: Object[]}} Its tiles
  *   (createCanvasAtlasBuilder's)
  */
 export function load(k) {
@@ -78,7 +83,8 @@ export function load(k) {
     leaves: Array.from({ length: LEAVES }, (_, i) => bake(paintLeaf(LEAF.seed + i, tones))),
     balls: Array.from({ length: BALLS }, (_, i) => bake(paintBall(i, tones))),
     cup: bake(paintCup(tones)),
-    pupil: bake(paintPupil(tones))
+    pupil: bake(paintPupil(tones)),
+    lids: Array.from({ length: LIDS }, (_, i) => bake(paintLid((i + 1) / LIDS, tones)))
   }
   atlas.build(k)
   lookByK.set(k, look)
@@ -195,6 +201,26 @@ function paintBall(i, tones) {
     toneOf(row, 0.36 + facing * 0.62 + strokes, out)
     blend(out, tones.eyeRim, soft((d - 1 + BALL_RIM) / BALL_RIM))
     return (1 + BALL_RIM - d) * r / SOFT_PX / (1 + BALL_RIM) + HALF
+  })
+}
+//
+// The lid of the skin the stem is of, `shut` of the way down over the ball.
+//
+function paintLid(shut, tones) {
+  const row = [tones.barkDark, tones.bark, tones.barkLight, tones.barkPale]
+  const r = BALL * HALF - SOFT_PX
+  return painted(BALL, BALL, (px, py, out) => {
+    const x = (px - BALL * HALF) / r * (1 + BALL_RIM)
+    const y = (py - BALL * HALF) / r * (1 + BALL_RIM)
+    const d = Math.hypot(x, y)
+    const wide = Math.sqrt(Math.max(0, (1 + BALL_RIM) ** 2 - x * x))
+    const over = (shut * 2 - 1) * wide - y
+    const z = Math.sqrt(Math.max(0, 1 - Math.min(1, d) ** 2))
+    const strokes = 0.2 * fbm2(px * 0.05, py * 0.14, LID.seed, 3)
+    toneOf(row, 0.2 + (x * LIGHT.x + y * LIGHT.y + z * LIGHT.z) * 0.6 + strokes, out)
+    blend(out, tones.barkRim, Math.max(soft((d - 1 + BALL_RIM) / BALL_RIM), 1 - soft(over / LID.edge)))
+    const inside = Math.min(over, 1 + BALL_RIM - d)
+    return inside * r / SOFT_PX / (1 + BALL_RIM) + HALF
   })
 }
 //

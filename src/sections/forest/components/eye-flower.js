@@ -464,6 +464,10 @@ const GAZE_QUICK = 0.4
 const GAZE_RATE = 22
 const GAZE_OFF = 0.16
 //
+// Each eye blinks at a pace of its own: every `gap` s or so (`vary` of it more or less each time), a blink of `sec` s.
+//
+const BLINK = { gap: { least: 1.4, range: 5 }, sec: { least: 0.2, range: 0.22 }, vary: 0.45 }
+//
 // Scratch points for the vines' way and coil sampling (no per-segment allocations).
 //
 const WAY_PT = { x: 0, y: 0 }
@@ -544,7 +548,7 @@ export function create(cfg) {
     stemAngle: null,
     stemPts: makePoints(STEM_SEGMENTS + 1),
     head: { x: baseX, y: baseY - STEM_LEN },
-    berries: BERRIES.map(berry => ({ ...berry, pts: makePoints(BERRY_STEM_SEGMENTS + 1), swing: { v: 0, vel: 0 }, at0: null, gaze: { x: 0, y: 0, tx: 0, ty: 0, hold: 0 } })),
+    berries: BERRIES.map(berry => ({ ...berry, pts: makePoints(BERRY_STEM_SEGMENTS + 1), swing: { v: 0, vel: 0 }, at0: null, gaze: { x: 0, y: 0, tx: 0, ty: 0, hold: 0 }, blink: newBlink() })),
     blades: BLADES.map(blade => ({ ...blade, pts: makePoints(BLADE_SEGMENTS + 1), swing: { v: 0, vel: 0 }, k: BLADE_SWING.k + BLADE_SWING.kRange * Math.abs(Math.sin(blade.phase)) })),
     ...createStrips(k, Picture.load(k), BLADES),
     grab: null
@@ -918,6 +922,7 @@ function updateBerry(inst, berry, t, dt) {
   fillArc(berry.pts, x, y, heading + berry.turn + sway + swing * HALF, curl + swing, 1, berry.len / BERRY_STEM_SEGMENTS)
   inst.grab && keepAboveGround(berry.pts, inst.grab.clipY - GRAB_BERRY_CLEAR)
   lookOn(inst, berry, dt)
+  blinkOn(berry, dt)
 }
 //
 // How far an eye has swung on its stem (rad), the stem's foot being at (x, y)
@@ -938,6 +943,29 @@ function swingOf(berry, x, y, along, dt) {
   was.x = x
   was.y = y
   return berry.swing.v
+}
+//
+// An eye's own pace of blinking; `wait`: till the next one, `left`: of the one going on (s).
+//
+function newBlink() {
+  const gap = BLINK.gap.least + Math.random() * BLINK.gap.range
+  return { gap, sec: BLINK.sec.least + Math.random() * BLINK.sec.range, wait: Math.random() * gap, left: 0 }
+}
+function blinkOn({ blink }, dt) {
+  if (blink.left > 0) {
+    blink.left -= dt
+    return
+  }
+  blink.wait -= dt
+  if (blink.wait > 0) return
+  blink.wait = blink.gap * (1 + (Math.random() * 2 - 1) * BLINK.vary)
+  blink.left = blink.sec
+}
+//
+// How far down its lid is: 0 … 1.
+//
+function lidOf({ blink }) {
+  return blink.left > 0 ? Math.sin(Math.PI * blink.left / blink.sec) : 0
 }
 //
 // Where an eye looks (`gaze`: its pupil's way off its middle, 1 at the most),
@@ -1493,7 +1521,7 @@ function tapered(pts, wBase, wTip) {
 //
 // An eye at the end of its stem: the ball, always lit from the same side, the cup the
 // stem holds it by, turned as the stem comes to it, and the pupil where it looks
-// (lookOn).
+// (lookOn); over them its lid as it blinks (blinkOn).
 //
 function drawBerry(inst, berry, i) {
   const { look, k } = inst
@@ -1503,8 +1531,10 @@ function drawBerry(inst, berry, i) {
   const size = (r + BERRY_CONTOUR_W) * 2
   const angle = Math.atan2(eye.y - from.y, eye.x - from.x) * RAD_TO_DEG
   drawTile(k, look.balls[i % look.balls.length], eye.x, eye.y, size, 0)
+  const lid = Math.round(lidOf(berry) * Picture.LIDS)
+  lid < Picture.LIDS && drawTile(k, look.pupil, eye.x + gaze.x * r * BERRY_LOOK_FRAC, eye.y + gaze.y * r * BERRY_LOOK_FRAC, r * BERRY_PUPIL_FRAC * 2, 0)
+  lid > 0 && drawTile(k, look.lids[lid - 1], eye.x, eye.y, size, 0)
   drawTile(k, look.cup, eye.x, eye.y, size, angle)
-  drawTile(k, look.pupil, eye.x + gaze.x * r * BERRY_LOOK_FRAC, eye.y + gaze.y * r * BERRY_LOOK_FRAC, r * BERRY_PUPIL_FRAC * 2, 0)
 }
 function drawTile(k, { name, quad }, x, y, size, angle) {
   k.drawSprite({ sprite: name, quad, pos: k.vec2(x, y), anchor: 'center', width: size, height: size, angle })

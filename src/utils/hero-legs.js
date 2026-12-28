@@ -514,6 +514,31 @@ export function spotUpLeg(inst, i, up, out) {
 }
 
 /**
+ * A place on a leg however it is posed: on its outline or within it.
+ * @param {Object} inst - Legs inst
+ * @param {number} i - Which leg
+ * @param {number} up - 0 its sole … 1 its hip
+ * @param {number} across - -1 its left side … 1 its right side
+ * @param {number} inset - How far in from its outline it keeps (px)
+ * @param {{x: number, y: number}} out - Written: world px
+ * @returns {{x: number, y: number}} `out`
+ */
+export function spotOnLeg(inst, i, up, across, inset, out) {
+  const { hx, hy, kx, ky, fx, fy } = inst.legs[i]
+  const r = legR(inst, i)
+  const isShin = up < 0.5
+  const share = isShin ? up * 2 : up * 2 - 1
+  const fromX = isShin ? fx : kx
+  const fromY = isShin ? fy + r - inset : ky
+  const dx = (isShin ? kx : hx) - fromX
+  const dy = (isShin ? ky : hy) - fromY
+  const off = across * (r - inset) / Math.max(EPS, Math.hypot(dx, dy))
+  out.x = fromX + dx * share - dy * off
+  out.y = fromY + dy * share + dx * off
+  return out
+}
+
+/**
  * Where the legs' bones lie now (world px), for a look laid over them
  * (Hero's: the cave's mud): each leg's hip, knee and foot in turn (the far
  * leg first), into `out` (as many points).

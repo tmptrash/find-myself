@@ -542,7 +542,7 @@ const pictureByK = new WeakMap()
  * @param {Object} [cfg.flower] - Water flower inst (its falling water scares the bug)
  * @param {Object} [cfg.predator] - Crawler inst
  * @param {() => boolean} [cfg.isCrawlerAsleep] - It lies in its den: the bug has no fear of it then
- * @param {number} [cfg.appleX2] - It goes for any apple on the ground as far right as this (PARAMS.appleRight past the trunk by default)
+ * @param {number} cfg.lastTreeX - World X of the right big tree's trunk: it goes for any apple on the ground up to there, no farther
  * @param {Object} [cfg.ants] - The forest's ants (ants.js): it eats one now and then (see setAnts)
  * @param {Object} [cfg.sound] - Sound instance (its tongue and its jaws are heard)
  * @param {number} cfg.tunnelZ - Draw layer of the burrow (and the apples in its cave)
@@ -550,7 +550,7 @@ const pictureByK = new WeakMap()
  * @returns {Object|null} Bug inst (null if its pictures are not baked)
  */
 export function create(cfg) {
-  const { k, holeX, groundY, groundLine, lakeX2, treeX, levelInst, midges = null, ants = null, flower = null, predator = null, fieldTrampX = null, sound = null, appleX2 = null, isCrawlerAsleep = null } = cfg
+  const { k, holeX, groundY, groundLine, lakeX2, treeX, levelInst, midges = null, ants = null, flower = null, predator = null, fieldTrampX = null, sound = null, lastTreeX, isCrawlerAsleep = null } = cfg
   const baked = pictureByK.get(k)
   if (!baked) return null
   const { bug, tunnel } = baked
@@ -602,7 +602,7 @@ export function create(cfg) {
     lipX2: holeX + tunnel.lip.x2,
     wanderX2: Math.max(treeX + PARAMS.wanderReach, fieldTrampX === null ? -Infinity : fieldTrampX + FIELD_WANDER_PAST),
     appleX1: treeX - PARAMS.appleLeft,
-    appleX2: appleX2 ?? treeX + PARAMS.appleRight,
+    appleX2: lastTreeX + PARAMS.appleRight,
     isCrawlerAsleep,
     levelInst,
     midges,
@@ -1652,7 +1652,7 @@ function releaseApple(inst) {
   inst.fruit = null
 }
 //
-// The flower's water falling on it (it bursts on its back) or so close by that it is splashed: the bug jerks, drops what it
+// The flower's water falling on it (it bursts on its back) or down by it, PARAMS.waterSplash px off at the most: the bug jerks, drops what it
 // carries and flees into the burrow, to stay there for long. Water that comes down farther off it does not mind.
 //
 function checkWater(inst) {
@@ -1660,7 +1660,7 @@ function checkWater(inst) {
   const water = WaterFlower.fallingWater(inst.flower)
   if (!water) return
   const off = offBody(inst, water)
-  if (off > PARAMS.waterSplash) return
+  if (off > (isOverBody(inst, water) ? PARAMS.waterHit : PARAMS.waterSplash)) return
   off <= 0 && WaterFlower.burstFallingWater(inst.flower)
   inst.carrying && throwApple(inst)
   inst.fruit && releaseApple(inst)
@@ -1701,6 +1701,15 @@ function startle(inst) {
   }
   if (inst.facing !== -side) return startTurn(inst, -side, PARAMS.turnHurried)
   inst.pitchEase.v = STARTLE_NOSE_UP * POSE_RATE * Math.E
+}
+//
+// Whether the water is going to come down right on it.
+//
+function isOverBody(inst, { x, r }) {
+  const { x1, x2 } = inst.bug.box
+  const from = inst.x + Math.min(inst.f * x1, inst.f * x2)
+  const to = inst.x + Math.max(inst.f * x1, inst.f * x2)
+  return x + r > from && x - r < to
 }
 //
 // How far from its body the water is, 0 or less: on it.

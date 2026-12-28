@@ -253,7 +253,7 @@ const PLANTS_GRAIN_SEED = 7743
 // Where the ground keeps flat (half widths, level px): the trunks, the
 // trampolines, the bomb trees (the stump: LEVEL_STUMP_CLEAR_HALF).
 //
-const FLAT_HALF = { leftTree: 50, rightTree: 30, tramp: 40, bombTree: 26, eye: 32 }
+const FLAT_HALF = { leftTree: 50, rightTree: 30, tramp: 40, bombTree: 26, eye: 50 }
 //
 // The water flower stands this far off the point its heart is over the apple
 // tree's trunk from (level px, left as in the level).

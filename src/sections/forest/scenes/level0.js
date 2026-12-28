@@ -5159,7 +5159,7 @@ function updateForestAnts(inst, dt) {
   const hero = isForestHeroUnseen(inst) ? null : inst.heroInst
   Anthill.bear(inst.anthill, hero?.character)
   AntTickle.onUpdate(inst.antTickle, AntSwarm.isOut(inst.antSwarm) ? null : hero, dt)
-  AntSwarm.onUpdate(inst.antSwarm, isForestRespawnGrace(inst) || inst.deathHandled ? null : hero, dt, Boolean(forestCentipedeOut(inst)))
+  AntSwarm.onUpdate(inst.antSwarm, isForestRespawnGrace(inst) || inst.deathHandled ? null : hero, dt, Boolean(inst.chainEyeBounceAir))
 }
 //
 // The left tree, its roots clear of the lake.

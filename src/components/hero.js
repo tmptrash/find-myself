@@ -393,6 +393,7 @@ export function create(config) {
     runWay: 0,        // Which way he runs this frame (runStep): -1 left, 1 right, 0 not
     runCarry: 0,      // Fraction of a pixel his last run step left over (runStep)
     jumpForce: config.jumpForce ?? CFG.game.jumpForce,
+    burden: 0,
     direction: 1,
     canJump: true,
     runPhase: 0,      // Gait phase 0..1 while running
@@ -598,6 +599,15 @@ export function heroWinkSpriteName(prefix, side) {
 export function setPanic(inst, on) {
   inst.panic = Boolean(on)
   on && bakeRunPanic(inst.k)
+}
+
+/**
+ * Weighs the hero down: he runs slower and jumps lower.
+ * @param {Object} inst - Hero instance
+ * @param {number} share - So much of his run and his jump is gone, 0 (none) … 1
+ */
+export function setBurden(inst, share) {
+  inst.burden = share
 }
 
 /**
@@ -1377,8 +1387,8 @@ function onUpdate(inst) {
       // Squash animation complete - actually jump!
       //
       inst.jumps++
-      inst.character.vel.y = -inst.jumpForce
-      inst.jumpTakeoffSpeed = inst.jumpForce
+      inst.jumpTakeoffSpeed = inst.jumpForce * (1 - inst.burden)
+      inst.character.vel.y = -inst.jumpTakeoffSpeed
       inst.canJump = false
       inst.isSquashing = false
       inst.squashTimer = 0
@@ -1580,7 +1590,7 @@ function runStep(inst, dir) {
   inst.direction = dir
   inst.runWay = dir
   if (inst.carrierPinned) return
-  const dx = dir * inst.speed * inst.k.dt() + inst.runCarry
+  const dx = dir * inst.speed * (1 - inst.burden) * inst.k.dt() + inst.runCarry
   const step = inst.freePos ? dx : Math.round(dx)
   inst.runCarry = dx - step
   inst.character.moveBy(step, 0)

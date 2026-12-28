@@ -578,6 +578,8 @@ export function sceneReady(k) {
     const centerX = VIEW_W / 2
     const sound = Sound.create()
     Sound.startAudioContext(sound)
+    Sound.setEar(sound, { x: centerX, y: VIEW_H / 2 }, { left: 0, top: 0, right: VIEW_W, bottom: VIEW_H })
+    const onFlap = (x, y, loud) => Sound.playBirdFlap(sound, loud * spiderState.departureFade, x)
     const spiderState = {
       timer: 0,
       titleFlicker: 1,
@@ -612,7 +614,7 @@ export function sceneReady(k) {
     //
     // The green birds on the trees behind.
     //
-    const birds = ReadyBirds.create({ k, perches, scale: Scenery.size(), z: Z_BIRDS, w: VIEW_W })
+    const birds = ReadyBirds.create({ k, perches, scale: Scenery.size(), z: Z_BIRDS, w: VIEW_W, onFlap })
     k.onUpdate(() => ReadyBirds.onUpdate(birds, k.dt(), spiderState.departureFade > 0))
     //
     // The night's sounds — the crickets and the owl (see OWL_INTERVAL_MIN).
@@ -675,7 +677,7 @@ export function sceneReady(k) {
     //
     // The green bird of the front trees, afraid of the hero and the newt.
     //
-    const frontBird = ReadyFrontBird.create({ k, trees: Scenery.laidFrontPerches(), stones: rests.stoneTops, scale: Scenery.size(), z: Z_FRONT_BIRD, w: VIEW_W })
+    const frontBird = ReadyFrontBird.create({ k, trees: Scenery.laidFrontPerches(), stones: rests.stoneTops, scale: Scenery.size(), z: Z_FRONT_BIRD, w: VIEW_W, onFlap })
     const scares = { newtHead: { x: 0, y: 0 }, newtBody: { x: 0, y: 0 } }
     k.onUpdate(() => ReadyFrontBird.onUpdate(frontBird, k.dt(), spiderState.departureFade, scaresOf(scares, hero, newt)))
     k.add([k.pos(0, 0), k.z(Z_VEIL), { draw() { drawDepartureVeil(k, spiderState) } }])

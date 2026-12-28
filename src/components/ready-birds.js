@@ -4,13 +4,13 @@ import { loadTreeBird } from '../sections/forest/utils/forest-tree-bird.js'
 //
 // The green birds of the ready screen: the forest's own (tree-birds.js) on the branches of the trees behind, two on the near row and
 // one on the middle one. They are as small as those trees are far, and as blue as those: a cold green, sunk into the night's air. It is
-// night: they sit, look about, turn round and now and then fly over to another tree, all without a sound.
+// night: they sit, look about, turn round and now and then fly over to another tree, none of them singing, the beat of their wings faint.
 //
-// LOOKS: a row's birds — how big (in the design's px), how much of the air's colour (cfg `ready.birdAir`) they take, how many; at first no two on one tree.
+// LOOKS: a row's birds — how big (in the design's px), how much of the air's colour (cfg `ready.birdAir`) they take, how many, how loud their wings beat; at first no two on one tree.
 //
 const LOOKS = [
-  { size: 0.66, pale: 0.7, birds: 2, isApart: true },
-  { size: 0.52, pale: 0.76, birds: 1, isApart: true }
+  { size: 0.66, pale: 0.7, birds: 2, loud: 0.6, isApart: true },
+  { size: 0.52, pale: 0.76, birds: 1, loud: 0.4, isApart: true }
 ]
 
 /**
@@ -29,16 +29,17 @@ export function load() {
  * @param {number} cfg.scale - How big the scenery is drawn
  * @param {number} cfg.z - Their draw z
  * @param {number} cfg.w - The view's width
+ * @param {(x: number, y: number, loud: number) => void} cfg.onFlap - One beats its wings there, so loud
  * @returns {Object} Birds inst
  */
-export function create({ k, perches, scale, z, w }) {
+export function create({ k, perches, scale, z, w, onFlap }) {
   const rows = LOOKS.map((look, i) => ({
     trees: perches[i],
     crowns: [],
     shift: stillShift,
     look: { ...look, size: look.size * scale, haze: CFG.visual.colors.ready.birdAir[i] }
   }))
-  const inst = { flock: TreeBirds.create({ k, rows, greens: CFG.visual.colors.ready.birdGreens, isSharp: true }), view: { x1: 0, x2: w }, layer: null }
+  const inst = { flock: TreeBirds.create({ k, rows, greens: CFG.visual.colors.ready.birdGreens, isSharp: true, onFlap }), view: { x1: 0, x2: w }, layer: null }
   inst.layer = k.add([k.z(z), { draw: () => onDraw(inst) }])
   return inst
 }

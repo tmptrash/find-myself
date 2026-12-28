@@ -36,11 +36,15 @@ const KEPT = 0.45
 const STILL = 0.5
 const SINK_RATE = 22
 const STEP = 1 / 120
-const MOST = 16
+const MOST = 36
 //
 // It lies this many px in the ground: nested in the grass, not hovering over it.
 //
 export const SINK = 5
+//
+// Rolled by the hero it comes up out of the grass, this deep, level with his soles.
+//
+const ROLLED_SINK = 1
 
 /**
  * How far what is left of an apple reaches from its picture's middle toward a side (under 0 once the
@@ -107,6 +111,15 @@ export function push(fruit, pace) {
 }
 
 /**
+ * How fast it rolls along the ground.
+ * @param {Object} fruit - Tree fruit spot, on the ground
+ * @returns {number} Px/s, right over 0
+ */
+export function pace(fruit) {
+  return fruit.isLoose ? fruit.spin * stand(fruit).high : 0
+}
+
+/**
  * Rolls it on over the ground, till it lies still.
  * @param {Object} fruit - Tree fruit spot, on the ground (written: x, y, angle, spin)
  * @param {number} dt - Frame delta
@@ -168,7 +181,7 @@ export function isRolling(fruit) {
  */
 export function settle(fruit, share = 1) {
   const { high, below } = stand(fruit)
-  const y = fruit._restFloorY + SINK - fruit.r * (1 - SQUASH) - high - below
+  const y = fruit._restFloorY + (fruit.isRolledFar ? ROLLED_SINK : SINK) - fruit.r * (1 - SQUASH) - high - below
   fruit.y += (y - fruit.y) * share
 }
 function turnOn(fruit, dt) {

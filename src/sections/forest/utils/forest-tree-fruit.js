@@ -66,7 +66,8 @@ const FRUIT_FALL_GRAVITY = 1650
 //
 // Once down it is a body that rolls (forest-fruit-body.js), never farther than ROLL_ROOM px either way
 // from where it came down, nor nearer than SHORE_ROOM px to the lake, STEM_ROOM px to the stem of the
-// trampoline mushroom under the branch.
+// trampoline mushroom under the branch. Once the hero has rolled it (forest-apple-roll.js) it may go
+// all the way between the lake and the right trampoline mushroom.
 //
 const ROLL_ROOM = 48
 const SHORE_ROOM = 30
@@ -83,6 +84,7 @@ const FRUIT_LAND_ROLL_SPEED = 46
 const FOREST_RIGHT_TRAMP_CAP_HALF = 38
 const FOREST_FRUIT_TRAMP_ROLL_CLEAR = 16
 const FOREST_FRUIT_TRAMP_HIDE_X_MAX = 148
+const FOREST_FRUIT_TRAMP_GAP = 10
 //
 // A bitten fruit's picture is baked anew after every bite under a name of
 // its own on the live k (a serial: two apples bitten as far, or a meal
@@ -333,6 +335,27 @@ export function tickForestTreeFruits(levelInst, dt, floorY) {
     if (fruit.removed || fruit.attached || fruit.beingEaten || fruit.carried) return
     if (fruit.settled) nudgeForestFruitClearOfRightTramp(levelInst, fruit)
   })
+}
+
+/**
+ * The hero rolls it: from now on it may roll far from where it came down, and the crawler after it
+ * gets its time to reach it anew.
+ * @param {Object} fruit - Tree fruit spot (on the ground)
+ */
+export function letForestFruitRollFar(fruit) {
+  fruit.isRolledFar = true
+  fruit.isSentOff = true
+}
+
+/**
+ * Where a fruit may be rolled by the hero: from the lake's shore to the right trampoline mushroom.
+ * @param {Object} levelInst - Forest level inst
+ * @param {Object} fruit - Tree fruit spot
+ * @param {{x1: number, x2: number}} span - Written: where its middle may be
+ */
+export function forestFruitRollSpan(levelInst, fruit, span) {
+  span.x1 = (levelInst?.lakeX2 ?? -Infinity) + SHORE_ROOM
+  span.x2 = rightTrampBlockX(levelInst, fruit) - 1
 }
 
 /**
@@ -705,6 +728,11 @@ function stepFallingFruit(fruit, dt, floorY, levelInst) {
 function rollFruit(fruit, dt, levelInst) {
   fruit.landX ??= fruit.x
   const { span } = rollScratch
+  if (fruit.isRolledFar) {
+    forestFruitRollSpan(levelInst, fruit, span)
+    Body.roll(fruit, dt, span)
+    return
+  }
   span.x1 = Math.max(fruit.landX - ROLL_ROOM, (levelInst?.lakeX2 ?? -Infinity) + SHORE_ROOM)
   span.x2 = Math.max(fruit.landX, Math.min(fruit.landX + ROLL_ROOM, (levelInst?.branchTrampState?.x ?? Infinity) - STEM_ROOM))
   Body.roll(fruit, dt, span)
@@ -715,7 +743,7 @@ function nudgeForestFruitClearOfRightTramp(levelInst, fruit) {
   if (trampX == null) return
   const r = fruit.r
   const capHalf = FOREST_RIGHT_TRAMP_CAP_HALF
-  const blockMin = trampX - capHalf - r - 10
+  const blockMin = rightTrampBlockX(levelInst, fruit)
   const blockMax = trampX + FOREST_FRUIT_TRAMP_HIDE_X_MAX
   if (fruit.x < blockMin || fruit.x > blockMax) return
   const lakeX1 = levelInst.lakeX1 ?? 0
@@ -725,6 +753,13 @@ function nudgeForestFruitClearOfRightTramp(levelInst, fruit) {
   fruit.landX = fruit.x
   fruit.settled = false
   fruit.airborne = false
+}
+
+//
+// From here on to the right the right trampoline mushroom's cap would hide a fruit.
+//
+function rightTrampBlockX(levelInst, fruit) {
+  return (levelInst?.trampState?.x ?? Infinity) - FOREST_RIGHT_TRAMP_CAP_HALF - fruit.r - FOREST_FRUIT_TRAMP_GAP
 }
 
 function applyFruitGroundImpact(fruit, impactVy) {

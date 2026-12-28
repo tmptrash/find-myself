@@ -1923,7 +1923,7 @@ function menuBirdHeard(inst, x, y, reach) {
   return Sound.heard(inst.sound, x, y, reach) * inst.bgOpacity[BACKDROP_FOREST]
 }
 function updateMenuBirds(inst, life, dt) {
-  const dangers = Dangers.gather(life.dangers, null, inst.crawler, life.bug, life.valera, inst.tomatoes, inst.k.time())
+  const dangers = Dangers.gather(life.dangers, null, inst.crawler, life.bug, life.valera, null, inst.tomatoes, inst.k.time())
   TreeBirds.onUpdate(life.birds, dt, dangers)
   RunnerBirds.onUpdate(life.runners, dt, dangers)
 }

@@ -571,7 +571,15 @@ export const CFG = {
             ['#0C1112', '#131917', '#1C221F', '#303630']
           ],
           moss: ['#2F3A17', '#46551F', '#64752A', '#859638', '#A9B94A'],
-          hair: '#6B4A33'
+          hair: '#6B4A33',
+          bed: ['#3A2A1D', '#4E3826', '#654A32', '#7A5C3E'],    // The nest's rootlets
+          egg: {
+            contour: '#2A1D14',        // Round each egg of the nest
+            shade: '#A8814F',          // Its underside
+            base: '#DDBE86',
+            light: '#F6E8C3',
+            young: '#9C6438'           // The young one dimly seen in it
+          }
         },
         //
         // Scatter caps — same family, slight hue steps (no cool rainbow caps).

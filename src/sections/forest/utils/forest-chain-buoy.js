@@ -254,7 +254,6 @@ export function create(cfg) {
       landHoldLeft: 0,
       landHoldPending: false,
       blinkGap: randomBuoyBlinkGap(),
-      wasHeroOnCap: false,
       lookX: null,
       lookY: null,
       target: { x: 0, y: 0 },

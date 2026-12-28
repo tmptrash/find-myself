@@ -8,40 +8,40 @@ import { drawForestPlant, measureForestPlant } from './forest-plants.js'
 import * as SoilEdge from './forest-soil-edge.js'
 import { forestBareStones } from './forest-stones.js'
 //
-// The cave at the forest's right end, drawn by code: a hollow washed out
-// under the ground, open to the sky through a hole in its roof. Its left
-// side lies under a lip of earth, its right one under a big rock; its back
+// The cave at the forest's right end, drawn by code: a burrow that goes down from its mouth in the
+// ground, aslant to the right under a big rock, into a hollow with a nest (forest-den-nest.js); its back
 // goes off into the dark in uneven steps. Its edge is the edge of the cave
 // level's grounds (forest-soil-edge.js).
 //
 // Everything here is laid from a point of the level's ground line (x right,
-// y down) over the hollow's right half (originX in components/forest-cave.js). OUTLINE is the hollow's edge from the
-// lip round to the rock; the floor is a line of its own (floorRise), as is the
-// hole's far edge.
+// y down) over the hollow's right half (originX in components/forest-cave.js). OUTLINE is the open's edge from the
+// mouth's right side round under the rock, its left side and its bottom well in the soil; the floor is a line of
+// its own (floorRise), as is the mouth's far edge.
 //
-export const DEPTH = 256
-export const MOUTH = { x1: -245, x2: -88 }
-export const WALK = { x1: -344, x2: 78 }
+export const DEPTH = 236
+export const MOUTH = { x1: -197, x2: -88 }
 const SKY = -60
 const DEEP = 60
 const OUTLINE = [
-  [MOUTH.x1, SKY], [MOUTH.x1, 1], [-239, 7], [-238, 14], [-246, 23], [-262, 30], [-284, 34], [-300, 41], [-321, 43], [-343, 50],
-  [-358, 59], [-366, 74], [-381, 85], [-386, 102], [-376, 118], [-380, 136], [-391, 153], [-393, 171], [-382, 187], [-384, 206], [-372, 222], [-366, 242],
-  [-352, DEPTH + DEEP], [104, DEPTH + DEEP], [112, 214], [99, 190], [107, 163], [112, 140], [101, 122], [106, 100], [90, 80], [70, 61], [42, 50], [20, 38], [-6, 37], [-28, 30], [-50, 31], [-68, 24],
-  [-84, 19], [-92, 9], [MOUTH.x2, 3], [MOUTH.x2, SKY]
+  [-214, SKY], [-214, DEPTH + DEEP], [80, DEPTH + DEEP], [85, 208], [77, 194], [82, 177], [79, 162], [68, 149], [53, 142], [36, 132], [17, 131], [-3, 123], [-19, 118],
+  [-31, 104], [-45, 95], [-52, 80], [-64, 69], [-69, 52], [-80, 41], [-81, 27], [-90, 15], [MOUTH.x2, 2], [MOUTH.x2, SKY]
 ]
 //
-// The floor over the ground the hero's body stands on (px up): slow and
-// quick waves, never over FLOOR_MAX where he walks, and a heap of scree
-// against the left wall.
+// The floor's way down ([x, y]), its bends rounded over FLOOR_ROUND px to either side, and the slow and
+// quick waves on it (px high, px long): none by the mouth's lip, all of them WAVES_FROM.over px on.
 //
-const FLOOR = { rise: 5.5, slow: 7, slowLen: 47, quick: 2.6, quickLen: 14 }
-const FLOOR_MAX = 13
-const SCREE = { from: -332, to: -376, rise: 30 }
+const FLOOR_WAY = [
+  [-214, 0], [-184, 0], [-173, 14], [-159, 29], [-148, 53], [-131, 72], [-118, 97], [-99, 117], [-85, 144], [-67, 164], [-49, 191], [-30, 208], [-8, 219], [20, 226], [42, 224],
+  [58, 219], [73, 206], [88, 186]
+]
+const FLOOR_ROUND = 7
+const WAVES = { slow: 5, slowLen: 47, quick: 2.6, quickLen: 14 }
+const WAVES_FROM = { x: -180, over: 40 }
 //
 // Seeds of the noises, one each.
 //
 const SEED = { slow: 3, quick: 7, streak: 29, step: 31, lip: 41, grit: 43, soil: 59 }
+const floorLine = makeFloorLine()
 //
 // The soil round the hollow is painted by forest-soil-edge.js, its floor torn
 // by ROUGH_FLOOR of the rest; the back goes on BACK_UNDER px under it. Roots
@@ -53,6 +53,10 @@ const ROUGH_FLOOR = 0.25
 const BACK_UNDER = 6
 const LIP_KEEP = 12
 //
+// The hollow for the roots: a box from each of these places of its floor's way to the right.
+//
+const ROOT_BOXES = [-184, -148, -118, -85, -49, -8]
+//
 // The back: STEPS px into the hollow its next, darker layer begins, its edge
 // wandering by STEP_WARP and nicked by STEP_NICK; an edge has a thin lit line,
 // here and there, and throws a shade SHADE px wide on the layer behind it.
@@ -63,12 +67,16 @@ const STEP_LEN = 41
 const STEP_LINE = { w: 1.8, lit: 0.55, len: 23 }
 const STEP_NICK = { px: 5, len: 9 }
 const SHADE = 9
+//
+// Over the floor the back goes dark later: its first step lies there FLOOR_LIGHT px nearer.
+//
+const FLOOR_LIGHT = 16
 const STREAK = { across: 0.32, along: 0.035, amount: 0.12 }
 const FAR_LIP = { y: 3, wave: 5, len: 27, quick: 1.6, quickLen: 6 }
 const GRIT = 0.1
 const RGBA = 4
 const OPAQUE = 255
-const BOX_LEFT = -440
+const BOX_LEFT = -340
 const BOX_TOP = -14
 const BOX_BOTTOM = DEPTH + 66
 //
@@ -79,29 +87,27 @@ const BOX_BOTTOM = DEPTH + 66
 // its foot along it, over FOOT_HALF of its size to either side.
 //
 const FOOT_HALF = 0.4
-const PLANTS = [{ x: -362, size: 38, seed: 5113, sink: 3 }, { x: 90, size: 34, seed: 5116, sink: 3 }]
+const PLANTS = [{ x: 66, size: 28, seed: 5116, sink: 4 }]
 const LOW_PLANTS = [
-  { x: -339, size: 25, seed: 5114, sink: 3 }, { x: -92, size: 24, seed: 5115, sink: 3 }, { x: -222, size: 17, seed: 5117, sink: 3 },
-  { x: -262, size: 12, seed: 5118, sink: 2 }, { x: -184, size: 11, seed: 5119, sink: 2 }, { x: -128, size: 14, seed: 5120, sink: 2 },
-  { x: -66, size: 15, seed: 5121, sink: 2 }, { x: -26, size: 12, seed: 5122, sink: 2 },
-  { x: 20, size: 15, seed: 5123, sink: 2 }, { x: 66, size: 22, seed: 5124, sink: 3 }
+  { x: -156, size: 17, seed: 5114, sink: 3 }, { x: -125, size: 13, seed: 5117, sink: 2 }, { x: -107, size: 19, seed: 5115, sink: 3 },
+  { x: -74, size: 14, seed: 5120, sink: 2 }, { x: -52, size: 15, seed: 5121, sink: 3 }, { x: 55, size: 13, seed: 5124, sink: 2 }
 ]
-const FAR_MOSS = [{ x1: -236, x2: -204 }, { x1: -186, x2: -166 }, { x1: -150, x2: -108 }]
-const STONES = [{ x: -348, r: 9 }, { x: -243, r: 5 }, { x: -168, r: 7 }, { x: -76, r: 6 }, { x: 4, r: 11 }, { x: 60, r: 14 }]
-const FRONT_STONES = [{ x: -318, r: 6 }, { x: -205, r: 5 }, { x: -139, r: 4 }, { x: -18, r: 6 }, { x: 44, r: 5 }]
+const FAR_MOSS = [{ x1: -188, x2: -166 }, { x1: -152, x2: -138 }, { x1: -124, x2: -100 }]
+const STONES = [{ x: -139, r: 6 }, { x: -92, r: 8 }, { x: -42, r: 6 }, { x: -24, r: 5 }, { x: 64, r: 11 }]
+const FRONT_STONES = [{ x: -115, r: 5 }, { x: -63, r: 6 }, { x: -36, r: 4 }, { x: 52, r: 5 }]
 const STONE_SINK = 0.35
-const HAIRS = [{ x: -262, y: 27, len: 28 }, { x: -281, y: 31, len: 19 }, { x: -309, y: 39, len: 32 }, { x: -336, y: 45, len: 21 }, { x: -72, y: 23, len: 17 }, { x: -16, y: 31, len: 19 }, { x: 34, y: 45, len: 26 }, { x: 61, y: 57, len: 18 }]
+const HAIRS = [{ x: -77, y: 44, len: 15 }, { x: -58, y: 74, len: 18 }, { x: -38, y: 99, len: 16 }, { x: -10, y: 120, len: 20 }, { x: 15, y: 130, len: 14 }, { x: 40, y: 134, len: 18 }, { x: 64, y: 147, len: 14 }]
 const HAIR = { w: 1.7, sway: 7, side: 0.45, fork: 0.55 }
 
 /**
- * How high the cave's floor stands over the flat ground the hero's body
- * rests on.
+ * How high the cave's floor stands at an X over its deepest (DEPTH under the ground's line).
  * @param {number} x - X from the point the cave is laid from
- * @returns {number} Px up, never under 0
+ * @returns {number} Px up: DEPTH at the mouth's lip … 0
  */
 export function floorRise(x) {
-  const waves = FLOOR.rise + perlin2(x / FLOOR.slowLen, 0.5, SEED.slow) * FLOOR.slow * 2 + perlin2(x / FLOOR.quickLen, 0.5, SEED.quick) * FLOOR.quick
-  return Math.max(0, Math.min(FLOOR_MAX, waves)) + smooth((SCREE.from - x) / (SCREE.from - SCREE.to)) * SCREE.rise
+  const at = Math.max(0, Math.min(floorLine.length - 1.001, x - FLOOR_WAY[0][0]))
+  const i = Math.floor(at)
+  return DEPTH - floorLine[i] - (floorLine[i + 1] - floorLine[i]) * (at - i)
 }
 
 /**
@@ -109,12 +115,7 @@ export function floorRise(x) {
  * @returns {Array<{x1: number, y1: number, x2: number, y2: number}>} From the point the cave is laid from
  */
 export function boxes() {
-  return [
-    { x1: -400, y1: 52, x2: 0, y2: DEPTH + ROOTS_OFF },
-    { x1: -356, y1: 36, x2: 0, y2: DEPTH },
-    { x1: -310, y1: 22, x2: 0, y2: DEPTH },
-    { x1: MOUTH.x1 - LIP_KEEP, y1: 0, x2: 0, y2: DEPTH }
-  ]
+  return ROOT_BOXES.map(x => ({ x1: x - LIP_KEEP, y1: 0, x2: 0, y2: DEPTH - floorRise(x) + ROOTS_OFF }))
 }
 
 /**
@@ -215,11 +216,37 @@ function edgeLines(layer, box, field, origin) {
 // How far a point lies in the soil round the hollow (px, under 0 in the open).
 //
 function edgeAt(field, x, y) {
-  const deep = y - (DEPTH - floorRise(x))
+  const deep = floorDeep(x, y)
   const far = DistanceField.at(field, x, y)
   const torn = SoilEdge.tornBy(x, y)
   if (deep > 0) return (far > 0 ? Math.hypot(far, deep) : deep) + torn * ROUGH_FLOOR
   return Math.max(far + torn, deep + torn * ROUGH_FLOOR)
+}
+//
+// How deep under the floor's line a point lies, square to it (px, under 0 over it).
+//
+function floorDeep(x, y) {
+  return (y - DEPTH + floorRise(x)) / Math.hypot(1, floorRise(x + 1) - floorRise(x))
+}
+//
+// The floor's Y at every whole X of its way.
+//
+function makeFloorLine() {
+  const [x1] = FLOOR_WAY[0]
+  const [x2] = FLOOR_WAY[FLOOR_WAY.length - 1]
+  return Array.from({ length: x2 - x1 + 1 }, (_, i) => {
+    const x = x1 + i
+    let sum = 0
+    for (let by = -FLOOR_ROUND; by <= FLOOR_ROUND; by++) sum += wayAt(x + by)
+    const waves = perlin2(x / WAVES.slowLen, 0.5, SEED.slow) * WAVES.slow * 2 + perlin2(x / WAVES.quickLen, 0.5, SEED.quick) * WAVES.quick
+    return Math.max(0, Math.min(DEPTH, sum / (FLOOR_ROUND * 2 + 1) + waves * smooth((x - WAVES_FROM.x) / WAVES_FROM.over)))
+  })
+}
+function wayAt(x) {
+  const i = Math.max(1, FLOOR_WAY.findIndex(([at], n) => at >= x || n === FLOOR_WAY.length - 1))
+  const [ax, ay] = FLOOR_WAY[i - 1]
+  const [bx, by] = FLOOR_WAY[i]
+  return ay + (by - ay) * Math.max(0, Math.min(1, (x - ax) / (bx - ax)))
 }
 function boxCanvas(box) {
   const canvas = document.createElement('canvas')
@@ -263,8 +290,9 @@ function shadeBackAt(out, inks, field, x, y) {
   out.a = 0
   if (y < (x > MOUTH.x1 && x < MOUTH.x2 ? farLipAt(x) : 0)) return
   const far = DistanceField.at(field, x, y)
-  if (far > BACK_UNDER || y > DEPTH - floorRise(x) + BACK_UNDER) return
-  shadeBack(out, inks, Math.max(0, -far), x, y)
+  const down = floorDeep(x, y)
+  if (far > BACK_UNDER || down > BACK_UNDER) return
+  shadeBack(out, inks, Math.max(0, Math.min(-far, FLOOR_LIGHT - down)), x, y)
   const grit = 1 + perlin2(x / 2.3, y / 2.3, SEED.grit) * GRIT
   out.r *= grit
   out.g *= grit

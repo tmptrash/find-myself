@@ -211,7 +211,13 @@ export function create(cfg) {
     footHearable: false,
     footNear: 0,
     hissLeft: 0,
-    strokeIn: 0
+    strokeIn: 0,
+    isLed: false,
+    isLying: false,
+    trailPoint: { x: 0, yaw: 0, lane: 0 },
+    aimAt: null,
+    slopePitch: 0,
+    drawAmid: null
   }
   inst.groundAt = x => predatorSurfaceAt(inst, x)
   Fright.init(inst)
@@ -227,6 +233,44 @@ export function create(cfg) {
     }
   ])
   return inst
+}
+
+/**
+ * Creates a crawler led by its owner (den-centipede.js): it goes nowhere of itself, its body is laid on its
+ * head's trail. The owner sets its `state` (how it looks and sounds), `vx`, `headLift`, `bodyClear`, `isLying` (it never stands up),
+ * `aimAt` (what it looks at, null: nothing) and `slopePitch` (rad its head is bowed by the ground), then calls updateLed.
+ * @param {Object} cfg - As create()'s: `k`, `x`, `groundAt`, `sfx` (its own voice: Sound.ownCentipede), `dir`, and
+ * @param {number} cfg.z - Draw z
+ * @param {(x: number, fromY: number, depth: number) => number|null} cfg.surfaceRay - The uneven surface under a foot
+ * @param {() => void} cfg.drawAmid - Draws what it lies round, over its far side and under its near one
+ * @returns {Object} Predator inst
+ */
+export function createLed({ z, surfaceRay, drawAmid, ...cfg }) {
+  const inst = create({ ...cfg, hero: null, zones: null, minX: cfg.x, maxX: cfg.x })
+  inst.isLed = true
+  inst.surfaceRay = surfaceRay
+  inst.drawAmid = drawAmid
+  inst.obj.z = z
+  return inst
+}
+
+/**
+ * Lives a led crawler on.
+ * @param {Object} inst - Predator inst (createLed)
+ * @param {number} dt - Seconds
+ * @param {(inst: Object, dt: number) => void} lay - Lays its body where it is now (layOnTrail)
+ */
+export function updateLed(inst, dt, lay) {
+  syncFootstepAudibility(inst)
+  tickHiss(inst, dt)
+  lay(inst, dt)
+  tickLegs(inst, dt, inst.state === 'lunge')
+  tickEyes(inst, dt, inst.aimAt)
+  tickTail(inst, dt)
+  tickMouth(inst, dt)
+  tickTongue(inst, dt, false)
+  tickGnash(inst, dt, false)
+  inst.y = inst.segments[0].y
 }
 
 /**
@@ -482,7 +526,7 @@ function syncFootstepAudibility(inst) {
   // it is; never while it feeds or is hidden (asleep in the level, the
   // menu's forest faded out).
   //
-  const about = Boolean(inst.hero?.character?.pos) && !inst.obj.hidden && !isPredatorFeasting(inst)
+  const about = (inst.isLed || Boolean(inst.hero?.character?.pos)) && !inst.obj.hidden && !isPredatorFeasting(inst)
   const x = predatorBodyCenterX(inst)
   const near = about ? Sound.heard(sfx, x, inst.y, FOOT_HEAR) : 0
   near > 0 && Sound.turnForestPredatorFoot(sfx, x)
@@ -537,9 +581,9 @@ function headPitchTarget(inst) {
     target = feastAim(inst)
   } else if (HEAD_AIM_STATES.includes(inst.state)) {
     const pos = inst.hero?.character?.pos
-    pos && (target = { x: pos.x, y: pos.y + HERO_AIM_DY })
+    target = pos ? { x: pos.x, y: pos.y + HERO_AIM_DY } : inst.aimAt
   }
-  if (!target) return 0
+  if (!target) return inst.slopePitch
   const aim = Math.atan2(target.y - head.y, (target.x - head.x) * inst.dir)
   const gap = PredatorDraw.JAW_REST + inst.mouth * PredatorDraw.JAW_OPEN
   return clamp(aim - gap / 2, -HEAD_PITCH_MAX, HEAD_PITCH_MAX)

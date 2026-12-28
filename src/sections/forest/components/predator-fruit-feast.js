@@ -224,7 +224,11 @@ function tickActiveFeast(pred, levelInst, dt) {
 }
 
 function tickFeastApproach(pred, fruit, dt) {
-  pred.feastApproachT = (pred.feastApproachT ?? 0) + dt
+  //
+  // The hero has rolled the fruit on: it has its time to come up to it anew.
+  //
+  pred.feastApproachT = fruit.isSentOff ? 0 : (pred.feastApproachT ?? 0) + dt
+  fruit.isSentOff = false
   if (goRoundFruit(pred, fruit, dt)) return
   facePredatorTowardFruit(pred, fruit)
   const gap = snoutToFruitSurfaceGap(pred, fruit)

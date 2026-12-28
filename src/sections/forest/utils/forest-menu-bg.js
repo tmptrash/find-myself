@@ -126,10 +126,6 @@ const LEVEL_CRAWLER_MAX_X = 3214
 const LEVEL_WORLD_W = CFG.visual.forest.worldWidth
 const LEVEL_FLOOR_Y = 795
 //
-// The trampoline mushroom on the cave's floor, at the level's size.
-//
-const CAVE_MUSHROOM_W = 53
-//
 // Sky: the level's even sky colour, toned by the far row's grade like the
 // level's sky. It runs a little below the ground line so the soil band
 // always covers its lower edge.
@@ -549,18 +545,16 @@ function plantsPiece({ canvas, plants }, part, groundY, scale) {
 }
 //
 // The level's open cave where the level has it, at the menu's scale, running
-// on to the screen's right edge, and the trampoline mushroom on its floor.
+// on to the screen's right edge.
 //
 function paintCave(ctx, width, groundY, toX, scale) {
   const edgeX = ForestCave.originX(LEVEL_WORLD_W)
-  const spot = ForestCave.trampSpot(LEVEL_WORLD_W, LEVEL_FLOOR_Y)
   const x = toX(edgeX)
   if (x + (ForestCave.hollowSpan(LEVEL_WORLD_W).x1 - edgeX) * scale > width) return
   ctx.save()
   ctx.translate(x, groundY)
   ctx.scale(scale, scale)
   ForestCave.paintStill(ctx, Math.max(0, (width - x) / scale), { x: edgeX, y: LEVEL_FLOOR_Y })
-  paintTrampMushroom(ctx, TrampMushroom.TRAMP_MUSHROOM.CAVE, spot.x - edgeX, spot.y - LEVEL_FLOOR_Y, CAVE_MUSHROOM_W, forestContactShadowRgb())
   ctx.restore()
 }
 //
@@ -712,15 +706,6 @@ function paintGroundPlants(ctx, rows, rng, width, layout, stones, toX, scale) {
 function growOn({ ctx, plants }, draw, opts) {
   const plant = draw(ctx, opts)
   plant && plants.push(plant)
-}
-//
-// A trampoline mushroom picture over its contact shadow, its cap as high as
-// the branch one's at `width` (the level bakes them all to one cap height).
-//
-function paintTrampMushroom(ctx, mushroom, x, groundY, width, shadow) {
-  const w = trampWidth(mushroom, width)
-  paintForestContactShadow(ctx, x, groundY, w * 0.45, CONTACT_SHADOW_RY, shadow)
-  TrampMushroom.paint(ctx, mushroom, x, groundY, w)
 }
 //
 // A trampoline picture's width with its cap as high as the branch one's at

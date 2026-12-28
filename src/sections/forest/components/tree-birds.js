@@ -173,6 +173,16 @@ export function onUpdate(inst, dt, dangers) {
 }
 
 /**
+ * The level's own birds that sit now (none in flight, none of the rows behind).
+ * @param {Object|null} inst - Birds inst
+ * @param {(x: number, y: number) => void} tell - Told where each one is
+ */
+export function tellSitting(inst, tell) {
+  if (!inst || inst.hidden) return
+  inst.birds.forEach(bird => bird.layer === 0 && bird.state === STATE.SIT && tell(bird.x, bird.y))
+}
+
+/**
  * How pale a row's birds are from now on.
  * @param {Object|null} inst - Birds inst
  * @param {number} row - Row

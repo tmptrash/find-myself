@@ -62,6 +62,11 @@ const BOW_CURVE = 6
 //
 const LIFT_EASE = 22
 //
+// Led along its trail (layOnTrail), it rears up with its front part only (REAR_CURVE), softer.
+//
+const LED_LIFT_EASE = 9
+const REAR_CURVE = 2.6
+//
 // Turning round with a stick on its back (the stick turn), it turns about
 // the stick's middle: its head goes first, the part under the stick
 // RIDE_TURN_LEAD of the turn after it, all of it as one with the stick, and
@@ -187,12 +192,34 @@ export function samplePredatorSpineHitPoints(inst) {
 }
 
 /**
- * True while any of the body is still going round a turn.
+ * True while any of the body is still going round a turn, or may be (one led by its trail).
  * @param {Object} inst - Predator inst
  * @returns {boolean}
  */
 export function isTurning(inst) {
-  return inst.turn.left > 0 || Boolean(inst.rideTurnPivot)
+  return inst.isLed || inst.turn.left > 0 || Boolean(inst.rideTurnPivot)
+}
+
+/**
+ * Lays the body on its head's trail (a centipede led along it: Predator.createLed), instead of tickBody.
+ * @param {Object} inst - Predator inst
+ * @param {number} dt - Seconds
+ * @param {(gone: number, out: Object) => Object} trailAt - Fills a point `gone` px behind the head: `x`, `yaw`, `lane` (px lower for being nearer to the viewer)
+ */
+export function layOnTrail(inst, dt, trailAt) {
+  const { segments, trailPoint } = inst
+  inst.liftNow += (inst.headLift - inst.liftNow) * Math.min(1, dt * LED_LIFT_EASE)
+  tickGait(inst, dt)
+  tickRise(inst, dt)
+  segments.forEach((seg, i) => {
+    const { x, yaw, lane } = trailAt(OFFSETS[i], trailPoint)
+    seg.vx = dt > 0 ? (x - seg.x) / dt : 0
+    seg.x = x
+    seg.yaw = yaw
+    seg.lane = lane
+    seg.link = GAPS[i]
+    seg.y = inst.groundAt(x) - ride(inst, i) - inst.liftNow * (1 - i / segments.length) ** REAR_CURVE - gaitLift(inst, i) + lane
+  })
 }
 
 /**
@@ -339,7 +366,7 @@ function tickSpeedStretch(inst, dt) {
 
 // Stands up while it is still (now tall, now low), keeps low on the move
 function tickRise(inst, dt) {
-  const still = !inst.swimming && Math.abs(inst.vx) < RISE_STILL_SPEED && inst.state !== 'feast'
+  const still = !inst.swimming && !inst.isLying && Math.abs(inst.vx) < RISE_STILL_SPEED && inst.state !== 'feast'
   inst.riseHold -= dt
   if (!still) {
     inst.riseTo = RISE_RUN

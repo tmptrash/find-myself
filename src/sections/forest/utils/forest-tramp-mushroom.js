@@ -4,8 +4,7 @@ import { applyForestGameplaySharpBake } from './forest-focus-depth.js'
 // The trampoline mushrooms' pictures from assets/forest/big_mushrooms.png
 // (a 6 × 4 sheet, counted row by row): the 13th — a big red cap with cream
 // spots — for the first trampoline (by the left tree's branch), the 14th — a flat cream
-// cap with brown spots — for the second (on the ground to the right), the
-// 5th — a small brown one on a tall stem — for the third (in the cave).
+// cap with brown spots — for the second (on the ground to the right).
 // Baked once per live k at the trampolines' cap height. The sheet loads once first
 // asked for (lazyPicture).
 //
@@ -21,11 +20,10 @@ const GRAIN_SEED = 7180
 // Each mushroom: its box on the sheet, the row of its stem's foot and the
 // top row of its cap (sheet px).
 //
-export const TRAMP_MUSHROOM = { BRANCH: 0, RIGHT: 1, CAVE: 2 }
+export const TRAMP_MUSHROOM = { BRANCH: 0, RIGHT: 1 }
 const MUSHROOMS = [
   { x: 55, y: 587, w: 178, h: 152, baseY: 737, capTopY: 590 },
-  { x: 259, y: 609, w: 220, h: 130, baseY: 738, capTopY: 612 },
-  { x: 1025, y: 130, w: 112, h: 145, baseY: 274, capTopY: 133 }
+  { x: 259, y: 609, w: 220, h: 130, baseY: 738, capTopY: 612 }
 ]
 //
 // Background key: a pixel this light whose channels differ by less than

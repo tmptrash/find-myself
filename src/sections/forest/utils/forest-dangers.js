@@ -1,9 +1,10 @@
 import * as AppleBug from '../components/apple-bug.js'
+import * as DenCentipede from '../components/den-centipede.js'
 import * as SpikyTomato from '../components/spiky-tomato.js'
 //
 // All that the forest's birds (tree-birds.js, runner-birds.js) are afraid of, as world points: the hero, the centipede
 // from end to end (every CENTIPEDE_EVERY-th joint of it), the apple bug out of its burrow (its middle BUG_UP px over the
-// ground), Valera, a falling bomb and where one has just burst (for BURST_SEC s).
+// ground), Valera, the cave's centipede while it is out, a falling bomb and where one has just burst (for BURST_SEC s).
 //
 const CENTIPEDE_EVERY = 4
 const BUG_UP = 20
@@ -24,11 +25,12 @@ export function create() {
  * @param {Object|null} predator - Centipede inst
  * @param {Object|null} appleBug - Apple bug inst
  * @param {Object|null} valera - Valera inst
+ * @param {Object|null} den - Inst of the cave's centipede
  * @param {Object|null} bombs - Bombs inst (spiky-tomato.js)
  * @param {number} now - The time (s)
  * @returns {Array<{x: number, y: number}>} The same list at every call
  */
-export function gather(inst, hero, predator, appleBug, valera, bombs, now) {
+export function gather(inst, hero, predator, appleBug, valera, den, bombs, now) {
   const { list, bug, burst } = inst
   list.length = 0
   hero && list.push(hero)
@@ -39,6 +41,7 @@ export function gather(inst, hero, predator, appleBug, valera, bombs, now) {
     list.push(bug)
   }
   valera && list.push(valera)
+  den && DenCentipede.addDangers(den, list, CENTIPEDE_EVERY)
   bombs && SpikyTomato.addFalling(bombs, list)
   now < burst.until && list.push(burst)
   return list

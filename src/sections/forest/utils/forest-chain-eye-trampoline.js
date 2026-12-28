@@ -3,9 +3,10 @@ import { getChainBuoyEyePos, triggerBuoyLandBlink } from './forest-chain-buoy.js
 import * as Sound from '../../../utils/sound.js'
 
 //
-// Cap colliders for the two leftmost stalk-eyes. A landing bounces the hero
-// toward the next step: second eye from the left, then the first, then the
-// shore-tree branch.
+// Cap colliders for the two leftmost stalk-eyes and the rightmost one. A
+// landing bounces the hero: on the left toward the next step (second eye from
+// the left, then the first, then the shore-tree branch), on the right one
+// (reached off the mushroom beside it) up and down on it.
 //
 const CHAIN_EYE_PAD_W = 22
 const CHAIN_EYE_PAD_HALF = CHAIN_EYE_PAD_W / 2
@@ -24,17 +25,16 @@ const PLATFORM_HIDE_Y = -5000
 
 export const CHAIN_EYE_ROLE_SECOND = 'chainTrampSecond'
 export const CHAIN_EYE_ROLE_FIRST = 'chainTrampFirst'
+export const CHAIN_EYE_ROLE_PRIZE = 'chainTrampPrize'
+const CHAIN_EYE_ROLES = [CHAIN_EYE_ROLE_SECOND, CHAIN_EYE_ROLE_FIRST, CHAIN_EYE_ROLE_PRIZE]
 
 /**
- * Invisible pads for the two leftmost stalk-eye trampolines.
+ * The stalk-eye trampolines: an invisible pad and its state for each.
  * @param {Object} k - Kaplay inst
- * @returns {{ secondPad: Object, firstPad: Object }}
+ * @returns {Array<Object>} Level's chainEyeTramp
  */
-export function createPads(k) {
-  return {
-    secondPad: makePad(k),
-    firstPad: makePad(k)
-  }
+export function create(k) {
+  return CHAIN_EYE_ROLES.map(role => ({ role, pad: makePad(k), cooldown: 0, x: 0, capTopY: 0, wasOnCap: false }))
 }
 
 /**
@@ -45,17 +45,13 @@ export function syncChainEyeTrampPads(inst) {
   const chain = inst.chainEyeTramp
   if (!chain || !inst.chainBuoys) return
   const char = inst.heroInst?.character
-  if (inst.chainEyeBounceAir && char?.isGrounded?.()) {
-    const platform = char.curPlatform?.()
-    platform !== chain.secondPad && platform !== chain.firstPad && (inst.chainEyeBounceAir = null)
-  }
-  syncOneChainEyePad(inst, chain.second, chain.secondPad, CHAIN_EYE_ROLE_SECOND)
-  syncOneChainEyePad(inst, chain.first, chain.firstPad, CHAIN_EYE_ROLE_FIRST)
+  inst.chainEyeBounceAir && char?.isGrounded?.() && !isHeroOnPad(chain, char) && (inst.chainEyeBounceAir = null)
+  chain.forEach(state => syncOneChainEyePad(inst, state))
   updateStalkEyeLandBlinks(inst)
 }
 
 /**
- * Late-pass bounce attempts for both stalk-eye caps.
+ * Late-pass bounce attempts for the stalk-eye caps.
  * @param {Object} inst - Forest level inst
  * @returns {boolean} True if a bounce fired this frame
  */
@@ -67,32 +63,20 @@ export function tryChainEyeTrampBounces(inst) {
   if (!char?.pos) return false
   const heroX = char.pos.x
   let bounced = false
-  bounced = tryOneChainEyeBounce(inst, chain.second, chain.secondPad, hero, char, heroX) || bounced
-  bounced = tryOneChainEyeBounce(inst, chain.first, chain.firstPad, hero, char, heroX) || bounced
+  chain.forEach(state => (bounced = tryOneChainEyeBounce(inst, state, hero, char, heroX) || bounced))
   return bounced
 }
 
 /**
- * Builds runtime state for the two stalk-eye trampolines.
- * @returns {Object}
- */
-export function createChainEyeTrampStates() {
-  return {
-    second: { role: CHAIN_EYE_ROLE_SECOND, active: true, cooldown: 0, x: 0, capTopY: 0, wasOnCap: false },
-    first: { role: CHAIN_EYE_ROLE_FIRST, active: true, cooldown: 0, x: 0, capTopY: 0, wasOnCap: false }
-  }
-}
-
-/**
- * Whether the hero stands on one of the two stalk-eye cap pads (a landing
+ * Whether the hero stands on one of the stalk-eye cap pads (a landing
  * there bounces him off at once, so it is no place to come back to).
- * @param {Object|null} chain - Level's chainEyeTramp (pads and states)
+ * @param {Array<Object>|null} chain - Level's chainEyeTramp
  * @param {Object|null} char - Hero character
  * @returns {boolean}
  */
 export function isHeroOnPad(chain, char) {
   const platform = char?.curPlatform?.()
-  return Boolean(chain && platform) && (platform === chain.secondPad || platform === chain.firstPad)
+  return Boolean(chain && platform) && chain.some(state => state.pad === platform)
 }
 
 function makePad(k) {
@@ -111,11 +95,11 @@ function findChainBuoy(inst, role) {
   return inst.chainBuoys?.buoys?.find(b => b.chainTrampRole === role) ?? null
 }
 
-function syncOneChainEyePad(inst, state, pad, role) {
-  if (!state || !pad) return
+function syncOneChainEyePad(inst, state) {
+  const { pad, role } = state
   const buoy = findChainBuoy(inst, role)
   const char = inst.heroInst?.character
-  if (!buoy || !state.active || inst.chainBuoys.hidden) {
+  if (!buoy || inst.chainBuoys.hidden) {
     state.capTopY = 0
     parkPad(char, pad)
     return
@@ -151,7 +135,7 @@ function shouldChainEyePadCatchHero(heroX, footY, velY, state) {
 }
 
 function isHeroAtChainEyeCap(heroX, footY, state, char, pad) {
-  if (!state?.active || !state.capTopY) return false
+  if (!state.capTopY) return false
   const yOk = footY >= state.capTopY - CHAIN_EYE_CAP_Y_SLACK &&
     footY <= state.capTopY + CHAIN_EYE_CAP_SNAP_BELOW
   if (!yOk) return false
@@ -163,14 +147,13 @@ function isHeroAtChainEyeCap(heroX, footY, state, char, pad) {
   return Math.abs(heroX - state.x) < CHAIN_EYE_CAP_STAND_HALF
 }
 
-function tryOneChainEyeBounce(inst, state, pad, hero, char, heroX) {
-  if (!state?.active) return false
+function tryOneChainEyeBounce(inst, state, hero, char, heroX) {
   if (state.cooldown > 0) {
     state.cooldown -= inst.k.dt()
     return false
   }
   const footY = char.pos.y + CHAIN_EYE_FOOT_DETECT_Y
-  if (!isHeroAtChainEyeCap(heroX, footY, state, char, pad)) return false
+  if (!isHeroAtChainEyeCap(heroX, footY, state, char, state.pad)) return false
   if ((char.vel?.y ?? 0) < CHAIN_EYE_LAUNCH_MIN_VEL_Y) return false
   const launch = Math.round(CFG.game.jumpForce * CHAIN_EYE_TRAMP_BOOST_MULT)
   if (typeof char.jump === 'function') char.jump(launch)
@@ -198,7 +181,7 @@ function parkPad(char, pad) {
 }
 //
 // Closes stalk-eyes (and lets them huff) when the hero's feet first touch the
-// cap (chain tramp pair and the tall prize eye east of the mushroom).
+// cap.
 //
 function updateStalkEyeLandBlinks(inst) {
   const char = inst.heroInst?.character
@@ -206,28 +189,23 @@ function updateStalkEyeLandBlinks(inst) {
   const heroX = char.pos.x
   const footY = char.pos.y + CHAIN_EYE_FOOT_DETECT_Y
   const time = inst.chainBuoys.time ?? 0
-  const chain = inst.chainEyeTramp
   const sound = inst.sound ?? null
-  chain && tryStalkEyeLandBlink(findChainBuoy(inst, CHAIN_EYE_ROLE_SECOND), chain.secondPad, chain.second, heroX, footY, char, time, sound)
-  chain && tryStalkEyeLandBlink(findChainBuoy(inst, CHAIN_EYE_ROLE_FIRST), chain.firstPad, chain.first, heroX, footY, char, time, sound)
-  const prize = inst.chainBuoys.buoys?.find(b => b.prizeEye)
-  prize && tryStalkEyeLandBlink(prize, null, prize, heroX, footY, char, time, sound)
+  inst.chainEyeTramp.forEach(state => tryStalkEyeLandBlink(findChainBuoy(inst, state.role), state, heroX, footY, char, time, sound))
 }
 //
 // On the first touch of the cap the eye shuts and huffs ("hmph").
 //
-function tryStalkEyeLandBlink(buoy, pad, latch, heroX, footY, char, time, sound) {
-  if (!buoy || !latch) return
+function tryStalkEyeLandBlink(buoy, state, heroX, footY, char, time, sound) {
+  if (!buoy) return
   const cap = buoyCapState(buoy, time)
-  const onCap = isHeroAtChainEyeCap(heroX, footY, cap, char, pad)
-  const was = latch.wasOnCap ?? latch.wasHeroOnCap ?? false
-  if (latch.wasOnCap !== undefined) latch.wasOnCap = onCap
-  else latch.wasHeroOnCap = onCap
+  const onCap = isHeroAtChainEyeCap(heroX, footY, cap, char, state.pad)
+  const was = state.wasOnCap
+  state.wasOnCap = onCap
   if (!onCap || was) return
   triggerBuoyLandBlink(buoy)
   sound && Sound.playStalkEyeHmph(sound)
 }
 function buoyCapState(buoy, time) {
   const eye = getChainBuoyEyePos(buoy, time)
-  return { active: true, x: eye.x, capTopY: eye.y - 4 }
+  return { x: eye.x, capTopY: eye.y - 4 }
 }

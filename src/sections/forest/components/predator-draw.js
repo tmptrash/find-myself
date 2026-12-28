@@ -342,7 +342,10 @@ export function create(k) {
  * @param {Object} inst - Predator inst
  */
 export function onDraw(inst) {
-  if (!isInView(inst)) return
+  if (!isInView(inst)) {
+    inst.drawAmid?.()
+    return
+  }
   const { batch, k } = inst.look
   PolyBatch.reset(batch)
   drawRuns(inst)
@@ -365,21 +368,34 @@ function isInView(inst) {
 //
 // The body from its tail to its head, run by run: a run is a stretch of
 // segments all going the same way, drawn whole — its far
-// legs, its body, its near legs — before the next one over it.
+// legs, its body, its near legs — before the next one over it. What it lies round (drawAmid) comes
+// under all that goes to the left (its near side) and over the rest.
 //
 function drawRuns(inst) {
   const last = inst.segments.length - 1
   const links = linksOf(inst)
   let from = last
+  let isAmidDrawn = !inst.drawAmid
   while (from > 0) {
     let to = from
     while (to > 1 && links[to - 1] === links[from]) to--
+    links[from] < 0 && !isAmidDrawn && drawAmid(inst)
+    isAmidDrawn ||= links[from] < 0
     from === last && drawTail(inst)
     drawLegs(inst, to, from, false)
     drawBody(inst, to, from)
     drawLegs(inst, to, from, true)
     from = to - 1
   }
+  isAmidDrawn || drawAmid(inst)
+}
+//
+// What it lies round is a picture: the body so far goes to the screen before it.
+//
+function drawAmid(inst) {
+  const { batch, k } = inst.look
+  PolyBatch.flush(batch, k, 1)
+  inst.drawAmid()
 }
 //
 // Which way each segment goes (1 right, -1 left).

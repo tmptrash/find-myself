@@ -13,6 +13,7 @@ import * as CanvasBackdrop from '../../../utils/canvas-backdrop.js'
 import * as TrampMushroom from '../utils/forest-tramp-mushroom.js'
 import { downloadPicture } from '../utils/forest-picture.js'
 import * as Predator from '../components/predator.js'
+import * as DenCentipede from '../components/den-centipede.js'
 import { toCanvas, createCanvasAtlasBuilder, shuffledCopy, bindBackToMenuKeys, bindStartGameKeys, releaseGamePhysicalKeys } from '../../../utils/helper.js'
 import {
   FOREST_PAL,
@@ -81,6 +82,7 @@ import * as ForestFootParticles from '../utils/forest-foot-particles.js'
 import * as ChainBuoy from '../utils/forest-chain-buoy.js'
 import { forestEyeBerryColors } from '../utils/forest-eye-berry.js'
 import * as ChainEyeTramp from '../utils/forest-chain-eye-trampoline.js'
+import * as AppleRoll from '../utils/forest-apple-roll.js'
 import * as BombTree from '../utils/forest-bomb-tree.js'
 import * as EyeFlower from '../components/eye-flower.js'
 import * as Lake from '../../../components/lake.js'
@@ -543,7 +545,6 @@ const HORIZ_PLATFORM_H = 16
 const BRANCH_PLAT_COLLISION_DROP_Y = 2
 const SPAWN_MODE_BRANCH = 'branch'
 const SPAWN_MODE_GROUND = 'ground'
-const SPAWN_MODE_CAVE = 'cave'
 //
 // Anti-tunnel band below the start branch — catches falls before lake-floor snap
 //
@@ -885,6 +886,12 @@ const GROUND_FRONT_Z = 20
 //
 const PIT_CAVE_HERO_FOREGROUND_Z = GROUND_FRONT_Z + 14
 const PIT_CAVE_FRONT_STONES_Z = PIT_CAVE_HERO_FOREGROUND_Z + 1
+//
+// The cave's centipede: behind the hero, over the ground it comes out on. A hero saved nearer than DEN_SPAWN_GAP px to
+// the cave's mouth, or in it, comes back that far off.
+//
+const DEN_CENTIPEDE_Z = CFG.visual.zIndex.player - 1
+const DEN_SPAWN_GAP = 260
 //
 // Colour-world forest floor: ground, hill and cream mushrooms behind the hero (under
 // the decor mushrooms at z 7), ferns and plumes in front of him.
@@ -1534,6 +1541,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       leaveForestBirdsLoopAudio()
       Sound.stopWingHum(sound)
       Sound.stopForestPredatorHiss(sound)
+      zones._sceneRef?.den && DenCentipede.release(zones._sceneRef.den)
       CaveSound.stop(deathSound)
     }
     //
@@ -1624,7 +1632,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     const hasSavedPose = lastSpawnX != null && lastSpawnY != null && lastSpawnMode
     if (hasSavedPose) {
       heroSpawnX = lastSpawnX
-      heroSpawnY = lastSpawnMode === SPAWN_MODE_CAVE ? lastSpawnY : overGroundY(lastSpawnX, lastSpawnY)
+      heroSpawnY = overGroundY(lastSpawnY)
     }
     //
     // A ground-mode pose saved in the air over a mushroom (left mid-bounce)
@@ -1638,17 +1646,14 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       trampX
     }) !== heroSpawnX
     overTrampoline && (heroSpawnY = groundSpawnY)
-    const spawnElevated = hasSavedPose && lastSpawnMode !== SPAWN_MODE_CAVE &&
-      heroSpawnY + SURFACE_DETECT_Y < FLOOR_Y - LOG_SNAP_STANDING_MAX
-    const wasInCaveSpawn = lastSpawnMode === SPAWN_MODE_CAVE
-    const holdHeroOnSpawn = spawnElevated || wasInCaveSpawn
+    const spawnElevated = hasSavedPose && heroSpawnY + SURFACE_DETECT_Y < FLOOR_Y - LOG_SNAP_STANDING_MAX
     //
     // A saved/derived ground spawn landing right on a mushroom's bounce cap
     // (branch tramp near the tree, or the far right tramp) would launch the
     // hero into the air the instant the level loads — pull it clear to
     // whichever side is closer.
     //
-    lastSpawnMode !== SPAWN_MODE_CAVE && hasSavedPose && !spawnElevated &&
+    hasSavedPose && !spawnElevated &&
       (heroSpawnX = nudgeForestHeroSpawnAwayFromTrampolines({
         spawnX: heroSpawnX,
         spawnOnBranch: false,
@@ -1683,7 +1688,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     // Forest level: no particle assembly on spawn (first visit or reload).
     //
     Hero.spawn(heroInst)
-    holdHeroOnSpawn && holdForestHeroForElevatedSpawn(heroInst)
+    spawnElevated && holdForestHeroForElevatedSpawn(heroInst)
     forestLevel0LiveHeroChar = heroInst.character
     //
     // The camera keeps the height it has for the hero on the ground and only
@@ -1837,7 +1842,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       touchDeathRespawnWait: null,
       forestHeroCreateCfg,
       pitCaveHeroForeground: false,
-      pitCaveTrampWasAboveCap: false,
       trampBundle,
       branchTrampBundle,
       trampPad,
@@ -1886,6 +1890,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
         { x1: horizBranch.x1, x2: horizBranch.x2, y: branchPlatY, h: HORIZ_PLATFORM_H }
       ],
       treeFruitSpots: [],
+      appleRoll: AppleRoll.create(),
       treeApples,
       appleSpan: spanOfApples(leftTreeApples(LEFT_TREE_FOOT)),
       treeFruitAnchorCfg,
@@ -1963,8 +1968,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     inst.zones._sceneRef = inst
     if (await forestBootstrapPause(bootstrap, 91, session)) return
     inst.pit = ForestCave.create({ k, worldW: WORLD_W, floorY: FLOOR_Y })
-    applyForestCaveSpawnResume(inst, heroSpawnX, heroSpawnY, wasInCaveSpawn)
-    setupForestPitCaveTrampoline(inst)
+    createForestDen(inst, groundLine)
     inst.footParticles = ForestFootParticles.create({ k })
     inst.deathFlies = DeathFireflies.create({ k, z: DEATH_FIREFLY_Z })
     inst.bittenHero = BittenHero.create(k)
@@ -2031,11 +2035,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       }
       inst._shoreBranchTunnelArmed = true
     }
-    const chainEyePads = ChainEyeTramp.createPads(k)
-    inst.chainEyeTramp = {
-      ...chainEyePads,
-      ...ChainEyeTramp.createChainEyeTrampStates()
-    }
+    inst.chainEyeTramp = ChainEyeTramp.create(k)
     inst.chainEyeBounceAir = null
     settledFor.has(k) || await BombTree.loadForestBombTrees()
     if (forestInitStale(session)) return
@@ -2445,20 +2445,6 @@ function syncForestPitCaveFlag(inst) {
   inst._inForestPitCave = isHeroInsideForestPitCave(char.pos.x, footY)
 }
 //
-// Restores a saved cave pose after the pit collider is ready, and lets the
-// hero held over the not yet built pit floor feel gravity again from rest.
-//
-function applyForestCaveSpawnResume(inst, heroSpawnX, heroSpawnY, wasInCave) {
-  if (!wasInCave) return
-  const ch = inst.heroInst?.character
-  if (!ch?.exists?.()) return
-  ch.pos.x = heroSpawnX
-  ch.pos.y = inst.pit ? ForestCave.heroStandY(inst.pit) : heroSpawnY
-  ch.vel && (ch.vel.x = 0, ch.vel.y = 0)
-  ch.gravityScale = 1
-  snapForestCameraToHero(inst.camera, inst.heroInst, true)
-}
-//
 // Tree branches, other raised platforms and the cave's floor are built later
 // in the bootstrap, so a hero saved up there (or in the cave) would fall
 // during loading frames — through the cave's floor's place into the void.
@@ -2507,7 +2493,8 @@ function airborneSpawnY(inst, char) {
 //
 function savedForestSpawnX() {
   const x = get(KEY_LAST_SPAWN_X, null)
-  return x > FORMER_OPEN_X ? x + WORLD_W_TO_CAVE - get(KEY_LAST_SPAWN_WORLD_W, FORMER_WORLD_W) : x
+  if (!(x > FORMER_OPEN_X)) return x
+  return Math.min(x + WORLD_W_TO_CAVE - get(KEY_LAST_SPAWN_WORLD_W, FORMER_WORLD_W), ForestCave.mouthLeftX(WORLD_W) - DEN_SPAWN_GAP)
 }
 //
 // Stores spawn pose for the next reload (menu exit, death, or scene leave).
@@ -2517,10 +2504,6 @@ function writeForestLastSpawnKeys(inst, heroX, heroY) {
   set(KEY_LAST_SPAWN_X, heroX)
   set(KEY_LAST_SPAWN_Y, heroY)
   set(KEY_LAST_SPAWN_WORLD_W, WORLD_W_TO_CAVE)
-  if (isHeroInsideForestPitCave(heroX, footY)) {
-    set(KEY_LAST_SPAWN_MODE, SPAWN_MODE_CAVE)
-    return
-  }
   if (isHeroOverStartBranchX(inst, heroX) &&
     footY <= inst.startBranch.y + LOG_SNAP_STANDING_MAX) {
     set(KEY_LAST_SPAWN_MODE, SPAWN_MODE_BRANCH)
@@ -3637,6 +3620,7 @@ function addForestPrizeEyeSpot(spots, trampX) {
   }
   spots.push(buildForestChainBuoySpot(prizeX, {
     prizeEye: true,
+    chainTrampRole: ChainEyeTramp.CHAIN_EYE_ROLE_PRIZE,
     segmentCount: FOREST_PRIZE_EYE_SEGMENTS,
     segmentLen: FOREST_PRIZE_EYE_SEGMENT_LEN,
     segmentWidth: FOREST_PRIZE_EYE_SEGMENT_WIDTH,
@@ -4338,15 +4322,13 @@ function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, decorA
 // TrampMushroom.TRAMP_MUSHROOM) with its cap TRAMP_CAP_TOP_H over its foot.
 //
 function createMushroomTrampoline(k, trampX, floorY, zones, opts = {}) {
-  const pitCaveTramp = Boolean(opts.pitCaveTramp)
   const mushroom = opts.mushroom ?? TrampMushroom.TRAMP_MUSHROOM.BRANCH
   const sprite = TrampMushroom.bake(k, mushroom, TrampMushroom.widthForCapHeight(mushroom, TRAMP_CAP_TOP_H))
   const state = {
     cooldown: 0,
     x: trampX,
     homeX: trampX,
-    floorY,
-    pitCaveTramp
+    floorY
   }
   const drawLayer = k.add([
     k.z(opts.drawZ ?? 6),
@@ -4363,7 +4345,7 @@ function createMushroomTrampoline(k, trampX, floorY, zones, opts = {}) {
 //
 function drawTrampoline(k, zones, state, sprite, paint = null) {
   if (!sprite) return
-  if (zones.trampsHidden && !state.pitCaveTramp) return
+  if (zones.trampsHidden) return
   const view = forestCameraViewXRange(k, zones._sceneRef, TRAMP_CAP_W)
   if (view && (state.x < view.x1 || state.x > view.x2)) return
   const pos = state._posScratch ?? (state._posScratch = k.vec2(0, 0))
@@ -5065,7 +5047,7 @@ function backdropBirdRow(camera, { speed, bleed }, stood) {
 // All the birds are afraid of now (forest-dangers.js): whoever is not hidden in the layers panel.
 //
 function forestDangers(inst) {
-  const { predator, appleBug, valera, spikyTomatoes } = inst
+  const { predator, appleBug, valera, den, spikyTomatoes } = inst
   inst.dangers ??= Dangers.create()
   return Dangers.gather(
     inst.dangers,
@@ -5073,6 +5055,7 @@ function forestDangers(inst) {
     !predator?.obj?.hidden && shows(inst, Layers.LAYER.CENTIPEDE) ? predator : null,
     shows(inst, Layers.LAYER.APPLE_BUG) ? appleBug : null,
     shows(inst, Layers.LAYER.VALERA) ? valera : null,
+    shows(inst, Layers.LAYER.CENTIPEDE) ? den : null,
     showsBombs(inst) ? spikyTomatoes : null,
     inst.k.time()
   )
@@ -5403,7 +5386,6 @@ function isOnTrampolineCap(inst, char, state = inst.trampState) {
   const heroX = char.pos.x
   const heroFeet = char.pos.y + SURFACE_DETECT_Y
   if (!isHeroAtTrampolineCap(heroX, heroFeet, state)) return false
-  if (state.pitCaveTramp) return true
   return !inst.zones.trampsHidden
 }
 //
@@ -5459,7 +5441,6 @@ function parkTrampolinePad(char, pad) {
 function syncTrampolinePad(inst) {
   syncOneTrampolinePad(inst, inst.trampPad, inst.trampState, 'trampBounceAir')
   syncOneTrampolinePad(inst, inst.branchTrampPad, inst.branchTrampState, 'branchTrampBounceAir')
-  syncOneTrampolinePad(inst, inst.pitCaveTrampPad, inst.pitCaveTrampState, 'pitCaveTrampBounceAir')
 }
 //
 // Positions one invisible cap collider — never hide it while the hero rides that cap.
@@ -5467,8 +5448,7 @@ function syncTrampolinePad(inst) {
 function syncOneTrampolinePad(inst, pad, state, bounceAirKey) {
   const char = inst.heroInst?.character
   if (!pad || !state) return
-  const pitPad = state.pitCaveTramp
-  const colliderActive = pitPad || !inst.zones.trampsHidden
+  const colliderActive = !inst.zones.trampsHidden
   //
   // A hero riding the centipede's stick passes the cap — a live pad here
   // shoved him up over the mushroom.
@@ -5494,9 +5474,7 @@ function syncOneTrampolinePad(inst, pad, state, bounceAirKey) {
   grounded && !onCap && velY >= 0 && (inst[bounceAirKey] = false)
   const bounceAir = Boolean(inst[bounceAirKey])
   const inCapBand = heroFeet >= capTop - 14 && heroFeet <= capTop + TRAMP_PAD_FEET_BELOW
-  const onMainFloorLane = !pitPad && isHeroFeetOnMainFloorLane(heroFeet)
-  const onPitFloorLane = pitPad && grounded && isHeroOnForestPitFloor(inst, char, grounded, heroFeet)
-  const onWalkLane = onMainFloorLane || onPitFloorLane
+  const onWalkLane = isHeroFeetOnMainFloorLane(heroFeet)
   const stickyCap = !onWalkLane && nearX && inCapBand &&
     (onCap || bounceAir || grounded || velY > -160)
   if (stickyCap || onCap || bounceAir) {
@@ -5508,9 +5486,7 @@ function syncOneTrampolinePad(inst, pad, state, bounceAirKey) {
   // Never yank the invisible pad off-screen while the hero rides the cap —
   // Kaplay carries static bodies with their platform (looks like he vanishes).
   //
-  const walkingPastOnFloor = pitPad
-    ? isHeroWalkingPastPitCaveTrampOnFloor(inst, char, heroFeet)
-    : isHeroWalkingPastTrampOnMainFloor(char, heroFeet)
+  const walkingPastOnFloor = isHeroWalkingPastTrampOnMainFloor(char, heroFeet)
   const fallingOntoCap = !inst.wasGrounded && nearX && inCapBand && velY >= -40 && !onWalkLane
   const padLatch = (state._capPadLatch ?? 0) > 0
   const needsPad = colliderActive && !onWalkLane && (onCap || bounceAir || padLatch || stickyCap ||
@@ -5731,7 +5707,6 @@ function runForestTrampolineLatePass(inst) {
   if (!char?.pos) return
   clampHeroIntoTrampolineCapX(char, inst.trampState)
   clampHeroIntoTrampolineCapX(char, inst.branchTrampState)
-  clampHeroIntoTrampolineCapX(char, inst.pitCaveTrampState)
   const heroX = char.pos.x
   const onRightTrampCap = isOnTrampolineCap(inst, char, inst.trampState)
   const onBranchTrampCap = isOnTrampolineCap(inst, char, inst.branchTrampState)
@@ -5752,11 +5727,6 @@ function runForestTrampolineLatePass(inst) {
       () => onBranchTrampolineBounce(inst),
       'branchTrampBounceAir'
     ) || bounced
-  }
-  const onPitCaveTrampCap = isOnTrampolineCap(inst, char, inst.pitCaveTrampState)
-  if (inst.pitCaveTrampState &&
-    wantsTrampolineCapLaunch(inst, char, onPitCaveTrampCap, inst.pitCaveTrampState)) {
-    bounced = tryPitCaveTrampTeleport(inst, inst.pitCaveTrampState, char) || bounced
   }
   bounced = ChainEyeTramp.tryChainEyeTrampBounces(inst) || bounced
   bounced && syncTrampolinePad(inst)
@@ -5892,9 +5862,50 @@ function checkForestTouchDeath(inst, heroX, heroFootY) {
   if (isOnForestLakeDryFooting(inst, heroX, heroFootY)) return
   if (Predator.isTouchingHero(inst.predator, heroX, heroFootY)) {
     Predator.notifyKill(inst.predator)
-    triggerForestTouchDeath(inst, 'predator')
+    triggerForestTouchDeath(inst, 'predator', inst.predator)
     return
   }
+  if (!inst.den || !DenCentipede.isTouchingHero(inst.den, heroX, heroFootY)) return
+  triggerForestTouchDeath(inst, 'predator', inst.den.body)
+  DenCentipede.onBite(inst.den)
+}
+//
+// The centipede that lives in the cave: it hears the hero as the other one sees him, the birds, the apple bug and
+// the other centipede by its mouth, and lives on whatever becomes of him.
+//
+function createForestDen(inst, groundLine) {
+  const { k, pit, sound } = inst
+  const mouthX = ForestCave.mouthLeftX(WORLD_W)
+  inst.den = DenCentipede.create({
+    k,
+    z: DEN_CENTIPEDE_Z,
+    mouthX,
+    rockX: ForestCave.rockX(WORLD_W),
+    groundY: FLOOR_Y,
+    nest: ForestCave.nestSpot(WORLD_W, FLOOR_Y),
+    floorAt: x => (x > mouthX ? ForestCave.floorAt(pit, x) : FLOOR_Y),
+    surfaceRay: (x, fromY, depth) => ForestCave.raycast(pit, x, fromY, depth) ?? ForestGroundLine.raycast(groundLine, x, fromY, depth),
+    sfx: sound
+  })
+}
+function tickForestDen(inst, dt) {
+  const { den, predator, appleBug, runners, treeBirds } = inst
+  if (!den) return
+  den.body.obj.hidden = !shows(inst, Layers.LAYER.CENTIPEDE)
+  if (den.body.obj.hidden) return
+  const pos = inst.heroInst?.character?.pos
+  const isHunted = pos && canForestDenHuntHero(inst)
+  DenCentipede.hearHero(den, isHunted ? pos : null, isHunted && isHeroInsideForestPitCave(pos.x, pos.y + SURFACE_DETECT_Y))
+  const hear = den.hear
+  runners && !runners.hidden && runners.birds.forEach(bird => hear(bird.x, FLOOR_Y))
+  TreeBirds.tellSitting(treeBirds, hear)
+  AppleBug.isOnSurface(appleBug) && shows(inst, Layers.LAYER.APPLE_BUG) && hear(appleBug.x, FLOOR_Y)
+  predator && !predator.obj.hidden && hear(predator.x, FLOOR_Y)
+  DenCentipede.onUpdate(den, dt)
+}
+function canForestDenHuntHero(inst) {
+  if (inst.drowning || inst.deathHandled) return false
+  return !isForestRespawnGrace(inst) && !isForestHeroUnseen(inst) && !FlowerGrab.isActive(inst.flowerGrab)
 }
 //
 // The hero's safe blinking moment after he comes back from a death (see
@@ -5915,7 +5926,7 @@ function isForestRespawnGrace(inst) {
 // level's own dusty ground-burst (bigger, and spread upward too) instead of
 // the generic body-square explosion.
 //
-function triggerForestTouchDeath(inst, cause) {
+function triggerForestTouchDeath(inst, cause, biter = null) {
   if (inst.deathHandled || isForestHeroShielded(inst)) return
   const hero = inst.heroInst
   const char = hero?.character
@@ -5931,18 +5942,17 @@ function triggerForestTouchDeath(inst, cause) {
   Hero.destroy(hero)
   forestLevel0LiveHeroChar = null
   triggerForestCameraShake(inst)
-  cause === DEATH_BY_ANTS ? BittenHero.start(inst.bittenHero, deathX, deathY, 0, 0, ANTS_DENT) : biteForestHero(inst, deathX, deathY)
+  cause === DEATH_BY_ANTS ? BittenHero.start(inst.bittenHero, deathX, deathY, 0, 0, ANTS_DENT) : biteForestHero(inst, biter, deathX, deathY)
   finishForestTouchDeath(inst, cause)
 }
 //
-// The centipede's jaws have closed on the hero (his middle at x, y): the
+// A centipede's jaws have closed on the hero (his middle at x, y): the
 // wet bite, and he is drawn dented in from its side where its head is,
 // till he breaks into his fireflies (tickForestBittenHero).
 //
-function biteForestHero(inst, x, y) {
-  const pred = inst.predator
+function biteForestHero(inst, biter, x, y) {
   CaveSound.playBite(inst.deathSound, DEATH_BITE_LOUD)
-  BittenHero.start(inst.bittenHero, x, y, pred ? pred.y - y : 0, pred && pred.x > x ? 1 : -1)
+  BittenHero.start(inst.bittenHero, x, y, biter ? biter.y - y : 0, biter && biter.x > x ? 1 : -1)
 }
 //
 // The bitten hero, dented deeper and deeper; at the end of it he breaks
@@ -5996,11 +6006,10 @@ function glideForestCameraToStump(inst) {
   })
 }
 //
-// The hero's Y at a spot, never down in the soil: one killed in the cave comes
-// back over the centipede's ground, and the cave's depth is no place there.
+// A saved Y, never down in the soil: one saved in the cave is no place on the ground before it.
 //
-function overGroundY(x, y) {
-  return isHeroInsideForestPitCave(x, y + SURFACE_DETECT_Y) ? y : Math.min(y, FLOOR_Y - SURFACE_DETECT_Y)
+function overGroundY(y) {
+  return Math.min(y, FLOOR_Y - SURFACE_DETECT_Y)
 }
 //
 // Picks ground X behind the crawler (opposite its facing) at the current head
@@ -6194,13 +6203,6 @@ function refreshForestBranchJumpState(inst, char) {
   const grounded = char.isGrounded?.() ?? false
   const velY = char.vel?.y ?? 0
   if (!grounded && Math.abs(velY) > 64) return
-  if (grounded && inst._pitMushroomBranchLaunchLatch) {
-    Hero.syncPlatformLanding(hero)
-    hero.jumpPhase = 'none'
-    hero.wasJumping = false
-    hero.postLandAirLock = 0
-    inst._pitMushroomBranchLaunchLatch = false
-  }
   hero.canJump = true
   hero.jumpDisabled = false
   hero.controllable = true
@@ -6222,18 +6224,6 @@ function refreshForestMainGroundJumpState(inst, char, grounded, footY) {
   if (!hero || forestHeroInTrampLandingPose(hero)) return
   const velY = char.vel?.y ?? 0
   if (Math.abs(velY) > 48) return
-  if (grounded && inst._pitMushroomBranchLaunchLatch) {
-    Hero.syncPlatformLanding(hero)
-    hero.jumpPhase = 'none'
-    hero.wasJumping = false
-    hero.postLandAirLock = 0
-    inst._pitMushroomBranchLaunchLatch = false
-    hero.canJump = true
-    hero.jumpDisabled = false
-    hero.controllable = true
-    hero.controlsDisabled = false
-    return
-  }
   if (hero.jumpPhase !== 'jumping') return
   Hero.syncPlatformLanding(hero)
   hero.wasJumping = false
@@ -6340,8 +6330,6 @@ function syncForestHeroTrampolinePads(inst, char, heroX, footY) {
     snapHeroToOneTrampolineCap(inst, char, heroX, footY, inst.trampState)
   inst.zones.trampsHidden ||
     snapHeroToOneTrampolineCap(inst, char, heroX, footY, inst.branchTrampState)
-  inst.pitCaveTrampState &&
-    snapHeroToOneTrampolineCap(inst, char, heroX, footY, inst.pitCaveTrampState)
   pinHeroToMainFloorOverTrampoline(inst, char, inst.trampState)
   pinHeroToMainFloorOverTrampoline(inst, char, inst.branchTrampState)
   syncTrampolinePad(inst)
@@ -6366,6 +6354,7 @@ function onUpdate(inst) {
     const drownChar = inst.heroInst?.character
     inst.forestDrownHeroClipLock && drownChar && (drownChar.hidden = true)
     Predator.hush(inst.predator)
+    inst.den && Predator.hush(inst.den.body)
     inst.dreamBubble && DreamBubble.onUpdate(inst.dreamBubble, k.dt(), false)
     updateForestCamera(inst)
     return
@@ -6379,6 +6368,7 @@ function onUpdate(inst) {
   inst.flowerGrab && FlowerGrab.onUpdate(inst.flowerGrab, k.dt())
   inst.valeraCine && ValeraCine.onUpdate(inst.valeraCine, k.dt(), !inst.deathHandled && !inst.drowning)
   inst.predator && !inst.predator.obj?.hidden && Predator.update(inst.predator, k.dt())
+  tickForestDen(inst, k.dt())
   syncPredatorStickDrawOrder(inst)
   syncTrampsBehindPredator(inst)
   inst.spikyTomatoes && showsBombs(inst) && inst.predator && !inst.predator.obj?.hidden &&
@@ -6403,8 +6393,6 @@ function onUpdate(inst) {
   inst.trampState.cooldown > 0 && (inst.trampState.cooldown = Math.max(0, inst.trampState.cooldown - k.dt()))
   inst.branchTrampState?.cooldown > 0 &&
     (inst.branchTrampState.cooldown = Math.max(0, inst.branchTrampState.cooldown - k.dt()))
-  inst.pitCaveTrampState?.cooldown > 0 &&
-    (inst.pitCaveTrampState.cooldown = Math.max(0, inst.pitCaveTrampState.cooldown - k.dt()))
   const hero = inst.heroInst
   const char = hero?.character
   if (!char?.pos) return
@@ -6429,6 +6417,7 @@ function onUpdate(inst) {
   const grounded = char.isGrounded?.() ?? false
   const justLanded = grounded && !inst.wasGrounded
   const justJumped = !grounded && inst.wasGrounded && char.vel.y < 0
+  AppleRoll.onUpdate(inst.appleRoll, inst, { x: heroX, footY, grounded }, FLOOR_Y, k.dt())
   trackForestSafeHeroPose(inst, char, heroX, footY, grounded)
   //
   // refreshForestMainGroundJumpState clears wasJumping before foot bursts run —
@@ -7158,11 +7147,6 @@ function forestHeroInTrampLandingPose(hero) {
 function wantsTrampolineCapLaunch(inst, char, onCap, state) {
   if (!onCap || !state || state.cooldown > 0) return false
   const footY = char.pos.y + SURFACE_DETECT_Y
-  //
-  // Pit-cave caps sit on the underground floor — not the main-lane band the
-  // surface tramps use to ignore walkers on FLOOR_Y.
-  //
-  if (state.pitCaveTramp) return wantsPitCaveTrampolineCapLaunch(inst, char, onCap, state)
   if (isHeroWalkingPastTrampOnMainFloor(char, footY)) return false
   if ((char.isGrounded?.() ?? false) && isHeroFeetOnMainFloorLane(footY)) return false
   return true
@@ -7191,49 +7175,14 @@ function isHeroWalkingPastTrampOnMainFloor(char, footY) {
   return grounded && isHeroFeetOnMainFloorLane(footY)
 }
 //
-// Pit cave — grounded on the cave floor but not on the mushroom cap (walk past).
-//
-function isHeroWalkingPastPitCaveTrampOnFloor(inst, char, footY) {
-  const grounded = char.isGrounded?.() ?? false
-  if (!grounded || !isHeroOnForestPitFloor(inst, char, grounded, footY)) return false
-  const state = inst.pitCaveTrampState
-  if (!state) return false
-  const onCap = isHeroAtTrampolineCap(char.pos.x, footY, state)
-  !onCap && (inst.pitCaveTrampWasAboveCap = false)
-  return !onCap
-}
-//
-// Pit cave mushroom — teleport only after a fall/jump onto the cap from above.
-//
-function wantsPitCaveTrampolineCapLaunch(inst, char, onCap, state) {
-  if (!onCap || !char?.pos) return false
-  const footY = char.pos.y + SURFACE_DETECT_Y
-  const capTopY = trampolineCapTopY(state)
-  if (footY > capTopY + TRAMP_SNAP_BELOW) return false
-  if (isHeroWalkingPastPitCaveTrampOnFloor(inst, char, footY)) return false
-  const heroX = char.pos.x
-  const grounded = char.isGrounded?.() ?? false
-  const velY = char.vel?.y ?? 0
-  const overCapX = Math.abs(heroX - state.x) < TRAMP_CAP_STAND_HALF
-  const descendingOntoCap = overCapX && !grounded && velY > 24
-  const aboveCap = overCapX && footY < capTopY + 6
-  if (descendingOntoCap || aboveCap) inst.pitCaveTrampWasAboveCap = true
-  if (!inst.pitCaveTrampWasAboveCap) return false
-  inst.pitCaveTrampWasAboveCap = false
-  return true
-}
-//
 // Snaps the hero onto one mushroom cap when feet tunnel through the collider.
 //
 function snapHeroToOneTrampolineCap(inst, char, heroX, footY, state) {
   if (!state) return
-  const pitPad = state.pitCaveTramp
-  const colliderActive = pitPad || !inst.zones.trampsHidden
-  if (!colliderActive) return
+  if (inst.zones.trampsHidden) return
   if (forestHeroInTrampLandingPose(inst.heroInst)) return
   if (isHeroWalkingPastTrampOnMainFloor(char, footY)) return
-  if (pitPad && isHeroWalkingPastPitCaveTrampOnFloor(inst, char, footY)) return
-  if (!pitPad && isHeroFeetOnMainFloorLane(footY)) return
+  if (isHeroFeetOnMainFloorLane(footY)) return
   if (Math.abs(heroX - state.x) >= TRAMP_CAP_HALF) return
   const velY = char.vel?.y ?? 0
   if (velY < 0) return
@@ -7261,19 +7210,13 @@ function snapHeroToOneTrampolineCap(inst, char, heroX, footY, state) {
   // instead of walking past it. Removed — this rescue only ever needs the
   // narrow high-speed-tunnel margin below.
   //
-  const pitFloorFeetY = trampolineCapFloorY(state)
-  const sunkPastCap = pitPad
-    ? footY > capTop + TRAMP_SNAP_BELOW && footY < pitFloorFeetY - PIT_CAVE_TRAMP_TUNNEL_FLOOR_CLEAR
-    : footY > capTop + TRAMP_SNAP_BELOW && footY < TRAMP_MAIN_LANE_FEET_MIN
+  const sunkPastCap = footY > capTop + TRAMP_SNAP_BELOW && footY < TRAMP_MAIN_LANE_FEET_MIN
   //
   // Only a fall that already passed through the cap from above. A sideways
   // pass must not be pinned onto the pad — that left the hero standing in
   // the air beside the mushroom, then sinking through the floor.
   //
-  if (sunkPastCap) {
-    pitPad && (inst.pitCaveTrampWasAboveCap = true)
-    pinHeroOnTrampolineCap(char, capTop, state)
-  }
+  sunkPastCap && pinHeroOnTrampolineCap(char, capTop, state)
 }
 //
 // Margin kept inside the existing cap X-zone when the late bounce pass
@@ -7871,88 +7814,6 @@ function syncPredatorStickDrawOrder(inst) {
   if (!layer || predatorZ === undefined) return
   const z = predatorZ + PREDATOR_STICK_DZ
   layer.z !== z && (layer.z = z)
-}
-//
-// Pit cave mushroom trampoline — same exit as the old ground portal: the hero
-// pops onto the strip between the big tree and the branch trampoline.
-//
-const PIT_MUSH_GROUND_LAUNCH_MULT = 1.12
-//
-// Pit cave snap — only between the cap lip and the cave floor, never while
-// walking the pit floor under the mushroom (that used to yank him onto the cap).
-//
-const PIT_CAVE_TRAMP_TUNNEL_FLOOR_CLEAR = LOG_SNAP_STANDING_MAX + 6
-function setupForestPitCaveTrampoline(inst) {
-  const k = inst.k
-  const spot = ForestCave.trampSpot(WORLD_W, FLOOR_Y)
-  const bundle = createMushroomTrampoline(k, spot.x, spot.y, inst.zones, {
-    pitCaveTramp: true,
-    drawZ: PIT_CAVE_FRONT_STONES_Z - 0.5,
-    mushroom: TrampMushroom.TRAMP_MUSHROOM.CAVE
-  })
-  inst.pitCaveTrampState = bundle.state
-  inst.pitCaveTrampPad = k.add([
-    k.rect(TRAMP_PAD_W, TRAMP_PAD_H),
-    k.pos(-500, PLATFORM_HIDE_Y),
-    k.anchor('center'),
-    k.area(),
-    k.body({ isStatic: true }),
-    k.opacity(0),
-    CFG.game.platformName
-  ])
-  inst.pitCaveTrampBounceAir = false
-}
-//
-// Pit cave mushroom — same exit as the old ground portal: teleport between the
-// big tree and the branch trampoline, then launch upward (cap landing only,
-// same late pass as the other trampoline mushrooms).
-//
-function tryPitCaveTrampTeleport(inst, state, char) {
-  if (!state || state.cooldown > 0 || !char?.pos) return false
-  const onCap = isOnTrampolineCap(inst, char, state)
-  if (!wantsTrampolineCapLaunch(inst, char, onCap, state)) return false
-  if ((char.vel?.y ?? 0) < -40) return false
-  launchHeroFromPitCaveMushroom(inst)
-  state.cooldown = TRAMP_COOLDOWN
-  inst.pitCaveTrampBounceAir = true
-  return true
-}
-function forestPitCaveExitX(inst) {
-  const cfg = inst.treeFruitAnchorCfg
-  if (cfg) return computeForestAnchorFruitDropX(cfg)
-  const trunkX = inst.treeX ?? TREE_X
-  const trunkHalf = inst.trunkExcludeHalf ?? TRUNK_EXCLUDE_HALF
-  const branchTrampX = inst.branchTrampX ?? trunkX + trunkHalf + BRANCH_TRAMP_OFFSET_X
-  return computeForestAnchorFruitDropX({
-    trunkX,
-    trunkHalf,
-    branchTrampX,
-    trampClearHalf: TRAMP_GROUND_CLEAR_HALF
-  })
-}
-function launchHeroFromPitCaveMushroom(inst) {
-  const hero = inst.heroInst
-  const char = hero?.character
-  if (!char?.pos) return
-  const exitX = forestPitCaveExitX(inst)
-  moveForestHeroTo(char, exitX, HERO_FLOOR_Y - SURFACE_DETECT_Y + LOG_SNAP_EMBED)
-  char.vel.x = 0
-  char.hidden = false
-  inst._inForestPitCave = false
-  inst.pitCaveHeroForeground = false
-  const launch = Math.round(CFG.game.jumpForce * PIT_MUSH_GROUND_LAUNCH_MULT)
-  if (typeof char.jump === 'function') char.jump(launch)
-  else char.vel.y = -launch
-  hero.wasJumping = true
-  hero.jumpPhase = 'jumping'
-  hero.jumpCeilingBonk = false
-  hero.postLandAirLock = 0
-  hero.canJump = false
-  inst._pitMushroomBranchLaunchLatch = true
-  snapForestCameraToHero(inst.camera, inst.heroInst)
-  updateForestCamera(inst)
-  inst.sound && Sound.playJumpSound(inst.sound)
-  applyLayerVisibility(inst)
 }
 //
 // Forest runs on its own native-resolution engine, so the real window size is

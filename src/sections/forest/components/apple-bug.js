@@ -1444,7 +1444,7 @@ function tickApple(inst, dt) {
   inst.goalX = fruit.x - dir * (inst.bug.reach.low + fruit.r * APPLE_HOLD_AHEAD)
   if (!walk(inst, dt, PARAMS.fetch)) return
   if (inst.facing !== dir) return startTurn(inst, dir)
-  inst.turnT >= 1 && fruit.settled && startGrab(inst)
+  inst.turnT >= 1 && fruit.settled && !FruitBody.isRolling(fruit) && startGrab(inst)
 }
 function tickGrab(inst, dt) {
   inst.headTarget = HEAD_GRAB_DIP
@@ -1452,6 +1452,14 @@ function tickGrab(inst, dt) {
   if (!isAppleFree(inst, inst.fruit)) {
     releaseApple(inst)
     return startOuting(inst)
+  }
+  //
+  // Rolled away from under its jaws, it goes after it again.
+  //
+  if (FruitBody.isRolling(inst.fruit)) {
+    restHead(inst)
+    inst.state = STATES.APPLE
+    return
   }
   if (inst.stateLeft > 0) return
   inst.taken = { x: inst.fruit.x, y: inst.fruit.y, at: inst.time }
@@ -1625,11 +1633,14 @@ function startGrab(inst) {
 //
 function findApple(inst) {
   if (PredatorFeast.predatorMealX(inst.predator) !== null) return null
-  return inst.levelInst.treeFruitSpots?.find(fruit => isAppleFree(inst, fruit) &&
-    fruit.x >= inst.appleX1 && fruit.x <= inst.appleX2 && isSafeAt(inst, fruit.x, APPLE_SPARE)) ?? null
+  return inst.levelInst.treeFruitSpots?.find(fruit => isAppleFree(inst, fruit) && isSafeAt(inst, fruit.x, APPLE_SPARE)) ?? null
 }
+//
+// Not taken by anyone, nor rolled by the hero away from the tree.
+//
 function isAppleFree(inst, fruit) {
   return Boolean(fruit) && !fruit.attached && !fruit.removed && !fruit.carried &&
+    fruit.x >= inst.appleX1 && fruit.x <= inst.appleX2 &&
     !PredatorFeast.isPredatorEatingFruit(inst.predator, fruit)
 }
 //

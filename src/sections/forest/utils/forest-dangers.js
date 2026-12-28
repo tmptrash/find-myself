@@ -1,10 +1,11 @@
 import * as AppleBug from '../components/apple-bug.js'
 import * as DenCentipede from '../components/den-centipede.js'
 import * as SpikyTomato from '../components/spiky-tomato.js'
+import * as Valera from '../components/valera.js'
 //
 // All that the forest's birds (tree-birds.js, runner-birds.js) are afraid of, as world points: the hero, the centipede
 // from end to end (every CENTIPEDE_EVERY-th joint of it), the apple bug out of its burrow (its middle BUG_UP px over the
-// ground), Valera, the cave's centipede while it is out, a falling bomb and where one has just burst (for BURST_SEC s).
+// ground), Valera while it is awake (asleep nobody sees it), the cave's centipede while it is out, a falling bomb and where one has just burst (for BURST_SEC s).
 //
 const CENTIPEDE_EVERY = 4
 const BUG_UP = 20
@@ -40,7 +41,7 @@ export function gather(inst, hero, predator, appleBug, valera, den, bombs, now) 
     bug.y = appleBug.surfaceY - BUG_UP
     list.push(bug)
   }
-  valera && list.push(valera)
+  valera && Valera.isNoticed(valera) && list.push(valera)
   den && DenCentipede.addDangers(den, list, CENTIPEDE_EVERY)
   bombs && SpikyTomato.addFalling(bombs, list)
   now < burst.until && list.push(burst)

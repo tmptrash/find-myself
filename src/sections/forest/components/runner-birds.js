@@ -439,19 +439,25 @@ function dropCrumbs(inst, bird) {
   }
 }
 function dropOn(inst, dt) {
-  inst.crumbs.forEach(crumb => {
-    crumb.left -= dt
-    const floor = inst.groundAt(crumb.x) - CRUMB.over
-    if (crumb.vy === 0 && crumb.y >= floor) return
-    crumb.vy += CRUMB.fall * dt
-    crumb.x += crumb.vx * dt
-    crumb.y += crumb.vy * dt
-    crumb.turn += crumb.vx * dt / CRUMB.fall * TAU
-    if (crumb.vy < 0 || crumb.y < floor) return
-    crumb.y = floor
-    crumb.vy = 0
-  })
-  inst.crumbs = inst.crumbs.filter(({ left }) => left > 0)
+  const { crumbs } = inst
+  let kept = 0
+  for (const crumb of crumbs) {
+    dropCrumb(inst, crumb, dt)
+    crumb.left > 0 && (crumbs[kept++] = crumb)
+  }
+  crumbs.length = kept
+}
+function dropCrumb(inst, crumb, dt) {
+  crumb.left -= dt
+  const floor = inst.groundAt(crumb.x) - CRUMB.over
+  if (crumb.vy === 0 && crumb.y >= floor) return
+  crumb.vy += CRUMB.fall * dt
+  crumb.x += crumb.vx * dt
+  crumb.y += crumb.vy * dt
+  crumb.turn += crumb.vx * dt / CRUMB.fall * TAU
+  if (crumb.vy < 0 || crumb.y < floor) return
+  crumb.y = floor
+  crumb.vy = 0
 }
 function drawPiece({ k, food: { piece }, at }, x, y, size, turn, opacity) {
   at.x = x

@@ -1,4 +1,4 @@
-import { loadPictureCopy, expandPicture } from '../../forest/utils/forest-picture.js'
+import { loadPictureBitmap, letGoOfBitmap, expandPicture } from '../../forest/utils/forest-picture.js'
 import { loadForestGroundElements, forestBuriedElements } from '../../forest/utils/forest-ground-element.js'
 import * as GroundDarkening from '../../../utils/ground-darkening.js'
 import { CAVE_CFG } from '../cfg.js'
@@ -122,12 +122,10 @@ const SHEET = {
 const SMALL_KEEP = 14
 //
 // A sheet marked `copy` (its creatures and plants painted big, kept as a
-// small compact copy: scripts/compact-assets.js) is not drawn back to its
-// original's size as it loads (loadPictureCopy): a piece of it is cut and
-// prepared in the copy's own pixels (its isolating `keep` scaled with it,
+// small compact copy: scripts/compact-assets.js) is not cut in its
+// original's pixels as the others are: a piece of it is cut and prepared in the copy's own pixels (its isolating `keep` scaled with it,
 // a pixel at the least) and only then drawn out to its size in the
-// original's — 4 to 100 times fewer pixels read and worked through, no
-// sheet at its full size held at all. Its edges come out a little softer
+// original's — 4 to 100 times fewer pixels read and worked through. Its edges come out a little softer
 // than cut from the sheet drawn out first.
 //
 // A piece of a sheet with `seams` is cut SEAM_REACH px wider all round
@@ -1149,16 +1147,6 @@ const PIECES = {
   soilStone114: [SHEET.SOIL_STONES, 109, 860, 34, 18]
 }
 const sheets = new Map()
-const copies = new Map()
-//
-// A sheet the pieces are cut from in its original's pixels is drawn back to
-// that size from its small compact copy only when a piece is cut from it,
-// and only EXPANDED_MOST of them stay so at a time (the one used longest
-// ago is given back first): all of them drawn back at once were 130 MB of
-// canvases through a whole build — a phone's tab was killed for it.
-//
-const EXPANDED_MOST = 4
-const expanded = []
 //
 // A piece's foot (footOf) is the last (first, hanging) FOOT_ROWS of its
 // height; a pixel counts as part of it from FOOT_ALPHA alpha.
@@ -1222,7 +1210,7 @@ export function pieceNames(prefix) {
 export async function load() {
   await soilLoading
   const keys = Object.keys(SHEETS)
-  loading ??= Promise.all([...keys.map(key => isSheetLoaded(key) || loadSheet(key)), pictures.has(PICTURE.BLOCK) || loadPicture(PICTURE.BLOCK, BLOCK_URL), loadPicture(PICTURE.FLOWERS, FLOWERS_URL), ...Object.entries(HOLE_URLS).map(([name, url]) => loadPicture(name, url, HOLE_TONE)), loadForestGroundElements()])
+  loading ??= Promise.all([...keys.map(key => sheets.has(key) || loadSheet(key)), pictures.has(PICTURE.BLOCK) || loadPicture(PICTURE.BLOCK, BLOCK_URL), loadPicture(PICTURE.FLOWERS, FLOWERS_URL), ...Object.entries(HOLE_URLS).map(([name, url]) => loadPicture(name, url, HOLE_TONE)), loadForestGroundElements()])
   await loading
 }
 
@@ -1234,7 +1222,7 @@ export async function load() {
  * @returns {Promise<void>}
  */
 export async function loadSoil() {
-  soilLoading ??= loading ?? Promise.all([isSheetLoaded(SHEET.SOIL_STONES) || loadSheet(SHEET.SOIL_STONES), pictures.has(PICTURE.BLOCK) || loadPicture(PICTURE.BLOCK, BLOCK_URL), loadForestGroundElements()])
+  soilLoading ??= loading ?? Promise.all([sheets.has(SHEET.SOIL_STONES) || loadSheet(SHEET.SOIL_STONES), pictures.has(PICTURE.BLOCK) || loadPicture(PICTURE.BLOCK, BLOCK_URL), loadForestGroundElements()])
   await soilLoading
 }
 
@@ -1246,26 +1234,28 @@ export async function loadSoil() {
  * @returns {Promise<void>}
  */
 export function loadSheetsOf(names) {
-  const keys = [...new Set(names.map(name => PIECES[name][0]))].filter(key => !isSheetLoaded(key))
+  const keys = [...new Set(names.map(name => PIECES[name][0]))].filter(key => !sheets.has(key))
   return Promise.all(keys.map(loadSheet))
 }
 
 /**
  * Lets go of every prepared piece (cut, resized, shaded): once a scene's
  * pictures are baked they are only bake inputs, tens of MB of small
- * canvases — and so are the sheets drawn back to their originals' size,
+ * canvases — and so are the whole pictures drawn back to their originals' size,
  * a hundred MB or more (a phone's tab was killed for less): they are given
  * back at once and made again from their small compact copies when a later
- * bake cuts from them (sheetOf). Whatever bakes later cuts what it needs
+ * bake asks for them (pictureOf). Whatever bakes later cuts what it needs
  * again from the sheets. The shaded copies never leave this module, so
  * their memory is given back at once; cut and resized pieces may still be
- * held by who asked for them.
+ * held by who asked for them. The compact copies' bitmaps go too: what is cut
+ * later is drawn from their images.
  */
 export function release() {
   soilOwn = null
   matches.clear()
-  while (expanded.length) letGoOf(expanded[0])
   pictures.forEach(letGoOfPicture)
+  sheets.forEach(letGoOfBitmap)
+  pictures.forEach(({ copy }) => letGoOfBitmap(copy))
   shadedPieces.forEach(freeCanvas)
   shadedPieces.clear()
   scaledPieces.clear()
@@ -1279,7 +1269,7 @@ export function release() {
  * @returns {boolean}
  */
 export function isLoaded() {
-  return Object.keys(SHEETS).every(isSheetLoaded) && pictures.size === Object.keys(HOLE_URLS).length + Object.keys(PICTURE).length && forestBuriedElements().length > 0
+  return Object.keys(SHEETS).every(key => sheets.has(key)) && pictures.size === Object.keys(HOLE_URLS).length + Object.keys(PICTURE).length && forestBuriedElements().length > 0
 }
 
 /**
@@ -1292,6 +1282,17 @@ export function isLoaded() {
 export function holePicture(name) {
   if (!pictures.has(name)) throw new Error(`Picture not loaded: ${HOLE_URLS[name]}`)
   return pictureOf(name)
+}
+
+/**
+ * How large a painted burrow's picture is (px of the original), without
+ * drawing it back to that; throws before load().
+ * @param {string} name - Its name (HOLE_URLS)
+ * @returns {{w: number, h: number}}
+ */
+export function holeSize(name) {
+  if (!pictures.has(name)) throw new Error(`Picture not loaded: ${HOLE_URLS[name]}`)
+  return pictures.get(name).copy.compact
 }
 
 /**
@@ -1403,22 +1404,22 @@ export function drawSlice(ctx, name, slice) {
 export function piece(name) {
   if (pieces.has(name)) return pieces.get(name)
   const spec = PIECES[name]
-  const img = spec && sheetOf(spec[0])
-  if (!img) return null
+  const copy = spec && sheets.get(spec[0])
+  if (!copy) return null
   const key = spec[0]
   const sheet = SHEETS[key]
-  if (isCopy(key)) {
-    const out = copyPiece(img, spec, sheet)
+  if (sheet.copy) {
+    const out = copyPiece(copy, spec, sheet)
     pieces.set(name, out)
     return out
   }
-  const cut = sheet.seams ? widened(img, spec, sheet.seams) : { x: spec[1], y: spec[2], w: spec[3], h: spec[4] }
+  const cut = sheet.seams ? widened(copy.compact, spec, sheet.seams) : { x: spec[1], y: spec[2], w: spec[3], h: spec[4] }
   const { w, h } = cut
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
-  const ctx = canvas.getContext('2d', { willReadFrequently: !img.getContext })
-  const image = cutPixels(img, ctx, cut.x, cut.y, w, h)
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  const image = cutPixels(copy, ctx, cut.x, cut.y, w, h)
   sheet.soil && matchSoil(image.data, soilMatchOf(key), sheet.dewhite && whiteBand(name, w, h, sheet.dewhite))
   sheet.checker && clearChecker(image.data, w, h, sheet.gaps)
   sheet.alpha && remapAlpha(image.data, sheet.alpha)
@@ -1730,7 +1731,9 @@ function whiteBand(name, w, h, band) {
 function soilMatchOf(key) {
   if (matches.has(key)) return matches.get(key)
   const target = soilMean()
-  const mean = meanSoil(imageData(sheetOf(key)))
+  const whole = expandPicture(sheets.get(key))
+  const mean = meanSoil(imageData(whole))
+  whole.getContext && freeCanvas(whole)
   const match = { gain: mean.map((m, c) => m ? target[c] / m : 1), lum: (mean[0] + mean[1] + mean[2]) / 3 }
   matches.set(key, match)
   return match
@@ -1781,38 +1784,29 @@ function solidSpan(data, w, y) {
   return { x1, x2 }
 }
 //
-// A rect of a sheet's pixels: read straight off the sheet where it is a
-// canvas (a compact copy comes as one, forest-picture.js) — drawn into a
-// piece's canvas first and read back from that, every piece cost a read
-// of the sheet off the GPU, most of a level's loading time; a sheet that
-// is a plain image is drawn into `ctx` (the rect's own canvas) and read
-// there. A piece cut the first way gets a canvas not set for frequent
-// reading (piece()): set so and only ever written to, Chrome scales it by
-// another filter than the canvas the old way left, and every bake made
-// of the pieces came out a shade different from the ones the level was
-// tuned by.
+// A rect of a sheet's pixels (in its original's): drawn out of its compact
+// copy onto the rect's own canvas and read there. The whole sheet was drawn
+// back to its original's size for it: millions of pixels nobody cut.
 //
-function cutPixels(img, ctx, sx, sy, w, h) {
-  const own = img.getContext?.('2d')
-  if (own) return own.getImageData(sx, sy, w, h)
-  ctx.drawImage(img, sx, sy, w, h, 0, 0, w, h)
+function cutPixels({ img, compact }, ctx, sx, sy, w, h) {
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(img, compact.x - sx, compact.y - sy, compact.cw, compact.ch)
   return ctx.getImageData(0, 0, w, h)
 }
 //
-// A sheet loaded: its compact copy kept — a `copy` one's pieces are cut
-// from it as it is (sheets), any other's from it drawn back to its
-// original's size when one is wanted (copies, sheetOf).
+// A sheet loaded: its compact copy, which its pieces are cut from.
 //
 async function loadSheet(key) {
-  const copy = await loadPictureCopy(SHEETS[key].url)
-  copy && (isCopy(key) ? sheets : copies).set(key, copy)
+  const copy = await loadPictureBitmap(SHEETS[key].url)
+  copy && sheets.set(key, copy)
   return Boolean(copy)
 }
 //
 // A whole picture loaded: its compact copy kept (see PICTURE).
 //
 async function loadPicture(name, url, tone = null) {
-  const copy = await loadPictureCopy(url)
+  const copy = await loadPictureBitmap(url)
   copy && pictures.set(name, { copy, tone, canvas: null })
 }
 //
@@ -1822,60 +1816,27 @@ async function loadPicture(name, url, tone = null) {
 function pictureOf(name) {
   const picture = pictures.get(name)
   if (!picture) return null
-  picture.canvas ??= tonedPicture(expandPicture(picture.copy), picture)
+  picture.canvas ??= picture.tone ? tonedPicture(picture) : expandPicture(picture.copy)
   return picture.canvas
 }
 //
-// A whole picture in its tone (none: as it is), its silhouette kept.
+// It in its tone, its silhouette kept: the compact copy is repainted, far fewer
+// pixels, and only then drawn back.
 //
-function tonedPicture(src, { copy, tone }) {
-  if (!tone) return src
+function tonedPicture({ copy: { img, compact }, tone }) {
   const canvas = document.createElement('canvas')
-  canvas.width = src.width
-  canvas.height = src.height
-  Tone.paint(canvas.getContext('2d'), src, tone)
-  src.getContext && src !== copy.img && freeCanvas(src)
-  return canvas
+  canvas.width = img.width
+  canvas.height = img.height
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.drawImage(img, 0, 0)
+  Tone.paint(ctx, canvas, tone)
+  const out = expandPicture({ img: canvas, compact })
+  out !== canvas && freeCanvas(canvas)
+  return out
 }
 function letGoOfPicture(picture) {
   picture.canvas?.getContext && picture.canvas !== picture.copy.img && freeCanvas(picture.canvas)
   picture.canvas = null
-}
-//
-// A sheet as the cuts need it (null: not loaded): a `copy` one as it came;
-// any other drawn back to its original's size from its compact copy — the
-// one drawn before, or drawn now, the sheet used longest ago given back
-// once more than EXPANDED_MOST are held (see EXPANDED_MOST).
-//
-function sheetOf(key) {
-  if (sheets.has(key)) {
-    const at = expanded.indexOf(key)
-    at >= 0 && expanded.push(expanded.splice(at, 1)[0])
-    return sheets.get(key)
-  }
-  const copy = copies.get(key)
-  if (!copy) return null
-  expanded.length >= EXPANDED_MOST && letGoOf(expanded[0])
-  const sheet = expandPicture(copy)
-  sheets.set(key, sheet)
-  expanded.push(key)
-  return sheet
-}
-//
-// A drawn-back sheet given back (its compact copy stays: sheetOf draws it
-// again).
-//
-function letGoOf(key) {
-  const sheet = sheets.get(key)
-  sheet?.getContext && sheet !== copies.get(key).img && freeCanvas(sheet)
-  sheets.delete(key)
-  expanded.splice(expanded.indexOf(key), 1)
-}
-function isSheetLoaded(key) {
-  return sheets.has(key) || copies.has(key)
-}
-function isCopy(key) {
-  return Boolean(SHEETS[key].copy)
 }
 //
 // A piece of a `copy` sheet: its box in the copy's pixels
@@ -1885,8 +1846,8 @@ function isCopy(key) {
 //
 function copyPiece(copy, spec, sheet) {
   const { img, compact } = copy
-  const kx = img.naturalWidth / compact.cw
-  const ky = img.naturalHeight / compact.ch
+  const kx = img.width / compact.cw
+  const ky = img.height / compact.ch
   const fx = (spec[1] - compact.x) * kx
   const fy = (spec[2] - compact.y) * ky
   const fw = spec[3] * kx
@@ -1991,19 +1952,19 @@ function nearIsland(label, w, h, p, r, id) {
 //
 function seamed(name) {
   const spec = PIECES[name]
-  return spec && SHEETS[spec[0]].seams && isSheetLoaded(spec[0]) ? piece(name) : null
+  return spec && SHEETS[spec[0]].seams && sheets.has(spec[0]) ? piece(name) : null
 }
 //
 // The rect a seamed piece is cut from (see SEAM_REACH): its box and
 // `reach` px round it, within the sheet; its box in it, and which of its
 // sides lie far enough off the sheet's edge to be parted along a seam.
 //
-function widened(img, spec, reach) {
+function widened({ w, h }, spec, reach) {
   const [, sx, sy, sw, sh] = spec
   const x = Math.max(0, sx - reach)
   const y = Math.max(0, sy - reach)
-  const x2 = Math.min(img.width, sx + sw + reach)
-  const y2 = Math.min(img.height, sy + sh + reach)
+  const x2 = Math.min(w, sx + sw + reach)
+  const y2 = Math.min(h, sy + sh + reach)
   const box = { x1: sx - x, y1: sy - y, x2: sx + sw - x, y2: sy + sh - y }
   const open = { x1: box.x1 >= reach, y1: box.y1 >= reach, x2: x2 - x - box.x2 >= reach, y2: y2 - y - box.y2 >= reach }
   return { x, y, w: x2 - x, h: y2 - y, box, open, reach }

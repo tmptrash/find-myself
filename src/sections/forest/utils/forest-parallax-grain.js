@@ -1,6 +1,6 @@
 import { drawFiltered } from '../../../utils/canvas-filter.js'
 import { FOREST_PAL, forestRgb } from './forest-palette.js'
-
+import { rework } from '../../../utils/canvas-strips.js'
 //
 // Baked blur + film-grain passes for forest sprites (parallax forest, decor,
 // hero, tree, water frames). Applied once at bake time so runtime draw
@@ -108,17 +108,17 @@ export function applyParallaxPostFxToContext(ctx, width, height, cfg) {
 }
 //
 // The grade (if any) and the grain over it in one read of the canvas and one
-// write back: a read waits for the graphics card, and there are hundreds of
-// bakes in a load.
+// write back (a big canvas's strip by strip: canvas-strips.js): a read waits
+// for the graphics card, and there are hundreds of bakes in a load.
 //
 function gradeAndGrain(ctx, width, height, grade, seedOffset) {
   const graded = grade && !isPlainGrade(grade)
   const grain = grainCfg(seedOffset, grade?.grain ?? 1, grade?.grainBlockSize)
   if (!graded && !(grain.strength > 0)) return
-  const imageData = ctx.getImageData(0, 0, width, height)
-  graded && gradePixels(imageData.data, grade)
-  grain.strength > 0 && grainPixels(imageData.data, width, height, grain)
-  ctx.putImageData(imageData, 0, 0)
+  rework(ctx, width, height, (px, w, rows, y) => {
+    graded && gradePixels(px, grade)
+    grain.strength > 0 && grainPixels(px, w, rows, y, grain)
+  })
 }
 //
 // A grade that changes nothing.
@@ -176,14 +176,12 @@ function gradePixels(px, { contrast, saturation, haze = GRADE_NEUTRAL_PIVOT }) {
 //
 function applyFilmGrainToContext(ctx, width, height, cfg) {
   if (!(cfg.strength > 0)) return
-  const imageData = ctx.getImageData(0, 0, width, height)
-  grainPixels(imageData.data, width, height, cfg)
-  ctx.putImageData(imageData, 0, 0)
+  rework(ctx, width, height, (px, w, rows, y) => grainPixels(px, w, rows, y, cfg))
 }
-function grainPixels(px, width, height, cfg) {
+function grainPixels(px, width, rows, top, cfg) {
   const { strength, blockSize, seed } = cfg
   const block = Math.max(1, blockSize | 0)
-  for (let y = 0, i = 0; y < height; y++) {
+  for (let y = top, i = 0; y < top + rows; y++) {
     const row = seed + ((y / block) | 0) * HASH_Y
     for (let x = 0; x < width; x++, i += 4) {
       if (px[i + 3] < GRAIN_ALPHA_MIN) continue

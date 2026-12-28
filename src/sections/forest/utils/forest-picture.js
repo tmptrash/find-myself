@@ -51,9 +51,10 @@ function nextPictureFrame() {
  * compact copy (compact-assets.js: cropped and scaled down from its
  * original) comes back as a canvas of its original's size, the copy drawn
  * at its crop's place — so every rect cut out of it in the original's
- * pixels still holds.
+ * pixels still holds. Any other comes as a bitmap (see bitmapOf): whoever is
+ * done with it gives it back (letGoOfImage).
  * @param {string} url - Picture URL
- * @returns {Promise<HTMLImageElement|HTMLCanvasElement|null>} The picture (null if it fails to load)
+ * @returns {Promise<ImageBitmap|HTMLImageElement|HTMLCanvasElement|null>} The picture (null if it fails to load)
  */
 export function loadPictureImage(url) {
   return LoadProgress.track(loadSheet(url))
@@ -68,7 +69,7 @@ export function loadPictureImage(url) {
  */
 export function expandPicture(copy) {
   const { img, compact } = copy
-  const whole = compact.x === 0 && compact.y === 0 && compact.cw === compact.w && compact.ch === compact.h && compact.w === img.naturalWidth && compact.h === img.naturalHeight
+  const whole = compact.x === 0 && compact.y === 0 && compact.cw === compact.w && compact.ch === compact.h && compact.w === img.width && compact.h === img.height
   return whole ? img : expandCompact(img, compact)
 }
 
@@ -109,21 +110,52 @@ export function releasePictureWork() {
  * @returns {Promise<{img: HTMLImageElement, compact: {w: number, h: number, x: number, y: number, cw: number, ch: number}}|null>} The picture and its crop (null if it fails to load)
  */
 export function loadPictureCopy(url) {
-  return LoadProgress.track(loadCopy(url))
+  return LoadProgress.track(loadCopy(url, false))
+}
+
+/**
+ * As loadPictureCopy, the picture as a bitmap (see bitmapOf) as long as much is
+ * cut from it, till letGoOfBitmap; drawn from the image itself after that.
+ * @param {string} url - Picture URL
+ * @returns {Promise<{img: ImageBitmap|HTMLImageElement, image: HTMLImageElement, compact: Object}|null>} The picture, its image and its crop (null if it fails to load)
+ */
+export function loadPictureBitmap(url) {
+  return LoadProgress.track(loadCopy(url, true))
+}
+
+/**
+ * Gives a copy's bitmap back (loadPictureBitmap); it may still be drawn from.
+ * @param {{img: ImageBitmap|HTMLImageElement, image: HTMLImageElement}} copy - The copy
+ */
+export function letGoOfBitmap(copy) {
+  letGoOfImage(copy.img)
+  copy.img = copy.image
+}
+
+/**
+ * Gives a picture's pixels back at once, if it is a bitmap.
+ * @param {ImageBitmap|HTMLImageElement|HTMLCanvasElement|null} img - Picture nothing draws any more
+ */
+export function letGoOfImage(img) {
+  img?.close?.()
 }
 
 async function loadSheet(url) {
-  const copy = await loadCopy(url)
+  const copy = await loadCopy(url, true)
   if (!copy) return null
-  return COMPACT_ASSETS[url.replace(LEADING_DOT, '')] ? expandCompact(copy.img, copy.compact) : copy.img
+  if (!COMPACT_ASSETS[url.replace(LEADING_DOT, '')]) return copy.img
+  const canvas = expandCompact(copy.img, copy.compact)
+  letGoOfImage(copy.img)
+  return canvas
 }
-async function loadCopy(url) {
+async function loadCopy(url, isBitmap) {
   held && await downloadHeld(url)
-  const img = await decodePicture(url) ?? await decodePicture(url)
-  if (!img) return null
+  const image = await loadImage(url) ?? await loadImage(url)
+  if (!image) return null
+  const img = isBitmap ? await bitmapOf(image) : await decoded(image)
   await nextPictureFrame()
-  const compact = COMPACT_ASSETS[url.replace(LEADING_DOT, '')] ?? { w: img.naturalWidth, h: img.naturalHeight, x: 0, y: 0, cw: img.naturalWidth, ch: img.naturalHeight }
-  return { img, compact }
+  const compact = COMPACT_ASSETS[url.replace(LEADING_DOT, '')] ?? { w: img.width, h: img.height, x: 0, y: 0, cw: img.width, ch: img.height }
+  return { img, image, compact }
 }
 //
 // A held picture: downloaded into the browser's cache (a failed download
@@ -143,16 +175,33 @@ async function downloadHeld(url) {
 // PICTURE_WAIT_MS at the most: a phone can leave decode() pending though
 // the picture is drawable.
 //
-async function decodePicture(url) {
+async function loadImage(url) {
   const img = new Image()
   const loaded = new Promise(resolve => {
     img.onload = () => resolve(true)
     img.onerror = () => resolve(false)
   })
   img.src = await pictureUrl(url)
-  if (!await loaded) return null
-  await settledWithin(img.decode().catch(() => null), PICTURE_WAIT_MS)
-  return img.naturalWidth ? img : null
+  return await loaded && img.naturalWidth ? img : null
+}
+async function decoded(image) {
+  await settledWithin(image.decode().catch(() => null), PICTURE_WAIT_MS)
+  return image
+}
+//
+// An image's pixels as a bitmap that can be given back by hand: an image once
+// drawn stays decoded in the browser's memory, two copies of it, long after
+// the last draw (62 MB for the ready scene's sheet). Made of the file's bytes
+// (in the browser's cache by now, never asked of the site again) it is decoded
+// off the page's thread; made of the image, on it: 0.2 s of the cave's load.
+// The image itself where the browser makes none.
+//
+async function bitmapOf(image) {
+  return await settledWithin(bitmapOfFile(image.src).catch(() => null), PICTURE_WAIT_MS) ?? decoded(image)
+}
+async function bitmapOfFile(url) {
+  const file = await fetch(url, { cache: 'force-cache' })
+  return createImageBitmap(await file.blob())
 }
 
 /**
@@ -382,7 +431,7 @@ function rectAt(rects, x, y) {
 function preparedOf(lazy, img) {
   if (!img || !lazy.prepare) return img
   const made = lazy.prepare(img)
-  lazy.cuts && img.getContext && freePicture(img)
+  lazy.cuts && freeLoaded(img)
   return made
 }
 function freePicture(canvas) {
@@ -390,11 +439,11 @@ function freePicture(canvas) {
   canvas.height = 0
 }
 //
-// A forgotten picture's canvas given back (an image, or what a prepare
-// made of it that is no canvas, is left to the garbage collector).
+// A forgotten picture's canvas or bitmap given back (what a prepare made of
+// it that is neither is left to the garbage collector).
 //
 function freeLoaded(made) {
-  made?.getContext && freePicture(made)
+  made?.getContext ? freePicture(made) : letGoOfImage(made)
 }
 //
 // A compact copy drawn back on a canvas of its original's size, at its

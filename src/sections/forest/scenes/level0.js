@@ -116,6 +116,7 @@ import * as LakeSlide from '../../../utils/lake-slide.js'
 import * as ForestGroundLine from '../utils/forest-ground-line.js'
 import * as ForestCamera from '../utils/forest-camera.js'
 import { versioned } from '../../../utils/asset-url.js'
+import { alphaOf } from '../../../utils/canvas-strips.js'
 import * as StoneSeat from '../../../utils/stone-seat.js'
 import {
   applyParallaxPostFxToContext,
@@ -3258,7 +3259,7 @@ function parallaxColumnBoundsMap(k) {
 function measureParallaxColumnBounds(canvas, withSolid) {
   const w = canvas.width
   const h = canvas.height
-  const data = canvas.getContext('2d').getImageData(0, 0, w, h).data
+  const alpha = alphaOf(canvas.getContext('2d'), w, h)
   const count = Math.ceil(w / PAR_COLUMN_W)
   const top = new Int32Array(count)
   const bottom = new Int32Array(count)
@@ -3266,9 +3267,9 @@ function measureParallaxColumnBounds(canvas, withSolid) {
   for (let c = 0; c < count; c++) {
     const x0 = c * PAR_COLUMN_W
     const x1 = Math.min(w, x0 + PAR_COLUMN_W)
-    top[c] = firstInkRow(data, w, h, x0, x1, 0, 1)
-    bottom[c] = top[c] >= h ? 0 : firstInkRow(data, w, h, x0, x1, h - 1, -1) + 1
-    withSolid && (solidTop[c] = columnSolidTop(data, w, h, x0, x1))
+    top[c] = firstInkRow(alpha, w, h, x0, x1, 0, 1)
+    bottom[c] = top[c] >= h ? 0 : firstInkRow(alpha, w, h, x0, x1, h - 1, -1) + 1
+    withSolid && (solidTop[c] = columnSolidTop(alpha, w, h, x0, x1))
   }
   return { top, bottom, solidTop, count, height: h }
 }
@@ -3277,11 +3278,11 @@ function measureParallaxColumnBounds(canvas, withSolid) {
 // (PAR_ALPHA_INK: an AVIF leaves a trace of alpha where there was none)
 // in [x0, x1); h when scanning down finds nothing, -1 when scanning up.
 //
-function firstInkRow(data, w, h, x0, x1, startY, step) {
+function firstInkRow(alpha, w, h, x0, x1, startY, step) {
   for (let y = startY; y >= 0 && y < h; y += step) {
     const row = y * w
     for (let x = x0; x < x1; x++) {
-      if (data[(row + x) * 4 + 3] >= PAR_ALPHA_INK) return y
+      if (alpha[row + x] >= PAR_ALPHA_INK) return y
     }
   }
   return step > 0 ? h : -1
@@ -3290,11 +3291,11 @@ function firstInkRow(data, w, h, x0, x1, startY, step) {
 // Top row of the fully opaque run touching the canvas bottom in [x0, x1);
 // h when the bottom row itself has a see-through pixel.
 //
-function columnSolidTop(data, w, h, x0, x1) {
+function columnSolidTop(alpha, w, h, x0, x1) {
   for (let y = h - 1; y >= 0; y--) {
     const row = y * w
     for (let x = x0; x < x1; x++) {
-      if (data[(row + x) * 4 + 3] < PAR_ALPHA_OPAQUE) return y + 1
+      if (alpha[row + x] < PAR_ALPHA_OPAQUE) return y + 1
     }
   }
   return 0

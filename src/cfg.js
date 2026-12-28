@@ -3,62 +3,39 @@
 //
 const MASTER_VOLUME = 0.7
 //
-// Game-wide 96-colour palette (single source of truth, row-major). Sampled
-// from the forest level reference art: swatches present in the picture are
-// taken from it directly, hue families it lacks (blue, violet, purple, pink)
-// carry the same colour grade. Every colour used in game code MUST be one of
-// these values (brightness via opacity is allowed). Rows are hue families,
-// index 0 = darkest tone.
+// Game-wide palette (single source of truth): what the game uses of the 96
+// colours sampled from the forest level reference art; hue families the
+// picture lacks (blue, pink) carry the same colour grade. Every colour used
+// in game code MUST be one of these values (brightness via opacity is
+// allowed). Rows are hue families, index 0 = darkest tone.
 //
 const PALETTE = {
   gray0: '#2d4141',
   gray1: '#444c4a',
   gray2: '#595b54',
-  gray3: '#77756b',
-  gray4: '#928d78',
-  gray5: '#a7a685',
   gray6: '#c9c7c1',
   gray7: '#f4f1de',
   sand0: '#5c5141',
   sand1: '#786652',
   sand2: '#86836b',
-  sand3: '#a49b7e',
   sand4: '#c4b493',
-  sand5: '#cac597',
-  mauve0: '#5d414c',
   mauve1: '#74555c',
-  mauve2: '#906f70',
-  mauve3: '#a88981',
   mauve4: '#bda393',
-  mauve5: '#d1bea4',
-  slate0: '#404556',
   slate1: '#515a65',
-  slate2: '#5c7c81',
   slate3: '#7b928c',
   slate4: '#91ac9a',
-  slate5: '#b3c4aa',
   rose0: '#513932',
   rose1: '#854f48',
-  rose2: '#b4746a',
-  rose3: '#a28157',
-  rose4: '#e4b48e',
   brown0: '#5b4039',
   brown1: '#6c534c',
   brown2: '#b17168',
-  brown3: '#b18c76',
-  brown4: '#b2a687',
   red0: '#9c4d4a',
-  red1: '#b55555',
   red2: '#bf5f5d',
   red3: '#cb694d',
   red4: '#e0a180',
   red5: '#debfa2',
-  orange0: '#93442d',
   orange1: '#cc6548',
   orange2: '#bf7554',
-  orange3: '#c6863e',
-  orange4: '#cca269',
-  orange5: '#c9c392',
   gold0: '#876341',
   gold1: '#a77b42',
   gold2: '#b1964b',
@@ -70,43 +47,20 @@ const PALETTE = {
   green2: '#6f963d',
   green3: '#87b04c',
   green4: '#a6c55f',
-  green5: '#cccb6d',
   teal0: '#1f4c57',
   teal1: '#276666',
   teal2: '#3f7866',
   teal3: '#869e7f',
-  teal4: '#8db984',
-  teal5: '#bdc487',
   cyan0: '#1c4c51',
   cyan1: '#3b6064',
   cyan2: '#26726e',
   cyan3: '#5a9c8c',
   cyan4: '#7eb495',
   cyan5: '#a6cda1',
-  blue0: '#2d3f72',
-  blue1: '#3b5484',
-  blue2: '#4c7292',
   blue3: '#628da4',
   blue4: '#7da6b2',
   blue5: '#9fc2b9',
-  violet0: '#393a75',
-  violet1: '#4c4d87',
-  violet2: '#68669a',
-  violet3: '#897eaa',
-  violet4: '#a898b4',
-  violet5: '#c0b7be',
-  purple0: '#59366a',
-  purple1: '#72477f',
-  purple2: '#8d5f92',
-  purple3: '#a878a6',
-  purple4: '#bd93b3',
-  purple5: '#d0b4bb',
-  pink0: '#763461',
-  pink1: '#994869',
-  pink2: '#b56376',
-  pink3: '#ca7e87',
-  pink4: '#d69a94',
-  pink5: '#dab9aa'
+  pink3: '#ca7e87'
 }
 
 export const CFG = {
@@ -416,10 +370,6 @@ export const CFG = {
           mid: PALETTE.slate4,
           near: PALETTE.slate3
         },
-        //
-        // FOREST light — warm gold as colour (not gray brightness): the midges.
-        //
-        forestLight: PALETTE.gold5,
         //
         // Cold forest shadow (green-blue), not neutral gray — for foliage depth.
         //

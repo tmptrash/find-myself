@@ -1129,7 +1129,7 @@ function showForestLife(inst, dt) {
   Anthill.setHidden(life.anthill, hidden)
   AppleBug.setHidden(life.bug, hidden)
   WaterFlower.setHidden(life.flower, hidden)
-  life.fruitLayers.forEach(layer => (layer.hidden = hidden))
+  for (const layer of life.fruitLayers) layer.hidden = hidden
   life.birds && (life.birds.hidden = hidden)
   life.runners && (life.runners.hidden = hidden)
   updateForestMidges(life.midges, dt, hidden ? 0 : OPAQUE)

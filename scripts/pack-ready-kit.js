@@ -2,10 +2,13 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import puppeteer from 'puppeteer'
 import { encodeAvif } from './avif.js'
+import * as Plan from '../src/utils/ready-forest-plan.js'
 //
 // Packs the ready scene's painted pieces (assets/ready/kit/*.png, a file a
 // piece) into what the game loads: one sheet (assets/ready/compact/kit.webp)
 // and where each piece lies on it (src/ready-kit.js), and the sky beside it.
+// Only what the scene's plan (src/utils/ready-forest-plan.js) names is packed:
+// run it again when a piece comes into the plan.
 // The stones in the soil are not the kit's: they are cut from the cave's
 // sheet (BURIED), so none looks like the boulders over the ground.
 //
@@ -25,7 +28,7 @@ const OUT = 'assets/ready/compact'
 const MODULE = 'src/ready-kit.js'
 const SHEET_W = 2048
 const GAP = 3
-const QUALITY = 0.95
+const QUALITY = 0.85
 const LOSSLESS = 1
 const GRAIN = { add: 12, gain: 0.95 }
 const SKY_SCALE = 0.5
@@ -89,7 +92,8 @@ const AS_IS = [1, 1, 1]
 const COUNTS = { 'root-far': 6, 'tree-near': 4, 'tree-mid': 4, 'tree-far': 4, bush: 5, foliage: 4, 'moss-edge': 2, rock: 4, plant: 5, sprout: 6, flower: 3, moss: 6, grass: 10, tuft: 7, blade: 5 }
 const SINGLES = ['trunk-left', 'trunk-right', 'roots-left', 'roots-right', 'moon']
 
-const names = [...SINGLES, ...Object.entries(COUNTS).flatMap(([kind, count]) => Array.from({ length: count }, (_, i) => `${kind}-0${i + 1}`.replace('-010', '-10')))]
+const planned = JSON.stringify(Object.values(Plan))
+const names = [...SINGLES, ...Object.entries(COUNTS).flatMap(([kind, count]) => Array.from({ length: count }, (_, i) => `${kind}-0${i + 1}`.replace('-010', '-10')))].filter(name => planned.includes(`"${name}"`))
 const pieces = names.map(name => ({ name, ...lookOf(name.replace(/-(\d+|left|right)$/, '')), dataUrl: dataUrlOf(name) }))
 pieces.push(...buriedStones())
 const browser = await puppeteer.launch({ headless: true })

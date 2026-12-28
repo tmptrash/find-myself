@@ -111,9 +111,11 @@ const CORNER_BL = 1
 const CORNER_ALL = 15
 const HALF = 0.5
 //
-// The level's mask is kept between visits (MASK_BAKE, bake-cache.js: a bit
-// a world px, BITS to a byte — BIT_SHIFT its log2 —, the first px in the
-// lowest bit): read from the store, no soil layer is built for it.
+// A mask is a bit a world px, BITS to a byte — BIT_SHIFT its log2 —, the
+// first px in the lowest bit: a byte a px, two of them stood in memory for
+// 35 MB while the level was played. The level's is kept between visits as it
+// is (MASK_BAKE, bake-cache.js): read from the store, no soil layer is built
+// for it.
 //
 const MASK_BAKE = 'mask'
 const BITS = 8
@@ -213,7 +215,7 @@ export function isOpenAir(x, y, pad) {
  * @param {string} scope - The bake store's folder (Layout.BAKE_SCOPE)
  */
 export function keepBakes(scope) {
-  mask && !maskFromStore && BakeCache.keepBytes(scope, MASK_BAKE, packBits(mask.data))
+  mask && !maskFromStore && BakeCache.keepBytes(scope, MASK_BAKE, mask.bits)
 }
 
 /**
@@ -222,7 +224,7 @@ export function keepBakes(scope) {
  * @returns {Uint8Array}
  */
 export function bitsOf(m) {
-  return packBits(m.data)
+  return m.bits
 }
 
 /**
@@ -234,7 +236,7 @@ export function bitsOf(m) {
 export function maskOfBits(bits) {
   const w = Layout.WORLD_W + PAD * 2
   const h = Layout.WORLD_H + PAD * 2
-  return { data: unpackBits(bits, w * h), w, h, ox: 0, oy: 0, roomW: Layout.WORLD_W, roomH: Layout.WORLD_H, lake: true, runs: null, climb: null }
+  return { bits, w, h, ox: 0, oy: 0, roomW: Layout.WORLD_W, roomH: Layout.WORLD_H, lake: true, runs: null, climb: null }
 }
 
 /**
@@ -254,9 +256,9 @@ export function crawlRuns() {
  */
 export function maskWith(layers) {
   const soil = solidMask()
-  const data = soil.data.slice()
+  const data = unpackBits(soil.bits, soil.w * soil.h)
   layers.forEach(layer => stampLayer(data, soil.w, soil.h, layer))
-  return { ...soil, data, runs: null, climb: null }
+  return { ...soil, bits: packBits(data), runs: null, climb: null }
 }
 
 /**
@@ -360,8 +362,7 @@ export function sample(run, s, out) {
 }
 //
 // The solid mask of every platform's art, built once per page (or read
-// from the store, MASK_BAKE): a byte a world px, PAD px past the world on
-// every side.
+// from the store, MASK_BAKE), PAD px past the world on every side.
 //
 function solidMask() {
   if (mask) return mask
@@ -369,10 +370,12 @@ function solidMask() {
   const h = Layout.WORLD_H + PAD * 2
   const kept = BakeCache.bytes(Layout.BAKE_SCOPE, MASK_BAKE)
   maskFromStore = Boolean(kept)
-  const data = kept ? unpackBits(kept, w * h) : soilMask(w, h)
-  mask = { data, w, h, ox: 0, oy: 0, roomW: Layout.WORLD_W, roomH: Layout.WORLD_H, lake: true, runs: null }
+  mask = { bits: kept ?? packBits(soilMask(w, h)), w, h, ox: 0, oy: 0, roomW: Layout.WORLD_W, roomH: Layout.WORLD_H, lake: true, runs: null }
   return mask
 }
+//
+// The same built, a byte a px while it is put together.
+//
 function soilMask(w, h) {
   const data = new Uint8Array(w * h)
   Layout.PLATFORMS.forEach(p => stampLayer(data, w, h, Platform.layerOf(p)))
@@ -430,7 +433,10 @@ function fillColumn(data, w, h, x, y1, y2) {
 function isSolidIn(m, x, y) {
   const mx = Math.round(x - m.ox) + PAD
   const my = Math.round(y - m.oy) + PAD
-  return mx >= 0 && my >= 0 && mx < m.w && my < m.h && m.data[my * m.w + mx] === 1
+  return mx >= 0 && my >= 0 && mx < m.w && my < m.h && bitAt(m, my * m.w + mx) === 1
+}
+function bitAt({ bits }, i) {
+  return (bits[i >> BIT_SHIFT] >> (i & (BITS - 1))) & 1
 }
 //
 // The mask's outline as crawl runs: traced loops, smoothed, given their
@@ -458,7 +464,7 @@ function outlineLoops(m, minRun) {
   const gh = Math.ceil(m.h / CELL) + 2
   const grid = new Uint8Array(gw * gh)
   for (let j = 1; j < gh - 1; j++) {
-    for (let i = 1; i < gw - 1; i++) grid[j * gw + i] = m.data[Math.min(m.h - 1, (j - 1) * CELL) * m.w + Math.min(m.w - 1, (i - 1) * CELL)]
+    for (let i = 1; i < gw - 1; i++) grid[j * gw + i] = bitAt(m, Math.min(m.h - 1, (j - 1) * CELL) * m.w + Math.min(m.w - 1, (i - 1) * CELL))
   }
   const links = new Map()
   for (let j = 0; j < gh - 1; j++) {

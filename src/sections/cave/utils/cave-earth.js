@@ -707,7 +707,11 @@ function paintSoilVariation(ctx, rng, box) {
   ctx.save()
   ctx.globalCompositeOperation = 'source-atop'
   ctx.imageSmoothingEnabled = true
-  ctx.imageSmoothingQuality = 'high'
+  //
+  // The patches are soft as they are: drawn out smoother, they cost most of
+  // the soil's time and came out the same within 1 of 255.
+  //
+  ctx.imageSmoothingQuality = 'low'
   SOIL.tones.forEach(tone => {
     const canvas = toneCanvas(tone, box, cols, rows)
     ctx.drawImage(canvas, box.x1 - at, box.y1 - at, cols * step, rows * step)

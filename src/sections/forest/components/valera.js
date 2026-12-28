@@ -6,6 +6,7 @@ import * as Root from '../utils/forest-valera-root.js'
 import * as Sap from '../utils/forest-valera-sap.js'
 import * as Sound from '../../../utils/sound.js'
 import * as Hearing from '../../../utils/hearing.js'
+import * as FadeLayer from '../../../utils/fade-layer.js'
 import { CFG } from '../../../cfg.js'
 import { FOREST_CFG } from '../cfg.js'
 import { FOREST_PAL } from '../utils/forest-palette.js'
@@ -14,7 +15,8 @@ import { FOREST_PAL } from '../utils/forest-palette.js'
 // Valera: a small lizard with a dragonfly's four wings. It goes through a row
 // of stops (a branch or the ground), standing there on its hind legs, its tail
 // wound round the wood or gone into the soil, where it puts down a root,
-// asleep and breathing while the hero is far; near, it wakes and looks at
+// asleep and breathing while the hero is far, all but gone into what is behind
+// it as a chameleon is (see HIDE); near, it wakes and looks at
 // him with its light pupils (else they dart about the black eyes). Down on the
 // ground, it stabs its sharp tail into it like a spear (see STAB), and that grows
 // into a root. Once he
@@ -152,6 +154,13 @@ const BREATH_SEC = 2.6
 const BREATH_AWAKE = 0.35
 const SLEEP_FADE_SEC = 1.2
 //
+// Falling asleep it takes on the look of what is behind it over PARAMS.hide s,
+// only PARAMS.hidden of it left to see; awake it shows again within PARAMS.show s.
+// HIDE: how far its body and its root may reach from the spot it stands on (px),
+// drawn whole into a layer first so that no part shows through another.
+//
+const HIDE = { x: 190, up: 230, down: 200 }
+//
 // It goes from lying level in the air to standing on its hind legs, and back, in
 // STAND_SEC s, softly from the start to the end of it; coming down it stands up over the last part of the descent, from
 // REACH_AT of it on. Its wings start and stop beating in BEAT_SEC s.
@@ -230,6 +239,10 @@ export function create(cfg) {
     tailFacing: 1,
     turnedFor: 0,
     isDrawnOff: false,
+    seen: PARAMS.hidden,
+    hideRect: { x: 0, y: 0, w: HIDE.x * 2, h: HIDE.up + HIDE.down },
+    drawBodyFn: null,
+    drawRootFn: null,
     body: Body.create(k, look),
     root: Root.create(k, look.root),
     sap: Sap.create(k, look.root.grain),
@@ -254,6 +267,8 @@ export function create(cfg) {
     pose: { x: home.x, y: home.y, turn: 1, tailTurn: 1, stand: 1, sleep: 1, cry: 0, beat: 0, flick: 0, hold: 1, slack: 0, aim: 0, quiver: 0, crouch: 0, pitch: 0, rise: RISE.hang, look: 0, lean: 0, breath: 0, wave: Math.random() * TAU, time: Math.random() * BREATH_SEC }
   }
   inst.drawSapInside = () => Sap.onDraw(inst.sap, true)
+  inst.drawBodyFn = () => drawBody(inst)
+  inst.drawRootFn = () => drawRoot(inst)
   inst.restLeft = pickRest(inst)
   inst.rootObj = k.add([k.pos(0, 0), k.scale(scale), k.z(cfg.rootsZ), { draw() { onDrawRoot(inst) } }])
   const obj = k.add([k.pos(0, 0), k.scale(scale), k.z(cfg.z), { draw() { onDraw(inst) } }])
@@ -297,6 +312,16 @@ export function stopIndex(inst) {
  */
 export function startle(inst, x) {
   if (inst && Math.abs(x - inst.x) < BURST_REACH && inst.state === STATES.SIT) inst.isStartled = true
+}
+
+/**
+ * Whether the animals round it notice it: asleep on its perch it looks like what
+ * is behind it, so none of them does.
+ * @param {Object} inst - Valera inst
+ * @returns {boolean}
+ */
+export function isNoticed(inst) {
+  return inst.awake
 }
 
 /**
@@ -726,6 +751,8 @@ function updateSleep(inst, dt, hero) {
   if (inst.state !== STATES.SIT || dist < PARAMS.wakeReach) inst.awake = true
   else if (dist > PARAMS.sleepReach) inst.awake = false
   pose.sleep = clampRange(pose.sleep + (inst.awake ? -dt : dt) / SLEEP_FADE_SEC, 0, 1)
+  const step = (1 - PARAMS.hidden) * dt / (inst.awake ? PARAMS.show : -PARAMS.hide)
+  inst.seen = clampRange(inst.seen + step, PARAMS.hidden, 1)
   inst.breathT = (inst.breathT + dt * TAU / BREATH_SEC) % TAU
   pose.breath = Math.sin(inst.breathT) * Math.max(BREATH_AWAKE, pose.sleep)
 }
@@ -800,11 +827,26 @@ function updateSap(inst, dt) {
 //
 function onDrawRoot(inst) {
   if (inst.perch !== PERCH.GROUND || inst.pose.hold <= 0 || !inst.isVisible() || !isInView(inst)) return
+  drawHidden(inst, inst.drawRootFn)
+}
+function drawRoot(inst) {
   Root.onDraw(inst.root, inst.body.entry, Body.rootGrown(inst.pose.hold), Body.spearLong(inst.body))
   Sap.onDraw(inst.sap, false)
 }
 function onDraw(inst) {
-  inst.isVisible() && isInView(inst) && Body.onDraw(inst.body, inst.lids, inst.drawSapInside)
+  inst.isVisible() && isInView(inst) && drawHidden(inst, inst.drawBodyFn)
+}
+function drawBody(inst) {
+  Body.onDraw(inst.body, inst.lids, inst.drawSapInside)
+}
+//
+// A part of it, as much of it seen as is now (see HIDE).
+//
+function drawHidden({ k, seen, pose, scale, hideRect }, draw) {
+  if (seen >= 1) return draw()
+  hideRect.x = pose.x - HIDE.x
+  hideRect.y = pose.y - HIDE.up
+  FadeLayer.drawFaded(k, hideRect, seen, draw, false, null, scale !== 1)
 }
 function clamp(value, max) {
   return Math.max(-max, Math.min(max, value))

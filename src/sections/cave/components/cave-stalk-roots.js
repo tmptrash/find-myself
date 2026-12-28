@@ -1074,7 +1074,11 @@ function packCells(net, whole, box, sprite, grain) {
   const atlas = document.createElement('canvas')
   atlas.width = widest
   atlas.height = y + tall
-  const actx = atlas.getContext('2d')
+  //
+  // In memory, as the picture is: drawn onto one on the graphics card, all of
+  // the picture went over there (63 MB) for good
+  //
+  const actx = atlas.getContext('2d', { willReadFrequently: true })
   const cells = places.map(({ cx, cy, n, ax, ay, wide }) => {
     actx.drawImage(whole, cx * CELL - EDGE, cy * CELL - EDGE, wide, tall, ax, ay, wide, tall)
     return { at: k.vec2(box.x1 + cx * CELL, box.y1 + cy * CELL), wide: n * CELL, quad: k.quad((ax + EDGE) / atlas.width, (ay + EDGE) / atlas.height, n * CELL / atlas.width, CELL / atlas.height) }

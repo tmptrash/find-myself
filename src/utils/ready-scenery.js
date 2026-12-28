@@ -5,7 +5,7 @@ import { createSeededRandom } from './seeded-random.js'
 import * as Plan from './ready-forest-plan.js'
 import * as Soil from './ready-soil.js'
 import { drawFiltered } from './canvas-filter.js'
-import { loadPictureImage } from '../sections/forest/utils/forest-picture.js'
+import { loadPictureImage, letGoOfImage } from '../sections/forest/utils/forest-picture.js'
 //
 // The ready screen's scenery, put together from painted pieces: the moon,
 // three rows of trees with mist between them, the two big trees at the
@@ -124,6 +124,8 @@ export async function load() {
  * Lets the scenery's pictures go (once painted: the bakes are kept instead).
  */
 export function release() {
+  letGoOfImage(art.kit)
+  letGoOfImage(art.sky)
   art.kit = null
   art.sky = null
 }

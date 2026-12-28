@@ -17,7 +17,7 @@ import {
 import * as EarthMerge from './forest-earth-merge.js'
 import * as Earth from '../../cave/utils/cave-earth.js'
 import { CAVE_CFG } from '../../cave/cfg.js'
-import { headPos as valeraHeadPos } from '../components/valera.js'
+import * as Valera from '../components/valera.js'
 //
 // Segmented stalk-eye creatures, wild ones: a stalk of the forest's red bark
 // all in hooked thorns, a collar of them round the eye (forest-stalk-bark.js), a white eye-berry
@@ -333,7 +333,7 @@ export function onUpdate(inst, heroX, heroY, dt, sights = [], seesHero = true, p
 }
 /**
  * The things worth watching for onUpdate's sights: the centipede's head
- * while it shows and Valera's head while it shows.
+ * while it shows and Valera's head while it shows and is awake.
  * @param {Object} inst - Chain-buoy inst
  * @param {Object|null} predator - Predator inst (its head is segments[0])
  * @param {Object|null} valera - Valera inst
@@ -344,7 +344,7 @@ export function collectSights(inst, predator, valera) {
   sights.length = 0
   const head = predator?.segments?.[0]
   head && !predator.obj?.hidden && sights.push(head)
-  const valeraHead = valera && valeraHeadPos(valera, inst.valeraSight)
+  const valeraHead = valera && Valera.isNoticed(valera) && Valera.headPos(valera, inst.valeraSight)
   valeraHead && sights.push(valeraHead)
   return sights
 }

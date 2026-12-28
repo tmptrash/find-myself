@@ -1,3 +1,4 @@
+import * as BakeCache from '../../../utils/bake-cache.js'
 import { parseHex } from '../../../utils/helper.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { noise1 } from '../../../utils/value-noise.js'
@@ -372,6 +373,13 @@ let burrows = null
 const outlines = new Map()
 const longArt = new Map()
 const wormGraphs = new Map()
+//
+// What is read off the paintings — the hollows' outlines, the worm nets'
+// graphs — is kept in the bake store under this name: read anew it took
+// 0.2 s of every visit. `asked`: the store has been asked; `isKept`: it had it.
+//
+const TRACE_BAKE = 'burrow-traces'
+const traces = { asked: false, isKept: false }
 
 /**
  * The burrows (laid out once per page).
@@ -379,12 +387,24 @@ const wormGraphs = new Map()
  */
 export function get() {
   if (burrows) return burrows
+  takeTraces()
   const holes = LOUSE_HOLES.map((spec, i) => layHole(spec, HOLE_KIND.LOUSE, i, null))
   const digs = holes.map(hole => ({ floor: hole.floor, box: hole.box, holes: [hole], art: hole.art }))
   NEWT_BURROWS.forEach((spec, i) => digs.push(layBurrow(spec, i, holes)))
   PITS.forEach((spec, i) => digs.push(layBurrow({ ...spec, pit: true }, PIT_SEED_AT + i, holes)))
   burrows = { nets: WORM_NETS.map(layWormNet), holes, digs }
   return burrows
+}
+
+/**
+ * Keeps what was read off the paintings for the next visit (bake-cache.js),
+ * unless it came from there or the burrows are not laid out yet.
+ * @param {string} scope - The bake store's folder
+ */
+export function keepBakes(scope) {
+  if (!burrows || traces.isKept) return
+  const rings = Object.entries(ARTS).filter(([, spec]) => outlines.has(spec)).map(([name, spec]) => [name, outlines.get(spec)])
+  BakeCache.keepJson(scope, TRACE_BAKE, { outlines: Object.fromEntries(rings), graphs: WORM_NETS.map(spec => wormGraphs.get(spec)) })
 }
 
 /**
@@ -443,14 +463,13 @@ export function isDug(x, y) {
  * @param {number} [keep=0] - How much of it still shows there (0: none … 1: all)
  */
 export function cutBores(ctx, rect, keep = 0) {
-  const mask = boreMask(ctx, get().holes.filter(hole => !hole.pit && overlaps(hole.box, rect)))
   ctx.save()
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.globalCompositeOperation = 'destination-out'
   ctx.globalAlpha = 1 - keep
-  ctx.drawImage(mask, 0, 0)
+  ctx.fillStyle = COLORS.boreDeep
+  traceBores(ctx, get().holes.filter(hole => !hole.pit && overlaps(hole.box, rect)))
+  ctx.fill()
   ctx.restore()
-  freeCanvas(mask)
 }
 
 /**
@@ -463,16 +482,12 @@ export function cutBores(ctx, rect, keep = 0) {
  * @param {{x1: number, y1: number, x2: number, y2: number}} rect - World rect it covers
  */
 export function showInBores(ctx, from, rect) {
-  const mask = boreMask(ctx, get().holes.filter(hole => overlaps(hole.box, rect)))
-  const mctx = mask.getContext('2d')
-  mctx.setTransform(1, 0, 0, 1, 0, 0)
-  mctx.globalCompositeOperation = 'source-in'
-  mctx.drawImage(from, 0, 0)
   ctx.save()
+  traceBores(ctx, get().holes.filter(hole => overlaps(hole.box, rect)))
+  ctx.clip()
   ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.drawImage(mask, 0, 0)
+  ctx.drawImage(from, 0, 0)
   ctx.restore()
-  freeCanvas(mask)
 }
 
 /**
@@ -1117,12 +1132,24 @@ function paintedAs(hole, spec) {
   artDen(hole)
 }
 //
+// What the store has of the paintings' outlines and graphs, asked once.
+//
+function takeTraces() {
+  if (traces.asked) return
+  traces.asked = true
+  const kept = BakeCache.json(Layout.BAKE_SCOPE, TRACE_BAKE)
+  if (!kept) return
+  traces.isKept = true
+  Object.entries(kept.outlines).forEach(([name, ring]) => outlines.set(ARTS[name], ring))
+  kept.graphs.forEach((graph, i) => wormGraphs.set(WORM_NETS[i], graph))
+}
+//
 // A burrow of more mouths than one (a newts' — or, of `kind`, a pit):
 // its mouths, each its way down to the one chamber (added to `holes`;
 // mates: all their indices there; one lodge for all of them — a newt in
 // it has the whole of it), and the burrow as painted — one painted from
 // a picture (`art`: ARTS) covers the picture's rect, and so do its
-// ways (their masks: boreMask), their chamber and their floors its own.
+// ways (their shape: traceBores), their chamber and their floors its own.
 //
 function layBurrow(spec, i, holes) {
   const floor = Habitat.get().find(f => f.id === spec.floor)
@@ -1149,7 +1176,7 @@ function artRect(hole, spec) {
   const x1 = hole.x - spec.mouth[0] * spec.scale
   const y1 = hole.y - spec.mouth[1] * spec.scale
   const ring = artOutline(spec).map(([px, py]) => ({ x: x1 + px * spec.scale, y: y1 + py * spec.scale }))
-  const { width, height } = artImage(spec)
+  const { width, height } = artSize(spec)
   return { x1, y1, x2: x1 + width * spec.scale, y2: y1 + height * spec.scale, ring, spec }
 }
 //
@@ -1180,6 +1207,13 @@ function artImage(spec) {
   ctx.drawImage(src, from, 0, src.width - from, src.height, to + stretch, 0, src.width - from, src.height)
   longArt.set(spec, canvas)
   return canvas
+}
+//
+// How large that picture is, without drawing it.
+//
+function artSize({ picture, run }) {
+  const { w, h } = Atlas.holeSize(picture)
+  return { width: run ? w + (run[1] - run[0]) * 2 : w, height: h }
 }
 function mirrored(spec, src) {
   const canvas = document.createElement('canvas')
@@ -2182,40 +2216,41 @@ function onStone(stones, x, half) {
   return stones.some(span => x + half + HOLE_STONE_CLEAR > span.x1 && x - half - HOLE_STONE_CLEAR < span.x2)
 }
 //
-// The bores of some burrows as one mask on a canvas as big as a context's
-// (its transform taken over), in the bores' deep colour: every way laid
-// down piece by piece, each piece between two of its samples filled on its
-// own, whole — the union of them all. Filled as one outline a way's torn
-// walls crossing at a tight bend left holes in it, and two ways (or a
-// way's pieces) laid over each other with a share of alpha each put on
-// twice as much there: the roots behind showed bands across.
+// The bores of some burrows as one path, their union once it is filled: every
+// way laid down piece by piece, each piece between two of its samples two
+// triangles, all of them wound the same way round. Filled as one outline a
+// way's torn walls crossing at a tight bend left holes in it, and two ways
+// (or a way's pieces) laid over each other with a share of alpha each put on
+// twice as much there: the roots behind showed bands across. A mask for it,
+// as big as the roots' whole picture, was 63 MB.
 //
-function boreMask(ctx, holes) {
-  const mask = document.createElement('canvas')
-  mask.width = ctx.canvas.width
-  mask.height = ctx.canvas.height
-  const mctx = mask.getContext('2d')
-  mctx.setTransform(ctx.getTransform())
-  mctx.fillStyle = COLORS.boreDeep
-  holes.forEach(hole => (hole.art ? fillArt(mctx, hole.art) : fillPieces(mctx, hole.bore)))
-  return mask
-}
-function fillArt(ctx, art) {
+function traceBores(ctx, holes) {
   ctx.beginPath()
-  art.ring.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)))
-  ctx.closePath()
-  ctx.fill()
+  holes.forEach(hole => (hole.art ? traceOutline(ctx, hole.art.ring) : tracePieces(ctx, hole.bore)))
 }
-function fillPieces(ctx, way) {
-  for (let n = 0; n + 1 < way.lx.length; n++) {
-    ctx.beginPath()
-    ctx.moveTo(way.lx[n], way.ly[n])
-    ctx.lineTo(way.lx[n + 1], way.ly[n + 1])
-    ctx.lineTo(way.rx[n + 1], way.ry[n + 1])
-    ctx.lineTo(way.rx[n], way.ry[n])
-    ctx.closePath()
-    ctx.fill()
+function traceOutline(ctx, ring) {
+  const way = ring.reduce((sum, p, i) => sum + crossOf(p, ring[(i + 1) % ring.length]), 0) < 0 ? -1 : 1
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[way > 0 ? i : ring.length - 1 - i]
+    i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)
   }
+  ctx.closePath()
+}
+function crossOf(p, q) {
+  return p.x * q.y - q.x * p.y
+}
+function tracePieces(ctx, { lx, ly, rx, ry }) {
+  for (let n = 0; n + 1 < lx.length; n++) {
+    traceTriangle(ctx, lx[n], ly[n], lx[n + 1], ly[n + 1], rx[n + 1], ry[n + 1])
+    traceTriangle(ctx, lx[n], ly[n], rx[n + 1], ry[n + 1], rx[n], ry[n])
+  }
+}
+function traceTriangle(ctx, ax, ay, bx, by, cx, cy) {
+  const isTurned = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay) < 0
+  ctx.moveTo(ax, ay)
+  isTurned ? ctx.lineTo(cx, cy) : ctx.lineTo(bx, by)
+  isTurned ? ctx.lineTo(bx, by) : ctx.lineTo(cx, cy)
+  ctx.closePath()
 }
 function freeCanvas(canvas) {
   canvas.width = 0

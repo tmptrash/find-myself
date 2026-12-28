@@ -56,8 +56,10 @@ export default defineConfig({
         },
     },
     build: {
-        // disable this for low bundle sizes
-        sourcemap: true,
+        //
+        // No source maps: they were a third of all the site holds.
+        //
+        sourcemap: false,
         rollupOptions: {
             output: {
                 manualChunks(id) {

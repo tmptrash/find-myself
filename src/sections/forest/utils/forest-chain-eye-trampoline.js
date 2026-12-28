@@ -3,10 +3,11 @@ import { getChainBuoyEyePos, triggerBuoyLandBlink } from './forest-chain-buoy.js
 import * as Sound from '../../../utils/sound.js'
 
 //
-// Cap colliders for the two leftmost stalk-eyes and the rightmost one. A
+// Cap colliders for the two leftmost stalk-eyes and the two either side of the anthill. A
 // landing bounces the hero: on the left toward the next step (second eye from
-// the left, then the first, then the shore-tree branch), on the right one
-// (reached off the mushroom beside it) up and down on it.
+// the left, then the first, then the shore-tree branch), on the tall one before the anthill
+// (reached off the mushroom beside it) and on the short one past it (reached by a plain jump)
+// up and down on it, high enough to clear the anthill either way.
 //
 const CHAIN_EYE_PAD_W = 22
 const CHAIN_EYE_PAD_HALF = CHAIN_EYE_PAD_W / 2
@@ -26,7 +27,8 @@ const PLATFORM_HIDE_Y = -5000
 export const CHAIN_EYE_ROLE_SECOND = 'chainTrampSecond'
 export const CHAIN_EYE_ROLE_FIRST = 'chainTrampFirst'
 export const CHAIN_EYE_ROLE_PRIZE = 'chainTrampPrize'
-const CHAIN_EYE_ROLES = [CHAIN_EYE_ROLE_SECOND, CHAIN_EYE_ROLE_FIRST, CHAIN_EYE_ROLE_PRIZE]
+export const CHAIN_EYE_ROLE_BACK = 'chainTrampBack'
+const CHAIN_EYE_ROLES = [CHAIN_EYE_ROLE_SECOND, CHAIN_EYE_ROLE_FIRST, CHAIN_EYE_ROLE_PRIZE, CHAIN_EYE_ROLE_BACK]
 
 /**
  * The stalk-eye trampolines: an invisible pad and its state for each.

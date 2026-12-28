@@ -46,6 +46,7 @@ export const COMPACT_ASSETS = {
   'forest/compact/apple_bug.webp': { w: 1634, h: 962, x: 12, y: 4, cw: 1608, ch: 958 },
   'forest/compact/big_mushrooms.webp': { w: 1448, h: 1086, x: 53, y: 127, cw: 1261, ch: 846 },
   'forest/compact/bird.webp': { w: 1536, h: 1024, x: 0, y: 4, cw: 1534, ch: 1020 },
+  'forest/compact/eye_leafs.webp': { w: 2172, h: 724, x: 28, y: 41, cw: 2134, ch: 683 },
   'forest/compact/bombs.webp': { w: 1448, h: 1086, x: 0, y: 3, cw: 1436, ch: 1083 },
   'forest/compact/bushes.webp': { w: 1774, h: 887, x: 0, y: 0, cw: 1774, ch: 887 },
   'forest/compact/bushes_mid.webp': { w: 1672, h: 941, x: 0, y: 15, cw: 1670, ch: 926 },

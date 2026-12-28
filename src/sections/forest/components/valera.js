@@ -27,8 +27,9 @@ import { FOREST_PAL } from '../utils/forest-palette.js'
 // drawn along behind it (utils/forest-valera-flight.js, forest-valera-rope.js). At the last
 // one it stays for good, only looking at the hero as he comes (a resting
 // one leaves each stop after a random rest instead, from the last one back to
-// the first). A bomb bursting near sends it up over its stop, and it comes down onto the same
-// one (startle). How it is drawn: utils/forest-valera-body.js.
+// the first, and sleeps it out whoever is near, but for its first PARAMS.doze s). A bomb bursting near sends it up over its stop, and it comes down onto the same
+// one (startle). Come to a new stop, it sleeps there first (PARAMS.nap), whoever is near; chased on
+// meanwhile, it wakes when it has slept and only then flies on. How it is drawn: utils/forest-valera-body.js.
 //
 const STATES = {
   SIT: 'sit',
@@ -239,7 +240,7 @@ export function create(cfg) {
     tailFacing: 1,
     turnedFor: 0,
     isDrawnOff: false,
-    seen: PARAMS.hidden,
+    seen: rest ? 1 : PARAMS.hidden,
     hideRect: { x: 0, y: 0, w: HIDE.x * 2, h: HIDE.up + HIDE.down },
     drawBodyFn: null,
     drawRootFn: null,
@@ -251,6 +252,9 @@ export function create(cfg) {
     rootsZ: cfg.rootsZ,
     flight: Flight.create(home.x, home.y),
     isStartled: false,
+    napLeft: 0,
+    dozeIn: PARAMS.doze,
+    isCalled: false,
     isHovering: false,
     hoverT: 0,
     hoverLeft: 0,
@@ -262,9 +266,9 @@ export function create(cfg) {
     awake: false,
     breathT: 0,
     restLeft: 0,
-    eye: { open: 0, x: 0, y: 0, tx: 0, ty: 0, dartLeft: 0, onHero: false, blinkLeft: BLINK.max },
+    eye: { open: rest ? 1 : 0, x: 0, y: 0, tx: 0, ty: 0, dartLeft: 0, onHero: false, blinkLeft: BLINK.max },
     lids: { open: 0, x: 0, y: 0 },
-    pose: { x: home.x, y: home.y, turn: 1, tailTurn: 1, stand: 1, sleep: 1, cry: 0, beat: 0, flick: 0, hold: 1, slack: 0, aim: 0, quiver: 0, crouch: 0, pitch: 0, rise: RISE.hang, look: 0, lean: 0, breath: 0, wave: Math.random() * TAU, time: Math.random() * BREATH_SEC }
+    pose: { x: home.x, y: home.y, turn: 1, tailTurn: 1, stand: 1, sleep: rest ? 0 : 1, cry: 0, beat: 0, flick: 0, hold: 1, slack: 0, aim: 0, quiver: 0, crouch: 0, pitch: 0, rise: RISE.hang, look: 0, lean: 0, breath: 0, wave: Math.random() * TAU, time: Math.random() * BREATH_SEC }
   }
   inst.drawSapInside = () => Sap.onDraw(inst.sap, true)
   inst.drawBodyFn = () => drawBody(inst)
@@ -427,13 +431,17 @@ function tickState(inst, dt, hero) {
   }
 }
 //
-// Once the hero gets to its stop it flies on to the next one — with a cry,
+// Once the hero gets to its stop it flies on to the next one, wide awake first — with a cry,
 // unless he is nowhere to be seen (it only rests, or its stop is shut to it).
 //
 function tickSit(inst, dt, hero) {
   inst.goal.wood && tickWinding(inst, dt)
   if (inst.isStartled) return riseToHover(inst)
-  if (!readyToLeave(inst, dt, hero)) return
+  inst.napLeft = Math.max(0, inst.napLeft - dt)
+  inst.dozeIn -= dt
+  inst.isCalled ||= readyToLeave(inst, dt, hero)
+  if (!inst.isCalled || inst.napLeft > 0 || inst.pose.sleep > 0) return
+  inst.isCalled = false
   inst.stop = nextStop(inst)
   inst.leads = !inst.rest
   if (inst.rest || !hero || heroDistance(inst, hero) >= PARAMS.wakeReach) return takeOff(inst)
@@ -466,6 +474,7 @@ function hopOf(t) {
 //
 function riseToHover(inst) {
   inst.isStartled = false
+  inst.napLeft = 0
   inst.isHovering = true
   inst.leads = false
   takeOff(inst)
@@ -650,6 +659,7 @@ function tickTakeHold(inst, dt) {
   pose.aim = 0
   pose.quiver = 0
   inst.state = STATES.SIT
+  inst.isHovering || inst.rest || (inst.napLeft = randomIn(PARAMS.nap))
   inst.isHovering = false
   inst.hoverLeft = 0
   inst.restLeft = pickRest(inst)
@@ -687,7 +697,7 @@ function updateFacing(inst, dt, hero) {
   const { pose, flight } = inst
   const isOnWay = inst.state === STATES.FLY || inst.state === STATES.LAND
   if (isOnWay) Math.abs(flight.vx) >= FACE_MIN_V && (inst.facing = Math.sign(flight.vx))
-  else if (hero && heroDistance(inst, hero) < PARAMS.wakeReach && Math.abs(hero.x - inst.x) > FACE_HERO_DEAD) inst.facing = Math.sign(hero.x - inst.x)
+  else if (hero && inst.awake && heroDistance(inst, hero) < PARAMS.wakeReach && Math.abs(hero.x - inst.x) > FACE_HERO_DEAD) inst.facing = Math.sign(hero.x - inst.x)
   const isLoose = inst.state === STATES.FLY || inst.state === STATES.HOVER
   isLoose && (inst.tailFacing = inst.facing)
   pose.turn += clamp(inst.facing - pose.turn, dt * 2 / (isLoose ? AIR_TURN_SEC : TURN_SEC))
@@ -742,19 +752,29 @@ function updateHum(inst, ear) {
   Sound.setWingHum(inst.sound, inst.pose.beat > HUM_LEAST_BEAT ? near : 0, 1 + speed * HUM_RATE_PER_V, head.x)
 }
 //
-// Awake in the air and while the hero is within wakeReach; on a perch it
-// nods off once he is past sleepReach. Asleep it breathes deep.
+// Awake in the air, while the hero is within wakeReach and about to fly on; on a perch it
+// nods off once he is past sleepReach, and for its nap there at first. Asleep it breathes deep.
 //
 function updateSleep(inst, dt, hero) {
   const { pose } = inst
-  const dist = hero ? heroDistance(inst, hero) : Infinity
-  if (inst.state !== STATES.SIT || dist < PARAMS.wakeReach) inst.awake = true
-  else if (dist > PARAMS.sleepReach) inst.awake = false
+  inst.awake = isAwake(inst, hero)
   pose.sleep = clampRange(pose.sleep + (inst.awake ? -dt : dt) / SLEEP_FADE_SEC, 0, 1)
   const step = (1 - PARAMS.hidden) * dt / (inst.awake ? PARAMS.show : -PARAMS.hide)
   inst.seen = clampRange(inst.seen + step, PARAMS.hidden, 1)
   inst.breathT = (inst.breathT + dt * TAU / BREATH_SEC) % TAU
   pose.breath = Math.sin(inst.breathT) * Math.max(BREATH_AWAKE, pose.sleep)
+}
+//
+// On its perch, not called on: a resting one sleeps once it has sat a while, any other for its
+// nap and then by how far the hero is (between the two reaches it stays as it was).
+//
+function isAwake(inst, hero) {
+  if (inst.state !== STATES.SIT) return true
+  if (inst.napLeft > 0) return false
+  if (inst.isCalled) return true
+  if (inst.rest) return inst.dozeIn > 0
+  const dist = hero ? heroDistance(inst, hero) : Infinity
+  return dist < PARAMS.wakeReach || (inst.awake && dist <= PARAMS.sleepReach)
 }
 //
 // Pupils show while awake and dart about; a near hero they look at all the
@@ -764,7 +784,7 @@ function updateEyes(inst, dt, hero) {
   const { eye, lids, pose } = inst
   eye.open = clampRange(eye.open + (inst.awake ? dt : -dt) * EYE_OPEN_SPEED, 0, 1)
   eye.dartLeft = inst.state === STATES.CRY ? 0 : eye.dartLeft - dt
-  const near = hero && heroDistance(inst, hero) < PARAMS.wakeReach
+  const near = hero && inst.awake && heroDistance(inst, hero) < PARAMS.wakeReach
   eye.onHero = Boolean(near)
   if (eye.onHero) aimAt(inst, hero)
   else if (eye.dartLeft <= 0) {

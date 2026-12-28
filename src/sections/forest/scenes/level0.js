@@ -719,6 +719,14 @@ const FOREST_PRIZE_EYE_SWAY_AMP = 0.06
 const FOREST_PRIZE_EYE_SWAY_SPEED = 0.9
 const FOREST_PRIZE_EYE_SWAY_LAG = 0.55
 const FOREST_PRIZE_EYE_SEED = 2.17
+//
+// The short stalk-eye past the anthill, the way back over it: so far right of its middle, off the ground the apple rolls
+// by on; low enough for a plain jump to reach its cap, and a bounce off it clears the mound.
+//
+const FOREST_BACK_EYE_FROM_ANTHILL = 160
+const FOREST_BACK_EYE_SEGMENTS = 4
+const FOREST_BACK_EYE_SEGMENT_LEN = 20
+const FOREST_BACK_EYE_SEED = 3.6
 const FOREST_SHORE_TREE_BUOY_CLEAR_X = 78
 //
 // Two leftmost stalk-eyes form a bounce chain onto the shore-tree branch.
@@ -910,6 +918,10 @@ const ANT_ON_HERO_Z = CFG.visual.zIndex.player + 0.05
 const FOREST_FLOOR_FRONT_Z = GROUND_FRONT_Z - 1
 const GROUND_STONE_FRONT_Z = FOREST_FLOOR_FRONT_Z - 0.5
 const FOREST_FLOOR_STALK_EYE_CLEAR_HALF = 22
+//
+// The leaves at a stalk-eye's foot reach this far to either side: the ground is flat under them, no stone stands before them.
+//
+const STALK_EYE_LEAVES_HALF = 32
 //
 // Grass: in front of the hero, the bug and the centipede; it ends before the
 // cave's mouth. Things on the ground bend it within
@@ -2928,6 +2940,7 @@ function createForestRelief(lakeX2, trampX, branchTrampX, earTreeSpots) {
     { x: STUMP_X, half: STUMP_CLEAR_HALF },
     ...earTreeSpots.map(spot => ({ x: spot.x, half: EAR_TREE_TRUNK_CLEAR_HALF })),
     ...LEFT_TREE_CLEAR_SPANS.map(spanBlocker),
+    ...forestStalkEyeXs(trampX).map(x => ({ x, half: STALK_EYE_LEAVES_HALF })),
     spanBlocker(Anthill.clearSpan(anthillX()))
   ]
   const shoreX = forestShoreTreeTrunkXFromTramp(trampX)
@@ -2986,12 +2999,12 @@ function createForestShoreTreeLayer(k, inst) {
   ])
 }
 //
-// The flies' swarms over the rightmost stalk-eye, over the stump and by the apple bug's burrow, where it
+// The flies' swarms over the tall stalk-eye by the anthill, over the stump and by the apple bug's burrow, where it
 // gets at them even with the centipede about.
 //
 function gatherMidgesOverThings({ midges, chainBuoys, stumpSurface }) {
-  const right = chainBuoys.buoys.reduce((far, buoy) => (buoy.x > far.x ? buoy : far))
-  gatherForestMidges(midges, 'eye', ChainBuoy.getChainBuoyEyePos(right))
+  const tall = chainBuoys.buoys.find(buoy => buoy.prizeEye)
+  gatherForestMidges(midges, 'eye', ChainBuoy.getChainBuoyEyePos(tall))
   gatherForestMidges(midges, 'stump', { x: STUMP_X, y: stumpSurface?.y ?? FLOOR_Y })
   gatherForestMidges(midges, 'burrow', { x: BUG_HOLE_X + BURROW_FLIES.dx, y: FLOOR_Y }, BURROW_FLIES.scale)
 }
@@ -3411,6 +3424,7 @@ function buildForestChainBuoySpot(x, opts = null) {
     x,
     groundY: FLOOR_Y,
     prizeEye: Boolean(opts?.prizeEye),
+    ownRoot: Boolean(opts?.ownRoot),
     chainTrampRole: opts?.chainTrampRole ?? null,
     seed: opts?.seed ?? Math.random() * Math.PI * 2,
     segmentCount: opts?.segmentCount ?? 5 + Math.floor(Math.random() * 4),
@@ -3489,6 +3503,7 @@ function buildForestChainBuoySpots(lakeX1, lakeX2, woodBands, earTreeSpots, tram
     tryAddForestChainBuoySpot(spots, x, lakeX1, lakeX2, eastX1, cave, woodBands, earTreeSpots, trampX, branchTrampX)
   }
   addForestPrizeEyeSpot(spots, trampX)
+  addForestBackEyeSpot(spots)
   addForestChainTrampEyes(spots, trampX)
   ensureForestChainBuoysOnEastGround(
     spots,
@@ -3618,7 +3633,7 @@ function ensureForestChainBuoysOnEastGround(
 }
 //
 // The tall prize stalk-eye just east of the right mushroom — only a mushroom
-// bounce reaches its cap, and it stays the rightmost stalk-eye in the level
+// bounce reaches its cap; past it there is only the short one behind the anthill
 // (every random buoy east of it is dropped).
 //
 function forestPrizeEyeX(trampX) {
@@ -3639,6 +3654,19 @@ function addForestPrizeEyeSpot(spots, trampX) {
     swaySpeed: FOREST_PRIZE_EYE_SWAY_SPEED,
     swayLag: FOREST_PRIZE_EYE_SWAY_LAG,
     seed: FOREST_PRIZE_EYE_SEED
+  }))
+}
+function addForestBackEyeSpot(spots) {
+  spots.push(buildForestChainBuoySpot(anthillX() + FOREST_BACK_EYE_FROM_ANTHILL, {
+    ownRoot: true,
+    chainTrampRole: ChainEyeTramp.CHAIN_EYE_ROLE_BACK,
+    segmentCount: FOREST_BACK_EYE_SEGMENTS,
+    segmentLen: FOREST_BACK_EYE_SEGMENT_LEN,
+    segmentWidth: FOREST_PRIZE_EYE_SEGMENT_WIDTH,
+    swayAmp: FOREST_PRIZE_EYE_SWAY_AMP,
+    swaySpeed: FOREST_PRIZE_EYE_SWAY_SPEED,
+    swayLag: FOREST_PRIZE_EYE_SWAY_LAG,
+    seed: FOREST_BACK_EYE_SEED
   }))
 }
 //
@@ -3669,9 +3697,14 @@ function forestEarTreeSpotXAllowed(spots, x, branchTrampX, trampX, shoreTrunkX) 
 //
 function forestEarTreeXOnFixedStalkEye(x, trampX) {
   if (trampX == null) return false
-  const layout = forestChainTrampLayout(trampX)
-  const eyeXs = [layout.firstX, layout.secondX, forestPrizeEyeX(trampX)]
-  return eyeXs.some(eyeX => Math.abs(x - eyeX) < FOREST_EAR_TREE_STALK_EYE_CLEAR_HALF)
+  return forestStalkEyeXs(trampX).some(eyeX => Math.abs(x - eyeX) < FOREST_EAR_TREE_STALK_EYE_CLEAR_HALF)
+}
+//
+// Where the stalk-eyes that always stand in the same place stand, left to right.
+//
+function forestStalkEyeXs(trampX) {
+  const { firstX, secondX } = forestChainTrampLayout(trampX)
+  return [firstX, secondX, forestPrizeEyeX(trampX), anthillX() + FOREST_BACK_EYE_FROM_ANTHILL]
 }
 function tryAddForestEarTreeSpot(spots, x, branchTrampX, trampX, shoreTrunkX) {
   if (!forestEarTreeSpotXAllowed(spots, x, branchTrampX, trampX, shoreTrunkX)) return false
@@ -4100,7 +4133,7 @@ function planGroundPebble(x, stone, bounds, appleSpan) {
 //
 // One ground stone standing on the ground line, sunk a little into it,
 // wholly inside the strip, behind the hero or (front) smaller and in front
-// of him. Null for a big stone that would lie on the apple's strip, and for
+// of him, but before no stalk-eye. Null for a big stone that would lie on the apple's strip, and for
 // any stone on the water flower's clear span.
 //
 function planGroundStone(x, stone, bounds, front, appleSpan) {
@@ -4137,6 +4170,7 @@ function placeGroundStonePlan(canvas, x, bounds, front, appleSpan, sink) {
   if (onAppleStrip && canvas.width >= GROUND_STONE_SMALL_W) return null
   if (Math.abs(worldX - STUMP_X) < STUMP_CLEAR_HALF + half && canvas.width >= GROUND_STONE_SMALL_W) return null
   if ([...LEFT_TREE_CLEAR_SPANS, anthillClearSpan()].some(span => worldX + half >= span.x1 && worldX - half <= span.x2)) return null
+  if (front && forestStalkEyeXs(rightTrampX()).some(eyeX => Math.abs(worldX - eyeX) < STALK_EYE_LEAVES_HALF + half)) return null
   return {
     canvas,
     front,
@@ -6945,7 +6979,7 @@ function standingForestHero(inst, hero, char) {
   return standing
 }
 //
-// Tomato burst on the ground — camera jolt, a nearby centipede bolts away and every bird flies up or runs.
+// Tomato burst on the ground — camera jolt, the centipede bolts home and every bird flies up or runs.
 //
 function onForestTomatoExplode(inst, x, y) {
   triggerForestCameraShake(inst)

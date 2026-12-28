@@ -15,7 +15,10 @@ import { drawStaticDecorSprite } from '../utils/forest-static-bake.js'
 // A bird that comes right in to peck at an apple (runner-birds.js) wakes it: it starts up and is after it, out of the
 // burrow and all the way to the left big tree. There it gives up, hisses, and walks home by and by, stopping to
 // taste the air; the hero in its way on the ground it throws itself at. That is when a stick can be dropped onto its back:
-// with it, or with a burst behind it, it goes by itself (predator.js), till it has shaken the stick off and calmed down.
+// with it it goes by itself (predator.js), till it has shaken the stick off and calmed down.
+//
+// It is afraid of the bombs: one bursts while it is out, and it runs home from wherever it is, minding nobody, and does not
+// come out for a while. With the stick on its back it runs from the burst by itself, and into the lake.
 //
 // It is the forest's centipede (predator.js), led here by its head's trail: every part of
 // it goes just where the head went, round the eggs, up the burrow and round its bends. The head keeps a heading (`yaw`: 0 to
@@ -72,6 +75,13 @@ const FED = 2.5
 // most, then has no mind to for SPOTS.tired s.
 //
 const WAKE = 0.5
+//
+// Run home from a bomb it minds nobody for COWER s more, and goes in and curls up HURRY times as fast. The apple it is to eat up
+// yet it stops running at from APPLE_NEAR px off.
+//
+const COWER = 6
+const HURRY = 2
+const APPLE_NEAR = 70
 const CHASE_PAST = 60
 const LOST = 2.4
 const LOST_HISS = 0.5
@@ -83,7 +93,7 @@ const SPOTS = { far: 150, high: 100, sec: 1.8, tired: 2.5 }
 // Paces (px/s): out, throwing itself at someone, after a bird, at the hero on its way, home, round the eggs, up to its apple; the least it
 // bends round at. It gathers pace at PACE_EASE a second and slows down at PACE_BRAKE. Standing, it turns round only for what is TURN_FROM px off to its other side.
 //
-const PACE = { out: 430, lunge: 580, chase: 450, attack: 300, home: 135, curl: 70, eat: 135, bend: 150 }
+const PACE = { out: 430, lunge: 580, chase: 450, attack: 300, flee: 460, home: 135, curl: 70, eat: 135, bend: 150 }
 const PACE_EASE = 9
 const PACE_BRAKE = 30
 const TURN_FROM = 40
@@ -114,8 +124,9 @@ const PULL_EASE = 12
 //
 // What it does; AWAY it goes by itself, ABROAD it is out on the ground on its own feet, the hero its only care.
 //
-const DOING = { REST: 'rest', OUT: 'out', HOME: 'home', CURL: 'curl', WAKE: 'wake', CHASE: 'chase', LOST: 'lost', BACK: 'back', ATTACK: 'attack', EAT: 'eat', AWAY: 'away' }
+const DOING = { REST: 'rest', OUT: 'out', HOME: 'home', CURL: 'curl', WAKE: 'wake', CHASE: 'chase', LOST: 'lost', BACK: 'back', ATTACK: 'attack', FLEE: 'flee', EAT: 'eat', AWAY: 'away' }
 const ABROAD = [DOING.LOST, DOING.BACK, DOING.ATTACK]
+const HURRIES = [DOING.HOME, DOING.CURL]
 const FACE = { calm: 'search', run: 'stalk', hiss: 'hunt', lunge: 'lunge' }
 const NEAR = 6
 const TURNED = 0.02
@@ -171,6 +182,8 @@ export function create(cfg) {
     restLeft: 0,
     fedLeft: 0,
     tiredLeft: 0,
+    scaredLeft: 0,
+    isScared: false,
     chaseEndX: treeX + CHASE_PAST,
     prey: null,
     doingLeft: 0,
@@ -195,7 +208,7 @@ export function hearHero(inst, pos, isInside) {
   const isAbroad = ABROAD.includes(doing)
   const far = isAbroad ? SPOTS.far : CLOSE
   const isNear = Boolean(pos) && ((isInside && !isAbroad) || (Math.abs(pos.x - (isAbroad ? head.x : middleX)) < far && pos.y > groundY - (isAbroad ? SPOTS.high : HIGH.hero)))
-  inst.heard.hero = isNear && inst.fedLeft <= 0 && inst.tiredLeft <= 0 ? pos : null
+  inst.heard.hero = isNear && !mindsNobody(inst) && inst.fedLeft <= 0 && inst.tiredLeft <= 0 ? pos : null
 }
 
 /**
@@ -258,14 +271,22 @@ export function isOut({ doing, head, mouthX }) {
 }
 
 /**
- * A bomb has burst: far from its cave it runs from it, at home it is safe from it.
+ * A bomb has burst: any of it out of its cave, it runs home, or with the stick on its back away from it; at home it is safe from it.
  * @param {Object} inst - Den centipede inst
  * @param {number} x - World X of the burst
  */
 export function startle(inst, x) {
-  if (!isOnGround(inst)) return
-  letGo(inst)
-  Predator.startFlee(inst.body, x)
+  if (isLoaded(inst)) {
+    letGo(inst)
+    Predator.startFlee(inst.body, x)
+    return
+  }
+  if (!isOut(inst) || inst.doing === DOING.FLEE) return
+  //
+  // Going by itself it is led again first (onUpdate)
+  //
+  inst.isScared = inst.doing === DOING.AWAY
+  inst.isScared || runHome(inst)
 }
 
 /**
@@ -280,7 +301,7 @@ export function putOut(inst, x) {
   Predator.placeAt(inst.body, x, -1)
 }
 //
-// It goes by itself from now on (predator.js update): a stick lies on its back, a burst has frightened it.
+// It goes by itself from now on (predator.js update): a stick lies on its back.
 //
 function letGo(inst) {
   if (inst.doing === DOING.AWAY) return
@@ -290,14 +311,14 @@ function letGo(inst) {
   Predator.letGo(inst.body)
 }
 //
-// Nothing drives it any more: it walks home from where it is.
+// Nothing drives it any more: it walks home from where it is, or runs there from a bomb.
 //
 function takeBack(inst) {
   const { body } = inst
   Predator.lead(body)
   layTrail(inst)
   inst.pace = Math.abs(body.vx)
-  startBack(inst)
+  inst.isScared ? runHome(inst) : startBack(inst)
 }
 
 /**
@@ -308,9 +329,9 @@ function takeBack(inst) {
 export function onUpdate(inst, dt) {
   if (dt <= 0) return
   const { heard, body } = inst
-  const isLoaded = isTwigOnPredator(body.levelInst?.shoreFallTwigs)
-  isLoaded && isOnGround(inst) && letGo(inst)
-  inst.doing === DOING.AWAY && !isLoaded && isCalmAway(body) && takeBack(inst)
+  const hasStick = isLoaded(inst)
+  hasStick && isOnGround(inst) && letGo(inst)
+  inst.doing === DOING.AWAY && !hasStick && isFreeAway(body) && (inst.isScared || body.state === FACE.calm) && takeBack(inst)
   if (inst.doing === DOING.AWAY) {
     Predator.update(body, dt)
     forgetOthers(heard)
@@ -319,6 +340,7 @@ export function onUpdate(inst, dt) {
   inst.fedLeft = Math.max(0, inst.fedLeft - dt)
   inst.restLeft = Math.max(0, inst.restLeft - dt)
   inst.tiredLeft = Math.max(0, inst.tiredLeft - dt)
+  inst.scaredLeft = inst.doing === DOING.FLEE ? COWER : Math.max(0, inst.scaredLeft - dt)
   LIVES[inst.doing](inst, dt)
   drawBack(inst, dt)
   const isBending = Math.abs(inst.head.yaw - inst.goal.yaw) > TURNED
@@ -360,7 +382,7 @@ export function onBite(inst) {
   inst.fedLeft = FED
   inst.heard.hero = null
   if (inst.doing === DOING.AWAY) return Predator.notifyKill(inst.body)
-  if (inst.doing === DOING.CHASE) return
+  if (inst.doing === DOING.CHASE || inst.doing === DOING.FLEE) return
   isOnGround(inst) ? startBack(inst) : goHome(inst)
 }
 
@@ -375,15 +397,29 @@ export function isTouchingHero({ body }, heroX, heroFootY) {
   return Predator.isTouchingHero(body, heroX, heroFootY)
 }
 //
-// Going by itself it does nothing now that has to be done first: a flight, a swim, a turn, the last of its writhing.
+// Going by itself it does nothing now that has to be done first: a swim, a turn, the last of its writhing.
 //
-function isCalmAway(body) {
-  return body.state === FACE.calm && !body.swimming && body.islandRetreatX == null && body.writhe <= 0 && !isRideTurning(body.levelInst?.shoreFallTwigs) && !Body.isTurning(body)
+function isFreeAway(body) {
+  return !body.swimming && body.islandRetreatX == null && body.writhe <= 0 && !isRideTurning(body.levelInst?.shoreFallTwigs) && !Body.isTurning(body)
+}
+//
+// A stick lies on its back.
+//
+function isLoaded({ body }) {
+  return isTwigOnPredator(body.levelInst?.shoreFallTwigs)
+}
+//
+// Frightened by a bomb.
+//
+function mindsNobody({ doing, scaredLeft }) {
+  return doing === DOING.FLEE || scaredLeft > 0
 }
 //
 // An animal by the cave: it minds the nearest of all it is told of in a frame.
 //
-function hearAnimal({ heard, middleX, groundY }, x, y) {
+function hearAnimal(inst, x, y) {
+  const { heard, middleX, groundY } = inst
+  if (mindsNobody(inst)) return
   const far = Math.abs(x - middleX)
   if (far > CLOSE || far > heard.far || y < groundY - HIGH.other || y > groundY + LOW) return
   heard.far = far
@@ -520,6 +556,28 @@ function attack(inst, dt) {
 }
 function laterOf({ least, range }) {
   return least + Math.random() * range
+}
+//
+// From a bomb: home at a run, minding nobody, till it is down by its eggs (or at the apple it has yet to eat up).
+//
+function runHome(inst) {
+  inst.doing = DOING.FLEE
+  inst.isScared = false
+  inst.prey = null
+  inst.hissLeft = 0
+  forgetOthers(inst.heard)
+  inst.heard.hero = null
+}
+function flee(inst) {
+  const { body, goal, head, nest, mouthX, food, isHungry } = inst
+  body.state = FACE.run
+  goal.x = nest.x + BEHIND + BRAKE_PX
+  goal.z = 0
+  goal.yaw = RIGHT
+  if (head.x < mouthX) return
+  const fruit = isHungry ? food.find() : null
+  const isAtApple = Boolean(fruit) && fruit.x - head.x < APPLE_NEAR
+  if (isAtApple || head.x > nest.x + ROUND) inst.doing = DOING.HOME
 }
 function goHome(inst) {
   const { head, nest, goal } = inst
@@ -676,7 +734,7 @@ function curl(inst) {
   inst.doing = DOING.REST
   inst.restLeft = REST
 }
-const RUNS = [DOING.OUT, DOING.CHASE, DOING.ATTACK]
+const RUNS = [DOING.OUT, DOING.CHASE, DOING.ATTACK, DOING.FLEE]
 const LIVES = {
   [DOING.REST]: rest,
   [DOING.OUT]: guard,
@@ -687,6 +745,7 @@ const LIVES = {
   [DOING.LOST]: lose,
   [DOING.BACK]: walkBack,
   [DOING.ATTACK]: attack,
+  [DOING.FLEE]: flee,
   [DOING.EAT]: eat
 }
 //
@@ -708,10 +767,10 @@ function target({ heard, aim, prey }) {
 //
 // How fast it goes now, braking as it comes to its place.
 //
-function paceTo({ doing, body, goal, head, strollPace }) {
+function paceTo({ doing, body, goal, head, strollPace, scaredLeft }) {
   if (doing === DOING.REST || doing === DOING.WAKE || doing === DOING.LOST) return 0
   const left = Math.abs(goal.x - head.x)
-  const most = doing === DOING.OUT && body.state === FACE.lunge ? PACE.lunge : doing === DOING.BACK ? strollPace : PACE[doing]
+  const most = doing === DOING.OUT && body.state === FACE.lunge ? PACE.lunge : doing === DOING.BACK ? strollPace : PACE[doing] * (scaredLeft > 0 && HURRIES.includes(doing) ? HURRY : 1)
   return left < NEAR / 2 ? 0 : most * Math.min(1, left / BRAKE_PX + NEAR / BRAKE_PX)
 }
 //

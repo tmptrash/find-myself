@@ -253,7 +253,7 @@ const PLANTS_GRAIN_SEED = 7743
 // Where the ground keeps flat (half widths, level px): the trunks, the
 // trampolines, the bomb trees (the stump: LEVEL_STUMP_CLEAR_HALF).
 //
-const FLAT_HALF = { leftTree: 50, rightTree: 30, tramp: 40, bombTree: 26 }
+const FLAT_HALF = { leftTree: 50, rightTree: 30, tramp: 40, bombTree: 26, eye: 32 }
 //
 // The water flower stands this far off the point its heart is over the apple
 // tree's trunk from (level px, left as in the level).
@@ -282,7 +282,8 @@ const CONTACT_SHADOW_RY = 4.5
 const LEVEL_EYES = [
   { x: 1912, segmentCount: 11, segmentLen: 26 },
   { x: 2060, segmentCount: 6, segmentLen: 26 },
-  { x: 2450, segmentCount: 11, segmentLen: 26, prizeEye: true }
+  { x: 2450, segmentCount: 11, segmentLen: 26, prizeEye: true },
+  { x: LEVEL_ANTHILL_X + 160, segmentCount: 4, segmentLen: 20, ownRoot: true }
 ]
 const CRAWLER_LAKE_PAD = 28
 const FRONT_GRAIN_SEED = 7741
@@ -509,6 +510,7 @@ function groundFlats(toX, scale, flowerX) {
     at(LEVEL_STUMP_X, LEVEL_STUMP_CLEAR_HALF),
     ...LEVEL_TRAMPS.map(tramp => at(tramp.x, FLAT_HALF.tramp)),
     ...LEVEL_BOMB_TREE_XS.map(x => at(x, FLAT_HALF.bombTree)),
+    ...LEVEL_EYES.map(eye => at(eye.x, FLAT_HALF.eye)),
     spanFlat(WaterFlower.clearSpan(flowerX), scale),
     burrowFlat(toX, scale)
   ]

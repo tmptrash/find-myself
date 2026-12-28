@@ -6,6 +6,7 @@ import * as StalkRoot from '../../../utils/stalk-root.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as AntPlace from './forest-ant-place.js'
 import * as StalkBark from './forest-stalk-bark.js'
+import * as StalkLeaves from './forest-stalk-leaves.js'
 import { addLiddedEyeBerry, addTaperedPass } from './forest-eye-berry.js'
 import { FOREST_PAL } from './forest-palette.js'
 import {
@@ -21,7 +22,7 @@ import * as Valera from '../components/valera.js'
 //
 // Segmented stalk-eye creatures, wild ones: a stalk of the forest's red bark
 // all in hooked thorns, a collar of them round the eye (forest-stalk-bark.js), a white eye-berry
-// with a shaded underside. Each stalk sways on its own phase;
+// with a shaded underside, a rosette of toothed leaves at the foot (forest-stalk-leaves.js). Each stalk sways on its own phase;
 // pupils track the hero.
 //
 const BUOY_SEGMENT_COUNT_DEFAULT = 7
@@ -177,6 +178,13 @@ const ROOT_THICK = 0.42
 const ROOT_LIMBS = { from: 20, gap: 70, odds: [0.35, 0.4], reach: 0.8 }
 const ROOT_FAINT = 12
 const ROOT_TOP_PAD = 10
+//
+// An eye that stands apart (`ownRoot`: the short one past the anthill, whose nest lies between it and the trunk) has a
+// root of its own, down past the earth's bottom: by the points OWN_WAY ([px right of its foot, share of the earth's
+// depth]), OWN_SLIM of its foot's width at its end.
+//
+const OWN_WAY = [[26, 0.24], [50, 0.5], [40, 0.8]]
+const OWN_SLIM = 0.8
 const ROOT_TILE_W = 1024
 const ROOT_BOX_PAD = 6
 const ROOT_HOLDER = 'chain-buoy-roots'
@@ -215,7 +223,7 @@ const BUOY_CULL_PAD = 60
  * Creates the chain-buoy decor inst for a set of ground-anchored spots.
  * @param {Object} cfg - Configuration
  * @param {Object} cfg.k - Kaplay inst
- * @param {Array<{x: number, groundY: number}>} cfg.spots - World anchor points
+ * @param {Array<{x: number, groundY: number, ownRoot?: boolean}>} cfg.spots - World anchor points
  * @param {number} cfg.earthBottomY - Deepest Y of the underground earth band
  * @param {Array<{x1: number, x2: number}>} [cfg.woodPlatformBands] - Wood platforms the buoys under which stay hidden
  * @param {number} [cfg.platformXMargin] - Px past a platform's ends still under it
@@ -236,6 +244,7 @@ export function create(cfg) {
       x: spot.x,
       groundY: spot.groundY,
       prizeEye: Boolean(spot.prizeEye),
+      ownRoot: Boolean(spot.ownRoot),
       chainTrampRole: spot.chainTrampRole ?? null,
       seed,
       segmentCount,
@@ -264,7 +273,8 @@ export function create(cfg) {
       give: giveOf(seed, segmentCount * (spot.segmentLen ?? BUOY_SEGMENT_LEN_DEFAULT)),
       anger: 0,
       seesHero: false,
-      thorns: StalkBark.thornsOf(seed, segmentCount, spot.segmentLen ?? BUOY_SEGMENT_LEN_DEFAULT)
+      thorns: StalkBark.thornsOf(seed, segmentCount, spot.segmentLen ?? BUOY_SEGMENT_LEN_DEFAULT),
+      leaves: StalkLeaves.leavesOf(seed, segmentCount * (spot.segmentLen ?? BUOY_SEGMENT_LEN_DEFAULT))
     }
   })
   const inst = {
@@ -424,16 +434,18 @@ export function onDraw(inst, colors, view = null) {
   if (!n) return
   const batch = inst.bodyBatch
   PolyBatch.reset(batch)
-  inst.bark ? drawBark(inst.bark, visible) : visible.forEach(buoy => addPlainStalk(batch, buoy, colors))
+  inst.bark ? drawBark(inst.bark, visible, inst.time) : visible.forEach(buoy => addPlainStalk(batch, buoy, colors))
   for (let i = 0; i < n; i++) addBuoyEye(inst, batch, visible[i], visible[i].chainPts, colors, visible[i].lookX, visible[i].lookY)
   PolyBatch.flush(batch, k)
 }
-function drawBark(bark, buoys) {
+function drawBark(bark, buoys, time) {
   StalkBark.clear(bark)
   for (let i = 0; i < buoys.length; i++) {
-    const { chainPts, segmentWidth, seed, thorns, eyeRadius, anger } = buoys[i]
+    const { chainPts, segmentWidth, seed, thorns, leaves, joltD, eyeRadius, anger } = buoys[i]
     const w = segmentWidth * BUOY_STALK_W + BUOY_CONTOUR_PAD
+    StalkBark.layLeaves(bark, leaves, chainPts[0], time, joltD[0], anger, false)
     StalkBark.lay(bark, chainPts, w, w * BUOY_STALK_TIP_FRAC, seed, thorns, eyeRadius ?? BUOY_EYE_RADIUS, anger)
+    StalkBark.layLeaves(bark, leaves, chainPts[0], time, joltD[0], anger, true)
   }
   StalkBark.onDraw(bark)
 }
@@ -464,8 +476,9 @@ function drawRoots(inst, view) {
 function layRoots(inst, mask) {
   const span = inst.rootSpan
   const shown = inst.buoys.filter(buoy => isBuoyShown(inst, buoy))
-  if (!shown.length || inst.earthBottomY == null) return null
-  const xs = shown.map(buoy => buoy.x)
+  const joined = shown.filter(buoy => !buoy.ownRoot)
+  if (!joined.length || inst.earthBottomY == null) return null
+  const xs = joined.map(buoy => buoy.x)
   const ground = Math.min(...shown.map(buoy => buoy.groundY))
   const bottom = inst.earthBottomY
   const x1 = Math.max(Math.min(...xs) - ROOT_LEAD, (span?.x1 ?? -Infinity) + ROOT_SLACK)
@@ -482,19 +495,26 @@ function layRoots(inst, mask) {
   const taken = Path.crowd()
   Path.take(taken, line)
   const ways = [line, reversedLine(line)]
-  const roots = shown.map(buoy => clearRootOf(rng, buoy, ways, grows, mask))
+  const roots = joined.map(buoy => clearRootOf(rng, buoy, ways, grows, mask))
   roots.forEach(root => Path.take(taken, root))
   const sides = createSeededRandom(ROOT_LETS_SEED)
   const limbs = [
     ...roots.flatMap(root => Growth.sprout(sides, root, keeps, StalkRoot.LIMBS, taken)),
     ...Growth.sprout(sides, line, keeps, ROOT_LIMBS, taken)
   ]
+  const faint = Growth.faint(sides, [line], keeps, ROOT_FAINT, taken)
+  //
+  // Right of the trunk's end they stand: with no span given only the trunk keeps short of there.
+  //
+  const growsApart = growsIn({ ...soil, x2: span?.x2 ?? Infinity }, mask)
+  const own = shown.filter(buoy => buoy.ownRoot).map(buoy => ownRootOf(rng, buoy, growsApart, bottom))
+  own.forEach(root => Path.take(taken, root))
   return {
     lines: [line],
-    roots,
-    limbs,
-    faint: Growth.faint(sides, [line], keeps, ROOT_FAINT, taken),
-    key: xs.map(Math.round).join(',') + (mask ? CLEAR_KEY : '')
+    roots: [...roots, ...own],
+    limbs: [...limbs, ...own.flatMap(root => Growth.sprout(sides, root, keeps, StalkRoot.LIMBS, taken))],
+    faint,
+    key: shown.map(buoy => Math.round(buoy.x)).join(',') + (mask ? CLEAR_KEY : '')
   }
 }
 //
@@ -516,6 +536,21 @@ function clearRootOf(rng, buoy, ways, grows, mask) {
     if (!hits) break
   }
   return best
+}
+//
+// A root of an eye's own (see OWN_WAY).
+//
+function ownRootOf(rng, buoy, grows, bottom) {
+  const { x, groundY } = buoy
+  const soil = (px, py) => py < groundY + StalkRoot.FREE || grows(px, py)
+  const way = OWN_WAY.map(([aside, deep]) => [x + aside, groundY + (bottom - groundY) * deep])
+  const end = [way[way.length - 1][0], bottom + ROOT_OUT]
+  const root = Path.even(RootNet.growLine(rng, [[x, groundY - StalkRoot.TOP], [x, groundY + StalkRoot.DIP], ...way, end], soil))
+  Growth.meander(rng, root, soil, CLEAR_SWAY)
+  const width = rootFootW(buoy)
+  RootNet.widen(root, width, width * OWN_SLIM)
+  Growth.thicken(rng, root, ROOT_THICK, RootNet.NECK)
+  return root
 }
 //
 // An eye's root's width at the stalk's foot: as wide as the stalk shows

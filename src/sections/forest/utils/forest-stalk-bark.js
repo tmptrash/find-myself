@@ -3,13 +3,14 @@ import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-para
 import { FOREST_PAL } from './forest-palette.js'
 import { lazyPicture, pictureOf } from './forest-picture.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
+import * as Leaves from './forest-stalk-leaves.js'
 import * as Thorn from './forest-thorn.js'
 //
 // The stalk-eyes' stalks (forest-chain-buoy.js): the painted bark of the loader's branch laid along the swaying line, bristling
-// with thorns (forest-thorn.js). The pieces stand on one small sheet, QUALITY px a world px; the bark is under a dark rim RIM px wide.
+// with thorns (forest-thorn.js), a rosette of leaves at its foot (forest-stalk-leaves.js). The pieces stand on one small sheet, QUALITY px a world px; the bark is under a dark rim RIM px wide.
 //
 const URL = 'forest/compact/loader_kit.webp'
-const SPRITE = 'forest0-stalk-bark-v3'
+const SPRITE = 'forest0-stalk-bark-v4'
 const SEED = 7219
 const QUALITY = 4
 const RIM = 0.7
@@ -87,7 +88,13 @@ export function create(k) {
  * @returns {Promise<void>}
  */
 export async function load() {
-  sheet ??= await pictureOf(picture)
+  if (sheet) return
+  const [cut, leaves] = await Promise.all([pictureOf(picture), Leaves.load()])
+  if (sheet || !cut) return
+  leaves && paintLeaves(cut, leaves)
+  applyForestLayerGradeToCanvas(cut, FOREST_LAYER_GRADE.decor, SEED)
+  sheet = cut
+  Leaves.release()
 }
 
 /**
@@ -139,6 +146,23 @@ export function lay(inst, pts, wFoot, wTip, kin, thorns, eyeR, anger) {
   for (let i = 0; i < thorns.length; i++) thorns[i].isBehind && layStalkThorn(inst, pts, wFoot, wTip, thorns[i], anger)
   layBark(inst, pts, wFoot, wTip, kin)
   for (let i = 0; i < thorns.length; i++) thorns[i].isBehind || layStalkThorn(inst, pts, wFoot, wTip, thorns[i], anger)
+}
+
+/**
+ * Lays the leaves at a stalk's foot: those behind it before the stalk is laid, those before it after.
+ * @param {Object} inst - Bark inst
+ * @param {Array<Object>} leaves - Its leaves (forest-stalk-leaves.js leavesOf)
+ * @param {{x: number, y: number}} foot - Where it stands
+ * @param {number} time - Seconds
+ * @param {number} push - How far its foot is knocked aside (px)
+ * @param {number} anger - 0 (calm) … 1
+ * @param {boolean} isFront - Which of them
+ */
+export function layLeaves(inst, leaves, foot, time, push, anger, isFront) {
+  for (let i = 0; i < leaves.length; i++) {
+    const leaf = leaves[i]
+    leaf.isFront === isFront && layPiece(inst, CELLS.leaves[leaf.cell], foot.x + leaf.x, foot.y, Leaves.turnOf(leaf, time, push, anger), leaf.size, 1, 0)
+  }
 }
 
 /**
@@ -261,27 +285,29 @@ function curved(a, b, c, d, t) {
   return b + t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))) / 2
 }
 //
-// The sheet's cells (world px): the bark on top, the thorns in rows under it (`thorn`: what it is painted as).
+// The sheet's cells (world px): the bark on top, the thorns in rows under it (`thorn`: what it is painted as), then the leaves.
 //
 function layOut() {
-  const w = BARK.long * BARK.scale + GAP * 2
   const bark = { x: GAP, y: GAP, w: BARK.long * BARK.scale, h: BARK.tall * BARK.scale }
+  const rows = { w: bark.w + GAP * 2, x: GAP, y: bark.y + bark.h + GAP, tall: 0 }
   const cells = { bark }
-  let x = GAP
-  let y = bark.y + bark.h + GAP
-  let tall = 0
-  thornsPainted().forEach(({ name, thorn }) => {
-    const box = Thorn.boxOf(thorn.kind, thorn.round)
-    if (x + box.w + GAP > w) {
-      x = GAP
-      y += tall + GAP
-      tall = 0
-    }
-    cells[name] = { ...box, x, y, thorn }
-    x += box.w + GAP
-    tall = Math.max(tall, box.h)
-  })
-  return { cells, w, h: y + tall + GAP }
+  thornsPainted().forEach(({ name, thorn }) => (cells[name] = put(rows, { ...Thorn.boxOf(thorn.kind, thorn.round), thorn })))
+  const leaves = Leaves.CELLS.map(cell => put(rows, cell))
+  return { cells, leaves, w: rows.w, h: rows.y + rows.tall + GAP }
+}
+//
+// The next free place in the rows for a picture.
+//
+function put(rows, box) {
+  if (rows.x + box.w + GAP > rows.w) {
+    rows.x = GAP
+    rows.y += rows.tall + GAP
+    rows.tall = 0
+  }
+  const cell = { ...box, x: rows.x, y: rows.y }
+  rows.x += box.w + GAP
+  rows.tall = Math.max(rows.tall, box.h)
+  return cell
 }
 //
 // All the thorns the sheet holds: each kind of the stalk's from every side, and the eye's, each lit for the way it is turned.
@@ -308,8 +334,11 @@ function cutSheet(img) {
   ctx.drawImage(img, 0, BARK.y, BARK.long, BARK.tall, bark.x, bark.y, bark.w, bark.h)
   rimAll(ctx, canvas)
   Object.values(thorns).forEach(cell => paintThorn(ctx, cell))
-  applyForestLayerGradeToCanvas(canvas, FOREST_LAYER_GRADE.decor, SEED)
   return canvas
+}
+function paintLeaves(canvas, img) {
+  const ctx = canvas.getContext('2d')
+  CELLS.leaves.forEach(cell => Leaves.paint(ctx, img, cell))
 }
 function paintThorn(ctx, { x, y, thorn }) {
   const picture = Thorn.paint(thorn, QUALITY)

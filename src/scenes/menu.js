@@ -1815,8 +1815,8 @@ function createMenuForestLife(inst) {
   const orchard = { k, treeFruitSpots: [], treeApples: TreeFruit.createForestTreeApples(hangs, leftTreeApplePicture(k)) }
   TreeFruit.restoreForestTreeApples(orchard, MENU_TREE_APPLES)
   const midges = createForestMidges(k, groundY, { lakeX1: lake.x1, lakeX2: lake.x2, caveX, z: MENU_MIDGE_Z, areFlies: true })
-  const rightEye = inst.forestEyes.buoys.reduce((far, buoy) => (buoy.x > far.x ? buoy : far))
-  gatherForestMidges(midges, 'eye', ChainBuoy.getChainBuoyEyePos(rightEye), scale)
+  const tallEye = inst.forestEyes.buoys.find(buoy => buoy.prizeEye)
+  gatherForestMidges(midges, 'eye', ChainBuoy.getChainBuoyEyePos(tallEye), scale)
   gatherForestMidges(midges, 'stump', { x: forestLayout.stumpX, y: groundY - Stump.STUMP_H * scale }, scale)
   gatherForestMidges(midges, 'burrow', { x: bugHoleX + BURROW_FLIES.dx * scale, y: groundY }, BURROW_FLIES.scale * scale)
   const flower = WaterFlower.create({

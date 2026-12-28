@@ -5,11 +5,11 @@ import * as Anthill from './anthill.js'
 import * as Ants from './ants.js'
 //
 // The anthill defends itself: nobody walks over it or jumps over it. The hero up on its mound (components/anthill.js:
-// he climbs it) or low over it, ants pour out of all its holes in no time, run under him faster than he does and climb him,
+// he climbs it) or low over it, ants pour out of all its holes, run under him faster than he does and climb him,
 // legs first, higher and higher, till he is covered with them; then they have him (onCovered: the level kills him). Who has only
 // set his foot on it and turns back is let go of: some way off they drop off him one after another, the quicker the more he
-// moves, lie dazed a moment and run home into their holes. With more than half of him covered they hold on wherever he runs,
-// spread all over him and have him all the same. High over it, off the stalk-eye beside it, he gets past them unseen; and with the
+// moves, lie dazed a moment and run home into their holes. With many of them on him they hold on wherever he runs,
+// spread all over him and have him all the same. High over it, off a stalk-eye beside it, he gets past them unseen; and with the
 // centipede about they all keep down in their nest.
 // These are ants of their own, apart from the ones that go about the forest (components/ants.js,
 // which draws them).
@@ -22,22 +22,22 @@ const NOTICE = 118
 const ALARM = 0.07
 const PHASE = { RUSH: 0, CLIMB: 1, SIT: 2, FALL: 3, HOME: 4 }
 //
-// So many come a second, so many are out at the most, and so many on him are the end of him. Over HALF of
-// them on him he is rid of them no more: TAKEN s later it is the end of him, though no more come. The first
+// So many come a second, so many are out at the most, and so many on him are the end of him. Over HALF
+// on him he is rid of them no more: TAKEN s later it is the end of him, though no more come. The first
 // ones keep to the lowest LOW of his height.
 //
-const RATE = 190
+const RATE = 90
 const MOST = 170
-const FULL = 80
-const HALF = FULL / 2
-const TAKEN = 0.9
+const FULL = 130
+const HALF = 20
+const TAKEN = 1.8
 const LOW = 0.3
 //
 // How fast they run and climb (px/s, each by its own share of that), how near his feet they
 // start to climb, how far from the mound's middle they still go after him and hold on to him.
 //
-const RUN = 330
-const CLIMB = 190
+const RUN = 290
+const CLIMB = 70
 const PACE = { least: 0.75, range: 0.5 }
 const AT_FEET = 9
 const CHASE = 210

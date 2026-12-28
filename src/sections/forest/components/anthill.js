@@ -137,6 +137,16 @@ export function bear(inst, char) {
 }
 
 /**
+ * How high the mound is over the ground's line at an X.
+ * @param {Object|null} inst - Anthill inst
+ * @param {number} x - World X
+ * @returns {number} Px, 0 beside it
+ */
+export function riseAt(inst, x) {
+  return inst ? Plan.heightAt(x - inst.x) : 0
+}
+
+/**
  * The mound's surface under a point, for the hero's feet.
  * @param {Object|null} inst - Anthill inst
  * @param {number} x - World X

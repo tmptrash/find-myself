@@ -2,45 +2,25 @@ import { isTwigPausingPredatorMove, turnRideAround, turnBackFromIsland } from '.
 import * as EyeFlower from './eye-flower.js'
 
 //
-// Distance bands around the hero (world px — ~100 px per meter on this level):
-// beyond 2 m drift slowly inward, inside 2 m run, inside 1 m lunge.
+// Its walk with a rider, and its swim back from the island.
 //
-
-const FOREST_METER_PX = 100
-const HERO_ALERT_FAR_RADIUS = FOREST_METER_PX * 2
-const HERO_ALERT_NEAR_RADIUS = FOREST_METER_PX
 const PATROL_DRIFT_SPEED = 58
-const HUNT_RUN_SPEED = 142
-const LUNGE_SPEED = 298
-const LUNGE_DURATION = 0.36
+//
+// What it runs on land at the very most, taken over a whole way.
+//
+export const RUSH_PACE = 480
+//
+// The pace it is reckoned to walk or run at while nothing has it on the run.
+//
+const EASY_PACE = 142
+//
+// Shaking the stick off (body.writhe over this) it stands where it is.
+//
+const WRITHE_STANDS = 0.2
+const WRITHE_STOP = 9
 
 //
-// A hero who jumps over the crawler (seen on one side, lands on the other)
-// or ends up to its right is chased down: a sprint faster than his run, so he cannot reach the next
-// mushroom. A hop during the chase does not shake it off — it keeps running
-// at his last seen x until the chase times out.
-//
-const PURSUIT_TRIGGER_RADIUS = FOREST_METER_PX * 10
-const PURSUIT_SIDE_MIN_DX = 20
-const PURSUIT_SPEED = 560
-//
-// The close-range lunge during a chase must stay faster than the hero's run,
-// otherwise the crawler brakes right behind him and never touches him.
-//
-const PURSUIT_LUNGE_SPEED = 640
-const PURSUIT_DURATION = 4.5
-//
-// What it runs on land at the very most, taken over a whole way (its lunges
-// are faster, but only for the last steps up to the hero).
-//
-export const RUSH_PACE = 600
-const PURSUIT_HEAD_LIFT = 7
-const PURSUIT_STRETCH = 1.22
-const PURSUIT_POSE_EASE = 6
-const HERO_BLIND_STATES = ['feast', 'flee', 'coast']
-
-//
-// Off the ground line the crawler drifts back to its home (homeX), not a
+// The crawler drifts about its home (homeX), not a
 // straight patrol: speed and facing keep changing on the way.
 //
 const ROAM_SPEEDS = [0, 18, 34, 52, 74]
@@ -63,13 +43,6 @@ const ROAM_SPEED_EASE = 16
 const ROAM_TURN_CHANCE = 0.5
 const ROAM_TURN_MIN_INTERVAL_SEC = 0.9
 const ROAM_TURN_INTERVAL_RANGE_SEC = 1.2
-//
-// Hunting stops within HUNT_ARRIVE_PX of its target and only turns around for
-// a target more than HUNT_TURN_DEADBAND_PX behind it.
-//
-const HUNT_ARRIVE_PX = 10
-const HUNT_TURN_DEADBAND_PX = 28
-const PURSUIT_LAST_SEEN_ARRIVE_PX = 24
 //
 // Flight from a tomato burst: a sharp jerk away, a sprint along the patrol
 // strip, and (to the left) a swim across the lake and back to the shore.
@@ -155,13 +128,12 @@ export function beginIslandShoreRetreat(pred, stopFirst = false) {
   }
 }
 
-export function tickMove(inst, dt, hero) {
-  //
-  // Feeding, fleeing and the post-kill coast move it without watching the
-  // hero, so a side swap seen afterwards is not a jump over it.
-  //
-  HERO_BLIND_STATES.includes(inst.state) && forgetHeroSide(inst)
-  if (inst.state === 'feast') return
+/**
+ * Moves its head on by a frame: a flight, the walk with a rider, or its own strolling about.
+ * @param {Object} inst - Predator inst
+ * @param {number} dt - Seconds
+ */
+export function tickMove(inst, dt) {
   if (tickIslandShoreRetreat(inst, dt)) return
   if (isTwigPausingPredatorMove(inst)) {
     inst.vx *= Math.exp(-dt * 14)
@@ -206,47 +178,10 @@ export function tickMove(inst, dt, hero) {
     if (inst.stateTime <= 0) enter(inst, 'search', 0.2)
     return
   }
-  inst.pursuitT = Math.max(0, (inst.pursuitT ?? 0) - dt)
-  if (!hero) {
-    inst.pursuitT > 0 ? chaseLastSeen(inst, dt) : tickRoamHome(inst, dt)
-    inst.x += inst.vx * dt
-    keepInside(inst)
-    return
-  }
-  const dx = hero.x - inst.x
-  const dy = hero.y - inst.y
-  const dist = Math.hypot(dx, dy)
-  trackJumpOver(inst, hero, dx, dist)
-  if (inst.state === 'lunge') {
-    inst.lungeT -= dt
-    hunt(inst, dt, hero, lungeSpeed(inst), true)
-    inst.headLift = 11
-    inst.stretch = 1.34
-    inst.x += inst.vx * dt
-    keepInside(inst)
-    inst.lungeT <= 0 && enter(inst, 'hunt', 0)
-    return
-  }
-  if (dist <= HERO_ALERT_NEAR_RADIUS) {
-    enter(inst, 'lunge', LUNGE_DURATION)
-    inst.lungeT = LUNGE_DURATION
-    hunt(inst, dt, hero, lungeSpeed(inst), true)
-    inst.headLift = 11
-    inst.stretch = 1.34
-  } else if (inst.pursuitT > 0) {
-    inst.state = 'hunt'
-    hunt(inst, dt, hero, PURSUIT_SPEED, true)
-    easePursuitPose(inst, dt)
-  } else if (dist <= HERO_ALERT_FAR_RADIUS) {
-    inst.state = 'hunt'
-    hunt(inst, dt, hero, HUNT_RUN_SPEED, false)
-    inst.headLift = 2.5
-    inst.stretch += (1.1 - inst.stretch) * Math.min(1, dt * 5)
-  } else {
-    inst.state = 'stalk'
-    hunt(inst, dt, hero, PATROL_DRIFT_SPEED, false)
+  if (inst.writhe > WRITHE_STANDS) {
+    inst.vx *= Math.exp(-dt * WRITHE_STOP)
     softenHeadPose(inst, dt)
-  }
+  } else tickRoamHome(inst, dt)
   inst.x += inst.vx * dt
   keepInside(inst)
 }
@@ -307,8 +242,7 @@ export function startFleeMove(inst, dir) {
 // Its pace on land as things stand: what it does, or what it is speeding up to.
 //
 function paceNow(inst) {
-  const chasing = inst.pursuitT > 0 || inst.state === 'lunge'
-  const meant = chasing ? inst.rushPace : inst.state === 'flee' ? FLEE_RUN_SPEED : HUNT_RUN_SPEED
+  const meant = inst.isAfterPrey ? inst.rushPace : inst.state === 'flee' ? FLEE_RUN_SPEED : EASY_PACE
   return Math.max(Math.abs(inst.vx), meant)
 }
 //
@@ -440,81 +374,6 @@ function pickRoamGoal(inst) {
   const stale = inst.roamGoalX == null || inst.roamGoalX < left || inst.roamGoalX > right
   if (!stale && Math.abs(inst.roamGoalX - inst.x) > ROAM_GOAL_ARRIVE_PX) return
   inst.roamGoalX = left + Math.random() * (right - left)
-}
-
-//
-// Heads for the hero's x clamped to the patrol strip. Close to it (or with the
-// hero above / past the strip edge) it stops instead of flipping its heading
-// every frame; a turn needs the target clearly on the other side.
-//
-function hunt(inst, dt, hero, speed, charge) {
-  if (!hero) {
-    enter(inst, 'search', 0.2)
-    return
-  }
-  const dx = clamp(hero.x, inst.minX, inst.maxX) - inst.x
-  const rate = charge ? 18 : 12
-  const behind = Math.sign(dx) !== inst.dir
-  if (Math.abs(dx) <= HUNT_ARRIVE_PX || (behind && Math.abs(dx) <= HUNT_TURN_DEADBAND_PX)) {
-    inst.speedTarget = 0
-    easeSpeed(inst, dt, rate)
-    return
-  }
-  behind && !inst.holdFacing && (inst.dir = Math.sign(dx))
-  const wobble = Math.sin(inst.idleTime * (charge ? 14 : 6) + inst.wobblePhase) * (charge ? 10 : 6)
-  inst.speedTarget = speed + wobble
-  easeSpeed(inst, dt, rate)
-}
-
-//
-// Remembers which side the hero was last seen on; reappearing on the other
-// side nearby means he jumped over, which starts the chase. A hero to its
-// right is chased all the while (he must not outrun it that way).
-//
-function trackJumpOver(inst, hero, dx, dist) {
-  if (Math.abs(dx) < PURSUIT_SIDE_MIN_DX) return
-  const side = Math.sign(dx)
-  const near = dist <= PURSUIT_TRIGGER_RADIUS
-  const jumpedOver = inst.heroSide != null && side !== inst.heroSide && near
-  const onRight = side > 0 && near
-  if (jumpedOver || onRight) {
-    const starting = jumpedOver || inst.pursuitT <= 0
-    starting && (inst.orientKick = true)
-    inst.pursuitT = PURSUIT_DURATION
-  }
-  inst.heroSide = side
-  inst.heroLastX = hero.x
-}
-
-function lungeSpeed(inst) {
-  return inst.pursuitT > 0 ? PURSUIT_LUNGE_SPEED : LUNGE_SPEED
-}
-
-function forgetHeroSide(inst) {
-  inst.heroSide = null
-  inst.pursuitT = 0
-}
-
-//
-// Runs to where the hero was last seen; reaching that spot ends the chase
-// (circling it until the timer ran out read as a freeze with twitching).
-//
-function chaseLastSeen(inst, dt) {
-  const lastX = clamp(inst.heroLastX ?? inst.x, inst.minX, inst.maxX)
-  if (Math.abs(lastX - inst.x) <= PURSUIT_LAST_SEEN_ARRIVE_PX) {
-    inst.pursuitT = 0
-    tickRoamHome(inst, dt)
-    return
-  }
-  inst.state = 'hunt'
-  hunt(inst, dt, { x: lastX }, PURSUIT_SPEED, true)
-  easePursuitPose(inst, dt)
-}
-
-function easePursuitPose(inst, dt) {
-  const ease = Math.min(1, dt * PURSUIT_POSE_EASE)
-  inst.headLift += (PURSUIT_HEAD_LIFT - inst.headLift) * ease
-  inst.stretch += (PURSUIT_STRETCH - inst.stretch) * ease
 }
 
 function softenHeadPose(inst, dt) {
@@ -685,5 +544,4 @@ function clamp(v, lo, hi) {
 function enter(inst, state, time) {
   inst.state = state
   inst.stateTime = time
-  state === 'lunge' && (inst.orientKick = true)
 }

@@ -103,7 +103,6 @@ const APPLE_BUG = {
   mouthHushMax: 6,
   bombCowerMin: 2,                  // Out in the open a burst makes it crouch and freeze this long (s)
   bombCowerMax: 3.5,
-  crawlerFearReach: 150,            // A crawler eating this near sends it home; it keeps this far from one while out
   //
   // A crawler it can see (in front of it) coming closer: within
   // crawlerFreezeReach it stops, within crawlerCrouchReach it presses itself

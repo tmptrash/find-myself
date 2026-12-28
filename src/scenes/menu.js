@@ -215,7 +215,6 @@ const MENU_ANT_Z = 0.5
 const MENU_ANT_OVER = 0.01
 const MENU_ANTHILL_Z = 0.4
 const MENU_FRUIT_Z = 3
-const MENU_FEAST_OVER_FRUIT = 0.1
 const MENU_BUG_Z = 3.5
 const MENU_MIDGE_Z = 4
 //
@@ -1751,8 +1750,7 @@ function createMenuLake(k, forestLayout) {
   })
 }
 //
-// The level's crawler on the ground east of the lake; it never hunts the hero,
-// but goes for an apple that has fallen, as in the level (createMenuForestLife).
+// The level's crawler on the ground east of the lake.
 //
 function createMenuCrawler(inst) {
   const { k, forestLayout } = inst
@@ -1764,9 +1762,7 @@ function createMenuCrawler(inst) {
     maxX,
     groundAt: () => forestLayout.groundY,
     hero: inst.heroInst,
-    canHuntHero: () => false,
     rushPace: MENU_CRAWLER_RUSH,
-    feastZ: MENU_FRUIT_Z + MENU_FEAST_OVER_FRUIT,
     sfx: inst.sound
   })
   //
@@ -1860,7 +1856,7 @@ function createMenuForestLife(inst) {
     }),
     valera: createMenuValera(inst),
     birds: createMenuBirds(inst),
-    runners: createMenuRunners(inst, ants),
+    runners: createMenuRunners(inst, ants, orchard),
     dangers: Dangers.create(),
     flowerWait: nextMenuFlowerWait(),
     appleLeft: 0
@@ -1894,9 +1890,9 @@ function onScreen(k, trees) {
   return trees.map(tree => tree.filter(({ x }) => x > 0 && x < k.width())).filter(tree => tree.length)
 }
 //
-// The runners between the lake and the cave, also where the screen ends before it: they run in and out of it.
+// The runners (they eat the apples that fall) between the lake and the cave, also where the screen ends before it: they run in and out of it.
 //
-function createMenuRunners(inst, ants) {
+function createMenuRunners(inst, ants, orchard) {
   const { k, forestLayout } = inst
   const runners = RunnerBirds.create({
     k,
@@ -1905,6 +1901,11 @@ function createMenuRunners(inst, ants) {
     gaps: [AppleBug.holeClearSpan(forestLayout.bugHoleX)],
     groundAt: forestLayout.groundAt,
     ants,
+    food: {
+      find: () => TreeFruit.forestFruitOnGround(orchard),
+      finish: fruit => TreeFruit.finishForestFruit(orchard, fruit),
+      onPeck: x => Sound.playBugChew(inst.sound, menuBirdHeard(inst, x, forestLayout.groundY, CFG.audio.hear.step), x)
+    },
     onStep: (x, y, run) => Sound.playBirdStep(inst.sound, menuBirdHeard(inst, x, y, CFG.audio.hear.step), run, x)
   })
   k.add([k.z(MENU_RUNNER_Z), { draw: () => RunnerBirds.onDraw(runners, inst.view) }])
@@ -1925,7 +1926,7 @@ function menuBirdHeard(inst, x, y, reach) {
 function updateMenuBirds(inst, life, dt) {
   const dangers = Dangers.gather(life.dangers, null, inst.crawler, life.bug, life.valera, null, inst.tomatoes, inst.k.time())
   TreeBirds.onUpdate(life.birds, dt, dangers)
-  RunnerBirds.onUpdate(life.runners, dt, dangers)
+  RunnerBirds.onUpdate(life.runners, dt, dangers, null, life.valera)
 }
 //
 // Valera between the two branches (see MENU_VALERA_REST), in its own space:

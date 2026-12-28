@@ -1,18 +1,10 @@
 import { CFG } from '../../../cfg.js'
-import { initBody, isTurning, samplePredatorSpineHitPoints, sizeAt, tickBody } from './predator-body.js'
+import { initBody, isTurning, samplePredatorSpineHitPoints, sizeAt, takeOver, tickBody } from './predator-body.js'
 import * as PredatorDraw from './predator-draw.js'
 import { bodyGround, isOverLake, tickLegs } from './predator-ik.js'
 import { initEyes, tickEyes } from './predator-eyes.js'
 import * as Fright from './predator-fright.js'
 import { RUSH_PACE, secToSpan, tickMove, startFleeMove } from './predator-move.js'
-import {
-  cancelPredatorFeast,
-  feastAim,
-  feastMouthOpen,
-  isPredatorBiting,
-  isPredatorFeasting,
-  tickPredatorFruitFeast
-} from './predator-fruit-feast.js'
 import * as Sound from '../../../utils/sound.js'
 
 //
@@ -35,23 +27,19 @@ const DRAW_Z = CFG.visual.zIndex.player - 1
 // The head turns to what it goes for, as if the jaws were an arrow pointing at
 // it: the upper jaw (the head's axis) and the lower one make a sector, and
 // the sector's bisector points at the target, so the head tilts up by half
-// the opening as the mouth opens. Its target is the apple it goes for (feastAim)
-// or, attacking, the hero (HEAD_AIM_STATES), within HEAD_PITCH_MAX rad up or
-// down, eased at HEAD_PITCH_EASE per second, at EAT_PITCH_EASE as it eats, so
-// the upper jaw comes down just as the lower one comes up; otherwise it
+// the opening as the mouth opens. Its target is whom it attacks (aimAt, in
+// HEAD_AIM_STATES), within HEAD_PITCH_MAX rad up or
+// down, eased at HEAD_PITCH_EASE per second; otherwise it
 // carries the head level. The upper jaw is part of the head and
 // never moves on its own: only the lower jaw — the poison claws — opens
 // (PredatorDraw.JAW_REST, JAW_OPEN).
 //
-// The mouth is open while it attacks (MOUTH_BY_STATE) and going for an apple,
-// snaps shut round it at each bite and chews the piece (feastMouthOpen). It opens at MOUTH_OPEN_EASE and shuts at MOUTH_SHUT_EASE
-// per second.
+// The mouth is open while it attacks (MOUTH_BY_STATE) and as it writhes under a stick. It opens at MOUTH_OPEN_EASE and shuts
+// at MOUTH_SHUT_EASE per second.
 //
 const HEAD_PITCH_MAX = 1
 const HEAD_PITCH_EASE = 14
-const EAT_PITCH_EASE = 40
 const HEAD_AIM_STATES = ['hunt', 'lunge', 'stalk']
-const HERO_AIM_DY = -28
 const MOUTH_OPEN_EASE = 12
 const MOUTH_SHUT_EASE = 40
 //
@@ -74,7 +62,7 @@ const TAIL_ATTACK_RANGE = 0.5
 // it darts out TONGUE_FLICKS times, TONGUE_SEC s each (inst.tongue: 0 in … 1
 // out). It works its jaw now and then as well: every GNASH_MIN..+RANGE s it
 // drops and shuts it GNASH_TIMES times within GNASH_SEC s (inst.gnash:
-// 0 shut … 1 dropped). Neither while it eats.
+// 0 shut … 1 dropped).
 //
 const TONGUE_MIN = 2.2
 const TONGUE_RANGE = 3.6
@@ -145,13 +133,11 @@ const SWIM_SHORE_RAMP_PX = 56
  * @param {Object} cfg.zones - Level zones
  * @param {Object} [cfg.sfx] - Shared Sound inst for foot taps
  * @param {number} [cfg.dir=-1] - Initial facing, -1 left, 1 right
- * @param {function(): boolean} [cfg.canHuntHero] - When false, the hero is ignored
  * @param {{x1: number, x2: number, surfaceY: number}} [cfg.water] - Lake span the crawler can swim across
  * @param {number} [cfg.fleeLeftX] - Far-left swim target when fleeing left
- * @param {number} [cfg.homeX] - Roam-home X when the hero is off the ground line (the roam strip's right end)
+ * @param {number} [cfg.homeX] - Roam-home X (the roam strip's right end)
  * @param {number} [cfg.roamLeftX] - Left end of the roam strip; set, the idle crawler walks random spots between it and homeX
  * @param {number} [cfg.rushPace] - The most it ever runs (px/s): what the apple bug reckons with
- * @param {number} [cfg.feastZ] - Draw z while it goes for or eats an apple: in front of the fruit
  * @param {number} [cfg.lakeBehindZ] - Draw z while any body part is over the lake (or it swims): behind the water, its bed, its stones and rim
  * @param {{x1: number, x2: number, z: number}} [cfg.frontSpan] - While any body part is within x1..x2 it draws at z (in front of a big prop there)
  * @returns {Object} Predator inst
@@ -176,12 +162,10 @@ export function create(cfg) {
     frontSpan: cfg.frontSpan ?? null,
     lakeZ: cfg.lakeBehindZ ?? null,
     overLake: false,
-    feastZ: cfg.feastZ ?? null,
     swimming: false,
     fleePath: null,
     hero: cfg.hero,
     zones: cfg.zones,
-    canHuntHero: cfg.canHuntHero,
     state: 'search',
     stateTime: 0.4,
     vx: 0,
@@ -195,7 +179,6 @@ export function create(cfg) {
     wobblePhase: Math.random() * 6,
     orientKick: false,
     turnPace: null,
-    lungeT: 0,
     look: PredatorDraw.create(cfg.k),
     tailSnapIn: TAIL_SNAP_MIN + Math.random() * TAIL_SNAP_RANGE,
     tailSnapLeft: 0,
@@ -217,7 +200,9 @@ export function create(cfg) {
     trailPoint: { x: 0, yaw: 0, lane: 0 },
     aimAt: null,
     slopePitch: 0,
-    drawAmid: null
+    drawAmid: null,
+    isAfterPrey: false,
+    writhe: 0
   }
   inst.groundAt = x => predatorSurfaceAt(inst, x)
   Fright.init(inst)
@@ -236,27 +221,64 @@ export function create(cfg) {
 }
 
 /**
- * Creates a crawler led by its owner (den-centipede.js): it goes nowhere of itself, its body is laid on its
+ * From now on its owner leads it (den-centipede.js): it goes nowhere of itself, its body is laid on its
  * head's trail. The owner sets its `state` (how it looks and sounds), `vx`, `headLift`, `bodyClear`, `isLying` (it never stands up),
  * `aimAt` (what it looks at, null: nothing) and `slopePitch` (rad its head is bowed by the ground), then calls updateLed.
- * @param {Object} cfg - As create()'s: `k`, `x`, `groundAt`, `sfx` (its own voice: Sound.ownCentipede), `dir`, and
- * @param {number} cfg.z - Draw z
- * @param {(x: number, fromY: number, depth: number) => number|null} cfg.surfaceRay - The uneven surface under a foot
- * @param {() => void} cfg.drawAmid - Draws what it lies round, over its far side and under its near one
- * @returns {Object} Predator inst
+ * @param {Object} inst - Predator inst
  */
-export function createLed({ z, surfaceRay, drawAmid, ...cfg }) {
-  const inst = create({ ...cfg, hero: null, zones: null, minX: cfg.x, maxX: cfg.x })
+export function lead(inst) {
   inst.isLed = true
-  inst.surfaceRay = surfaceRay
-  inst.drawAmid = drawAmid
-  inst.obj.z = z
-  return inst
+  inst.holdFacing = false
+  inst.stretch = 1
+  inst.fleePath = null
+}
+
+/**
+ * It is let go of: it goes by itself again, on from where it is and as it lies (update).
+ * @param {Object} inst - Predator inst
+ */
+export function letGo(inst) {
+  inst.isLed = false
+  inst.isLying = false
+  inst.isAfterPrey = false
+  inst.aimAt = null
+  inst.turnPace = null
+  inst.slopePitch = 0
+  inst.state = 'search'
+  inst.stateTime = 0
+  inst.burst = 0
+  inst.speedTarget = Math.abs(inst.vx)
+  takeOver(inst)
+}
+
+/**
+ * Puts it somewhere else at once, stretched out along the ground there (as a level is entered).
+ * @param {Object} inst - Predator inst
+ * @param {number} x - World X of its head
+ * @param {number} dir - The way it looks, -1 left, 1 right
+ */
+export function placeAt(inst, x, dir) {
+  inst.x = x
+  inst.dir = dir
+  inst.vx = 0
+  initBody(inst)
+  standLegs(inst)
+}
+
+/**
+ * Puts its feet down where its body is, at one go.
+ * @param {Object} inst - Predator inst
+ */
+export function standLegs(inst) {
+  inst.legs.forEach(leg => {
+    leg.footX = inst.segments[leg.seg].x
+    leg.plantX = leg.footX
+  })
 }
 
 /**
  * Lives a led crawler on.
- * @param {Object} inst - Predator inst (createLed)
+ * @param {Object} inst - Predator inst (lead)
  * @param {number} dt - Seconds
  * @param {(inst: Object, dt: number) => void} lay - Lays its body where it is now (layOnTrail)
  */
@@ -268,9 +290,10 @@ export function updateLed(inst, dt, lay) {
   tickEyes(inst, dt, inst.aimAt)
   tickTail(inst, dt)
   tickMouth(inst, dt)
-  tickTongue(inst, dt, false)
-  tickGnash(inst, dt, false)
+  tickTongue(inst, dt)
+  tickGnash(inst, dt)
   inst.y = inst.segments[0].y
+  syncDrawZ(inst)
 }
 
 /**
@@ -280,23 +303,18 @@ export function updateLed(inst, dt, lay) {
  */
 export function update(inst, dt) {
   if (!inst) return
-  tickPredatorFruitFeast(inst, inst.levelInst, dt)
   syncFootstepAudibility(inst)
-  const feasting = isPredatorFeasting(inst)
-  const hero = feasting ? null : heroPoint(inst)
-  tickMove(inst, dt, hero)
+  tickMove(inst, dt)
   Fright.settle(inst, dt)
   tickHiss(inst, dt)
   tickStrokes(inst, dt)
   tickBody(inst, dt)
-  const hurry = inst.state === 'lunge' ||
-    (feasting && (inst.feastPhase === 'approach' || isPredatorBiting(inst)))
-  tickLegs(inst, dt, hurry)
-  tickEyes(inst, dt, hero)
+  tickLegs(inst, dt, inst.writhe > 0)
+  tickEyes(inst, dt, null)
   tickTail(inst, dt)
   tickMouth(inst, dt)
-  tickTongue(inst, dt, feasting)
-  tickGnash(inst, dt, feasting)
+  tickTongue(inst, dt)
+  tickGnash(inst, dt)
   inst.y = inst.segments[0].y
   syncDrawZ(inst)
 }
@@ -401,7 +419,6 @@ export function startFlee(inst, fromX) {
   if (!inst || inst.obj?.hidden || inst.islandRetreatX != null) return
   const centerX = predatorBodyCenterX(inst)
   if (Math.abs(centerX - fromX) > FLEE_TRIGGER_RADIUS) return
-  isPredatorFeasting(inst) && cancelPredatorFeast(inst)
   !inst.swimming && inst.state !== 'flee' && Fright.start(inst)
   startFleeMove(inst, roomyWay(inst, centerX >= fromX ? 1 : -1))
 }
@@ -417,12 +434,13 @@ export function isFleeing(inst) {
 }
 
 /**
- * Whether it is running to the lake now, a burst behind it, not yet in the
- * water.
+ * Whether it is running west now, to the left big tree or the lake by it: after a bird (den-centipede.js) or
+ * from a burst, not yet in the water.
  * @param {Object|null} inst - Predator inst
  * @returns {boolean}
  */
 export function isRunningToLake(inst) {
+  if (inst?.isAfterPrey) return true
   return Boolean(inst) && inst.state === 'flee' && !inst.swimming && Boolean(inst.fleePath?.some(point => point.swim))
 }
 
@@ -475,13 +493,6 @@ function initLegs(inst) {
   }
 }
 
-function heroPoint(inst) {
-  if (inst.canHuntHero && !inst.canHuntHero()) return null
-  const pos = inst.hero?.character?.pos
-  if (!pos) return null
-  return { x: pos.x, y: pos.y }
-}
-
 function predatorBodyCenterX(inst) {
   const segs = inst.segments
   if (!segs?.length) return inst.x
@@ -502,13 +513,6 @@ function syncDrawZ(inst) {
     inst.obj.z !== inst.lakeZ && (inst.obj.z = inst.lakeZ)
     return
   }
-  //
-  // Going for or eating an apple, it is in front of the fruit.
-  //
-  if (inst.feastZ != null && inst.state === 'feast') {
-    inst.obj.z !== inst.feastZ && (inst.obj.z = inst.feastZ)
-    return
-  }
   const span = inst.frontSpan
   if (!span) {
     inst.obj.z !== DRAW_Z && (inst.obj.z = DRAW_Z)
@@ -523,10 +527,10 @@ function syncFootstepAudibility(inst) {
   if (!sfx?.predatorFootGain) return
   //
   // Heard by the hero whether or not it may hunt him, quieter the farther
-  // it is; never while it feeds or is hidden (asleep in the level, the
+  // it is; never while it is hidden (the
   // menu's forest faded out).
   //
-  const about = (inst.isLed || Boolean(inst.hero?.character?.pos)) && !inst.obj.hidden && !isPredatorFeasting(inst)
+  const about = (inst.isLed || Boolean(inst.hero?.character?.pos)) && !inst.obj.hidden
   const x = predatorBodyCenterX(inst)
   const near = about ? Sound.heard(sfx, x, inst.y, FOOT_HEAR) : 0
   near > 0 && Sound.turnForestPredatorFoot(sfx, x)
@@ -557,18 +561,16 @@ function tickStrokes(inst, dt) {
   near > 0 && Sound.playWaterStroke(inst.sfx, STROKE_VOLUME * near, inst.x)
 }
 //
-// The mouth: open while it attacks (MOUTH_BY_STATE) or hisses at a burst, as
-// the meal has it (feastMouthOpen), shut otherwise.
+// The mouth: open while it attacks (MOUTH_BY_STATE), hisses at a burst or writhes, shut otherwise.
 //
 function tickMouth(inst, dt) {
   const target = mouthTarget(inst)
   const rate = target < inst.mouth ? MOUTH_SHUT_EASE : MOUTH_OPEN_EASE
   inst.mouth += (target - inst.mouth) * Math.min(1, dt * rate)
-  inst.headPitch += (headPitchTarget(inst) - inst.headPitch) * Math.min(1, dt * (inst.feastPhase === 'eat' ? EAT_PITCH_EASE : HEAD_PITCH_EASE))
+  inst.headPitch += (headPitchTarget(inst) - inst.headPitch) * Math.min(1, dt * HEAD_PITCH_EASE)
 }
 function mouthTarget(inst) {
-  if (inst.state === 'feast') return feastMouthOpen(inst)
-  return Fright.isHissing(inst) ? 1 : MOUTH_BY_STATE[inst.state] ?? 0
+  return Fright.isHissing(inst) ? 1 : MOUTH_BY_STATE[inst.state] ?? inst.writhe
 }
 //
 // The angle (rad, down positive) of the line from the head to what it goes
@@ -576,13 +578,7 @@ function mouthTarget(inst) {
 //
 function headPitchTarget(inst) {
   const head = inst.segments[0]
-  let target = null
-  if (inst.state === 'feast') {
-    target = feastAim(inst)
-  } else if (HEAD_AIM_STATES.includes(inst.state)) {
-    const pos = inst.hero?.character?.pos
-    target = pos ? { x: pos.x, y: pos.y + HERO_AIM_DY } : inst.aimAt
-  }
+  const target = HEAD_AIM_STATES.includes(inst.state) ? inst.aimAt : null
   if (!target) return inst.slopePitch
   const aim = Math.atan2(target.y - head.y, (target.x - head.x) * inst.dir)
   const gap = PredatorDraw.JAW_REST + inst.mouth * PredatorDraw.JAW_OPEN
@@ -606,10 +602,10 @@ function tickTail(inst, dt) {
 //
 // Counts down to the tongue's next flicks and runs them.
 //
-function tickTongue(inst, dt, feasting) {
-  inst.tongueLeft = feasting ? 0 : Math.max(0, inst.tongueLeft - dt)
+function tickTongue(inst, dt) {
+  inst.tongueLeft = Math.max(0, inst.tongueLeft - dt)
   inst.tongue = Math.sin(Math.PI * inst.tongueLeft / TONGUE_SEC) ** 2
-  if (feasting || inst.tongueLeft > 0) return
+  if (inst.tongueLeft > 0) return
   inst.tongueIn -= dt
   if (inst.tongueIn > 0) return
   inst.tongueIn = TONGUE_MIN + Math.random() * TONGUE_RANGE
@@ -618,10 +614,10 @@ function tickTongue(inst, dt, feasting) {
 //
 // Counts down to the fangs' next working and runs it.
 //
-function tickGnash(inst, dt, feasting) {
-  inst.gnashLeft = feasting ? 0 : Math.max(0, inst.gnashLeft - dt)
+function tickGnash(inst, dt) {
+  inst.gnashLeft = Math.max(0, inst.gnashLeft - dt)
   inst.gnash = Math.sin(Math.PI * GNASH_TIMES * inst.gnashLeft / GNASH_SEC) ** 2
-  if (feasting || inst.gnashLeft > 0) return
+  if (inst.gnashLeft > 0) return
   inst.gnashIn -= dt
   if (inst.gnashIn > 0) return
   inst.gnashIn = GNASH_MIN + Math.random() * GNASH_RANGE

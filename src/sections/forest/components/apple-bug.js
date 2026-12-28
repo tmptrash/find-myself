@@ -9,7 +9,6 @@ import * as WalkLine from '../utils/forest-walk-line.js'
 import * as Ants from './ants.js'
 import * as WaterFlower from './water-flower.js'
 import * as Predator from './predator.js'
-import * as PredatorFeast from './predator-fruit-feast.js'
 import * as TreeFruit from '../utils/forest-tree-fruit.js'
 import * as FruitBody from '../utils/forest-fruit-body.js'
 import * as Fireflies from '../utils/forest-fireflies.js'
@@ -43,10 +42,8 @@ import { getRGB } from '../../../utils/helper.js'
 // An apple falling or lying by the tree makes it turn sharply and run for
 // it; it grabs the apple in its mouth and carries it home. The flower's
 // falling water hitting it on its way scares it: it turns, drops what it
-// carries and flees into the burrow, and comes straight out again. A crawler may race it for
-// the same apple, and goes after it with the apple in its mouth: caught up
-// with before it is in its burrow (the crawler's head within CRAWLER_CATCH px
-// of its body), it throws the apple down and runs home without it.
+// carries and flees into the burrow, and comes straight out again. The crawler
+// has no taste for apples; the ground's birds (runner-birds.js) have, and run from it.
 //
 // Its burrow is a shaft going down from a mouth on the ground into a cave,
 // and it lives in the cave: it starts the level there and rests there
@@ -137,7 +134,6 @@ const FIELD_WANDER_PAST = 220
 //
 const CRAWLER_NEAR_FEAR = 190
 const CRAWLER_RUN_DIST = 170
-const CRAWLER_CATCH = 26
 const HERO_LAND_SCARE = 160
 const HERO_DODGE_DIST = 120
 const DODGE_ROOM = 60
@@ -912,7 +908,6 @@ function onUpdate(inst) {
   updateTongue(inst, dt)
   rotLoose(inst, dt)
   if (inst.floor) return
-  checkCaught(inst)
   checkWater(inst)
   checkCrawler(inst, dt)
 }
@@ -946,7 +941,7 @@ function updateBehaviour(inst, dt) {
 }
 //
 // Resting in the cave; an apple by the tree calls it out early unless it
-// is hiding scared. It stays in while a crawler eats round its grounds or is too
+// is hiding scared. It stays in while a crawler is too
 // near for it to be back in time, and
 // picks what to do next before it goes up. The hero has just jumped at the
 // mouth: it gets deeper in, and stays there.
@@ -958,7 +953,7 @@ function tickRest(inst) {
   }
   const apple = findApple(inst)
   apple && !inst.scared && (inst.hideLeft = Math.min(inst.hideLeft, APPLE_NOTICE_DELAY))
-  if (inst.hideLeft > 0 || crawlerOnGrounds(inst) || !isOutSafe(inst, OUT_SPARE)) return
+  if (inst.hideLeft > 0 || !isOutSafe(inst, OUT_SPARE)) return
   inst.scared = false
   inst.plan = findApple(inst) ? PLANS.APPLE : pickOutingPlan(inst)
   inst.rushingOut = inst.plan === PLANS.APPLE
@@ -1432,7 +1427,7 @@ function dropInTunnel(inst) {
 //
 // Runs for its apple (wherever it rolls), turns to face it if it came down
 // behind it and grabs it once it lies still; it gives up if the apple is
-// gone or the crawler is already eating it.
+// gone.
 //
 function tickApple(inst, dt) {
   const fruit = inst.fruit
@@ -1628,11 +1623,9 @@ function startGrab(inst) {
   inst.state = STATES.GRAB
 }
 //
-// The first free apple falling or lying by the tree it can fetch in time; none
-// while a crawler is eating (it does not go near one).
+// The first free apple falling or lying by the tree it can fetch in time.
 //
 function findApple(inst) {
-  if (PredatorFeast.predatorMealX(inst.predator) !== null) return null
   return inst.levelInst.treeFruitSpots?.find(fruit => isAppleFree(inst, fruit) && isSafeAt(inst, fruit.x, APPLE_SPARE)) ?? null
 }
 //
@@ -1640,8 +1633,7 @@ function findApple(inst) {
 //
 function isAppleFree(inst, fruit) {
   return Boolean(fruit) && !fruit.attached && !fruit.removed && !fruit.carried &&
-    fruit.x >= inst.appleX1 && fruit.x <= inst.appleX2 &&
-    !PredatorFeast.isPredatorEatingFruit(inst.predator, fruit)
+    fruit.x >= inst.appleX1 && fruit.x <= inst.appleX2
 }
 //
 // Notices an apple: drops its tongue, turns at once and runs for it.
@@ -1700,23 +1692,6 @@ function applePlace(inst) {
   return { x: mouth.x + inst.f * inst.fruit.r * APPLE_HOLD_AHEAD, y: mouth.y }
 }
 //
-// On its way home with an apple, the crawler after it: the apple is told where
-// it is (the crawler runs for it), and caught up with, it throws it down and
-// runs home — not once it is on its way down into the burrow.
-//
-function checkCaught(inst) {
-  if (!inst.carrying || inst.state === STATES.SINK) return
-  Object.assign(inst.fruit, applePlace(inst))
-  const head = crawlerHead(inst)
-  if (!head || !PredatorFeast.isPredatorAfterFruit(inst.predator, inst.fruit)) return
-  const { box } = inst.bug
-  const xa = inst.x + inst.f * box.x1
-  const xb = inst.x + inst.f * box.x2
-  if (Math.max(Math.min(xa, xb) - head.x, head.x - Math.max(xa, xb)) > CRAWLER_CATCH) return
-  throwApple(inst)
-  fleeFromCrawler(inst)
-}
-//
 // It hops where it stands; facing away from the burrow it whips round to it
 // instead, a turn it is in the middle of done as fast.
 //
@@ -1754,8 +1729,7 @@ function nearBody(inst, water) {
 // exist for it) coming closer: it stops, then presses itself to the ground,
 // then runs into the burrow; at once if it is close, closing in fast or just
 // came into sight near, is running to the lake past it, or could be at its
-// burrow before it. One eating near it
-// sends it home too, an apple in its mouth it keeps (it is going home anyway).
+// burrow before it.
 //
 function checkCrawler(inst, dt) {
   if (!WATCHFUL.has(inst.state)) {
@@ -1767,11 +1741,9 @@ function checkCrawler(inst, dt) {
   const dist = seenCrawlerDist(inst)
   const prev = inst.crawlerDist
   inst.crawlerDist = dist
-  const mealX = PredatorFeast.predatorMealX(inst.predator)
-  const eatingNear = mealX !== null && isInFront(inst, mealX) && Math.abs(mealX - inst.x) <= PARAMS.crawlerFearReach
   const sudden = dist !== null && dist <= PARAMS.crawlerCrouchReach &&
     (prev === null || (prev - dist) / dt > PARAMS.crawlerSuddenSpeed)
-  if (eatingNear || sudden || crawlerRunsOver(inst) || crawlerAround(inst, CRAWLER_NEAR_FEAR) || !isSafeAt(inst, inst.x, 0)) return fleeFromCrawler(inst)
+  if (sudden || crawlerRunsOver(inst) || crawlerAround(inst, CRAWLER_NEAR_FEAR) || !isSafeAt(inst, inst.x, 0)) return fleeFromCrawler(inst)
   comeNearer(inst)
   if (dist === null || dist > PARAMS.crawlerFreezeReach) {
     inst.wary && newPose(inst)
@@ -1998,28 +1970,15 @@ function hideFromRun(inst) {
   DISTURBED.has(inst.state) && goDeeper(inst)
 }
 //
-// A crawler eating anywhere it goes out to (shore stand to the far apples,
-// and its fear reach round them).
-//
-function crawlerOnGrounds(inst) {
-  const mealX = PredatorFeast.predatorMealX(inst.predator)
-  if (mealX === null) return false
-  return mealX >= inst.standX - PARAMS.crawlerFearReach && mealX <= inst.appleX2 + PARAMS.crawlerFearReach
-}
-//
 // A stroll spot, never over its own burrow's mouth, kept out of a crawler's
-// fear reach on the bug's own side of where it eats (or of where its head
-// is, out walking).
+// fear reach on the bug's own side of where its head is.
 //
 function wanderGoal(inst) {
   const x = besideMouth(inst, nearHome(inst, randomIn(inst.wanderX1, inst.wanderX2), STRAY_KEEP))
-  const mealX = PredatorFeast.predatorMealX(inst.predator)
   const head = crawlerHead(inst)
-  const fearX = mealX ?? head?.x ?? null
-  if (fearX === null) return x
-  const reach = mealX === null ? CRAWLER_NEAR_FEAR : PARAMS.crawlerFearReach
-  const side = Math.sign(inst.x - fearX) || -1
-  const edge = fearX + side * reach
+  if (!head) return x
+  const side = Math.sign(inst.x - head.x) || -1
+  const edge = head.x + side * CRAWLER_NEAR_FEAR
   return side < 0 ? Math.min(x, edge) : Math.max(x, edge)
 }
 //

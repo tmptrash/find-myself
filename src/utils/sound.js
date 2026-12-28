@@ -681,30 +681,6 @@ function playForestGroundLand(instance) {
   noiseSource.stop(now + duration)
 }
 /**
- * The sounds with a hiss and a foot bus of their own, for a second centipede in the level: given to the centipede calls
- * below in place of the instance, they never touch the first one's.
- * @param {Object} instance - Sound instance from create()
- * @returns {Object} Sound instance, all the rest of it shared
- */
-export function ownCentipede(instance) {
-  const predatorFootGain = instance.audioContext.createGain()
-  predatorFootGain.gain.value = 0
-  const predatorFootSide = Side.own(instance.sides)
-  predatorFootGain.connect(predatorFootSide.out)
-  return Object.assign(Object.create(instance), { predatorFootGain, predatorFootSide, footVoices: null, _predatorHiss: null })
-}
-
-/**
- * Lets go of a second centipede's sounds as its level is left.
- * @param {Object} own - What ownCentipede gave
- */
-export function freeCentipede(own) {
-  stopForestPredatorHiss(own)
-  own.predatorFootGain.disconnect()
-  own.predatorFootSide.out.disconnect()
-}
-
-/**
  * How loud the centipede's footfalls are heard (their master gain: it
  * carries the taps already sounding too), eased so a new level never
  * clicks.

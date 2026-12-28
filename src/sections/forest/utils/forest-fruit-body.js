@@ -21,7 +21,7 @@ const SQUASH = 0.92
 // It rolls with no slip on the lowest of what is left of it, its weight (PULL px/s²) turning it over
 // that: whole it rolls on as a ball does, bitten it rocks and falls over on to a flat side. Where it
 // stands is read off the points within SOLE px of its lowest one; ROUND of its radius squared is how
-// hard it is to turn; the grass slows it by DRAG a second and GRIP rad/s², and as it comes down from
+// hard it is to turn; the grass slows it (GRASS) by `drag` a second and `grip` rad/s², and as it comes down from
 // one edge on to another (its stand jumping by over KNOCK of its radius) it keeps KEPT of its spin. Slower
 // than STILL rad/s and standing within SOLE of under its weight it lies still. It comes down on
 // to the ground after a bite by SINK_RATE a second. No step is longer than STEP s, no spin over MOST rad/s.
@@ -29,8 +29,15 @@ const SQUASH = 0.92
 const PULL = 1650
 const SOLE = 1.3
 const ROUND = 0.5
-const DRAG = 1.6
-const GRIP = 7
+const GRASS = { drag: 1.6, grip: 7 }
+//
+// Sent off by the hero it rolls on far by its own weight (SENT: the grass's hold on it then), and down any slope: SLOPE.down px/s² by how
+// steep it is; up one it is held back only by SLOPE.up, so that a good push takes it over the anthill. Come to the end of its room slower than ENDS px/s it stays there, whatever the slope.
+//
+const SENT = { drag: 0.8, grip: 4 }
+const SLOPE = { down: 520, up: 150 }
+const ENDS = 60
+const SLOPE_PX = 4
 const KNOCK = 0.35
 const KEPT = 0.45
 const STILL = 0.5
@@ -124,13 +131,19 @@ export function pace(fruit) {
  * @param {Object} fruit - Tree fruit spot, on the ground (written: x, y, angle, spin)
  * @param {number} dt - Frame delta
  * @param {{x1: number, x2: number}} span - Where its middle may be: it rolls back off either end
+ * @param {(x: number) => number} [groundAt] - The uneven ground under it (world Y), when it is not flat
  */
-export function roll(fruit, dt, span) {
+export function roll(fruit, dt, span, groundAt) {
   if (!fruit.isLoose) return
   const steps = Math.max(1, Math.ceil(dt / STEP))
-  for (let i = 0; i < steps && fruit.isLoose; i++) turnOn(fruit, dt / steps)
+  for (let i = 0; i < steps && fruit.isLoose; i++) {
+    turnOn(fruit, dt / steps, groundAt ? groundAt(fruit.x + SLOPE_PX) - groundAt(fruit.x - SLOPE_PX) : 0)
+    groundAt && carryOver(fruit, groundAt(fruit.x))
+  }
   if (fruit.x < span.x1 || fruit.x > span.x2) {
     fruit.x = Math.max(span.x1, Math.min(span.x2, fruit.x))
+    groundAt && carryOver(fruit, groundAt(fruit.x))
+    if (groundAt && Math.abs(pace(fruit)) < ENDS) return halt(fruit)
     fruit.spin = Math.abs(fruit.spin) * (fruit.x > span.x1 ? -1 : 1) * KEPT
   }
   settle(fruit, Math.min(1, dt * SINK_RATE))
@@ -184,13 +197,23 @@ export function settle(fruit, share = 1) {
   const y = fruit._restFloorY + (fruit.isRolledFar ? ROLLED_SINK : SINK) - fruit.r * (1 - SQUASH) - high - below
   fruit.y += (y - fruit.y) * share
 }
-function turnOn(fruit, dt) {
+//
+// The ground under it is higher or lower where it has come to: it goes with it.
+//
+function carryOver(fruit, groundY) {
+  fruit.y += groundY - fruit._restFloorY
+  fruit._restFloorY = groundY
+}
+function turnOn(fruit, dt, fall) {
   const was = stand(fruit)
   const heavy = fruit.r * fruit.r * ROUND + was.high * was.high
-  fruit.spin = held((fruit.spin ?? 0) - PULL * was.off / heavy * dt)
-  fruit.spin *= Math.exp(-DRAG * dt)
-  fruit.spin -= Math.sign(fruit.spin) * Math.min(Math.abs(fruit.spin), GRIP * dt)
-  if (Math.abs(fruit.spin) < STILL && Math.abs(was.off) < SOLE) {
+  const { drag, grip } = fruit.isRolledFar ? SENT : GRASS
+  const isUphill = fall * (fruit.spin ?? 0) < 0
+  const down = (isUphill ? SLOPE.up : SLOPE.down) * fall / (SLOPE_PX * 2) / was.high
+  fruit.spin = held((fruit.spin ?? 0) - PULL * was.off / heavy * dt + down * dt)
+  fruit.spin *= Math.exp(-drag * dt)
+  fruit.spin -= Math.sign(fruit.spin) * Math.min(Math.abs(fruit.spin), grip * dt)
+  if (Math.abs(fruit.spin) < STILL && Math.abs(was.off) < SOLE && Math.abs(down) <= grip) {
     halt(fruit)
     return
   }

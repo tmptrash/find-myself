@@ -10,7 +10,7 @@ import { unloadSprite } from '../../../utils/sprite-unload.js'
 // picture), up to one on each of its hangs. A ripe one is what the hero
 // knocks loose from the start branch; it falls, rests and is eaten.
 //
-// Fallen anchor fruit vanishes after this if the centipede never claims it.
+// Any other fallen fruit vanishes after this.
 // Its thud on the ground is heard FALL_HEAR px from the hero, quieter the
 // farther it is (Sound.heard).
 //
@@ -67,7 +67,8 @@ const FRUIT_FALL_GRAVITY = 1650
 // Once down it is a body that rolls (forest-fruit-body.js), never farther than ROLL_ROOM px either way
 // from where it came down, nor nearer than SHORE_ROOM px to the lake, STEM_ROOM px to the stem of the
 // trampoline mushroom under the branch. Once the hero has rolled it (forest-apple-roll.js) it may go
-// all the way between the lake and the right trampoline mushroom.
+// all the way between the lake and the end of the level's ground (levelInst.appleGround: its right end and
+// the ground's top at an X), up and down whatever lies there.
 //
 const ROLL_ROOM = 48
 const SHORE_ROOM = 30
@@ -77,14 +78,6 @@ const FRUIT_BOUNCE_RESTITUTION_SECOND = 0.2
 const FRUIT_BOUNCE_MIN_VY = 95
 const FRUIT_BOUNCE_MAX_COUNT = 2
 const FRUIT_LAND_ROLL_SPEED = 46
-//
-// Keep fallen fruit in front of the right trampoline cap so the centipede's
-// feast stays visible (same cap scale as forest level0 TRAMP_RADIUS).
-//
-const FOREST_RIGHT_TRAMP_CAP_HALF = 38
-const FOREST_FRUIT_TRAMP_ROLL_CLEAR = 16
-const FOREST_FRUIT_TRAMP_HIDE_X_MAX = 148
-const FOREST_FRUIT_TRAMP_GAP = 10
 //
 // A bitten fruit's picture is baked anew after every bite under a name of
 // its own on the live k (a serial: two apples bitten as far, or a meal
@@ -227,7 +220,7 @@ export function hasForestAnchorFruitDropInWorld(levelInst) {
 
 /**
  * Knocks the oldest ripe apple off the tree (start-branch knock). No second
- * drop until the centipede has eaten the current one.
+ * drop until the current one has been eaten.
  * @param {Object} levelInst - Forest level inst
  * @returns {boolean} True when an apple was knocked loose
  */
@@ -257,20 +250,19 @@ export function swingForestAnchorFruit(levelInst) {
 }
 
 /**
- * Where the knocked apple still in the world lies (falling or waiting for the
- * centipede), null when there is none — saved level state.
+ * Where the knocked apple still in the world lies (falling or on the
+ * ground), null when there is none — saved level state.
  * @param {Object} levelInst - Forest level inst
  * @param {number} floorY - Ground surface Y used while it is still falling
  * @returns {{x: number, floorY: number}|null}
  */
 export function getFallenAnchorFruit(levelInst, floorY) {
-  const fruit = levelInst.treeFruitSpots?.find(f => f.fromAnchorDrop && !f.removed && !f.beingEaten && !f.carried)
+  const fruit = levelInst.treeFruitSpots?.find(f => f.fromAnchorDrop && !f.removed && !f.carried)
   return fruit ? { x: fruit.x, floorY: fruit.settled ? (fruit._restFloorY ?? floorY) : floorY } : null
 }
 
 /**
- * Puts a saved knocked apple back on the ground at x, already settled, so
- * the centipede comes for it as before.
+ * Puts a saved knocked apple back on the ground at x, already settled.
  * @param {Object} levelInst - Forest level inst
  * @param {number} x - Ground X of the apple
  * @param {number} floorY - Ground surface Y
@@ -291,6 +283,7 @@ export function restoreFallenAnchorFruit(levelInst, x, floorY) {
     picture: crop.picture,
     airborne: false,
     settled: true,
+    isRolledFar: true,
     _restFloorY: floorY
   })
 }
@@ -317,9 +310,9 @@ export function tickForestTreeFruits(levelInst, dt, floorY) {
     rollFruit(fruit, dt, levelInst)
     fruit.settledAt == null && (fruit.settledAt = now)
     //
-    // The knocked apple waits on the ground until the centipede eats it.
+    // The knocked apple waits on the ground until it is eaten.
     //
-    if (fruit.beingEaten || fruit.fromAnchorDrop) return
+    if (fruit.fromAnchorDrop) return
     const linger = now - fruit.settledAt
     if (!fruit.fadeOutStarted && linger >= FRUIT_GROUND_LINGER_SEC) {
       fruit.fadeOutStarted = true
@@ -331,31 +324,43 @@ export function tickForestTreeFruits(levelInst, dt, floorY) {
     }
   })
   prune && (levelInst.treeFruitSpots = spots.filter(f => !f.removed))
-  spots.forEach(fruit => {
-    if (fruit.removed || fruit.attached || fruit.beingEaten || fruit.carried) return
-    if (fruit.settled) nudgeForestFruitClearOfRightTramp(levelInst, fruit)
-  })
 }
 
 /**
- * The hero rolls it: from now on it may roll far from where it came down, and the crawler after it
- * gets its time to reach it anew.
+ * The apple that lies or rolls on the ground.
+ * @param {Object} levelInst - Forest level inst
+ * @returns {Object|null} Tree fruit spot, null when none does
+ */
+export function forestFruitOnGround(levelInst) {
+  return levelInst.treeFruitSpots?.find(f => !f.attached && !f.removed && !f.carried && f.settled) ?? null
+}
+
+/**
+ * The apple has been eaten up: it and its picture are gone.
+ * @param {Object} levelInst - Forest level inst
+ * @param {Object} fruit - Tree fruit spot
+ */
+export function finishForestFruit(levelInst, fruit) {
+  forgetForestFruitBites(levelInst.k, fruit)
+  removeForestCarriedFruit(levelInst, fruit)
+}
+
+/**
+ * The hero rolls it: from now on it may roll far from where it came down.
  * @param {Object} fruit - Tree fruit spot (on the ground)
  */
 export function letForestFruitRollFar(fruit) {
   fruit.isRolledFar = true
-  fruit.isSentOff = true
 }
 
 /**
- * Where a fruit may be rolled by the hero: from the lake's shore to the right trampoline mushroom.
+ * Where a fruit may be rolled by the hero: from the lake's shore to the end of the ground.
  * @param {Object} levelInst - Forest level inst
- * @param {Object} fruit - Tree fruit spot
  * @param {{x1: number, x2: number}} span - Written: where its middle may be
  */
-export function forestFruitRollSpan(levelInst, fruit, span) {
+export function forestFruitRollSpan(levelInst, span) {
   span.x1 = (levelInst?.lakeX2 ?? -Infinity) + SHORE_ROOM
-  span.x2 = rightTrampBlockX(levelInst, fruit) - 1
+  span.x2 = levelInst?.appleGround?.x2 ?? Infinity
 }
 
 /**
@@ -392,10 +397,10 @@ export function dropForestCarriedFruit(fruit, x, y) {
 }
 
 /**
- * A carried fruit is taken away for good (it leaves the level's fruit list
+ * A fruit is taken away for good (it leaves the level's fruit list
  * on the next tick).
  * @param {Object} levelInst - Forest level inst
- * @param {Object} fruit - Carried tree fruit spot
+ * @param {Object} fruit - Tree fruit spot
  */
 export function removeForestCarriedFruit(levelInst, fruit) {
   fruit.removed = true
@@ -476,7 +481,7 @@ function drawForestTreeFruits(inst) {
   const maxX = camX + half
   for (let i = 0; i < spots.length; i++) {
     const fruit = spots[i]
-    if (fruit.removed || fruit.carried || fruit.feastDrawHidden) continue
+    if (fruit.removed || fruit.carried) continue
     if (fruit.x < minX || fruit.x > maxX) continue
     let op = 1
     fruit.fadeOutStarted && (op *= Math.max(0, 1 - (fruit.fadeOutT ?? 0) / FRUIT_GROUND_FADE_SEC))
@@ -485,15 +490,6 @@ function drawForestTreeFruits(inst) {
   }
 }
 
-/**
- * Lays a fallen fruit on the ground as it is turned.
- * @param {Object} fruit - Tree fruit spot
- */
-export function keepForestFruitRestingOnFloor(fruit) {
-  if (!fruit || fruit.attached || fruit.removed) return
-  fruit._restFloorY == null && (fruit._restFloorY = fruit.y + fruit.r - Body.SINK)
-  Body.settle(fruit)
-}
 //
 // A fruit drawn from its picture: its body's centre on the fruit, at its
 // full size once off the tree; eating it only cuts bites out of it.
@@ -720,7 +716,6 @@ function stepFallingFruit(fruit, dt, floorY, levelInst) {
   rollFruit(fruit, dt, levelInst)
   if (Body.isRolling(fruit)) return
   fruit.settled = true
-  levelInst && nudgeForestFruitClearOfRightTramp(levelInst, fruit)
 }
 //
 // Rolling on the ground, within its room there (see ROLL_ROOM).
@@ -729,37 +724,13 @@ function rollFruit(fruit, dt, levelInst) {
   fruit.landX ??= fruit.x
   const { span } = rollScratch
   if (fruit.isRolledFar) {
-    forestFruitRollSpan(levelInst, fruit, span)
-    Body.roll(fruit, dt, span)
+    forestFruitRollSpan(levelInst, span)
+    Body.roll(fruit, dt, span, levelInst?.appleGround?.at)
     return
   }
   span.x1 = Math.max(fruit.landX - ROLL_ROOM, (levelInst?.lakeX2 ?? -Infinity) + SHORE_ROOM)
   span.x2 = Math.max(fruit.landX, Math.min(fruit.landX + ROLL_ROOM, (levelInst?.branchTrampState?.x ?? Infinity) - STEM_ROOM))
   Body.roll(fruit, dt, span)
-}
-
-function nudgeForestFruitClearOfRightTramp(levelInst, fruit) {
-  const trampX = levelInst.trampState?.x
-  if (trampX == null) return
-  const r = fruit.r
-  const capHalf = FOREST_RIGHT_TRAMP_CAP_HALF
-  const blockMin = rightTrampBlockX(levelInst, fruit)
-  const blockMax = trampX + FOREST_FRUIT_TRAMP_HIDE_X_MAX
-  if (fruit.x < blockMin || fruit.x > blockMax) return
-  const lakeX1 = levelInst.lakeX1 ?? 0
-  fruit.x = Math.max(lakeX1 + 52, trampX - capHalf - r - FOREST_FRUIT_TRAMP_ROLL_CLEAR)
-  fruit.vx = -Math.max(Math.abs(fruit.vx ?? 0), FRUIT_LAND_ROLL_SPEED * 0.65)
-  fruit.rollDir = -1
-  fruit.landX = fruit.x
-  fruit.settled = false
-  fruit.airborne = false
-}
-
-//
-// From here on to the right the right trampoline mushroom's cap would hide a fruit.
-//
-function rightTrampBlockX(levelInst, fruit) {
-  return (levelInst?.trampState?.x ?? Infinity) - FOREST_RIGHT_TRAMP_CAP_HALF - fruit.r - FOREST_FRUIT_TRAMP_GAP
 }
 
 function applyFruitGroundImpact(fruit, impactVy) {

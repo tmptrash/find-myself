@@ -35,7 +35,7 @@ export function initEyes(inst) {
  */
 export function tickEyes(inst, dt, hero) {
   inst.anger += ((ANGER_BY_STATE[inst.state] ?? 0) - inst.anger) * Math.min(1, dt * ANGER_EASE)
-  const lock = inst.state === 'stalk' || inst.state === 'hunt' || inst.state === 'lunge' || inst.state === 'feast'
+  const lock = inst.state === 'stalk' || inst.state === 'hunt' || inst.state === 'lunge'
   inst.eyes.forEach(eye => {
     if (lock && hero) {
       const dx = hero.x - inst.x

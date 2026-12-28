@@ -1,5 +1,4 @@
 import * as FruitBody from './forest-fruit-body.js'
-import { isPredatorEatingFruit } from '../components/predator-fruit-feast.js'
 import * as Sound from '../../../utils/sound.js'
 import { forestFruitRollSpan, letForestFruitRollFar } from './forest-tree-fruit.js'
 
@@ -39,7 +38,7 @@ export function create() {
 /**
  * Sends the apple at the hero's feet on ahead of him.
  * @param {Object} inst - Roll inst
- * @param {Object} levelInst - Forest level inst (its apples, crawler and sound)
+ * @param {Object} levelInst - Forest level inst (its apples, their ground and sound)
  * @param {Object} hero - The hero this frame
  * @param {number} hero.x - World X of his middle
  * @param {number} hero.footY - World Y of his soles
@@ -54,10 +53,11 @@ export function onUpdate(inst, levelInst, { x, footY, grounded }, floorY, dt) {
   inst.wasInAir = !grounded
   const spots = levelInst.treeFruitSpots
   if (!spots?.length) return
+  const groundAt = levelInst.appleGround?.at
   for (let i = 0; i < spots.length; i++) {
     const fruit = spots[i]
-    isLoose(fruit) && footY > floorY - fruit.r * 2 && Math.abs(fruit.x - x) < FOOT_HALF + fruit.r &&
-      !isPredatorEatingFruit(levelInst.predator, fruit) && sendOff(levelInst, fruit, x, pace, hasLanded)
+    isLoose(fruit) && Math.abs(fruit.x - x) < FOOT_HALF + fruit.r && footY > (groundAt ? groundAt(fruit.x) : floorY) - fruit.r * 2 &&
+      sendOff(levelInst, fruit, x, pace, hasLanded)
   }
 }
 function isLoose(fruit) {
@@ -72,7 +72,7 @@ function sendOff(levelInst, fruit, heroX, pace, hasLanded) {
   const side = Math.sign(fruit.x - heroX) || 1
   const way = isRun ? Math.sign(pace) : side
   if (way !== side) return
-  forestFruitRollSpan(levelInst, fruit, roomScratch)
+  forestFruitRollSpan(levelInst, roomScratch)
   const left = way > 0 ? roomScratch.x2 - fruit.x : fruit.x - roomScratch.x1
   const wanted = Math.min(isRun ? Math.abs(pace) * AHEAD : SQUEEZE, Math.max(0, left) * END_SLOW)
   const now = FruitBody.pace(fruit) * way

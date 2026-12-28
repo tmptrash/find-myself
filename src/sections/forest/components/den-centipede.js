@@ -1,15 +1,20 @@
 import * as Body from './predator-body.js'
 import * as Predator from './predator.js'
-import * as Sound from '../../../utils/sound.js'
 import * as DenNest from '../utils/forest-den-nest.js'
+import { isRideTurning, isTwigOnPredator } from '../utils/forest-horiz-fall-twig.js'
 import { drawStaticDecorSprite } from '../utils/forest-static-bake.js'
 //
 // The centipede that lives in the forest's cave (forest-cave.js): it lies curled round its eggs
 // (forest-den-nest.js), as the scolopendra mothers do, its head before them to the way out. Whoever comes to the
-// mouth makes it run out up the burrow, rear up there and hiss till he is gone; the hero it bites as well. Then it
-// goes back in and curls up again.
+// very mouth makes it run out up the burrow, rear up there, hiss and throw itself at him till he is gone. Then it
+// goes back in and curls up again. An apple means nothing to it.
 //
-// It looks and sounds as the forest's own centipede (predator.js), but is led by its head's trail: every part of
+// A bird that comes right in to peck at an apple (runner-birds.js) wakes it: it starts up and is after it, out of the
+// burrow and all the way to the left big tree. There it gives up, hisses, and walks home by and by, stopping to
+// taste the air; the hero in its way on the ground it throws itself at. That is when a stick can be dropped onto its back:
+// with it, or with a burst behind it, it goes by itself (predator.js), till it has shaken the stick off and calmed down.
+//
+// It is the forest's centipede (predator.js), led here by its head's trail: every part of
 // it goes just where the head went, round the eggs, up the burrow and round its bends. The head keeps a heading (`yaw`: 0 to
 // the right, PI to the left, PI / 2 at the viewer) and a place across (`z`, px nearer to the viewer): behind the eggs
 // it goes at z LANES.far, bends round, and comes back before them at LANES.near.
@@ -35,20 +40,18 @@ const HEAD = -31
 const ROUND = -60
 const WALL = 52
 //
-// From the mouth's lip to the left (px): how far out its head goes to hiss, how far at the most after the hero, and
+// From the mouth's lip to the left (px): how far out its head goes to hiss, how far at the most after whoever is there, and
 // how near to its place it brakes.
 //
-const OUT = { hiss: 74, leash: 104 }
+const OUT = { hiss: 66, leash: 104 }
 const BRAKE_PX = 60
 //
-// Whom it hears: the hero within HERO of the mouth's middle and no higher over the ground than HERO_HIGH, another animal within
-// OTHERS, no higher than OTHERS_HIGH and no lower than OTHERS_LOW. The hero nearer than LUNGE to its head it throws itself at.
+// Whom it hears: the hero and every other animal within CLOSE of the mouth's middle, no higher over the ground than HIGH
+// (the hero in his leap, one on the ground) and no lower than LOW (the hero down in the cave always). Nearer than LUNGE to its head it throws itself at him.
 //
-const HERO = 330
-const HERO_HIGH = 170
-const OTHERS = 190
-const OTHERS_HIGH = 185
-const OTHERS_LOW = 20
+const CLOSE = 190
+const HIGH = { hero: 185, other: 60 }
+const LOW = 20
 const LUNGE = 105
 const HERO_UP = 24
 //
@@ -60,10 +63,24 @@ const CALM = 1.1
 const REST = 4
 const FED = 2.5
 //
-// Paces (px/s): out, throwing itself at the hero, home, round the eggs; the least it bends round at. It gathers pace at PACE_EASE a second and
-// slows down at PACE_BRAKE. Standing, it turns round only for what is TURN_FROM px off to its other side.
+// Woken by a bird it rears up for WAKE s, then runs after it till CHASE_PAST px right of the left big tree's middle, or till the bird
+// has got past it. There it stands for LOST s, hissing till LOST_HISS of them are left. Walking home it goes and stops in turn (WALK, HALT: s; STROLL: px/s).
+// The hero within SPOTS.far px of its head on the way, no higher than SPOTS.high over the ground, it runs at, for SPOTS.sec s at the
+// most, then has no mind to for SPOTS.tired s.
 //
-const PACE = { out: 430, lunge: 580, home: 135, curl: 70, bend: 150 }
+const WAKE = 0.5
+const CHASE_PAST = 60
+const LOST = 2.4
+const LOST_HISS = 0.5
+const WALK = { least: 1.4, range: 2.2 }
+const HALT = { least: 0.5, range: 1.1 }
+const STROLL = { least: 62, range: 48 }
+const SPOTS = { far: 150, high: 100, sec: 1.8, tired: 2.5 }
+//
+// Paces (px/s): out, throwing itself at someone, after a bird, at the hero on its way, home, round the eggs; the least it
+// bends round at. It gathers pace at PACE_EASE a second and slows down at PACE_BRAKE. Standing, it turns round only for what is TURN_FROM px off to its other side.
+//
+const PACE = { out: 430, lunge: 580, chase: 450, attack: 300, home: 135, curl: 70, bend: 150 }
 const PACE_EASE = 9
 const PACE_BRAKE = 30
 const TURN_FROM = 40
@@ -73,7 +90,11 @@ const TURN_FROM = 40
 const LIFT = { hiss: 26, run: 5, rest: 0 }
 const CLEAR = { up: 7, lie: 1.5 }
 const CLEAR_EASE = 5
-const DOING = { REST: 'rest', OUT: 'out', HOME: 'home', CURL: 'curl' }
+//
+// What it does; AWAY it goes by itself, ABROAD it is out on the ground on its own feet, the hero its only care.
+//
+const DOING = { REST: 'rest', OUT: 'out', HOME: 'home', CURL: 'curl', WAKE: 'wake', CHASE: 'chase', LOST: 'lost', BACK: 'back', ATTACK: 'attack', AWAY: 'away' }
+const ABROAD = [DOING.LOST, DOING.BACK, DOING.ATTACK]
 const FACE = { calm: 'search', run: 'stalk', hiss: 'hunt', lunge: 'lunge' }
 const NEAR = 6
 const TURNED = 0.02
@@ -82,24 +103,27 @@ const LEFT = Math.PI
 const RIGHT = 0
 
 /**
- * Creates the centipede, curled round its eggs.
+ * Gives the centipede its cave: it lies there, curled round its eggs.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
- * @param {number} cfg.z - Draw z
+ * @param {Object} cfg.body - The centipede (predator.js)
+ * @param {number} cfg.treeX - World X of the left big tree
  * @param {number} cfg.mouthX - World X of the mouth's lip, where the ground ends
  * @param {number} cfg.rockX - World X of the mouth's other side
  * @param {number} cfg.groundY - The ground line's Y
  * @param {{x: number, y: number}} cfg.nest - The nest's middle on the floor
  * @param {(x: number) => number} cfg.floorAt - The way under it: the ground's line and past the lip the cave's floor
  * @param {(x: number, fromY: number, depth: number) => number|null} cfg.surfaceRay - The uneven surface under a foot
- * @param {Object} cfg.sfx - Shared Sound inst
- * @returns {Object} Den centipede inst (`body`: the centipede, as predator.js has it; `hear(x, y)`: tells it of an animal by the cave this frame, before onUpdate — it minds the nearest of them)
+ * @returns {Object} Den centipede inst (`hear(x, y)`: tells it of an animal by the cave this frame, before onUpdate — it minds the nearest of them)
  */
 export function create(cfg) {
-  const { k, z, mouthX, rockX, groundY, nest, floorAt, surfaceRay, sfx } = cfg
+  const { k, body, treeX, mouthX, rockX, groundY, nest, floorAt, surfaceRay } = cfg
   const x = nest.x + ROUND
   const heard = { hero: null, other: null, far: Infinity, at: { x: 0, y: 0 } }
-  const body = Predator.createLed({ k, z, x, groundAt: floorAt, surfaceRay, sfx: Sound.ownCentipede(sfx), dir: 1, drawAmid: drawNest.bind(null, k, DenNest.bake(k, nest.x, nest.y)) })
+  body.landAt = floorAt
+  body.surfaceRay = surfaceRay
+  body.drawAmid = drawNest.bind(null, k, DenNest.bake(k, nest.x, nest.y))
+  Predator.lead(body)
   const inst = {
     k,
     body,
@@ -119,14 +143,18 @@ export function create(cfg) {
     hissLeft: 0,
     calmFor: 0,
     restLeft: 0,
-    fedLeft: 0
+    fedLeft: 0,
+    tiredLeft: 0,
+    chaseEndX: treeX + CHASE_PAST,
+    prey: null,
+    doingLeft: 0,
+    strollPace: 0,
+    strollLeft: 0
   }
   inst.hear = hearAnimal.bind(null, inst)
   curlUp(inst)
-  body.legs.forEach(leg => {
-    leg.footX = body.segments[leg.seg].x
-    leg.plantX = leg.footX
-  })
+  body.liftNow = 0
+  Predator.standLegs(body)
   return inst
 }
 
@@ -137,8 +165,104 @@ export function create(cfg) {
  * @param {boolean} isInside - He is down in the cave
  */
 export function hearHero(inst, pos, isInside) {
-  const isNear = Boolean(pos) && (isInside || (Math.abs(pos.x - inst.middleX) < HERO && pos.y > inst.groundY - HERO_HIGH))
-  inst.heard.hero = isNear && inst.fedLeft <= 0 ? pos : null
+  const { middleX, groundY, head, doing } = inst
+  const isAbroad = ABROAD.includes(doing)
+  const far = isAbroad ? SPOTS.far : CLOSE
+  const isNear = Boolean(pos) && ((isInside && !isAbroad) || (Math.abs(pos.x - (isAbroad ? head.x : middleX)) < far && pos.y > groundY - (isAbroad ? SPOTS.high : HIGH.hero)))
+  inst.heard.hero = isNear && inst.fedLeft <= 0 && inst.tiredLeft <= 0 ? pos : null
+}
+
+/**
+ * A bird pecks right by its nest: it wakes up and goes after it.
+ * @param {Object} inst - Den centipede inst
+ * @param {{x: number, y: number}} bird - Its place, kept up to date
+ * @returns {boolean} Whether it does: only at home
+ */
+export function wake(inst, bird) {
+  if (!isAsleep(inst)) return false
+  inst.doing = DOING.WAKE
+  inst.doingLeft = WAKE
+  inst.prey = bird
+  return true
+}
+
+/**
+ * Whether it lies round its eggs and minds nobody.
+ * @param {Object} inst - Den centipede inst
+ * @returns {boolean}
+ */
+export function isAsleep({ doing, restLeft }) {
+  return doing === DOING.REST && restLeft <= 0
+}
+
+/**
+ * Its head while it is after a bird.
+ * @param {Object|null} inst - Den centipede inst
+ * @returns {{x: number}|null}
+ */
+export function chaserOf(inst) {
+  return inst && (inst.doing === DOING.WAKE || inst.doing === DOING.CHASE) ? inst.head : null
+}
+
+/**
+ * Whether it is far from its cave: after a bird, on its way back, or going by itself.
+ * @param {Object} inst - Den centipede inst
+ * @returns {boolean}
+ */
+export function isOnGround({ doing, head, mouthX }) {
+  return doing === DOING.AWAY || (doing !== DOING.REST && doing !== DOING.CURL && head.x < mouthX - OUT.leash)
+}
+
+/**
+ * Whether any of it is over the ground.
+ * @param {Object} inst - Den centipede inst
+ * @returns {boolean}
+ */
+export function isOut({ doing, head, mouthX }) {
+  return doing === DOING.AWAY || head.x < mouthX
+}
+
+/**
+ * A bomb has burst: far from its cave it runs from it, at home it is safe from it.
+ * @param {Object} inst - Den centipede inst
+ * @param {number} x - World X of the burst
+ */
+export function startle(inst, x) {
+  if (!isOnGround(inst)) return
+  letGo(inst)
+  Predator.startFlee(inst.body, x)
+}
+
+/**
+ * Puts it on the ground far from its cave, a stick on its back as the player has left it.
+ * @param {Object} inst - Den centipede inst
+ * @param {number} x - World X
+ */
+export function putOut(inst, x) {
+  inst.doing = DOING.AWAY
+  inst.body.bodyClear = CLEAR.up
+  Predator.letGo(inst.body)
+  Predator.placeAt(inst.body, x, -1)
+}
+//
+// It goes by itself from now on (predator.js update): a stick lies on its back, a burst has frightened it.
+//
+function letGo(inst) {
+  if (inst.doing === DOING.AWAY) return
+  inst.doing = DOING.AWAY
+  inst.prey = null
+  inst.body.bodyClear = CLEAR.up
+  Predator.letGo(inst.body)
+}
+//
+// Nothing drives it any more: it walks home from where it is.
+//
+function takeBack(inst) {
+  const { body } = inst
+  Predator.lead(body)
+  layTrail(inst)
+  inst.pace = Math.abs(body.vx)
+  startBack(inst)
 }
 
 /**
@@ -149,8 +273,17 @@ export function hearHero(inst, pos, isInside) {
 export function onUpdate(inst, dt) {
   if (dt <= 0) return
   const { heard, body } = inst
+  const isLoaded = isTwigOnPredator(body.levelInst?.shoreFallTwigs)
+  isLoaded && isOnGround(inst) && letGo(inst)
+  inst.doing === DOING.AWAY && !isLoaded && isCalmAway(body) && takeBack(inst)
+  if (inst.doing === DOING.AWAY) {
+    Predator.update(body, dt)
+    forgetOthers(heard)
+    return
+  }
   inst.fedLeft = Math.max(0, inst.fedLeft - dt)
   inst.restLeft = Math.max(0, inst.restLeft - dt)
+  inst.tiredLeft = Math.max(0, inst.tiredLeft - dt)
   LIVES[inst.doing](inst, dt)
   const isBending = Math.abs(inst.head.yaw - inst.goal.yaw) > TURNED
   const pace = isBending ? Math.max(PACE.bend, paceTo(inst)) : paceTo(inst)
@@ -159,14 +292,14 @@ export function onUpdate(inst, dt) {
   const lies = inst.doing === DOING.REST
   body.isLying = lies
   body.bodyClear += ((lies || inst.doing === DOING.CURL ? CLEAR.lie : CLEAR.up) - body.bodyClear) * Math.min(1, dt * CLEAR_EASE)
-  body.headLift = isHissing(inst) ? LIFT.hiss : inst.doing === DOING.OUT ? LIFT.run : LIFT.rest
+  body.headLift = isHissing(inst) && inst.doing !== DOING.ATTACK ? LIFT.hiss : RUNS.includes(inst.doing) ? LIFT.run : LIFT.rest
+  body.isAfterPrey = inst.doing === DOING.CHASE
   body.slopePitch = slopeUnder(inst)
-  body.aimAt = heard.hero || heard.other ? target(inst) : null
+  body.aimAt = target(inst)
   body.idleTime = inst.pace < 1 ? body.idleTime + dt : 0
   body.turnPace = inst.pace
   Predator.updateLed(body, dt, layBody.bind(null, inst))
-  heard.other = null
-  heard.far = Infinity
+  forgetOthers(heard)
 }
 
 /**
@@ -176,10 +309,10 @@ export function onUpdate(inst, dt) {
  * @param {number} every - Which joints of it: every such one
  */
 export function addDangers(inst, list, every) {
-  if (!isUp(inst)) return
+  if (inst.doing !== DOING.AWAY && !isUp(inst)) return
   const { segments } = inst.body
   for (let i = 0; i < segments.length; i += every) list.push(segments[i])
-  isHissing(inst) && list.push(inst.warned)
+  inst.doing === DOING.OUT && isHissing(inst) && list.push(inst.warned)
 }
 
 /**
@@ -189,7 +322,9 @@ export function addDangers(inst, list, every) {
 export function onBite(inst) {
   inst.fedLeft = FED
   inst.heard.hero = null
-  goHome(inst)
+  if (inst.doing === DOING.AWAY) return Predator.notifyKill(inst.body)
+  if (inst.doing === DOING.CHASE) return
+  isOnGround(inst) ? startBack(inst) : goHome(inst)
 }
 
 /**
@@ -199,27 +334,29 @@ export function onBite(inst) {
  * @param {number} heroFootY - His feet's Y
  * @returns {boolean}
  */
-export function isTouchingHero({ body, fedLeft }, heroX, heroFootY) {
-  return fedLeft <= 0 && Predator.isTouchingHero(body, heroX, heroFootY)
+export function isTouchingHero({ body }, heroX, heroFootY) {
+  return Predator.isTouchingHero(body, heroX, heroFootY)
 }
-
-/**
- * Lets go of its sounds as the level is left.
- * @param {Object} inst - Den centipede inst
- */
-export function release(inst) {
-  Sound.freeCentipede(inst.body.sfx)
+//
+// Going by itself it does nothing now that has to be done first: a flight, a swim, a turn, the last of its writhing.
+//
+function isCalmAway(body) {
+  return body.state === FACE.calm && !body.swimming && body.islandRetreatX == null && body.writhe <= 0 && !isRideTurning(body.levelInst?.shoreFallTwigs) && !Body.isTurning(body)
 }
 //
 // An animal by the cave: it minds the nearest of all it is told of in a frame.
 //
 function hearAnimal({ heard, middleX, groundY }, x, y) {
   const far = Math.abs(x - middleX)
-  if (far > OTHERS || far > heard.far || y < groundY - OTHERS_HIGH || y > groundY + OTHERS_LOW) return
+  if (far > CLOSE || far > heard.far || y < groundY - HIGH.other || y > groundY + LOW) return
   heard.far = far
   heard.other = heard.at
   heard.at.x = x
   heard.at.y = y
+}
+function forgetOthers(heard) {
+  heard.other = null
+  heard.far = Infinity
 }
 //
 // What it does, by `doing`. Lying round its eggs.
@@ -235,23 +372,113 @@ function comeOut(inst) {
   inst.calmFor = 0
 }
 //
-// Out to the mouth, or after the hero wherever he is within its reach; there it hisses.
+// Out to the mouth, and at whoever is there wherever he is within its reach; there it hisses. One
+// behind the mouth it only hisses at.
 //
 function guard(inst, dt) {
-  const { heard, head, goal, body, mouthX, nest } = inst
+  const { heard, head, goal, body, mouthX, middleX, nest } = inst
   const { hero } = heard
-  const least = mouthX - (hero ? OUT.leash : OUT.hiss)
-  goal.x = hero ? Math.max(least, Math.min(nest.x + WALL, hero.x)) : least
+  const foe = hero ?? (heard.other?.x < middleX ? heard.other : null)
+  const least = mouthX - (foe ? OUT.leash : OUT.hiss)
+  goal.x = foe ? Math.max(least, Math.min(nest.x + WALL, foe.x)) : least
   goal.z = 0
-  const off = goal.x - head.x
-  Math.abs(off) > TURN_FROM && (goal.yaw = off > 0 ? RIGHT : LEFT)
+  turnToGoal(inst)
   const isThere = isUp(inst)
-  const isClose = hero && Math.hypot(hero.x - head.x, hero.y - body.segments[0].y) < LUNGE
-  body.state = isClose ? FACE.lunge : isThere || (hero && inst.hissLeft < HISS_LEAST) ? FACE.hiss : FACE.run
+  const isClose = foe && Math.hypot(foe.x - head.x, foe.y - body.segments[0].y) < LUNGE
+  body.state = isClose ? FACE.lunge : isThere || (foe && inst.hissLeft < HISS_LEAST) ? FACE.hiss : FACE.run
   isThere && (inst.hissLeft = Math.max(0, inst.hissLeft - dt))
   inst.calmFor = hero || heard.other ? 0 : inst.calmFor + dt
   if (inst.calmFor < CALM || (inst.hissLeft > 0 && isThere)) return
   goHome(inst)
+}
+function turnToGoal({ goal, head }) {
+  const off = goal.x - head.x
+  Math.abs(off) > TURN_FROM && (goal.yaw = off > 0 ? RIGHT : LEFT)
+}
+//
+// Woken: it rears up where it lies, then runs after the bird.
+//
+function wakeUp(inst, dt) {
+  const { body, goal, head } = inst
+  body.state = FACE.hiss
+  goal.x = head.x
+  goal.yaw = head.yaw
+  inst.doingLeft -= dt
+  if (inst.doingLeft <= 0) inst.doing = DOING.CHASE
+}
+//
+// To the left big tree; the bird past it by then (it leapt back over it), it stops where it is.
+//
+function chase(inst) {
+  const { body, goal, head, prey, chaseEndX, mouthX } = inst
+  body.state = FACE.run
+  goal.yaw = LEFT
+  goal.z = 0
+  goal.x = chaseEndX
+  const isPast = head.x < mouthX - OUT.leash && prey.x > head.x + TURN_FROM
+  if (head.x - chaseEndX > NEAR && !isPast) return
+  inst.doing = DOING.LOST
+  inst.doingLeft = LOST
+  goal.x = head.x
+}
+//
+// The bird has got away: it hisses after it, then looks round.
+//
+function lose(inst, dt) {
+  inst.goal.x = inst.head.x
+  inst.doingLeft -= dt
+  inst.body.state = inst.doingLeft > LOST * LOST_HISS ? FACE.hiss : FACE.calm
+  if (spots(inst) || inst.doingLeft > 0) return
+  startBack(inst)
+}
+//
+// Home along the ground, walking and stopping in turn.
+//
+function startBack(inst) {
+  inst.doing = DOING.BACK
+  inst.prey = null
+  inst.strollPace = STROLL.least
+  inst.strollLeft = laterOf(WALK)
+}
+function walkBack(inst, dt) {
+  const { body, goal, head, nest, mouthX } = inst
+  body.state = FACE.calm
+  goal.x = nest.x
+  goal.z = 0
+  goal.yaw = RIGHT
+  if (spots(inst)) return
+  inst.strollLeft -= dt
+  if (inst.strollLeft <= 0) {
+    const isHalt = inst.strollPace > 0
+    inst.strollPace = isHalt ? 0 : laterOf(STROLL)
+    inst.strollLeft = laterOf(isHalt ? HALT : WALK)
+  }
+  if (head.x > mouthX - OUT.leash) inst.doing = DOING.HOME
+}
+//
+// The hero on the ground by it: at him.
+//
+function spots(inst) {
+  if (!inst.heard.hero) return false
+  inst.doing = DOING.ATTACK
+  inst.doingLeft = SPOTS.sec
+  return true
+}
+function attack(inst, dt) {
+  const { heard, goal, body, head, chaseEndX, mouthX } = inst
+  const { hero } = heard
+  inst.doingLeft -= dt
+  if (!hero || inst.doingLeft <= 0) {
+    if (hero) inst.tiredLeft = SPOTS.tired
+    return startBack(inst)
+  }
+  goal.x = Math.max(chaseEndX, Math.min(mouthX - OUT.leash, hero.x))
+  goal.z = 0
+  turnToGoal(inst)
+  body.state = Math.abs(hero.x - head.x) < LUNGE ? FACE.lunge : FACE.hiss
+}
+function laterOf({ least, range }) {
+  return least + Math.random() * range
 }
 function goHome(inst) {
   const { head, nest, goal } = inst
@@ -287,7 +514,18 @@ function curl(inst) {
   inst.doing = DOING.REST
   inst.restLeft = REST
 }
-const LIVES = { [DOING.REST]: rest, [DOING.OUT]: guard, [DOING.HOME]: home, [DOING.CURL]: curl }
+const RUNS = [DOING.OUT, DOING.CHASE, DOING.ATTACK]
+const LIVES = {
+  [DOING.REST]: rest,
+  [DOING.OUT]: guard,
+  [DOING.HOME]: home,
+  [DOING.CURL]: curl,
+  [DOING.WAKE]: wakeUp,
+  [DOING.CHASE]: chase,
+  [DOING.LOST]: lose,
+  [DOING.BACK]: walkBack,
+  [DOING.ATTACK]: attack
+}
 //
 // Its head is up at the mouth.
 //
@@ -297,8 +535,9 @@ function isUp({ head, mouthX }) {
 function isHissing({ body }) {
   return body.state === FACE.hiss || body.state === FACE.lunge
 }
-function target({ heard, aim }) {
-  const at = heard.hero ?? heard.other
+function target({ heard, aim, prey }) {
+  const at = heard.hero ?? heard.other ?? prey
+  if (!at) return null
   aim.x = at.x
   aim.y = at.y - (heard.hero ? HERO_UP : 0)
   return aim
@@ -306,10 +545,10 @@ function target({ heard, aim }) {
 //
 // How fast it goes now, braking as it comes to its place.
 //
-function paceTo({ doing, body, goal, head }) {
-  if (doing === DOING.REST) return 0
+function paceTo({ doing, body, goal, head, strollPace }) {
+  if (doing === DOING.REST || doing === DOING.WAKE || doing === DOING.LOST) return 0
   const left = Math.abs(goal.x - head.x)
-  const most = doing === DOING.OUT ? (body.state === FACE.lunge ? PACE.lunge : PACE.out) : doing === DOING.CURL ? PACE.curl : PACE.home
+  const most = doing === DOING.OUT && body.state === FACE.lunge ? PACE.lunge : doing === DOING.BACK ? strollPace : PACE[doing]
   return left < NEAR / 2 ? 0 : most * Math.min(1, left / BRAKE_PX + NEAR / BRAKE_PX)
 }
 //
@@ -360,6 +599,30 @@ function curlUp(inst) {
   inst.restLeft = 0
   inst.body.bodyClear = CLEAR.lie
   layBody(inst, inst.body, 0)
+}
+//
+// Its trail as it lies now, straight on behind its tail; what it does not fit goes away softly (Body.beginSeam).
+//
+function layTrail(inst) {
+  const { trail, head, body } = inst
+  const { segments } = body
+  const at = Body.segmentOffsets()
+  Body.beginSeam(body)
+  head.x = segments[0].x
+  head.yaw = segments[0].yaw
+  head.z = segments[0].lane / TILT.out
+  let i = 1
+  for (let n = 0; n < TRAIL_COUNT; n++) {
+    const gone = n * STEP
+    while (i < segments.length - 1 && at[i] < gone) i++
+    const [a, b] = [segments[i - 1], segments[i]]
+    const u = (gone - at[i - 1]) / (at[i] - at[i - 1])
+    const over = Math.max(0, gone - at[i])
+    trail.x[n] = over ? b.x - Math.cos(b.yaw) * over : mix(a.x, b.x, u)
+    trail.yaw[n] = mix(a.yaw, b.yaw, Math.min(1, u))
+    trail.z[n] = mix(a.lane, b.lane, Math.min(1, u)) / TILT.out
+  }
+  trail.rest = 0
 }
 function layBody(inst, body, dt) {
   body.dir = Math.cos(inst.head.yaw) < 0 ? -1 : 1

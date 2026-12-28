@@ -20,6 +20,7 @@ const TWIG_MAIN_W = 10
 const RAD_TO_DEG = 180 / Math.PI
 const TWIG_HANG_ANGLE = 0.41
 const TWIG_FALL_GRAVITY = 1900
+const TWIG_LIES_OVER = 4
 const TWIG_GROUND_LINGER_SEC = 5
 const TWIG_FADE_SEC = 0.85
 const TWIG_RESPAWN_PAUSE_SEC = 2.5
@@ -56,6 +57,18 @@ const TWIG_BEHIND_HEAD = 18
 const TWIG_FALL_FACE = 1
 const TWIG_SEAT_SLIDE_RATE = 6
 const TWIG_SEAT_SLIDE_MIN = 60
+//
+// The centipede shakes a stick off that nobody rides: it bears it SHED.after s, with a few short jerks in between
+// (SHED.tries: when; SHED.trySec long, SHED.tryHard strong), then writhes for SHED.sec s, ever harder, till the
+// stick slides toward its tail (SHED.slide px) and flies off. A rider sets the clock back to nothing; on the run or in the water it stands still.
+// Its writhing rises and dies away at SHED.ease a second.
+//
+const SHED = { after: 18, tries: [8, 13], trySec: 0.9, tryHard: 0.45, sec: 2.6, from: 0.35, slide: 26, ease: 9, still: 0.01 }
+//
+// Off the back it goes up and backwards (px/s), turning over (rad/s), about its middle; on the ground it
+// bounces once, KEPT of its fall, and lies down flat at `flat` a second.
+//
+const THROW = { up: 330, back: 95, turn: 2.6, kept: 0.24, bounceFrom: 130, drag: 5, flat: 9, still: 0.03 }
 //
 // The stick's centre line sits this far above the back under it — midway
 // between the highest and the lowest shell there: by the highest alone it
@@ -149,11 +162,6 @@ const LEAVES_CORNERS = [0, 1, 2, 3, 4, 5]
 // it is: there is next to nothing of the stick to mirror it by.
 //
 const FACE_LEAST = 0.3
-//
-// Eating the centipede moves its body itself: the stick then only goes with
-// it.
-//
-const NO_TURN_STATES = ['feast']
 const TWIG_RIDE_TURN_DURATION = 1.7
 const TWIG_SCARED_TURN_DURATION = 0.75
 //
@@ -247,6 +255,7 @@ export function create(cfg) {
     stir: null,
     steppedOff: false,
     airMidX: null,
+    carriedFor: 0,
     ridePlat: makeRidePlatform(k)
   }
   inst.ridePlat.onBeforePhysicsResolve(c => (inst.riderLocked || isRidePlatformPassed(k, c.target, inst.ridePlat)) && c.preventResolution())
@@ -400,6 +409,7 @@ export function onUpdate(inst, dt, floorY, predator, heroChar) {
   if (!inst?.twigs?.length) return
   inst.predator = predator ?? inst.predator ?? null
   inst._heroChar = heroChar ?? inst._heroChar ?? null
+  tickShedding(inst, dt)
   inst.twigs.forEach(twig => stepTwig(twig, dt, floorY, predator, inst))
   stepShake(inst.shake, dt)
   carryJumpingRider(inst)
@@ -447,7 +457,7 @@ export function onDraw(inst, view, mounted = false) {
       drawTurningStick(k, look, twig, op)
       return
     }
-    const sx = mountedStick ? twig.face : 1
+    const sx = mountedStick ? twig.face : twig.side
     const shake = twig.phase === 'idle' ? hangingTurn(inst) : 0
     k.drawSprite({
       sprite: look.sprite,
@@ -819,7 +829,7 @@ function armPredatorIslandRetreat(twigInst, levelInst, islandX) {
   }
   const minX = EyeFlower.predatorMinX(levelInst.eyeFlower)
   minX != null && pred.x < minX && (pred.x = minX, pred.vx = 0)
-  const skipTurnAnim = pred.state === 'feast' || pred.state === 'coast'
+  const skipTurnAnim = pred.state === 'coast'
   if (skipTurnAnim) {
     twigInst.islandRetreatAfterTurn = false
     beginIslandShoreRetreat(pred)
@@ -917,7 +927,7 @@ function startOwnTurn(inst, pred) {
 }
 function wantsOwnTurn(inst, pred, twig) {
   if (inst.rideTurnPending || twig.nearLeft || twig.farLeft) return false
-  return twig.face * pred.dir > 0 && pred.islandRetreatX == null && !NO_TURN_STATES.includes(pred.state)
+  return twig.face * pred.dir > 0 && pred.islandRetreatX == null
 }
 
 //
@@ -1144,6 +1154,8 @@ function makeTwigState(x, y, index, hangRot) {
     y,
     rot: hangRot,
     phase: 'idle',
+    side: 1,
+    middle: { x: 0, y: 0 },
     vy: 0,
     vx: 0,
     rotVel: 0,
@@ -1205,8 +1217,8 @@ function stepTwig(twig, dt, floorY, predator, inst) {
       twig.y += twig.vy * sdt
       twig.rot += twig.rotVel * sdt
       if (tryMountTwig(twig, predator)) return
-      if (twig.y >= floorY - 4) {
-        twig.y = floorY - 4
+      if (twig.y >= floorY - TWIG_LIES_OVER) {
+        twig.y = floorY - TWIG_LIES_OVER
         twig.phase = 'ground'
         twig.vy = 0
         twig.vx *= 0.35
@@ -1215,6 +1227,10 @@ function stepTwig(twig, dt, floorY, predator, inst) {
         return
       }
     }
+    return
+  }
+  if (twig.phase === 'thrown') {
+    flyOff(twig, dt, floorY)
     return
   }
   if (twig.phase === 'ground') {
@@ -1227,6 +1243,67 @@ function stepTwig(twig, dt, floorY, predator, inst) {
     twig.alpha = Math.max(0, 1 - twig.fadeT)
     twig.fadeT >= 1 && (twig.phase = 'gone')
   }
+}
+
+//
+// The stick nobody rides wears the centipede's patience out (see SHED).
+//
+function tickShedding(inst, dt) {
+  const pred = inst.predator
+  const twig = mountedTwig(inst)
+  if (!pred) return
+  if (!twig || inst.riderLocked || inst.riderAirborne) inst.carriedFor = 0
+  const isAtEase = Boolean(twig) && !inst.riderLocked && !inst.riderAirborne && !inst.rideTurnPending && !isPredatorSteeringItself(pred) && !pred.swimming && !pred.obj.hidden
+  isAtEase && (inst.carriedFor += dt)
+  const wanted = isAtEase ? writheNow(inst.carriedFor) : 0
+  pred.writhe += (wanted - pred.writhe) * Math.min(1, dt * SHED.ease)
+  if (wanted === 0 && pred.writhe < SHED.still) pred.writhe = 0
+  inst.carriedFor >= SHED.after + SHED.sec && throwOff(inst, twig, pred)
+}
+function writheNow(t) {
+  if (t >= SHED.after) return SHED.from + (1 - SHED.from) * Math.min(1, (t - SHED.after) / SHED.sec * 2)
+  const at = SHED.tries.find(from => t >= from && t < from + SHED.trySec)
+  return at === undefined ? 0 : SHED.tryHard * Math.sin(Math.PI * (t - at) / SHED.trySec)
+}
+//
+// Off its back, the way its tail lies.
+//
+function throwOff(inst, twig, pred) {
+  const way = -pred.dir
+  twig.phase = 'thrown'
+  twig.side = twig.face < 0 ? -1 : 1
+  twig.middle.x = twig.x + twig.face * TWIG_MAIN_LEN * HALF
+  twig.middle.y = twig.y + Math.sin(twig.rot) * twig.side * TWIG_MAIN_LEN * HALF
+  twig.vx = way * THROW.back
+  twig.vy = -THROW.up
+  twig.rotVel = way * THROW.turn
+  twig.groundTimer = 0
+  inst.carriedFor = 0
+}
+//
+// In the air about its middle; its lower end meets the ground first, it bounces and lies down flat.
+//
+function flyOff(twig, dt, floorY) {
+  const { middle } = twig
+  twig.vy += TWIG_FALL_GRAVITY * dt
+  middle.x += twig.vx * dt
+  middle.y += twig.vy * dt
+  twig.rot += twig.rotVel * dt
+  const low = floorY - TWIG_LIES_OVER - Math.abs(Math.sin(twig.rot)) * TWIG_MAIN_LEN * HALF
+  if (middle.y >= low) {
+    middle.y = low
+    twig.vy = twig.vy > THROW.bounceFrom ? -twig.vy * THROW.kept : 0
+    twig.vx *= Math.exp(-dt * THROW.drag)
+    twig.rotVel = 0
+  }
+  if (twig.rotVel === 0) twig.rot *= Math.exp(-dt * THROW.flat)
+  twig.x = middle.x - Math.cos(twig.rot) * twig.side * TWIG_MAIN_LEN * HALF
+  twig.y = middle.y - Math.sin(twig.rot) * twig.side * TWIG_MAIN_LEN * HALF
+  if (twig.rotVel !== 0 || twig.vy !== 0 || Math.abs(twig.rot) > THROW.still) return
+  twig.rot = 0
+  twig.y = middle.y
+  twig.x = middle.x - twig.side * TWIG_MAIN_LEN * HALF
+  twig.phase = 'ground'
 }
 
 function tryMountTwig(twig, predator) {
@@ -1416,14 +1493,23 @@ function placeTwigOnBack(twig, predator, dt, riderLocked, twigInst) {
   if (predator.rideTurnPivot) {
     turnWithBody(twig, twigInst, predator)
   } else {
-    twig.x = under.nearX + twig.nearLeft
-    twig.face = Math.max(-1, Math.min(1, (under.farX + twig.farLeft - twig.x) / TWIG_MAIN_LEN))
+    twig.x = under.nearX + twig.nearLeft - predator.dir * slipOf(twigInst)
+    twig.face = Math.max(-1, Math.min(1, (under.farX + twig.farLeft - predator.dir * slipOf(twigInst) - twig.x) / TWIG_MAIN_LEN))
   }
-  twig.rot = 0
-  twig.y = backTopUnderTwig(predator, under.top, twig.face) - TWIG_BACK_REST
+  const shaken = Math.min(1, predator.writhe * 2)
+  const way = twig.face < 0 ? -1 : 1
+  twig.rot = shaken * Math.atan2((under.farTop - under.nearTop) * way, Math.max(TWIG_MAIN_LEN * HALF, Math.abs(under.farX - under.nearX)))
+  twig.y = backTopUnderTwig(predator, under.top, twig.face, shaken) - TWIG_BACK_REST - Math.sin(twig.rot) * way * TWIG_MAIN_LEN * HALF
   const from = twigInst?.rideTurnOffsetFace ?? 0
   riderLocked && twigInst.rideTurnPending && Math.abs(from) > FACE_LEAST &&
     (twigInst.rideOffset = clampRideOffset(twig, (twigInst.rideTurnFromOffset ?? 0) * twig.face / from))
+}
+//
+// How far the writhing has worked it down the back already.
+//
+function slipOf(inst) {
+  const share = Math.max(0, Math.min(1, ((inst?.carriedFor ?? 0) - SHED.after) / SHED.sec))
+  return SHED.slide * share * share
 }
 //
 // The turning stick goes about its middle just as far round as the body
@@ -1446,7 +1532,7 @@ function bodyUnderStick(points) {
   const head = points[0]
   const nearAt = head.radius + TWIG_BEHIND_HEAD
   const farAt = nearAt + TWIG_MAIN_LEN
-  const under = { nearX: head.x, farX: head.x, top: 0 }
+  const under = { nearX: head.x, farX: head.x, nearTop: 0, farTop: 0, top: 0 }
   let highest = Infinity
   let lowest = -Infinity
   let gone = 0
@@ -1457,12 +1543,13 @@ function bodyUnderStick(points) {
     if (gone < nearAt && next >= nearAt) {
       const share = (nearAt - gone) / b.link
       under.nearX = reachedX(head, a, b, share, nearAt)
-      highest = lowest = topBetween(a, b, share)
+      highest = lowest = under.nearTop = topBetween(a, b, share)
     }
     if (next >= farAt) {
       const share = (farAt - gone) / b.link
       under.farX = reachedX(head, a, b, share, farAt)
       const top = topBetween(a, b, share)
+      under.farTop = top
       highest = Math.min(highest, top)
       lowest = Math.max(lowest, top)
     } else if (next > nearAt) {
@@ -1491,10 +1578,10 @@ function slideToSeat(left, dt) {
 }
 //
 // How high the back carries the stick: the drawn body's in a turn, the
-// even one's while it lies straight (see TWIG_DRAWN_FACE).
+// even one's while it lies straight (see TWIG_DRAWN_FACE); shaken (0 … 1), it goes with every jerk.
 //
-function backTopUnderTwig(predator, drawnTop, face) {
-  const drawn = Math.min(1, (1 - Math.abs(face)) / (1 - TWIG_DRAWN_FACE))
+function backTopUnderTwig(predator, drawnTop, face, shaken) {
+  const drawn = Math.max(shaken, Math.min(1, (1 - Math.abs(face)) / (1 - TWIG_DRAWN_FACE)))
   const even = bodyUnderStick(samplePredatorSpineHitPoints(predator)).top
   return even + (drawnTop - even) * drawn
 }

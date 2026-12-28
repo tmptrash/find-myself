@@ -53,10 +53,7 @@ const TRAIL_STEP = 3
 export const DEPTH_TILT = 0.17
 const TIGHT_EASE = 14
 //
-// Its head thrown up, the body rises toward it evenly; its head bowed to an
-// apple, only its neck goes down with it (BOW_CURVE).
-//
-const BOW_CURVE = 6
+// Its head thrown up, the body rises toward it evenly.
 //
 // How soon the head comes up to where it is thrown (per second).
 //
@@ -121,6 +118,16 @@ const GAIT_BODY_AMP = 1.7
 const GAIT_FULL_SPEED = 90
 const GAIT_GAIN_EASE = 8
 const GAIT_BEAT_POWER = 2.2
+//
+// Shaking a stick off its back (inst.writhe, 0 … 1) it bends to the sides and arches up in waves that run down it
+// (WRITHE.lag rad later at every segment), at two paces (rad/s) so that no two jerks are alike: so many px up, along
+// and to the viewer and back at the most; its front throws itself about more than its tail (WRITHE.tail of it).
+//
+const WRITHE = { up: 13, along: 5, lane: 6, fast: 21, slow: 8.3, lag: 0.62, tail: 0.45 }
+//
+// Led again after it went by itself (den-centipede.js) it does not leap onto its trail: what lies between goes away over SEAM_SEC s.
+//
+const SEAM_SEC = 0.45
 const TRAIL_COUNT = Math.ceil(BODY_LENGTH * MAX_STRETCH / TRAIL_STEP) + 1
 const HALF = 0.5
 
@@ -138,6 +145,8 @@ export function initBody(inst) {
   inst.riseHold = 0
   inst.liftNow = inst.headLift
   inst.turn = { at: inst.dir > 0 ? 0 : 1, trail: new Float32Array(TRAIL_COUNT), rest: 0, left: 0, tight: 0 }
+  inst.writheT = 0
+  inst.seam = null
   settleTurn(inst)
   for (let i = 0; i < SEGMENT_COUNT; i++) {
     const x = inst.x - inst.dir * OFFSETS[i]
@@ -148,7 +157,9 @@ export function initBody(inst) {
       link: GAPS[i],
       yaw: headYaw(inst),
       lane: 0,
-      vx: 0
+      vx: 0,
+      wx: 0,
+      wy: 0
     })
   }
 }
@@ -201,25 +212,64 @@ export function isTurning(inst) {
 }
 
 /**
- * Lays the body on its head's trail (a centipede led along it: Predator.createLed), instead of tickBody.
+ * Lays the body on its head's trail (a centipede led along it: Predator.lead), instead of tickBody.
  * @param {Object} inst - Predator inst
  * @param {number} dt - Seconds
  * @param {(gone: number, out: Object) => Object} trailAt - Fills a point `gone` px behind the head: `x`, `yaw`, `lane` (px lower for being nearer to the viewer)
  */
 export function layOnTrail(inst, dt, trailAt) {
-  const { segments, trailPoint } = inst
+  const { segments, trailPoint, seam } = inst
+  const isSeamNew = seam?.left === 1
+  const seamShare = seam ? smoothstep(seam.left) : 0
   inst.liftNow += (inst.headLift - inst.liftNow) * Math.min(1, dt * LED_LIFT_EASE)
   tickGait(inst, dt)
   tickRise(inst, dt)
   segments.forEach((seg, i) => {
     const { x, yaw, lane } = trailAt(OFFSETS[i], trailPoint)
-    seg.vx = dt > 0 ? (x - seg.x) / dt : 0
+    const wasX = seg.x
+    const wasY = seg.y
     seg.x = x
     seg.yaw = yaw
     seg.lane = lane
     seg.link = GAPS[i]
     seg.y = inst.groundAt(x) - ride(inst, i) - inst.liftNow * (1 - i / segments.length) ** REAR_CURVE - gaitLift(inst, i) + lane
+    if (seam) {
+      if (isSeamNew) seam.off[i] = { x: wasX - seg.x, y: wasY - seg.y }
+      seg.x += seam.off[i].x * seamShare
+      seg.y += seam.off[i].y * seamShare
+    }
+    seg.vx = dt > 0 ? (seg.x - wasX) / dt : 0
   })
+  if (!seam) return
+  seam.left -= dt / SEAM_SEC
+  seam.left <= 0 && (inst.seam = null)
+}
+
+/**
+ * It is to be laid on a trail from now on: from where it lies now over to it softly.
+ * @param {Object} inst - Predator inst
+ */
+export function beginSeam(inst) {
+  dropWrithe(inst)
+  inst.seam = { left: 1, off: [] }
+}
+
+/**
+ * It goes by itself again (tickBody), just as it lies: whatever bend it is in runs on down its body.
+ * @param {Object} inst - Predator inst
+ */
+export function takeOver(inst) {
+  inst.seam = null
+  inst.speedStretch = 1
+  keepTurn(inst)
+}
+
+/**
+ * How far behind the head each segment is on a body at rest.
+ * @returns {number[]} Px along it
+ */
+export function segmentOffsets() {
+  return OFFSETS
 }
 
 /**
@@ -237,6 +287,11 @@ export function rideTurnShare(blend) {
  * @param {number} dt - Seconds
  */
 export function tickBody(inst, dt) {
+  dropWrithe(inst)
+  layBody(inst, dt)
+  addWrithe(inst, dt)
+}
+function layBody(inst, dt) {
   inst.liftNow += (inst.headLift - inst.liftNow) * Math.min(1, dt * LIFT_EASE)
   if (applyBlendedRideTurn(inst, dt)) return
   tickTurn(inst, dt)
@@ -252,7 +307,6 @@ export function tickBody(inst, dt) {
   head.yaw = headYaw(inst)
   head.y = inst.groundAt(inst.x) - ride0 - inst.liftNow - gaitLift(inst, 0)
   const stretch = totalStretch(inst)
-  const rear = inst.liftNow < 0 ? BOW_CURVE : 1
   const followBase = 1 - Math.exp(-dt * (inst.spineFollowRate ?? FOLLOW_RATE))
   const maxStretch = inst.swimming ? Math.max(1, inst.stretch) * SWIM_MAX_GAP_STRETCH : Infinity
   for (let i = 1; i < inst.segments.length; i++) {
@@ -264,7 +318,7 @@ export function tickBody(inst, dt) {
     const maxGap = GAPS[i] * maxStretch
     seg.yaw = turning ? yawAt(inst.turn, (OFFSETS[i] - GAPS[i] * HALF) * stretch) : head.yaw
     const wantX = prev.x - Math.cos(seg.yaw) * gap
-    const wantY = inst.groundAt(wantX) - ride(inst, i) - inst.liftNow * (1 - i / inst.segments.length) ** rear - gaitLift(inst, i)
+    const wantY = inst.groundAt(wantX) - ride(inst, i) - inst.liftNow * (1 - i / inst.segments.length) - gaitLift(inst, i)
     const along = i / (inst.segments.length - 1)
     const loose = followBase * (1 - along * 0.4)
     const follow = loose + (1 - loose) * inst.turn.tight
@@ -277,6 +331,34 @@ export function tickBody(inst, dt) {
     seg.vx = turning && dt > 0 ? (seg.x - wasX) / dt : inst.vx
   }
   layLanes(inst)
+}
+//
+// The writhing (see WRITHE) laid over the body as it is, and taken off again before the next frame lays it.
+//
+function addWrithe(inst, dt) {
+  const { writhe, segments } = inst
+  if (writhe <= 0) return
+  inst.writheT += dt
+  const t = inst.writheT
+  segments.forEach((seg, i) => {
+    const size = writhe * (1 - (1 - WRITHE.tail) * i / segments.length)
+    const bend = Math.sin(t * WRITHE.slow - i * WRITHE.lag)
+    const jerk = Math.sin(t * WRITHE.fast - i * WRITHE.lag * 2) * Math.sin(t * WRITHE.slow * HALF + 1)
+    seg.wx = size * WRITHE.along * (bend + jerk) * HALF
+    seg.wy = size * (WRITHE.lane * bend - WRITHE.up * Math.max(0, bend * HALF + jerk))
+    seg.x += seg.wx
+    seg.y += seg.wy
+  })
+}
+function dropWrithe({ segments }) {
+  segments.forEach(seg => {
+    seg.x -= seg.wx
+    seg.y -= seg.wy
+    seg.wx = seg.wy = 0
+  })
+}
+function smoothstep(u) {
+  return u * u * (3 - 2 * u)
 }
 //
 // Swings the head round to the way it goes and lets its heading run down the
@@ -366,7 +448,7 @@ function tickSpeedStretch(inst, dt) {
 
 // Stands up while it is still (now tall, now low), keeps low on the move
 function tickRise(inst, dt) {
-  const still = !inst.swimming && !inst.isLying && Math.abs(inst.vx) < RISE_STILL_SPEED && inst.state !== 'feast'
+  const still = !inst.swimming && !inst.isLying && Math.abs(inst.vx) < RISE_STILL_SPEED
   inst.riseHold -= dt
   if (!still) {
     inst.riseTo = RISE_RUN

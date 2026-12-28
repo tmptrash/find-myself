@@ -218,6 +218,10 @@ const MENU_FRUIT_Z = 3
 const MENU_BUG_Z = 3.5
 const MENU_MIDGE_Z = 4
 //
+// A fallen apple rolls on till it is so far past the stem of the trampoline mushroom by the burrow (px of the level).
+//
+const MENU_APPLE_PAST_TRAMP = 22
+//
 // The forest's birds, as in the level: the green ones in front of the trees and their apples (those of the rows behind
 // are drawn with their row), the runners in front of the other animals, keeping off the lake and the cave's mouth by
 // MENU_RUNNER_GAP px.
@@ -1193,7 +1197,8 @@ function onMenuDropLanded(inst) {
   life.appleLeft = MENU_APPLE_FALL_AFTER
 }
 function dropMenuApple(life) {
-  TreeFruit.releaseForestAnchorFruit(life.orchard) || (life.appleLeft = MENU_APPLE_RETRY)
+  const hasDropped = !TreeFruit.hasForestAnchorFruitDropInWorld(life.orchard) && TreeFruit.releaseForestAnchorFruit(life.orchard)
+  hasDropped || (life.appleLeft = MENU_APPLE_RETRY)
 }
 function nextMenuFlowerWait() {
   return MENU_FLOWER_WAIT_MIN + Math.random() * MENU_FLOWER_WAIT_RANGE
@@ -1812,7 +1817,7 @@ function createMenuForestLife(inst) {
   const { k, forestLayout } = inst
   const { groundY, lake, appleTreeX, bugHoleX, branchTrampX, caveX, scale } = forestLayout
   const hangs = leftTreeApples({ x: appleTreeX, y: groundY }, scale)
-  const orchard = { k, treeFruitSpots: [], treeApples: TreeFruit.createForestTreeApples(hangs, leftTreeApplePicture(k)) }
+  const orchard = { k, treeFruitSpots: [], treeApples: TreeFruit.createForestTreeApples(hangs, leftTreeApplePicture(k)), appleClear: { x1: AppleBug.holeClearSpan(bugHoleX).x1, x2: branchTrampX + MENU_APPLE_PAST_TRAMP * scale } }
   TreeFruit.restoreForestTreeApples(orchard, MENU_TREE_APPLES)
   const midges = createForestMidges(k, groundY, { lakeX1: lake.x1, lakeX2: lake.x2, caveX, z: MENU_MIDGE_Z, areFlies: true })
   const tallEye = inst.forestEyes.buoys.find(buoy => buoy.prizeEye)
@@ -1904,7 +1909,7 @@ function createMenuRunners(inst, ants, orchard) {
     groundAt: forestLayout.groundAt,
     ants,
     food: {
-      find: () => TreeFruit.forestFruitOnGround(orchard),
+      find: () => TreeFruit.forestFruitDown(orchard),
       finish: fruit => TreeFruit.finishForestFruit(orchard, fruit),
       onPeck: x => Sound.playBugChew(inst.sound, menuBirdHeard(inst, x, forestLayout.groundY, CFG.audio.hear.step), x),
       piece: TreeFruit.forestFruitPiece(k, orchard.treeApples.picture)

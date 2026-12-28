@@ -159,6 +159,7 @@ export function create(cfg) {
     roamLeftX: cfg.roamLeftX ?? null,
     roamGoalX: null,
     passesLeft: BEAR_PASSES,
+    quarry: null,
     shedX: null,
     rushPace: cfg.rushPace ?? RUSH_PACE,
     frontSpan: cfg.frontSpan ?? null,
@@ -312,8 +313,8 @@ export function update(inst, dt) {
   tickHiss(inst, dt)
   tickStrokes(inst, dt)
   tickBody(inst, dt)
-  tickLegs(inst, dt, inst.writhe > 0)
-  tickEyes(inst, dt, null)
+  tickLegs(inst, dt, inst.writhe > 0 || inst.state === 'lunge')
+  tickEyes(inst, dt, inst.quarry)
   tickTail(inst, dt)
   tickMouth(inst, dt)
   tickTongue(inst, dt)

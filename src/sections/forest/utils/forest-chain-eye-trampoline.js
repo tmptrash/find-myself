@@ -1,5 +1,6 @@
 import { CFG } from '../../../cfg.js'
 import { getChainBuoyEyePos, triggerBuoyLandBlink } from './forest-chain-buoy.js'
+import { isHeroRidingPredator } from './forest-horiz-fall-twig.js'
 import * as Sound from '../../../utils/sound.js'
 
 //
@@ -7,7 +8,8 @@ import * as Sound from '../../../utils/sound.js'
 // landing bounces the hero: on the left toward the next step (second eye from
 // the left, then the first, then the shore-tree branch), on the tall one before the anthill
 // (reached off the mushroom beside it) and on the short one past it (reached by a plain jump)
-// up and down on it, high enough to clear the anthill either way.
+// up and down on it, high enough to clear the anthill either way. Carried past on the stick on the
+// centipede's back he touches none of them.
 //
 const CHAIN_EYE_PAD_W = 22
 const CHAIN_EYE_PAD_HALF = CHAIN_EYE_PAD_W / 2
@@ -62,7 +64,7 @@ export function tryChainEyeTrampBounces(inst) {
   if (!chain || !inst.chainBuoys) return false
   const hero = inst.heroInst
   const char = hero?.character
-  if (!char?.pos) return false
+  if (!char?.pos || isHeroRidingPredator(inst.shoreFallTwigs, char)) return false
   const heroX = char.pos.x
   let bounced = false
   chain.forEach(state => (bounced = tryOneChainEyeBounce(inst, state, hero, char, heroX) || bounced))
@@ -101,7 +103,7 @@ function syncOneChainEyePad(inst, state) {
   const { pad, role } = state
   const buoy = findChainBuoy(inst, role)
   const char = inst.heroInst?.character
-  if (!buoy || inst.chainBuoys.hidden) {
+  if (!buoy || inst.chainBuoys.hidden || isHeroRidingPredator(inst.shoreFallTwigs, char)) {
     state.capTopY = 0
     parkPad(char, pad)
     return
@@ -187,7 +189,7 @@ function parkPad(char, pad) {
 //
 function updateStalkEyeLandBlinks(inst) {
   const char = inst.heroInst?.character
-  if (!char?.pos || !inst.chainBuoys) return
+  if (!char?.pos || !inst.chainBuoys || isHeroRidingPredator(inst.shoreFallTwigs, char)) return
   const heroX = char.pos.x
   const footY = char.pos.y + CHAIN_EYE_FOOT_DETECT_Y
   const time = inst.chainBuoys.time ?? 0

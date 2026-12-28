@@ -169,7 +169,7 @@ const APPLE_BUG = {
   // it ran into the mouth with an apple the bug shows up in the cave's left
   // end, runs to the far end, stores or eats the apple and runs back.
   //
-  tunnelWidth: 518,                 // Burrow picture width: the full-size bug fits the cave's narrow middle
+  tunnelWidth: 420,                 // Burrow picture width: the full-size bug fits the cave's narrow middle
   tunnelDepthShare: 0.85,           // Burrow picture's height as a share of its natural one: the cave lies higher, so a low screen shows all of it
   tunnelBugDark: 0.25,              // How dark the bug itself looks underground (a little darker than up top)
   tunnel: { speed: 170, dashMin: 0.5, dashMax: 0.9, pauseMin: 0.04, pauseMax: 0.12 },

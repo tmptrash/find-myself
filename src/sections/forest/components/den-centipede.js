@@ -15,7 +15,7 @@ import { drawStaticDecorSprite } from '../utils/forest-static-bake.js'
 // A bird that comes right in to peck at an apple (runner-birds.js) wakes it: it starts up and is after it, out of the
 // burrow and all the way to the left big tree. There it gives up, hisses, and walks home by and by, stopping to
 // taste the air; the hero in its way on the ground it throws itself at. That is when a stick can be dropped onto its back:
-// with it it goes by itself (predator.js): to and fro under the tree a few times, then home, and shakes the stick off before the
+// with it it goes by itself (predator.js): to and fro under the tree a few times, then home, at the hero if he comes near, and shakes the stick off before the
 // burrow; calmed down it goes in.
 //
 // It is afraid of the bombs: one bursts while it is out, and it runs home from wherever it is, minding nobody, and does not
@@ -206,8 +206,10 @@ export function create(cfg) {
  * @param {boolean} isInside - He is down in the cave
  */
 export function hearHero(inst, pos, isInside) {
-  const { middleX, groundY, head, doing } = inst
-  const isAbroad = ABROAD.includes(doing)
+  const { middleX, groundY, body, doing } = inst
+  const isLoose = doing === DOING.AWAY
+  const head = isLoose ? body : inst.head
+  const isAbroad = isLoose || ABROAD.includes(doing)
   const far = isAbroad ? SPOTS.far : CLOSE
   const isNear = Boolean(pos) && ((isInside && !isAbroad) || (Math.abs(pos.x - (isAbroad ? head.x : middleX)) < far && pos.y > groundY - (isAbroad ? SPOTS.high : HIGH.hero)))
   inst.heard.hero = isNear && !mindsNobody(inst) && inst.fedLeft <= 0 && inst.tiredLeft <= 0 ? pos : null
@@ -309,6 +311,7 @@ function letGo(inst) {
   if (inst.doing === DOING.AWAY) return
   inst.doing = DOING.AWAY
   inst.prey = null
+  inst.body.quarry = null
   inst.body.bodyClear = CLEAR.up
   Predator.letGo(inst.body)
 }
@@ -318,6 +321,7 @@ function letGo(inst) {
 function takeBack(inst) {
   const { body } = inst
   Predator.lead(body)
+  body.quarry = null
   layTrail(inst)
   inst.pace = Math.abs(body.vx)
   inst.isScared ? runHome(inst) : startBack(inst)
@@ -334,14 +338,15 @@ export function onUpdate(inst, dt) {
   const hasStick = isLoaded(inst)
   hasStick && isOnGround(inst) && letGo(inst)
   inst.doing === DOING.AWAY && !hasStick && isFreeAway(body) && (inst.isScared || body.state === FACE.calm) && takeBack(inst)
+  inst.fedLeft = Math.max(0, inst.fedLeft - dt)
+  inst.tiredLeft = Math.max(0, inst.tiredLeft - dt)
   if (inst.doing === DOING.AWAY) {
+    body.quarry = hasStick ? quarryNow(inst, dt) : null
     Predator.update(body, dt)
     forgetOthers(heard)
     return
   }
-  inst.fedLeft = Math.max(0, inst.fedLeft - dt)
   inst.restLeft = Math.max(0, inst.restLeft - dt)
-  inst.tiredLeft = Math.max(0, inst.tiredLeft - dt)
   inst.scaredLeft = inst.doing === DOING.FLEE ? COWER : Math.max(0, inst.scaredLeft - dt)
   LIVES[inst.doing](inst, dt)
   drawBack(inst, dt)
@@ -397,6 +402,17 @@ export function onBite(inst) {
  */
 export function isTouchingHero({ body }, heroX, heroFootY) {
   return Predator.isTouchingHero(body, heroX, heroFootY)
+}
+//
+// With the stick on its back: the hero near it, for as long as it has a mind to be after him (see SPOTS).
+//
+function quarryNow(inst, dt) {
+  const { hero } = inst.heard
+  if (!hero) return null
+  inst.doingLeft = inst.body.quarry ? inst.doingLeft - dt : SPOTS.sec
+  if (inst.doingLeft > 0) return hero
+  inst.tiredLeft = SPOTS.tired
+  return null
 }
 //
 // Going by itself it does nothing now that has to be done first: a swim, a turn, the last of its writhing.

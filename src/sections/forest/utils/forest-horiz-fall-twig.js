@@ -60,7 +60,8 @@ const TWIG_SEAT_SLIDE_MIN = 60
 //
 // The centipede shakes a stick off that nobody rides: it bears it to its burrow (predator-move.js isAtShed), with a few short jerks on the way
 // (SHED.tries: when, all before SHED.after; SHED.trySec long, SHED.tryHard strong), there it writhes for SHED.sec s, ever harder, till the
-// stick slides toward its tail (SHED.slide px) and flies off. A rider sets the clock back to nothing; on the run or in the water it stands still.
+// stick slides toward its tail (SHED.slide px) and flies off. A rider sets the clock back to nothing, and after him, or once it has thrown itself at the hero, it goes
+// straight to its burrow; on the run or in the water it stands still.
 // Its writhing rises and dies away at SHED.ease a second.
 //
 const SHED = { after: 18, tries: [8, 13], trySec: 0.9, tryHard: 0.45, sec: 2.6, from: 0.35, slide: 26, ease: 9, still: 0.01 }
@@ -1254,9 +1255,13 @@ function tickShedding(inst, dt) {
   if (!pred) return
   if (!twig || inst.riderLocked || inst.riderAirborne) {
     inst.carriedFor = 0
-    startBearing(pred)
+    startBearing(pred, twig ? 0 : undefined)
   }
-  const isAtEase = Boolean(twig) && !inst.riderLocked && !inst.riderAirborne && !inst.rideTurnPending && !isPredatorSteeringItself(pred) && !pred.swimming && !pred.obj.hidden
+  if (twig && pred.quarry) {
+    inst.carriedFor = Math.min(inst.carriedFor, SHED.after - dt)
+    startBearing(pred, 0)
+  }
+  const isAtEase = Boolean(twig) && !pred.quarry && !inst.riderLocked && !inst.riderAirborne && !inst.rideTurnPending && !isPredatorSteeringItself(pred) && !pred.swimming && !pred.obj.hidden
   isAtEase && (inst.carriedFor = borneFor(inst.carriedFor, dt, isAtShed(pred)))
   const wanted = isAtEase ? writheNow(inst.carriedFor) : 0
   pred.writhe += (wanted - pred.writhe) * Math.min(1, dt * SHED.ease)

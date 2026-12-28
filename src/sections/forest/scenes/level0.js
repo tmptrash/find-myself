@@ -46,12 +46,12 @@ import {
   mountForestTreeFruitLayers,
   onDrawFreshAppleLight,
   stirFreshApple,
-  hasForestAnchorFruitDropInWorld,
   releaseForestAnchorFruit,
   swingForestAnchorFruit,
-  getFallenAnchorFruit,
+  getFallenAnchorFruits,
   restoreFallenAnchorFruit,
   finishForestFruit,
+  forestFruitDown,
   forestFruitOnGround,
   tickForestTreeFruits
 } from '../utils/forest-tree-fruit.js'
@@ -263,6 +263,10 @@ const BUG_HOLE_BACK_Z = WATER_FLOWER_Z - BUG_HOLE_UNDER_FLOWER
 const BUG_TUNNEL_UNDER_HOLE = 0.1
 const BUG_TUNNEL_Z = BUG_HOLE_BACK_Z - BUG_TUNNEL_UNDER_HOLE
 const BUG_HOLE_CLEAR_SPAN = AppleBug.holeClearSpan(BUG_HOLE_X)
+//
+// An apple fallen between the burrow and the trampoline mushroom beside it rolls on till it is so far past the mushroom's stem (px).
+//
+const APPLE_PAST_TRAMP = 22
 //
 // The hero and the centipede pass in front of the burrow's picture but
 // under the water flower and the plants at the left tree's foot. The hero
@@ -988,12 +992,9 @@ const VALERA_BRANCH_SHARE = 0.4
 const VALERA_BOMB_TREE_GAP = 70
 const VALERA_ISLAND_SHARE = 1
 //
-// Its root there: in the cave's rock short and unseen inside it; by the bomb tree aslant to the left, away from the
-// cave; on the island deeper, behind the stones the island is heaped of.
+// Its root by the bomb tree: aslant to the left, away from the cave. On stone, over the cave and on the island, it has none.
 //
 const VALERA_BOMB_TREE_SOIL = { lean: -0.6 }
-const VALERA_DEN_SOIL = { deep: 40, z: GROUND_STONE_Z - 0.3 }
-const VALERA_ISLAND_SOIL = { deep: 150, z: EyeFlower.ISLAND_Z - 0.02 }
 const TOMATO_BURST_HERO_SAFE_RADIUS = 100
 const TOMATO_BURST_HERO_SAFE_SEC = 3.2
 const FOREST_EAR_TREE_COUNT = 2
@@ -1913,6 +1914,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       treeFruitSpots: [],
       appleRoll: AppleRoll.create(),
       treeApples,
+      appleClear: { x1: BUG_HOLE_CLEAR_SPAN.x1, x2: branchTrampX + APPLE_PAST_TRAMP },
       appleSpan: spanOfApples(leftTreeApples(LEFT_TREE_FOOT)),
       treeFruitAnchorCfg,
       branchTrampX,
@@ -2362,7 +2364,7 @@ function persistForestOnLeave(inst) {
 }
 //
 // World state that survives a reload: branch / bomb-tree landing counts, the
-// apples grown on the left tree, the knocked apple on the ground, the
+// apples grown on the left tree, the knocked apples on the ground (older saves have one, `fallenApple`), the
 // stick on the centipede's back, Valera's stop (read back
 // when it is made) and whether an apple has ever been in the centipede's cave.
 //
@@ -2372,7 +2374,7 @@ function persistForestLevelState(inst) {
     shoreBranchLandings: inst._shoreBranchLandingCount ?? 0,
     tomatoHits: inst.spikyTomatoes ? SpikyTomato.getHits(inst.spikyTomatoes) : [],
     treeApples: getForestTreeAppleCount(inst),
-    fallenApple: getFallenAnchorFruit(inst, FLOOR_Y),
+    fallenApples: getFallenAnchorFruits(inst, FLOOR_Y),
     twigOnPredator: HorizFallTwig.isTwigOnPredator(inst.shoreFallTwigs),
     propellerBudStop: inst.valera ? Valera.stopIndex(inst.valera) : inst.valeraSavedStop ?? 0,
     appleInDen: inst.hasAppleBeenInDen
@@ -2388,7 +2390,8 @@ function restoreForestLevelState(inst) {
   inst._shoreBranchLandingCount = state.shoreBranchLandings ?? 0
   inst.spikyTomatoes && SpikyTomato.restoreHits(inst.spikyTomatoes, state.tomatoHits)
   restoreForestTreeApples(inst, state.treeApples ?? 0)
-  state.fallenApple && restoreFallenAnchorFruit(inst, state.fallenApple.x, state.fallenApple.floorY)
+  const fallen = state.fallenApples ?? (state.fallenApple ? [state.fallenApple] : [])
+  fallen.forEach(({ x, floorY }) => restoreFallenAnchorFruit(inst, x, floorY))
   if (!state.twigOnPredator || !inst.den) return
   DenCentipede.putOut(inst.den, inst.predator.homeX)
   HorizFallTwig.restoreTwigOnPredator(inst.shoreFallTwigs, inst.predator)
@@ -5075,7 +5078,7 @@ function createForestRunners(inst, groundLine) {
     groundAt: x => (x > inst.den.mouthX ? ForestCave.floorAt(inst.pit, x) : ForestGroundLine.surfaceY(groundLine, x, FLOOR_Y, 0)),
     ants,
     food: {
-      find: () => (showsApples(inst) ? forestFruitOnGround(inst) : null),
+      find: () => (showsApples(inst) ? forestFruitDown(inst) : null),
       finish: fruit => finishForestFruit(inst, fruit),
       onPeck: x => Sound.playBugChew(inst.sound, Sound.heard(inst.sound, x, FLOOR_Y, CFG.audio.hear.step), x),
       piece: forestFruitPiece(k, inst.treeApples.picture)
@@ -5969,6 +5972,7 @@ function tickForestDen(inst, dt) {
 function canForestDenHuntHero(inst, pos) {
   if (inst.drowning || inst.deathHandled) return false
   if (isForestRespawnGrace(inst) || isForestHeroUnseen(inst) || FlowerGrab.isActive(inst.flowerGrab)) return false
+  if (HorizFallTwig.isHeroShieldedByTwig(inst.shoreFallTwigs, inst.heroInst.character)) return false
   const footY = pos.y + SURFACE_DETECT_Y
   return !isOnForestLakeDryFooting(inst, pos.x, footY) && !isHeroOverStump(inst, pos.x, footY)
 }
@@ -5983,8 +5987,7 @@ function forestCentipedeOut(inst) {
 // remembered: Valera and the right mushroom show the way on from then.
 //
 function forestAppleInDen(inst) {
-  const fruit = forestFruitOnGround(inst)
-  return fruit && inst.den && fruit.x > inst.den.mouthX + APPLE_IN_DEN ? fruit : null
+  return inst.den ? forestFruitOnGround(inst, inst.den.mouthX + APPLE_IN_DEN) : null
 }
 function noteForestAppleInDen(inst) {
   if (inst.hasAppleBeenInDen || !forestAppleInDen(inst)) return
@@ -6919,7 +6922,7 @@ function buildForestValeraStops(inst) {
   stops.push({
     ...ForestCave.rockTop(WORLD_W, FLOOR_Y),
     perch: perch.GROUND,
-    soil: VALERA_DEN_SOIL,
+    isRock: true,
     heroOn: () => inst.hasAppleBeenInDen,
     isShut
   })
@@ -6944,7 +6947,7 @@ function buildForestValeraStops(inst) {
   const flower = inst.eyeFlower
   if (!flower) return stops
   const islandX = flower.baseX + (flower.walkX2 - flower.baseX) * VALERA_ISLAND_SHARE
-  stops.push({ x: islandX, y: EyeFlower.surfaceY(flower, islandX), perch: perch.GROUND, soil: VALERA_ISLAND_SOIL })
+  stops.push({ x: islandX, y: EyeFlower.surfaceY(flower, islandX), perch: perch.GROUND, isRock: true })
   return stops
 }
 //
@@ -6969,10 +6972,11 @@ function isForestHeroStill(inst, char, grounded) {
   return grounded && Math.abs(char.pos.x - inst.lastHeroX) <= HERO_STILL_EPS
 }
 //
-// His body's middle while he stands still: the flies settle on him then.
+// His body's middle while he stands still: the flies settle on him then, but not on a big tree's
+// branch, where he is behind the leaves and they would be before them.
 //
 function standingForestHero(inst, hero, char) {
-  if (isForestHeroUnseen(inst) || !Hero.standsStill(hero)) return null
+  if (isForestHeroUnseen(inst) || !Hero.standsStill(hero) || isHeroOnStartBranch(inst, char) || isHeroOnShoreBranch(inst, char)) return null
   const { standing } = inst
   standing.x = char.pos.x
   standing.y = char.pos.y + Hero.bodyDy(hero)
@@ -7044,9 +7048,9 @@ function noteForestBranches(inst, char) {
 }
 //
 // Left big tree: every second landing on its branch knocks a ripe apple
-// loose. Landings while the tree has no ripe apple or the last apple still
-// waits for the centipede do not count, nor does the hero first touching
-// down where he spawns (level start, respawn).
+// loose, wherever the ones before it lie. Landings while the tree has no
+// ripe apple do not count, nor does the hero first touching down where he
+// spawns (level start, respawn).
 //
 function tickForestStartBranchFatigue(inst, char, grounded, justLanded) {
   if (!inst.heroSettledAfterSpawn) {
@@ -7055,7 +7059,7 @@ function tickForestStartBranchFatigue(inst, char, grounded, justLanded) {
   }
   if (!justLanded || !grounded || !isHeroOnStartBranch(inst, char)) return
   triggerForestBranchLandingShake(inst)
-  if (hasForestAnchorFruitDropInWorld(inst) || !hasForestRipeTreeApple(inst)) return
+  if (!hasForestRipeTreeApple(inst)) return
   inst._startBranchLandingCount = (inst._startBranchLandingCount || 0) + 1
   if (inst._startBranchLandingCount < FOREST_BRANCH_LANDINGS_TO_DROP) {
     swingForestAnchorFruit(inst)

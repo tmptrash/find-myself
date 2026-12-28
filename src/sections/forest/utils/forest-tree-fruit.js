@@ -29,6 +29,14 @@ const BITE_FLESH_W = 2
 const LEAF = { root: 0.85, deep: 2, stemX: -0.35, tries: 7 }
 const FRUIT_GROUND_FADE_SEC = 0.9
 //
+// A knocked apple that has been bitten and then left alone, neither bitten nor rolled, for `after` s fades away over `fade` s.
+//
+const LEFT = { after: 14, fade: 3 }
+//
+// Two of them on the ground do not lie in one place: nearer to each other than `near` of their radii they roll apart at `pace` px/s.
+//
+const APART = { near: 0.95, pace: 34 }
+//
 // A piece bitten out of it: pale flesh with a crust of its skin, PIECE.r px in radius, lumpy (its outline's radii, shares of that), the
 // flesh reaching up to `crust` of the radius under the skin's edge; the skin is taken off the picture `off` of the apple's radius from its middle.
 //
@@ -79,6 +87,11 @@ const FRUIT_FALL_GRAVITY = 1650
 const ROLL_ROOM = 48
 const SHORE_ROOM = 30
 const STEM_ROOM = 24
+//
+// One knocked off the tree does not come to lie at the apple bug's burrow nor under that mushroom, where nobody can stand by it
+// (levelInst.appleClear): it rolls on to the right at CLEAR_PACE px/s, out on the open ground.
+//
+const CLEAR_PACE = 62
 const FRUIT_BOUNCE_RESTITUTION_FIRST = 0.36
 const FRUIT_BOUNCE_RESTITUTION_SECOND = 0.2
 const FRUIT_BOUNCE_MIN_VY = 95
@@ -97,6 +110,7 @@ const rollScratch = { span: { x1: 0, x2: 0 } }
 // hero once (halo.js), on whichever visit of the level it has grown.
 //
 let applesGrown = 0
+let applesFallen = 0
 
 /**
  * World X span on the ground kept clear for the knocked anchor apple (between
@@ -200,7 +214,7 @@ export function onDrawFreshAppleLight(levelInst, paint) {
 }
 
 /**
- * True while the single branch-knocked apple is still falling or on the ground.
+ * True while an apple knocked off the branch is still falling or on the ground.
  * @param {Object} levelInst - Forest level inst
  * @returns {boolean}
  */
@@ -211,20 +225,19 @@ export function hasForestAnchorFruitDropInWorld(levelInst) {
 }
 
 /**
- * Knocks the oldest ripe apple off the tree (start-branch knock). No second
- * drop until the current one has been eaten.
+ * Knocks the oldest ripe apple off the tree (start-branch knock), wherever the ones before it lie.
  * @param {Object} levelInst - Forest level inst
  * @returns {boolean} True when an apple was knocked loose
  */
 export function releaseForestAnchorFruit(levelInst) {
-  if (hasForestAnchorFruitDropInWorld(levelInst)) return false
   const fruit = nextAnchorFruit(levelInst)
   if (!fruit) return false
   fruit.attached = false
   fruit.fromAnchorDrop = true
+  fruit.fallen = ++applesFallen
   fruit.vy = 0
   fruit.vx = 0
-  fruit.rollDir = pickFruitLandRollDir(fruit.x, fruit.y)
+  fruit.rollDir = hasToClear(levelInst, fruit) ? 1 : pickFruitLandRollDir(fruit.x, fruit.y)
   return true
 }
 
@@ -242,15 +255,17 @@ export function swingForestAnchorFruit(levelInst) {
 }
 
 /**
- * Where the knocked apple still in the world lies (falling or on the
- * ground), null when there is none — saved level state.
+ * Where the knocked apples still in the world lie (falling or on the
+ * ground), the first fallen first — saved level state.
  * @param {Object} levelInst - Forest level inst
  * @param {number} floorY - Ground surface Y used while it is still falling
- * @returns {{x: number, floorY: number}|null}
+ * @returns {Array<{x: number, floorY: number}>}
  */
-export function getFallenAnchorFruit(levelInst, floorY) {
-  const fruit = levelInst.treeFruitSpots?.find(f => f.fromAnchorDrop && !f.removed && !f.carried)
-  return fruit ? { x: fruit.x, floorY: fruit.settled ? (fruit._restFloorY ?? floorY) : floorY } : null
+export function getFallenAnchorFruits(levelInst, floorY) {
+  return (levelInst.treeFruitSpots ?? [])
+    .filter(f => f.fromAnchorDrop && !f.removed && !f.carried && !isForestFruitFading(f))
+    .sort((a, b) => a.fallen - b.fallen)
+    .map(fruit => ({ x: fruit.x, floorY: fruit.settled ? (fruit._restFloorY ?? floorY) : floorY }))
 }
 
 /**
@@ -261,10 +276,11 @@ export function getFallenAnchorFruit(levelInst, floorY) {
  */
 export function restoreFallenAnchorFruit(levelInst, x, floorY) {
   const crop = levelInst.treeApples
-  if (!crop || hasForestAnchorFruitDropInWorld(levelInst)) return
+  if (!crop) return
   const r = crop.hangs[0].r
   levelInst.treeFruitSpots.push({
     fromAnchorDrop: true,
+    fallen: ++applesFallen,
     attached: false,
     x,
     y: floorY - r + Body.SINK,
@@ -292,6 +308,7 @@ export function tickForestTreeFruits(levelInst, dt, floorY) {
   if (!spots?.length || floorY == null) return
   const now = levelInst.k?.time?.() ?? 0
   let prune = false
+  const left = []
   spots.forEach(fruit => {
     if (fruit.removed) return
     if (fruit.attached || fruit.carried) return
@@ -302,9 +319,13 @@ export function tickForestTreeFruits(levelInst, dt, floorY) {
     rollFruit(fruit, dt, levelInst)
     fruit.settledAt == null && (fruit.settledAt = now)
     //
-    // The knocked apple waits on the ground until it is eaten.
+    // The knocked apple waits on the ground until it is eaten, or bitten and left (see LEFT).
     //
-    if (fruit.fromAnchorDrop) return
+    if (fruit.fromAnchorDrop) {
+      tickLeft(fruit, dt)
+      fruit.leftFor >= LEFT.after + LEFT.fade && left.push(fruit)
+      return
+    }
     const linger = now - fruit.settledAt
     if (!fruit.fadeOutStarted && linger >= FRUIT_GROUND_LINGER_SEC) {
       fruit.fadeOutStarted = true
@@ -315,16 +336,42 @@ export function tickForestTreeFruits(levelInst, dt, floorY) {
       fruit.fadeOutT >= FRUIT_GROUND_FADE_SEC && (fruit.removed = true, prune = true)
     }
   })
+  keepApart(spots)
   prune && (levelInst.treeFruitSpots = spots.filter(f => !f.removed))
+  left.forEach(fruit => finishForestFruit(levelInst, fruit))
 }
 
 /**
- * The apple that lies or rolls on the ground.
+ * The apple that lies or rolls on the ground past a place.
  * @param {Object} levelInst - Forest level inst
+ * @param {number} fromX - World X it is right of
  * @returns {Object|null} Tree fruit spot, null when none does
  */
-export function forestFruitOnGround(levelInst) {
-  return levelInst.treeFruitSpots?.find(f => !f.attached && !f.removed && !f.carried && f.settled) ?? null
+export function forestFruitOnGround(levelInst, fromX) {
+  return levelInst.treeFruitSpots?.find(f => !f.attached && !f.removed && !f.carried && f.settled && f.x > fromX && !isForestFruitFading(f)) ?? null
+}
+
+/**
+ * Bitten and left alone for long, it is fading away: nobody goes for it any more (see LEFT).
+ * @param {Object} fruit - Tree fruit spot
+ * @returns {boolean}
+ */
+export function isForestFruitFading({ leftFor = 0 }) {
+  return leftFor >= LEFT.after
+}
+
+/**
+ * The apple that is down on the ground, be it still bouncing and rolling; of several the last fallen.
+ * @param {Object} levelInst - Forest level inst
+ * @returns {Object|null} Tree fruit spot, null when none is
+ */
+export function forestFruitDown(levelInst) {
+  let last = null
+  levelInst.treeFruitSpots?.forEach(f => {
+    if (f.attached || f.removed || f.carried || f._restFloorY == null || isForestFruitFading(f)) return
+    if (!last || (f.fallen ?? 0) > (last.fallen ?? 0)) last = f
+  })
+  return last
 }
 
 /**
@@ -488,6 +535,7 @@ function drawForestTreeFruits(inst, areDown) {
     if (fruit.removed || fruit.carried || isDown(fruit) !== areDown) continue
     if (fruit.x < minX || fruit.x > maxX) continue
     let op = 1
+    isForestFruitFading(fruit) && (op *= Math.max(0, 1 - (fruit.leftFor - LEFT.after) / LEFT.fade))
     fruit.fadeOutStarted && (op *= Math.max(0, 1 - (fruit.fadeOutT ?? 0) / FRUIT_GROUND_FADE_SEC))
     if (op <= 0.02) continue
     drawFruitPicture(k, fruit, op)
@@ -725,6 +773,33 @@ function paintPiece({ canvas: src, w, dx, dy }, scale) {
   applyForestFilmGrainToCanvas(canvas, PIECE.seed)
   return canvas
 }
+//
+// Those that have come to lie in one place roll apart (see APART).
+//
+function keepApart(spots) {
+  for (let i = 0; i < spots.length; i++) {
+    if (!isLying(spots[i])) continue
+    for (let j = i + 1; j < spots.length; j++) isLying(spots[j]) && partTwo(spots[i], spots[j])
+  }
+}
+function partTwo(one, other) {
+  if (Math.abs(one.x - other.x) >= (one.r + other.r) * APART.near) return
+  const [left, right] = one.x < other.x ? [one, other] : [other, one]
+  Body.pace(left) > -APART.pace && Body.push(left, -APART.pace)
+  Body.pace(right) < APART.pace && Body.push(right, APART.pace)
+}
+function isLying({ settled, attached, removed, carried }) {
+  return Boolean(settled) && !attached && !removed && !carried
+}
+//
+// How long a bitten apple has been left alone (see LEFT); once it fades nobody can touch it any more.
+//
+function tickLeft(fruit, dt) {
+  const version = fruit.biteVersion ?? 0
+  const isLeft = version > 0 && version === fruit.leftVersion && !Body.isRolling(fruit)
+  fruit.leftVersion = version
+  fruit.leftFor = isLeft || isForestFruitFading(fruit) ? (fruit.leftFor ?? 0) + dt : 0
+}
 function stepFallingFruit(fruit, dt, floorY, levelInst) {
   const restY = floorY - fruit.r + Body.SINK
   fruit.vx = fruit.vx ?? 0
@@ -750,9 +825,20 @@ function stepFallingFruit(fruit, dt, floorY, levelInst) {
   fruit.vy = 0
   fruit.vx && Body.push(fruit, fruit.vx)
   fruit.vx = 0
+  hasToClear(levelInst, fruit) && rollClear(fruit)
   rollFruit(fruit, dt, levelInst)
   if (Body.isRolling(fruit)) return
   fruit.settled = true
+}
+//
+// Whether it is where a fallen one is not to stay.
+//
+function hasToClear({ appleClear }, { x, fromAnchorDrop }) {
+  return Boolean(appleClear && fromAnchorDrop) && x > appleClear.x1 && x < appleClear.x2
+}
+function rollClear(fruit) {
+  fruit.isRolledFar = true
+  Body.pace(fruit) < CLEAR_PACE && Body.push(fruit, CLEAR_PACE)
 }
 //
 // Rolling on the ground, within its room there (see ROLL_ROOM).

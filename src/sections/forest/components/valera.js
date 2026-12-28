@@ -19,7 +19,7 @@ import { FOREST_PAL } from '../utils/forest-palette.js'
 // it as a chameleon is (see HIDE); near, it wakes and looks at
 // him with its light pupils (else they dart about the black eyes). Down on the
 // ground, it stabs its sharp tail into it like a spear (see STAB), and that grows
-// into a root. Once he
+// into a root; on a stone, which it cannot pierce, its tail only hangs down (isRock). Once he
 // gets to its stop (a branch stop: he stands on it; a ground stop: its own
 // check says so), or that stop is shut to it (its isShut), it
 // cries out (chased on by him: see CRY), lets go with its tail and flies on to
@@ -195,7 +195,7 @@ const pictureByK = new WeakMap()
  * left at once and passed over. At the last stop it stays, whoever comes.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
- * @param {Array<{x: number, y: number, perch: string, heroOn?: Function, isShut?: () => boolean, wood?: Object, soil?: Object}>} cfg.stops - Its stops in order (perch: PERCH.BRANCH or PERCH.GROUND; y the surface it stands on; wood: the branch there, one of WOOD; soil: the ground there, forest-valera-root.js settle()'s, and the layer of the root in it, `z`, if not rootsZ)
+ * @param {Array<{x: number, y: number, perch: string, heroOn?: Function, isShut?: () => boolean, wood?: Object, soil?: Object, isRock?: boolean}>} cfg.stops - Its stops in order (perch: PERCH.BRANCH or PERCH.GROUND; y the surface it stands on; wood: the branch there, one of WOOD; soil: the ground there, forest-valera-root.js settle()'s; isRock: it is of stone, its tail only hangs there)
  * @param {{min: number, max: number}|null} [cfg.rest=null] - With it, it ignores the hero and leaves every stop after a random rest of min..max seconds, round and round
  * @param {number} [cfg.scale=1] - Drawn size (a scene painted smaller than the level); it lives in its own space, its stops and hero given there (screen / scale)
  * @param {number} [cfg.startStop=0] - Stop it starts at (the first if there is no such stop)
@@ -227,6 +227,7 @@ export function create(cfg) {
     sound: cfg.sound,
     onStab: cfg.onStab ?? null,
     stabT: 0,
+    crouchLeft: 0,
     routeMinX: Math.min(...spanXs) - ROUTE_MARGIN,
     routeMaxX: Math.max(...spanXs) + ROUTE_MARGIN,
     state: STATES.SIT,
@@ -248,8 +249,6 @@ export function create(cfg) {
     root: Root.create(k, look.root),
     sap: Sap.create(k, look.root.grain),
     drawSapInside: null,
-    rootObj: null,
-    rootsZ: cfg.rootsZ,
     flight: Flight.create(home.x, home.y),
     isStartled: false,
     napLeft: 0,
@@ -268,13 +267,13 @@ export function create(cfg) {
     restLeft: 0,
     eye: { open: rest ? 1 : 0, x: 0, y: 0, tx: 0, ty: 0, dartLeft: 0, onHero: false, blinkLeft: BLINK.max },
     lids: { open: 0, x: 0, y: 0 },
-    pose: { x: home.x, y: home.y, turn: 1, tailTurn: 1, stand: 1, sleep: rest ? 0 : 1, cry: 0, beat: 0, flick: 0, hold: 1, slack: 0, aim: 0, quiver: 0, crouch: 0, pitch: 0, rise: RISE.hang, look: 0, lean: 0, breath: 0, wave: Math.random() * TAU, time: Math.random() * BREATH_SEC }
+    pose: { x: home.x, y: home.y, turn: 1, tailTurn: 1, stand: 1, sleep: rest ? 0 : 1, cry: 0, beat: 0, flick: 0, hold: home.isRock ? 0 : 1, slack: 0, aim: 0, quiver: 0, crouch: 0, pitch: 0, rise: RISE.hang, look: 0, lean: 0, breath: 0, wave: Math.random() * TAU, time: Math.random() * BREATH_SEC }
   }
   inst.drawSapInside = () => Sap.onDraw(inst.sap, true)
   inst.drawBodyFn = () => drawBody(inst)
   inst.drawRootFn = () => drawRoot(inst)
   inst.restLeft = pickRest(inst)
-  inst.rootObj = k.add([k.pos(0, 0), k.scale(scale), k.z(cfg.rootsZ), { draw() { onDrawRoot(inst) } }])
+  k.add([k.pos(0, 0), k.scale(scale), k.z(cfg.rootsZ), { draw() { onDrawRoot(inst) } }])
   const obj = k.add([k.pos(0, 0), k.scale(scale), k.z(cfg.z), { draw() { onDraw(inst) } }])
   obj.onUpdate(() => onUpdate(inst))
   settle(inst, home)
@@ -525,10 +524,11 @@ function windBehind(inst) {
 }
 //
 // Its wings start at once; its tail lets go before it lifts (wound round a branch it is drawn
-// after it: forest-valera-unwind.js; half wound yet it only comes off).
-//
+// after it: forest-valera-unwind.js; half wound yet it only comes off). Off a stone, where it holds
+// on to nothing, it only crouches for as long.
 //
 function takeOff(inst) {
+  inst.crouchLeft = inst.goal.isRock ? PARAMS.letGo : 0
   inst.goal = inst.stops[inst.stop]
   inst.isDrawnOff = Boolean(inst.body.wood) && inst.pose.hold >= 1
   inst.isDrawnOff && Body.letGo(inst.body)
@@ -540,7 +540,8 @@ function tickLetGo(inst, dt) {
     pose.slack = Math.min(1, pose.slack + dt / PARAMS.unwind)
     pose.slack >= 1 && (pose.hold = 0)
   } else pose.hold = Math.max(0, pose.hold - dt / PARAMS.letGo)
-  pose.hold <= 0 && startFlight(inst)
+  inst.crouchLeft -= dt
+  pose.hold <= 0 && inst.crouchLeft <= 0 && startFlight(inst)
 }
 function startFlight(inst) {
   const lift = { x: inst.x, y: inst.y - TAKEOFF_LIFT }
@@ -640,22 +641,24 @@ function tickLand(inst, dt) {
 }
 //
 // The place its tail is to take hold of: the wood (behind it: see
-// tickWinding) or the ground behind it, with a new root in it, in the
-// layer it lies in there.
+// tickWinding) or the ground behind it, with a new root in it; on a stone nothing.
 //
 function settle(inst, stop) {
   inst.perch = stop.perch
   inst.pose.slack = 0
-  Body.settle(inst.body, stop.wood ? Coil.behind(stop.wood, inst.facing) : null, stop.soil?.z !== undefined)
+  Body.settle(inst.body, stop.wood ? Coil.behind(stop.wood, inst.facing) : null, stop.isRock)
   Root.settle(inst.root, stop.soil)
   Sap.settle(inst.sap)
-  inst.rootObj.z = stop.soil?.z ?? inst.rootsZ
 }
 function tickTakeHold(inst, dt) {
   const { pose } = inst
+  if (inst.goal.isRock) return sitDown(inst)
   inst.goal.wood && pose.hold <= 0 && windBehind(inst)
   inst.perch === PERCH.GROUND && !inst.goal.wood ? tickStab(inst, dt) : (pose.hold = Math.min(1, pose.hold + dt / PARAMS.takeHold))
-  if (pose.hold < 1) return
+  pose.hold >= 1 && sitDown(inst)
+}
+function sitDown(inst) {
+  const { pose } = inst
   pose.aim = 0
   pose.quiver = 0
   inst.state = STATES.SIT
@@ -691,7 +694,7 @@ function hitGround(inst) {
 }
 //
 // Faces the way it flies (while slow it keeps the last side); hovering or on a
-// perch it turns to a hero coming near. On a perch the tail stays as it lies.
+// perch it turns to a hero coming near. On a perch the tail stays as it lies, but hanging down a stone it goes round too.
 //
 function updateFacing(inst, dt, hero) {
   const { pose, flight } = inst
@@ -699,7 +702,7 @@ function updateFacing(inst, dt, hero) {
   if (isOnWay) Math.abs(flight.vx) >= FACE_MIN_V && (inst.facing = Math.sign(flight.vx))
   else if (hero && inst.awake && heroDistance(inst, hero) < PARAMS.wakeReach && Math.abs(hero.x - inst.x) > FACE_HERO_DEAD) inst.facing = Math.sign(hero.x - inst.x)
   const isLoose = inst.state === STATES.FLY || inst.state === STATES.HOVER
-  isLoose && (inst.tailFacing = inst.facing)
+  ;(isLoose || inst.goal.isRock) && (inst.tailFacing = inst.facing)
   pose.turn += clamp(inst.facing - pose.turn, dt * 2 / (isLoose ? AIR_TURN_SEC : TURN_SEC))
   pose.tailTurn += clamp(inst.tailFacing - pose.tailTurn, dt * 2 / (isLoose ? AIR_TURN_SEC : TAIL_TURN_SEC))
 }

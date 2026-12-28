@@ -17,10 +17,11 @@ const GRAIN_SEED = 6417
 // placed by (the middle of the shaft's mouth across, the flat top of the
 // mouth's earth lip down: it lies on the ground line), the mouth's inner
 // span and its lip's outer span, the line the bug's feet walk along the
-// cave's floor from the left end to the right end (between the back wall's
-// foot and the floor's front edge, past the pebbles), where it rests in the
-// cave (clear of the shaft's foot, where the cave is tall enough for it)
-// and where the apples it stores lie at the right end.
+// cave's floor from the left end to the right end (along the floor's front
+// edge, before the pebbles: under the low ceiling there is no room for it
+// nearer to the back wall), where it rests in the cave (clear of the shaft's
+// foot, where the cave is tall enough for it) and where the apples it stores
+// lie at the right end.
 //
 const PICTURE = { x: 24, y: 61, w: 1701, h: 746 }
 const ANCHOR = { x: 196, y: 78 }
@@ -28,22 +29,22 @@ const MOUTH = { x1: 125, x2: 268 }
 const LIP = { x1: 27, x2: 371 }
 const REST_X = 450
 const FLOOR = [
-  { x: 150, y: 470 },
-  { x: 200, y: 490 },
-  { x: 300, y: 520 },
-  { x: 400, y: 555 },
-  { x: 500, y: 590 },
-  { x: 600, y: 625 },
-  { x: 700, y: 648 },
-  { x: 800, y: 660 },
-  { x: 900, y: 665 },
-  { x: 1000, y: 668 },
-  { x: 1100, y: 665 },
-  { x: 1200, y: 660 },
-  { x: 1300, y: 656 },
-  { x: 1400, y: 655 },
-  { x: 1500, y: 650 },
-  { x: 1580, y: 645 }
+  { x: 150, y: 474 },
+  { x: 200, y: 500 },
+  { x: 300, y: 548 },
+  { x: 400, y: 592 },
+  { x: 500, y: 635 },
+  { x: 600, y: 674 },
+  { x: 700, y: 700 },
+  { x: 800, y: 714 },
+  { x: 900, y: 718 },
+  { x: 1000, y: 720 },
+  { x: 1100, y: 718 },
+  { x: 1200, y: 710 },
+  { x: 1300, y: 697 },
+  { x: 1400, y: 681 },
+  { x: 1500, y: 664 },
+  { x: 1580, y: 648 }
 ]
 const PILE_X = 1460
 const image = lazyPicture(URL)

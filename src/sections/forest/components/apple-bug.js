@@ -457,7 +457,7 @@ const HURRIED = new Set([STATES.FLEE, STATES.DODGE, STATES.CARRY, STATES.DEEPER]
 // it over WAY_LEAVE s. It darkens to the cave's dark over the first
 // WALL_DARK_DEPTH px below the ground.
 //
-const DOOR_DX = 53
+const DOOR_DX = 44
 const RUN_IN_DURATION = 0.2
 const BOLT_IN_DURATION = 0.12
 //
@@ -1632,7 +1632,7 @@ function findApple(inst) {
 // Not taken by anyone, and not farther off than it goes for one.
 //
 function isAppleFree(inst, fruit) {
-  return Boolean(fruit) && !fruit.attached && !fruit.removed && !fruit.carried &&
+  return Boolean(fruit) && !fruit.attached && !fruit.removed && !fruit.carried && !TreeFruit.isForestFruitFading(fruit) &&
     fruit.x >= inst.appleX1 && fruit.x <= inst.appleX2
 }
 //

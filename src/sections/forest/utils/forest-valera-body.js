@@ -52,10 +52,11 @@ const HEAD_LEVEL = 0.4
 const HEAD_NOD = 0.42
 //
 // The loose tail's slope (degrees down from backward), from the hips to the
-// tip: standing on the ground (it lies along it), on a branch (it hangs). Round
+// tip: standing on the ground (it lies along it), on a branch (it hangs), on a stone (it hangs too, its tip curled up
+// before it is under the stone). Round
 // a branch it is laid by forest-valera-coil.js.
 //
-const TAIL = { ground: [58, 26, 4, -4, -14], wood: [70, 96, 88, 66, 30] }
+const TAIL = { ground: [58, 26, 4, -4, -14], wood: [70, 96, 88, 66, 30], rock: [64, 72, 32, -8, -38] }
 const TAIL_LIFT = 3
 //
 // In the air it is a rope drawn along by its neck (forest-valera-rope.js): the
@@ -99,13 +100,8 @@ const PADDLE = 2
 // then on its root grows on from it: as long and as straight as that spear at first
 // (forest-valera-root.js), in its place.
 //
-// Where something stands before the soil (soil.z: the island's stones), the tail
-// is seen only SUNK px down: its root, behind them, goes on from there. Out of
-// the ground it is seen whole again, however low it hangs.
-//
 const ENTRY = { long: 56, slopes: [56, 38, 27, 25, 33, 46, 60, 75, 90] }
 const ENTRY_WAY = entryWay()
-const SUNK = 9
 export const DIVE = 0.45
 const RAISED = [-78, -79, -64, -8, 61, 97, 90, 90]
 //
@@ -182,7 +178,7 @@ export function create(k, look) {
     at: { x: 0, y: 0, dx: 0, dy: 0, dz: 0 },
     wood: null,
     leaving: { isOn: false, x: 0, y: 0, side: 1, freed: 1, last: Array.from({ length: TAIL_STATIONS }, () => ({ x: 0, y: 0 })) },
-    sunk: Infinity,
+    hang: null,
     pose: null,
     yaw: 0,
     tailYaw: 0,
@@ -203,11 +199,11 @@ export function create(k, look) {
  * It is about to hold on to a place: the wood or the ground its tail takes.
  * @param {Object} inst - Body inst
  * @param {Object|null} wood - The branch under it (the part of it behind it: forest-valera-coil.js behind; null: the ground)
- * @param {boolean} [isBehind=false] - Its root goes down behind what it stands on
+ * @param {boolean} [isRock=false] - It stands on a stone: its tail hangs down before it
  */
-export function settle(inst, wood, isBehind = false) {
+export function settle(inst, wood, isRock = false) {
   inst.wood = wood
-  inst.sunk = isBehind ? SUNK : Infinity
+  inst.hang = wood ? TAIL.wood : isRock ? TAIL.rock : null
   Coil.settle(inst.coil, wood, HIPS.stand)
   inst.leaving.isOn = false
   inst.leaving.freed = 1
@@ -505,18 +501,18 @@ function trail({ loose, leaving, torso: [hips] }, dt) {
   leaving.freed = Math.min(1, leaving.freed + dt / FREED_SEC)
 }
 function layLoose(inst) {
-  const { pose, loose, torso, look, wood, past } = inst
+  const { pose, loose, torso, look, hang, past } = inst
   const step = look.body.tail / (TAIL_STATIONS - 1)
-  const row = wood ? TAIL.wood : TAIL.ground
+  const row = hang ?? TAIL.ground
   const { torso: before, tail } = look.body
   let { x, y } = torso[0]
   loose.forEach((p, i) => {
     const u = i / (TAIL_STATIONS - 1)
     p.x = x
-    p.y = wood ? y : Math.min(y, -TAIL_LIFT)
+    p.y = hang ? y : Math.min(y, -TAIL_LIFT)
     const share = (before + u * tail) / (before + tail)
     const lying = along(row, u) * DEG + waveAt(look, pose, share) * u
-    const slope = wood ? lying : mix(lying, along(RAISED, u) * DEG, pose.aim)
+    const slope = hang ? lying : mix(lying, along(RAISED, u) * DEG, pose.aim)
     p.slope = slope
     p.yaw = earlier(past, past.tailYaw, u * TURN_LATE)
     x -= Math.cos(slope) * Math.cos(p.yaw) * step
@@ -539,12 +535,11 @@ function layPlanted(inst) {
   const step = tail / (TAIL_STATIONS - 1)
   const { cut } = PLANT
   const isRooted = rootGrown(pose.hold) > 0
-  const sunk = pose.hold > 0 ? inst.sunk : Infinity
   loose.forEach((p, i) => {
     const q = pointAt(way, i / cut * way.at(-1).s)
     const past = Math.max(0, i - cut) * step
     const y = mix(p.y, q.y + past, dive) + pose.quiver * Math.sin(Math.PI * Math.min(1, i / cut))
-    put(line[i], inst, mix(p.x, q.x, dive), y, p, y > sunk || (isRooted && i > cut) ? 0 : thick)
+    put(line[i], inst, mix(p.x, q.x, dive), y, p, isRooted && i > cut ? 0 : thick)
   })
   lap(line, step)
   layEntry(inst)

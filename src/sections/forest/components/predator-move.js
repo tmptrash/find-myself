@@ -27,11 +27,16 @@ const ROAM_SPEEDS = [0, 18, 34, 52, 74]
 const ROAM_HOME_WANDER_PX = 72
 //
 // With a roam strip (roamLeftX..homeX, under the right big tree) it is there with a stick on its back: it goes from one end of
-// the strip to the other BEAR_PASSES times, a little faster, then away with the stick to where it sheds it (shedX, before its burrow).
+// the strip to the other BEAR_PASSES times, a little faster (none once it has borne the hero or been after him), then away with the stick to where it sheds it (shedX, before its burrow).
 //
 const ROAM_STRIP_SPEEDS = [0, 34, 52, 74, 110]
 const BEAR_HOME_SPEEDS = [0, 74, 92, 110, 110]
 export const BEAR_PASSES = 2
+//
+// With the stick on its back it still throws itself at the hero near it (`quarry`): at HUNT.pace px/s, its jaws at him from HUNT.lunge px off,
+// turning round only for one HUNT.turn px behind it.
+//
+const HUNT = { pace: 300, lunge: 105, turn: 40, ease: 9 }
 const ROAM_GOAL_ARRIVE_PX = 24
 //
 // Near home a heading flip waits at least this long after the previous one —
@@ -183,18 +188,20 @@ export function tickMove(inst, dt) {
   if (inst.writhe > WRITHE_STANDS) {
     inst.vx *= Math.exp(-dt * WRITHE_STOP)
     softenHeadPose(inst, dt)
-  } else tickRoamHome(inst, dt)
+  } else if (inst.quarry) tickHunt(inst, dt)
+  else tickRoamHome(inst, dt)
   inst.x += inst.vx * dt
   keepInside(inst)
 }
 
 /**
- * It has a stick on its back anew, or its rider has got off: it walks to and fro under the tree from the start.
+ * It bears a stick from now on: it walks to and fro under the tree from the start, or straight home.
  * @param {Object} inst - Predator inst
+ * @param {number} [passes=BEAR_PASSES] - How many times it goes from one end to the other first
  */
-export function startBearing(inst) {
+export function startBearing(inst, passes = BEAR_PASSES) {
   inst.roamGoalX = null
-  inst.passesLeft = BEAR_PASSES
+  inst.passesLeft = passes
 }
 
 /**
@@ -354,6 +361,19 @@ function finishFlee(inst) {
   inst.fleePath = null
   inst.vx *= FLEE_END_VX_KEEP
   enter(inst, 'search', FLEE_END_SEARCH_DELAY)
+}
+
+//
+// At the hero, from the shore to where it sheds the stick.
+//
+function tickHunt(inst, dt) {
+  const dx = clamp(inst.quarry.x, inst.minX, inst.shedX ?? inst.maxX) - inst.x
+  const far = Math.abs(dx)
+  inst.state = Math.abs(inst.quarry.x - inst.x) < HUNT.lunge ? 'lunge' : 'hunt'
+  far > HUNT.turn && (inst.dir = Math.sign(dx))
+  inst.speedTarget = dx * inst.dir > 0 ? Math.min(HUNT.pace, far * HUNT.ease) : 0
+  easeSpeed(inst, dt, HUNT.ease)
+  softenHeadPose(inst, dt)
 }
 
 function tickRoamHome(inst, dt) {

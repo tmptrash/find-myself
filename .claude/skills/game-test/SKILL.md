@@ -24,9 +24,11 @@ Pictures go to `rootward-test` in the temp folder (`OUT` changes it): open them 
 | `look.mjs name,x,y …` | the cave round given world points, by a free camera; `BOTH=1`: the last commit's beside it |
 | `jump.mjs x y [ArrowLeft]` | the hero put at a point, a key held, a jump: where he stops, how high, how far he is shoved |
 | `fingerprint.mjs` | every picture sent to the GPU and every kept bake against the last commit's, by hashes |
-| `load-time.mjs` | the cave's cold and warm load against the last commit's, turn about |
+| `load-time.mjs [scene]` | a scene's (the cave's) cold and warm load against the last commit's, turn about |
 | `memory.mjs [scene]` | the canvases' peak through a load on an emulated phone, what is left after a GC |
-| `profile.mjs cold\|warm\|play` | the functions the time goes to |
+| `profile.mjs cold\|warm\|play [scene]` | the functions the time goes to |
+
+The `optimize` skill has more: what a frame draws for nothing, leaks over many trips, unused code and files, the game played by its keys (`play.mjs`).
 
 ## Which to run
 

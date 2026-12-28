@@ -1912,7 +1912,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       branchPlatHome,
       branchPlatSegs: branchPlatBundle,
       standing: { x: 0, y: 0, side: 0 },
-      midges: createForestMidges(k, FLOOR_Y, { lakeX1, lakeX2, caveX: ForestCave.mouthLeftX(WORLD_W), areFlies: true }),
+      midges: createForestMidges(k, FLOOR_Y, { lakeX1, lakeX2, areFlies: true }),
       valeraOverGround: { x: 0, up: 0, beat: 0 },
       pit: null,
       woodSurfaces: [
@@ -5141,6 +5141,13 @@ function forestDangers(inst) {
     inst.k.time()
   )
 }
+//
+// The animals that may run up to Valera.
+//
+function forestComers(inst) {
+  inst.dangers ??= Dangers.create()
+  return Dangers.gatherComers(inst.dangers, inst.runners, shows(inst, Layers.LAYER.APPLE_BUG) ? inst.appleBug : null)
+}
 function updateForestAnts(inst, dt) {
   if (!inst.ants) return
   Ants.onUpdate(inst.ants, dt, forestCameraViewXRange(inst.k, inst, 0))
@@ -6912,6 +6919,8 @@ function createForestValera(inst) {
     startStop: inst.valeraSavedStop,
     getHeroPos: () => isForestHeroUnseen(inst) ? null : inst.heroInst?.character?.pos ?? null,
     getEarPos: () => inst.heroInst?.character?.pos ?? null,
+    getComers: () => forestComers(inst),
+    getFoe: () => shows(inst, Layers.LAYER.CENTIPEDE) ? forestCentipedeOut(inst)?.segments : null,
     isVisible: () => shows(inst, Layers.LAYER.VALERA),
     onStab: x => inst.flowerGrab && FlowerGrab.throwEarth(inst.flowerGrab, x),
     sound: inst.sound,

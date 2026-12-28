@@ -194,11 +194,8 @@ const APPLE_BUG = {
 const VALERA = {
   wakeReach: 420,                   // Hero this near: it wakes and its pupils follow him
   sleepReach: 560,                  // Hero farther on its perch: it falls asleep (eyes shut, breathing)
-  nap: { min: 6, max: 9 },          // Come to a new perch it sleeps this long first, whoever is near
+  nap: { min: 6, max: 9 },          // Come to a new perch it sleeps this long first, unless somebody runs up to it
   doze: 5,                          // In the menu it sits so long at first before it falls asleep
-  hidden: 0.5,                      // Asleep it goes into what is behind it: how much of it is still seen
-  hide: 2.4,                        // Going out of sight as it falls asleep
-  show: 0.45,                       // Coming back as it wakes
   flySpeed: 430,                    // Speed along its way through the air
   landDuration: 0.5,                // Descent onto the spot
   takeHold: 1.5,                    // Its tail winds round the branch or goes into the soil and puts down a root

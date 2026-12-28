@@ -8,7 +8,8 @@ import * as Sound from '../../../utils/sound.js'
 // landing bounces the hero: on the left toward the next step (second eye from
 // the left, then the first, then the shore-tree branch), on the tall one before the anthill
 // (reached off the mushroom beside it) and on the short one past it (reached by a plain jump)
-// up and down on it, high enough to clear the anthill either way. Carried past on the stick on the
+// up and down on it, high enough to clear the anthill either way. The short one he only touches coming down on it from
+// above: jumping up beside it, or not high enough, he goes past it. Carried past on the stick on the
 // centipede's back he touches none of them.
 //
 const CHAIN_EYE_PAD_W = 22
@@ -38,7 +39,7 @@ const CHAIN_EYE_ROLES = [CHAIN_EYE_ROLE_SECOND, CHAIN_EYE_ROLE_FIRST, CHAIN_EYE_
  * @returns {Array<Object>} Level's chainEyeTramp
  */
 export function create(k) {
-  return CHAIN_EYE_ROLES.map(role => ({ role, pad: makePad(k), cooldown: 0, x: 0, capTopY: 0, wasOnCap: false }))
+  return CHAIN_EYE_ROLES.map(role => ({ role, pad: makePad(k), cooldown: 0, x: 0, capTopY: 0, wasOnCap: false, isFromAbove: false }))
 }
 
 /**
@@ -111,17 +112,19 @@ function syncOneChainEyePad(inst, state) {
   const eye = getChainBuoyEyePos(buoy, inst.chainBuoys.time ?? 0)
   state.x = eye.x
   state.capTopY = eye.y - 4
+  noteFromAbove(state, char)
   const heroX = char?.pos?.x
   const footY = char ? char.pos.y + CHAIN_EYE_FOOT_DETECT_Y : 0
   const velY = char?.vel?.y ?? 0
-  const onCap = char && isHeroAtChainEyeCap(heroX, footY, state, char, pad)
+  const canLand = char && canLandOn(state, char)
+  const onCap = canLand && isHeroAtChainEyeCap(heroX, footY, state, char, pad)
   const bounceAir = inst.chainEyeBounceAir === role
   //
   // Never park the cap while the hero rises through the eye column from the
   // ground — only when he is on the pad, in post-bounce air, or descending
   // onto the cap from above.
   //
-  const descendingOntoCap = shouldChainEyePadCatchHero(heroX, footY, velY, state)
+  const descendingOntoCap = canLand && shouldChainEyePadCatchHero(heroX, footY, velY, state)
   if (onCap || bounceAir || descendingOntoCap) {
     pad.pos.x = state.x
     pad.pos.y = state.capTopY
@@ -130,6 +133,21 @@ function syncOneChainEyePad(inst, state) {
   parkPad(char, pad)
 }
 
+//
+// Whether his feet have been over the cap since he last stood somewhere else.
+//
+function noteFromAbove(state, char) {
+  if (!char?.pos) return
+  if (char.isGrounded?.() && char.curPlatform?.() !== state.pad) state.isFromAbove = false
+  else if (char.pos.y + CHAIN_EYE_FOOT_DETECT_Y <= state.capTopY) state.isFromAbove = true
+}
+//
+// The short eye takes him only as he comes down on it from above, the others at any time.
+//
+function canLandOn(state, char) {
+  if (state.role !== CHAIN_EYE_ROLE_BACK || char.curPlatform?.() === state.pad) return true
+  return state.isFromAbove && (char.vel?.y ?? 0) >= 0
+}
 function shouldChainEyePadCatchHero(heroX, footY, velY, state) {
   if (heroX == null || !state?.capTopY) return false
   if (Math.abs(heroX - state.x) >= CHAIN_EYE_NEAR_X) return false
@@ -157,7 +175,7 @@ function tryOneChainEyeBounce(inst, state, hero, char, heroX) {
     return false
   }
   const footY = char.pos.y + CHAIN_EYE_FOOT_DETECT_Y
-  if (!isHeroAtChainEyeCap(heroX, footY, state, char, state.pad)) return false
+  if (!canLandOn(state, char) || !isHeroAtChainEyeCap(heroX, footY, state, char, state.pad)) return false
   if ((char.vel?.y ?? 0) < CHAIN_EYE_LAUNCH_MIN_VEL_Y) return false
   const launch = Math.round(CFG.game.jumpForce * CHAIN_EYE_TRAMP_BOOST_MULT)
   if (typeof char.jump === 'function') char.jump(launch)
@@ -202,7 +220,7 @@ function updateStalkEyeLandBlinks(inst) {
 function tryStalkEyeLandBlink(buoy, state, heroX, footY, char, time, sound) {
   if (!buoy) return
   const cap = buoyCapState(buoy, time)
-  const onCap = isHeroAtChainEyeCap(heroX, footY, cap, char, state.pad)
+  const onCap = canLandOn(state, char) && isHeroAtChainEyeCap(heroX, footY, cap, char, state.pad)
   const was = state.wasOnCap
   state.wasOnCap = onCap
   if (!onCap || was) return

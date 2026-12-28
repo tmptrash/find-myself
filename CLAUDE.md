@@ -554,6 +554,7 @@ The rest lives next to the work it is for. `.claude/rules/*.md` load by themselv
 | skill `mobile-check` | phones and tablets | any visible change, before it is done |
 | skill `new-level` | the steps of a new section or level | adding one |
 | skill `game-test` | running, measuring and comparing the game headless | checking any change |
+| skill `optimize` | measuring and speeding up the whole game, memory, leaks, unused code and files | "оптимизируй", a slow or heavy game |
 | skill `commit` | the message with flatline's tasks in English, checks, push | any commit ("залей") |
 
 What must hold whether or not they are loaded:

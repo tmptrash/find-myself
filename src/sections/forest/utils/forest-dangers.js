@@ -5,7 +5,7 @@ import * as Valera from '../components/valera.js'
 //
 // All that the forest's birds (tree-birds.js, runner-birds.js) are afraid of, as world points: the hero, the centipede
 // from end to end (every CENTIPEDE_EVERY-th joint of it), the apple bug out of its burrow (its middle BUG_UP px over the
-// ground), Valera while it is awake (asleep nobody sees it), the cave's centipede while it is out, a falling bomb and where one has just burst (for BURST_SEC s).
+// ground), Valera while it is awake (asleep it does not stir), the cave's centipede while it is out, a falling bomb and where one has just burst (for BURST_SEC s).
 //
 const CENTIPEDE_EVERY = 4
 const BUG_UP = 20
@@ -13,10 +13,10 @@ const BURST_SEC = 3
 
 /**
  * Creates the list, filled anew by gather().
- * @returns {Object} Dangers inst (`list`: the points)
+ * @returns {Object} Dangers inst (`list`: the points; `comers`, `runners`: those of gatherComers)
  */
 export function create() {
-  return { list: [], bug: { x: 0, y: 0 }, burst: { x: 0, y: 0, until: 0 } }
+  return { list: [], bug: { x: 0, y: 0 }, burst: { x: 0, y: 0, until: 0 }, comers: [], runners: [] }
 }
 
 /**
@@ -46,6 +46,30 @@ export function gather(inst, hero, predator, appleBug, valera, den, bombs, now) 
   bombs && SpikyTomato.addFalling(bombs, list)
   now < burst.until && list.push(burst)
   return list
+}
+
+/**
+ * Lists the animals that may run up to Valera: the runner birds and the apple bug out of its burrow.
+ * @param {Object} inst - Dangers inst
+ * @param {Object|null} runners - Runner birds inst
+ * @param {Object|null} appleBug - Apple bug inst
+ * @returns {Array<{x: number, y: number}>} The same list at every call
+ */
+export function gatherComers(inst, runners, appleBug) {
+  const { comers, bug } = inst
+  comers.length = 0
+  const birds = runners && !runners.hidden ? runners.birds : []
+  birds.forEach((bird, i) => {
+    const place = inst.runners[i] ??= { x: 0, y: 0 }
+    place.x = bird.x
+    place.y = bird.ground
+    comers.push(place)
+  })
+  if (!appleBug || !AppleBug.isOnSurface(appleBug)) return comers
+  bug.x = appleBug.x
+  bug.y = appleBug.surfaceY - BUG_UP
+  comers.push(bug)
+  return comers
 }
 
 /**

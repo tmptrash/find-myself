@@ -12,8 +12,8 @@ import { drawStaticDecorSprite } from '../utils/forest-static-bake.js'
 // goes back in and curls up again. An apple means nothing to it: only the one the bird has come for it eats up, come home from
 // the chase, before it lies down.
 //
-// A bird that comes right in to peck at an apple (runner-birds.js) wakes it: it starts up and is after it, out of the
-// burrow and all the way to the left big tree. There it gives up, hisses, and walks home by and by, stopping to
+// A bird that comes right in to peck at an apple (runner-birds.js) wakes it, and so does the hero down in its cave: it starts up and
+// is after him, out of the burrow and all the way to the left big tree. The hero in its way as it is after a bird it throws itself at. There it gives up, hisses, and walks home by and by, stopping to
 // taste the air; the hero in its way on the ground it throws itself at. That is when a stick can be dropped onto its back:
 // with it it goes by itself (predator.js): to and fro under the tree a few times, then home, at the hero if he comes near, and shakes the stick off before the
 // burrow; calmed down it goes in.
@@ -90,6 +90,10 @@ const WALK = { least: 1.4, range: 2.2 }
 const HALT = { least: 0.5, range: 1.1 }
 const STROLL = { least: 62, range: 48 }
 const SPOTS = { far: 150, high: 100, sec: 1.8, tired: 2.5 }
+//
+// Running after a bird it goes for the hero this near before it (px); at him, it does not lose him any nearer, nor in his leap.
+//
+const IN_WAY = 260
 //
 // Paces (px/s): out, throwing itself at someone, after a bird, at the hero on its way, home, round the eggs, up to its apple; the least it
 // bends round at. It gathers pace at PACE_EASE a second and slows down at PACE_BRAKE. Standing, it turns round only for what is TURN_FROM px off to its other side.
@@ -188,6 +192,10 @@ export function create(cfg) {
     isScared: false,
     chaseEndX: treeX + CHASE_PAST,
     prey: null,
+    hunted: null,
+    intruder: null,
+    isAfterHero: false,
+    attackPace: PACE.attack,
     doingLeft: 0,
     strollPace: 0,
     strollLeft: 0
@@ -210,8 +218,15 @@ export function hearHero(inst, pos, isInside) {
   const isLoose = doing === DOING.AWAY
   const head = isLoose ? body : inst.head
   const isAbroad = isLoose || ABROAD.includes(doing)
-  const far = isAbroad ? SPOTS.far : CLOSE
-  const isNear = Boolean(pos) && ((isInside && !isAbroad) || (Math.abs(pos.x - (isAbroad ? head.x : middleX)) < far && pos.y > groundY - (isAbroad ? SPOTS.high : HIGH.hero)))
+  const isAtHim = doing === DOING.ATTACK
+  const far = isAtHim ? IN_WAY : isAbroad ? SPOTS.far : CLOSE
+  inst.hunted = pos
+  inst.intruder = isInside && !isLoose && !mindsNobody(inst) ? pos : null
+  if (doing === DOING.CHASE) {
+    inst.heard.hero = pos && pos.y > groundY - HIGH.hero && pos.x < head.x && pos.x > head.x - IN_WAY ? pos : null
+    return
+  }
+  const isNear = Boolean(pos) && ((isInside && !isAbroad) || (Math.abs(pos.x - (isAbroad ? head.x : middleX)) < far && pos.y > groundY - (isAbroad && !isAtHim ? SPOTS.high : HIGH.hero)))
   inst.heard.hero = isNear && !mindsNobody(inst) && inst.fedLeft <= 0 && inst.tiredLeft <= 0 ? pos : null
 }
 
@@ -226,6 +241,7 @@ export function wake(inst, bird) {
   inst.doing = DOING.WAKE
   inst.doingLeft = WAKE
   inst.prey = bird
+  inst.isAfterHero = false
   return true
 }
 
@@ -257,12 +273,12 @@ export function wantsApple(inst) {
 }
 
 /**
- * Its head while it is after a bird.
+ * Its head while it is after a bird (not after the hero).
  * @param {Object|null} inst - Den centipede inst
  * @returns {{x: number}|null}
  */
 export function chaserOf(inst) {
-  return inst && (inst.doing === DOING.WAKE || inst.doing === DOING.CHASE) ? inst.head : null
+  return inst && !inst.isAfterHero && (inst.doing === DOING.WAKE || inst.doing === DOING.CHASE) ? inst.head : null
 }
 
 /**
@@ -464,7 +480,21 @@ function forgetOthers(heard) {
 function rest(inst) {
   inst.body.state = FACE.calm
   const { hero, other } = inst.heard
+  if (inst.intruder) {
+    goAfterHero(inst)
+    inst.doing = DOING.WAKE
+    inst.doingLeft = WAKE
+    return
+  }
   ;(hero || (other && inst.restLeft <= 0)) && comeOut(inst)
+}
+//
+// The hero is down in its cave: after him, as after a bird.
+//
+function goAfterHero(inst) {
+  inst.doing = DOING.CHASE
+  inst.isAfterHero = true
+  inst.prey = inst.intruder
 }
 function comeOut(inst) {
   inst.doing = DOING.OUT
@@ -477,6 +507,7 @@ function comeOut(inst) {
 //
 function guard(inst, dt) {
   const { heard, head, goal, body, mouthX, middleX, nest } = inst
+  if (inst.intruder) return goAfterHero(inst)
   const { hero } = heard
   const foe = hero ?? (heard.other?.x < middleX ? heard.other : null)
   const least = mouthX - (foe ? OUT.leash : OUT.hiss)
@@ -496,7 +527,7 @@ function turnToGoal({ goal, head }) {
   Math.abs(off) > TURN_FROM && (goal.yaw = off > 0 ? RIGHT : LEFT)
 }
 //
-// Woken: it rears up where it lies, then runs after the bird, knocking the apple off its place.
+// Woken: it rears up where it lies, then runs after whoever it was, after a bird knocking the apple off its place.
 //
 function wakeUp(inst, dt) {
   const { body, goal, head } = inst
@@ -506,27 +537,44 @@ function wakeUp(inst, dt) {
   inst.doingLeft -= dt
   if (inst.doingLeft > 0) return
   inst.doing = DOING.CHASE
+  if (inst.isAfterHero) return
   inst.isHungry = true
   const fruit = inst.food.find()
   fruit && FruitBody.push(fruit, MEAL.kicked)
 }
 //
-// To the left big tree; the bird past it by then (it leapt back over it), it stops where it is.
+// To the left big tree; whoever it is after past it by then (he leapt back over it), it stops where it is. In its cave it is at the hero wherever he
+// is. The hero in its way as it is after a bird: at him, no slower.
 //
 function chase(inst) {
+  inst.intruder && !inst.isAfterHero && goAfterHero(inst)
+  if (inst.isAfterHero) inst.prey = inst.hunted
+  else if (inst.head.x < inst.mouthX && spots(inst)) {
+    inst.attackPace = PACE.chase
+    return
+  }
+  if (!inst.prey) return giveUp(inst)
   const { body, goal, head, prey, chaseEndX, mouthX } = inst
   body.state = FACE.run
   goal.yaw = LEFT
   goal.z = 0
   goal.x = chaseEndX
+  if (inst.intruder) {
+    goal.x = Math.min(inst.nest.x + WALL, prey.x)
+    turnToGoal(inst)
+    return
+  }
   const isPast = head.x < mouthX - OUT.leash && prey.x > head.x + TURN_FROM
   if (head.x - chaseEndX > NEAR && !isPast) return
+  giveUp(inst)
+}
+function giveUp(inst) {
   inst.doing = DOING.LOST
   inst.doingLeft = LOST
-  goal.x = head.x
+  inst.goal.x = inst.head.x
 }
 //
-// The bird has got away: it hisses after it, then looks round.
+// He has got away: it hisses after it, then looks round.
 //
 function lose(inst, dt) {
   inst.goal.x = inst.head.x
@@ -565,6 +613,7 @@ function walkBack(inst, dt) {
 function spots(inst) {
   if (!inst.heard.hero) return false
   inst.doing = DOING.ATTACK
+  inst.attackPace = PACE.attack
   inst.doingLeft = SPOTS.sec
   return true
 }
@@ -621,6 +670,7 @@ function home(inst) {
   goal.x = nest.x + BEHIND + BRAKE_PX
   goal.z = LANES.far
   goal.yaw = RIGHT
+  if (inst.intruder) return goAfterHero(inst)
   if ((heard.hero || heard.other) && head.x < nest.x + ROUND) return comeOut(inst)
   if (inst.isHungry && head.x > inst.mouthX) return startMeal(inst)
   if (head.x < nest.x + BEHIND) return
@@ -645,6 +695,7 @@ function eat(inst, dt) {
   body.state = FACE.calm
   goal.yaw = RIGHT
   goal.z = 0
+  if (inst.intruder) return goAfterHero(inst)
   if (heard.hero || heard.other) return comeOut(inst)
   if (!fruit && meal.phase !== BITE.BACK && meal.phase !== BITE.CHEW) return endMeal(inst)
   const jawsX = fruit ? placeToBite(inst, fruit) : head.x
@@ -756,6 +807,7 @@ function curl(inst) {
   goal.z = LANES.near
   goal.yaw = LEFT
   if (head.yaw < LEFT - TURNED) return
+  if (inst.intruder) return goAfterHero(inst)
   if (heard.hero) return comeOut(inst)
   if (head.x > goal.x + NEAR) return
   inst.doing = DOING.REST
@@ -794,10 +846,10 @@ function target({ heard, aim, prey }) {
 //
 // How fast it goes now, braking as it comes to its place.
 //
-function paceTo({ doing, body, goal, head, strollPace, scaredLeft }) {
+function paceTo({ doing, body, goal, head, strollPace, scaredLeft, attackPace }) {
   if (doing === DOING.REST || doing === DOING.WAKE || doing === DOING.LOST) return 0
   const left = Math.abs(goal.x - head.x)
-  const most = doing === DOING.OUT && body.state === FACE.lunge ? PACE.lunge : doing === DOING.BACK ? strollPace : PACE[doing] * (scaredLeft > 0 && HURRIES.includes(doing) ? HURRY : 1)
+  const most = doing === DOING.OUT && body.state === FACE.lunge ? PACE.lunge : doing === DOING.BACK ? strollPace : doing === DOING.ATTACK ? attackPace : PACE[doing] * (scaredLeft > 0 && HURRIES.includes(doing) ? HURRY : 1)
   return left < NEAR / 2 ? 0 : most * Math.min(1, left / BRAKE_PX + NEAR / BRAKE_PX)
 }
 //

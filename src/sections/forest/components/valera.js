@@ -6,7 +6,6 @@ import * as Root from '../utils/forest-valera-root.js'
 import * as Sap from '../utils/forest-valera-sap.js'
 import * as Sound from '../../../utils/sound.js'
 import * as Hearing from '../../../utils/hearing.js'
-import * as FadeLayer from '../../../utils/fade-layer.js'
 import { CFG } from '../../../cfg.js'
 import { FOREST_CFG } from '../cfg.js'
 import { FOREST_PAL } from '../utils/forest-palette.js'
@@ -15,8 +14,7 @@ import { FOREST_PAL } from '../utils/forest-palette.js'
 // Valera: a small lizard with a dragonfly's four wings. It goes through a row
 // of stops (a branch or the ground), standing there on its hind legs, its tail
 // wound round the wood or gone into the soil, where it puts down a root,
-// asleep and breathing while the hero is far, all but gone into what is behind
-// it as a chameleon is (see HIDE); near, it wakes and looks at
+// asleep and breathing while the hero is far; near, it wakes and looks at
 // him with its light pupils (else they dart about the black eyes). Down on the
 // ground, it stabs its sharp tail into it like a spear (see STAB), and that grows
 // into a root; on a stone, which it cannot pierce, its tail only hangs down (isRock). Once he
@@ -28,7 +26,8 @@ import { FOREST_PAL } from '../utils/forest-palette.js'
 // one it stays for good, only looking at the hero as he comes (a resting
 // one leaves each stop after a random rest instead, from the last one back to
 // the first, and sleeps it out whoever is near, but for its first PARAMS.doze s). A bomb bursting near sends it up over its stop, and it comes down onto the same
-// one (startle); a stop whose `isTaken` says so it leaves for the air above it too, and stays up there for as long. Come to a new stop, it sleeps there first (PARAMS.nap), whoever is near; chased on
+// one (startle). Whoever comes running up to it wakes it (see COMER); from the centipede it flies up before it is there and stays
+// over its stop till it has gone (see FOE); a stop whose `isTaken` says so it leaves for the air above it too, and stays up there for as long. Come to a new stop, it sleeps there first (PARAMS.nap), whoever was near before; chased on
 // meanwhile, it wakes when it has slept and only then flies on. How it is drawn: utils/forest-valera-body.js.
 //
 const STATES = {
@@ -159,12 +158,16 @@ const BREATH_SEC = 2.6
 const BREATH_AWAKE = 0.35
 const SLEEP_FADE_SEC = 1.2
 //
-// Falling asleep it takes on the look of what is behind it over PARAMS.hide s,
-// only PARAMS.hidden of it left to see; awake it shows again within PARAMS.show s.
-// HIDE: how far its body and its root may reach from the spot it stands on (px),
-// drawn whole into a layer first so that no part shows through another.
+// One that comes within COMER.near px of its head wakes it, from its nap too, and is looked at till it is
+// COMER.gone px off; COMER.stay s later it may nod off again.
 //
-const HIDE = { x: 190, up: 230, down: 200 }
+const COMER = { near: 230, gone: 320, stay: 2.5 }
+//
+// The centipede it flies up from: once it would be there within FOE.sec s at the pace it comes at (no farther than FOE.far px yet),
+// or is FOE.close px off, until it is FOE.clear px off and not coming. One farther than FOE.high px under or over its stop it does not mind.
+// Its pace is taken smoothed, at FOE.ease a second.
+//
+const FOE = { sec: 2.2, far: 900, close: 170, clear: 300, high: 290, ease: 8 }
 //
 // It goes from lying level in the air to standing on its hind legs, and back, in
 // STAND_SEC s, softly from the start to the end of it; coming down it stands up over the last part of the descent, from
@@ -206,6 +209,8 @@ const pictureByK = new WeakMap()
  * @param {number} [cfg.startStop=0] - Stop it starts at (the first if there is no such stop)
  * @param {Function} cfg.getHeroPos - () => {x, y} of the hero's middle, or null
  * @param {Function} [cfg.getEarPos] - () => {x, y} its wings are heard from (defaults to getHeroPos): a hero it must not notice is still the one who hears it
+ * @param {() => Array<{x: number, y: number}>} [cfg.getComers] - The animals about that may run up to it, as places in the scene
+ * @param {() => Array<{x: number, y: number}>|null} [cfg.getFoe] - The centipede's joints in the scene, null while it is not about
  * @param {Function} [cfg.isVisible] - () => boolean; hidden and still while false
  * @param {Object} [cfg.sound] - Sound instance for its wings
  * @param {(x: number) => void} [cfg.onStab] - It has run its tail into the ground at world X
@@ -228,6 +233,12 @@ export function create(cfg) {
     stop: first,
     getHeroPos,
     getEarPos: cfg.getEarPos ?? getHeroPos,
+    getComers: cfg.getComers ?? null,
+    getFoe: cfg.getFoe ?? null,
+    comer: { x: 0, y: 0, dist: Infinity },
+    isBy: false,
+    alertLeft: 0,
+    foe: { gap: Infinity, pace: 0, isComing: false },
     isVisible,
     sound: cfg.sound,
     onStab: cfg.onStab ?? null,
@@ -246,10 +257,6 @@ export function create(cfg) {
     tailFacing: 1,
     turnedFor: 0,
     isDrawnOff: false,
-    seen: rest ? 1 : PARAMS.hidden,
-    hideRect: { x: 0, y: 0, w: HIDE.x * 2, h: HIDE.up + HIDE.down },
-    drawBodyFn: null,
-    drawRootFn: null,
     body: Body.create(k, look),
     root: Root.create(k, look.root),
     sap: Sap.create(k, look.root.grain),
@@ -270,13 +277,11 @@ export function create(cfg) {
     awake: false,
     breathT: 0,
     restLeft: 0,
-    eye: { open: rest ? 1 : 0, x: 0, y: 0, tx: 0, ty: 0, dartLeft: 0, onHero: false, blinkLeft: BLINK.max },
+    eye: { open: rest ? 1 : 0, x: 0, y: 0, tx: 0, ty: 0, dartLeft: 0, isOnOne: false, blinkLeft: BLINK.max },
     lids: { open: 0, x: 0, y: 0 },
     pose: { x: home.x, y: home.y, turn: 1, tailTurn: 1, stand: 1, sleep: rest ? 0 : 1, cry: 0, beat: 0, flick: 0, hold: home.isRock ? 0 : 1, slack: 0, aim: 0, quiver: 0, crouch: 0, pitch: 0, rise: RISE.hang, look: 0, lean: 0, breath: 0, wave: Math.random() * TAU, time: Math.random() * BREATH_SEC }
   }
   inst.drawSapInside = () => Sap.onDraw(inst.sap, true)
-  inst.drawBodyFn = () => drawBody(inst)
-  inst.drawRootFn = () => drawRoot(inst)
   inst.restLeft = pickRest(inst)
   k.add([k.pos(0, 0), k.scale(scale), k.z(cfg.rootsZ), { draw() { onDrawRoot(inst) } }])
   const obj = k.add([k.pos(0, 0), k.scale(scale), k.z(cfg.z), { draw() { onDraw(inst) } }])
@@ -323,8 +328,8 @@ export function startle(inst, x) {
 }
 
 /**
- * Whether the animals round it notice it: asleep on its perch it looks like what
- * is behind it, so none of them does.
+ * Whether the animals round it mind it: asleep on its perch it does not stir, so
+ * none of them does.
  * @param {Object} inst - Valera inst
  * @returns {boolean}
  */
@@ -406,6 +411,8 @@ function onUpdate(inst) {
   const dt = Math.min(inst.k.dt(), MAX_FRAME_DT)
   if (dt <= 0) return
   const hero = inst.getHeroPos()
+  watchFoe(inst, dt)
+  watchComers(inst, dt, hero)
   tickState(inst, dt, hero)
   updateFacing(inst, dt, hero)
   updateBend(inst, dt)
@@ -429,10 +436,56 @@ function tickState(inst, dt, hero) {
     case STATES.CRY: return tickCry(inst, dt)
     case STATES.LET_GO: return tickLetGo(inst, dt)
     case STATES.FLY: return tickFly(inst, dt)
-    case STATES.HOVER: return tickHover(inst, dt)
+    case STATES.HOVER: return tickHover(inst, dt, hero)
     case STATES.LAND: return tickLand(inst, dt)
     case STATES.TAKE_HOLD: return tickTakeHold(inst, dt)
   }
+}
+//
+// How far off the nearest of the centipede is across, how fast it comes, and whether to be up in the air for it.
+//
+function watchFoe(inst, dt) {
+  const { foe, goal, scale } = inst
+  const joints = inst.getFoe?.()
+  let gap = Infinity
+  for (let i = 0; joints && i < joints.length; i++) {
+    const { x, y } = joints[i]
+    Math.abs(y / scale - goal.y) <= FOE.high && (gap = Math.min(gap, Math.abs(x / scale - goal.x)))
+  }
+  const pace = gap < Infinity && foe.gap < Infinity ? (foe.gap - gap) / dt : 0
+  foe.pace += (pace - foe.pace) * Math.min(1, dt * FOE.ease)
+  foe.gap = gap
+  const isSoon = gap < FOE.far && gap < foe.pace * FOE.sec
+  foe.isComing = isSoon || gap < (foe.isComing ? FOE.clear : FOE.close)
+}
+//
+// The nearest of the hero and the animals by it; one just come ends its nap.
+//
+function watchComers(inst, dt, hero) {
+  const { comer, scale } = inst
+  const wasBy = inst.isBy
+  comer.dist = Infinity
+  hero && noteComer(inst, hero.x, hero.y)
+  inst.getComers?.().forEach(({ x, y }) => noteComer(inst, x / scale, y / scale))
+  inst.isBy = comer.dist < (wasBy ? COMER.gone : COMER.near)
+  inst.isBy && !wasBy && (inst.napLeft = 0)
+  const isAlert = inst.napLeft <= 0 && (inst.isBy || inst.foe.isComing)
+  inst.alertLeft = isAlert ? COMER.stay : Math.max(0, inst.alertLeft - dt)
+}
+function noteComer({ comer, body: { head } }, x, y) {
+  const dist = Math.hypot(x - head.x, y - head.y)
+  if (dist >= comer.dist) return
+  comer.x = x
+  comer.y = y
+  comer.dist = dist
+}
+//
+// Whom it looks at, awake: the hero within wakeReach, else whoever has come up to it.
+//
+function watchedBy(inst, hero) {
+  if (!inst.awake) return null
+  if (hero && heroDistance(inst, hero) < PARAMS.wakeReach) return hero
+  return inst.isBy ? inst.comer : null
 }
 //
 // Once the hero gets to its stop it flies on to the next one, wide awake first — with a cry,
@@ -474,7 +527,7 @@ function hopOf(t) {
   return u < 1 ? CRY.hop * Math.sin(Math.PI * u) : 0
 }
 //
-// A bomb burst, or its stop is taken: up it goes, straight over it.
+// A bomb burst, its stop is taken or the centipede comes: up it goes, straight over it.
 //
 function riseToHover(inst) {
   inst.isStartled = false
@@ -582,8 +635,8 @@ function overGoal({ goal }) {
 function hoverSpot({ goal }) {
   return { x: goal.x, y: goal.y - (goal.hoverUp ?? HOVER.up) }
 }
-function isGoalTaken({ goal }) {
-  return Boolean(goal.isTaken?.())
+function isGoalTaken({ goal, foe }) {
+  return foe.isComing || Boolean(goal.isTaken?.())
 }
 function fly(inst, dt) {
   Flight.onUpdate(inst.flight, dt)
@@ -622,9 +675,10 @@ function startHover(inst) {
 }
 //
 // In the air over its stop, drifting about a little; after HOVER.stay s it comes down and lands (hoverLeft, some of it left, tells the
-// way down from the way up).
+// way down from the way up). Due to leave for its next stop meanwhile, it goes there straight from the air.
 //
-function tickHover(inst, dt) {
+function tickHover(inst, dt, hero) {
+  if (readyToLeave(inst, dt, hero)) return leaveFromAir(inst)
   const { x, y } = hoverSpot(inst)
   inst.hoverT += dt
   Flight.hold(inst.flight, x + Math.sin(inst.hoverT * HOVER.hz * TAU) * HOVER.x, y + Math.sin(inst.hoverT * HOVER.hz * 2 * TAU) * HOVER.y)
@@ -633,6 +687,18 @@ function tickHover(inst, dt) {
   if (inst.hoverLeft > 0) return
   inst.hoverLeft = HOVER.stay
   Flight.glide(inst.flight, [overGoal(inst)], { speed: PARAMS.flySpeed })
+  inst.state = STATES.FLY
+}
+function leaveFromAir(inst) {
+  inst.isHovering = false
+  inst.hoverLeft = 0
+  inst.isCalled = false
+  inst.leads = !inst.rest
+  inst.leads && cryOut(inst)
+  inst.stop = nextStop(inst)
+  inst.goal = inst.stops[inst.stop]
+  Flight.glide(inst.flight, buildRoute(inst, { x: inst.x, y: inst.y }), { speed: PARAMS.flySpeed, within: inst.leads ? LEAD_SEC : Infinity })
+  Body.setFloor(inst.body, floorOf(inst))
   inst.state = STATES.FLY
 }
 function startLand(inst) {
@@ -673,7 +739,7 @@ function settle(inst, stop) {
 }
 function tickTakeHold(inst, dt) {
   const { pose } = inst
-  if (inst.goal.isRock) return sitDown(inst)
+  if (inst.goal.isRock || inst.foe.isComing) return sitDown(inst)
   inst.goal.wood && pose.hold <= 0 && windBehind(inst)
   inst.perch === PERCH.GROUND && !inst.goal.wood ? tickStab(inst, dt) : (pose.hold = Math.min(1, pose.hold + dt / PARAMS.takeHold))
   pose.hold >= 1 && sitDown(inst)
@@ -684,9 +750,9 @@ function sitDown(inst) {
   pose.quiver = 0
   inst.state = STATES.SIT
   inst.isHovering || inst.rest || (inst.napLeft = randomIn(PARAMS.nap))
+  inst.isHovering || (inst.restLeft = pickRest(inst))
   inst.isHovering = false
   inst.hoverLeft = 0
-  inst.restLeft = pickRest(inst)
 }
 //
 // The tail raised, run in, trembling there, then grown into a root (see STAB).
@@ -715,13 +781,14 @@ function hitGround(inst) {
 }
 //
 // Faces the way it flies (while slow it keeps the last side); hovering or on a
-// perch it turns to a hero coming near. On a perch the tail stays as it lies, but hanging down a stone it goes round too.
+// perch it turns to whom it looks at (watchedBy). On a perch the tail stays as it lies, but hanging down a stone it goes round too.
 //
 function updateFacing(inst, dt, hero) {
   const { pose, flight } = inst
   const isOnWay = inst.state === STATES.FLY || inst.state === STATES.LAND
+  const watched = watchedBy(inst, hero)
   if (isOnWay) Math.abs(flight.vx) >= FACE_MIN_V && (inst.facing = Math.sign(flight.vx))
-  else if (hero && inst.awake && heroDistance(inst, hero) < PARAMS.wakeReach && Math.abs(hero.x - inst.x) > FACE_HERO_DEAD) inst.facing = Math.sign(hero.x - inst.x)
+  else if (watched && Math.abs(watched.x - inst.x) > FACE_HERO_DEAD) inst.facing = Math.sign(watched.x - inst.x)
   const isLoose = inst.state === STATES.FLY || inst.state === STATES.HOVER
   ;(isLoose || inst.goal.isRock) && (inst.tailFacing = inst.facing)
   pose.turn += clamp(inst.facing - pose.turn, dt * 2 / (isLoose ? AIR_TURN_SEC : TURN_SEC))
@@ -777,14 +844,12 @@ function updateHum(inst, ear) {
 }
 //
 // Awake in the air, while the hero is within wakeReach and about to fly on; on a perch it
-// nods off once he is past sleepReach, and for its nap there at first. Asleep it breathes deep.
+// nods off once he is past sleepReach and nobody else is by it, and for its nap there at first. Asleep it breathes deep.
 //
 function updateSleep(inst, dt, hero) {
   const { pose } = inst
   inst.awake = isAwake(inst, hero)
   pose.sleep = clampRange(pose.sleep + (inst.awake ? -dt : dt) / SLEEP_FADE_SEC, 0, 1)
-  const step = (1 - PARAMS.hidden) * dt / (inst.awake ? PARAMS.show : -PARAMS.hide)
-  inst.seen = clampRange(inst.seen + step, PARAMS.hidden, 1)
   inst.breathT = (inst.breathT + dt * TAU / BREATH_SEC) % TAU
   pose.breath = Math.sin(inst.breathT) * Math.max(BREATH_AWAKE, pose.sleep)
 }
@@ -795,22 +860,22 @@ function updateSleep(inst, dt, hero) {
 function isAwake(inst, hero) {
   if (inst.state !== STATES.SIT) return true
   if (inst.napLeft > 0) return false
-  if (inst.isCalled) return true
+  if (inst.isCalled || inst.alertLeft > 0) return true
   if (inst.rest) return inst.dozeIn > 0
   const dist = hero ? heroDistance(inst, hero) : Infinity
   return dist < PARAMS.wakeReach || (inst.awake && dist <= PARAMS.sleepReach)
 }
 //
-// Pupils show while awake and dart about; a near hero they look at all the
+// Pupils show while awake and dart about; a near hero, or whoever has come up, they look at all the
 // time. The head turns a little after them.
 //
 function updateEyes(inst, dt, hero) {
   const { eye, lids, pose } = inst
   eye.open = clampRange(eye.open + (inst.awake ? dt : -dt) * EYE_OPEN_SPEED, 0, 1)
   eye.dartLeft = inst.state === STATES.CRY ? 0 : eye.dartLeft - dt
-  const near = hero && inst.awake && heroDistance(inst, hero) < PARAMS.wakeReach
-  eye.onHero = Boolean(near)
-  if (eye.onHero) aimAt(inst, hero)
+  const watched = watchedBy(inst, hero)
+  eye.isOnOne = Boolean(watched)
+  if (watched) aimAt(inst, watched)
   else if (eye.dartLeft <= 0) {
     eye.dartLeft = randomIn({ min: DART_MIN, max: DART_MAX })
     pickDartSpot(eye)
@@ -824,8 +889,8 @@ function updateEyes(inst, dt, hero) {
   lids.open = isBlinking ? 0 : eye.open
   lids.x = eye.x
   lids.y = eye.y
-  pose.look += ((eye.onHero ? eye.ty * LOOK_TURN : 0) - pose.look) * Math.min(1, dt * LOOK_RATE)
-  pose.lean += ((eye.onHero ? -eye.ty : 0) * (1 - pose.sleep) - pose.lean) * Math.min(1, dt * LEAN_RATE)
+  pose.look += ((eye.isOnOne ? eye.ty * LOOK_TURN : 0) - pose.look) * Math.min(1, dt * LOOK_RATE)
+  pose.lean += ((eye.isOnOne ? -eye.ty : 0) * (1 - pose.sleep) - pose.lean) * Math.min(1, dt * LEAN_RATE)
 }
 function pickDartSpot(eye) {
   const a = Math.random() * TAU
@@ -871,26 +936,11 @@ function updateSap(inst, dt) {
 //
 function onDrawRoot(inst) {
   if (inst.perch !== PERCH.GROUND || inst.pose.hold <= 0 || !inst.isVisible() || !isInView(inst)) return
-  drawHidden(inst, inst.drawRootFn)
-}
-function drawRoot(inst) {
   Root.onDraw(inst.root, inst.body.entry, Body.rootGrown(inst.pose.hold), Body.spearLong(inst.body))
   Sap.onDraw(inst.sap, false)
 }
 function onDraw(inst) {
-  inst.isVisible() && isInView(inst) && drawHidden(inst, inst.drawBodyFn)
-}
-function drawBody(inst) {
-  Body.onDraw(inst.body, inst.lids, inst.drawSapInside)
-}
-//
-// A part of it, as much of it seen as is now (see HIDE).
-//
-function drawHidden({ k, seen, pose, scale, hideRect }, draw) {
-  if (seen >= 1) return draw()
-  hideRect.x = pose.x - HIDE.x
-  hideRect.y = pose.y - HIDE.up
-  FadeLayer.drawFaded(k, hideRect, seen, draw, false, null, scale !== 1)
+  inst.isVisible() && isInView(inst) && Body.onDraw(inst.body, inst.lids, inst.drawSapInside)
 }
 function clamp(value, max) {
   return Math.max(-max, Math.min(max, value))

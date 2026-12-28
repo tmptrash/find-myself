@@ -1815,11 +1815,11 @@ function loadMenuForestLife(k) {
 //
 function createMenuForestLife(inst) {
   const { k, forestLayout } = inst
-  const { groundY, lake, appleTreeX, bugHoleX, branchTrampX, caveX, scale } = forestLayout
+  const { groundY, lake, appleTreeX, bugHoleX, branchTrampX, scale } = forestLayout
   const hangs = leftTreeApples({ x: appleTreeX, y: groundY }, scale)
   const orchard = { k, treeFruitSpots: [], treeApples: TreeFruit.createForestTreeApples(hangs, leftTreeApplePicture(k)), appleClear: { x1: AppleBug.holeClearSpan(bugHoleX).x1, x2: branchTrampX + MENU_APPLE_PAST_TRAMP * scale } }
   TreeFruit.restoreForestTreeApples(orchard, MENU_TREE_APPLES)
-  const midges = createForestMidges(k, groundY, { lakeX1: lake.x1, lakeX2: lake.x2, caveX, z: MENU_MIDGE_Z, areFlies: true })
+  const midges = createForestMidges(k, groundY, { lakeX1: lake.x1, lakeX2: lake.x2, z: MENU_MIDGE_Z, areFlies: true })
   const tallEye = inst.forestEyes.buoys.find(buoy => buoy.prizeEye)
   gatherForestMidges(midges, 'eye', ChainBuoy.getChainBuoyEyePos(tallEye), scale)
   gatherForestMidges(midges, 'stump', { x: forestLayout.stumpX, y: groundY - Stump.STUMP_H * scale }, scale)
@@ -1939,7 +1939,7 @@ function updateMenuBirds(inst, life, dt) {
 //
 // Valera between the two branches (see MENU_VALERA_REST), in its own space:
 // the backdrop's screen px over its scale. It wakes for a menu hero near
-// and shows with the forest only.
+// and shows with the forest only. The crawler comes near neither branch: it is not told of it.
 //
 function createMenuValera(inst) {
   const { k, forestLayout } = inst
@@ -1965,11 +1965,15 @@ function createMenuValera(inst) {
     scale,
     getHeroPos: () => inValeraSpace(inst, inst.heroInst.character?.pos),
     getEarPos: () => inValeraSpace(inst, inst.forestEar),
+    getComers: () => menuComers(inst.forestLife),
     isVisible: () => backdropShown(inst) && inst.bgOpacity[BACKDROP_FOREST] > MENU_FADE_EPS,
     sound: inst.sound,
     z: MENU_VALERA_Z,
     rootsZ: MENU_VALERA_ROOTS_Z
   })
+}
+function menuComers(life) {
+  return life ? Dangers.gatherComers(life.dangers, life.runners, life.bug) : []
 }
 function inValeraSpace({ forestLayout }, pos) {
   return pos ? { x: pos.x / forestLayout.scale, y: pos.y / forestLayout.scale } : null

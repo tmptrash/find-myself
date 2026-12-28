@@ -1,6 +1,6 @@
 //
-// Where the page's time goes in the cave: node profile.mjs cold | warm |
-// play — the functions by their own time, then by all they call.
+// Where the page's time goes in a scene (the cave, else the one named): node
+// profile.mjs cold | warm | play [scene] — the functions by their own time, then by all they call.
 //
 import { CAVE, WORK_PORT, open, run, say, sleep } from './kit.mjs'
 const KEEP = 5000
@@ -13,18 +13,26 @@ const TOP = 35
 const HANG = 12000
 const TRIES = 6
 const kind = process.argv[2] ?? 'cold'
+const scene = process.argv[3] ?? CAVE
 await run(async page => {
-  kind === 'cold' || await open(page, CAVE)
+  kind === 'cold' || await open(page, scene)
   kind === 'cold' || await sleep(KEEP)
   kind === 'play' || await page.goto(`http://localhost:${WORK_PORT}/cursor.css`)
   const cdp = await page.createCDPSession()
   await cdp.send('Profiler.enable')
   await cdp.send('Profiler.setSamplingInterval', { interval: 200 })
   await cdp.send('Profiler.start')
-  kind === 'play' ? await sleep(PLAY) : say(`loader gone at ${await open(page, CAVE, WORK_PORT, HANG)} ms (slower under the profiler)`)
-  const { profile } = await cdp.send('Profiler.stop')
+  kind === 'play' ? await sleep(PLAY) : say(`loader gone at ${await open(page, scene, WORK_PORT, HANG)} ms (slower under the profiler)`)
+  const { profile } = await soon(cdp.send('Profiler.stop'))
   report(profile)
 }, { tries: TRIES })
+//
+// What it waits for, or a TimeoutError after HANG ms: run() tries again then.
+//
+function soon(promise) {
+  const late = Object.assign(new Error('the profiler did not stop'), { name: 'TimeoutError' })
+  return Promise.race([promise, sleep(HANG).then(() => Promise.reject(late))])
+}
 function report({ nodes, samples, timeDeltas }) {
   const byId = new Map(nodes.map(node => [node.id, node]))
   const parent = new Map(nodes.flatMap(node => (node.children ?? []).map(child => [child, node.id])))

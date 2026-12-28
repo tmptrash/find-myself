@@ -4,7 +4,7 @@ import * as FireflyPicture from './forest-firefly-picture.js'
 import * as FlyPicture from './forest-fly-picture.js'
 //
 // The forest's flies and fireflies (midges in the code): in the level they are small flies (`areFlies`), in the
-// menu and on the ready screen fireflies. Swarms hanging over the lake, the cave, the stump and a
+// menu and on the ready screen fireflies. Swarms hanging over the lake, the stump and a
 // stalk-eye (createForestMidges, gatherForestMidges), or strewn over a whole view, as on the ready
 // screen (createStrewnMidges) — so nothing of a level's own is to be imported here.
 //
@@ -57,18 +57,12 @@ const MIDGE_DRAW_CULL_PAD = 48
 //
 const MIDGE_LAKE_COUNT = 9
 //
-// One over all the rest of the water, higher and wider, and one over the cave: its mouth
-// and the rock by it, up to MIDGE_CAVE_TOP px over the ground, as far as MIDGE_CAVE_SPAN
-// px from the mouth's left edge.
+// One over all the rest of the water, higher and wider.
 //
 const MIDGE_WATER_COUNT = 15
 const MIDGE_WATER_TOP = 120
 const MIDGE_WATER_BOTTOM = 14
 const MIDGE_WATER_INSET = 10
-const MIDGE_CAVE_COUNT = 15
-const MIDGE_CAVE_TOP = 225
-const MIDGE_CAVE_BOTTOM = 16
-const MIDGE_CAVE_SPAN = 340
 //
 // One hangs over a single thing (gatherForestMidges): so many, so far to its sides, from so
 // low to so high over it (px).
@@ -116,19 +110,18 @@ const MIDGE_LEAST_DT = 0.001
 //
 const LAYER = { FLYING: 0, RESTING: 1, FRONT: 2 }
 /**
- * Creates the midges: a swarm over the lake, thicker by its shore, and one over the cave. More
+ * Creates the midges: a swarm over the lake, thicker by its shore. More
  * swarms come by gatherForestMidges.
  * @param {Object} k - Kaplay instance
  * @param {number} floorY - Floor Y
  * @param {Object} opts - Options
  * @param {number} opts.lakeX1 - Lake's left edge
  * @param {number} opts.lakeX2 - Lake's right edge
- * @param {number} opts.caveX - The cave mouth's left edge
  * @param {number} [opts.z=MIDGE_Z] - Draw layer
  * @param {boolean} [opts.areFlies=false] - Small flies, not fireflies
  * @returns {Object} Midges controller (`usual`: how many there are at first)
  */
-export function createForestMidges(k, floorY, { lakeX1, lakeX2, caveX, z = MIDGE_Z, areFlies = false }) {
+export function createForestMidges(k, floorY, { lakeX1, lakeX2, z = MIDGE_Z, areFlies = false }) {
   const ctrl = newMidges(k, areFlies)
   addSwarm(ctrl, 'lake', MIDGE_LAKE_COUNT, {
     minX: lakeX2 - MIDGE_LAKE_SPAN,
@@ -141,12 +134,6 @@ export function createForestMidges(k, floorY, { lakeX1, lakeX2, caveX, z = MIDGE
     maxX: lakeX2 - MIDGE_WATER_INSET,
     minY: floorY - MIDGE_WATER_TOP,
     maxY: floorY - MIDGE_WATER_BOTTOM
-  })
-  addSwarm(ctrl, 'cave', MIDGE_CAVE_COUNT, {
-    minX: caveX,
-    maxX: caveX + MIDGE_CAVE_SPAN,
-    minY: floorY - MIDGE_CAVE_TOP,
-    maxY: floorY - MIDGE_CAVE_BOTTOM
   })
   addMidgesLayer(ctrl, z)
   return ctrl

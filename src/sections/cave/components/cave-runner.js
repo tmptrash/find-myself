@@ -375,7 +375,7 @@ const CATCH_R = 9
 //
 // Off-view margin (world px) past which a runner is not drawn.
 //
-const CULL_MARGIN = 60
+const CULL_MARGIN = 40
 //
 // Farther than this out of sight its legs are not worked out: they are put down anew once it comes nearer.
 //

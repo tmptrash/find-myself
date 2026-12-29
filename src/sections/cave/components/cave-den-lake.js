@@ -95,9 +95,12 @@ export function splash(inst, x, strength) {
 /**
  * Draws its bed's sand and grass (behind all that is in the water).
  * @param {Object} inst - Den lake inst
+ * @param {{left: number, right: number, top: number, bottom: number}} view - Visible world rect
  */
-export function onDrawBed(inst) {
-  inst.k.drawSprite({ sprite: SAND_SPRITE, pos: inst.k.vec2(inst.sand.x1, inst.sand.y1) })
+export function onDrawBed(inst, view) {
+  const { sand } = inst
+  if (view.right < sand.x1 || view.left > sand.x2 || view.bottom < sand.y1 || view.top > sand.y2) return
+  inst.k.drawSprite({ sprite: SAND_SPRITE, pos: inst.k.vec2(sand.x1, sand.y1) })
   Lake.drawAlgaeField(inst.k, inst.algae)
 }
 

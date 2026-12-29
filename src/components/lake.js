@@ -238,6 +238,11 @@ const LAKE_ALGAE_SWAY_LAG = 2.2
 const LAKE_ALGAE_SWAY_MUL_MIN = 0.65
 const LAKE_ALGAE_SWAY_MUL_RANGE = 0.75
 const LAKE_ALGAE_SWAY_TALL_PX = 60
+//
+// How long the blades stand between two steps of their slow sway (s: a fifth of a px): every
+// other frame at 60 a second. Brushed by somebody they go every frame.
+//
+const LAKE_ALGAE_SWAY_STEP = 0.03
 const LAKE_ALGAE_WAVE_PX = 1.6
 const LAKE_ALGAE_WAVE_FREQ = 9
 const LAKE_ALGAE_CULL_PAD = 24
@@ -466,7 +471,7 @@ export function brushAlgae(field, bodies, dt) {
  * Sways and draws an algae field: slow sway with the bend growing toward
  * the tip and lagging behind the base; fronds also ripple along their
  * length. All the blades' small roots, then the blades from the farthest to
- * the nearest, a frond's midrib on it, in one batched polygon.
+ * the nearest, a frond's midrib on it, each in one polygon (the roots do not sway: theirs is kept).
  * @param {Object} k - Kaplay inst
  * @param {Object} field - Algae field (a lake's, or createAlgaeField's)
  * @param {number} [opacity=1] - Fade (menu backdrop cross-fade)
@@ -488,10 +493,17 @@ export function drawAlgaeField(k, field, opacity = 1) {
     if (blade.x < minX || blade.x > maxX) continue
     isSame = mesh.blades[count] === blade && isSame
     mesh.blades[count++] = blade
-    updateLakeAlgaeBlade(blade, time)
   }
-  if (!isSame || mesh.count !== count) layAlgaeMesh(field, count)
-  count && k.drawPolygon({ pts: mesh.pts, colors: mesh.colors, indices: mesh.indices, opacity })
+  isSame = isSame && mesh.count === count
+  if (!isSame || field.swings || Math.abs(time - field.swayedAt) >= LAKE_ALGAE_SWAY_STEP) {
+    field.swayedAt = time
+    mesh.kept.isNew = true
+    for (let i = 0; i < count; i++) updateLakeAlgaeBlade(mesh.blades[i], time)
+  }
+  isSame || layAlgaeMesh(field, count)
+  if (!count) return
+  k.drawPolygon({ pts: field.roots.pts, colors: field.roots.colors, indices: field.roots.indices, opacity, kept: field.roots.kept })
+  k.drawPolygon({ pts: mesh.pts, colors: mesh.colors, indices: mesh.indices, opacity, kept: mesh.kept })
 }
 
 /**
@@ -1064,7 +1076,7 @@ function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS, tints = [[
     }
   })
   fronds.sort((a, b) => a.near - b.near)
-  return { blades: fronds, box: boxRound(fronds), near: [], swings: false, indices: lakeAlgaeStripIndices(), mesh: { blades: [], count: 0, pts: [], colors: [], indices: [] }, rootColor: k.rgb(rootTone.r, rootTone.g, rootTone.b), x1: 0, x2: 0 }
+  return { blades: fronds, box: boxRound(fronds), near: [], swings: false, swayedAt: -Infinity, indices: lakeAlgaeStripIndices(), mesh: { blades: [], count: 0, pts: [], colors: [], indices: [], kept: { isNew: true } }, roots: { pts: [], colors: [], indices: [], kept: { isNew: true } }, rootColor: k.rgb(rootTone.r, rootTone.g, rootTone.b), x1: 0, x2: 0 }
 }
 //
 // The box round all the blades.
@@ -1154,20 +1166,27 @@ function updateLakeAlgaeBlade(blade, time) {
   PolyBatch.addTaperedRibbon(blade.rib, spine, LAKE_ALGAE_MIDRIB_PX, LAKE_ALGAE_MIDRIB_PX, blade.midrib, false)
 }
 //
-// The field's one mesh over the blades in sight (the first `count` of mesh.blades), put together
+// The field's one mesh over the blades in sight (the first `count` of mesh.blades) and that of their roots, put together
 // only as other blades come into sight: it holds the blades' own points, which sway where they are.
 //
-function layAlgaeMesh({ mesh, indices, rootColor }, count) {
+function layAlgaeMesh({ mesh, roots, indices, rootColor }, count) {
   mesh.count = count
   mesh.blades.length = count
-  mesh.pts = []
-  mesh.colors = []
-  mesh.indices = []
-  mesh.blades.forEach(blade => addToMesh(mesh, blade.roots.pts, blade.roots.indices, rootColor))
+  emptyMesh(mesh)
+  emptyMesh(roots)
+  roots.kept.isNew = true
+  mesh.blades.forEach(blade => addToMesh(roots, blade.roots.pts, blade.roots.indices, rootColor))
   mesh.blades.forEach(blade => {
     addToMesh(mesh, blade.poly, indices, blade.color)
     blade.isFrond && addToMesh(mesh, blade.rib.spare, blade.rib.indices, blade.midrib)
   })
+  mesh.indices = Uint16Array.from(mesh.indices)
+  roots.indices = Uint16Array.from(roots.indices)
+}
+function emptyMesh(mesh) {
+  mesh.pts = []
+  mesh.colors = []
+  mesh.indices = []
 }
 function addToMesh(mesh, pts, indices, color) {
   const base = mesh.pts.length

@@ -281,14 +281,17 @@ const LAKE_EVERY = 3
 const LAKE_DT_MOST = 0.06
 //
 // What lives more than FAR_PAD px off the view runs on every FAR_EVERY-th frame, by the time gone
-// since, FAR_DT_MOST s at the most at once (stepOf), its kind's half one frame, the rest the next: the
+// since, FAR_DT_MOST s at the most at once (stepOf), its kind's third one frame, the rest the next two: the
 // runners, the grasshoppers, the stalk-eyes, the shooters, the burrows' world (all of it, once none of
-// it is nearer).
+// it is nearer: ECO_PAD, they are small and slow) and the climber (HAGGY_PAD: it is long and hunts from afar).
 //
-const FAR_PAD = 500
-const FAR_EVERY = 2
-const FAR_DT_MOST = 0.06
+const FAR_PAD = 300
+const ECO_PAD = 200
+const HAGGY_PAD = 800
+const FAR_EVERY = 3
+const FAR_DT_MOST = 0.07
 const ECO_TURN = 1
+const HAGGY_TURN = 2
 const PERCH_STEP = 14
 //
 // Resolves once the level last entered is built (create, whenBuilt). The
@@ -1799,11 +1802,11 @@ function stepOf(inst, who, isFar, turn) {
   if (waits) return null
   return isFar ? Math.min(FAR_DT_MOST, lag) : lag
 }
-function isFarOff(view, at) {
-  return at.x < view.left - FAR_PAD || at.x > view.right + FAR_PAD || at.y < view.top - FAR_PAD || at.y > view.bottom + FAR_PAD
+function isFarOff(view, at, pad = FAR_PAD) {
+  return at.x < view.left - pad || at.x > view.right + pad || at.y < view.top - pad || at.y > view.bottom + pad
 }
-function areFarOff(view, list) {
-  for (let i = 0; i < list.length; i++) if (!isFarOff(view, list[i])) return false
+function areFarOff(view, list, pad = FAR_PAD) {
+  for (let i = 0; i < list.length; i++) if (!isFarOff(view, list[i], pad)) return false
   return true
 }
 function overlapsRect(view, box) {
@@ -1982,7 +1985,7 @@ function updateEco(inst) {
   step === null || Eco.onUpdate(inst.eco, step, now)
 }
 function isEcoFar(eco, view) {
-  return areFarOff(view, eco.aphids) && areFarOff(view, eco.worms) && areFarOff(view, eco.lice) && areFarOff(view, eco.newts)
+  return areFarOff(view, eco.aphids, ECO_PAD) && areFarOff(view, eco.worms, ECO_PAD) && areFarOff(view, eco.lice, ECO_PAD) && areFarOff(view, eco.newts, ECO_PAD)
 }
 //
 // The climber in sight (null: none is).
@@ -3391,9 +3394,9 @@ function isPoolSafe(inst) {
 //
 function drawPoolDripGlow(inst) {
   if (!shows(inst, Layers.LAYER.STALK_EYE)) return
-  inst.poolDrip && Drip.onDrawGlow(inst.poolDrip)
-  Drip.onDrawGlow(inst.mudRootDrip)
-  Drip.onDrawGlow(inst.rockDrip)
+  inst.poolDrip && Drip.onDrawGlow(inst.poolDrip, inst.drawView)
+  Drip.onDrawGlow(inst.mudRootDrip, inst.drawView)
+  Drip.onDrawGlow(inst.rockDrip, inst.drawView)
 }
 //
 // A woodlouse in the pit bites a piece off its stalk-eye's roots: gone
@@ -4895,8 +4898,8 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_GLOW_SHROOM), { draw: () => inst.glowShrooms.forEach(shroom => GlowShroom.onDraw(shroom, inst.drawView)) }])
   k.add([k.z(Z_GLOW), { draw: () => inst.glowShrooms.forEach(shroom => GlowShroom.onDrawGlow(shroom, inst.drawView)) }])
   k.add([k.z(Z_GLOW), { draw: () => UpperLake.onDrawGlow(inst.upperLake, inst.drawView) }])
-  k.add([k.z(Z_GLOW), { draw: () => Drip.onDrawGlow(inst.drip) }])
-  k.add([k.z(Z_GLOW), { draw: () => Drip.onDrawGlow(inst.seepDrip) }])
+  k.add([k.z(Z_GLOW), { draw: () => Drip.onDrawGlow(inst.drip, inst.drawView) }])
+  k.add([k.z(Z_GLOW), { draw: () => Drip.onDrawGlow(inst.seepDrip, inst.drawView) }])
   k.add([k.z(Z_GLOW), { draw: () => drawPoolDripGlow(inst) }])
   k.add([k.z(Z_GLOW), { draw: () => Pool.onDrawGlow(inst.pool) }])
   k.add([k.z(Z_STAKES), { draw: () => Stakes.onDraw(inst.stakes) }])
@@ -5006,11 +5009,11 @@ function drawTerrain(inst) {
   inst.lakeSeen && CaveLake.onDrawSand(inst.lake, inst.drawView)
   inst.lakeSeen && shows(inst, Layers.LAYER.ALGAE) && CaveLake.onDrawAlgae(inst.lake)
   shows(inst, Layers.LAYER.MUSHROOM) && Lantern.onDraw(inst.lantern, view)
-  Drip.onDraw(inst.drip)
-  Drip.onDraw(inst.seepDrip)
-  inst.poolDrip && shows(inst, Layers.LAYER.STALK_EYE) && Drip.onDraw(inst.poolDrip)
-  shows(inst, Layers.LAYER.STALK_EYE) && Drip.onDraw(inst.mudRootDrip)
-  shows(inst, Layers.LAYER.STALK_EYE) && Drip.onDraw(inst.rockDrip)
+  Drip.onDraw(inst.drip, inst.drawView)
+  Drip.onDraw(inst.seepDrip, inst.drawView)
+  inst.poolDrip && shows(inst, Layers.LAYER.STALK_EYE) && Drip.onDraw(inst.poolDrip, inst.drawView)
+  shows(inst, Layers.LAYER.STALK_EYE) && Drip.onDraw(inst.mudRootDrip, inst.drawView)
+  shows(inst, Layers.LAYER.STALK_EYE) && Drip.onDraw(inst.rockDrip, inst.drawView)
 }
 //
 // What the layers panel (cave-layers.js) may hide: each drawn only while
@@ -5140,10 +5143,12 @@ function runnerStep(inst, runner) {
 function updateHaggy(inst, food) {
   const ctx = inst.haggyCtx
   View.worldRect(inst.view, ctx.view)
+  const step = stepOf(inst, inst.haggy, isFarOff(ctx.view, inst.haggy.body, HAGGY_PAD), HAGGY_TURN)
+  if (step === null) return
   const eats = shows(inst, Layers.LAYER.HAGGY)
   ctx.prey = eats ? food.prey : NO_PREY
   ctx.onEat = food.onEat
-  const hero = Beast.onUpdate(inst.den.beast, inst.k.dt(), denBeastNow(inst))
+  const hero = Beast.onUpdate(inst.den.beast, step, denBeastNow(inst))
   HaggyPrey.setBeing(ctx.beings, 0, hero, BEING_HERO_R, inst.heroPrey)
   const runners = eats && shows(inst, Layers.LAYER.RUNNERS)
   for (let i = 0; i < inst.runners.length; i++) HaggyPrey.setBeing(ctx.beings, i + 1, runners && Runner.isAbout(inst.runners[i]) ? inst.runners[i].pos : null, HaggyPrey.RUNNER_R, inst.runnerPrey[i])
@@ -5154,8 +5159,8 @@ function updateHaggy(inst, food) {
   for (let i = 0; i < inst.hoppers.length; i++) HaggyPrey.setBeing(ctx.beings, first + i, hoppers && feltHopper(inst, inst.hoppers[i]) ? inst.hoppers[i] : null, HaggyPrey.HOPPER_R, inst.hopperPrey[i])
   ctx.poles.length || inst.stalkEyes.forEach(eye => ctx.poles.push({ pts: eye.reach, live: false, who: eye }))
   for (let i = 0; i < ctx.poles.length; i++) ctx.poles[i].live = shows(inst, Layers.LAYER.STALK_EYE) && !inst.stalkEyes[i].hidden && !Beast.isThrown(inst.den.beast, inst.stalkEyes[i]) && !StalkEye.preyOf(inst.stalkEyes[i])
-  HaggyPrey.onUpdateDare(inst.haggyDare, inst.k.dt(), inst.haggy, inst.runners)
-  Haggy.onUpdate(inst.haggy, ctx)
+  HaggyPrey.onUpdateDare(inst.haggyDare, step, inst.haggy, inst.runners)
+  Haggy.onUpdate(inst.haggy, ctx, step)
 }
 //
 // Whether a grasshopper is told to the climber: about and alive (a dead

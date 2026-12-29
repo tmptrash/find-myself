@@ -32,6 +32,10 @@ const BODY_FADE = 10
 const BODY_ALPHA = 0.42
 const SKIN_ALPHA = 0.28
 const SKIN_DEPTH = 16
+//
+// How far over its rest (px) a wave may stand: the water is drawn with that much of it near the view.
+//
+const WAVE_UP = 60
 const HALF = 0.5
 const BYTE_MAX = 255
 const HEX_RADIX = 16
@@ -114,12 +118,12 @@ export function surfaceAt(inst, x) {
  * Draws the water: the band bent to the surface, then the still body.
  * What lies in the water over them goes next, then onDrawHighlights.
  * @param {Object} inst - Water instance
- * @param {{left: number, right: number}} view - Visible world rect
+ * @param {{left: number, right: number, top: number, bottom: number}} view - Visible world rect
  * @param {number} [opacity=1] - Fade (menu backdrop cross-fade)
  * @returns {boolean} Whether any of it is in view
  */
 export function onDraw(inst, view, opacity = 1) {
-  if (inst.x2 < view.left || inst.x1 > view.right) return false
+  if (inst.x2 < view.left || inst.x1 > view.right || inst.deep < view.top || inst.surfaceY - WAVE_UP > view.bottom) return false
   Surface.onDrawBand(inst.surface, view, opacity)
   inst.k.drawSprite({ sprite: inst.bodySprite, pos: inst.bodyPos, opacity })
   return true

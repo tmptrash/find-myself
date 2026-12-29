@@ -51,14 +51,13 @@ const HALF = 0.5
 const PAD = 1.5
 const FINE_MOST = 16
 //
-// A limb that lies as it did is not laid again (how.kept): its joints within STILL of where they
-// were (px of what it is drawn in), what it is drawn in within STILL_AT world px, turned and scaled
-// by less than STILL_TURN. Finer than the engine's own test of the same (drawPolygon's `kept`: the
-// Kaplay patch): what passes here passes there.
+// A limb that lies as it did is not laid again (how.kept): its joints within STILL world px of where they
+// were laid last (a breath moves them less from frame to frame), its size within STILL_SIZE of its own.
+// The engine is told to take it as it is (`hold`: the Kaplay patch): its own test is finer, and the mesh
+// it would work it out from again is shared by all limbs.
 //
-const STILL = 0.01
-const STILL_AT = 0.005
-const STILL_TURN = 5e-6
+const STILL = 0.06
+const STILL_SIZE = 0.005
 const BYTE_MAX = 255
 //
 // Where a cut of the ribbon is: its middle, the way it runs, how far it may reach to either side,
@@ -122,12 +121,12 @@ export function bandOf(src, from, to, pad = PAD) {
  * @param {Object|null} [how.kept] - What is kept of this very limb while it lies still (createKept)
  */
 export function onDraw(k, frame, pieces, joints, how) {
-  if (!frame) return
   const { isOpen, fine, color, opacity = 1, kept } = how
+  if (!frame || opacity <= 0) return
   const mesh = meshOf(k, pieces.length, fine, isOpen)
-  if (!kept || !isStill(k, kept, joints, how)) {
+  if (!kept || !isStill(k, kept, pieces, joints, how)) {
     lay(mesh, frame, pieces, joints, how, opacity)
-    kept && noteLaid(k, kept, joints, how)
+    kept && noteLaid(k, kept, pieces, joints, how)
   }
   k.drawPolygon({ pts: mesh.pts, uv: mesh.uv, color: color ?? mesh.white, opacities: mesh.opacities, indices: mesh.idx, tex: frame.tex, kept: kept?.drawn })
 }
@@ -137,7 +136,7 @@ export function onDraw(k, frame, pieces, joints, how) {
  * @returns {Object}
  */
 export function createKept() {
-  return { drawn: { isNew: true }, joints: [], at: new Float64Array(6), mirrored: false, opacity: 1, r: 0, g: 0, b: 0 }
+  return { drawn: { isNew: true, hold: true }, joints: [], piece: null, size: 0, isTurnedOver: false, mirrored: false, opacity: 1, r: 0, g: 0, b: 0 }
 }
 //
 // Every corner of the limb in its place on the mesh.
@@ -157,35 +156,34 @@ function lay(mesh, frame, pieces, joints, { size, mirrored }, opacity) {
 //
 // Whether a limb lies, and is lit, as it did when it was last laid.
 //
-function isStill(k, kept, joints, { mirrored, color, opacity = 1 }) {
-  if (kept.drawn.isNew || kept.mirrored !== mirrored || kept.opacity !== opacity) return false
-  if (color && (kept.r !== color.r || kept.g !== color.g || kept.b !== color.b)) return false
+function isStill(k, kept, pieces, joints, { size, mirrored, color, opacity = 1 }) {
+  if (kept.drawn.isNew || kept.piece !== pieces[0] || kept.mirrored !== mirrored || kept.opacity !== opacity) return false
+  if (Math.abs(size - kept.size) > kept.size * STILL_SIZE) return false
+  if (kept.r !== (color?.r ?? BYTE_MAX) || kept.g !== (color?.g ?? BYTE_MAX) || kept.b !== (color?.b ?? BYTE_MAX)) return false
   const { a, b, c, d, e, f } = k._k.gfx.transform
-  const { at } = kept
-  if (Math.abs(at[4] - e) > STILL_AT || Math.abs(at[5] - f) > STILL_AT) return false
-  if (Math.abs(at[0] - a) > STILL_TURN || Math.abs(at[1] - b) > STILL_TURN || Math.abs(at[2] - c) > STILL_TURN || Math.abs(at[3] - d) > STILL_TURN) return false
+  if (kept.isTurnedOver !== a * d < b * c) return false
   for (let i = 0; i < joints.length; i++) {
-    if (Math.abs(kept.joints[i * 2] - joints[i].x) > STILL || Math.abs(kept.joints[i * 2 + 1] - joints[i].y) > STILL) return false
+    const { x, y } = joints[i]
+    if (Math.abs(kept.joints[i * 2] - a * x - c * y - e) > STILL || Math.abs(kept.joints[i * 2 + 1] - b * x - d * y - f) > STILL) return false
   }
   return true
 }
-function noteLaid(k, kept, joints, { mirrored, color, opacity = 1 }) {
+function noteLaid(k, kept, pieces, joints, { size, mirrored, color, opacity = 1 }) {
   const { a, b, c, d, e, f } = k._k.gfx.transform
-  const { at } = kept
-  at[0] = a
-  at[1] = b
-  at[2] = c
-  at[3] = d
-  at[4] = e
-  at[5] = f
   for (let i = 0; i < joints.length; i++) {
-    kept.joints[i * 2] = joints[i].x
-    kept.joints[i * 2 + 1] = joints[i].y
+    const { x, y } = joints[i]
+    kept.joints[i * 2] = a * x + c * y + e
+    kept.joints[i * 2 + 1] = b * x + d * y + f
   }
   kept.drawn.isNew = true
+  kept.isTurnedOver = a * d < b * c
+  kept.piece = pieces[0]
+  kept.size = size
   kept.mirrored = mirrored
   kept.opacity = opacity
-  color && ([kept.r, kept.g, kept.b] = [color.r, color.g, color.b])
+  kept.r = color?.r ?? BYTE_MAX
+  kept.g = color?.g ?? BYTE_MAX
+  kept.b = color?.b ?? BYTE_MAX
 }
 function pixelsOf(src) {
   const canvas = document.createElement('canvas')

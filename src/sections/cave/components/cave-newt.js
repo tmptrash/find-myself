@@ -4618,7 +4618,7 @@ function dropOf(under, onFloor, legs) {
 //
 function drawLeg(inst, k, parts, legs, i, n, mirrored, far, hand, tint = undefined, long = 1) {
   EcoAtlas.drawPart(k, parts[`${inst.prefix}Hand${n}`], legs.fx[i], legs.fy[i], hand.angle, hand.mirrored, 1, LEG_LONG, far, long, tint)
-  EcoAtlas.drawJoined(k, parts[`${inst.prefix}Thigh${n}`], parts[`${inst.prefix}Shin${n}`], legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], mirrored, far, LEG_LONG, tint)
+  EcoAtlas.drawJoined(k, parts[`${inst.prefix}Thigh${n}`], parts[`${inst.prefix}Shin${n}`], legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], mirrored, far, LEG_LONG, tint, 1, EcoAtlas.keptOf(legs, i))
 }
 //
 // A pair of its hands, each laid flat on what its foot stands on: on a

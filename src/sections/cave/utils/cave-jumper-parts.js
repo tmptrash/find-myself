@@ -92,7 +92,7 @@ export function create(k) {
   // no allocation: a creature draws dozens of parts a frame.
   //
   const sprite = { sprite: SPRITE, quad: null, width: 0, height: 0, pos: null, anchor: null, angle: 0, color: null, opacity: 1 }
-  return { k, parts: atlas.parts, anchors: new Map(), v: k.vec2(0, 0), s: k.vec2(1, 1), sprite, limb: { size: 1, mirrored: false, isOpen: true, fine: 2, color: null, opacity: 1 }, near: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), far: k.rgb(far, far, far), tintNear: null, tintFar: null, mixed: null, between: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX) }
+  return { k, parts: atlas.parts, anchors: new Map(), v: k.vec2(0, 0), s: k.vec2(1, 1), sprite, limb: { size: 1, mirrored: false, isOpen: true, fine: 1, color: null, opacity: 1 }, near: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX), far: k.rgb(far, far, far), tintNear: null, tintFar: null, mixed: null, between: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX) }
 }
 
 /**

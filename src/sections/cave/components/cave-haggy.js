@@ -654,10 +654,10 @@ export function create(cfg) {
  * @param {(prey: Object, strength: number, x: number, y: number) => void} ctx.onJaws - Its jaws work on its prey there: 1 as they start to close for a bite (the bite takes eat.bite s), less for a chew
  * @param {(prey: Object, bites: number, x: number, y: number) => boolean} ctx.onBite - Its jaws have closed: it has bitten its prey through (for the bites-th time, at that world point); false once nothing is left of it
  * @param {(prey: Object, x: number, y: number) => void} ctx.onDrop - It could not bring its prey to its mouth and let it go there, whole and alive
+ * @param {number} [dt] - Seconds to run it on by (the frame's own when left out)
  */
-export function onUpdate(inst, ctx) {
+export function onUpdate(inst, ctx, dt = inst.k.dt()) {
   if (!inst.path[0]) return
-  const dt = inst.k.dt()
   inst.view = ctx.view
   inst.beings = ctx.beings
   inst.ctx = ctx

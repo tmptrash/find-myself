@@ -113,6 +113,12 @@ const MESH_PAD = 2
 const PIXEL_CENTER = 0.5
 const SOFT = 1
 const SKIN_CELL = { standing: 0.5, running: 0.75 }
+//
+// Screen px a px of the world from which a standing pair is shaded in cells of its own: on a screen
+// that shows a world px as one of its own (a tablet), half of one is seen by nobody, and he is drawn
+// up to four times a frame (the shape what stands before him is seen through).
+//
+const FINE_FROM = 1.25
 const SKIN_SEAM = { standing: 0.5, running: 0.75 }
 const LINE_SAMPLE_FROM = 0.3
 const LINE_SAMPLE_TO = 0.6
@@ -828,17 +834,24 @@ function drawLayer(inst, layer, opacity, look) {
 }
 //
 // Once a frame, as its first layer is drawn. A standing pair that moves frame after frame (he turns, scratches a leg) is
-// shaded in a running one's bigger cells, less than half as many of them, and in its own the moment it comes to rest.
+// shaded in a running one's bigger cells, less than half as many of them, and in its own the moment it comes to rest —
+// on a screen that shows them (FINE_FROM).
 //
 function shadeAnew(inst) {
   const { mesh } = inst
   const moved = hasMoved(inst)
-  const cells = inst.cells === 'standing' && !(moved && mesh.isMoving) ? 'standing' : 'running'
+  const cells = inst.cells === 'standing' && !(moved && mesh.isMoving) && densityOf(inst.k) >= FINE_FROM ? 'standing' : 'running'
   mesh.isMoving = moved
   if (!moved && (mesh.cells === cells || !inst.isSkinned)) return
   mesh.cells = cells
   moved || notePose(inst, inst.bodyX, inst.bodyTop)
   shadeMesh(inst)
+}
+//
+// Screen px a px of the world is drawn on.
+//
+function densityOf(k) {
+  return k.canvas.width / k.width() * k.getCamScale().x
 }
 function fadeShape(inst, shape, opacity) {
   const cut = inst.isSkinned ? -Infinity : Math.max(inst.legs[0].startY, inst.legs[1].startY) + FADE_CUT

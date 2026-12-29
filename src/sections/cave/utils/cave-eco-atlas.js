@@ -390,8 +390,9 @@ export function frameOf(k) {
  * @param {number} [scale=1] - Its size, of its own
  * @param {Object} [tint] - A colour its pictures are multiplied by (see drawPart)
  * @param {number} [opacity=1]
+ * @param {Object|null} [kept=null] - What is kept of this very leg while it lies still (keptOf)
  */
-export function drawJoined(k, thigh, shin, hx, hy, kx, ky, fx, fy, mirrored, far, scale = 1, tint = undefined, opacity = 1) {
+export function drawJoined(k, thigh, shin, hx, hy, kx, ky, fx, fy, mirrored, far, scale = 1, tint = undefined, opacity = 1, kept = null) {
   const { pieces, joints, how } = JOINED
   const [hip, knee, foot] = joints
   pieces[0] = thigh
@@ -408,7 +409,19 @@ export function drawJoined(k, thigh, shin, hx, hy, kx, ky, fx, fy, mirrored, far
   how.fine = shin.isOpen ? 1 : HANDED_FINE
   how.color = tint ?? (far ? bakedFor.get(k).far : undefined)
   how.opacity = opacity
+  how.kept = kept
   JoinedLimb.onDraw(k, frameOf(k), pieces, joints, how)
+}
+
+/**
+ * What is kept of an animal's leg from frame to frame, for drawJoined (made as it is first drawn).
+ * @param {Object} legs - Its legs (cave-legs.js)
+ * @param {number} i - Which of them
+ * @returns {Object}
+ */
+export function keptOf(legs, i) {
+  legs.kept ??= []
+  return legs.kept[i] ??= JoinedLimb.createKept()
 }
 
 /**

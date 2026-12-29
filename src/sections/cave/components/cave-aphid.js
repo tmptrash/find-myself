@@ -689,7 +689,7 @@ function drawLegs(inst, k, parts, from, to, far, opacity) {
   const legs = inst.legs
   for (let i = from; i < to; i++) {
     const n = i % FAR_LEGS
-    EcoAtlas.drawJoined(k, parts[`${NAMES.thigh}${n}`], parts[`${NAMES.shin}${n}`], legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], inst.mirrored, far, 1, undefined, opacity)
+    EcoAtlas.drawJoined(k, parts[`${NAMES.thigh}${n}`], parts[`${NAMES.shin}${n}`], legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], inst.mirrored, far, 1, undefined, opacity, EcoAtlas.keptOf(legs, i))
   }
 }
 //

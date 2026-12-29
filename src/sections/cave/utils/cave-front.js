@@ -275,7 +275,7 @@ function brush(inst, body) {
   for (let b = Math.floor(body.x1 / BUCKET_W); b <= Math.floor(body.x2 / BUCKET_W); b++) {
     const sways = atlas.sways.get(b)
     if (!sways) continue
-    for (let n = 0; n < sways.length; n++) inBrush(inst.cells[sways[n]].plant.box, body) && inst.moving.add(sways[n])
+    for (let n = 0; n < sways.length; n++) inBrush(sways[n].box, body) && inst.moving.add(sways[n].i)
   }
 }
 function inBrush(box, body) {
@@ -406,7 +406,7 @@ function swayBuckets(cells) {
     cell.sway = BentPlant.varied(rng, plant.y > Layout.LAKE_SURFACE_Y && cell.part === FRONT_PART.BED_PLANTS ? BentPlant.SWAY_IN.WATER : BentPlant.SWAY_IN.AIR, tall)
     for (let b = Math.floor(plant.box.x1 / BUCKET_W); b <= Math.floor(plant.box.x2 / BUCKET_W); b++) {
       buckets.has(b) || buckets.set(b, [])
-      buckets.get(b).push(i)
+      buckets.get(b).push({ i, box: plant.box })
     }
   })
   return buckets

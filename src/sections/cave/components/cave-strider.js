@@ -526,6 +526,7 @@ function createLegs() {
         hipY: pair.hip.y - ORIGIN.y + (far ? FAR_HIP.y : 0),
         rest: pair.rest * (far ? FAR_SPREAD : 1),
         joints: LEG_OUT.map(() => ({ x: 0, y: 0 })),
+        kept: JoinedLimb.createKept(),
         l1: boneLength(FEMUR) * pair.scale,
         l2: boneLength(TIBIA) * pair.scale
       })
@@ -854,7 +855,7 @@ function drawFeeler(inst, parts, feeler, t) {
 // A leg as it stands.
 //
 function drawLeg(inst, leg) {
-  layLeg(inst, leg.scale, poseLeg(inst, leg), leg.far ? inst.farColor : inst.nearColor, false)
+  layLeg(inst, leg.scale, poseLeg(inst, leg), leg.far ? inst.farColor : inst.nearColor, false, leg.kept)
 }
 //
 // A leg's joints in the body's frame: its foot on the water (riding the wave), the
@@ -882,8 +883,9 @@ function poseLeg(inst, leg) {
 //
 // A leg, its femur and its tibia one limb that bends (joined-limb.js).
 //
-function layLeg(inst, scale, joints, color, isMirrored) {
+function layLeg(inst, scale, joints, color, isMirrored, kept = null) {
   const { k, limb } = inst
+  limb.kept = kept
   limb.size = scale
   limb.mirrored = isMirrored
   limb.color = color

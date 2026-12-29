@@ -354,6 +354,14 @@ const KEPT_KEEP_OLD = 'p[g++]=t.opacity[x];l.gfx.renderer.push(l.gfx.ggl.gl.TRIA
 const KEPT_KEEP_NEW =
   'p[g++]=t.opacity[x];kp&&!kd&&(kp.v&&kp.v.length===_zN?kp.v.set(p):kp.v=p.slice(),kp.i&&kp.i.length===e.length?kp.i.set(e):kp.i=Uint16Array.from(e),kp.isNew=!1,kp.a=u.a,kp.b=u.b,kp.c=u.c,kp.d=u.d,kp.e=u.e,kp.f=u.f,kp.op=t.op,t.c&&(kp.r=t.c.r,kp.g=t.c.g,kp.bl=t.c.b));l.gfx.renderer.push(l.gfx.ggl.gl.TRIANGLES,p,e,'
 //
+// `kept.hold`: the caller has looked itself whether it lies as it did (joined-limb.js),
+// it is drawn where it was.
+//
+const KEPT_HOLD_FROM_OLD = 'kp.v.length===_zN&&Math.abs(kp.a-u.a)<1e-5'
+const KEPT_HOLD_FROM_NEW = 'kp.v.length===_zN&&(kp.hold||Math.abs(kp.a-u.a)<1e-5'
+const KEPT_HOLD_TO_OLD = 'Math.abs(kp.f-u.f)<.01&&kp.op===t.op'
+const KEPT_HOLD_TO_NEW = 'Math.abs(kp.f-u.f)<.01)&&kp.op===t.op'
+//
 // A batch's first indices, typed ones, are copied as they are: they count
 // from its first vertex.
 //
@@ -379,6 +387,24 @@ const LEAF_FIXED_OLD = 'this._fixedUpdateEvents.trigger();let t=this.children.sl
 const LEAF_FIXED_NEW = 'this._fixedUpdateEvents.trigger();if(!this.children.length)return;let t=this.children.slice();'
 const TRIGGER_OLD = 'trigger(...e){this.handlers.forEach('
 const TRIGGER_NEW = 'trigger(...e){this.handlers.size&&this.handlers.forEach('
+//
+// Nor is an object gone into at all that has no children and nobody listening to
+// its updates (a draw at a depth): only its layer is read.
+//
+const LEAF_SKIP_UPDATE_OLD = 'for(let e=0;e<t.length;e++)t[e].update()}'
+const LEAF_SKIP_UPDATE_NEW = 'for(let e=0;e<t.length;e++){let c=t[e];if(!c.children.length&&!c._updateEvents.handlers.size&&!c.paused)c._drawLayerIndex=c.layerIndex??(c.parent?c.parent._drawLayerIndex:l.game.defaultLayerIndex);else c.update()}}'
+const LEAF_SKIP_FIXED_OLD = 'for(let e=0;e<t.length;e++)t[e].fixedUpdate()}'
+const LEAF_SKIP_FIXED_NEW = 'for(let e=0;e<t.length;e++){let c=t[e];(c.children.length||c._fixedUpdateEvents.handlers.size)&&c.fixedUpdate()}}'
+//
+// Every look for a sprite by its name (each picture drawn, each getSprite) went round
+// all the sheets to send what waited to be sent, and nothing waits: a sheet is sent as
+// it is added (_sync does nothing). Whether an object is fixed was asked of its parents
+// by calls one in another.
+//
+const SYNC_ALL_OLD = 'syncIfPending(){Object.values(this._packers).forEach(e=>e._sync())}'
+const SYNC_ALL_NEW = 'syncIfPending(){}'
+const FIXED_OLD = 'function Ae(t){return t.fixed?!0:t.parent?Ae(t.parent):!1}'
+const FIXED_NEW = 'function Ae(t){for(;t;t=t._parent)if(t.fixed)return!0;return!1}'
 //
 // The browser asked for its gamepads every frame, none being there: asked only
 // once one has been connected (its event adds it to the list).
@@ -463,13 +489,16 @@ const PATCHES = [
       [TRIGGER_OLD, TRIGGER_NEW]
     ]
   },
+  { markers: ['handlers.size&&!c.paused'], pairs: [[LEAF_SKIP_UPDATE_OLD, LEAF_SKIP_UPDATE_NEW], [LEAF_SKIP_FIXED_OLD, LEAF_SKIP_FIXED_NEW]] },
+  { markers: ['syncIfPending(){}'], pairs: [[SYNC_ALL_OLD, SYNC_ALL_NEW], [FIXED_OLD, FIXED_NEW]] },
   { markers: ['if(e.gamepads.length)for('], pairs: [[GAMEPADS_OLD, GAMEPADS_NEW]] },
   { markers: ['if(u.isStatic&&f.isStatic)return!1;'], pairs: [[STILL_PAIR_OLD, STILL_PAIR_NEW]] },
   { markers: ['n.BYTES_PER_ELEMENT===2'], pairs: [[PUSH_INDICES_OLD, PUSH_INDICES_NEW]] },
   {
     markers: ['kept:t.kept'],
     pairs: [[KEPT_TEX_OLD, KEPT_TEX_NEW], [KEPT_TINT_OLD, KEPT_TINT_NEW], [KEPT_TAKE_OLD, KEPT_TAKE_NEW], [KEPT_KEEP_OLD, KEPT_KEEP_NEW]]
-  }
+  },
+  { markers: ['(kp.hold||'], pairs: [[KEPT_HOLD_FROM_OLD, KEPT_HOLD_FROM_NEW], [KEPT_HOLD_TO_OLD, KEPT_HOLD_TO_NEW]] }
 ]
 
 for (const name of DIST_FILES) {

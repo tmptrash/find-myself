@@ -604,8 +604,11 @@ function finishHideLoader() {
   orderStage('complete')
   resolveFinishWaiters()
   unwatchStalls()
-  stopLoaderBarAnimation()
   setLoaderBarCreepBoost(false)
+  //
+  // After every order that sets the frames going: a worker left running draws the loader nobody sees all through the game.
+  //
+  stopLoaderBarAnimation()
   const loaderEl = document.getElementById('loader')
   if (!loaderEl) return
   leaveBackdrop = null

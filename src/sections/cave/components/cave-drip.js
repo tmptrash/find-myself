@@ -62,6 +62,10 @@ const SPLASH_R = 1.3
 const SPLASH_G = 900
 const GLOW_R = 9
 const GLOW_ALPHA = 0.22
+//
+// A drop is drawn with its way down this near the view (px): its splash flies that far.
+//
+const VIEW_PAD = 60
 const STAGE = { WAIT: 0, GATHER: 1, STRETCH: 2, FALL: 3 }
 const C = CAVE_CFG.colors.drip
 
@@ -126,18 +130,27 @@ export function onUpdate(inst, dt) {
 /**
  * Draws the drops, their beads and their splashes.
  * @param {Object} inst - Drip inst
+ * @param {{left: number, right: number, top: number, bottom: number}|null} [view=null] - Visible world rect (none: all of them)
  */
-export function onDraw(inst) {
-  inst.drops.forEach(drop => addDrop(inst, drop))
+export function onDraw(inst, view = null) {
+  inst.drops.forEach(drop => isSeen(drop, view) && addDrop(inst, drop))
   PolyBatch.flush(inst.batch, inst.k)
 }
 
 /**
  * Draws each drop's glow (see GLOW_R).
  * @param {Object} inst - Drip inst
+ * @param {{left: number, right: number, top: number, bottom: number}|null} [view=null] - Visible world rect (none: all of them)
  */
-export function onDrawGlow(inst) {
-  inst.drops.forEach(drop => drawGlow(inst, drop))
+export function onDrawGlow(inst, view = null) {
+  inst.drops.forEach(drop => isSeen(drop, view) && drawGlow(inst, drop))
+}
+//
+// Whether any of a drop's way, from its mouth to where it falls, is near the view (none given: it is).
+//
+function isSeen(drop, view) {
+  if (!view) return true
+  return drop.x + VIEW_PAD > view.left && drop.x - VIEW_PAD < view.right && drop.floor + VIEW_PAD > view.top && drop.top - VIEW_PAD < view.bottom
 }
 //
 // A drop's glow: round it as it hangs (growing with it) and as it falls.

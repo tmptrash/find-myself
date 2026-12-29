@@ -3598,12 +3598,12 @@ function drawLegs(inst, k, parts, from, to, far) {
   const mirrored = inst.dir < 0
   for (let i = from; i < to; i++) {
     const n = i % FAR_LEGS
-    layLeg(k, parts, n, legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], mirrored, far)
+    layLeg(k, parts, n, legs.hx[i], legs.hy[i], legs.kx[i], legs.ky[i], legs.fx[i], legs.fy[i], mirrored, far, undefined, EcoAtlas.keptOf(legs, i))
   }
 }
-function layLeg(k, parts, n, hx, hy, kx, ky, fx, fy, mirrored, far, tint = undefined) {
+function layLeg(k, parts, n, hx, hy, kx, ky, fx, fy, mirrored, far, tint = undefined, kept = null) {
   const thigh = parts[`louseThigh${n}`]
-  EcoAtlas.drawJoined(k, thigh, parts[`louseShin${n}`], hx, hy, kx, ky, fx, fy, mirrored, far, Math.hypot(kx - hx, ky - hy) / thigh.len, tint)
+  EcoAtlas.drawJoined(k, thigh, parts[`louseShin${n}`], hx, hy, kx, ky, fx, fy, mirrored, far, Math.hypot(kx - hx, ky - hy) / thigh.len, tint, 1, kept)
 }
 //
 // Out in the cave: walking on its legs, curling into its ring or out of

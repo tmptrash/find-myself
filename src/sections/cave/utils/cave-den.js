@@ -154,7 +154,7 @@ export function safeSpot(id, x) {
 export function onDrawBeds(inst, view) {
   if (!inst.seen) return
   Pool.onDrawBed(inst.mud, view)
-  DenLake.onDrawBed(inst.lake)
+  DenLake.onDrawBed(inst.lake, view)
 }
 
 /**

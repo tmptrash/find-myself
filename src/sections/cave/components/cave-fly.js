@@ -1,5 +1,6 @@
 import { CFG } from '../../../cfg.js'
 import { parseHex } from '../../../utils/helper.js'
+import * as JoinedLimb from '../../../utils/joined-limb.js'
 import { solveTwoBone } from '../../../utils/two-bone-ik.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Layout from '../utils/cave-layout.js'
@@ -344,7 +345,7 @@ export function create(cfg) {
     asideX: 0,
     asideY: 0,
     t: Math.random() * TAU,
-    feet: LEGS.flatMap(() => [false, true]).map(far => ({ far, x: 0, y: 0, joints: LEG_OUT.map(() => ({ x: 0, y: 0 })) })),
+    feet: LEGS.flatMap(() => [false, true]).map(far => ({ far, x: 0, y: 0, joints: LEG_OUT.map(() => ({ x: 0, y: 0 })), kept: JoinedLimb.createKept() })),
     joints: LEG_OUT.map(() => ({ x: 0, y: 0 })),
     p: { x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0 },
     q: { x: 0, y: 0 },
@@ -1188,7 +1189,7 @@ function hangLegs(inst) {
   }
 }
 function drawLeg(inst, i) {
-  layLeg(inst, i >> 1, poseLeg(inst, i), false, inst.feet[i].far)
+  layLeg(inst, i >> 1, poseLeg(inst, i), false, inst.feet[i].far, inst.feet[i].kept)
 }
 //
 // A leg's joints in its frame: its hip, its knee solved from hip and foot, its
@@ -1214,8 +1215,8 @@ function poseLeg(inst, i) {
   end.y = knee.y + (fy - knee.y) * on
   return inst.feet[i].joints
 }
-function layLeg(inst, n, joints, isMirrored, far) {
-  Parts.drawLeg(inst.parts, inst.legs[n], joints, LEG_SCALE, isMirrored, far)
+function layLeg(inst, n, joints, isMirrored, far, kept = null) {
+  Parts.drawLeg(inst.parts, inst.legs[n], joints, LEG_SCALE, isMirrored, far, kept)
 }
 //
 // Its wings (the near pair over its body, or the far one behind it), in

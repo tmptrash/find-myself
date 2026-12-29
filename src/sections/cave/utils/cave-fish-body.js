@@ -27,6 +27,12 @@ const TAIL_SHARES = [0.3, 0.6, 1, 1, 1, 1]
 const TAIL_SWING = 0.5
 const BODY_ROWS = 7
 const ROWS = BODY_ROWS + 2
+//
+// Round the body: how far out and how far up each of its rows lies (shares of its half height; the picture's
+// top and bottom, the first row and the last, lie on its middle line).
+//
+const ROUND_OUT = Array.from({ length: ROWS }, (_, row) => isBodyRow(row) ? Math.sin(Math.PI * (row - 1) / (BODY_ROWS - 1)) : 0)
+const ROUND_UP = Array.from({ length: ROWS }, (_, row) => isBodyRow(row) ? Math.cos(Math.PI * (row - 1) / (BODY_ROWS - 1)) : 0)
 const FLANKS = 2
 const BREADTH = 0.62
 const EDGE_DARK = 0.3
@@ -258,23 +264,30 @@ function layRing(inst, i, { at, way, up, side }, cut, quad, color, scale) {
   const u = quad.x + quad.w * cut.x / picture.w
   const inner = half && Math.max(0, half - CONTOUR_IN * (1 - side.z * side.z)) / half
   for (let row = 0; row < ROWS; row++) {
-    const inside = row > 0 && row < ROWS - 1
-    const round = Math.PI * (row - 1) / (BODY_ROWS - 1)
-    const y = inside ? middle - half * Math.cos(round) : row ? picture.h : 0
-    const out = inside ? Math.sin(round) : 0
+    const inside = isBodyRow(row)
+    const y = inside ? middle - half * ROUND_UP[row] : row ? picture.h : 0
+    const out = ROUND_OUT[row]
     const aside = out * half * BREADTH * scale
     const over = (mid - y) * scale
     const lit = 1 - EDGE_DARK * out * away
+    const v = quad.y + quad.h * (inside ? middle + (y - middle) * inner : y) / picture.h
     for (let flank = 0; flank < FLANKS; flank++) {
       const n = cornerAt(i, flank, row)
       const z = flank ? -aside : aside
-      inst.pts[n].set(at.x + up.x * over + side.x * z, at.y + up.y * over + side.y * z)
-      inst.uv[n].set(u, quad.y + quad.h * (inside ? middle + (y - middle) * inner : y) / picture.h)
-      inst.colors[n].r = color.r * lit
-      inst.colors[n].g = color.g * lit
-      inst.colors[n].b = color.b * lit
+      const pt = inst.pts[n]
+      const tone = inst.colors[n]
+      pt.x = at.x + up.x * over + side.x * z
+      pt.y = at.y + up.y * over + side.y * z
+      inst.uv[n].x = u
+      inst.uv[n].y = v
+      tone.r = color.r * lit
+      tone.g = color.g * lit
+      tone.b = color.b * lit
     }
   }
+}
+function isBodyRow(row) {
+  return row > 0 && row < ROWS - 1
 }
 function cornerAt(ring, flank, row) {
   return (ring * FLANKS + flank) * ROWS + row

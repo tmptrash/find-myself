@@ -10,6 +10,10 @@ import * as BakeCache from './bake-cache.js'
 // three fingers opens the cave's layers panel, not this.)
 //
 const URL_FLAG = 'perf'
+//
+// Marks the readout: while it is up alone, the plain one is not shown (fps-readout.js).
+//
+const PERF_READOUT = 'data-perf-readout'
 const FLAG_OFF = ['0', 'false', 'off']
 const STANDALONE_QUERY = '(display-mode: standalone), (display-mode: fullscreen)'
 const DISPLAY_MODES = ['fullscreen', 'standalone', 'minimal-ui', 'browser']
@@ -86,6 +90,7 @@ const STYLE = `position:fixed;top:4px;right:4px;z-index:99999;box-sizing:border-
 export function create() {
   const el = document.createElement('div')
   el.style.cssText = STYLE
+  el.setAttribute(PERF_READOUT, '')
   const inst = { el, samples: [], lastT: 0, lastShow: 0, on: false, raf: null, frameT: -1, js: 0, late: 0, heap: 0, heapMin: Infinity, longTasks: 0, gl: null }
   const flag = new URLSearchParams(window.location.search).get(URL_FLAG)
   flag !== null && !FLAG_OFF.includes(flag) && turnOn(inst)
@@ -188,21 +193,24 @@ function part(label, value, color = null) {
   return [[`${label}:`, null], [value, color], [SEP, null]]
 }
 //
-// The lines drawn into the box, each part a span (its colour, if it has
-// one), a line break after each line.
+// The lines drawn into the box, a row each, each part a span (its colour,
+// if it has one). The spans stay from one writing to the next and only what
+// has changed is written: made anew they cost the very frames they tell of.
 //
 function render(el, lines) {
-  const nodes = []
-  lines.forEach(line => {
-    line.forEach(([text, color]) => {
-      const span = document.createElement('span')
-      span.textContent = text
-      color && (span.style.color = color)
-      nodes.push(span)
-    })
-    nodes.push(document.createElement('br'))
+  while (el.children.length < lines.length) el.appendChild(document.createElement('div'))
+  lines.forEach((line, i) => renderLine(el.children[i], line))
+}
+function renderLine(row, line) {
+  while (row.children.length > line.length) row.lastChild.remove()
+  while (row.children.length < line.length) row.appendChild(document.createElement('span'))
+  line.forEach(([text, color], i) => {
+    const span = row.children[i]
+    span.textContent === text || (span.textContent = text)
+    if (span.shade === color) return
+    span.shade = color
+    span.style.color = color ?? ''
   })
-  el.replaceChildren(...nodes)
 }
 //
 // The last load's time (boot-loader.js lastLoadMs) in whole seconds and

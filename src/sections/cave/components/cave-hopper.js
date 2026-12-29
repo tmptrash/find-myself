@@ -21,7 +21,8 @@ import * as TornPiece from '../utils/cave-torn-piece.js'
 // — and at once when the hero comes within FEAR_R px of it, or a landing
 // or a jump of his comes within STARTLE_R px (startle): away from him
 // (a jump looked for no oftener than every PLAN_GAP s).
-// A jump: it squats (SQUAT s, its body SQUAT_DIP sheet px nearer the
+// A jump: with its tail to where it is to go, it turns round first where it stands
+// (TURN_TIME s, FEAR_TURN s in fear: never in the air); then it squats (SQUAT s, its body SQUAT_DIP sheet px nearer the
 // soil), then springs off its surface at JUMP_SPEED px/s, JUMP_ANGLES rad
 // off the surface toward the way it faces (or away from the hero) — its
 // jumping legs' feet kept on the soil while those legs straighten, then
@@ -54,7 +55,7 @@ import * as TornPiece from '../utils/cave-torn-piece.js'
 // to sit on (cave-hopper-seats.js: flowers, dry sticks, stones, plants,
 // mushrooms) is such a perch as well, a quiet one (cfg.eyes.isCalm): nothing
 // shakes it off there, it sits CALM_SIT times as long and springs off by
-// itself — at once, away from him, when the hero comes as near as it fears.
+// itself — at once, away from him (turned round on it first), when the hero comes as near as it fears.
 // The hero standing still is one more (cfg.eyes.isHero): it does not fear him
 // while it sits on him, and is off as soon as he moves.
 // Each has a temper of its own, drawn when it is made (TEMPER: least,
@@ -67,7 +68,7 @@ import * as TornPiece from '../utils/cave-torn-piece.js'
 // the most): only one that lands on soil it may walk on, under its height
 // (cfg.top), crosses no water (the lake, the pools) and stays in the
 // world — the first such of its
-// angles, the way it faces first (fleeing: away from the hero first);
+// angles, the way it faces first (fleeing: only away from what it flees);
 // with none it walks away; nor does it walk into a pool, the muddy one or
 // the glowing one (it turns back POOL_SHORE px over its level) or up over
 // its height. Far from home (HOME_R px from where it was put) it turns
@@ -178,6 +179,7 @@ const END_PAD = 10
 const JUMP_EVERY = 6
 const JUMP_EVERY_RANGE = 9
 const FEAR_R = 120
+const FEAR_FACING = 110
 const STARTLE_R = 220
 const CALM_TIME = 7
 const CALM_LEAST = 0.25
@@ -190,10 +192,17 @@ const PLAN_GAP = 0.4
 const HOME_R = 700
 const POOL_SHORE = 4
 const SQUAT = 0.14
+const FEAR_TURN = 0.2
 const SQUAT_DIP = 22
 const JUMP_SPEED = 640
 const DRY = { over: 170, slow: 8, least: 12, low: 34, climb: 90, ease: 7, on: 0.12 }
 const JUMP_ANGLES = [1.1, 1.25, 0.9, 1.4]
+//
+// How long it is to fly in a jump tried, one after another: as long as it likes (null); fleeing, with nowhere to
+// land so, only a little (s), then not at all: a plain hop.
+//
+const FLIGHTS = [null]
+const FLIGHTS_FLEEING = [null, 0.35, 0]
 const AIR_OPEN = 0.42
 const OPEN_TIME = 0.12
 const FLY_TIME = 0.8
@@ -416,6 +425,10 @@ export function create(cfg) {
     planIn: 0,
     launchFly: 0,
     launchFace: 1,
+    launchWay: 1,
+    turnTime: TURN_TIME,
+    turnFor: 0,
+    fleesHero: false,
     x: cfg.x,
     y: cfg.y,
     hx: 1,
@@ -516,7 +529,7 @@ export function onUpdate(inst, dt, hero, seen, still, newts) {
  */
 export function startle(inst, x, y) {
   if (inst.gone || inst.mode === MODE.AIR || inst.mode === MODE.EYE || inst.mode === MODE.SQUAT || Math.hypot(x - inst.x, y - inst.y) > STARTLE_R) return
-  planJump(inst, x)
+  planJump(inst, x, true)
 }
 
 /**
@@ -765,7 +778,7 @@ export function onDraw(inst, view) {
   const dry = dryOf(inst)
   dry > 0 && dryTint(inst, dry)
   inst.pieceHi = BITTEN_CUTS[inst.bites]
-  Parts.turnRound(inst.turned, inst.k, inst, TURN_TIME)
+  Parts.turnRound(inst.turned, inst.k, inst, inst.turnTime)
   inst.turned.began && inst.feet.forEach(keepStood)
   drawParts(inst, UNIT)
   inst.pieceHi = Infinity
@@ -1237,8 +1250,8 @@ function comeHome(inst) {
 //
 function onSoil(inst, dt, hero, seen) {
   const d = hero ? Math.hypot(hero.x - inst.x, hero.y - inst.y) : Infinity
-  const reach = fearReach(inst)
-  if (d < reach && inst.mode !== MODE.SQUAT) planJump(inst, hero.x)
+  const reach = fearReach(inst) + (hero && isFacing(inst, hero.x) && inst.still === 0 ? FEAR_FACING : 0)
+  if (d < reach && inst.mode !== MODE.SQUAT) planJump(inst, hero.x, true)
   const newt = seen && inst.mode !== MODE.SQUAT ? nearNewt(inst) : null
   newt && planJump(inst, newt.x)
   inst.mode === MODE.WALK && inst.toHero && d < reach + APPROACH_GAP && setMode(inst, MODE.PAUSE, PAUSE_TIME, PAUSE_TIME_RANGE)
@@ -1277,6 +1290,13 @@ function fearReach(inst) {
   const calm = Math.max(CALM_LEAST, 1 - inst.still / (CALM_TIME * inst.temper.fear))
   return FEAR_R * inst.temper.fear * calm
 }
+//
+// Whether it has its head toward a world X: one that has must turn round before it can jump away,
+// and minds a hero on the move from FEAR_FACING px farther.
+//
+function isFacing(inst, x) {
+  return (x - inst.x) * inst.hx > 0
+}
 function setMode(inst, mode, time, range) {
   inst.mode = mode
   inst.modeFor = time + Math.random() * range
@@ -1286,6 +1306,7 @@ function setMode(inst, mode, time, range) {
 // now and then (see CALM_NEAR), home first when far.
 //
 function startWalk(inst) {
+  inst.turnTime = TURN_TIME
   const hero = inst.hero
   inst.toHero = Boolean(hero) && inst.still >= CALM_NEAR && Math.hypot(hero.x - inst.x, hero.y - inst.y) < APPROACH_R && Math.random() < CURIOSITY
   inst.way = walkWay(inst)
@@ -1341,32 +1362,50 @@ function settleOn(inst, run, s, way) {
   for (let i = 0; i < inst.feet.length; i++) plantAt(inst, i)
 }
 //
-// The squat before a spring: its hips sink, then it springs off.
+// The squat before a spring: turned round first if it has to (readyJump), its hips sink,
+// then it springs off — or, the hero it flees gone past it meanwhile, looks for a jump the other way.
 //
 function squat(inst, dt) {
-  inst.dip = Math.min(SQUAT_DIP, inst.dip + SQUAT_DIP * dt / SQUAT)
+  inst.modeFor <= SQUAT && (inst.dip = Math.min(SQUAT_DIP, inst.dip + SQUAT_DIP * dt / SQUAT))
   frame(inst)
-  inst.modeFor <= 0 && springOff(inst)
+  if (inst.modeFor > 0) return
+  if (!inst.fleesHero || !inst.hero || (inst.hero.x - inst.x) * inst.launchFace <= 0) return springOff(inst)
+  inst.dip = 0
+  inst.planIn = 0
+  planJump(inst, inst.hero.x, true)
 }
 //
-// A jump worked out first (see SIM_STEP): the way away from a threat at
-// `fromX` first (else the way it faces), each of its angles; the first
+// Its jump worked out: it squats for it, turned round on the spot before that when its head is the other way.
+//
+function readyJump(inst, flees, fleesHero = false) {
+  const turns = inst.launchWay !== inst.way
+  inst.fleesHero = fleesHero
+  inst.speed = 0
+  inst.turnTime = flees ? FEAR_TURN : TURN_TIME
+  inst.way = inst.launchWay
+  setMode(inst, MODE.SQUAT, turns ? inst.turnTime + SQUAT : SQUAT, 0)
+}
+//
+// A jump worked out first (see SIM_STEP): only the way away from a threat at
+// `fromX` (`isHero`: the hero; none: the way it faces, then the other), each of its angles; the first
 // that lands on soil it may walk on is the one it squats for — with none,
 // it walks off away (a threat) or stays.
 //
-function planJump(inst, fromX) {
+function planJump(inst, fromX, isHero = false) {
   if (inst.planIn > 0) return
   inst.planIn = PLAN_GAP
   inst.toEye = -1
-  const ways = fromX === null ? [inst.face, -inst.face] : [Math.sign(inst.x - fromX) || inst.face, -(Math.sign(inst.x - fromX) || inst.face)]
-  for (const side of ways) {
-    for (const angle of JUMP_ANGLES) {
-      if (!tryLaunch(inst, side, angle, fromX)) continue
-      setMode(inst, MODE.SQUAT, SQUAT, 0)
+  const ahead = Math.sign(inst.hx) || inst.face
+  const ways = fromX === null ? [ahead, -ahead] : [Math.sign(inst.x - fromX) || ahead]
+  for (const flyFor of fromX === null ? FLIGHTS : FLIGHTS_FLEEING) {
+    for (const side of ways) {
+      if (!JUMP_ANGLES.some(angle => tryLaunch(inst, side, angle, fromX, flyFor))) continue
+      readyJump(inst, fromX !== null, isHero)
       return
     }
   }
   if (fromX === null) return
+  inst.turnTime = FEAR_TURN
   inst.way = Math.sign((inst.x - fromX) * inst.p.tx) || inst.way
   inst.speed = (WALK_SPEED + WALK_SPEED_RANGE) * inst.temper.pace
   setMode(inst, MODE.WALK, WALK_TIME, WALK_TIME_RANGE)
@@ -1374,9 +1413,9 @@ function planJump(inst, fromX) {
 //
 // One launch tried: off the surface toward `side` (world, along X) at
 // `angle` off it; kept (its velocity, its flight time) if its whole flight
-// lands well — and, fleeing, not back toward the threat.
+// lands well — and, fleeing, not back toward the threat. `flies`: how long it flies (see FLIGHTS).
 //
-function tryLaunch(inst, side, angle, fromX) {
+function tryLaunch(inst, side, angle, fromX, flies) {
   const p = inst.p
   const along = Math.sign(p.tx) === side || p.tx === 0 ? 1 : -1
   const tx = p.tx * along
@@ -1384,14 +1423,16 @@ function tryLaunch(inst, side, angle, fromX) {
   const vx = (tx * Math.cos(angle) + p.nx * Math.sin(angle)) * JUMP_SPEED * inst.temper.spring
   const vy = (ty * Math.cos(angle) + p.ny * Math.sin(angle)) * JUMP_SPEED * inst.temper.spring
   const share = fromX === null ? Math.random() * Math.random() : Math.random()
-  const flyFor = FLY_TIME + share * FLY_TIME_RANGE * inst.temper.reach
+  const flyFor = flies ?? FLY_TIME + share * FLY_TIME_RANGE * inst.temper.reach
   const face = Math.sign(vx) || side
+  if (fromX !== null && face !== side) return false
   const hit = simulate(inst, inst.x, inst.y, vx, vy, 0, flyFor, face)
   if (!hit || (fromX !== null && Math.abs(hit.x - fromX) < Math.abs(inst.x - fromX))) return false
   inst.vx = vx
   inst.vy = vy
   inst.launchFly = flyFor
   inst.launchFace = face
+  inst.launchWay = p.tx === 0 ? inst.way : along
   return true
 }
 //
@@ -1535,7 +1576,8 @@ function aimAtEye(inst) {
   inst.vx = inst.launchFace * Math.cos(JUMP_ANGLES[0]) * JUMP_SPEED
   inst.vy = -Math.sin(JUMP_ANGLES[0]) * JUMP_SPEED
   inst.launchFly = FLY_TIME + FLY_TIME_RANGE * HALF
-  setMode(inst, MODE.SQUAT, SQUAT, 0)
+  inst.launchWay = Math.sign(inst.p.tx) * inst.launchFace || inst.way
+  readyJump(inst, false)
   return true
 }
 //
@@ -1605,9 +1647,9 @@ function sitOnEye(inst, dt) {
   const calm = inst.eyes.isCalm(inst.eye)
   const hero = calm && !inst.eyes.isHero(inst.eye) ? inst.hero : null
   const scared = hero && Math.hypot(hero.x - inst.x, hero.y - inst.y) < fearReach(inst)
-  if (stays && inst.modeFor > 0 && !scared) return layOnEye(inst)
+  if (stays && ((inst.modeFor > 0 && !scared) || (scared && turnsAway(inst, hero.x, dt)))) return layOnEye(inst)
+  inst.turnFor = 0
   inst.onJump?.(inst.x, inst.y)
-  scared && (inst.face = Math.sign(inst.x - hero.x) || inst.face)
   inst.vx = calm ? inst.face * Math.cos(JUMP_ANGLES[0]) * JUMP_SPEED : seat.nx * EYE_FLING
   inst.vy = calm ? -Math.sin(JUMP_ANGLES[0]) * JUMP_SPEED : seat.ny * EYE_FLING - EYE_FLING * EYE_UP
   inst.face = Math.sign(inst.vx) || inst.face
@@ -1617,6 +1659,20 @@ function sitOnEye(inst, dt) {
   inst.eyeCool = EYE_COOL
   inst.airFor = 0
   inst.flyFor = FLY_TIME + Math.random() * FLY_TIME_RANGE * inst.temper.reach
+}
+//
+// Sat on something, scared by what is at `fromX`: whether it is still turning its tail to it there, before
+// it springs off (up a stalk it has none to turn: it looks up it).
+//
+function turnsAway(inst, fromX, dt) {
+  const away = Math.sign(inst.x - fromX) || inst.face
+  if (away !== inst.face && inst.sit.bulb) {
+    inst.turnTime = FEAR_TURN
+    inst.turnFor = FEAR_TURN
+  }
+  inst.face = away
+  inst.turnFor -= dt
+  return inst.turnFor > 0
 }
 //
 // Its body and feet on the edge where it sits (see frame), eased there from

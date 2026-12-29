@@ -241,6 +241,12 @@ const QUAD_INDICES = 6
 // moves him by less from frame to frame.
 //
 const UNSEEN = 0.02
+//
+// On ground that rocks (the lily pads) his legs shift against his body by a hair every frame. As one with it
+// (hero-skin.js) they are shaded for where they lie against his body: the mesh goes along with it (drawLayer) and
+// is shaded anew only once a joint is LEG_UNSEEN px off.
+//
+const LEG_UNSEEN = 0.1
 
 /**
  * Creates one hero's legs (pose state and shaded mesh): a running pair by
@@ -263,7 +269,7 @@ export function create(k, tones, opts = {}) {
     hips,
     colors: legColors(tones, standing),
     tones: tones?.columns ?? null,
-    mesh: { x0: 0, y0: 0, cell: 1, body: null, cols: 0, rows: 0, size: 0, layers: [newLayer(0), newLayer(0)], slot: new Int32Array(0), pose: new Float64Array(hips.length * POSE_PER_LEG + POSE_BODY).fill(NaN) },
+    mesh: { x0: 0, y0: 0, cell: 1, body: null, bodyX: 0, bodyTop: 0, shift: k.vec2(), cols: 0, rows: 0, size: 0, layers: [newLayer(0), newLayer(0)], slot: new Int32Array(0), pose: new Float64Array(hips.length * POSE_PER_LEG + POSE_BODY).fill(NaN) },
     at: { x: 0, y: 0, cap: 0, side: 0 },
     px: [{ r: 0, g: 0, b: 0, a: 0 }, { r: 0, g: 0, b: 0, a: 0 }],
     clipL: -Infinity,
@@ -814,7 +820,10 @@ function drawLayer(inst, layer, opacity, look) {
   const shape = inst.mesh.layers[layer].shape
   if (!shape.indices.length) return
   opacity < 1 && fadeShape(inst, shape, opacity)
+  inst.k.pushTransform()
+  inst.k.pushTranslate(inst.mesh.shift.set(inst.bodyX - inst.mesh.bodyX, inst.bodyTop - inst.mesh.bodyTop))
   inst.k.drawPolygon({ pts: shape.pts, colors: shape.colors, indices: shape.indices, opacities: opacity < 1 ? shape.faded : shape.ops, shader: look?.shader, uniform: look?.uniform, kept: opacity < 1 ? undefined : shape.kept })
+  inst.k.popTransform()
 }
 function fadeShape(inst, shape, opacity) {
   const cut = inst.isSkinned ? -Infinity : Math.max(inst.legs[0].startY, inst.legs[1].startY) + FADE_CUT
@@ -824,35 +833,62 @@ function fadeShape(inst, shape, opacity) {
 }
 //
 // Whether the legs lie otherwise than the mesh was shaded for (their
-// joints, the body's place and facing) by what can be seen; notes how they lie now.
+// joints, the body's place and facing) by what can be seen; notes how they lie now, if so.
+// As one with the body they are looked at from it, wherever it goes (LEG_UNSEEN).
 //
 function hasMoved(inst) {
-  const pose = inst.mesh.pose
-  let moved = false
+  const { mesh, legs, isSkinned } = inst
+  const { pose } = mesh
+  const x = isSkinned ? inst.bodyX : 0
+  const y = isSkinned ? inst.bodyTop : 0
+  const least = isSkinned ? LEG_UNSEEN : UNSEEN
+  let moved = mesh.body !== inst.body
   let n = 0
-  for (let i = 0; i < inst.legs.length; i++) {
-    const leg = inst.legs[i]
-    moved = notePose(pose, n++, leg.hx) || moved
-    moved = notePose(pose, n++, leg.hy) || moved
-    moved = notePose(pose, n++, leg.kx) || moved
-    moved = notePose(pose, n++, leg.ky) || moved
-    moved = notePose(pose, n++, leg.fx) || moved
-    moved = notePose(pose, n++, leg.fy) || moved
+  for (let i = 0; i < legs.length; i++) {
+    const leg = legs[i]
+    moved = isOff(pose[n++], leg.hx - x, least) || moved
+    moved = isOff(pose[n++], leg.hy - y, least) || moved
+    moved = isOff(pose[n++], leg.kx - x, least) || moved
+    moved = isOff(pose[n++], leg.ky - y, least) || moved
+    moved = isOff(pose[n++], leg.fx - x, least) || moved
+    moved = isOff(pose[n++], leg.fy - y, least) || moved
   }
-  moved = notePose(pose, n++, inst.bodyX) || moved
-  moved = notePose(pose, n++, inst.bodyTop) || moved
-  moved = notePose(pose, n++, inst.lean) || moved
-  moved = notePose(pose, n++, inst.near) || moved
-  moved = notePose(pose, n++, inst.grey) || moved
-  moved = notePose(pose, n++, Number(inst.isSkinned)) || moved
-  moved = inst.mesh.body !== inst.body || moved
-  inst.mesh.body = inst.body
-  return notePose(pose, n, inst.facing) || moved
+  moved = isOff(pose[n++], inst.bodyX - x, UNSEEN) || moved
+  moved = isOff(pose[n++], inst.bodyTop - y, UNSEEN) || moved
+  moved = isOff(pose[n++], inst.lean, UNSEEN) || moved
+  moved = isOff(pose[n++], inst.near, UNSEEN) || moved
+  moved = isOff(pose[n++], inst.grey, UNSEEN) || moved
+  moved = isOff(pose[n++], Number(isSkinned), UNSEEN) || moved
+  moved = isOff(pose[n], inst.facing, UNSEEN) || moved
+  moved && notePose(inst, x, y)
+  return moved
 }
-function notePose(pose, n, value) {
-  if (Math.abs(pose[n] - value) < UNSEEN) return false
-  pose[n] = value
-  return true
+function isOff(was, value, least) {
+  return !(Math.abs(was - value) < least)
+}
+function notePose(inst, x, y) {
+  const { mesh, legs } = inst
+  const { pose } = mesh
+  let n = 0
+  for (let i = 0; i < legs.length; i++) {
+    const leg = legs[i]
+    pose[n++] = leg.hx - x
+    pose[n++] = leg.hy - y
+    pose[n++] = leg.kx - x
+    pose[n++] = leg.ky - y
+    pose[n++] = leg.fx - x
+    pose[n++] = leg.fy - y
+  }
+  pose[n++] = inst.bodyX - x
+  pose[n++] = inst.bodyTop - y
+  pose[n++] = inst.lean
+  pose[n++] = inst.near
+  pose[n++] = inst.grey
+  pose[n++] = Number(inst.isSkinned)
+  pose[n] = inst.facing
+  mesh.body = inst.body
+  mesh.bodyX = inst.bodyX
+  mesh.bodyTop = inst.bodyTop
 }
 //
 // Shades the mesh over the room the legs take: every point is given what

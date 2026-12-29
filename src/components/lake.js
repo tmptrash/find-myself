@@ -480,20 +480,18 @@ export function drawAlgaeField(k, field, opacity = 1) {
   const maxX = camX + half + LAKE_ALGAE_CULL_PAD
   if (field.x2 < minX || field.x1 > maxX) return
   const time = k.time()
-  const { blades, indices, batch } = field
+  const { blades, mesh } = field
+  let count = 0
+  let isSame = true
   for (let i = 0; i < blades.length; i++) {
     const blade = blades[i]
     if (blade.x < minX || blade.x > maxX) continue
-    PolyBatch.addPolygon(batch, blade.roots.pts, blade.roots.indices, field.rootColor)
-  }
-  for (let i = 0; i < blades.length; i++) {
-    const blade = blades[i]
-    if (blade.x < minX || blade.x > maxX) continue
+    isSame = mesh.blades[count] === blade && isSame
+    mesh.blades[count++] = blade
     updateLakeAlgaeBlade(blade, time)
-    PolyBatch.addPolygon(batch, blade.poly, indices, blade.color)
-    blade.isFrond && PolyBatch.addTaperedRibbon(batch, blade.spine, LAKE_ALGAE_MIDRIB_PX, LAKE_ALGAE_MIDRIB_PX, blade.midrib, false)
   }
-  PolyBatch.flush(batch, k, opacity)
+  if (!isSame || mesh.count !== count) layAlgaeMesh(field, count)
+  count && k.drawPolygon({ pts: mesh.pts, colors: mesh.colors, indices: mesh.indices, opacity })
 }
 
 /**
@@ -1052,6 +1050,7 @@ function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS, tints = [[
         swing: Math.max(1, h / LAKE_ALGAE_SWAY_TALL_PX),
         color: tones[Math.floor(rng() * small * tones.length)],
         midrib: tones[tones.length - 1],
+        rib: PolyBatch.create(),
         roots: PolyBatch.ribbonShape(bladeRoots(rootRng, root, width), Math.max(LAKE_ALGAE_ROOT_W_MIN, width * LAKE_ALGAE_ROOT_W), LAKE_ALGAE_ROOT_TIP_PX),
         box: { x1: Math.min(worldX, worldX + lean * h) - LAKE_ALGAE_TOUCH_PX, y1: worldY - h, x2: Math.max(worldX, worldX + lean * h) + LAKE_ALGAE_TOUCH_PX, y2: worldY },
         spring: BentPlant.createSpring(),
@@ -1065,7 +1064,7 @@ function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS, tints = [[
     }
   })
   fronds.sort((a, b) => a.near - b.near)
-  return { blades: fronds, box: boxRound(fronds), near: [], swings: false, indices: lakeAlgaeStripIndices(), batch: PolyBatch.create(), rootColor: k.rgb(rootTone.r, rootTone.g, rootTone.b), x1: 0, x2: 0 }
+  return { blades: fronds, box: boxRound(fronds), near: [], swings: false, indices: lakeAlgaeStripIndices(), mesh: { blades: [], count: 0, pts: [], colors: [], indices: [] }, rootColor: k.rgb(rootTone.r, rootTone.g, rootTone.b), x1: 0, x2: 0 }
 }
 //
 // The box round all the blades.
@@ -1150,6 +1149,31 @@ function updateLakeAlgaeBlade(blade, time) {
     poly[last - s].x = x + half
     poly[last - s].y = y
   }
+  if (!blade.isFrond) return
+  PolyBatch.reset(blade.rib)
+  PolyBatch.addTaperedRibbon(blade.rib, spine, LAKE_ALGAE_MIDRIB_PX, LAKE_ALGAE_MIDRIB_PX, blade.midrib, false)
+}
+//
+// The field's one mesh over the blades in sight (the first `count` of mesh.blades), put together
+// only as other blades come into sight: it holds the blades' own points, which sway where they are.
+//
+function layAlgaeMesh({ mesh, indices, rootColor }, count) {
+  mesh.count = count
+  mesh.blades.length = count
+  mesh.pts = []
+  mesh.colors = []
+  mesh.indices = []
+  mesh.blades.forEach(blade => addToMesh(mesh, blade.roots.pts, blade.roots.indices, rootColor))
+  mesh.blades.forEach(blade => {
+    addToMesh(mesh, blade.poly, indices, blade.color)
+    blade.isFrond && addToMesh(mesh, blade.rib.spare, blade.rib.indices, blade.midrib)
+  })
+}
+function addToMesh(mesh, pts, indices, color) {
+  const base = mesh.pts.length
+  pts.forEach(pt => mesh.pts.push(pt))
+  pts.forEach(() => mesh.colors.push(color))
+  indices.forEach(i => mesh.indices.push(base + i))
 }
 //
 // Soft dark columns under the far-bank trunks (world coordinates, baked

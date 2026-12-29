@@ -60,6 +60,15 @@ export function create(cfg) {
 }
 
 /**
+ * The merged sprite this engine has already (an entry made it), or none.
+ * @param {Object} k - Kaplay instance
+ * @returns {Object|undefined} Result of create
+ */
+export function madeOn(k) {
+  return mergedByK.get(k)
+}
+
+/**
  * Tells the level's decor owners which of their sprites the merged earth
  * sprite already holds.
  * @param {Array<Object|null>} owners - Component insts whose layers were passed to create

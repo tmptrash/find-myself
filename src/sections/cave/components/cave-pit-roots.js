@@ -8,6 +8,7 @@ import * as Surface from '../utils/cave-surface.js'
 import * as StalkRoots from './cave-stalk-roots.js'
 import { unloadSprite } from '../../../utils/sprite-unload.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
+import * as InkAtlas from '../../../utils/ink-atlas.js'
 //
 // The depths' stalk-eye's own root (cave-stalk-roots.js, laid `unseen`:
 // down from its foot across the pit's way the woodlice crawl into, on to
@@ -43,12 +44,13 @@ import * as BakeCache from '../../../utils/bake-cache.js'
 // root only) drawn over it as far as it has dried, dry wood over the gaps
 // and under them.
 // Baked once per live k (film grain as on every bake; baked anew for a scene
-// once bitten), the two copies on one atlas — a bite taken out of both, only
-// its rect sent to the GPU again. A pixel at least SOLID opaque of its dry
+// once bitten), the two copies each on an atlas of its inked cells
+// (ink-atlas.js) — a bite taken out of both, only its rect sent to the GPU
+// again. A pixel at least SOLID opaque of its dry
 // copy — the eye's own root, none of the root system's round it, nothing
 // that lies behind a stone — counts as the root's.
 //
-const SPRITE = 'cave0-pit-roots'
+const COPIES = ['cave0-pit-roots', 'cave0-pit-roots-dry']
 const PAD = 6
 const BORE_SHOW = 0.3
 const GRAIN_SEED = 9530
@@ -94,12 +96,8 @@ export function create(cfg) {
     dry: 0,
     getView: cfg.getView,
     isShown: cfg.isShown ?? null,
-    draw: { sprite: SPRITE, quad: k.quad(bake.living.x, bake.living.y, bake.living.w, bake.living.h), pos: k.vec2(x, y), width: bake.w, height: bake.h, opacity: 1 },
-    living: null,
-    dried: k.quad(bake.dried.x, bake.dried.y, bake.dried.w, bake.dried.h),
     at: { x: 0, y: 0 }
   }
-  inst.living = inst.draw.quad
   k.add([k.z(cfg.z), { draw: () => onDraw(inst) }])
   return inst
 }
@@ -345,36 +343,26 @@ function nearestRoot(inst, px, py, reach) {
 function chew(inst, px, py, r) {
   const rng = createSeededRandom(BITE.seed + Math.round(px * STEPS) + Math.round(py * STEPS) * inst.bake.w)
   const bake = inst.bake
-  const ctx = bake.ctx
   const reach = r * (1 + BITE.spread) + BITE.crumbR + 1
-  ctx.save()
-  ctx.globalCompositeOperation = 'destination-out'
-  ctx.fillStyle = BITE_INK
-  for (const oy of bake.copies) {
-    ctx.beginPath()
-    ctx.arc(ATLAS_GAP + px, oy + py, r, 0, TAU)
-    ctx.fill()
-  }
+  const holes = [[px, py, r]]
   for (let i = 0; i < BITE.crumbs; i++) {
     const a = rng() * TAU
     const d = r * (1 + rng() * BITE.spread)
-    for (const oy of bake.copies) {
-      ctx.beginPath()
-      ctx.arc(ATLAS_GAP + px + Math.cos(a) * d, oy + py + Math.sin(a) * d, BITE.crumbR, 0, TAU)
-      ctx.fill()
-    }
+    holes.push([px + Math.cos(a) * d, py + Math.sin(a) * d, BITE.crumbR])
   }
-  ctx.restore()
+  const box = { x1: px - reach, y1: py - reach, x2: px + reach, y2: py + reach }
+  InkAtlas.rework(bake.living, box, ctx => takeOut(ctx, holes))
+  InkAtlas.rework(bake.dried, box, ctx => takeOut(ctx, holes))
   unsolid(bake, px, py, r)
   bake.bitten = true
-  const tex = inst.k.getSprite(SPRITE)?.data?.frames?.[0]?.tex
-  if (!tex) return
-  for (const oy of bake.copies) {
-    const x1 = Math.max(0, Math.floor(ATLAS_GAP + px - reach))
-    const y1 = Math.max(0, Math.floor(oy + py - reach))
-    const x2 = Math.min(bake.atlas.width, Math.ceil(ATLAS_GAP + px + reach))
-    const y2 = Math.min(bake.atlas.height, Math.ceil(oy + py + reach))
-    tex.update(ctx.getImageData(x1, y1, x2 - x1, y2 - y1), x1, y1)
+}
+function takeOut(ctx, holes) {
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.fillStyle = BITE_INK
+  for (const [x, y, r] of holes) {
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, TAU)
+    ctx.fill()
   }
 }
 //
@@ -397,14 +385,8 @@ function onDraw(inst) {
   const view = inst.getView()
   const { x, y, bake } = inst
   if (x > view.right || x + bake.w < view.left || y > view.bottom || y + bake.h < view.top) return
-  const draw = inst.draw
-  draw.quad = inst.living
-  draw.opacity = 1 - inst.dry
-  inst.k.drawSprite(draw)
-  if (inst.dry <= 0) return
-  draw.quad = inst.dried
-  draw.opacity = inst.dry
-  inst.k.drawSprite(draw)
+  inst.dry < 1 && InkAtlas.onDraw(bake.living, x, y, 1, view, 1 - inst.dry)
+  inst.dry > 0 && InkAtlas.onDraw(bake.dried, x, y, 1, view, inst.dry)
 }
 //
 // A bitten bake let go before it is baked anew: its texture freed too —
@@ -412,7 +394,7 @@ function onDraw(inst) {
 // the engine went, one more each visit.
 //
 function dropBake(k) {
-  unloadSprite(k, SPRITE)
+  COPIES.forEach(name => unloadSprite(k, name))
   bakedFor.delete(k)
 }
 //
@@ -442,21 +424,23 @@ function bakeOf(k, root, x, y, w, h) {
     BakeCache.keepImage(Layout.BAKE_SCOPE, BAKE_ATLAS, atlas)
     BakeCache.keepBytes(Layout.BAKE_SCOPE, BAKE_SOLID, solid.slice())
   }
-  k.loadSprite(SPRITE, atlas, { singular: true, filter: 'linear' })
-  const bake = {
-    w,
-    h,
-    solid,
-    atlas,
-    ctx: actx,
-    copies,
-    bitten: false,
-    bites: [],
-    living: { x: ATLAS_GAP / atlas.width, y: copies[0] / atlas.height, w: w / atlas.width, h: h / atlas.height },
-    dried: { x: ATLAS_GAP / atlas.width, y: copies[1] / atlas.height, w: w / atlas.width, h: h / atlas.height }
-  }
+  const [living, dried] = COPIES.map((name, i) => packCopy(k, name, atlas, copies[i], w, h))
+  BakeCache.freeCanvas(atlas)
+  const bake = { w, h, solid, living, dried, bitten: false, bites: [] }
   bakedFor.set(k, bake)
   return bake
+}
+//
+// One copy off the atlas, packed without its empty part (ink-atlas.js), to be bitten.
+//
+function packCopy(k, name, atlas, oy, w, h) {
+  const copy = document.createElement('canvas')
+  copy.width = w
+  copy.height = h
+  copy.getContext('2d', { willReadFrequently: true }).drawImage(atlas, -ATLAS_GAP, -oy)
+  const ink = InkAtlas.create(k, name, copy, { isChanged: true })
+  BakeCache.freeCanvas(copy)
+  return ink
 }
 //
 // The bake as kept on an earlier visit (null: none, or of another size).

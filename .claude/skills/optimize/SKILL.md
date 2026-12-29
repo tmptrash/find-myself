@@ -103,6 +103,6 @@ Commit and push only when asked (`commit` skill).
 - A picture "not drawn meanwhile" may be the death's, a dialog's or the other end of the level's: look who made it.
 - A headless page shows no 120 Hz misses, and its GPU is a program: for smoothness ask the user to open the game with `?perf=1`.
 - Memory is read after a GC, and after the same number of rounds; the first round fills caches.
-- Load times only against the last commit in the same run; run them with nothing beside.
+- Load times only against the last commit in the same run; run them with nothing beside. `load-time.mjs` keeps macOS's sound service out of them (it held a load for 0.1 to 2.6 s); any other timing of a load still has it in.
 - Do not edit the project while a page of a test is loading.
 - Fewer draw calls are no aim by themselves: a frame that waits for the GPU's memory gets no faster by them.

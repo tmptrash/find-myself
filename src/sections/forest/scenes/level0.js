@@ -5012,6 +5012,12 @@ function mergeForestEarth(inst, leftTree) {
     excludeSpans: [pitSpan]
   })
   EarthMerge.markMerged([inst.chainBuoys, inst.appleBug, inst.earTrees, inst.shoreTree], earth)
+  //
+  // What only the merged sprite was made of goes off the GPU: the plain
+  // band and the stalk-eyes' roots are never drawn again.
+  //
+  earth && unloadSprite(k, BG_STATIC_COLOR)
+  earth && ChainBuoy.releaseRoots(inst.chainBuoys)
   return earth
 }
 //
@@ -5230,7 +5236,7 @@ function onDrawWorld(inst) {
   // the baked static earth+underground sprite covers that bleed in one draw.
   //
   shows(inst, Layers.LAYER.BACKDROP) && drawForestParallaxRows(inst)
-  drawWorldSpriteClipped(k, inst, inst.earth ?? FOREST_PLAIN_EARTH, 1)
+  drawWorldSpriteClipped(k, inst, inst.earth ?? EarthMerge.madeOn(k) ?? FOREST_PLAIN_EARTH, 1)
   drawEdgeEarth(inst)
   inst.pit && ForestCave.onDraw(inst.pit)
 }
@@ -7236,7 +7242,7 @@ function onBranchTrampolineBounce(inst) {
 // True when parallax static layer exists from prewarm.
 //
 function forestParallaxSpritesPrewarmed(k) {
-  return Boolean(k.getSprite(BG_STATIC_COLOR) && k.getSprite(parallaxTileName(BG_PAR_TREE1_COLOR, 0)))
+  return Boolean((k.getSprite(BG_STATIC_COLOR) || EarthMerge.madeOn(k)) && k.getSprite(parallaxTileName(BG_PAR_TREE1_COLOR, 0)))
 }
 //
 // Layout for anchor-fruit placement on the main tree canopy.

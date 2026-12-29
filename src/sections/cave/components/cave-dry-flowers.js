@@ -1,4 +1,5 @@
 import * as BakeCache from '../../../utils/bake-cache.js'
+import * as InkAtlas from '../../../utils/ink-atlas.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
@@ -339,8 +340,8 @@ export function onDrawRoots(inst, view) {
     const flower = inst.flowers[i]
     if (isUnseen(flower, view)) continue
     for (let n = SIDES.length; n < flower.humps.length; n++) drawArch(inst, flower.humps[n])
-    drawCell(inst, flower, flower.cells.ground[0][flower.humps[0].state], flower.x - GROUND_HALF, flower.ground - GROUND_UP)
-    drawCell(inst, flower, flower.cells.ground[1][flower.humps[1].state], flower.x - GROUND_LAP, flower.ground - GROUND_UP)
+    InkAtlas.onDraw(flower.cells.ground[0][flower.humps[0].state].ink, flower.x - GROUND_HALF, flower.ground - GROUND_UP, 1 / BAKE_OVER, view)
+    InkAtlas.onDraw(flower.cells.ground[1][flower.humps[1].state].ink, flower.x - GROUND_LAP, flower.ground - GROUND_UP, 1 / BAKE_OVER, view)
   }
 }
 
@@ -429,12 +430,6 @@ function drawCrumb(inst, crumb) {
   inst.k.drawRect({ pos: inst.pos.set(crumb.x, crumb.y - CRUMB_SIZE), width: CRUMB_SIZE, height: CRUMB_SIZE, color: crumb.pale ? inst.crumbPale : inst.crumbDark, opacity: Math.min(1, crumb.left * 2) })
 }
 //
-// One cell of the atlas drawn at a world top-left.
-//
-function drawCell(inst, flower, cell, x, y) {
-  inst.k.drawSprite({ sprite: flower.sprite, quad: cell.quad, width: cell.w, height: cell.h, pos: inst.pos.set(x, y) })
-}
-//
 // An outer hump (see ARCH) from where it starts, laid on the soil's slope.
 //
 function drawArch(inst, hump) {
@@ -477,11 +472,21 @@ function bake(k) {
   return out
 }
 //
-// Some flowers on one atlas (a row a flower), grained, loaded on this k.
+// Some flowers painted on one canvas (a row a flower), grained: the stalks
+// and heads, its left side, are loaded as they lie; the root pieces, mostly
+// empty in all their states, without their empty part (ink-atlas.js).
 //
 function bakePage(k, sprite, plans) {
   const sets = plans.map(cellsOf)
-  bakeAtlas(k, sprite, sets.map(set => [set.stalk, set.head, ...set.ground[0], ...set.ground[1]]), GRAIN_SEED)
+  const canvas = paintRows(sets.map(set => [set.stalk, set.head, ...set.ground[0], ...set.ground[1]]), GRAIN_SEED)
+  const tops = document.createElement('canvas')
+  tops.width = Math.ceil(Math.max(...sets.map(({ head }) => head.ax + head.w + 1)) * BAKE_OVER)
+  tops.height = canvas.height
+  tops.getContext('2d').drawImage(canvas, 0, 0)
+  loadCells(k, sprite, tops, sets.flatMap(set => [set.stalk, set.head]))
+  const pieces = sets.flatMap(set => set.ground.flat())
+  InkAtlas.createSheet(k, `${sprite}-roots`, canvas, pieces.map(({ ax, ay, w, h }) => ({ x: ax * BAKE_OVER, y: ay * BAKE_OVER, w: w * BAKE_OVER, h: h * BAKE_OVER }))).forEach((ink, i) => (pieces[i].ink = ink))
+  BakeCache.freeCanvas(canvas)
   plans.forEach(plan => BakeCache.freeCanvas(plan.laid))
   return plans.map((plan, i) => ({
     sprite,
@@ -504,15 +509,15 @@ function bakeArches(k) {
   const plans = ARCHES.map(({ root, side }, i) => ({ level: true, sheet, root, side, seed: ARCH_SEED + i }))
   plans.forEach(plan => (plan.laid = layGround(plan)))
   const rows = plans.map(plan => Array.from({ length: HUMP_STATES }, (_, state) => ({ w: GROUND_HALF, h: GROUND_UP + ARCH.down, paint: ctx => paintArch(ctx, plan, state) })))
-  bakeAtlas(k, ARCH_SPRITE, rows, ARCH_SEED)
+  loadCells(k, ARCH_SPRITE, paintRows(rows, ARCH_SEED), rows.flat())
   plans.forEach(plan => BakeCache.freeCanvas(plan.laid))
   return rows
 }
 //
-// Rows of cells painted on one atlas, grained, loaded on this k; each cell
-// given its place on it (`quad`).
+// Rows of cells painted on one canvas, grained; each cell given its place on
+// it (`ax`, `ay`, not yet BAKE_OVER).
 //
-function bakeAtlas(k, sprite, cells, seed) {
+function paintRows(cells, seed) {
   const width = Math.max(...cells.map(row => row.reduce((sum, cell) => sum + cell.w + 1, 0)))
   const rows = cells.map(row => Math.ceil(Math.max(...row.map(cell => cell.h))) + 1)
   const canvas = document.createElement('canvas')
@@ -531,12 +536,22 @@ function bakeAtlas(k, sprite, cells, seed) {
       ctx.clip()
       cell.paint(ctx)
       ctx.restore()
-      cell.quad = k.quad(x * BAKE_OVER / canvas.width, y * BAKE_OVER / canvas.height, cell.w * BAKE_OVER / canvas.width, cell.h * BAKE_OVER / canvas.height)
+      cell.ax = x
+      cell.ay = y
       x += cell.w + 1
     }
     y += rows[i]
   })
   applyForestFilmGrainToCanvas(canvas, seed)
+  return canvas
+}
+//
+// Such a canvas loaded on this k whole, each of the cells given its `quad`.
+//
+function loadCells(k, sprite, canvas, cells) {
+  const share = BAKE_OVER / canvas.width
+  const down = BAKE_OVER / canvas.height
+  cells.forEach(cell => (cell.quad = k.quad(cell.ax * share, cell.ay * down, cell.w * share, cell.h * down)))
   k.loadSprite(sprite, canvas, { singular: true, filter: 'linear' })
   BakeCache.freeCanvas(canvas)
 }

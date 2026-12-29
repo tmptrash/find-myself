@@ -135,8 +135,10 @@ export function nudge(inst, vx) {
 /**
  * Draws the mushrooms (in the world, in front of the slug).
  * @param {Object} inst - Glow shroom inst
+ * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
  */
-export function onDraw(inst) {
+export function onDraw(inst, view) {
+  if (isOutOfView(inst, view)) return
   if (inst.spring.bend && BentPlant.draw(inst.mesh, inst.pic, inst.spring.bend)) return
   inst.k.drawSprite({ sprite: inst.sprite, pos: inst.pos, width: inst.pic.w, height: inst.pic.h })
 }
@@ -144,11 +146,20 @@ export function onDraw(inst) {
 /**
  * Draws the glow round their caps (over what stands in front of them).
  * @param {Object} inst - Glow shroom inst
+ * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
  */
-export function onDrawGlow(inst) {
+export function onDrawGlow(inst, view) {
+  if (isOutOfView(inst, view)) return
   const breath = 1 - BREATH * (HALF + HALF * Math.sin(inst.k.time() * BREATH_HZ * TAU))
   const aside = inst.spring.bend * inst.tall * BentPlant.shareAt(CAP_UP)
   CaveGlow.drawGlow(inst.k, inst.x + aside, inst.capY, inst.haloR, inst.halo, HALO_ALPHA * breath)
+}
+//
+// Its glow reaches farthest, by a sway more to either side.
+//
+function isOutOfView({ x, capY, haloR, tall }, view) {
+  const reach = haloR + tall
+  return x < view.left - reach || x > view.right + reach || capY < view.top - reach || capY > view.bottom + reach
 }
 function mirrored(art) {
   const canvas = document.createElement('canvas')

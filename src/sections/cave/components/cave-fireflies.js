@@ -22,6 +22,7 @@ const FLICKER_SPEED_MIN = 1.2
 const FLICKER_SPEED_RANGE = 2.4
 const SPARK_FLICKER_DEPTH = 0.55
 const CULL_PAD = 24
+const CULL_PAD_X = 48
 //
 // Each looks as the forest's fireflies do (forest-firefly-picture.js): a small lamp hanging under a barely seen beetle, burning
 // steadily, dimming for a moment now and then. Its size is SIZE.least..+range of that picture's; it turns to the way it goes at
@@ -363,13 +364,12 @@ export function onUpdate(inst, heroPos = null, airborne = false, standing = null
 /**
  * Additive draw of every visible firefly and spark.
  * @param {Object} inst - Fireflies instance
- * @param {number} top - View top world Y
- * @param {number} bottom - View bottom world Y
+ * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
  */
-export function onDraw(inst, top, bottom) {
+export function onDraw(inst, view) {
   const k = inst.k
   const t = k.time()
-  drawAmbient(inst, isAbroad, t, top, bottom)
+  drawAmbient(inst, isAbroad, t, view)
   inst.sparks.forEach(s => {
     const fade = s.life / s.maxLife
     const flicker = flickerAt(t, s, SPARK_FLICKER_DEPTH)
@@ -381,12 +381,11 @@ export function onDraw(inst, top, bottom) {
  * Additive draw of the ones flying to the nest or away from it, in front
  * of the nest (so each is seen going into a hole and coming out of one).
  * @param {Object} inst - Fireflies instance
- * @param {number} top - View top world Y
- * @param {number} bottom - View bottom world Y
+ * @param {{left: number, top: number, right: number, bottom: number}} view - World rect in sight
  */
-export function onDrawNest(inst, top, bottom) {
+export function onDrawNest(inst, view) {
   const t = inst.k.time()
-  drawAmbient(inst, isByNest, t, top, bottom)
+  drawAmbient(inst, isByNest, t, view)
 }
 //
 // Its lamp burning on, and the way it is turned.
@@ -406,24 +405,24 @@ function isByNest({ state }) {
 //
 // The wandering ones of a kind (`isOf`): all their glows, then all their bodies.
 //
-function drawAmbient(inst, isOf, t, top, bottom) {
+function drawAmbient(inst, isOf, t, view) {
   const { k, ambient, look } = inst
   for (let i = 0; i < ambient.length; i++) {
     const f = ambient[i]
-    if (!isOf(f) || isOutOfView(f, top, bottom)) continue
+    if (!isOf(f) || isOutOfView(f, view)) continue
     const seen = FireflyPicture.shownOf(f) * f.fade * f.vis
     FireflyPicture.drawGlow(look, f.x, f.y, f.size, seen)
     f.state === STATE.PERCHED && Glow.drawGlow(k, f.x, f.y, PERCH_HALO_R, inst.glowRgb, PERCH_HALO_OPACITY * seen)
   }
   for (let i = 0; i < ambient.length; i++) {
     const f = ambient[i]
-    if (!isOf(f) || isOutOfView(f, top, bottom)) continue
+    if (!isOf(f) || isOutOfView(f, view)) continue
     const rests = f.sits || f.state === STATE.PERCHED
     FireflyPicture.drawBody(look, f.x, f.y, f.size, f.facing, rests ? 0 : t + f.phase, FireflyPicture.shownOf(f), f.fade * f.vis)
   }
 }
-function isOutOfView(f, top, bottom) {
-  return f.y < top - CULL_PAD || f.y > bottom + CULL_PAD
+function isOutOfView(f, view) {
+  return f.y < view.top - CULL_PAD || f.y > view.bottom + CULL_PAD || f.x < view.left - CULL_PAD_X || f.x > view.right + CULL_PAD_X
 }
 //
 // One at the nest: flying to its hole (dimming as it gets there), inside

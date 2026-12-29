@@ -127,9 +127,10 @@ export function brush(inst, bodies, dt) {
 /**
  * Draws the sandy floor (over the soil, under the algae).
  * @param {Object} inst - Lake instance
+ * @param {{left: number, right: number, top: number, bottom: number}} view - Visible world rect
  */
-export function onDrawSand(inst) {
-  LakeSand.onDraw(inst.sand)
+export function onDrawSand(inst, view) {
+  LakeSand.onDraw(inst.sand, view)
 }
 
 /**

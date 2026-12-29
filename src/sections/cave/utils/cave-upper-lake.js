@@ -1,6 +1,7 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
+import * as InkAtlas from '../../../utils/ink-atlas.js'
 import * as Lake from '../../../components/lake.js'
 import * as Water from '../../../components/water.js'
 import { CAVE_CFG } from '../cfg.js'
@@ -166,12 +167,14 @@ export function create(k) {
 /**
  * Draws its algae's glow.
  * @param {Object} inst - Upper lake instance
+ * @param {{left: number, right: number, top: number, bottom: number}} view - Visible world rect
  */
-export function onDrawGlow(inst) {
+export function onDrawGlow(inst, view) {
   const t = inst.k.time() * ALGAE_HZ * TAU
   const blades = inst.algae.blades
   for (let i = 0; i < blades.length; i++) {
     const mid = blades[i].spine[Math.floor(blades[i].spine.length * HALF)]
+    if (mid.x + ALGAE_GLOW_R < view.left || mid.x - ALGAE_GLOW_R > view.right || mid.y + ALGAE_GLOW_R < view.top || mid.y - ALGAE_GLOW_R > view.bottom) continue
     const breath = 1 - ALGAE_BREATH * (HALF + HALF * Math.sin(t + blades[i].phase))
     CaveGlow.drawGlow(inst.k, mid.x, mid.y, ALGAE_GLOW_R, inst.glowColor, ALGAE_GLOW_ALPHA * breath)
   }
@@ -197,7 +200,7 @@ export function onDrawBed(inst, view) {
   const k = inst.k
   const box = inst.look.box
   if (view.top > box.y2 || view.right < box.x1) return
-  k.drawSprite({ sprite: STONE_SPRITE, pos: k.vec2(box.x1, box.y1), width: box.x2 - box.x1, height: box.y2 - box.y1 })
+  InkAtlas.onDraw(inst.look.bed, box.x1, box.y1, 1 / BED_BAKE, view)
   Lake.drawAlgaeField(k, inst.algae)
   inst.fish.forEach(UpperFish.onDraw)
 }
@@ -208,8 +211,8 @@ export function onDrawBed(inst, view) {
  * @param {{left: number, right: number, top: number}} view - Visible world rect
  */
 export function onDrawChannels(inst, view) {
-  const box = inst.look.channels
-  view.top < box.y2 && view.right > box.x1 && inst.k.drawSprite({ sprite: CHANNEL_SPRITE, pos: inst.k.vec2(box.x1, box.y1), width: box.x2 - box.x1, height: box.y2 - box.y1 })
+  const { box, ink } = inst.look.channels
+  view.top < box.y2 && view.right > box.x1 && InkAtlas.onDraw(ink, box.x1, box.y1, 1 / CHANNEL_BAKE, view)
 }
 
 /**
@@ -240,9 +243,9 @@ function bake(k, rng) {
     Atlas.drawPiece(ctx, Atlas.GROUND_ROCKS[Math.floor(rng() * Atlas.GROUND_ROCKS.length)], x, sandTop(x) + h * STONE_SINK, h, { flip: rng() < HALF })
   }
   applyForestFilmGrainToCanvas(canvas, STONE_GRAIN_SEED)
-  k.loadSprite(STONE_SPRITE, canvas, { singular: true, filter: 'linear' })
-  const fish = bakeFish(k)
-  return { box, fish, channels: bakeChannels(k) }
+  const bed = InkAtlas.create(k, STONE_SPRITE, canvas)
+  BakeCache.freeCanvas(canvas)
+  return { box, bed, fish: bakeFish(k), channels: bakeChannels(k) }
 }
 //
 // The channels' picture's box grown to hold the wet band under the bed.
@@ -327,9 +330,9 @@ function bakeChannels(k) {
   paintBandSand(ctx)
   Groove.keepInSoil(ctx, box, CHANNEL_BAKE, box.y1, (x, y) => y >= Layout.upperBedAt(x))
   applyForestFilmGrainToCanvas(canvas, CHANNEL_GRAIN_SEED)
-  k.loadSprite(CHANNEL_SPRITE, canvas, { singular: true, filter: 'linear' })
+  const ink = InkAtlas.create(k, CHANNEL_SPRITE, canvas)
   BakeCache.freeCanvas(canvas)
-  return box
+  return { box, ink }
 }
 //
 // Every kind's picture cut from the big lake's fish, FISH_LEN px long (at

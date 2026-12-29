@@ -1,4 +1,5 @@
 import { CFG } from '../../../cfg.js'
+import * as BakeCache from '../../../utils/bake-cache.js'
 import { getRGB } from '../../../utils/helper.js'
 import * as Ring from '../../../utils/ring-draw.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
@@ -1070,17 +1071,19 @@ function eyeRadius(open) {
   return EYE_R * SCALE * (1 + EYE_GROW * open)
 }
 //
-// The picture cut into its parts, baked once per page at BAKE_OVER times
+// The picture cut into its parts, baked once per live k at BAKE_OVER times
 // its drawn size (the stalk's middle as a seamless repeat), grained,
-// loaded once per live k; per part its quad, drawn size, left column and
+// loaded and given back; per part its quad, drawn size, left column and
 // rows.
 //
 function bake(k, lake, x) {
   if (bakedFor.has(k)) return
-  atlas ??= buildAtlas(lake, x)
-  if (!atlas) return
-  k.loadSprite(SPRITE, atlas.canvas, { singular: true, filter: 'linear' })
-  bakedFor.set(k, atlas.parts)
+  const baked = buildAtlas(lake, x)
+  if (!baked) return
+  atlas = baked
+  k.loadSprite(SPRITE, baked.canvas, { singular: true, filter: 'linear' })
+  BakeCache.freeCanvas(baked.canvas)
+  bakedFor.set(k, baked.parts)
 }
 function buildAtlas(lake, x) {
   const src = Atlas.piece('trumpet')

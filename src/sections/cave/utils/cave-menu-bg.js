@@ -335,7 +335,7 @@ function drawWorldLife(inst) {
   inst.eyes.forEach(eye => StalkEye.draw(eye))
   drawLights(inst)
   inst.front && Front.onDraw(inst.front, inst.world, Front.FRONT_PART.ROCK_PLANTS)
-  Fireflies.onDraw(inst.fireflies, inst.world.top, inst.world.bottom)
+  Fireflies.onDraw(inst.fireflies, inst.world)
   inst.front && Front.onDraw(inst.front, inst.world, Front.FRONT_PART.PLANTS)
   inst.haggy && Haggy.onDraw(inst.haggy, HaggyPrey.onDraw)
   inst.lake && Lurker.isOut(inst.lurker) && !Lurker.amongPlants(inst.lurker) && Lurker.onDraw(inst.lurker, inst.world, drawHeldRunner, true)
@@ -347,7 +347,7 @@ function drawWorldLife(inst) {
 function drawLights(inst) {
   if (!inst.lantern) return
   Lantern.onDrawGlow(inst.lantern, inst.world)
-  Fireflies.onDrawNest(inst.fireflies, inst.world.top, inst.world.bottom)
+  Fireflies.onDrawNest(inst.fireflies, inst.world)
 }
 //
 // The lake as in the level (its fish are under the soil, its algae with

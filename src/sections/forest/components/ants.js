@@ -122,11 +122,12 @@ const bakedFor = new WeakSet()
  * @param {number} [cfg.scale=1] - Their size and pace over the level's
  * @param {number|null} [cfg.carriedZ=null] - The draw z of one carried (carry)
  * @param {number|null} [cfg.count=null] - How many there are in all (none: as many as their places have)
+ * @param {{x1: number, x2: number}|null} [cfg.stage=null] - With no view given to onUpdate, the X span drawn (they live past it all the same)
  * @returns {Object} Ants inst
  */
-export function create({ k, places, grounds, groundAt, groundZ, scale = 1, carriedZ = null, count = null }) {
+export function create({ k, places, grounds, groundAt, groundZ, scale = 1, carriedZ = null, count = null, stage = null }) {
   bakedFor.has(k) || bake(k)
-  const inst = { k, groundAt, scale, carriedZ, isHidden: false, view: null, ground: new Map(), groundAge: 0, ants: [], homes: [], usual: 0, v: k.vec2(0, 0), color: k.rgb(255, 255, 255), spot: {} }
+  const inst = { k, groundAt, scale, carriedZ, isHidden: false, view: null, stage, ground: new Map(), groundAge: 0, ants: [], homes: [], usual: 0, v: k.vec2(0, 0), color: k.rgb(255, 255, 255), spot: {} }
   const homes = grounds.map(ground => ({ ...ground, isGround: true, z: groundZ, ants: Math.round((ground.x2 - ground.x1) / GROUND_STEP), doors: places.flatMap(({ doors }) => doors.filter(({ x }) => x > ground.x1 && x < ground.x2)) }))
   homes.forEach(ground => {
     ground.nests = ground.doors.flatMap(door => door.to.leads.filter(({ to }) => to.isNest).map(({ at }) => ({ ...door, way: Math.abs(at - door.at) * AntPlace.pointOn(door.to, at, 0, inst.spot).long })))
@@ -376,8 +377,9 @@ function overGround(inst, x) {
   return y - GROUND_LIFT * inst.scale
 }
 function onDraw(inst, z) {
-  const { ants, view, v, carriedZ, isHidden } = inst
+  const { ants, v, carriedZ, isHidden } = inst
   if (isHidden) return
+  const view = inst.view ?? inst.stage
   for (const ant of ants) {
     if ((ant.isCarried ? carriedZ : ant.home.z) !== z || ant.isCaught || (view && (ant.x < view.x1 - VIEW_PAD || ant.x > view.x2 + VIEW_PAD))) continue
     const { turn, showsUnder } = ant.home

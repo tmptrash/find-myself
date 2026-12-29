@@ -4745,6 +4745,7 @@ function feelRunners(inst) {
 function settleBakes() {
   const scope = Layout.BAKE_SCOPE
   CaveBakes.keepWorld(scope)
+  Front.releasePicture()
   Scene.releaseBakeInputs()
   BakeCache.release(scope)
   BakeCache.save(scope)
@@ -4817,9 +4818,9 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_ECO), { draw: () => Eco.onDraw(inst.eco, inst.drawView) }])
   k.add([k.z(Z_FLOWER_ROOTS), { draw: () => shows(inst, Layers.LAYER.DRY_FLOWERS) && DryFlowers.onDrawRoots(inst.dryFlowers, inst.drawView) }])
   k.add([k.z(Z_FLOWERS), { draw: () => shows(inst, Layers.LAYER.DRY_FLOWERS) && DryFlowers.onDraw(inst.dryFlowers, inst.drawView) }])
-  k.add([k.z(Z_GLOW_SHROOM), { draw: () => inst.glowShrooms.forEach(GlowShroom.onDraw) }])
-  k.add([k.z(Z_GLOW), { draw: () => inst.glowShrooms.forEach(GlowShroom.onDrawGlow) }])
-  k.add([k.z(Z_GLOW), { draw: () => UpperLake.onDrawGlow(inst.upperLake) }])
+  k.add([k.z(Z_GLOW_SHROOM), { draw: () => inst.glowShrooms.forEach(shroom => GlowShroom.onDraw(shroom, inst.drawView)) }])
+  k.add([k.z(Z_GLOW), { draw: () => inst.glowShrooms.forEach(shroom => GlowShroom.onDrawGlow(shroom, inst.drawView)) }])
+  k.add([k.z(Z_GLOW), { draw: () => UpperLake.onDrawGlow(inst.upperLake, inst.drawView) }])
   k.add([k.z(Z_GLOW), { draw: () => Drip.onDrawGlow(inst.drip) }])
   k.add([k.z(Z_GLOW), { draw: () => Drip.onDrawGlow(inst.seepDrip) }])
   k.add([k.z(Z_GLOW), { draw: () => drawPoolDripGlow(inst) }])
@@ -4928,7 +4929,7 @@ function drawTerrain(inst) {
   const view = inst.drawView
   Terrain.onDraw(inst.terrain, view)
   shows(inst, Layers.LAYER.ALGAE) && Front.onDraw(inst.front, view, Front.FRONT_PART.BED_PLANTS)
-  inst.lakeSeen && CaveLake.onDrawSand(inst.lake)
+  inst.lakeSeen && CaveLake.onDrawSand(inst.lake, inst.drawView)
   inst.lakeSeen && shows(inst, Layers.LAYER.ALGAE) && CaveLake.onDrawAlgae(inst.lake)
   shows(inst, Layers.LAYER.MUSHROOM) && Lantern.onDraw(inst.lantern, view)
   Drip.onDraw(inst.drip)
@@ -4974,7 +4975,7 @@ function drawRosette(inst) {
 function drawLights(inst) {
   const view = inst.drawView
   shows(inst, Layers.LAYER.MUSHROOM) && Lantern.onDrawGlow(inst.lantern, view)
-  shows(inst, Layers.LAYER.FIREFLIES) && Fireflies.onDrawNest(inst.fireflies, view.top, view.bottom)
+  shows(inst, Layers.LAYER.FIREFLIES) && Fireflies.onDrawNest(inst.fireflies, view)
   shows(inst, Layers.LAYER.SWARM) && Swarm.onDraw(inst.swarm)
 }
 //
@@ -5870,7 +5871,7 @@ function drawStriders(inst, under) {
 }
 function drawFireflies(inst) {
   const view = inst.drawView
-  shows(inst, Layers.LAYER.FIREFLIES) && Fireflies.onDraw(inst.fireflies, view.top, view.bottom)
+  shows(inst, Layers.LAYER.FIREFLIES) && Fireflies.onDraw(inst.fireflies, view)
 }
 //
 // Esc → menu; the level gone on scene leave or native engine teardown (one

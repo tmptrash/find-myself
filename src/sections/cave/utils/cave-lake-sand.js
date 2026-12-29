@@ -1,5 +1,6 @@
 import * as Lake from '../../../components/lake.js'
 import * as LakeSand from '../../../components/lake-sand.js'
+import * as InkAtlas from '../../../utils/ink-atlas.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { noise1 } from '../../../utils/value-noise.js'
 import { CAVE_CFG } from '../cfg.js'
@@ -52,7 +53,7 @@ export function create(k, cfg) {
   const rims = beds.map((bed, i) => bed - Math.max(0, evened(raw, i) + waver(x1 + i, bed - cfg.surfaceY)))
   const box = bakedFor.get(k) ?? bake(k, x1, beds, rims)
   bakedFor.set(k, box)
-  return { k, x1, rims, box, pos: k.vec2(box.x1, box.y1) }
+  return { x1, rims, box }
 }
 
 /**
@@ -68,9 +69,10 @@ export function rimAt(inst, x) {
 /**
  * Draws it (over the soil, under all that lives in the water).
  * @param {Object} inst - Lake sand instance
+ * @param {{left: number, right: number, top: number, bottom: number}} view - Visible world rect
  */
-export function onDraw(inst) {
-  inst.k.drawSprite({ sprite: SPRITE, pos: inst.pos })
+export function onDraw({ box }, view) {
+  InkAtlas.onDraw(box.ink, box.x1, box.y1, 1, view)
 }
 //
 // How high the sand would rise at a column by its own slope and depth.
@@ -105,10 +107,10 @@ function bake(k, x1, beds, rims) {
   Lake.paintFloorVolume(ctx, { width: canvas.width, topAt, bottomAt, colors: SHADE })
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
   fadeEdge(ctx, canvas.width, bottomAt)
-  k.loadSprite(SPRITE, canvas, { singular: true, filter: 'linear' })
+  const ink = InkAtlas.create(k, SPRITE, canvas)
   canvas.width = 0
   canvas.height = 0
-  return { x1, y1 }
+  return { x1, y1, ink }
 }
 //
 // The near edge thinning out (see FADE).

@@ -1740,7 +1740,7 @@ function createMenuAnts({ k, forestLayout, forestPieces, earTrees, forestEyes, p
     WaterFlower.antPlace(flower, MENU_WATER_FLOWER_Z + MENU_ANT_OVER)
   ]
   const ways = forestMenuAntWays(forestLayout, stones, earTrees, { ground: MENU_ANT_Z, trees: MENU_ANT_Z }, lived)
-  return Ants.create({ k, ...ways, groundAt: forestLayout.groundAt, groundZ: MENU_ANT_Z, scale: forestLayout.scale })
+  return Ants.create({ k, ...ways, groundAt: forestLayout.groundAt, groundZ: MENU_ANT_Z, scale: forestLayout.scale, stage: { x1: 0, x2: k.width() } })
 }
 //
 // The level's lake for the menu layout (sprites keyed by window size, since

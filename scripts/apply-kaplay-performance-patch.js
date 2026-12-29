@@ -207,6 +207,50 @@ const PAGE_LAZY_FIT_NEW = '&&r.h===1))return this._single(e);({el:u,ctx:f,tex:p}
 const PAGE_LAZY_WHITE_OLD = '{el:{width:r,height:n},tex:o}=e._curMap,'
 const PAGE_LAZY_WHITE_NEW = '{el:{width:r,height:n},tex:o}=e._curMap||e._newTexture(),'
 //
+// Direct-to-screen frames on a scaled world too. The viewport is kept in the
+// canvas's px over the pixel density, and the patch compared it with the
+// canvas's px as they are: the same only where the density is 1. On every
+// phone and tablet, and on a monitor wider than the world, each frame still
+// went through the offscreen buffer, a full-screen copy and two buffers of
+// the screen's size for nothing.
+//
+const FRAME_SCALED_OLD = 'e.viewport.width===e.gl.drawingBufferWidth&&e.viewport.height===e.gl.drawingBufferHeight'
+const FRAME_SCALED_NEW =
+  'Math.abs(e.viewport.width*e.pixelDensity-e.gl.drawingBufferWidth)<.01&&Math.abs(e.viewport.height*e.pixelDensity-e.gl.drawingBufferHeight)<.01'
+//
+// Texture packer pages of 2048 x 1024, half of Kaplay's own (8 MB, not 16):
+// a scene rarely fills more — the ready screen has three small pictures on
+// its page, the cave eighteen — and one picture too many for a page took
+// another 16 MB. PACK_BIG's share is of this page too: middling pictures, that
+// left the forest's three pages half empty, have textures of their own size.
+//
+const PAGE_HALF_OLD = 'this._w=o;this._h=s;this._pad=i}'
+const PAGE_HALF_NEW = 'this._w=o;this._h=s/2;this._pad=i}'
+//
+// A picture that does not fit on the page being filled is tried on the ones
+// begun before it, and only then takes a new page: Kaplay never came back to
+// a page, however much room (or what an unloaded picture left) was on it.
+//
+const PAGE_BACK_OLD = 'if(!S())for(let O of this._used.values()){'
+const PAGE_BACK_NEW = 'let V=()=>{d=A=a;if(!S())for(let O of this._used.values()){'
+const PAGE_BACK_END_OLD = '(d=M.x,A=M.y+G,S())){O.used|=2;break}}}P||('
+const PAGE_BACK_END_NEW =
+  '(d=M.x,A=M.y+G,S())){O.used|=2;break}}}};V();if(!P)for(let O of this._tex2Map.values()){if(O===this._curMap)continue;({el:u,ctx:f,tex:p}=O);V();if(P){this._curMap=O;break}}P||('
+//
+// The engine's own framebuffer only when a frame first needs it. Frames go
+// straight onto the canvas (see "Direct-to-screen frames"), yet Kaplay made
+// its screen-sized framebuffer as the engine started and after each resize:
+// a picture and a depth and stencil buffer of the whole screen, never drawn
+// to (11 MB in a 1600x900 window, more on a phone). A stand-in of the same
+// size takes its place and makes the real one once something binds it.
+//
+const FRAME_BUFFER_OLD =
+  's=e.width&&e.height?new Je(t,e.width*n*e.scale,e.height*n*e.scale):new Je(t,o.drawingBufferWidth,o.drawingBufferHeight),i=null'
+const FRAME_BUFFER_NEW =
+  's=(t.lazyFb=(w,h)=>{let b=null,m=()=>b||(b=new Je(t,w,h));return{width:w,height:h,get tex(){return m().tex},bind(){m().bind()},unbind(){m().unbind()},free(){b&&b.free(),b=null}}},e.width&&e.height?t.lazyFb(e.width*n*e.scale,e.height*n*e.scale):t.lazyFb(o.drawingBufferWidth,o.drawingBufferHeight)),i=null'
+const FRAME_BUFFER_RESIZE_OLD = 'l.gfx.frameBuffer=new Je(l.gfx.ggl,l.gfx.ggl.gl.drawingBufferWidth,'
+const FRAME_BUFFER_RESIZE_NEW = 'l.gfx.frameBuffer=l.gfx.ggl.lazyFb(l.gfx.ggl.gl.drawingBufferWidth,'
+//
 // The typed queues rewrite the push-limit patch's line, so their marker
 // stands for both.
 //
@@ -305,7 +349,11 @@ const PATCHES = [
       [PAGE_LAZY_FIT_OLD, PAGE_LAZY_FIT_NEW],
       [PAGE_LAZY_WHITE_OLD, PAGE_LAZY_WHITE_NEW]
     ]
-  }
+  },
+  { markers: ['e.viewport.width*e.pixelDensity'], pairs: [[FRAME_SCALED_OLD, FRAME_SCALED_NEW]] },
+  { markers: ['this._h=s/2'], pairs: [[PAGE_HALF_OLD, PAGE_HALF_NEW]] },
+  { markers: ['let V=()=>{d=A=a;'], pairs: [[PAGE_BACK_OLD, PAGE_BACK_NEW], [PAGE_BACK_END_OLD, PAGE_BACK_END_NEW]] },
+  { markers: ['t.lazyFb='], pairs: [[FRAME_BUFFER_OLD, FRAME_BUFFER_NEW], [FRAME_BUFFER_RESIZE_OLD, FRAME_BUFFER_RESIZE_NEW]] }
 ]
 
 for (const name of DIST_FILES) {

@@ -28,11 +28,12 @@ const OUT = process.env.OUT || path.join(os.tmpdir(), 'rootward-test')
  * @param {Object} [opts.view=DESKTOP] - Viewport
  * @param {Function} [opts.before] - Run in the page before its own scripts
  * @param {number} [opts.tries=TRIES] - How many pages may hang
+ * @param {Array<string>} [opts.args=[]] - More of the browser's own flags
  * @returns {Promise<*>} What the test returned
  */
-export async function run(test, { view = DESKTOP, before, tries = TRIES } = {}) {
+export async function run(test, { view = DESKTOP, before, tries = TRIES, args = [] } = {}) {
   for (let n = 1; ; n++) {
-    const browser = await puppeteer.launch({ headless: true, args: ARGS, protocolTimeout: WAIT * 3 })
+    const browser = await puppeteer.launch({ headless: true, args: [...ARGS, ...args], protocolTimeout: WAIT * 3 })
     try {
       const page = await browser.newPage()
       const errors = []

@@ -1,5 +1,7 @@
 import { getRGB } from '../../../utils/helper.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
+import * as BakeCache from '../../../utils/bake-cache.js'
+import * as InkAtlas from '../../../utils/ink-atlas.js'
 import * as Growth from '../../../utils/root-growth.js'
 import * as RootNet from '../../../utils/root-net.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
@@ -71,7 +73,7 @@ const CLOD_FADE = 0.3
 const GRAVITY = 1300
 const VIEW_PAD = 20
 const HALF = 0.5
-const bakedFor = new WeakSet()
+const bakedFor = new WeakMap()
 
 /**
  * Creates the hole (shut by the eye's roots till it is opened).
@@ -83,8 +85,7 @@ const bakedFor = new WeakSet()
 export function create(cfg) {
   const { k, isOpen } = cfg
   const box = boxOf()
-  bakedFor.has(k) || bake(k, box)
-  bakedFor.add(k)
+  bakedFor.has(k) || bakedFor.set(k, bake(k, box))
   const colors = CAVE_CFG.denHole
   return {
     k,
@@ -93,8 +94,7 @@ export function create(cfg) {
     share: isOpen ? 1 : 0,
     clods: [],
     tones: colors.clods.map(hex => getRGB(k, hex)),
-    draw: { sprite: HANGING, pos: k.vec2(box.x1, box.y1), width: box.x2 - box.x1, height: box.y2 - box.y1 },
-    shut: { sprite: SHUT, pos: k.vec2(Layout.DEN_HOLE.x - PLUG_BOX.half, box.ground - PLUG_BOX.up), width: PLUG_BOX.half * 2, height: PLUG_BOX.up + PLUG_BOX.down, opacity: 1 },
+    pics: bakedFor.get(k),
     tuft: { sprite: ROOTS, pos: k.vec2(-TUFT_BOX.half, -TUFT_BOX.up), width: TUFT_BOX.half * 2, height: TUFT_BOX.up + TUFT_BOX.down },
     clod: { pos: k.vec2(0, 0), radius: 1, color: null, opacity: 1 }
   }
@@ -140,10 +140,8 @@ export function onUpdate(inst, dt) {
 export function onDraw(inst, view) {
   const { box } = inst
   if (view.right < box.x1 - VIEW_PAD || view.left > box.x2 + VIEW_PAD || view.bottom < box.y1 - VIEW_PAD) return
-  inst.k.drawSprite(inst.draw)
-  if (inst.share >= 1) return
-  inst.shut.opacity = 1 - inst.share
-  inst.k.drawSprite(inst.shut)
+  InkAtlas.onDraw(inst.pics.ends, box.x1, box.y1, 1 / SCALE, view)
+  inst.share < 1 && InkAtlas.onDraw(inst.pics.shut, Layout.DEN_HOLE.x - PLUG_BOX.half, box.ground - PLUG_BOX.up, 1 / SCALE, view, 1 - inst.share)
 }
 
 /**
@@ -182,9 +180,13 @@ function boxOf() {
   return { x1: Math.floor(Math.min(...xs) - PAD), x2: Math.ceil(Math.max(...xs) + PAD), y1: Math.floor(ground), y2: Layout.WORLD_H, ground }
 }
 function bake(k, box) {
-  bakeEnds(k, box)
   bakeRoots(k)
-  bakeShut(k)
+  return { ends: bakeEnds(k, box), shut: bakeShut(k) }
+}
+function packed(k, sprite, canvas) {
+  const ink = InkAtlas.create(k, sprite, canvas)
+  BakeCache.freeCanvas(canvas)
+  return ink
 }
 //
 // The torn roots' ends (ENDS), hanging out of its walls into it.
@@ -202,7 +204,7 @@ function bakeEnds(k, box) {
   })
   Growth.paint(ctx, { limbs: [], lines, necks: [] }, inks(), box.x1, box.y1)
   applyForestFilmGrainToCanvas(canvas, ENDS_GRAIN)
-  k.loadSprite(HANGING, canvas, { singular: true, filter: 'linear' })
+  return packed(k, HANGING, canvas)
 }
 function bakeRoots(k) {
   const canvas = canvasOf(TUFT_BOX.half * 2, TUFT_BOX.up + TUFT_BOX.down)
@@ -233,7 +235,7 @@ function bakeShut(k) {
   const limbs = lines.flatMap(line => Growth.sprout(rng, line, anywhere, PLUG_LIMBS, taken))
   paintOwn(canvas, limbs, lines, PLUG_BOX.half, PLUG_BOX.up)
   applyForestFilmGrainToCanvas(canvas, SHUT_GRAIN)
-  k.loadSprite(SHUT, canvas, { singular: true, filter: 'linear' })
+  return packed(k, SHUT, canvas)
 }
 //
 // The eye's own roots off its foot (`x`, `y` on the canvas): brown as all the cave's, and over that the

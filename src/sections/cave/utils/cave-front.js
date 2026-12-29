@@ -92,9 +92,19 @@ const loadedFor = new WeakSet()
  */
 export function create(k) {
   atlas ??= bakeAtlas()
-  loadedFor.has(k) || k.loadSprite(SPRITE, atlas.canvas)
+  loadedFor.has(k) || k.loadSprite(SPRITE, pictureOf(atlas))
   loadedFor.add(k)
   return { k, cells: atlas.cells, standing: standingCells(atlas.cells), behind: atlas.cells.flatMap((cell, i) => (isBehind(cell) ? [i] : [])), pos: k.vec2(0, 0), plants: true, springs: atlas.cells.map(BentPlant.createSpring), moving: new Set(), mesh: BentPlant.createMesh(k, SPRITE) }
+}
+
+/**
+ * Gives the atlas's picture back once all that is read off it has been (it is on the GPU, and in the store): asked for again, it is
+ * taken from there, or painted anew.
+ */
+export function releasePicture() {
+  if (!atlas?.canvas) return
+  BakeCache.freeCanvas(atlas.canvas)
+  atlas.canvas = null
 }
 
 /**
@@ -279,7 +289,7 @@ function cellLayer(cell) {
   canvas.width = cell.w
   canvas.height = cell.h
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  ctx.drawImage(atlas.canvas, cell.ax, cell.ay, cell.w, cell.h, 0, 0, cell.w, cell.h)
+  ctx.drawImage(pictureOf(atlas), cell.ax, cell.ay, cell.w, cell.h, 0, 0, cell.w, cell.h)
   return { canvas, ctx, x: cell.x, y: cell.y }
 }
 //
@@ -291,6 +301,13 @@ function cellLayer(cell) {
 //
 function bakeAtlas() {
   return keptAtlas() ?? paintAtlas()
+}
+//
+// The atlas's picture, there or got again (see releasePicture).
+//
+function pictureOf(baked) {
+  baked.canvas ??= BakeCache.image(Layout.BAKE_SCOPE, ATLAS_BAKE) ?? paintAtlas().canvas
+  return baked.canvas
 }
 function keptAtlas() {
   const kept = BakeCache.json(Layout.BAKE_SCOPE, CELLS_BAKE)

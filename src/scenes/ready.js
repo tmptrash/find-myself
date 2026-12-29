@@ -14,6 +14,7 @@ import * as Fullscreen from '../utils/fullscreen.js'
 import { registerEngineTeardown } from '../utils/engine-teardown.js'
 import { getActiveSceneName } from '../utils/engine-switch.js'
 import { unloadSprite } from '../utils/sprite-unload.js'
+import * as InkAtlas from '../utils/ink-atlas.js'
 import * as HeroGesture from '../utils/hero-gesture.js'
 import { TURN_LOUD } from '../utils/hero-foot-fx.js'
 import { loadHeroSprites, loadHeroGlances, HERO_SPRITE_PREFIX, HERO_FEET_OFFSET_Y, heroLookSpriteName, heroWinkSpriteName, createRunLegs, drawRunningHero, createStandLegs, drawStandingHero } from '../components/hero.js'
@@ -598,10 +599,10 @@ export function sceneReady(k) {
     // sky under it.
     //
     const title = ReadyTitle.create({ k, size: TITLE_SIZE })
-    const { ground, rests, perches } = buildReadyStaticSprite(k)
+    const { ground, rests, perches, stones } = buildReadyStaticSprite(k)
     k.add([k.pos(0, 0), k.z(Z_SKY), { draw() { spiderState.departureFade > 0 && onDrawBg(k, READY_SKY_SPRITE) } }])
     k.add([k.pos(0, 0), k.z(Z_SCENERY), { draw() { spiderState.departureFade > 0 && onDrawBg(k, READY_STATIC_SPRITE) } }])
-    k.add([k.pos(0, 0), k.z(Z_FRONT_STONES), { draw() { onDrawBg(k, READY_STONES_SPRITE, spiderState.departureFade) } }])
+    k.add([k.pos(0, 0), k.z(Z_FRONT_STONES), { draw() { onDrawStones(stones, spiderState.departureFade) } }])
     //
     // Twinkling star field over the sky.
     //
@@ -785,19 +786,24 @@ function skyTop() {
   return CFG.visual.colors.ready.skyTop
 }
 //
-// Draws a full-screen baked layer of the background: the sky, the scenery,
-// or the boulders in front of it (over the hero, so over the veil: they
-// fade by their own opacity).
+// Draws a full-screen baked layer of the background: the sky or the scenery.
 //
-function onDrawBg(k, sprite, opacity = 1) {
-  if (opacity <= 0) return
+function onDrawBg(k, sprite) {
   k.drawSprite({
     sprite,
     pos: k.vec2(-edgeOverscan(), -edgeOverscan()),
     width: VIEW_W + edgeOverscan() * 2,
-    height: VIEW_H + edgeOverscan() * 2,
-    opacity
+    height: VIEW_H + edgeOverscan() * 2
   })
+}
+//
+// The boulders in front of the scenery (over the hero, so over the veil: they
+// fade by their own opacity), just as large: a picture of the whole screen
+// with ink at its two sides only.
+//
+function onDrawStones(stones, opacity) {
+  const over = edgeOverscan()
+  opacity > 0 && InkAtlas.onDraw(stones, -over, -over, (VIEW_W + over * 2) / stones.w, null, opacity, (VIEW_H + over * 2) / stones.h)
 }
 //
 // The night the scene goes out into as the hero leaves: one veil of the
@@ -822,13 +828,13 @@ function buildReadyStaticSprite(k) {
   const perches = Scenery.laidPerches()
   bakeScenery(k, READY_SKY_SPRITE, names.sky, Scenery.paintSky)
   bakeScenery(k, READY_STATIC_SPRITE, names.picture, ctx => Scenery.paint(ctx, paintVignette, textSpots()))
-  bakeScenery(k, READY_STONES_SPRITE, names.stones, Scenery.paintFront)
+  const stones = bakeScenery(k, READY_STONES_SPRITE, names.stones, Scenery.paintFront, packStones)
   Scenery.release()
   BakeCache.keepJson(READY_BAKE_SCOPE, names.ground, Array.from(ground))
   BakeCache.keepJson(READY_BAKE_SCOPE, names.rests, rests)
   BakeCache.keepJson(READY_BAKE_SCOPE, names.perches, perches)
   BakeCache.save(READY_BAKE_SCOPE)
-  return { ground, rests, perches }
+  return { ground, rests, perches, stones }
 }
 //
 // Where the words lie over the soil: the caption, the language switch and the
@@ -897,15 +903,20 @@ function hintText() {
   return `${Locale.text(HINT_KEYS)}${HINT_GAP}${HINT_ARROWS} ${Locale.text(HINT_LANGUAGE)}`
 }
 //
-// One full-screen picture painted, loaded as a sprite and kept.
+// One full-screen picture painted, loaded as a sprite (as `load` does it) and kept.
 //
-function bakeScenery(k, sprite, name, paint) {
+function bakeScenery(k, sprite, name, paint, load = loadScenery) {
   const { canvas, ctx } = newBakeCanvas(VIEW_W, VIEW_H)
   paint(ctx)
-  k.loadSprite(sprite, canvas, bakeSpriteOpts())
-  BakeCache.keepImage(READY_BAKE_SCOPE, name, canvas)
-  canvas.width = 0
-  canvas.height = 0
+  const loaded = load(k, sprite, canvas)
+  BakeCache.keepImage(READY_BAKE_SCOPE, name, canvas, true)
+  return loaded
+}
+function loadScenery(k, sprite, canvas) {
+  return k.loadSprite(sprite, canvas, bakeSpriteOpts())
+}
+function packStones(k, sprite, canvas) {
+  return InkAtlas.create(k, sprite, canvas, { opts: bakeSpriteOpts() })
 }
 //
 // The kept bakes' names, by the bake's size (the screen's: see
@@ -930,8 +941,9 @@ function keptReadyBackground(k, names) {
   if (!stones) return null
   k.loadSprite(READY_SKY_SPRITE, sky, bakeSpriteOpts())
   k.loadSprite(READY_STATIC_SPRITE, picture, bakeSpriteOpts())
-  k.loadSprite(READY_STONES_SPRITE, stones, bakeSpriteOpts())
-  return { ground: Float32Array.from(ground), rests, perches }
+  const pack = packStones(k, READY_STONES_SPRITE, stones)
+  BakeCache.freeCanvas(stones)
+  return { ground: Float32Array.from(ground), rests, perches, stones: pack }
 }
 //
 // The soil's corners darkened (see VIGNETTE_ALPHA).

@@ -1,4 +1,6 @@
 import { createSeededRandom } from '../../../utils/seeded-random.js'
+import * as BakeCache from '../../../utils/bake-cache.js'
+import * as InkAtlas from '../../../utils/ink-atlas.js'
 import * as MeshSink from '../../../utils/mesh-sink.js'
 import * as Growth from '../../../utils/root-growth.js'
 import * as RootNet from '../../../utils/root-net.js'
@@ -122,7 +124,7 @@ export function create(cfg) {
     onChip,
     chips: null,
     quads: bakedFor.get(k),
-    soil: { sprite: SOIL_SPRITE, pos: k.vec2(bakedFor.get(k).soil.x, bakedFor.get(k).soil.y), width: bakedFor.get(k).soil.w, height: bakedFor.get(k).soil.h },
+    soil: bakedFor.get(k).soil,
     up,
     down,
     stem,
@@ -254,9 +256,9 @@ export function onDraw(inst, view) {
  * @param {{left: number, right: number, top: number, bottom: number}} view - Visible world rect
  */
 export function onDrawSoil(inst, view) {
-  const { pos, width, height } = inst.soil
-  if (view.right < pos.x || view.left > pos.x + width || view.bottom < pos.y || view.top > pos.y + height) return
-  inst.k.drawSprite(inst.soil)
+  const { x, y, w, h, ink } = inst.soil
+  if (view.right < x || view.left > x + w || view.bottom < y || view.top > y + h) return
+  InkAtlas.onDraw(ink, x, y, 1 / SCALE, view)
 }
 //
 // The big root's rows as it is now.
@@ -425,8 +427,9 @@ function bakeSoil(k) {
   ctx.globalCompositeOperation = 'destination-out'
   FADES.forEach(fade => fadeIn(ctx, fade, at))
   applyForestFilmGrainToCanvas(canvas, SOIL_SEED)
-  k.loadSprite(SOIL_SPRITE, canvas, { singular: true, filter: 'linear' })
-  return at
+  const ink = InkAtlas.create(k, SOIL_SPRITE, canvas)
+  BakeCache.freeCanvas(canvas)
+  return { ...at, ink }
 }
 //
 // Rubs a line's top out, less and less the farther down (FADES).

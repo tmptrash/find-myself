@@ -19,6 +19,7 @@ import * as EarthMerge from './forest-earth-merge.js'
 import * as Earth from '../../cave/utils/cave-earth.js'
 import { CAVE_CFG } from '../../cave/cfg.js'
 import * as Valera from '../components/valera.js'
+import { unloadSprite } from '../../../utils/sprite-unload.js'
 //
 // Segmented stalk-eye creatures, wild ones: a stalk of the forest's red bark
 // all in hooked thorns, a collar of them round the eye (forest-stalk-bark.js), a white eye-berry
@@ -407,6 +408,15 @@ export function triggerBuoyLandBlink(buoy) {
  */
 export function undergroundLayers(inst) {
   return rootTilesOf(inst).map(baked => ({ sprite: baked.sprite, x: baked.x, y: baked.y }))
+}
+
+/**
+ * Gives the roots' tiles that the merged earth sprite holds back to the GPU:
+ * they are drawn no more (their places stay known, see drawRoots).
+ * @param {Object} inst - Chain-buoy inst
+ */
+export function releaseRoots(inst) {
+  rootTilesOf(inst).forEach(tile => EarthMerge.isMerged(inst, tile.sprite) && unloadSprite(inst.k, tile.sprite))
 }
 
 /**

@@ -60,6 +60,7 @@ import * as AntPlace from '../utils/forest-ant-place.js'
 import * as WaterFlower from '../components/water-flower.js'
 import * as Anthill from '../components/anthill.js'
 import * as AntTickle from '../components/ant-tickle.js'
+import * as FlyShake from '../components/fly-shake.js'
 import * as AntSwarm from '../components/ant-swarm.js'
 import * as Ants from '../components/ants.js'
 import * as AppleBug from '../components/apple-bug.js'
@@ -757,7 +758,6 @@ const SHORE_BRANCH_PLAT_HIDE_Y = -5000
 //
 const KEY_FLOWER_SEEN = 'forest.flowerSeen'
 const KEY_INTRO_SHOWN = 'forest.introShown'
-const KEY_INTRO_DEATHS = 'forest.introDeaths'
 const KEY_LEVEL_STATE = 'forest.levelState'
 const KEY_LEFT_BRANCH_REACHED = 'forest.leftBranchReached'
 const KEY_RIGHT_BRANCH_REACHED = 'forest.rightBranchReached'
@@ -811,11 +811,6 @@ let forestBirdsAudio = null
 // a movement binding.
 //
 const INTRO_ADVANCE_KEY = 'enter'
-//
-// Not closed yet, it comes back after a death, but not after this many of them
-// (counted anew when the page is reloaded or the level restarted).
-//
-const INTRO_DEATHS_MOST = 2
 //
 // After the opening camera settles, wait this long before showing the controls bubble.
 //
@@ -2160,8 +2155,8 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     ])
     if (await forestBootstrapPause(bootstrap, 93, session)) return
     inst.midges.worldLife = 1
+    inst.flyShake = FlyShake.create(inst.midges)
     forgetOncePerPage(KEY_INTRO_SHOWN)
-    forgetOncePerPage(KEY_INTRO_DEATHS)
     inst.pendingForestIntro = !get(KEY_INTRO_SHOWN, false)
     applyLayerVisibility(inst)
     inst.layers = Layers.create(forestLayersCfg(inst))
@@ -2330,7 +2325,7 @@ function updateForestIntroBubble(inst, dt) {
   inst.introLock && !StartBubble.isActive(inst.startBubble) && finishForestIntro(inst)
 }
 //
-// Plays the controls bubble until the player dismisses it (Enter or two jumps) or has read it. Not Space: that is the jump the bubble itself tells to try.
+// Plays the controls bubble until the player dismisses it (Enter or two jumps), has read it or has seen it as often as it comes up. Not Space: that is the jump the bubble itself tells to try.
 // Its key handler is page-wide: it is dropped on leaving the scene too
 // (inst.cancelIntroInput), or through it the whole level stayed in memory.
 //
@@ -2338,19 +2333,6 @@ function startForestIntro(inst) {
   if (get(KEY_INTRO_SHOWN, false) || isTouchDevice() || !StartBubble.show(inst.startBubble)) return
   inst.introLock = true
   inst.cancelIntroInput = bindStartGameKeys(inst.k, key => key === INTRO_ADVANCE_KEY && StartBubble.dismiss(inst.startBubble)).cancel
-}
-//
-// The hero died with the controls bubble not closed yet: after the last death
-// it is still shown for, it is closed.
-//
-function countIntroDeath(inst) {
-  if (get(KEY_INTRO_SHOWN, false)) return
-  const deaths = get(KEY_INTRO_DEATHS, 0) + 1
-  set(KEY_INTRO_DEATHS, deaths)
-  if (deaths < INTRO_DEATHS_MOST) return
-  inst.pendingForestIntro = false
-  StartBubble.dismiss(inst.startBubble)
-  set(KEY_INTRO_SHOWN, true)
 }
 //
 // Closes the controls bubble: it shows no more till the page is reloaded or
@@ -6227,7 +6209,6 @@ function respawnForestHeroAfterTouchDeath(inst) {
   const k = inst.k
   const cfg = inst.forestHeroCreateCfg
   if (!cfg) return
-  countIntroDeath(inst)
   releaseGamePhysicalKeys()
   const pose = forestDeathSpawnPose(inst)
   const prev = inst.heroInst
@@ -6648,6 +6629,7 @@ function onUpdate(inst) {
   noteForestBranches(inst, char)
   Halo.onUpdate(inst.halo, k.dt(), isForestHeroUnseen(inst) ? null : char.pos, Hero.canLook(hero))
   updateForestHeroLook(inst, hero, char)
+  inst.flyShake && FlyShake.onUpdate(inst.flyShake, hero, k.dt())
   updateForestMidges(inst.midges, k.dt(), 1, isForestHeroUnseen(inst) ? null : char.pos, standingForestHero(inst, hero, char))
   updateForestAnts(inst, k.dt())
   inst.pit && ForestCave.onUpdate(inst.pit, hero)

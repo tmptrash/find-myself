@@ -872,6 +872,15 @@ export function shakeLeg(inst, leg) {
 }
 
 /**
+ * Has him shake himself all over to be rid of what sits on him, if he stands on his feet and does nothing or only looks at something.
+ * @param {Object} inst - Hero instance
+ * @returns {boolean} Whether he does
+ */
+export function shakeOff(inst) {
+  return inst.standLegsOn && HeroGesture.shudder(inst.gesture)
+}
+
+/**
  * Toggles the calm "closed eyes" look. While enabled the idle animation holds a
  * baked frame whose eyes are filled with the body colour (no pupils), reading as
  * shut eyes. Disabling resumes normal eye wander/tracking.
@@ -1761,7 +1770,7 @@ function updateIdleAnimation(inst) {
     useHeroSprite(inst, idleLookSpriteName(inst))
     return
   }
-  const squint = HeroGesture.squintWay(inst.gesture)
+  const squint = isDreaming(inst) ? null : HeroGesture.squintWay(inst.gesture)
   if (squint !== null) {
     useHeroSprite(inst, squintSpriteName(squint))
     return
@@ -2216,7 +2225,7 @@ function poseIdle(inst, landed) {
   const ch = inst.character
   inst.standLegsOn || (inst.standLegs.shift = inst.standDy)
   inst.standLegsOn = true
-  HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt(), facing: ch.flipX ? -1 : 1, crouch: HeroGesture.crouchShare(inst.gesture), shake: HeroGesture.legShake(inst.gesture), lean: inst.gesture.lean * inst.direction, turn: turnOf(inst.k, inst.gesture, inst.direction, inst.currentEyeSprite), kickAt: inst.isKicking ? inst.k.time() : null })
+  HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt(), facing: ch.flipX ? -1 : 1, crouch: HeroGesture.crouchShare(inst.gesture), shake: HeroGesture.legShake(inst.gesture), lean: inst.gesture.lean * inst.direction + HeroGesture.shudderLean(inst.gesture), turn: turnOf(inst.k, inst.gesture, inst.direction, inst.currentEyeSprite), kickAt: inst.isKicking ? inst.k.time() : null })
   inst.standDy = inst.standLegs.bodyDy
 }
 //
@@ -2973,12 +2982,12 @@ function isDreaming({ dreams, dozeStill }) {
 }
 //
 // Counts how long he has stood still so; anything else wakes him, and
-// neither a look at something, a squat nor a shaken leg lets him doze off. Under
-// a dream he does not wait to doze off again, nor squats, nor wakes as he shakes a leg.
+// neither a look at something, a squat nor a shaken leg or body lets him doze off. Under
+// a dream he does not wait to doze off again, nor squats, nor wakes as he shakes.
 //
 function tickDoze(inst) {
   inst.dreams && HeroGesture.putOffCrouch(inst.gesture)
-  const awake = !inst.dozeStill || isGazing(inst) || (!inst.dreams && HeroGesture.legShake(inst.gesture) !== null) || HeroGesture.isDizzy(inst.gesture) || HeroGesture.isCrouching(inst.gesture) || HeroGesture.isLooking(inst.gesture)
+  const awake = !inst.dozeStill || isGazing(inst) || (!inst.dreams && (HeroGesture.legShake(inst.gesture) !== null || HeroGesture.isShuddering(inst.gesture))) || HeroGesture.isDizzy(inst.gesture) || HeroGesture.isCrouching(inst.gesture) || HeroGesture.isLooking(inst.gesture)
   inst.dozeT = awake ? 0 : Math.max(inst.dozeT, inst.dreams ? DOZE_DELAY_SEC : 0) + inst.k.dt()
 }
 //

@@ -194,6 +194,15 @@ export function isShown(inst) {
 }
 
 /**
+ * True while there is anything of the bubble to see (up, it is hidden while the hero moves).
+ * @param {Object} inst - Bubble inst
+ * @returns {boolean}
+ */
+export function isSeen(inst) {
+  return inst.visible && inst.show > 0
+}
+
+/**
  * True once a shown bubble is to go: the hero has jumped twice under it, or
  * the player has led him off its place.
  * @param {Object} inst - Bubble inst

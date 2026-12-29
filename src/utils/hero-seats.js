@@ -6,7 +6,8 @@
 // fast enough to turn in within half the way left, else it would circle it for good. It sits
 // there STAY.least..+range s, riding his body, and flies off by itself, and another may come. The
 // moment he runs or jumps all of them, sitting or on their way, are flung off him: away and up,
-// FLING.least..+range px/s.
+// FLING.least..+range px/s. So they are when he shakes them off where he stands (flingAll); then none
+// comes for a while.
 //
 // Seats: px from his body's middle, on his crown, his shoulders and his sides, clear of his eyes. Turned
 // side on he leans the way he looks: by LEAN.by px at his middle, LEAN.up more for each px higher.
@@ -28,7 +29,7 @@ const HALF = 0.5
  * @returns {Object} Seats inst
  */
 export function create() {
-  return { x: 0, y: 0, side: 0, stands: false, stood: 0, nextIn: 0, taken: SEATS.map(() => false) }
+  return { x: 0, y: 0, side: 0, stands: false, stood: 0, nextIn: 0, sitting: 0, isShaking: false, isShaken: false, taken: SEATS.map(() => false) }
 }
 
 /**
@@ -46,6 +47,8 @@ export function newSitter() {
  * @param {number} dt - Frame delta (s)
  */
 export function onUpdate(inst, hero, dt) {
+  inst.isShaken = inst.isShaking
+  inst.isShaking = false
   inst.stands = Boolean(hero)
   inst.stood = hero ? inst.stood + dt : 0
   inst.nextIn = inst.stood < STANDS_FOR ? 0 : inst.nextIn - dt
@@ -53,6 +56,25 @@ export function onUpdate(inst, hero, dt) {
   inst.x = hero.x
   inst.y = hero.y
   inst.side = hero.side
+}
+
+/**
+ * Whether any of them sits on him now.
+ * @param {Object} inst - Seats inst
+ * @returns {boolean}
+ */
+export function isSatOn({ sitting }) {
+  return sitting > 0
+}
+
+/**
+ * Flings all of them off him in the next frame's update, standing as he is.
+ * @param {Object} inst - Seats inst
+ * @param {number} calm - How long none comes to him then (s), if he stands on
+ */
+export function flingAll(inst, calm) {
+  inst.isShaking = true
+  inst.nextIn = calm
 }
 
 /**
@@ -94,7 +116,7 @@ export function invite(inst, flyers, reach, isFree) {
  * @returns {boolean} False: it has left him, its seat free again
  */
 export function carry(inst, flyer, dt, out) {
-  if (!inst.stands) return leave(inst, flyer, true, out)
+  if (!inst.stands || inst.isShaken) return leave(inst, flyer, true, out)
   const seat = SEATS[flyer.seat]
   const x = inst.x + seat.x + inst.side * (LEAN.by - LEAN.up * seat.y)
   const y = inst.y + seat.y
@@ -105,6 +127,7 @@ export function carry(inst, flyer, dt, out) {
     return flyer.sitsFor > 0 || leave(inst, flyer, false, out)
   }
   flyer.sits = flyTo(flyer, x, y, PACE, dt)
+  flyer.sits && inst.sitting++
   return true
 }
 
@@ -139,6 +162,7 @@ export function flyTo(flyer, x, y, pace, dt) {
  */
 export function release(inst, flyer) {
   flyer.seat >= 0 && (inst.taken[flyer.seat] = false)
+  flyer.seat >= 0 && flyer.sits && inst.sitting--
   flyer.seat = -1
   flyer.sits = false
 }

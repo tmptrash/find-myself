@@ -10,7 +10,7 @@ import { loadTreeBird } from '../sections/forest/utils/forest-tree-bird.js'
 //
 const LOOKS = [
   { size: 0.66, pale: 0.7, birds: 2, loud: 0.6, isApart: true },
-  { size: 0.52, pale: 0.76, birds: 1, loud: 0.4, isApart: true }
+  { size: 0.52, pale: 0.84, birds: 1, loud: 0.4, isApart: true }
 ]
 
 /**

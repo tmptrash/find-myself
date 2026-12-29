@@ -64,8 +64,8 @@ const NEAR = 700
 // beat lifts the bird by BOB px.
 //
 const HZ = 9.5
-const BEAT = 0.82
-const HELD = 0.16
+const BEAT = 0.45
+const HELD = 0.12
 const FLAP = { least: 0.8, range: 0.9 }
 const GLIDE = { least: 0.25, range: 0.35 }
 const BOB = 1.2

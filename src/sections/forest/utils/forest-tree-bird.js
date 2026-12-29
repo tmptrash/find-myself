@@ -46,7 +46,7 @@ const KIND = BirdBody.kindOf({
 const SHOULDER = { x: 512, y: 288, z: 176 }
 const FOLDED = { size: 0.8, hug: 0.06, along: 2.772 }
 const SPREAD = { size: 1.1, back: 0.34, chord: 1.02, dip: 0.12 }
-const BEND = 0.55
+const BEND = 0.3
 const CUTS = 5
 const LOOK_DOWN = 0.2
 //

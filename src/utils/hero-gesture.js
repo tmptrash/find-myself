@@ -21,6 +21,9 @@
 // CROUCH.up s; he breathes meanwhile, going down and up by CROUCH.breath of it.
 // SHAKE: something has crawled up his leg (shakeLeg): he jerks that foot up, kicks it out
 // to its side SHAKE.kicks times and puts it down, all in SHAKE.sec s.
+// Something sits on him all over (shudder): he shakes himself as a wet dog does, his body swinging SHUDDER.lean deg to
+// either side on his standing legs SHUDDER.hz times a second for SHUDDER.sec s, up to the most over `rise` s and dying
+// down over the last `fall` s, his eyes narrowed. It goes over a look too: he need not turn back for it.
 //
 // Any of them ends the moment he is told to run or jump: he does it at once.
 //
@@ -68,6 +71,7 @@ const SQUINT_FROM = 0.5
 const DIZZY = { down: 0.16, sit: 2.9, eyeTurns: 1.15 }
 const DIZZY_SEC = DIZZY.down + DIZZY.sit + CROUCH.up
 const SHAKE = { sec: 0.8, up: 0.13, down: 0.2, kicks: 3 }
+const SHUDDER = { sec: 0.9, lean: 9, hz: 6.5, rise: 0.1, fall: 0.5 }
 const TAU = Math.PI * 2
 
 /**
@@ -92,7 +96,8 @@ export function create() {
     hasStepped: false,
     hasSatDown: false,
     eyes: { x: 0, y: 0 },
-    shaken: { leg: 0, lift: 0, out: 0 }
+    shaken: { leg: 0, lift: 0, out: 0 },
+    shudderT: null
   }
 }
 
@@ -110,13 +115,15 @@ export function onUpdate(inst, still, told, dt) {
   inst.t += dt
   if (told || (!still && !isDizzy(inst))) {
     end(inst)
+    inst.shudderT = null
     return
   }
   if (isDizzy(inst)) {
     reel(inst)
     return
   }
-  inst.kind === null && waitCrouch(inst, dt)
+  isShuddering(inst) && (inst.shudderT += dt) >= SHUDDER.sec && (inst.shudderT = null)
+  inst.kind === null && !isShuddering(inst) && waitCrouch(inst, dt)
   isCrouching(inst) && inst.t >= CROUCHED_SEC && end(inst)
   inst.kind === KIND.SHAKE && inst.t >= SHAKE.sec && end(inst)
   inst.kind === KIND.LOOK && turn(inst, dt)
@@ -160,6 +167,7 @@ export function turnBack(inst) {
  */
 export function stop(inst) {
   end(inst)
+  inst.shudderT = null
 }
 
 /**
@@ -194,6 +202,7 @@ export function hasSatDown(inst) {
  * @param {Object} inst - Gesture inst
  */
 export function dizzy(inst) {
+  inst.shudderT = null
   begin(inst, KIND.DIZZY)
 }
 
@@ -223,12 +232,42 @@ export function legShake({ kind, t, shaken }) {
 }
 
 /**
+ * Has him shake himself all over, if he stands doing nothing or only looks at something.
+ * @param {Object} inst - Gesture inst
+ * @returns {boolean} Whether he does
+ */
+export function shudder(inst) {
+  if (!inst.still || isShuddering(inst) || (inst.kind !== null && inst.kind !== KIND.LOOK)) return false
+  inst.shudderT = 0
+  return true
+}
+
+/**
+ * Whether he shakes himself all over now.
+ * @param {Object} inst - Gesture inst
+ * @returns {boolean}
+ */
+export function isShuddering({ shudderT }) {
+  return shudderT !== null
+}
+
+/**
+ * How far his body has swung aside as he shakes himself.
+ * @param {Object} inst - Gesture inst
+ * @returns {number} Deg, below 0 to the left
+ */
+export function shudderLean({ shudderT: t }) {
+  if (t === null) return 0
+  return Math.sin(t * SHUDDER.hz * TAU) * SHUDDER.lean * ease(Math.min(t / SHUDDER.rise, (SHUDDER.sec - t) / SHUDDER.fall))
+}
+
+/**
  * Whether he stands still and does nothing.
  * @param {Object} inst - Gesture inst
  * @returns {boolean}
  */
 export function isAtEase(inst) {
-  return inst.still && inst.kind === null
+  return inst.still && inst.kind === null && !isShuddering(inst)
 }
 
 /**
@@ -261,11 +300,12 @@ export function crouchShare(inst) {
 }
 
 /**
- * Which way he peers, his eyes narrowed; null: they are open.
+ * Which way he peers, his eyes narrowed (straight ahead as he shakes himself); null: they are open.
  * @param {Object} inst - Gesture inst
  * @returns {number|null} -1 left, 0 ahead, 1 right
  */
 export function squintWay(inst) {
+  if (inst.kind === null && isShuddering(inst)) return 0
   if (!isCrouching(inst) || inst.t < CROUCH.down * SQUINT_FROM || inst.t > CROUCHED_SEC - CROUCH.up) return null
   let left = inst.t - CROUCH.down
   for (const { way, sec } of GLANCES) {

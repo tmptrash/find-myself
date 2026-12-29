@@ -248,13 +248,13 @@ export async function prewarm(k, width, height, bakeScope) {
  */
 export function onUpdate(inst) {
   inst.lake && sendVisitor(inst)
-  inst.runners.forEach(runner => Runner.onUpdate(runner, null, null, inst.haggy && Haggy.nearestTo(inst.haggy, runner.pos, inst.beastAt)))
+  inst.runners.forEach(runner => Runner.onUpdate(runner, inst.k.dt(), null, null, inst.haggy && Haggy.nearestTo(inst.haggy, runner.pos, inst.beastAt)))
   inst.haggy && updateHaggy(inst)
   Fireflies.onUpdate(inst.fireflies)
   inst.lantern && Lantern.onUpdate(inst.lantern, null)
   inst.lake && updateLakeLife(inst)
   brushPlants(inst)
-  inst.eyes.forEach(eye => StalkEye.onUpdate(eye))
+  inst.eyes.forEach(eye => StalkEye.onUpdate(eye, inst.k.dt()))
 }
 
 /**
@@ -489,6 +489,7 @@ function createLakeLife(inst, cfg) {
     sinking: null,
     runners: inst.runners,
     runnerAbout: Runner.isAbout,
+    hoppers: [],
     onSeize: prey => seizeRunner(inst, onSnap, prey),
     onSwallow: prey => prey.runner && Runner.free(prey.runner),
     onSplash: x => splash(inst, onSplash, x, LURKER_SPLASH),

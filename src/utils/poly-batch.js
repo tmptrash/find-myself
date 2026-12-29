@@ -280,6 +280,20 @@ export function addTaperedRibbon(inst, pts, wBase, wTip, color, capTip = true, s
 }
 
 /**
+ * Tapered ribbons that never move, worked out once: one shape for addPolygon.
+ * @param {Array<Array<{x: number, y: number}>>} lines - Each one's path points, root first
+ * @param {number} wBase - Width at the root
+ * @param {number} wTip - Width at the tip
+ * @returns {{pts: Array<{x: number, y: number}>, indices: Array<number>}}
+ */
+export function ribbonShape(lines, wBase, wTip) {
+  const batch = create()
+  lines.forEach(line => addTaperedRibbon(batch, line, wBase, wTip, null, false))
+  fit(batch)
+  return { pts: batch.pts, indices: batch.indices }
+}
+
+/**
  * Draws everything collected so far in one call and clears the batch.
  * @param {Object} inst - Batch inst
  * @param {Object} k - Kaplay instance

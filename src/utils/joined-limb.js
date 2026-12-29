@@ -50,6 +50,15 @@ const RGBA = 4
 const HALF = 0.5
 const PAD = 1.5
 const FINE_MOST = 16
+//
+// A limb that lies as it did is not laid again (how.kept): its joints within STILL of where they
+// were (px of what it is drawn in), what it is drawn in within STILL_AT world px, turned and scaled
+// by less than STILL_TURN. Finer than the engine's own test of the same (drawPolygon's `kept`: the
+// Kaplay patch): what passes here passes there.
+//
+const STILL = 0.01
+const STILL_AT = 0.005
+const STILL_TURN = 5e-6
 const BYTE_MAX = 255
 //
 // Where a cut of the ribbon is: its middle, the way it runs, how far it may reach to either side,
@@ -110,11 +119,30 @@ export function bandOf(src, from, to, pad = PAD) {
  * @param {number} how.fine - Cuts of the ribbon a cut of a piece (1: a small one)
  * @param {Object} [how.color] - The colour it is multiplied by
  * @param {number} [how.opacity=1]
+ * @param {Object|null} [how.kept] - What is kept of this very limb while it lies still (createKept)
  */
 export function onDraw(k, frame, pieces, joints, how) {
   if (!frame) return
-  const { size, mirrored, isOpen, fine, color, opacity = 1 } = how
+  const { isOpen, fine, color, opacity = 1, kept } = how
   const mesh = meshOf(k, pieces.length, fine, isOpen)
+  if (!kept || !isStill(k, kept, joints, how)) {
+    lay(mesh, frame, pieces, joints, how, opacity)
+    kept && noteLaid(k, kept, joints, how)
+  }
+  k.drawPolygon({ pts: mesh.pts, uv: mesh.uv, color: color ?? mesh.white, opacities: mesh.opacities, indices: mesh.idx, tex: frame.tex, kept: kept?.drawn })
+}
+
+/**
+ * What is kept of one limb from frame to frame, for how.kept.
+ * @returns {Object}
+ */
+export function createKept() {
+  return { drawn: { isNew: true }, joints: [], at: new Float64Array(6), mirrored: false, opacity: 1, r: 0, g: 0, b: 0 }
+}
+//
+// Every corner of the limb in its place on the mesh.
+//
+function lay(mesh, frame, pieces, joints, { size, mirrored }, opacity) {
   const hand = mirrored ? -1 : 1
   layPath(mesh.path, pieces, joints, size)
   layCuts(mesh, pieces, size)
@@ -125,7 +153,39 @@ export function onDraw(k, frame, pieces, joints, how) {
     mesh.opacities[i * 2] = seen
     mesh.opacities[i * 2 + 1] = seen
   }
-  k.drawPolygon({ pts: mesh.pts, uv: mesh.uv, color: color ?? mesh.white, opacities: mesh.opacities, indices: mesh.idx, tex: frame.tex })
+}
+//
+// Whether a limb lies, and is lit, as it did when it was last laid.
+//
+function isStill(k, kept, joints, { mirrored, color, opacity = 1 }) {
+  if (kept.drawn.isNew || kept.mirrored !== mirrored || kept.opacity !== opacity) return false
+  if (color && (kept.r !== color.r || kept.g !== color.g || kept.b !== color.b)) return false
+  const { a, b, c, d, e, f } = k._k.gfx.transform
+  const { at } = kept
+  if (Math.abs(at[4] - e) > STILL_AT || Math.abs(at[5] - f) > STILL_AT) return false
+  if (Math.abs(at[0] - a) > STILL_TURN || Math.abs(at[1] - b) > STILL_TURN || Math.abs(at[2] - c) > STILL_TURN || Math.abs(at[3] - d) > STILL_TURN) return false
+  for (let i = 0; i < joints.length; i++) {
+    if (Math.abs(kept.joints[i * 2] - joints[i].x) > STILL || Math.abs(kept.joints[i * 2 + 1] - joints[i].y) > STILL) return false
+  }
+  return true
+}
+function noteLaid(k, kept, joints, { mirrored, color, opacity = 1 }) {
+  const { a, b, c, d, e, f } = k._k.gfx.transform
+  const { at } = kept
+  at[0] = a
+  at[1] = b
+  at[2] = c
+  at[3] = d
+  at[4] = e
+  at[5] = f
+  for (let i = 0; i < joints.length; i++) {
+    kept.joints[i * 2] = joints[i].x
+    kept.joints[i * 2 + 1] = joints[i].y
+  }
+  kept.drawn.isNew = true
+  kept.mirrored = mirrored
+  kept.opacity = opacity
+  color && ([kept.r, kept.g, kept.b] = [color.r, color.g, color.b])
 }
 function pixelsOf(src) {
   const canvas = document.createElement('canvas')

@@ -279,6 +279,16 @@ const LAKE_PAD = 150
 const LAKE_ABOVE = 500
 const LAKE_EVERY = 3
 const LAKE_DT_MOST = 0.06
+//
+// What lives more than FAR_PAD px off the view runs on every FAR_EVERY-th frame, by the time gone
+// since, FAR_DT_MOST s at the most at once (stepOf), its kind's half one frame, the rest the next: the
+// runners, the grasshoppers, the stalk-eyes, the shooters, the burrows' world (all of it, once none of
+// it is nearer).
+//
+const FAR_PAD = 500
+const FAR_EVERY = 2
+const FAR_DT_MOST = 0.06
+const ECO_TURN = 1
 const PERCH_STEP = 14
 //
 // Resolves once the level last entered is built (create, whenBuilt). The
@@ -1371,6 +1381,8 @@ function build(k) {
     lakeSeen: true,
     lakeSkip: 0,
     lakeLag: 0,
+    farTurn: 0,
+    lags: new WeakMap(),
     hoppers: [],
     hopperSeats: null,
     seatHero: { x: 0, y: 0, still: 0 },
@@ -1435,6 +1447,8 @@ function build(k) {
     sinking: null,
     runners: inst.runners,
     runnerAbout: runner => lurkerMayTake(inst, runner),
+    hoppers: inst.hoppers,
+    hopperAbout: hopper => lurkerMayTakeHopper(inst, hopper),
     onSeize: prey => onLurkerSeize(inst, prey),
     onSwallow: (prey, at) => onLurkerSwallow(inst, prey, at),
     onGulp: (at, event) => onLurkerGulp(inst, at, event),
@@ -1583,6 +1597,7 @@ function onUpdate(inst) {
   watchHero(inst)
   updateDream(inst)
   Fireflies.onUpdate(inst.fireflies, heroPos(inst), isHeroAirborne(inst), standingHero(inst))
+  inst.farTurn = (inst.farTurn + 1) % FAR_EVERY
   updateEco(inst)
   showHeroHidden(inst)
   updateRunners(inst)
@@ -1603,9 +1618,7 @@ function onUpdate(inst) {
   feelLice(inst)
   feelRunners(inst)
   brushPlants(inst)
-  for (let i = 0; i < inst.stalkEyes.length; i++) StalkEye.onUpdate(inst.stalkEyes[i])
-  for (let i = 0; i < inst.shooters.length; i++) ThornShooter.onUpdate(inst.shooters[i], k.dt())
-  ThornShooter.onUpdateGroup(inst.shooterGroup, k.dt())
+  updateStalks(inst)
   HangShooter.onUpdate(inst.hanger, k.dt(), shows(inst, Layers.LAYER.STALK_EYE))
   StalkRoots.setDry(inst.rootNet, StalkRoots.DRIES.SHOOTERS, inst.shooters.reduce((sum, shooter) => sum + ThornShooter.dryness(shooter), 0) / inst.shooters.length)
   updatePit(inst)
@@ -1623,6 +1636,20 @@ function onUpdate(inst) {
   View.follow(inst.view, focus.x, focus.y, focus.vy, focus.grounded)
   View.worldRect(inst.view, inst.drawView)
   inst.lakeSeen = overlapsRect(inst.drawView, inst.lakeBox)
+}
+//
+// The stalk-eyes and the shooters by one root (as one: they shoot together) run on.
+//
+function updateStalks(inst) {
+  const { stalkEyes, shooters, shooterGroup, drawView } = inst
+  for (let i = 0; i < stalkEyes.length; i++) {
+    const step = stepOf(inst, stalkEyes[i], isFarOff(drawView, stalkEyes[i]), i)
+    step === null || StalkEye.onUpdate(stalkEyes[i], step)
+  }
+  const step = stepOf(inst, shooterGroup, areFarOff(drawView, shooters), 0)
+  if (step === null) return
+  for (let i = 0; i < shooters.length; i++) ThornShooter.onUpdate(shooters[i], step)
+  ThornShooter.onUpdateGroup(shooterGroup, step)
 }
 //
 // The last hall (cave-den.js) runs on.
@@ -1741,6 +1768,25 @@ function updateLakeSide(inst) {
   inst.lakeLag = 0
   updateLurker(inst, dt)
   updateLakeLife(inst, dt)
+}
+//
+// How long to run on what lives in the level this frame (s): the frame's time by the view; far off it
+// (isFar), the time gone since it last ran, or null — not this frame (see FAR_PAD; `turn`: which of
+// the frames is its).
+//
+function stepOf(inst, who, isFar, turn) {
+  const lag = (inst.lags.get(who) ?? 0) + inst.k.dt()
+  const waits = isFar && (inst.farTurn + turn) % FAR_EVERY !== 0
+  inst.lags.set(who, waits ? lag : 0)
+  if (waits) return null
+  return isFar ? Math.min(FAR_DT_MOST, lag) : lag
+}
+function isFarOff(view, at) {
+  return at.x < view.left - FAR_PAD || at.x > view.right + FAR_PAD || at.y < view.top - FAR_PAD || at.y > view.bottom + FAR_PAD
+}
+function areFarOff(view, list) {
+  for (let i = 0; i < list.length; i++) if (!isFarOff(view, list[i])) return false
+  return true
 }
 function overlapsRect(view, box) {
   return box.x2 > view.left && box.x1 < view.right && box.y2 > view.top && box.y1 < view.bottom
@@ -1914,7 +1960,11 @@ function updateEco(inst) {
   now.hero = about ? hero : null
   now.beast = beastNear(inst)
   View.worldRect(inst.view, now.view)
-  Eco.onUpdate(inst.eco, dt, now)
+  const step = stepOf(inst, inst.eco, isEcoFar(inst.eco, now.view), ECO_TURN)
+  step === null || Eco.onUpdate(inst.eco, step, now)
+}
+function isEcoFar(eco, view) {
+  return areFarOff(view, eco.aphids) && areFarOff(view, eco.worms) && areFarOff(view, eco.lice) && areFarOff(view, eco.newts)
 }
 //
 // The climber in sight (null: none is).
@@ -2035,7 +2085,11 @@ function updateJumpers(inst) {
   const view = View.worldRect(inst.view, inst.jumperView)
   const calm = heroCalm(inst, hero, dt)
   const newts = newtsOut(inst)
-  for (let i = 0; i < inst.hoppers.length; i++) Hopper.onUpdate(inst.hoppers[i], dt, hero, nearView(view, inst.hoppers[i]), inst.heroStill, newts)
+  for (let i = 0; i < inst.hoppers.length; i++) {
+    const hopper = inst.hoppers[i]
+    const step = stepOf(inst, hopper, isFarOff(view, hopper), i)
+    step === null || Hopper.onUpdate(hopper, step, hero, nearView(view, hopper), inst.heroStill, newts)
+  }
   const bait = (inst.freshMud || inst.heroStill >= BAIT_STILL) && drawsFlies(inst, hero) ? heroRest(inst, hero, dt) : null
   const lure = bait ? null : heroLure(inst, hero)
   const count = bait ? 0 : flyThreats(inst, calm || FlyLift.isOn(inst.lift) ? null : hero, lure ? lure.pull : 0)
@@ -4992,8 +5046,13 @@ function updateRunners(inst) {
   food.prey.length = 0
   shows(inst, Layers.LAYER.FIREFLIES) && Fireflies.forEachLit(inst.fireflies, f => food.prey.push(f))
   const leaps = shows(inst, Layers.LAYER.RUNNERS) ? food : null
-  inst.runners.forEach(runner => Runner.onUpdate(runner, hero, leaps, nearHunter(inst, runner.pos), nearHopper(inst, runner.pos), inst.drawView))
-  for (let i = 0; i < inst.runners.length; i++) Runner.stepped(inst.runners[i]) && runnerStep(inst, inst.runners[i])
+  for (let i = 0; i < inst.runners.length; i++) {
+    const runner = inst.runners[i]
+    const step = stepOf(inst, runner, isFarOff(inst.drawView, runner.pos), i)
+    if (step === null) continue
+    Runner.onUpdate(runner, step, hero, leaps, nearHunter(inst, runner.pos), nearHopper(inst, runner.pos), inst.drawView)
+    Runner.stepped(runner) && runnerStep(inst, runner)
+  }
   updateHaggy(inst, food)
 }
 //
@@ -5292,8 +5351,8 @@ function drawHaggyHeld(inst, prey, at, angle, bites, kick, chew, claws, jaws = n
 }
 //
 // The lurker by the left bank: it hunts the hero on the bank (or under the
-// lake's water near it; not while he is safe after a respawn) and the
-// runners about.
+// lake's water near it; not while he is safe after a respawn), the
+// runners and the grasshoppers about.
 //
 function updateLurker(inst, dt) {
   const ctx = inst.lurkerCtx
@@ -5312,25 +5371,40 @@ function lurkerMayTake(inst, runner) {
   return shows(inst, Layers.LAYER.LURKER) && shows(inst, Layers.LAYER.RUNNERS) && Runner.isAbout(runner)
 }
 //
-// The lurker caught something (its jaws snap shut): a runner is gone (as
+// Whether the lurker may take a grasshopper: both shown, it is there to be
+// caught — not one sitting on the hero.
+//
+function lurkerMayTakeHopper(inst, hopper) {
+  return Hopper.isSettled(hopper) && shows(inst, Layers.LAYER.LURKER) && shows(inst, Layers.LAYER.HOPPERS) && HopperSeats.kindOf(inst.hopperSeats, Hopper.seatOf(hopper)) !== HopperSeats.KIND.HERO
+}
+//
+// The lurker caught something (its jaws snap shut): an insect is gone (as
 // long as it is chewed and a while after: onLurkerSwallow; the snap heard
 // as far as a fish's splash); the hero
 // is eaten — its jaws snapping shut on him right by his ears, he is gone
 // at once, a lake death (he comes back by the lantern once it has
-// swallowed him). Whether it took it: a runner no longer about (caught by
+// swallowed him). Whether it took it: an insect no longer about (caught by
 // something else meanwhile, hidden by the layers panel) is a miss.
 //
 function onLurkerSeize(inst, prey) {
   if (prey.runner) {
     if (!lurkerMayTake(inst, prey.runner)) return false
-    const focus = heroFocus(inst)
-    shows(inst, Layers.LAYER.LURKER) && CaveSound.playSnap(inst.caveSound, CaveSound.nearOf(focus, prey.runner.pos.x, prey.runner.pos.y, SPLASH_HEAR), prey.runner.pos.x)
+    snapLurker(inst, prey.runner.pos)
     Runner.hold(prey.runner, Runner.backSpot(prey.runner), () => heroPos(inst))
+    return true
+  }
+  if (prey.hopper) {
+    if (!lurkerMayTakeHopper(inst, prey.hopper)) return false
+    snapLurker(inst, prey.hopper)
+    Hopper.hold(prey.hopper)
     return true
   }
   CaveSound.playSnap(inst.caveSound, 1)
   takeHero(inst, true)
   return true
+}
+function snapLurker(inst, at) {
+  CaveSound.playSnap(inst.caveSound, CaveSound.nearOf(heroFocus(inst), at.x, at.y, SPLASH_HEAR), at.x)
 }
 //
 // Something has the hero in its grip (the lurker's jaws, the climber's
@@ -5357,13 +5431,14 @@ function takeHero(inst, lake) {
   inst.k.shake(DEATH_SHAKE)
 }
 //
-// It has eaten what it caught: a runner's time away starts (it is back a
+// It has eaten what it caught: an insect's time away starts (it is back a
 // while later: held from the catch, not timed from it — chewed 14 s, it
 // turned up running while still in the jaws); the hero, all of him down its
 // throat, comes back soon after.
 //
 function onLurkerSwallow(inst, prey, at) {
   if (prey.runner) return Runner.free(prey.runner)
+  if (prey.hopper) return Hopper.snatch(prey.hopper)
   inst.deathX = at.x
   inst.deathY = at.y
   inst.respawnAt = inst.k.time() + EATEN_RESPAWN
@@ -5405,7 +5480,7 @@ function ridesStrider(inst, striders = inst.allStriders) {
 // head and what of its neck is out of the water again in front of
 // everything on the bank (it never goes behind the bank, its plants or its
 // stones; the water's line stays over its neck) — but behind the bank's
-// plants while it pounces on a runner among them (as the runner is), and
+// plants while it pounces on an insect among them (as the insect is), and
 // under the hero standing on its head.
 //
 function lurkerLayer(inst) {
@@ -5414,7 +5489,16 @@ function lurkerLayer(inst) {
   return ridesLurker(inst) ? Z_LURKER_OUT : Z_LURKER_TOP
 }
 function drawLurker(inst, over) {
-  inst.lakeSeen && shows(inst, Layers.LAYER.LURKER) && Lurker.onDraw(inst.lurker, inst.drawView, (prey, at, angle, size) => (prey.runner ? Runner.drawHeld(prey.runner, at, angle, size) : drawEatenHero(inst, at, angle, null, size)), over)
+  inst.lakeSeen && shows(inst, Layers.LAYER.LURKER) && Lurker.onDraw(inst.lurker, inst.drawView, (prey, at, angle, size) => drawLurkerHeld(inst, prey, at, angle, size), over)
+}
+//
+// What is stuck in the lurker's jaws: a grasshopper kicks the weaker the less
+// is left of it.
+//
+function drawLurkerHeld(inst, prey, at, angle, size) {
+  if (prey.runner) return Runner.drawHeld(prey.runner, at, angle, size)
+  if (prey.hopper) return Hopper.drawHeld(prey.hopper, at, angle, size, 0, size)
+  drawEatenHero(inst, at, angle, null, size)
 }
 //
 // The hero stuck in the lurker's jaws (or the climber's hand): his calm

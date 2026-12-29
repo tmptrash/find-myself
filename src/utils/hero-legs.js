@@ -814,7 +814,7 @@ function drawLayer(inst, layer, opacity, look) {
   const shape = inst.mesh.layers[layer].shape
   if (!shape.indices.length) return
   opacity < 1 && fadeShape(inst, shape, opacity)
-  inst.k.drawPolygon({ pts: shape.pts, colors: shape.colors, indices: shape.indices, opacities: opacity < 1 ? shape.faded : shape.ops, shader: look?.shader, uniform: look?.uniform })
+  inst.k.drawPolygon({ pts: shape.pts, colors: shape.colors, indices: shape.indices, opacities: opacity < 1 ? shape.faded : shape.ops, shader: look?.shader, uniform: look?.uniform, kept: opacity < 1 ? undefined : shape.kept })
 }
 function fadeShape(inst, shape, opacity) {
   const cut = inst.isSkinned ? -Infinity : Math.max(inst.legs[0].startY, inst.legs[1].startY) + FADE_CUT
@@ -973,7 +973,8 @@ function sizeMesh(mesh, left, top, right, bottom, cell) {
 //
 // A layer: its points' colours (times their opacity) and opacities, and
 // its shape — the vertices it is drawn with (pts, colors, ops, indices;
-// `spare` keeps every vertex and colour ever made, to be used again).
+// `spare` keeps every vertex and colour ever made, to be used again; `kept`:
+// what the engine keeps of it while it stays as it is).
 //
 function newLayer(size) {
   return {
@@ -981,7 +982,7 @@ function newLayer(size) {
     g: new Float32Array(size),
     b: new Float32Array(size),
     a: new Float32Array(size),
-    shape: { pts: [], colors: [], ops: [], indices: [], faded: [], spare: [], n: 0 }
+    shape: { pts: [], colors: [], ops: [], indices: [], faded: [], spare: [], n: 0, kept: { isNew: true } }
   }
 }
 //
@@ -1019,6 +1020,7 @@ function layShape(mesh, layer, over, edge) {
   }
   cut(idx, m)
   cutVertices(shape)
+  shape.kept.isNew = true
 }
 //
 // A shape with nothing in it.

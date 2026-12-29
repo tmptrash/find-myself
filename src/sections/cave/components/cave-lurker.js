@@ -19,22 +19,23 @@ import * as Swallow from '../utils/cave-swallow.js'
 //
 // It lies in wait under the water on the slope going down from the
 // shore's shallows, its mouth open, its eye on whoever is nearest. Something on the
-// bank coming near its edge (the hero or a runner) and its head comes up
+// bank coming near its edge (the hero, a runner or a grasshopper) and its head comes up
 // toward the surface out over the slope (never behind
 // it), the nearer that one comes to the edge the nearer; the hero
-// on the bank's edge, a runner anywhere on it, it strikes at: its head bursts out of the water by
+// on the bank's edge, an insect (a runner, a grasshopper) anywhere on it, it strikes at: its head bursts out of the water by
 // the face (a splash), round the bank's top corner and onto the bank at
 // it, jaws wide, snatching it right off the bank. The hero it swallows whole
 // (cave-swallow.js): carried out over the water, tossed up, caught head
-// first, gulped down, a lump going down its neck into its foot. A runner is
+// first, gulped down, a lump going down its neck into its foot. An insect is
 // chewed slowly, stuck in its jaws (drawn by the level between them), held
 // up over the water, the top of its upper jaw then ground the hero
 // can jump onto (a moving line along the jaw's own top edge, see
 // topLine) — then the plant sinks back (taking anyone still on its head
 // down into the water).
-// A strike that misses snaps shut on nothing and sinks back — at a runner
+// A strike that misses snaps shut on nothing and sinks back — at an insect
 // still on the bank it strikes again from where its head is (see
-// MISS_TRIES), never chewing what it did not catch. Neither its
+// MISS_TRIES), never chewing what it did not catch; a grasshopper that has
+// sprung into the air it lets go. Neither its
 // neck nor its head ever goes into the soil or behind the bank: the
 // neck's line is evened into arcs (no kinks) and pushed out of the soil
 // round the bank's corner, and out of the water it is drawn in front of
@@ -92,7 +93,7 @@ const SOLID_ALPHA = 128
 const RGBA = 4
 const ALPHA_OFFSET = 3
 //
-// The jaw's top is ground while it chews a runner over the water, and for
+// The jaw's top is ground while it chews an insect over the water, and for
 // SINK_CARRY s more as it starts sinking (straight down: it takes the hero
 // standing on it down into the water).
 //
@@ -133,9 +134,9 @@ const ROSETTE = { piece: 'lurkerBase', foot: { x: 359, y: 542 }, neck: { x: 386,
 // Its jaws (rad, each turned this far from the painted pose): shut, wide
 // open striking; on the hero HOLD_OPEN open: he is held between them, GRIP
 // sheet px out along them from the hinge, and as he goes down (GULP_OPEN the
-// widest, GULP_MORE more as each gulp begins); a
-// runner it chews slowly, CHEW_HZ times a second, with small bites,
-// RUNNER_OPEN open and RUNNER_CHEW more, shaken HOLD_SHAKE rad, the runner shrinking to nothing and sinking RUNNER_SINK px down
+// widest, GULP_MORE more as each gulp begins); an
+// insect it chews slowly, CHEW_HZ times a second, with small bites,
+// INSECT_OPEN open and INSECT_CHEW more, shaken HOLD_SHAKE rad, the insect shrinking to nothing and sinking INSECT_SINK px down
 // into the lower jaw on the way, drawn behind the jaws); they
 // open at OPEN_RATE and snap shut at SHUT_RATE per s. The
 // eye's stalk sways EYE_SWAY rad at EYE_SWAY_HZ; its pupil (PUPIL_R of the
@@ -148,9 +149,9 @@ const CHEW_HZ = 0.7
 const HOLD_OPEN = 0.16
 const GULP_OPEN = 0.5
 const GULP_MORE = 0.12
-const RUNNER_OPEN = -0.03
-const RUNNER_CHEW = 0.05
-const RUNNER_SINK = 12
+const INSECT_OPEN = -0.03
+const INSECT_CHEW = 0.05
+const INSECT_SINK = 12
 const HOLD_SHAKE = 0.12
 const GRIP = 260
 const OPEN_RATE = 6
@@ -248,7 +249,7 @@ const FOOT_SWELL = 0.16
 const DIGEST_RATE = 0.4
 const EYE_RATE = 3
 //
-// The hero landing on its head (held over the water, chewing a runner)
+// The hero landing on its head (held over the water, chewing an insect)
 // bends it down: a kick of SAG_KICK px/s down, a spring (SAG_K, damped
 // SAG_DAMP) back toward SAG_HOLD px under its spot while he stands on it
 // (else none); its nose dips SAG_TILT rad per px of that.
@@ -259,19 +260,19 @@ const SAG_DAMP = 10
 const SAG_HOLD = 3
 const SAG_TILT = 0.015
 //
-// Pouncing on a runner (and chewing it till its head is PLANTS_CLEAR px out
+// Pouncing on an insect (and chewing it till its head is PLANTS_CLEAR px out
 // past the bank's tip) its head is among the bank's plants: drawn behind
-// them, as the runner is (amongPlants).
+// them, as the insect is (amongPlants).
 //
 const PLANTS_CLEAR = 40
 //
-// Prey: the hero or a runner on the bank, from WATCH_REACH px short of the
+// Prey: the hero or an insect on the bank, from WATCH_REACH px short of the
 // lip's tip out to EDGE_PAST px past it (wading in the shallows, his middle up to
 // SHALLOW px under the surface), at most ABOVE px over it: the nearer the tip the higher it rises (eased); at the hero
-// within STRIKE_REACH of the tip it strikes, at a runner anywhere there,
+// within STRIKE_REACH of the tip it strikes, at an insect anywhere there,
 // always (resting, watching or still sinking back). A strike: to the watching spot over the slope, then straight up past the bank's top corner, head up, to
 // VIA at OUT_SPEED px/s (OUT_DONE px off it is out) — never behind the
-// bank —, then at the prey at LUNGE_SPEED (a runner it pounces on from
+// bank —, then at the prey at LUNGE_SPEED (an insect it pounces on from
 // over it, see pounce: its neck arching over like a question mark); it bites within BITE_R px,
 // misses after STRIKE_TIME s or once the prey is out of the bank's reach.
 // The hero fallen into the lake within WATER_HUNT px out from the bank's
@@ -302,28 +303,29 @@ const RISE_TIME = 0.45
 const HOVER_TIME = 0.3
 const DART_SPEED = 1000
 //
-// A dart that has not reached the runner DART_MAX s in (it ran off along
+// A dart that has not reached the insect DART_MAX s in (it ran off along
 // the bank) has missed — as has one the level finds it could not take
-// (ctx.onSeize): while the runner is still on the bank within its reach it
+// (ctx.onSeize): while the insect is still on the bank within its reach it
 // strikes again from where its head is, up to MISS_TRIES times; else it
 // sinks back and waits.
 //
 const DART_MAX = 0.6
 const MISS_TRIES = 2
 //
-// The dart stops with its open jaws on the ground under the runner, none
+// The dart stops with its open jaws on the ground under the insect, none
 // of them in it: the head as low as it may go with every point of the
 // jaws' outline (their top and bottom edges, every EDGE_STEP'th column of
 // their pieces) over the soil under that point (found within GROUND_LOOK
-// px over the runner and GROUND_REACH under it, every GROUND_STEP px) —
-// and they snap shut there.
+// px over the insect and GROUND_REACH under it, every GROUND_STEP px) —
+// and they snap shut there; higher, the insect between them, at one sitting on
+// something over the ground.
 //
 const EDGE_STEP = 12
 const GROUND_LOOK = 20
 const GROUND_REACH = 80
 const GROUND_STEP = 2
 //
-// Over a runner, its jaws turned down at it (from CREST_FROM to CREST_TO of
+// Over an insect, its jaws turned down at it (from CREST_FROM to CREST_TO of
 // straight down, eased in at CREST_RATE per s), its neck hooks over like a
 // question mark: up out of the back of its jaws, over in an arc to the
 // right through its crest (CREST.dx px right of and CREST.dy px over the
@@ -440,7 +442,7 @@ const SPLASH_OUT = 1
 const SPLASH_IN = 0.7
 const NEAR_SURFACE = 30
 //
-// Chewing a runner over the water, drops fall from its mouth, each from
+// Chewing an insect over the water, drops fall from its mouth, each from
 // somewhere else along the lower jaw's underside (its body's bottom edge,
 // read down every STAND_STEP'th column from DRIP_COL_FROM to DRIP_COL_TO
 // of its piece) every DRIP_EVERY..+RANGE s, DRIP_R px round. Each first
@@ -463,7 +465,7 @@ const DRIP_FALL_MAX = 1.8
 const DRIP_RING = 0.25
 const OVER_PAD = 3
 const STATE = { REST: 'rest', WATCH: 'watch', STRIKE: 'strike', CHEW: 'chew', SINK: 'sink' }
-const PREY = { HERO: 'hero', RUNNER: 'runner' }
+const PREY = { HERO: 'hero', RUNNER: 'runner', HOPPER: 'hopper' }
 const HALF = 0.5
 const DEG = 180 / Math.PI
 const FULL_TURN = Math.PI * 2
@@ -574,8 +576,10 @@ export function create(cfg) {
  * @param {{x: number, y: number}|null} ctx.sinking - The hero sinking in the lake (null: none)
  * @param {Array<Object>} ctx.runners - The runners (cave-runner.js)
  * @param {(runner: Object) => boolean} ctx.runnerAbout - Whether a runner is about
- * @param {(prey: {kind: string, runner?: Object}) => boolean} ctx.onSeize - It caught something: whether it could be taken (false: a miss)
- * @param {(prey: {kind: string, runner?: Object}, at: {x: number, y: number}) => void} ctx.onSwallow - It has eaten it
+ * @param {Array<Object>} ctx.hoppers - The grasshoppers (cave-hopper.js)
+ * @param {(hopper: Object) => boolean} ctx.hopperAbout - Whether a grasshopper is there to be caught (not in the air)
+ * @param {(prey: {kind: string, runner?: Object, hopper?: Object}) => boolean} ctx.onSeize - It caught something: whether it could be taken (false: a miss)
+ * @param {(prey: {kind: string, runner?: Object, hopper?: Object}, at: {x: number, y: number}) => void} ctx.onSwallow - It has eaten it
  * @param {(x: number, strength: number) => void} ctx.onSplash - Its head broke the surface
  * @param {(at: {x: number, y: number}, event: string) => void} [ctx.onGulp] - Swallowing the hero, something is heard (Swallow.EVENT)
  * @param {(x: number) => void} ctx.onDrip - A drop from its mouth fell into the water
@@ -608,7 +612,7 @@ export function onUpdate(inst, ctx, dt = inst.k.dt()) {
 
 /**
  * The top of its upper jaw as a moving line to stand on (Ground's: there
- * only while it chews a runner over the water, and as it starts sinking).
+ * only while it chews an insect over the water, and as it starts sinking).
  * @param {Object} inst - Lurker instance
  * @returns {Object} Ground moving line
  */
@@ -627,13 +631,13 @@ export function bear(inst, riding) {
 }
 
 /**
- * Whether its head is among the bank's plants (pouncing on a runner there,
+ * Whether its head is among the bank's plants (pouncing on an insect there,
  * or chewing it still over the bank): it is drawn behind them then.
  * @param {Object} inst - Lurker instance
  * @returns {boolean}
  */
 export function amongPlants(inst) {
-  if (inst.prey?.kind !== PREY.RUNNER) return false
+  if (!isInsect(inst.prey)) return false
   return inst.state === STATE.STRIKE || (inst.state === STATE.CHEW && inst.head.x < Layout.BANK_TIP_X + PLANTS_CLEAR)
 }
 
@@ -696,7 +700,7 @@ export function onDrawRosette(inst, view) {
  * the water (the water's line stays in front of the neck).
  * @param {Object} inst - Lurker instance
  * @param {{left: number, right: number, top: number, bottom: number}} view - World rect in view
- * @param {(prey: {kind: string, runner?: Object}, at: {x: number, y: number}, angle: number, size: number) => void} drawHeld - Draws what is stuck in its jaws (its middle, its turn in degrees, its size: a runner shrinks to nothing as it is chewed; the hero: how wide he is, pressed in the throat)
+ * @param {(prey: {kind: string, runner?: Object, hopper?: Object}, at: {x: number, y: number}, angle: number, size: number) => void} drawHeld - Draws what is stuck in its jaws (its middle, its turn in degrees, its size: an insect shrinks to nothing as it is chewed; the hero: how wide he is, pressed in the throat)
  * @param {boolean} [over=false] - The part over the water
  */
 export function onDraw(inst, view, drawHeld, over = false) {
@@ -749,11 +753,11 @@ function drawDrip(inst, d) {
 }
 //
 // The state machine: resting (or watching the bank's edge), striking,
-// chewing, sinking back. The hero on the bank's edge comes before a runner
-// it strikes at (it leaves that one for him); while it chews a runner it
+// chewing, sinking back. The hero on the bank's edge comes before an insect
+// it strikes at (it leaves that one for him); while it chews an insect it
 // hunts nothing on the bank (its head is then a step over the water for
 // him) — but the hero fallen into the water near it it goes for at once,
-// swallowing the runner.
+// swallowing the insect.
 //
 function decide(inst, ctx, near, dt) {
   const hero = near?.kind === PREY.HERO && near.strike ? near : null
@@ -926,18 +930,22 @@ function nearestPrey(ctx) {
   if (hero?.strike) return hero
   const all = [hero]
   ctx.runners.forEach(runner => ctx.runnerAbout(runner) && all.push(preyOn(PREY.RUNNER, runner.pos, runner)))
+  ctx.hoppers.forEach(hopper => onBank(hopper) && ctx.hopperAbout(hopper) && all.push(preyOn(PREY.HOPPER, hopper, hopper)))
   return all.reduce((best, c) => (c && (!best || Number(c.strike) > Number(best.strike) || (c.strike === best.strike && c.share > best.share)) ? c : best), null)
 }
 //
 // A point as prey if it is on the bank within reach of the lip's tip: the
-// hero it strikes at at its edge (STRIKE_REACH), a runner anywhere there
+// hero it strikes at at its edge (STRIKE_REACH), an insect anywhere there
 // (WATCH_REACH: it pounces on one from over it, its neck reaches so far —
 // watched from under the water, one out on the bank was let be).
 //
-function preyOn(kind, p, runner) {
+function preyOn(kind, p, insect) {
   if (!p || !onBank(p)) return null
   const share = Math.max(0, Math.min(1, (p.x - (Layout.BANK_TIP_X - WATCH_REACH)) / (WATCH_REACH - STRIKE_REACH)))
-  return { kind, x: p.x, y: p.y, runner, share, strike: Boolean(runner) || p.x >= Layout.BANK_TIP_X - STRIKE_REACH }
+  return { kind, x: p.x, y: p.y, [kind]: insect, share, strike: Boolean(insect) || p.x >= Layout.BANK_TIP_X - STRIKE_REACH }
+}
+function isInsect(prey) {
+  return prey?.kind === PREY.RUNNER || prey?.kind === PREY.HOPPER
 }
 function onBank(p) {
   return p.x > Layout.BANK_TIP_X - WATCH_REACH && p.x < Layout.BANK_TIP_X + EDGE_PAST && p.y < Layout.LAKE_SURFACE_Y + SHALLOW && p.y > Layout.LAKE_SURFACE_Y - ABOVE
@@ -967,7 +975,7 @@ function strike(inst, ctx, dt) {
     return
   }
   const head = inst.head
-  if (prey.kind === PREY.RUNNER) {
+  if (isInsect(prey)) {
     pounce(inst, ctx, prey, dt)
     return
   }
@@ -995,12 +1003,12 @@ function seize(inst, ctx, prey) {
   inst.sagShown = 0
 }
 //
-// A bite on nothing (see MISS_TRIES): at a runner still on the bank, again
+// A bite on nothing (see MISS_TRIES): at an insect still on the bank, again
 // from where its head is — else back down.
 //
 function missed(inst, ctx) {
   inst.misses++
-  const again = inst.prey.kind === PREY.RUNNER && inst.misses <= MISS_TRIES && livePrey(inst.prey, ctx)
+  const again = isInsect(inst.prey) && inst.misses <= MISS_TRIES && livePrey(inst.prey, ctx)
   if (!again) {
     startSink(inst)
     return
@@ -1009,9 +1017,9 @@ function missed(inst, ctx) {
   inst.pounceFrom = null
 }
 //
-// At a runner, from over it: the head swept up in an arc (out of the water
+// At an insect, from over it: the head swept up in an arc (out of the water
 // right of the bank's face, through ARC_BEND, curving over to POUNCE_UP px
-// over the runner) in RISE_TIME s, its jaws turning from up to straight
+// over the insect) in RISE_TIME s, its jaws turning from up to straight
 // down at it on the way; held there HOVER_TIME s; then a dart straight
 // down onto it at DART_SPEED.
 //
@@ -1044,13 +1052,14 @@ function pounce(inst, ctx, prey, dt) {
   else t > RISE_TIME + HOVER_TIME + DART_MAX && missed(inst, ctx)
 }
 //
-// The lowest its head may come down over the runner, its jaws as they are
+// The lowest its head may come down over the insect, its jaws as they are
 // now (open, turned down at it): every point of their outline over the
-// soil under it.
+// soil under it, and the insect no deeper in them than they hold it (one on a
+// plant sits high over the soil).
 //
 function biteY(inst, prey) {
   const head = inst.head
-  let best = Infinity
+  let best = prey.y - GRIP * SCALE
   const p = { x: 0, y: 0 }
   jawEdgeProfile().forEach(e => {
     jawPoint(inst, e.upper ? JAW_TOP : JAW_LOW, e, e.upper, p)
@@ -1058,7 +1067,7 @@ function biteY(inst, prey) {
     const ground = groundUnder(prey.x + dx, prey.y)
     ground !== null && (best = Math.min(best, ground - (p.y - head.y)))
   })
-  return Number.isFinite(best) ? best : prey.y
+  return best
 }
 //
 // The soil's top under x from about y down (null if none is near).
@@ -1097,17 +1106,22 @@ function outTarget(inst) {
 }
 //
 // Where the prey it strikes at is now (the hero gone, or off the bank's
-// reach, or a runner no longer about: null).
+// reach, or an insect no longer about: null).
 //
 function livePrey(prey, ctx) {
   if (!prey) return null
   if (prey.water) return sinkingHero(ctx)
-  const p = prey.kind === PREY.HERO ? ctx.hero : (ctx.runnerAbout(prey.runner) ? prey.runner.pos : null)
+  const p = placeOf(prey, ctx)
   if (!p || p.x < Layout.BANK_TIP_X - WATCH_REACH || p.y > Layout.LAKE_SURFACE_Y + SHALLOW) return null
   return { ...prey, x: p.x, y: p.y }
 }
+function placeOf(prey, ctx) {
+  if (prey.kind === PREY.HERO) return ctx.hero
+  if (prey.kind === PREY.HOPPER) return ctx.hopperAbout(prey.hopper) ? prey.hopper : null
+  return ctx.runnerAbout(prey.runner) ? prey.runner.pos : null
+}
 //
-// Chewing a runner slowly up over the water, the head held at its spot facing
+// Chewing an insect slowly up over the water, the head held at its spot facing
 // left, till it swallows it and sinks; the hero is swallowed whole.
 //
 function chew(inst, ctx, dt) {
@@ -1117,13 +1131,13 @@ function chew(inst, ctx, dt) {
     return
   }
   hold(inst, dt)
-  inst.jaw = SHUT + RUNNER_OPEN + RUNNER_CHEW * (HALF - HALF * Math.cos(inst.stateT * CHEW_HZ * FULL_TURN))
+  inst.jaw = SHUT + INSECT_OPEN + INSECT_CHEW * (HALF - HALF * Math.cos(inst.stateT * CHEW_HZ * FULL_TURN))
   if (inst.stateT < CHEW_TIME) return
   ctx.onSwallow(inst.prey, eyeAt(inst))
   startSink(inst)
 }
 //
-// A runner held up over the water at the chewing spot, facing left.
+// An insect held up over the water at the chewing spot, facing left.
 //
 function hold(inst, dt) {
   moveTo(inst, { x: inst.chewAt.x, y: inst.chewAt.y + inst.sag }, CHEW_SPEED, dt)
@@ -1396,11 +1410,11 @@ function layNeck(inst, dt) {
   resample(inst, inst.neck)
 }
 //
-// How far its neck hooks over (0..1): only while it pounces on a runner,
+// How far its neck hooks over (0..1): only while it pounces on an insect,
 // the more the more its jaws face down at it, eased.
 //
 function updateCrest(inst, dt) {
-  const pouncing = inst.state === STATE.STRIKE && inst.prey?.kind === PREY.RUNNER
+  const pouncing = inst.state === STATE.STRIKE && isInsect(inst.prey)
   const u = pouncing ? Math.max(0, Math.min(1, (inst.dir.y - CREST_FROM) / (CREST_TO - CREST_FROM))) : 0
   inst.crest += (u * u * (3 - 2 * u) - inst.crest) * Math.min(1, CREST_RATE * dt)
 }
@@ -1427,12 +1441,12 @@ function blendLine(line, other, w) {
 }
 //
 // The head turned no more than HEAD_BEND_MAX off the way the neck comes
-// up to it (not while it bends over a
-// runner to drop on it: the neck arches over then, a question mark).
+// up to it (not while it bends over an
+// insect to drop on it: the neck arches over then, a question mark).
 //
 function limitHeadBend(inst) {
   const n = inst.neck
-  const pouncing = inst.state === STATE.STRIKE && inst.prey?.kind === PREY.RUNNER
+  const pouncing = inst.state === STATE.STRIKE && isInsect(inst.prey)
   if (pouncing || n.length <= HEAD_BEND_READ) return
   const a = n[n.length - 1 - HEAD_BEND_READ]
   const b = n[n.length - 1]
@@ -1966,7 +1980,7 @@ function drawHead(inst, parts, drawHeld, from) {
   const held = inst.state === STATE.CHEW && inst.prey
   const isGulping = swallow?.step === Swallow.STEP.GULP
   drawCollar(inst, parts.collar)
-  held && !swallow && drawHeldRunner(inst, drawHeld)
+  held && !swallow && drawHeldInsect(inst, drawHeld)
   drawPart(inst, parts.jawLow, inst.head, jawTurn(inst, false), false)
   swallow && swallow.step !== Swallow.STEP.DOWN && drawHeld(inst.prey, swallow.hero, swallow.turn * DEG, swallow.thin)
   if (isGulping) {
@@ -1995,15 +2009,15 @@ function throatFrom(inst) {
   return at < 0 ? inst.spine.length - 1 : at
 }
 //
-// A runner in its mouth, behind its jaws: shrinking as it is chewed and
+// An insect in its mouth, behind its jaws: shrinking as it is chewed and
 // sinking down into the lower jaw.
 //
-function drawHeldRunner(inst, drawHeld) {
+function drawHeldInsect(inst, drawHeld) {
   const grip = GRIP * SCALE
   const eaten = Math.min(1, inst.stateT / CHEW_TIME)
   const d = inst.dir
   const low = { x: d.y, y: -d.x }
-  const sink = RUNNER_SINK * eaten
+  const sink = INSECT_SINK * eaten
   const shake = HOLD_SHAKE * Math.sin(inst.stateT * CHEW_HZ * FULL_TURN)
   drawHeld(inst.prey, { x: inst.head.x + d.x * grip + low.x * sink, y: inst.head.y + d.y * grip + low.y * sink }, (headAngle(inst) + shake) * DEG, 1 - eaten)
 }

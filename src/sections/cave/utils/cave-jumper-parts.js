@@ -172,9 +172,11 @@ export function legOf(inst, names) {
  * @param {number} size - World px per sheet px across it
  * @param {boolean} isMirrored - Its pictures mirrored
  * @param {boolean} far - A far side's leg (darker)
+ * @param {Object|null} [kept=null] - What is kept of this leg while it stands (joined-limb.js createKept)
  */
-export function drawLeg(inst, pieces, joints, size, isMirrored, far) {
+export function drawLeg(inst, pieces, joints, size, isMirrored, far, kept = null) {
   const { limb } = inst
+  limb.kept = kept
   limb.size = size
   limb.mirrored = isMirrored
   limb.color = tintOf(inst, far)

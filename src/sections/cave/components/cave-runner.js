@@ -548,6 +548,7 @@ export function create(cfg) {
     at: {},
     back: {},
     ahead: {},
+    placed: { run: null, s: 0, dir: 0, dip: 0 },
     pos: { x: 0, y: 0 },
     f: { x: 1, y: 0 },
     d: { x: 0, y: 1 },
@@ -701,6 +702,7 @@ export function keep(inst) {
  * Runs the runner on: its dash or pause, its body along the run, its legs
  * — or its leap for a firefly.
  * @param {Object} inst - Runner instance
+ * @param {number} dt - Time since it was last run on (s)
  * @param {{x: number, y: number}|null} heroPos - The hero's centre (null: none to flee)
  * @param {Object} [food] - Fireflies it may leap for
  * @param {Array<{x: number, y: number}>} food.prey - The fireflies
@@ -709,8 +711,7 @@ export function keep(inst) {
  * @param {{x: number, y: number}|null} [hopper] - The grasshopper nearest it: fled as the beast is, from nearer (see HOPPER_FEAR_R)
  * @param {{left: number, top: number, right: number, bottom: number}|null} [view] - Visible world rect: one eaten turns up out of it
  */
-export function onUpdate(inst, heroPos, food = null, beast = null, hopper = null, view = null) {
-  const dt = inst.k.dt()
+export function onUpdate(inst, dt, heroPos, food = null, beast = null, hopper = null, view = null) {
   if (inst.coiled) {
     inst.tailPhase += dt * (TAIL_HZ + TAIL_RUN_HZ)
     return
@@ -1437,6 +1438,7 @@ function leap(inst, dt, food) {
   jump.t = Math.min(jump.T, jump.t + dt)
   const u = jump.t / jump.T
   arcAt(jump, u, inst.pos)
+  inst.placed.run = null
   const vx = (jump.x1 - jump.x0) / jump.T
   const vy = ((jump.y1 - jump.y0) - 4 * jump.h * (1 - 2 * u)) / jump.T
   const turn = Math.atan2(jump.fx * vy - jump.fy * vx, jump.fx * vx + jump.fy * vy)
@@ -1572,7 +1574,8 @@ function createLegs() {
         step: null,
         stoodX: 0,
         stoodY: 0,
-        joints: LEG_OUT.map(() => ({ x: 0, y: 0 }))
+        joints: LEG_OUT.map(() => ({ x: 0, y: 0 })),
+        kept: JoinedLimb.createKept()
       })
     }
   }
@@ -1771,9 +1774,16 @@ function fidget(inst, dt) {
 //
 // The body's frame on its run: the hips' line HIP_LIFT over the surface,
 // down toward the surface, forward along the run the way it goes;
-// mirrored when that frame is left-handed on screen.
+// mirrored when that frame is left-handed on screen. One that stands as it was placed (`placed`; a leap
+// moves it otherwise and forgets it) is left so.
 //
 function placeBody(inst) {
+  const { placed } = inst
+  if (placed.run === inst.run && placed.s === inst.s && placed.dir === inst.dir && placed.dip === inst.dip) return
+  placed.run = inst.run
+  placed.s = inst.s
+  placed.dir = inst.dir
+  placed.dip = inst.dip
   const at = Surface.sample(inst.run, inst.s, inst.at)
   const span = BODY_SPAN * inst.unit
   const a = Surface.sample(inst.run, inst.s - span, inst.back)
@@ -2076,13 +2086,15 @@ function drawFeeler(inst, parts, feeler, cycles) {
 // A leg as it stands.
 //
 function drawLeg(inst, leg) {
-  layLeg(inst, leg.pair, poseLeg(inst, leg), leg.far ? inst.farColor : inst.nearColor, false)
+  layLeg(inst, leg.pair, poseLeg(inst, leg), leg.far ? inst.farColor : inst.nearColor, false, leg.kept)
 }
 //
-// A leg, its thigh, shin and foot one limb that bends (joined-limb.js).
+// A leg, its thigh, shin and foot one limb that bends (joined-limb.js; `kept`: what is kept of it
+// while it stands).
 //
-function layLeg(inst, pair, joints, color, isMirrored) {
+function layLeg(inst, pair, joints, color, isMirrored, kept = null) {
   const { k, limb } = inst
+  limb.kept = kept
   limb.mirrored = isMirrored
   limb.color = color
   JoinedLimb.onDraw(k, k.getSprite(SPRITE)?.data?.frames?.[0], atlas.legs[pair], joints, limb)

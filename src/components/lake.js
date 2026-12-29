@@ -484,7 +484,7 @@ export function drawAlgaeField(k, field, opacity = 1) {
   for (let i = 0; i < blades.length; i++) {
     const blade = blades[i]
     if (blade.x < minX || blade.x > maxX) continue
-    for (let r = 0; r < blade.roots.length; r++) PolyBatch.addTaperedRibbon(batch, blade.roots[r], blade.rootW, LAKE_ALGAE_ROOT_TIP_PX, field.rootColor, false)
+    PolyBatch.addPolygon(batch, blade.roots.pts, blade.roots.indices, field.rootColor)
   }
   for (let i = 0; i < blades.length; i++) {
     const blade = blades[i]
@@ -1052,8 +1052,7 @@ function buildAlgae(k, paint, cxAt, rootAt, tufts = LAKE_ALGAE_TUFTS, tints = [[
         swing: Math.max(1, h / LAKE_ALGAE_SWAY_TALL_PX),
         color: tones[Math.floor(rng() * small * tones.length)],
         midrib: tones[tones.length - 1],
-        roots: bladeRoots(rootRng, root, width),
-        rootW: Math.max(LAKE_ALGAE_ROOT_W_MIN, width * LAKE_ALGAE_ROOT_W),
+        roots: PolyBatch.ribbonShape(bladeRoots(rootRng, root, width), Math.max(LAKE_ALGAE_ROOT_W_MIN, width * LAKE_ALGAE_ROOT_W), LAKE_ALGAE_ROOT_TIP_PX),
         box: { x1: Math.min(worldX, worldX + lean * h) - LAKE_ALGAE_TOUCH_PX, y1: worldY - h, x2: Math.max(worldX, worldX + lean * h) + LAKE_ALGAE_TOUCH_PX, y2: worldY },
         spring: BentPlant.createSpring(),
         give: BentPlant.varied(giveRng, BentPlant.SWAY_IN.WATER, h),

@@ -338,20 +338,17 @@ export function openRunOf(pts) {
  * closed one), its normal and tangent eased between the points round it.
  * @param {Object} run - Crawl run
  * @param {number} s - Arc length along the run (px)
- * @param {Object} out - Filled with x, y, nx, ny, tx, ty
+ * @param {Object} out - Filled with x, y, nx, ny, tx, ty (and seg: the piece of the run found, tried first the next time)
  * @returns {Object} out
  */
 export function sample(run, s, out) {
   const len = run.len
   const at = run.closed ? ((s % len) + len) % len : Math.max(0, Math.min(len, s))
-  let lo = 0
-  let hi = run.s.length - 1
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1
-    run.s[mid] <= at ? (lo = mid) : (hi = mid)
-  }
+  const lo = segmentAt(run.s, at, out.seg)
+  const hi = Math.min(lo + 1, run.s.length - 1)
+  out.seg = lo
   const a = run.pts[lo]
-  const b = run.pts[hi === lo ? lo : hi]
+  const b = run.pts[hi]
   const span = run.s[hi] - run.s[lo]
   const u = span > 0 ? (at - run.s[lo]) / span : 0
   out.x = a.x + (b.x - a.x) * u
@@ -359,6 +356,21 @@ export function sample(run, s, out) {
   setUnit(out, 'nx', 'ny', a.nx + (b.nx - a.nx) * u, a.ny + (b.ny - a.ny) * u)
   setUnit(out, 'tx', 'ty', a.tx + (b.tx - a.tx) * u, a.ty + (b.ty - a.ty) * u)
   return out
+}
+//
+// The piece of a run that holds arc length `at`: the one found the last time (`last`), if it still
+// does — an animal is on one piece for many frames —, else looked for by halves.
+//
+function segmentAt(s, at, last) {
+  const end = s.length - 1
+  if (last < end && s[last] <= at && (last === end - 1 || at < s[last + 1])) return last
+  let lo = 0
+  let hi = end
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1
+    s[mid] <= at ? (lo = mid) : (hi = mid)
+  }
+  return lo
 }
 //
 // The solid mask of every platform's art, built once per page (or read

@@ -1,5 +1,6 @@
 import { CFG } from '../../../cfg.js'
 import { getRGB, parseHex } from '../../../utils/helper.js'
+import * as JoinedLimb from '../../../utils/joined-limb.js'
 import { solveTwoBone } from '../../../utils/two-bone-ik.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Layout from '../utils/cave-layout.js'
@@ -140,7 +141,7 @@ import * as TornPiece from '../utils/cave-torn-piece.js'
 // put back on its home at once, unseen and still — for GONE_TIME..+RANGE
 // s (longer than the climber may take to bring it to its mouth; asked
 // again, as at every bite, that starts anew: it never turns up while it
-// is still held), and turns up there only once its home is out of sight:
+// is still held; held by the lurker, hold, it waits for its last bite), and turns up there only once its home is out of sight:
 // never before the eye. Let go whole
 // (release) it is back at once where it was let go: in the air, its wings
 // spread, flying off the way it faced. What holds it draws it (drawHeld):
@@ -432,7 +433,7 @@ export function create(cfg) {
     open: 0,
     flap: 0,
     t: Math.random() * TAU,
-    feet: LEGS.flatMap(() => [false, true]).map(far => ({ far, x: 0, y: 0, fromX: 0, fromY: 0, toX: 0, toY: 0, restX: 0, restY: 0, step: 1, held: false, lx: 0, ly: 0, stoodX: 0, stoodY: 0, joints: LEG_OUT.map(() => ({ x: 0, y: 0 })) })),
+    feet: LEGS.flatMap(() => [false, true]).map(far => ({ far, x: 0, y: 0, fromX: 0, fromY: 0, toX: 0, toY: 0, restX: 0, restY: 0, step: 1, held: false, lx: 0, ly: 0, stoodX: 0, stoodY: 0, joints: LEG_OUT.map(() => ({ x: 0, y: 0 })), kept: JoinedLimb.createKept() })),
     group: 0,
     p: { x: 0, y: 0, nx: 0, ny: -1, tx: 1, ty: 0 },
     q: { x: 0, y: 0 },
@@ -580,6 +581,16 @@ export function isCatchable(inst) {
 }
 
 /**
+ * Whether the lurker may strike at it now: alive and about, on the soil or
+ * sitting on something, not in the air.
+ * @param {Object} inst - Grasshopper inst
+ * @returns {boolean}
+ */
+export function isSettled(inst) {
+  return !inst.dead && !inst.gone && inst.mode !== MODE.AIR
+}
+
+/**
  * A newt's jaws have closed on it alive: it dies, lying on its belly
  * where it was, kicking in them (it does not roll over: it is held).
  * @param {Object} inst - Grasshopper inst
@@ -704,6 +715,16 @@ export function snatch(inst) {
 }
 
 /**
+ * Something caught it and holds it as long as it eats it (the lurker's
+ * jaws): it is gone till snatch is called, and for its time away after that.
+ * @param {Object} inst - Grasshopper inst
+ */
+export function hold(inst) {
+  snatch(inst)
+  inst.goneFor = Infinity
+}
+
+/**
  * What caught it has let it go at a spot, whole: it is back at once, in
  * the air there, its wings spread, and flies off.
  * @param {Object} inst - Grasshopper inst
@@ -760,16 +781,17 @@ export function onDraw(inst, view) {
  * @param {number} angle - Turn (degrees)
  * @param {number} kick - How hard it kicks (0 … 1)
  * @param {number} bitten - Bites taken off its front (each leaves a shorter piece)
+ * @param {number} [size=1] - Share of its size (it shrinks as the lurker chews it)
  */
-export function drawHeld(inst, at, angle, kick, bitten) {
+export function drawHeld(inst, at, angle, kick, bitten, size = 1) {
   if (!inst.gone) return
   inst.pieceHi = BITTEN_CUTS[Math.min(bitten, BITTEN_CUTS.length - 1)]
-  layHeld(inst, at, angle, -HELD_BACK, -HELD_UP, 1)
+  layHeld(inst, at, angle, -HELD_BACK, -HELD_UP, size)
   kickLegs(inst, kick)
   inst.t = inst.k.time()
   inst.open = HELD_OPEN * kick
   inst.flap = inst.t * FLAP_HZ
-  drawParts(inst, UNIT)
+  drawParts(inst, UNIT * size)
   wholeAgain(inst)
 }
 
@@ -1794,7 +1816,7 @@ function airLegs(inst) {
 // A leg drawn in its frame, as it stands.
 //
 function drawLeg(inst, i) {
-  layLeg(inst, legOf(i), poseLeg(inst, i), false, inst.feet[i].far)
+  layLeg(inst, legOf(i), poseLeg(inst, i), false, inst.feet[i].far, inst.feet[i].kept)
 }
 //
 // A leg's joints in its frame — its hip, knee, ankle and toe —, the thigh and the
@@ -1826,8 +1848,8 @@ function poseLeg(inst, i) {
   foot.ly = fy
   return foot.joints
 }
-function layLeg(inst, n, joints, isMirrored, far) {
-  Parts.drawLeg(inst.parts, inst.legs[n], joints, LEGS[n].scale, isMirrored, far)
+function layLeg(inst, n, joints, isMirrored, far, kept = null) {
+  Parts.drawLeg(inst.parts, inst.legs[n], joints, LEGS[n].scale, isMirrored, far, kept)
 }
 //
 // A wing about its root on its back: folded back along it, or spread up

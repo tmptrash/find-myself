@@ -305,6 +305,86 @@ const SCENE_EVENTS_NEW = 'l.game.sceneEvents.forEach(r=>r?.cancel()),l.game.scen
 //
 const TAB_HIDE_OLD = '{return e.events.on("show",v)}function '
 const TAB_HIDE_NEW = '{return e.events.on("hide",v)}function '
+//
+// GL state set only as it changes. Every batch bound its two buffers, its
+// program and its texture, and unbound all four after it: eight calls of
+// fourteen, some 400 a frame in the cave, for a state the next batch mostly
+// sets again. What is bound now is remembered, and what is taken off with
+// nothing under it stays bound. (Framebuffers and viewports go as they
+// went.) Nothing in the game binds past these stacks.
+//
+const STATE_STACK_OLD =
+  'function _t(t){let e=[],r=s=>{e.push(s),t(s)},n=()=>{e.pop(),t(o()??null)},o=()=>e[e.length-1];return[r,n,o]}'
+const STATE_STACK_NEW =
+  'function _t(t,k){let e=[],c,r=s=>{e.push(s),k&&c===s||t(c=s)},n=()=>{e.pop();let s=o()??null;k&&(s===null||c===s)||t(c=s)},o=()=>e[e.length-1];return[r,n,o]}'
+const STATE_TEX_OLD = '=_t(C=>t.bindTexture(t.TEXTURE_2D,C))'
+const STATE_TEX_NEW = '=_t(C=>t.bindTexture(t.TEXTURE_2D,C),1)'
+const STATE_VBUF_OLD = '=_t(C=>t.bindBuffer(t.ARRAY_BUFFER,C))'
+const STATE_VBUF_NEW = '=_t(C=>t.bindBuffer(t.ARRAY_BUFFER,C),1)'
+const STATE_IBUF_OLD = '=_t(C=>t.bindBuffer(t.ELEMENT_ARRAY_BUFFER,C))'
+const STATE_IBUF_NEW = '=_t(C=>t.bindBuffer(t.ELEMENT_ARRAY_BUFFER,C),1)'
+const STATE_PROGRAM_OLD = '=_t(C=>t.useProgram(C))'
+const STATE_PROGRAM_NEW = '=_t(C=>t.useProgram(C),1)'
+//
+// A shader's numbers and matrices sent only as they change (a program keeps
+// its own): the screen's size, the camera and a transform that is always the
+// identity went out with every batch, a new Float32Array for each matrix.
+//
+const SEND_OLD =
+  'if(typeof o=="number")r.uniform1f(s,o);else if(o instanceof ft)r.uniformMatrix4fv(s,!1,new Float32Array(o.m));else if(o instanceof fe)r.uniformMatrix4fv(s,!1,new Float32Array([o.a,o.b,0,0,o.c,o.d,0,0,0,0,1,0,o.e,o.f,0,1]));'
+const SEND_NEW =
+  'let sent=this._sent||(this._sent={}),q=sent[n];if(typeof o=="number")q===o||r.uniform1f(s,sent[n]=o);else if(o instanceof ft)o===yr&&q===yr||(sent[n]=o,r.uniformMatrix4fv(s,!1,new Float32Array(o.m)));else if(o instanceof fe){if(!(q instanceof Float64Array&&q[0]===o.a&&q[1]===o.b&&q[2]===o.c&&q[3]===o.d&&q[4]===o.e&&q[5]===o.f))sent[n]=Float64Array.of(o.a,o.b,o.c,o.d,o.e,o.f),r.uniformMatrix4fv(s,!1,new Float32Array([o.a,o.b,0,0,o.c,o.d,0,0,0,0,1,0,o.e,o.f,0,1]))}'
+//
+// drawPolygon({ kept }): a mesh that has not changed since it was last drawn
+// is not worked out again vertex by vertex. `kept` is the caller's own object
+// for that mesh ({ isNew: true }): the engine keeps the vertices in it as
+// they went to the GPU (and its indices), and takes them from there while the caller leaves
+// isNew false and the transform (to a hundredth of a px), the colour and the
+// opacity are the same.
+// Only for the two fast paths (own indices, no triangulation).
+//
+const KEPT_TEX_OLD = 'ze({tfast:1,pts:t.pts,'
+const KEPT_TEX_NEW = 'ze({tfast:1,kept:t.kept,pts:t.pts,'
+const KEPT_TINT_OLD = 'ze({fast:1,pts:t.pts,'
+const KEPT_TINT_NEW = 'ze({fast:1,kept:t.kept,pts:t.pts,'
+const KEPT_TAKE_OLD = 'g=0;if(t.qfast){'
+const KEPT_TAKE_NEW =
+  'g=0,kp=t.kept,kd=kp&&!kp.isNew&&kp.v&&kp.v.length===_zN&&Math.abs(kp.a-u.a)<1e-5&&Math.abs(kp.b-u.b)<1e-5&&Math.abs(kp.c-u.c)<1e-5&&Math.abs(kp.d-u.d)<1e-5&&Math.abs(kp.e-u.e)<.01&&Math.abs(kp.f-u.f)<.01&&kp.op===t.op&&(!t.c||kp.r===t.c.r&&kp.g===t.c.g&&kp.bl===t.c.b);if(kd)p=kp.v,e=kp.i;else if(t.qfast){'
+const KEPT_KEEP_OLD = 'p[g++]=t.opacity[x];l.gfx.renderer.push(l.gfx.ggl.gl.TRIANGLES,p,e,'
+const KEPT_KEEP_NEW =
+  'p[g++]=t.opacity[x];kp&&!kd&&(kp.v&&kp.v.length===_zN?kp.v.set(p):kp.v=p.slice(),kp.i&&kp.i.length===e.length?kp.i.set(e):kp.i=Uint16Array.from(e),kp.isNew=!1,kp.a=u.a,kp.b=u.b,kp.c=u.c,kp.d=u.d,kp.e=u.e,kp.f=u.f,kp.op=t.op,t.c&&(kp.r=t.c.r,kp.g=t.c.g,kp.bl=t.c.b));l.gfx.renderer.push(l.gfx.ggl.gl.TRIANGLES,p,e,'
+//
+// A batch's first indices, typed ones, are copied as they are: they count
+// from its first vertex.
+//
+const PUSH_INDICES_OLD = 'for(let g=0;g<p;g++)ib[_il+g]=n[g]+f;'
+const PUSH_INDICES_NEW = 'if(f===0&&n.BYTES_PER_ELEMENT===2)ib.set(n,_il);else for(let g=0;g<p;g++)ib[_il+g]=n[g]+f;'
+//
+// The walk over the scene's objects (some 200 in the cave, most of them only
+// a draw of their own at a depth). The order they are drawn in was sorted
+// anew every frame, from the order they were added in: it is kept while the
+// same objects are there at the same depths (_inOrder). An object with no
+// children no longer copies its empty list of them twice a frame, nor does an
+// event nobody listens to go through its empty list of handlers.
+//
+const ORDER_OLD = 'if(t.sort((e,r)=>{let n=e._drawLayerIndex,o=r._drawLayerIndex;return n-o||(e.z??0)-(r.z??0)}),this.mask){'
+const ORDER_NEW = 'if(t=_inOrder(this,t),this.mask){'
+const ORDER_FN_OLD = 'function Ae(t){return t.fixed?!0:t.parent?Ae(t.parent):!1}'
+const ORDER_FN_NEW =
+  ORDER_FN_OLD +
+  'function _inOrder(o,t){let p=o._order,n=t.length,i=0;if(p&&p.of.length===n)for(;i<n&&p.of[i]===t[i]&&p.z[i]===(t[i].z??0)&&p.layer[i]===t[i]._drawLayerIndex;)i++;return p&&i===n&&p.of.length===n?p.list:(o._order={of:t,z:t.map(e=>e.z??0),layer:t.map(e=>e._drawLayerIndex),list:t.slice().sort((e,r)=>e._drawLayerIndex-r._drawLayerIndex||(e.z??0)-(r.z??0))}).list}'
+const LEAF_UPDATE_OLD = 'l.game.defaultLayerIndex);let t=this.children.slice();'
+const LEAF_UPDATE_NEW = 'l.game.defaultLayerIndex);if(!this.children.length)return;let t=this.children.slice();'
+const LEAF_FIXED_OLD = 'this._fixedUpdateEvents.trigger();let t=this.children.slice();'
+const LEAF_FIXED_NEW = 'this._fixedUpdateEvents.trigger();if(!this.children.length)return;let t=this.children.slice();'
+const TRIGGER_OLD = 'trigger(...e){this.handlers.forEach('
+const TRIGGER_NEW = 'trigger(...e){this.handlers.size&&this.handlers.forEach('
+//
+// The browser asked for its gamepads every frame, none being there: asked only
+// once one has been connected (its event adds it to the list).
+//
+const GAMEPADS_OLD = 'for(let v of navigator.getGamepads())'
+const GAMEPADS_NEW = 'if(e.gamepads.length)for(let v of navigator.getGamepads())'
 
 const PATCHES = [
   { markers: ['_vScratch'], pairs: [[FLUSH_OLD, FLUSH_NEW], [UNIFORM_OLD, UNIFORM_NEW]] },
@@ -353,7 +433,34 @@ const PATCHES = [
   { markers: ['e.viewport.width*e.pixelDensity'], pairs: [[FRAME_SCALED_OLD, FRAME_SCALED_NEW]] },
   { markers: ['this._h=s/2'], pairs: [[PAGE_HALF_OLD, PAGE_HALF_NEW]] },
   { markers: ['let V=()=>{d=A=a;'], pairs: [[PAGE_BACK_OLD, PAGE_BACK_NEW], [PAGE_BACK_END_OLD, PAGE_BACK_END_NEW]] },
-  { markers: ['t.lazyFb='], pairs: [[FRAME_BUFFER_OLD, FRAME_BUFFER_NEW], [FRAME_BUFFER_RESIZE_OLD, FRAME_BUFFER_RESIZE_NEW]] }
+  { markers: ['t.lazyFb='], pairs: [[FRAME_BUFFER_OLD, FRAME_BUFFER_NEW], [FRAME_BUFFER_RESIZE_OLD, FRAME_BUFFER_RESIZE_NEW]] },
+  {
+    markers: ['function _t(t,k)'],
+    pairs: [
+      [STATE_STACK_OLD, STATE_STACK_NEW],
+      [STATE_TEX_OLD, STATE_TEX_NEW],
+      [STATE_VBUF_OLD, STATE_VBUF_NEW],
+      [STATE_IBUF_OLD, STATE_IBUF_NEW],
+      [STATE_PROGRAM_OLD, STATE_PROGRAM_NEW]
+    ]
+  },
+  { markers: ['this._sent={}'], pairs: [[SEND_OLD, SEND_NEW]] },
+  {
+    markers: ['function _inOrder('],
+    pairs: [
+      [ORDER_OLD, ORDER_NEW],
+      [ORDER_FN_OLD, ORDER_FN_NEW],
+      [LEAF_UPDATE_OLD, LEAF_UPDATE_NEW],
+      [LEAF_FIXED_OLD, LEAF_FIXED_NEW],
+      [TRIGGER_OLD, TRIGGER_NEW]
+    ]
+  },
+  { markers: ['if(e.gamepads.length)for('], pairs: [[GAMEPADS_OLD, GAMEPADS_NEW]] },
+  { markers: ['n.BYTES_PER_ELEMENT===2'], pairs: [[PUSH_INDICES_OLD, PUSH_INDICES_NEW]] },
+  {
+    markers: ['kept:t.kept'],
+    pairs: [[KEPT_TEX_OLD, KEPT_TEX_NEW], [KEPT_TINT_OLD, KEPT_TINT_NEW], [KEPT_TAKE_OLD, KEPT_TAKE_NEW], [KEPT_KEEP_OLD, KEPT_KEEP_NEW]]
+  }
 ]
 
 for (const name of DIST_FILES) {

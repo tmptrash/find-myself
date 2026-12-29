@@ -604,10 +604,10 @@ export function brush(inst, bodies, dt) {
  * Sways the stalk and turns the eye (nothing once it is dead and still).
  * Call once per frame.
  * @param {Object} inst - Stalk-eye inst
+ * @param {number} dt - Time since it was last run on (s)
  */
-export function onUpdate(inst) {
+export function onUpdate(inst, dt) {
   if (inst.still) return
-  const dt = inst.k.dt()
   inst.throes ? throesOn(inst, dt) : thrashOn(inst, dt)
   flickOn(inst, dt)
   const seen = !inst.blind && !inst.throes && inst.findSight(inst.eye.x, inst.eye.y, WATCH_REACH, inst.sight)

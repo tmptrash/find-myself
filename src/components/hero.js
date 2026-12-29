@@ -415,7 +415,7 @@ export function create(config) {
     legs: HeroLegs.create(k, runBodyTonesFor.get(k) ?? null),
     standLegs: HeroLegs.create(k, idleBodyTonesFor.get(k) ?? null, { standing: true }),
     standLegsOn: false, // The idle body stands on its live legs this frame
-    surfaceCandidates: [], // Platforms the leg rays test this frame
+    surfaceCandidates: k.get(CFG.game.platformName, { liveUpdate: true }), // Platforms the leg rays test (kept by the engine as they come and go)
     surfaceRay: null, // Optional (x, fromY, depth) => surface Y | null — a level's ground line for the feet
     isRunning: false,
     jumps: 0,         // Jumps of his own so far (no trampoline's throw)
@@ -2201,7 +2201,6 @@ function posePicture(inst, touchdown) {
     return
   }
   inst.standLegsOn = false
-  inst.surfaceCandidates = inst.k.get(CFG.game.platformName)
   inst.landSink *= Math.exp(-LAND_SINK_RATE * dt)
   HeroLegs.pose(inst.legs, { x: ch.pos.x, y: ch.pos.y, facing: inst.direction, phase: inst.runPhase, groundAt: inst.groundAt, dt, sink: inst.landSink })
   inst.standDy = inst.legs.bodyDy
@@ -2217,7 +2216,6 @@ function poseIdle(inst, landed) {
   const ch = inst.character
   inst.standLegsOn || (inst.standLegs.shift = inst.standDy)
   inst.standLegsOn = true
-  inst.surfaceCandidates = inst.k.get(CFG.game.platformName)
   HeroLegs.poseStand(inst.standLegs, { x: ch.pos.x, y: ch.pos.y, groundAt: inst.groundAt, dt: landed ? 0 : inst.k.dt(), facing: ch.flipX ? -1 : 1, crouch: HeroGesture.crouchShare(inst.gesture), shake: HeroGesture.legShake(inst.gesture), lean: inst.gesture.lean * inst.direction, turn: turnOf(inst.k, inst.gesture, inst.direction, inst.currentEyeSprite), kickAt: inst.isKicking ? inst.k.time() : null })
   inst.standDy = inst.standLegs.bodyDy
 }
@@ -2281,7 +2279,6 @@ function poseStanding(inst) {
   inst.standLegsOn = false
   let target = 0
   if (inst.surfaceRay && isHeroGrounded(inst)) {
-    inst.surfaceCandidates = inst.k.get(CFG.game.platformName)
     target = HeroLegs.standShift(ch.pos.x, ch.pos.y, inst.direction, inst.groundAt)
   }
   inst.standDy += (target - inst.standDy) * Math.min(1, inst.k.dt() * HeroLegs.SURFACE_SHIFT_RATE)

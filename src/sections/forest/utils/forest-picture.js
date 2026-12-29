@@ -3,6 +3,7 @@ import * as LoadProgress from '../../../utils/load-progress.js'
 import { settledWithin } from '../../../utils/settled-within.js'
 import { pictureUrl } from '../../../utils/picture-format.js'
 import * as PageYield from '../../../utils/page-yield.js'
+import * as PictureStore from '../../../utils/picture-store.js'
 //
 // Shared helpers for forest art cut from picture sheets: loading a sheet,
 // wiping the stray backdrop fringe some sheets carry round their shapes
@@ -210,7 +211,7 @@ async function bitmapOfFile(url) {
  * the first screen's own waiting behind all of them on a slow line.
  * @param {string} url - Picture URL
  * @param {(img: HTMLImageElement|HTMLCanvasElement) => *} [prepare] - What is made of it once loaded (not called if it fails)
- * @param {boolean} [cuts=false] - `prepare` (not async) cuts copies of its own out of the picture and keeps nothing of the picture itself: drawn back to its original's size for the cutting, it is given back the moment that is done (left to the garbage collector, a screen's sheets all stood in memory at once)
+ * @param {boolean} [cuts=false] - `prepare` (not async) cuts copies of its own out of the picture and keeps nothing of the picture itself: drawn back to its original's size for the cutting, it is given back the moment that is done (left to the garbage collector, a screen's sheets all stood in memory at once), and what was cut, a canvas or a list of them, is kept for the next visit (picture-store.js)
  * @returns {{url: string, prepare: Function|null, cuts: boolean, load: Promise|null}}
  */
 export function lazyPicture(url, prepare = null, cuts = false) {
@@ -224,8 +225,31 @@ export function lazyPicture(url, prepare = null, cuts = false) {
  * @returns {Promise<*>} The image or what `prepare` made of it (null if it failed to load)
  */
 export function pictureOf(lazy) {
-  lazy.load ??= loadPictureImage(lazy.url).then(img => preparedOf(lazy, img))
+  lazy.load ??= lazy.cuts ? cutsOf(lazy.url, lazy.prepare) : loadPictureImage(lazy.url).then(img => preparedOf(lazy, img))
   return lazy.load
+}
+
+/**
+ * What is cut out of a sheet, the caller's own (asked again: cut again): taken
+ * from what an earlier visit kept (picture-store.js), else the sheet is loaded, cut, given back at
+ * once, and what was cut is kept.
+ * @param {string} url - Picture URL
+ * @param {(img: HTMLImageElement|HTMLCanvasElement) => HTMLCanvasElement|Array<HTMLCanvasElement>} cut - Cuts it (not async; keeps nothing of the picture itself)
+ * @returns {Promise<HTMLCanvasElement|Array<HTMLCanvasElement>|null>} What was cut (null if the picture failed to load)
+ */
+export async function cutsOf(url, cut) {
+  held && await downloadHeld(url)
+  const kept = await LoadProgress.track(PictureStore.take(url))
+  if (kept) {
+    await nextPictureFrame()
+    return kept
+  }
+  const img = await loadPictureImage(url)
+  if (!img) return null
+  const made = cut(img)
+  freeLoaded(img)
+  PictureStore.keep(url, made)
+  return made
 }
 
 /**
@@ -425,14 +449,10 @@ function rectAt(rects, x, y) {
 }
 //
 // What a lazy picture's `prepare` makes of it (the picture itself with
-// none), the picture's own canvas given back after a prepare that only cuts
-// from it (see lazyPicture).
+// none).
 //
 function preparedOf(lazy, img) {
-  if (!img || !lazy.prepare) return img
-  const made = lazy.prepare(img)
-  lazy.cuts && freeLoaded(img)
-  return made
+  return img && lazy.prepare ? lazy.prepare(img) : img
 }
 function freePicture(canvas) {
   canvas.width = 0

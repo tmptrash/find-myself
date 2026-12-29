@@ -30,6 +30,7 @@ const LEAF = { root: 0.85, deep: 2, stemX: -0.35, tries: 7 }
 const FRUIT_GROUND_FADE_SEC = 0.9
 //
 // A knocked apple that has been bitten and then left alone, neither bitten nor rolled, for `after` s fades away over `fade` s.
+// Down in the centipede's cave (`appleGround.keptFrom` on) it never does: the centipede comes back for it, however far it has run after whoever bit it.
 //
 const LEFT = { after: 14, fade: 3 }
 //
@@ -326,7 +327,7 @@ export function tickForestTreeFruits(levelInst, dt, floorY) {
     // The knocked apple waits on the ground until it is eaten, or bitten and left (see LEFT).
     //
     if (fruit.fromAnchorDrop) {
-      tickLeft(fruit, dt)
+      tickLeft(fruit, dt, fruit.x > (levelInst.appleGround?.keptFrom ?? Infinity))
       fruit.leftFor >= LEFT.after + LEFT.fade && left.push(fruit)
       return
     }
@@ -808,9 +809,9 @@ function isLying({ settled, attached, removed, carried }) {
 //
 // How long a bitten apple has been left alone (see LEFT); once it fades nobody can touch it any more.
 //
-function tickLeft(fruit, dt) {
+function tickLeft(fruit, dt, isKept) {
   const version = fruit.biteVersion ?? 0
-  const isLeft = version > 0 && version === fruit.leftVersion && !Body.isRolling(fruit)
+  const isLeft = !isKept && version > 0 && version === fruit.leftVersion && !Body.isRolling(fruit)
   fruit.leftVersion = version
   fruit.leftFor = isLeft || isForestFruitFading(fruit) ? (fruit.leftFor ?? 0) + dt : 0
 }

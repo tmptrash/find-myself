@@ -1,7 +1,7 @@
 import { CFG } from '../cfg.js'
 import { getRGB } from '../utils/helper.js'
 import * as RingDraw from '../utils/ring-draw.js'
-import { loadPictureImage } from '../sections/forest/utils/forest-picture.js'
+import { cutsOf } from '../sections/forest/utils/forest-picture.js'
 import { applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
 import { FOREST_PAL } from '../sections/forest/utils/forest-palette.js'
 //
@@ -13,10 +13,12 @@ import { FOREST_PAL } from '../sections/forest/utils/forest-palette.js'
 // cave's: dream-bubble.js) and the forest's opening controls bubble are
 // each one of these.
 //
-// It hangs by the hero as he moves, but not for long (isLeft): it is to go at
+// It shows only while the hero stands: as he moves it shrinks away in HIDE_SEC, and
+// swells up again once he stands still. It is to go for good (isLeft) at
 // his LEAVE_JUMPS-th jump, or once the player has led him LEAVE_DISTANCE px off
 // the place it came up at. What pushes or throws him alone never clears it.
 //
+const HIDE_SEC = 0.18
 const LEAVE_JUMPS = 2
 const LEAVE_DISTANCE = 100
 //
@@ -108,8 +110,8 @@ const pictures = new Map()
  */
 export async function load(url, width) {
   if (pictures.get(url)) return
-  const img = await loadPictureImage(url)
-  img && !pictures.get(url) && pictures.set(url, shrunk(keyBackground(img), width * BAKE_RES))
+  const picture = await cutsOf(url, img => shrunk(keyBackground(img), width * BAKE_RES))
+  picture && !pictures.get(url) && pictures.set(url, picture)
 }
 
 /**
@@ -196,23 +198,24 @@ export function isShown(inst) {
  * the player has led him off its place.
  * @param {Object} inst - Bubble inst
  * @param {Object} heroInst - The hero it is over
+ * @param {number} [far=LEAVE_DISTANCE] - So far off its place (px)
  * @returns {boolean}
  */
-export function isLeft(inst, heroInst) {
+export function isLeft(inst, heroInst, far = LEAVE_DISTANCE) {
   const pos = heroInst?.character?.pos
   if (!inst.visible || !pos) return false
-  return heroInst.jumps - inst.fromJumps >= LEAVE_JUMPS || (heroInst._effectivelyMoving && Math.abs(pos.x - inst.fromX) >= LEAVE_DISTANCE)
+  return heroInst.jumps - inst.fromJumps >= LEAVE_JUMPS || (heroInst._effectivelyMoving && Math.abs(pos.x - inst.fromX) >= far)
 }
 
 /**
  * Bursts a shown bubble: it blasts where it stands and a swarm of
- * fireflies flies out of it.
+ * fireflies flies out of it (shrunk away under a hero on the move, it is just gone).
  * @param {Object} inst - Bubble inst
  */
 export function burst(inst) {
   if (!inst.visible) return
   inst.visible = false
-  const rect = bubbleRect(inst)
+  const rect = inst.show > 0 ? bubbleRect(inst) : null
   inst.show = 0
   if (!rect) return
   const midX = rect.x + rect.w * BODY_MID_X
@@ -226,19 +229,29 @@ export function burst(inst) {
  * drifts its fireflies. Call once per frame.
  * @param {Object} inst - Bubble inst
  * @param {number} dt - Seconds since the last frame
- * @param {{x: number, y: number}|null} heroPos - Hero centre (null: no hero now)
+ * @param {Object|null} heroInst - The hero it is over (no body: no hero now)
  * @param {{left: number, top: number, right: number}|null} [view] - Visible world rect the bubble is kept inside (null: not kept)
  */
-export function onUpdate(inst, dt, heroPos, view = null) {
+export function onUpdate(inst, dt, heroInst, view = null) {
+  const heroPos = heroInst?.character?.pos
   inst.hasAnchor = Boolean(heroPos)
   heroPos && (inst.anchorX = heroPos.x, inst.anchorY = heroPos.y)
   if (inst.visible) {
-    inst.show = Math.min(1, inst.show + dt / inst.appearSec)
+    inst.show = Math.max(0, Math.min(1, inst.show + (isStanding(heroInst) ? dt / inst.appearSec : -dt / HIDE_SEC)))
     inst.time += dt
     keepInView(inst, view)
   }
   inst.blast && (inst.blast.t += dt) >= BLAST_SEC && (inst.blast = null)
   inst.fireflies.length && updateFireflies(inst, dt)
+}
+/**
+ * Whether a hero stands on something, not led anywhere: a bubble shows over him then.
+ * @param {Object|null} heroInst - The hero
+ * @returns {boolean}
+ */
+export function isStanding(heroInst) {
+  const char = heroInst?.character
+  return Boolean(char?.pos) && !heroInst._effectivelyMoving && Boolean(char.isGrounded?.())
 }
 //
 // Shifts the bubble (tail and all) so its full-size picture stays inside
@@ -306,7 +319,7 @@ function bubbleRect(inst) {
   return { x: tailX - w * TAIL_X, y: tailY - h * TAIL_Y, w, h, tailX, tailY, ease }
 }
 function onDraw(inst) {
-  inst.visible && drawBubble(inst)
+  inst.visible && inst.show > 0 && drawBubble(inst)
   inst.blast && drawBlast(inst)
   inst.fireflies.length && drawFireflies(inst)
 }

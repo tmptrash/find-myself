@@ -26,9 +26,7 @@ import * as Stump from './forest-stump.js'
 import * as GroundRelief from './forest-ground-relief.js'
 import * as WaterFlower from '../components/water-flower.js'
 import * as AppleBug from '../components/apple-bug.js'
-import * as AppleBugPicture from './forest-apple-bug-picture.js'
 import * as WaterFlowerPicture from './forest-water-flower-picture.js'
-import * as ValeraPicture from './forest-valera-picture.js'
 import { releaseForestClouds } from './forest-clouds.js'
 import * as BombTree from './forest-bomb-tree.js'
 import * as AntPlace from './forest-ant-place.js'
@@ -298,8 +296,8 @@ export async function loadForestMenuBackdropArt() {
 
 /**
  * Gives back the forest's pictures the menu loads (its backdrop's trees,
- * bushes, hill and tunnel, its live clouds, bomb trees, apple bug, water
- * flower and Valera): sheets drawn back to their originals' size,
+ * bushes, hill and tunnel, its live clouds, bomb trees and water
+ * flower): sheets drawn back to their originals' size,
  * kept by their modules for good. Called as a level other than the forest
  * starts — it never draws them, and on a phone they stood in memory all
  * through the cave's bakes — and once the forest has baked all it draws of
@@ -312,9 +310,7 @@ export function releaseForestArt() {
   ShoreTree.releaseForestShoreTree()
   releaseForestFloorHill()
   TunnelPicture.release()
-  AppleBugPicture.release()
   WaterFlowerPicture.release()
-  ValeraPicture.release()
   releaseForestClouds()
   BombTree.releaseForestBombTrees()
 }

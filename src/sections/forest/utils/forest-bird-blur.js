@@ -4,8 +4,8 @@ import * as BirdBody from './forest-bird-body.js'
 import * as TreeBird from './forest-tree-bird.js'
 //
 // The green birds among the backdrop's trees (components/tree-birds.js), as far out of focus as the trees they sit on: those are
-// blurred once, as they are baked (forest-focus-depth.js), a bird is put together anew every frame. So before a frame's drawing
-// begins all of them are drawn, sharp, each into a square of its own of one small layer; then a row's birds are
+// blurred once, as they are baked (forest-focus-depth.js), a bird moves. So before a frame's drawing
+// begins those that have stirred are drawn, sharp, each into a square of its own of one small layer; then a row's birds are
 // laid from there where they are, each px the mean of TAPS places round it, weighed as a Gaussian of the row's radius is.
 //
 // The layer is COLS x ROWS squares of CELL px. A bird stands in the middle of its square, `denseOf` px a world px (the more it is
@@ -14,7 +14,16 @@ import * as TreeBird from './forest-tree-bird.js'
 const CELL = 126
 const COLS = 6
 const ROWS = 5
+export const SQUARES = COLS * ROWS
 const DENSE = { most: 1.6, per: 0.25 }
+//
+// A bird is drawn into its square anew only once something of its pose is STIRS off what is there: less than that
+// cannot be seen through the blur (radians and shares; `lift` in px, `puff` a share that swells it by little). They sit still
+// most of the time, and putting all of them together every frame took a quarter of the forest's frame.
+//
+const STIRS = { yaw: 0.02, pitch: 0.02, headYaw: 0.02, nod: 0.02, open: 0.02, beat: 0.02, follow: 0.02, tuck: 0.02, tail: 0.02, crest: 0.03, gape: 0.03, shut: 0.05, puff: 0.05, lift: 0.15, pale: 0.01, size: 0.004, blur: 0.02 }
+const GAZE_STIRS = 0.05
+const PARTS = Object.keys(STIRS)
 //
 // How far a bird of size 1 reaches from its middle, and how high that is over its feet (world px).
 //
@@ -57,21 +66,24 @@ export function create(k) {
   const body = TreeBird.create(k)
   if (!body) return null
   const layer = layerOf(k)
-  const inst = { k, body, layer, mesh: MeshSink.create(k), look: { shader: SHADER, uniform: { u_px: k.vec2(1 / layer.canvas.width, 1 / layer.canvas.height) } }, paint: null }
+  const inst = { k, body, layer, laid: Array(SQUARES).fill(null), stirred: [], mesh: MeshSink.create(k), look: { shader: SHADER, uniform: { u_px: k.vec2(1 / layer.canvas.width, 1 / layer.canvas.height) } }, paint: null }
   inst.paint = () => paint(inst)
   return inst
 }
 
 /**
- * Draws the birds into the layer, sharp, each into its square: before anything of the frame is drawn (switching to a layer in the
+ * Draws the birds that have stirred into the layer, sharp, each into its square: before anything of the frame is drawn (switching to a layer in the
  * middle of it costs a phone's GPU the whole screen).
  * @param {Object} inst - Blur inst
- * @param {Array<Object>} poses - forest-tree-bird.js lay()'s, and `blur`: the radius of its blur (world px)
+ * @param {Array<Object>} poses - forest-tree-bird.js lay()'s, and `blur`: the radius of its blur (world px), `square`: the bird's own (under SQUARES)
  */
 export function take(inst, poses) {
-  const { body, layer } = inst
+  const { body, layer, stirred } = inst
+  stirred.length = 0
+  for (let i = 0; i < poses.length; i++) hasStirred(inst, poses[i]) && stirred.push(poses[i].square)
+  if (!stirred.length) return
   BirdBody.clear(body)
-  for (let i = 0; i < Math.min(poses.length, COLS * ROWS); i++) layInSquare(body, poses[i], i)
+  for (let i = 0; i < poses.length; i++) stirred.includes(poses[i].square) && layInSquare(body, poses[i])
   layer.canvas.draw(inst.paint)
 }
 
@@ -83,17 +95,37 @@ export function take(inst, poses) {
  */
 export function onDraw({ mesh, layer, look }, poses, isLaid) {
   MeshSink.clear(mesh)
-  for (let i = 0; i < Math.min(poses.length, COLS * ROWS); i++) isLaid(i) && laySquare(mesh, poses[i], i)
+  for (let i = 0; i < poses.length; i++) isLaid(i) && laySquare(mesh, poses[i])
   MeshSink.onDraw(mesh, layer.canvas.fb.tex, look)
+}
+//
+// Whether a bird lies otherwise than what is in its square by what can be seen; notes how it lies now if so.
+//
+function hasStirred({ laid }, pose) {
+  const had = laid[pose.square]
+  if (had && isAlike(had, pose)) return false
+  const now = laid[pose.square] ??= { gazeX: 0, gazeY: 0 }
+  for (let i = 0; i < PARTS.length; i++) now[PARTS[i]] = pose[PARTS[i]]
+  now.gazeX = pose.gaze.x
+  now.gazeY = pose.gaze.y
+  return true
+}
+function isAlike(had, pose) {
+  if (Math.abs(had.gazeX - pose.gaze.x) > GAZE_STIRS || Math.abs(had.gazeY - pose.gaze.y) > GAZE_STIRS) return false
+  for (let i = 0; i < PARTS.length; i++) {
+    const part = PARTS[i]
+    if (Math.abs(had[part] - pose[part]) > STIRS[part]) return false
+  }
+  return true
 }
 //
 // A bird into the middle of its square: as big as it is there, for the time it is laid.
 //
-function layInSquare(body, pose, i) {
-  const { x, y, size, lift } = pose
+function layInSquare(body, pose) {
+  const { x, y, size, lift, square } = pose
   const dense = denseOf(pose)
-  pose.x = middleX(i)
-  pose.y = middleY(i) + MIDDLE * size * dense
+  pose.x = middleX(square)
+  pose.y = middleY(square) + MIDDLE * size * dense
   pose.size = size * dense
   pose.lift = lift * dense
   TreeBird.lay(body, pose)
@@ -102,15 +134,15 @@ function layInSquare(body, pose, i) {
   pose.size = size
   pose.lift = lift
 }
-function laySquare(mesh, pose, i) {
+function laySquare(mesh, pose) {
   const dense = denseOf(pose)
   const half = Math.min(CELL / 2 / dense, REACH * pose.size + SPREAD * pose.blur)
   const light = SPREAD * pose.blur * dense / REACH_MOST * FULL
   for (let n = 0; n < 4; n++) {
     const right = n % 2 ? half : -half
     const down = n > 1 ? half : -half
-    uv.x = (middleX(i) + right * dense) / (COLS * CELL)
-    uv.y = 1 - (middleY(i) + down * dense) / (ROWS * CELL)
+    uv.x = (middleX(pose.square) + right * dense) / (COLS * CELL)
+    uv.y = 1 - (middleY(pose.square) + down * dense) / (ROWS * CELL)
     MeshSink.addPoint(mesh, pose.x + right, pose.y - MIDDLE * pose.size + down, uv, light, 1)
   }
   const a = mesh.count - 4
@@ -129,12 +161,23 @@ function denseOf({ blur }) {
 //
 // The layer's px stretched to the screen's size: the engine maps that onto the layer.
 //
-function paint({ k, body, layer }) {
-  FadeLayer.clearLayer(k, layer.gl)
+function paint({ k, body, layer, stirred }) {
+  clearSquares(k, layer.gl, stirred)
   k.pushTransform()
   k.pushMatrix(new k.Mat23(k.width() / layer.canvas.width, 0, 0, k.height() / layer.canvas.height, 0, 0))
   BirdBody.onDraw(body, FIXED)
   k.popTransform()
+}
+//
+// The squares of those drawn anew emptied, the others left as they are (the GL counts rows from the bottom).
+//
+function clearSquares(k, gl, squares) {
+  gl.enable(gl.SCISSOR_TEST)
+  for (let i = 0; i < squares.length; i++) {
+    gl.scissor(squares[i] % COLS * CELL, (ROWS - 1 - Math.floor(squares[i] / COLS)) * CELL, CELL, CELL)
+    FadeLayer.clearLayer(k, gl)
+  }
+  gl.disable(gl.SCISSOR_TEST)
 }
 //
 // One layer a live engine.

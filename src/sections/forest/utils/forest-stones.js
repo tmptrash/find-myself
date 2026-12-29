@@ -100,7 +100,7 @@ let cuts = null
 export async function loadForestStones() {
   if (cuts) return cuts
   const [stones] = await Promise.all([pictureOf(sheet), loadForestGroundElements()])
-  cuts = stones
+  cuts = stones && stones.map((canvas, i) => ({ canvas, kind: STONES[i].kind }))
   return cuts
 }
 
@@ -195,7 +195,7 @@ function cutSheet(img, rects) {
   const h = canvas.height
   canvas.width = 0
   canvas.height = 0
-  return rects.map(rect => ({ canvas: cutStone(data, w, h, rect), kind: rect.kind }))
+  return rects.map(rect => cutStone(data, w, h, rect))
 }
 //
 // One stone: its crop's pixels keyed, the stone's pieces kept (the biggest

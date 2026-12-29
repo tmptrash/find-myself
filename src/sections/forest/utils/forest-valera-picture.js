@@ -1,4 +1,4 @@
-import { forgetPicture, lazyPicture, pictureOf, cutSheetPieces } from './forest-picture.js'
+import { cutsOf, cutSheetPieces } from './forest-picture.js'
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, applyForestFilmGrainToCanvas, FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
 import { createCanvasAtlasBuilder, parseHex } from '../../../utils/helper.js'
 import { fbm2, perlin2 } from '../../../utils/gradient-noise.js'
@@ -140,7 +140,6 @@ const SKIN_CREASE = { every: 19, uneven: 0.5, wide: 1.8, by: 0.15 }
 const SKIN_EDGE = { along: 0.16, by: 0.16, soft: 0.3 }
 const SKIN_SHADE = 0.52
 const SKIN_ROUND = 0.62
-const image = lazyPicture(URL)
 const bakedByK = new WeakMap()
 
 /**
@@ -160,10 +159,10 @@ const bakedByK = new WeakMap()
 export async function load(k, colors) {
   const cached = bakedByK.get(k)
   if (cached) return cached
-  const img = await pictureOf(image)
-  if (!img) return null
   const legBoxes = LEGS.flatMap(leg => leg.map(([x, y], i) => ({ x, y, w: LEG_PARTS[i].w, h: LEG_PARTS[i].h })))
-  const [body, ...rest] = cutSheetPieces(img, [BODY, ...WINGS, ...legBoxes])
+  const cuts = await cutsOf(URL, img => cutSheetPieces(img, [BODY, ...WINGS, ...legBoxes]))
+  if (!cuts) return null
+  const [body, ...rest] = cuts
   const atlas = createCanvasAtlasBuilder(null, ATLAS)
   let seed = GRAIN_SEED
   const bake = canvas => atlas.register(graded(canvas, seed++))
@@ -197,14 +196,6 @@ export async function load(k, colors) {
   }
   bakedByK.set(k, out)
   return out
-}
-
-/**
- * Gives the picture back (a level that never draws it is running): what is
- * baked of it stays; load takes it anew for a k it has not baked for.
- */
-export function release() {
-  forgetPicture(image)
 }
 //
 // The body straightened out: every column of the strip is a slice of the sheet

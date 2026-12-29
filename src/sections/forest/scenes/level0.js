@@ -93,12 +93,12 @@ import * as BittenHero from '../../../components/bitten-hero.js'
 import * as CaveSound from '../../cave/utils/cave-sound.js'
 import * as CaveScene from '../../cave/utils/cave-scene.js'
 import * as Soil from '../utils/forest-soil.js'
-import * as Earth from '../../cave/utils/cave-earth.js'
 import * as BushStrip from '../utils/forest-bush-strip.js'
 import * as FlowerGrab from '../components/flower-grab.js'
 import { createLevelTransition } from '../../../utils/transition.js'
 import * as ShoreTree from '../utils/forest-shore-tree.js'
 import * as Stump from '../utils/forest-stump.js'
+import * as EarthBand from '../utils/forest-earth-band.js'
 import * as EarthMerge from '../utils/forest-earth-merge.js'
 import * as HorizFallTwig from '../utils/forest-horiz-fall-twig.js'
 import * as LakeBubbles from '../utils/forest-lake-bubbles.js'
@@ -120,7 +120,6 @@ import { alphaOf } from '../../../utils/canvas-strips.js'
 import * as StoneSeat from '../../../utils/stone-seat.js'
 import {
   applyParallaxPostFxToContext,
-  applyForestFilmGrainToCanvas,
   FOREST_LAYER_GRADE
 } from '../utils/forest-parallax-grain.js'
 //
@@ -1530,6 +1529,7 @@ export async function prewarmForestLevel0HeavyAssets(k, onProgress) {
   await yieldForGpu(1)
   if (forestPrewarmStale(k, serial)) return false
   if (!forestParallaxSpritesPrewarmed(k)) {
+    await EarthBand.open()
     await buildParallaxSprites(k, async (done, total) => {
       onProgress?.(55 + Math.round(23 * done / total))
       await yieldForGpu(1)
@@ -1602,7 +1602,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     // The underground decor spec is baked into the combined static earth band.
     //
     if (!forestParallaxSpritesPrewarmed(k)) {
-      await loadForestStones()
+      await Promise.all([loadForestStones(), EarthBand.open()])
       if (forestInitStale(session)) return
       await buildParallaxSprites(k, async (done, total) => {
         const pct = 15 + Math.round(6 * (done - 1) / Math.max(1, total - 1))
@@ -2274,6 +2274,7 @@ function keptSpots(k, kind, draw) {
 function settleForest(k) {
   CaveScene.releaseBakeInputs()
   releaseForestArt()
+  EarthBand.settle()
   settledFor.add(k)
   CavePeek.load(k)
   CaveAtlas.load()
@@ -2330,8 +2331,7 @@ function updateForestIntroBubble(inst, dt) {
   inst.introLock && !StartBubble.isActive(inst.startBubble) && finishForestIntro(inst)
 }
 //
-// Plays the controls bubble until the player dismisses it (Enter, two jumps or
-// running off from it). Not Space: that is the jump the bubble itself tells to try.
+// Plays the controls bubble until the player dismisses it (Enter or two jumps) or has read it. Not Space: that is the jump the bubble itself tells to try.
 // Its key handler is page-wide: it is dropped on leaving the scene too
 // (inst.cancelIntroInput), or through it the whole level stayed in memory.
 //
@@ -3145,18 +3145,14 @@ async function buildParallaxSprites(k, onStep, isStale = null) {
     }, { blurRadius: forestDepthBlurRadiusPx('nearground'), grade: FOREST_LAYER_GRADE.near })
   onStep && await onStep(3, 4)
   if (isStale?.()) return
-  const staticColor = document.createElement('canvas')
-  staticColor.width = WORLD_W
-  staticColor.height = PAR_STATIC_WORLD_H
-  const staticColorCtx = staticColor.getContext('2d', { willReadFrequently: true })
-  staticColorCtx.translate(0, -PAR_STATIC_WORLD_Y)
-  const stones = Soil.paint(staticColorCtx, { x1: LEFT_MARGIN, y1: FLOOR_Y, x2: LEFT_MARGIN + GAME_W, y2: PLAYFIELD_EARTH_BOTTOM_Y })
-  soilFrontsByK.set(k, Earth.pickFronts(staticColorCtx, 0, PAR_STATIC_WORLD_Y, stones))
-  cutEarthOverLake(staticColorCtx)
-  applyForestFilmGrainToCanvas(staticColor, EARTH_GRAIN_SEED)
-  k.loadSprite(BG_STATIC_COLOR, staticColor)
-  staticColor.width = 0
-  staticColor.height = 0
+  soilFrontsByK.set(k, EarthBand.create({
+    k,
+    sprite: BG_STATIC_COLOR,
+    box: { x1: LEFT_MARGIN, y1: FLOOR_Y, x2: LEFT_MARGIN + GAME_W, y2: PLAYFIELD_EARTH_BOTTOM_Y },
+    room: { x: 0, y: PAR_STATIC_WORLD_Y, w: WORLD_W, h: PAR_STATIC_WORLD_H },
+    seed: EARTH_GRAIN_SEED,
+    trim: cutEarthOverLake
+  }))
   bakeEdgeEarth(k)
   Soil.release()
   onStep && await onStep(4, 4)
@@ -3167,17 +3163,15 @@ async function buildParallaxSprites(k, onStep, isStale = null) {
 // without a join.
 //
 function bakeEdgeEarth(k) {
-  const x0 = LEFT_MARGIN - EDGE_EARTH_W
-  const canvas = document.createElement('canvas')
-  canvas.width = EDGE_EARTH_W
-  canvas.height = PAR_STATIC_WORLD_H
-  const ctx = canvas.getContext('2d')
-  ctx.translate(-x0, -PAR_STATIC_WORLD_Y)
-  Soil.paint(ctx, { x1: x0, y1: FLOOR_Y, x2: LEFT_MARGIN, y2: PLAYFIELD_EARTH_BOTTOM_Y })
-  applyForestFilmGrainToCanvas(canvas, EDGE_EARTH_GRAIN_SEED)
-  k.loadSprite(BG_EDGE_EARTH, canvas, { singular: true })
-  canvas.width = 0
-  canvas.height = 0
+  const x = LEFT_MARGIN - EDGE_EARTH_W
+  EarthBand.create({
+    k,
+    sprite: BG_EDGE_EARTH,
+    box: { x1: x, y1: FLOOR_Y, x2: LEFT_MARGIN, y2: PLAYFIELD_EARTH_BOTTOM_Y },
+    room: { x, y: PAR_STATIC_WORLD_Y, w: EDGE_EARTH_W, h: PAR_STATIC_WORLD_H },
+    seed: EDGE_EARTH_GRAIN_SEED,
+    singular: true
+  })
 }
 //
 // Paints the sky in one even colour (the top of the level's sky ramp): the
@@ -5978,6 +5972,7 @@ function createForestDen(inst, groundLine) {
   const mouthX = ForestCave.mouthLeftX(WORLD_W)
   inst.appleGround = {
     x2: ForestCave.nestSpot(WORLD_W, FLOOR_Y).x - APPLE_BY_NEST,
+    keptFrom: mouthX + APPLE_IN_DEN,
     bare: { x1: anthillX() - ANTHILL_BARE.before, x2: anthillX() + ANTHILL_BARE.past },
     at: x => (x > mouthX ? ForestCave.floorAt(pit, x) : FLOOR_Y)
   }

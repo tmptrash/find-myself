@@ -150,6 +150,7 @@ export function create({ k, rows, greens: shades = CFG.visual.colors.palette.for
       place && inst.birds.push(newBird(row, place, shadeOf(greens, first + inst.birds.length * SHADE_STEP), hazes[i], BirdSong.voiceOf(inst.birds.length, voices)))
     }
   })
+  inst.birds.forEach((bird, i) => (bird.pose.square = i))
   return inst
 }
 
@@ -248,7 +249,7 @@ function takeFar(inst) {
   far.length = 0
   farPoses.length = 0
   inst.birds.forEach(bird => {
-    if (!bird.layer || (inst.view && !isInView(bird.pose, inst.view))) return
+    if (!bird.layer || bird.pose.square >= BirdBlur.SQUARES || (inst.view && !isInView(bird.pose, inst.view))) return
     far.push(bird)
     farPoses.push(bird.pose)
   })
@@ -268,7 +269,7 @@ function newBird({ index: row, look }, place, tint, haze, voice) {
     fromRow: row, gone: 1, way: isLeft ? -1 : 1, turnT: 1, yawFrom: yaw, phase: Math.random() * TAU, isFlapping: true, flapLeft: 0, power: 0, size: 1 + (Math.random() - 0.5) * 2 * SIZE_STRAY,
     aim: { gape: 0, headYaw: 0, nod: 0, open: 0, beat: 0, tuck: 0, tail: 0, crest: 0, pitch: 0, lift: 0, puff: 0, shut: 0 },
     clocks: { look: Math.random(), blink: laterOf(BLINK), round: laterOf(ROUND), flick: laterOf(FLICK), shake: laterOf(SHAKE), ruffle: laterOf(RUFFLE) }, age: Math.random() * TAU, hop: 0, bob: 0, slope: 0,
-    pose: { x: place.x, y: place.y, size: look.size, yaw, pitch: 0, lift: 0, headYaw: 0, nod: 0, gaze: { x: 0, y: 0 }, shut: 0, puff: 0, tint, haze: haze.clone(), pale: look.pale, blur: look.blur, gape: 0, open: 0, beat: 0, follow: 0, tuck: 0, tail: 0, crest: 0 }
+    pose: { x: place.x, y: place.y, size: look.size, yaw, pitch: 0, lift: 0, headYaw: 0, nod: 0, gaze: { x: 0, y: 0 }, shut: 0, puff: 0, tint, haze: haze.clone(), pale: look.pale, blur: look.blur, square: 0, gape: 0, open: 0, beat: 0, follow: 0, tuck: 0, tail: 0, crest: 0 }
   }
   place.bird = bird
   return bird

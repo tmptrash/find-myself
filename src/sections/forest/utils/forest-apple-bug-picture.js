@@ -1,4 +1,4 @@
-import { forgetPicture, lazyPicture, pictureOf, cutPicture, cutSheetPieces } from './forest-picture.js'
+import { cutsOf, cutPicture, cutSheetPieces } from './forest-picture.js'
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
 import { createCanvasAtlasBuilder } from '../../../utils/helper.js'
 import { insideOf } from '../../../utils/limb-inside.js'
@@ -156,7 +156,6 @@ const HIP_OUT = 24
 const FOOT_OUT = 84
 const BOX = { x1: 10, x2: 760, y1: 372 }
 const COLORS = FOREST_PAL.appleBug
-const image = lazyPicture(URL)
 const bakedByK = new WeakMap()
 
 /**
@@ -177,11 +176,11 @@ const bakedByK = new WeakMap()
 export async function load(k, length, lift) {
   const cached = bakedByK.get(k)
   if (cached) return cached
-  const img = await pictureOf(image)
-  if (!img) return null
-  const unit = Pose.unitFor(length)
   const rects = [CREATURE, ...LEG_PIECES.near, ...LEG_PIECES.far, { ...STRAND, x: BULB.x, w: STRAND.x + STRAND.w - BULB.x }]
-  const [creature, ...cuts] = cutSheetPieces(img, rects)
+  const pieces = await cutsOf(URL, img => cutSheetPieces(img, rects))
+  if (!pieces) return null
+  const [creature, ...cuts] = pieces
+  const unit = Pose.unitFor(length)
   const atlas = createCanvasAtlasBuilder(ATLAS, { filter: 'linear', singular: true })
   const pose = Pose.create(unit, lift)
   Pose.solve(pose, { raise: 1, curl: 1 })
@@ -191,8 +190,8 @@ export async function load(k, length, lift) {
   const heads = JAWS.map(open => headOf(creature, open))
   const joint = { x: JOINT.x - HEAD.x, y: JOINT.y - HEAD.y }
   const tongue = cuts.pop()
-  const pieces = [...LEG_PIECES.near, ...LEG_PIECES.far].map((piece, i) => legPiece(atlas, cuts[i], piece, unit * LEG_SIZE, GRAIN_SEED + i))
-  const legs = { near: pieces.slice(0, LEG_PIECES.near.length), far: pieces.slice(LEG_PIECES.near.length) }
+  const legPieces = [...LEG_PIECES.near, ...LEG_PIECES.far].map((piece, i) => legPiece(atlas, cuts[i], piece, unit * LEG_SIZE, GRAIN_SEED + i))
+  const legs = { near: legPieces.slice(0, LEG_PIECES.near.length), far: legPieces.slice(LEG_PIECES.near.length) }
   const out = {
     unit,
     along,
@@ -216,14 +215,6 @@ export async function load(k, length, lift) {
   creature.width = 0
   tongue.width = 0
   return out
-}
-
-/**
- * Gives the picture back (a level that never draws it is running): what is
- * baked of them stays; load takes them anew for a k it has not baked for.
- */
-export function release() {
-  forgetPicture(image)
 }
 //
 // A canvas graded and grained like the forest's baked material (the grain's

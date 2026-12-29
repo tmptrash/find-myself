@@ -33,15 +33,16 @@ let last = null
  * Opens a scope's store: every bake kept there and not read in yet (or
  * taken since) is read in — once the reading before, if any, is done.
  * @param {string} scope - The level's folder ('cave0')
+ * @param {boolean} [isCounted=true] - It is the scene's own, the one usage() tells of
  * @returns {Promise<void>} Resolves once it is read (or found empty, or unusable)
  */
-export function open(scope) {
+export function open(scope, isCounted = true) {
   scopes.has(scope) || scopes.set(scope, { ready: false, dir: null, tried: false, known: new Map(), entries: new Map(), pending: new Map(), opening: Promise.resolve(), taken: 0, baked: 0 })
   const state = scopes.get(scope)
   state.ready = false
   state.taken = 0
   state.baked = 0
-  last = scope
+  isCounted && (last = scope)
   state.opening = state.opening.then(() => readScope(scope, state)).finally(() => (state.ready = true))
   return state.opening
 }

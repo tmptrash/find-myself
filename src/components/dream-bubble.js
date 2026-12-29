@@ -6,8 +6,8 @@ import * as ThoughtBubble from './thought-bubble.js'
 // his lids close (Hero.lidShare), in step with them, a thought bubble
 // (thought-bubble.js) with the level's own picture (cfg.url: the forest's
 // assets/forest/level_end.png, the cave's assets/cave0/level_start.png)
-// swells up beside his head and bobs gently. He may wake and stir under it (as he
-// stands still again his eyes shut at once: Hero.setDreams): it
+// swells up beside his head and bobs gently. He may wake and stir under it: it hides while he
+// moves (as he stands still again it is back and his eyes shut at once: Hero.setDreams); it
 // bursts into fireflies once he has jumped twice or left its place
 // (ThoughtBubble.isLeft).
 //
@@ -95,7 +95,7 @@ export function onUpdate(inst, dt, isAbout, mayShow = isAbout, mayDoze = true, v
     startDream(inst)
   }
   Hero.setDreams(inst.heroInst, ThoughtBubble.isShown(inst.bubble))
-  ThoughtBubble.onUpdate(inst.bubble, dt, inst.heroInst?.character?.pos ?? null, view)
+  ThoughtBubble.onUpdate(inst.bubble, dt, inst.heroInst, view)
 }
 //
 // A new dream: counted for this run of the app.

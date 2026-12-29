@@ -13,6 +13,8 @@ import { applyForestGameplaySharpBake } from './forest-focus-depth.js'
 // keyed: the light, colourless pixels reachable from the box's border are
 // background (the mushroom's dark contour stops the fill).
 //
+// A mushroom that throws the hero up gives under him and springs back: see SPRING.
+//
 const URL = 'forest/compact/big_mushrooms.webp'
 const SPRITE_PREFIX = 'forest0-tramp-mushroom-v4'
 const GRAIN_SEED = 7180
@@ -33,6 +35,11 @@ const KEY_LIGHT = 190
 const KEY_GREY = 14
 const KEY_ALPHA = 8
 const RGBA = 4
+//
+// Its cap goes down by `by` of its height in `down` s, then up past its own height and down again, `hz` swings a
+// second, dying away as fast as `rest` s say, still after `sec`; as much shorter as it is, so much wider it gets (`wide` of it).
+//
+const SPRING = { by: 0.2, down: 0.05, hz: 3.6, rest: 0.17, sec: 0.9, wide: 0.6 }
 //
 // The sheet is asked for with what is cut from it (lazyPicture's prepare):
 // kept as it loaded, its 6 MB canvas of the original's size stayed in
@@ -115,6 +122,38 @@ export function paint(ctx, kind, cx, baseY, width) {
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(cuts[kind], cx - width / 2, baseY - (box.baseY - box.y) * scale, width, box.h * scale)
   ctx.restore()
+}
+
+/**
+ * The spring of one trampoline mushroom, at rest.
+ * @returns {{t: number, tall: number, wide: number}} `tall`, `wide`: how many times its own height and width it is now
+ */
+export function createSpring() {
+  return { t: SPRING.sec, tall: 1, wide: 1 }
+}
+
+/**
+ * Something is thrown up off it: it gives and springs back.
+ * @param {Object} spring - createSpring()'s
+ */
+export function bounce(spring) {
+  spring.t = 0
+}
+
+/**
+ * Lets it spring on.
+ * @param {Object} spring - createSpring()'s
+ * @param {number} dt - Frame delta
+ */
+export function onUpdate(spring, dt) {
+  if (spring.t >= SPRING.sec) return
+  spring.t += dt
+  const { t } = spring
+  const since = Math.max(0, t - SPRING.down)
+  const swing = Math.cos(since * SPRING.hz * Math.PI * 2) * Math.exp(-since / SPRING.rest)
+  const given = t >= SPRING.sec ? 0 : SPRING.by * Math.min(1, t / SPRING.down) * swing
+  spring.tall = 1 - given
+  spring.wide = 1 + given * SPRING.wide
 }
 //
 // One mushroom's box with its background keyed out.

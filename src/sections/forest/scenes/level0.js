@@ -4372,7 +4372,8 @@ function createMushroomTrampoline(k, trampX, floorY, zones, opts = {}) {
     cooldown: 0,
     x: trampX,
     homeX: trampX,
-    floorY
+    floorY,
+    spring: TrampMushroom.createSpring()
   }
   const drawLayer = k.add([
     k.z(opts.drawZ ?? 6),
@@ -4385,7 +4386,7 @@ function createMushroomTrampoline(k, trampX, floorY, zones, opts = {}) {
   return { state, sprite, drawLayer, homeZ: drawLayer.z }
 }
 //
-// The mushroom picture standing on its foot.
+// The mushroom picture standing on its foot, springing after a bounce.
 //
 function drawTrampoline(k, zones, state, sprite, paint = null) {
   if (!sprite) return
@@ -4396,8 +4397,8 @@ function drawTrampoline(k, zones, state, sprite, paint = null) {
   const scaleVec = state._scaleScratch ?? (state._scaleScratch = k.vec2(1, 1))
   pos.x = state.x
   pos.y = state.floorY + TRAMP_SINK_Y
-  scaleVec.x = state.stir?.wide ?? 1
-  scaleVec.y = state.stir?.tall ?? 1
+  scaleVec.x = (state.stir?.wide ?? 1) * state.spring.wide
+  scaleVec.y = (state.stir?.tall ?? 1) * state.spring.tall
   k.drawSprite({
     sprite,
     pos,
@@ -5425,6 +5426,7 @@ function tryMushroomTrampBounce(inst, state, boostMult, hero, char, heroX, after
   else char.vel.y = -launch
   char.vel.x = 0
   state.cooldown = TRAMP_COOLDOWN
+  TrampMushroom.bounce(state.spring)
   inst[bounceAirKey] = true
   hero.wasJumping = true
   hero.jumpPhase = 'jumping'
@@ -6507,6 +6509,8 @@ function onUpdate(inst) {
   inst.trampState.cooldown > 0 && (inst.trampState.cooldown = Math.max(0, inst.trampState.cooldown - k.dt()))
   inst.branchTrampState?.cooldown > 0 &&
     (inst.branchTrampState.cooldown = Math.max(0, inst.branchTrampState.cooldown - k.dt()))
+  TrampMushroom.onUpdate(inst.trampState.spring, k.dt())
+  inst.branchTrampState && TrampMushroom.onUpdate(inst.branchTrampState.spring, k.dt())
   const hero = inst.heroInst
   const char = hero?.character
   if (!char?.pos) return

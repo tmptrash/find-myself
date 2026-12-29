@@ -45,8 +45,8 @@ const RAISED = 0.13
 // place, up to `most`), each at that same pace of its own. It bends no farther than `most` rad, down to the ground by no more than
 // `down` of the way there, and springs back off it by `back` of its speed. What moves slower than SLOW of its full speed does not push it.
 //
-const SPRING = { hz: { least: 0.95, range: 1.5 }, rest: { least: 0.45, range: 0.65 }, push: { least: 24, range: 18 }, most: 0.55, down: 0.45, back: 0.35 }
-const KNOCK = { by: 0.035, most: 0.3 }
+const SPRING = { hz: { least: 0.95, range: 1.5 }, rest: { least: 0.45, range: 0.65 }, push: { least: 9, range: 7 }, most: 0.26, down: 0.3, back: 0.35 }
+const KNOCK = { by: 0.014, most: 0.12 }
 const SLOW = 0.08
 const DEAL = 5
 const OWN = 0.6

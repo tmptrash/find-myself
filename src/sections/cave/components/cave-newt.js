@@ -625,7 +625,10 @@ const EXIT_OTHER = 0.85
 //
 // Its look: its head's nod while it looks about (LOOK px
 // at LOOK_HZ); shoulders and hips (the spine's point each pair of legs
-// hangs from, its hips' places there: the far leg first), its legs drawn
+// hangs from, its hips' places there: the far leg first; the fore ones
+// higher up in the body, FRONT_PAIR: it narrows to the neck there, and their
+// roots stuck out under its belly as a corner — those legs draw out by
+// FRONT_STRETCH, to step as far from up there), its legs drawn
 // LEG_LONG times their pieces' size (small under its body), its step
 // STRIDE px long and LIFT px high (within their reach from its hips as
 // high as they stand: feet left behind out of reach jump back under their
@@ -639,7 +642,9 @@ const LOOK = 4
 const LOOK_HZ = 0.35
 const SHOULDER = 39
 const HIP = 28
-const PAIR = [[3, 4], [-3, 4]]
+const HIND_PAIR = [[3, 4], [-3, 4]]
+const FRONT_PAIR = [[3, 1.5], [-3, 1.5]]
+const FRONT_STRETCH = 1.1
 const PAIRS = 2
 const HIND_PIC = 2
 const GILL_SIDES = 2
@@ -970,8 +975,8 @@ export function create(cfg) {
     xs: new Float32Array(SPINE),
     ys: new Float32Array(SPINE),
     ground: new Float32Array(SPINE),
-    front: newLegs(cfg.parts, prefix),
-    hind: newLegs(cfg.parts, prefix),
+    front: newLegs(cfg.parts, prefix, FRONT_PAIR, FRONT_STRETCH),
+    hind: newLegs(cfg.parts, prefix, HIND_PAIR, 1),
     frontSet: false,
     hindSet: false,
     frontSide: 1,
@@ -1894,7 +1899,7 @@ export function onDraw(inst, k, parts, view) {
 function drawTurning(inst, k, parts) {
   const { c } = inst.turn.shape
   const { pieces } = inst
-  for (let leg = 0; leg < PAIR.length; leg++) {
+  for (let leg = 0; leg < PAIRS; leg++) {
     setPiece(inst, pieces[leg * 2], PIECE.FRONT, leg, SHOULDER, sideOfLeg(inst, leg) * c[SHOULDER])
     setPiece(inst, pieces[leg * 2 + 1], PIECE.HIND, leg, HIP, sideOfLeg(inst, leg) * c[HIP])
   }
@@ -3607,8 +3612,8 @@ function comeOut(inst) {
 //
 // A pair of legs (the far one first).
 //
-function newLegs(parts, prefix) {
-  return Legs.create({ hips: PAIR, thigh: parts[`${prefix}Thigh0`].len * LEG_LONG, shin: parts[`${prefix}Shin0`].len * LEG_LONG, stride: STRIDE, lift: LIFT, bend: -1, sole: parts[`${prefix}Hand0`].sole * LEG_LONG })
+function newLegs(parts, prefix, hips, stretch) {
+  return Legs.create({ hips, stretch, thigh: parts[`${prefix}Thigh0`].len * LEG_LONG, shin: parts[`${prefix}Shin0`].len * LEG_LONG, stride: STRIDE, lift: LIFT, bend: -1, sole: parts[`${prefix}Hand0`].sole * LEG_LONG })
 }
 //
 // Its trail laid afresh: straight back along its floor behind its head
@@ -4565,7 +4570,7 @@ function setPose(inst, at, reach, hip, dt) {
   const dx = inst.xs[at + 1] - inst.xs[at - 1]
   const dy = inst.ys[at + 1] - inst.ys[at - 1]
   const len = Math.hypot(dx, dy) || 1
-  const legs = inst.front
+  const legs = at === SHOULDER ? inst.front : inst.hind
   const inDen = inst.pden[at] >= 0
   const onFloor = !inst.fixed[at]
   pose.x = inst.mx[at]
@@ -4605,8 +4610,8 @@ function turnPose(inst, at, hip, dt) {
 // off a wall or a ceiling, as it stands on a floor.
 //
 function dropOf(under, onFloor, legs) {
-  if (under >= 0) return (under - PAIR[0][1] - legs.sole) / (legs.thigh + legs.shin)
-  return onFloor ? undefined : (RUN_BODY_UP - PAIR[0][1] - legs.sole) / (legs.thigh + legs.shin)
+  if (under >= 0) return (under - legs.hips[0][1] - legs.sole) / (legs.thigh + legs.shin)
+  return onFloor ? undefined : (RUN_BODY_UP - legs.hips[0][1] - legs.sole) / (legs.thigh + legs.shin)
 }
 //
 // A leg on its feet: its hand, then its thigh and its shin, one limb that bends.

@@ -293,15 +293,24 @@ export function setLoaderScene(sceneName) {
  * from the next time a loader of that section's level shows.
  * @param {string} section - The level's section ('forest', 'cave')
  * @param {HTMLCanvasElement} source - The canvas with the backdrop on it
+ * @param {{w: number, h: number}} laidOut - The scene's size (see frameSizeOf)
  */
-export function setLevelBackdrop(section, source) {
+export function setLevelBackdrop(section, source, laidOut) {
   if (!source.width || !source.height || !source.clientWidth) return
-  backdrops.set(section, darkenedOf(source))
-  const whole = document.createElement('canvas')
-  whole.width = source.clientWidth
-  whole.height = source.clientHeight
-  whole.getContext('2d').drawImage(source, 0, 0, whole.width, whole.height)
+  const whole = frameOf(source, laidOut)
+  backdrops.set(section, darkenedOf(whole))
   sharp = whole.toDataURL(BACKDROP_TYPE, BACKDROP_QUALITY)
+}
+
+/**
+ * The size a scene is laid out for: its canvas's as it starts (CSS px). A window that grows after
+ * that (a tablet going fullscreen at the very tap the scene is left by) grows the
+ * canvas at once, the scene drawn in a part of it, bare strips past it.
+ * @param {HTMLCanvasElement} canvas - The scene's canvas
+ * @returns {{w: number, h: number}}
+ */
+export function frameSizeOf(canvas) {
+  return { w: canvas.clientWidth, h: canvas.clientHeight }
 }
 
 /**
@@ -310,11 +319,12 @@ export function setLevelBackdrop(section, source) {
  * right after that frame is drawn.
  * @param {HTMLCanvasElement} source - The canvas with the frame on it
  * @param {{x: number, y: number}} eye - Its big eye (see standEye)
+ * @param {{w: number, h: number}} laidOut - The scene's size (see frameSizeOf)
  */
-export function setLeaveBackdrop(source, eye) {
+export function setLeaveBackdrop(source, eye, laidOut) {
   if (!source.width || !source.height || !source.clientWidth) return
-  leaveBackdrop = { url: darkenedOf(source), until: performance.now() + LEAVE_BACKDROP_MS }
-  eyeSpot = { ...eye, w: source.clientWidth, h: source.clientHeight }
+  leaveBackdrop = { url: darkenedOf(frameOf(source, laidOut)), until: performance.now() + LEAVE_BACKDROP_MS }
+  eyeSpot = { ...eye, ...laidOut }
   pickStyle()
 }
 
@@ -1029,13 +1039,25 @@ function takeBackdropStill(section, img) {
   isLoaderVisible() && (loaderEl.style.background = opaqueBackground())
 }
 //
+// The part of a canvas its scene is drawn in (see frameSizeOf), at its CSS size: from the top left corner.
+//
+function frameOf(source, { w, h }) {
+  const frame = document.createElement('canvas')
+  frame.width = Math.min(w, source.clientWidth) || source.clientWidth
+  frame.height = Math.min(h, source.clientHeight) || source.clientHeight
+  const across = source.width / source.clientWidth
+  const down = source.height / source.clientHeight
+  frame.getContext('2d').drawImage(source, 0, 0, frame.width * across, frame.height * down, 0, 0, frame.width, frame.height)
+  return frame
+}
+//
 // A frame darkened and softened for a loader's backdrop (see
 // BACKDROP_BRIGHTNESS), as a data URL.
 //
 function darkenedOf(source) {
   const canvas = document.createElement('canvas')
-  canvas.width = source.clientWidth
-  canvas.height = Math.ceil(canvas.width * source.height / source.width)
+  canvas.width = source.width
+  canvas.height = source.height
   const ctx = canvas.getContext('2d')
   drawFiltered(ctx, { brightness: BACKDROP_BRIGHTNESS, blur: BACKDROP_BLUR }, source, -BACKDROP_BLUR_PAD, -BACKDROP_BLUR_PAD, canvas.width + BACKDROP_BLUR_PAD * 2, canvas.height + BACKDROP_BLUR_PAD * 2)
   return canvas.toDataURL(BACKDROP_TYPE, BACKDROP_QUALITY)

@@ -1,6 +1,7 @@
 import * as FadeLayer from '../../../utils/fade-layer.js'
 import * as MeshSink from '../../../utils/mesh-sink.js'
 import * as BirdBody from './forest-bird-body.js'
+import * as BirdStill from './forest-bird-still.js'
 import * as TreeBird from './forest-tree-bird.js'
 //
 // The green birds among the backdrop's trees (components/tree-birds.js), as far out of focus as the trees they sit on: those are
@@ -21,9 +22,13 @@ const DENSE = { most: 1.6, per: 0.25 }
 // cannot be seen through the blur (radians and shares; `lift` in px, `puff` a share that swells it by little). They sit still
 // most of the time, and putting all of them together every frame took a quarter of the forest's frame.
 //
-const STIRS = { yaw: 0.02, pitch: 0.02, headYaw: 0.02, nod: 0.02, open: 0.02, beat: 0.02, follow: 0.02, tuck: 0.02, tail: 0.02, crest: 0.03, gape: 0.03, shut: 0.05, puff: 0.05, lift: 0.15, pale: 0.01, size: 0.004, blur: 0.02 }
-const GAZE_STIRS = 0.05
-const PARTS = Object.keys(STIRS)
+const STIRS = { yaw: 0.03, pitch: 0.03, headYaw: 0.05, nod: 0.05, open: 0.04, beat: 0.04, follow: 0.05, tuck: 0.05, tail: 0.04, crest: 0.06, gape: 0.08, shut: 0.1, puff: 0.1, lift: 0.2, pale: 0.01, size: 0.004, blur: 0.02 }
+const GAZE_STIRS = 0.1
+//
+// One that sits (its wings opened less than SITS) is looked at every other frame only, half of them in the one and half in
+// the other: its turns and nods are slow, and blurred.
+//
+const SITS = 0.02
 //
 // How far a bird of size 1 reaches from its middle, and how high that is over its feet (world px).
 //
@@ -66,7 +71,7 @@ export function create(k) {
   const body = TreeBird.create(k)
   if (!body) return null
   const layer = layerOf(k)
-  const inst = { k, body, layer, laid: Array(SQUARES).fill(null), stirred: [], mesh: MeshSink.create(k), look: { shader: SHADER, uniform: { u_px: k.vec2(1 / layer.canvas.width, 1 / layer.canvas.height) } }, paint: null }
+  const inst = { k, body, layer, laid: Array(SQUARES).fill(null), stirred: [], frame: 0, mesh: MeshSink.create(k), look: { shader: SHADER, uniform: { u_px: k.vec2(1 / layer.canvas.width, 1 / layer.canvas.height) } }, paint: null }
   inst.paint = () => paint(inst)
   return inst
 }
@@ -80,6 +85,7 @@ export function create(k) {
 export function take(inst, poses) {
   const { body, layer, stirred } = inst
   stirred.length = 0
+  inst.frame++
   for (let i = 0; i < poses.length; i++) hasStirred(inst, poses[i]) && stirred.push(poses[i].square)
   if (!stirred.length) return
   BirdBody.clear(body)
@@ -99,24 +105,12 @@ export function onDraw({ mesh, layer, look }, poses, isLaid) {
   MeshSink.onDraw(mesh, layer.canvas.fb.tex, look)
 }
 //
-// Whether a bird lies otherwise than what is in its square by what can be seen; notes how it lies now if so.
+// Whether a bird is to be drawn into its square anew (see STIRS, SITS).
 //
-function hasStirred({ laid }, pose) {
-  const had = laid[pose.square]
-  if (had && isAlike(had, pose)) return false
-  const now = laid[pose.square] ??= { gazeX: 0, gazeY: 0 }
-  for (let i = 0; i < PARTS.length; i++) now[PARTS[i]] = pose[PARTS[i]]
-  now.gazeX = pose.gaze.x
-  now.gazeY = pose.gaze.y
-  return true
-}
-function isAlike(had, pose) {
-  if (Math.abs(had.gazeX - pose.gaze.x) > GAZE_STIRS || Math.abs(had.gazeY - pose.gaze.y) > GAZE_STIRS) return false
-  for (let i = 0; i < PARTS.length; i++) {
-    const part = PARTS[i]
-    if (Math.abs(had[part] - pose[part]) > STIRS[part]) return false
-  }
-  return true
+function hasStirred({ laid, frame }, pose) {
+  const still = laid[pose.square] ??= BirdStill.create(STIRS, GAZE_STIRS)
+  if (still.isLaid && pose.open < SITS && still.had.open < SITS && (frame + pose.square) % 2) return false
+  return BirdStill.hasStirred(still, pose)
 }
 //
 // A bird into the middle of its square: as big as it is there, for the time it is laid.

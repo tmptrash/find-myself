@@ -7,7 +7,7 @@ import { get, set } from '../../../utils/progress.js'
 // its bubble loose once himself, his deaths and his time on the move are
 // counted. Past FOREST_CFG.dropHint's limits the apple bug bites the bubble
 // off for him (the water then grows the apples), a few times at most. The
-// counts live in progress so a drowning (which reloads the level) keeps them.
+// counts live in progress, so a reload of the page keeps them.
 //
 const PARAMS = FOREST_CFG.dropHint
 const KEY_DONE = 'forest.dropShaken'

@@ -1,7 +1,9 @@
+import * as BakeCache from '../../../utils/bake-cache.js'
 import { getRGB } from '../../../utils/helper.js'
+import { pause } from '../../../utils/page-yield.js'
 import { unloadSprite } from '../../../utils/sprite-unload.js'
 import { CAVE_PEEK_START } from '../../../cave-peek-start.js'
-import { loadPictureCopy } from '../../forest/utils/forest-picture.js'
+import { letGoOfImage, loadPictureBitmap } from '../../forest/utils/forest-picture.js'
 import { CAVE_CFG } from '../cfg.js'
 import * as Glow from '../utils/cave-glow.js'
 import * as Layout from '../utils/cave-layout.js'
@@ -19,10 +21,12 @@ import { PEEK_RECT } from '../utils/cave-peek-rect.js'
 // to the right and down to its lake, as the level itself has it. It is
 // painted beforehand (utils/cave-peek-picture.js, npm run cave-peek: anew
 // whenever the look of the cave's start changes) and loaded once the level
-// runs. Nothing of it is drawn before show().
+// runs. Nothing of it is drawn before show(). He plays as it comes in, so it goes to
+// the GPU STRIP_W px of it a frame: all at once it held a tablet's frame up.
 //
 const PICTURE_URL = 'cave0/compact/peek.webp'
 const SPRITE = 'cave0-peek'
+const STRIP_W = 512
 //
 // The camera may go down for it as far as CAMERA_BOTTOM px under the hole
 // (bottomY: a little under the ledge he lands on).
@@ -36,7 +40,7 @@ const GLOWS = [
   { x: Layout.ENTRY_X, y: Layout.ENTRY_Y + 30, r: 110, opacity: 0.35, color: 'rootLight' }
 ]
 const askedFor = new WeakSet()
-const readyFor = new WeakSet()
+const stripsFor = new WeakMap()
 
 /**
  * Creates the glimpse with the cave's hole at a forest point (the root
@@ -59,6 +63,7 @@ export function create(cfg) {
     oy,
     shown: false,
     at: k.vec2(PEEK_RECT.x1 + ox, PEEK_RECT.y1 + oy),
+    strip: k.vec2(0, 0),
     glows: GLOWS.map(g => ({ ...g, rgb: getRGB(k, CAVE_CFG.colors[g.color]) }))
   }
 }
@@ -72,13 +77,18 @@ export function create(cfg) {
 export async function load(k) {
   if (askedFor.has(k)) return
   askedFor.add(k)
-  const copy = await loadPictureCopy(PICTURE_URL)
+  const copy = await loadPictureBitmap(PICTURE_URL)
   if (!copy) {
     askedFor.delete(k)
     return
   }
-  k.loadSprite(SPRITE, copy.img)
-  readyFor.add(k)
+  const count = Math.ceil(copy.img.width / STRIP_W)
+  for (let i = 0; i < count; i++) {
+    await pause()
+    loadStrip(k, copy.img, i)
+  }
+  letGoOfImage(copy.img)
+  stripsFor.set(k, count)
 }
 
 /**
@@ -87,7 +97,11 @@ export async function load(k) {
  * @param {Object} k - Kaplay instance
  */
 export function release(k) {
-  readyFor.delete(k) && unloadSprite(k, SPRITE) && askedFor.delete(k)
+  const count = stripsFor.get(k)
+  if (!count) return
+  for (let i = 0; i < count; i++) unloadSprite(k, stripName(i))
+  stripsFor.delete(k)
+  askedFor.delete(k)
 }
 
 /**
@@ -132,8 +146,23 @@ export function bottomY(inst) {
  * @param {Object} inst - Peek instance
  */
 export function onDraw(inst) {
-  if (!inst.shown || !readyFor.has(inst.k)) return
-  const k = inst.k
-  k.drawSprite({ sprite: SPRITE, pos: inst.at })
+  const { k, at, strip } = inst
+  const count = stripsFor.get(k)
+  if (!inst.shown || !count) return
+  for (let i = 0; i < count; i++) k.drawSprite({ sprite: stripName(i), pos: strip.set(at.x + i * STRIP_W, at.y) })
   inst.glows.forEach(g => Glow.drawGlow(k, g.x + inst.ox, g.y + inst.oy, g.r, g.rgb, g.opacity))
+}
+//
+// One strip of the picture onto the GPU.
+//
+function loadStrip(k, img, i) {
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.min(STRIP_W, img.width - i * STRIP_W)
+  canvas.height = img.height
+  canvas.getContext('2d').drawImage(img, -i * STRIP_W, 0)
+  k.loadSprite(stripName(i), canvas, { singular: true })
+  BakeCache.freeCanvas(canvas)
+}
+function stripName(i) {
+  return `${SPRITE}-${i}`
 }

@@ -69,7 +69,9 @@ import * as TornPiece from '../utils/cave-torn-piece.js'
 // (cfg.top), crosses no water (the lake, the pools) and stays in the
 // world — the first such of its
 // angles, the way it faces first (fleeing: only away from what it flees);
-// with none it walks away; nor does it walk into a pool, the muddy one or
+// with none that takes it AWAY_LEAST px farther from the hero (a wall behind it, a corridor's end, water)
+// nor room to walk that far (hasRoom), and him within CORNER_R px it is cornered: it leaps at him (aimAtHero) — onto his head if he
+// stands, else it kicks off him and flies on behind his back (strikeHero); else it walks away; nor does it walk into a pool, the muddy one or
 // the glowing one (it turns back POOL_SHORE px over its level) or up over
 // its height. Far from home (HOME_R px from where it was put) it turns
 // home first.
@@ -189,6 +191,22 @@ const APPROACH_R = 360
 const APPROACH_GAP = 14
 const NEWT_FEAR_R = 150
 const PLAN_GAP = 0.4
+//
+// Cornered by the hero: a jump away from him counts only if it takes it AWAY_LEAST px farther; else, with him
+// within CORNER_R px, it leaps at his head, there in one of LEAP_TIMES s, at LEAP_MOST px/s at the most, off its
+// surface at LEAP_OFF px/s at the least. He is met HERO_BODY.r px round the line from `up` px over his
+// middle to `down` px under it; one on the move it kicks off at KICK_OFF px/s, flying on for one of
+// PAST_FLIGHTS s: the first that lands it well.
+//
+const AWAY_LEAST = 70
+const CORNER_R = 190
+const LEAP_TIMES = [0.34, 0.27, 0.42, 0.2]
+const LEAP_MOST = 800
+const LEAP_OFF = 60
+const LEAP_ASIDE = 12
+const HERO_BODY = { up: 7, down: 16, r: 17 }
+const KICK_OFF = { across: 280, up: 330 }
+const PAST_FLIGHTS = [0.8, 0.35, 1.6, 0]
 const HOME_R = 700
 const POOL_SHORE = 4
 const SQUAT = 0.14
@@ -385,7 +403,7 @@ const FEELER_AT = toFrame(FEELER_ROOT)
  * @param {number} cfg.y - World Y of its spot
  * @param {number} cfg.top - World Y it lands under
  * @param {Array<Object>} [cfg.perches] - Perches over the soil (runs as Surface's, a `box` round each), filled in later as they come
- * @param {{aim: (x: number, y: number, r: number) => number, nearest: (x: number, y: number, r: number) => number, near: (i: number, x: number, y: number, spot: Object) => number, at: (i: number, spot: Object, out: Object) => boolean, shake: (i: number, vx: number) => void, isCalm: (i: number) => boolean, isHero: (i: number) => boolean, land: (i: number, vx: number) => void}} [cfg.eyes] - What it may sit on: one to leap at and the nearest one within r px (-1: none); how far a point is from one and the spot on it there; where a spot is now (false: it cannot be sat on); its shaking it off (a light thing: the push of its spring); whether it is a quiet perch; whether it is the hero; its landing there, how fast across
+ * @param {{aim: (x: number, y: number, r: number) => number, nearest: (x: number, y: number, r: number) => number, near: (i: number, x: number, y: number, spot: Object) => number, at: (i: number, spot: Object, out: Object) => boolean, shake: (i: number, vx: number) => void, isCalm: (i: number) => boolean, isHero: (i: number) => boolean, land: (i: number, vx: number) => void, onHero: (x: number, y: number, spot: Object) => number}} [cfg.eyes] - What it may sit on: one to leap at and the nearest one within r px (-1: none); how far a point is from one and the spot on it there; where a spot is now (false: it cannot be sat on); its shaking it off (a light thing: the push of its spring); whether it is a quiet perch; whether it is the hero; its landing there, how fast across; the free place on the hero's head nearest a point and the spot there (-1: none, or he does not stand)
  * @param {(x: number, y: number) => void} [cfg.onJump] - It springs off its surface at (x, y)
  * @param {(x: number, y: number, speed: number) => void} [cfg.onLand] - It comes down on the soil at (x, y), so fast (px/s)
  * @returns {Object} Grasshopper inst
@@ -429,6 +447,10 @@ export function create(cfg) {
     turnTime: TURN_TIME,
     turnFor: 0,
     fleesHero: false,
+    leaps: false,
+    atHero: false,
+    heroX: null,
+    heroVx: 0,
     x: cfg.x,
     y: cfg.y,
     hx: 1,
@@ -503,6 +525,8 @@ export function onUpdate(inst, dt, hero, seen, still, newts) {
   inst.eyeCool -= dt
   inst.seen = seen
   inst.hero = seen ? hero : null
+  inst.heroVx = inst.hero && inst.heroX !== null && dt > 0 ? (hero.x - inst.heroX) / dt : 0
+  inst.heroX = inst.hero ? hero.x : null
   inst.still = still
   inst.newts = newts
   if (inst.mode === MODE.EYE) sitOnEye(inst, dt)
@@ -1369,10 +1393,25 @@ function squat(inst, dt) {
   inst.modeFor <= SQUAT && (inst.dip = Math.min(SQUAT_DIP, inst.dip + SQUAT_DIP * dt / SQUAT))
   frame(inst)
   if (inst.modeFor > 0) return
+  if (inst.leaps) return leap(inst)
   if (!inst.fleesHero || !inst.hero || (inst.hero.x - inst.x) * inst.launchFace <= 0) return springOff(inst)
+  planAnew(inst)
+}
+function planAnew(inst) {
   inst.dip = 0
   inst.planIn = 0
   planJump(inst, inst.hero.x, true)
+}
+//
+// Cornered, its squat over: off at the hero where he is by now — or, he gone past it or out of
+// reach meanwhile, another way out is looked for.
+//
+function leap(inst) {
+  const face = inst.launchFace
+  if (!inst.hero) return setMode(inst, MODE.PAUSE, PAUSE_TIME, PAUSE_TIME_RANGE)
+  if (!aimAtHero(inst) || inst.launchFace !== face) return planAnew(inst)
+  springOff(inst)
+  inst.atHero = true
 }
 //
 // Its jump worked out: it squats for it, turned round on the spot before that when its head is the other way.
@@ -1380,6 +1419,7 @@ function squat(inst, dt) {
 function readyJump(inst, flees, fleesHero = false) {
   const turns = inst.launchWay !== inst.way
   inst.fleesHero = fleesHero
+  inst.leaps = false
   inst.speed = 0
   inst.turnTime = flees ? FEAR_TURN : TURN_TIME
   inst.way = inst.launchWay
@@ -1389,7 +1429,9 @@ function readyJump(inst, flees, fleesHero = false) {
 // A jump worked out first (see SIM_STEP): only the way away from a threat at
 // `fromX` (`isHero`: the hero; none: the way it faces, then the other), each of its angles; the first
 // that lands on soil it may walk on is the one it squats for — with none,
-// it walks off away (a threat) or stays.
+// it walks off away (a threat) or stays. From the hero only a jump that takes it well away
+// (AWAY_LEAST) is taken at first; with none, and no room to walk off, it is cornered: it leaps at him —
+// else a short hop is good enough.
 //
 function planJump(inst, fromX, isHero = false) {
   if (inst.planIn > 0) return
@@ -1397,13 +1439,13 @@ function planJump(inst, fromX, isHero = false) {
   inst.toEye = -1
   const ahead = Math.sign(inst.hx) || inst.face
   const ways = fromX === null ? [ahead, -ahead] : [Math.sign(inst.x - fromX) || ahead]
-  for (const flyFor of fromX === null ? FLIGHTS : FLIGHTS_FLEEING) {
-    for (const side of ways) {
-      if (!JUMP_ANGLES.some(angle => tryLaunch(inst, side, angle, fromX, flyFor))) continue
-      readyJump(inst, fromX !== null, isHero)
-      return
-    }
+  if (findJump(inst, ways, fromX, isHero ? AWAY_LEAST : 0)) return readyJump(inst, fromX !== null, isHero)
+  if (isHero && !hasRoom(inst, fromX) && aimAtHero(inst)) {
+    readyJump(inst, true)
+    inst.leaps = true
+    return
   }
+  if (isHero && findJump(inst, ways, fromX, 0)) return readyJump(inst, true, true)
   if (fromX === null) return
   inst.turnTime = FEAR_TURN
   inst.way = Math.sign((inst.x - fromX) * inst.p.tx) || inst.way
@@ -1411,11 +1453,97 @@ function planJump(inst, fromX, isHero = false) {
   setMode(inst, MODE.WALK, WALK_TIME, WALK_TIME_RANGE)
 }
 //
+// The first jump that lands well of all it may try (`ways`; FLIGHTS, JUMP_ANGLES), `least` px farther from
+// what it flees; whether there is one.
+//
+function findJump(inst, ways, fromX, least) {
+  for (const flyFor of fromX === null ? FLIGHTS : FLIGHTS_FLEEING) {
+    for (const side of ways) {
+      if (JUMP_ANGLES.some(angle => tryLaunch(inst, side, angle, fromX, flyFor, least))) return true
+    }
+  }
+  return false
+}
+//
+// Whether its surface goes on away from what is at `fromX`: AWAY_LEAST px along it, half of that across at the
+// least (no wall there), no pool.
+//
+function hasRoom(inst, fromX) {
+  const away = Math.sign(inst.x - fromX) || inst.face
+  const s = inst.s + AWAY_LEAST * away * (Math.sign(inst.p.tx) || 1)
+  if (!inst.run.closed && (s < END_PAD || s > inst.run.len - END_PAD)) return false
+  return !barred(inst, inst.run, inst.run.closed ? (s + inst.run.len) % inst.run.len : s) && (inst.ahead.x - inst.x) * away > AWAY_LEAST * HALF
+}
+//
+// A leap at the hero worked out: at his head, where he will be by then (never past itself: he
+// runs up to it), with no soil in between; whether there is one.
+//
+function aimAtHero(inst) {
+  const { hero, p, sim } = inst
+  if (!hero || Math.hypot(hero.x - inst.x, hero.y - inst.y) > CORNER_R) return false
+  const side = Math.sign(hero.x - inst.x) || inst.face
+  for (const time of LEAP_TIMES) {
+    const across = Math.max(LEAP_ASIDE, (hero.x + inst.heroVx * time - inst.x) * side)
+    const vx = side * across / time
+    const vy = (hero.y - HERO_BODY.up - HERO_BODY.r - inst.y) / time - G * time * HALF
+    if (Math.hypot(vx, vy) > LEAP_MOST || vx * p.nx + vy * p.ny < LEAP_OFF) continue
+    sim.x = inst.x
+    sim.y = inst.y
+    sim.vx = vx
+    sim.vy = vy
+    if (!isClear(inst, time)) continue
+    inst.vx = vx
+    inst.vy = vy
+    inst.launchFly = FLY_TIME
+    inst.launchFace = side
+    inst.launchWay = Math.sign(p.ty * p.nx - p.tx * p.ny) * side || inst.way
+    return true
+  }
+  return false
+}
+//
+// Whether a flight begun in inst.sim meets no soil for `time` s, or not before it is at the hero.
+//
+function isClear(inst, time) {
+  const { sim } = inst
+  for (let t = 0; t < time; t += SIM_STEP) {
+    const wasX = sim.x
+    const wasY = sim.y
+    airStep(sim, SIM_STEP, t, 0, 1)
+    if (touchesHero(inst, sim.x, sim.y)) return true
+    if (t > 0 && meet(inst, wasX, wasY, sim.x, sim.y)) return false
+  }
+  return true
+}
+function touchesHero({ hero }, x, y) {
+  const dy = y - Math.max(hero.y - HERO_BODY.up, Math.min(hero.y + HERO_BODY.down, y))
+  return Math.hypot(x - hero.x, dy) < HERO_BODY.r + LIFT * UNIT
+}
+//
+// At the hero it leapt at, once it touches him: down on his head if he stands (true then), else kicked off him,
+// up and on over him, the way it faces.
+//
+function strikeHero(inst) {
+  if (!inst.hero || !touchesHero(inst, inst.x, inst.y)) return false
+  inst.atHero = false
+  const seat = inst.eyes ? inst.eyes.onHero(inst.x, inst.y, inst.touch) : -1
+  if (seat >= 0) {
+    sitDown(inst, seat)
+    return true
+  }
+  inst.onJump?.(inst.x, inst.y)
+  inst.vx = inst.face * KICK_OFF.across
+  inst.vy = -KICK_OFF.up
+  inst.airFor = AIR_OPEN
+  inst.flyFor = PAST_FLIGHTS.find(time => simulate(inst, inst.x, inst.y, inst.vx, inst.vy, inst.airFor, time, inst.face)) ?? PAST_FLIGHTS[0]
+  return false
+}
+//
 // One launch tried: off the surface toward `side` (world, along X) at
 // `angle` off it; kept (its velocity, its flight time) if its whole flight
-// lands well — and, fleeing, not back toward the threat. `flies`: how long it flies (see FLIGHTS).
+// lands well — and, fleeing, `least` px farther from the threat than it is. `flies`: how long it flies (see FLIGHTS).
 //
-function tryLaunch(inst, side, angle, fromX, flies) {
+function tryLaunch(inst, side, angle, fromX, flies, least) {
   const p = inst.p
   const along = Math.sign(p.tx) === side || p.tx === 0 ? 1 : -1
   const tx = p.tx * along
@@ -1427,7 +1555,7 @@ function tryLaunch(inst, side, angle, fromX, flies) {
   const face = Math.sign(vx) || side
   if (fromX !== null && face !== side) return false
   const hit = simulate(inst, inst.x, inst.y, vx, vy, 0, flyFor, face)
-  if (!hit || (fromX !== null && Math.abs(hit.x - fromX) < Math.abs(inst.x - fromX))) return false
+  if (!hit || (fromX !== null && Math.abs(hit.x - fromX) < Math.abs(inst.x - fromX) + least)) return false
   inst.vx = vx
   inst.vy = vy
   inst.launchFly = flyFor
@@ -1506,6 +1634,7 @@ function onPerch(inst, x, y) {
 function springOff(inst) {
   inst.onJump?.(inst.x, inst.y)
   inst.mode = MODE.AIR
+  inst.atHero = false
   inst.airFor = 0
   inst.flyFor = inst.launchFly
   inst.face = inst.launchFace
@@ -1527,6 +1656,7 @@ function fly(inst, dt) {
   const wasY = inst.y
   airStep(inst, dt, inst.airFor, inst.flyFor, inst.face)
   inst.airFor += dt
+  if (inst.atHero && strikeHero(inst)) return
   if (inst.eyes && inst.eyeCool <= 0 && inst.airFor > AIR_OPEN && reachEye(inst, dt)) return
   const pitch = Math.atan2(inst.vy, Math.abs(inst.vx) + FLY_SPEED) * HALF
   inst.hx = Math.cos(pitch) * inst.face
@@ -1612,6 +1742,13 @@ function reachEye(inst, dt) {
     aimed && inst.eyes.at(i, inst.sit, inst.seat) && steer(inst, inst.seat.x, inst.seat.y, dt)
     return false
   }
+  sitDown(inst, i)
+  return true
+}
+//
+// Down on the i-th thing to sit on, at the spot it touched (inst.touch).
+//
+function sitDown(inst, i) {
   Object.assign(inst.sit, inst.touch)
   inst.toEye = -1
   inst.eye = i
@@ -1624,7 +1761,6 @@ function reachEye(inst, dt) {
   inst.from.y = inst.y
   inst.from.a = Math.atan2(inst.hy, inst.hx)
   inst.onLand?.(inst.x, inst.y, Math.hypot(inst.vx, inst.vy) * HALF)
-  return true
 }
 function steer(inst, x, y, dt) {
   const len = Math.hypot(x - inst.x, y - inst.y) || 1

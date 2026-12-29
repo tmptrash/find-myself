@@ -69,12 +69,13 @@ export function addBlank(inst, color, opacity) {
  * @param {number} opacity - 0 … 1
  */
 export function addRun(inst, count, xs, ys, us, vs, { r, g, b }, opacity) {
+  const { pts, uv, colors, opacities, spare } = inst
   for (let i = 0; i < count; i++) {
     const n = inst.count++
-    takeSpare(inst, n)
-    const pt = inst.pts[n]
-    const at = inst.uv[n]
-    const color = inst.colors[n]
+    pts.length > n && spare.pts[n] === pts[n] || takeSpare(inst, n)
+    const pt = pts[n]
+    const at = uv[n]
+    const color = colors[n]
     pt.x = xs[i]
     pt.y = ys[i]
     at.x = us[i]
@@ -82,7 +83,7 @@ export function addRun(inst, count, xs, ys, us, vs, { r, g, b }, opacity) {
     color.r = r
     color.g = g
     color.b = b
-    inst.opacities[n] = opacity
+    opacities[n] = opacity
   }
 }
 

@@ -688,7 +688,7 @@ export function sceneReady(k) {
     // Shared input-stillness tracker driving the hero departure logic.
     // Both mouse motion and key presses count as player activity.
     //
-    const heroLetterState = { lastMouseX: -1, lastMouseY: -1, mouseMoved: false, mouseStillTime: 0, keyPulse: false, heroGoneTime: 0, heroGoneExited: false, leave: { wanted: false, asked: false, ambient } }
+    const heroLetterState = { lastMouseX: -1, lastMouseY: -1, mouseMoved: false, mouseStillTime: 0, keyPulse: false, heroGoneTime: 0, heroGoneExited: false, leave: { wanted: false, asked: false, ambient, laidOut: BootLoader.frameSizeOf(k.canvas) } }
     readyEyeState.leave = heroLetterState.leave
     k.add([k.z(Z_LEAVE_SNAP), { draw() { snapOnLeave(k, heroLetterState.leave) } }])
     k.onKeyPress(() => { heroLetterState.keyPulse = true })
@@ -1176,7 +1176,7 @@ function endAmbient(ambient) {
 function snapOnLeave(k, leave) {
   if (!leave.wanted || leave.asked) return
   leave.asked = true
-  queueMicrotask(() => leaveAfterSnap(k, leave.ambient))
+  queueMicrotask(() => leaveAfterSnap(k, leave))
 }
 //
 // Where the centre eye is on the screen, for the loader to stand on
@@ -1186,8 +1186,8 @@ function eyeOnScreen() {
   const white = EyeHud.whiteAt(LIFE_HEIGHT)
   return { x: (LIFE_X + white.x) / VIEW_W, y: (LIFE_Y + white.y) / VIEW_H }
 }
-function leaveAfterSnap(k, ambient) {
-  BootLoader.setLeaveBackdrop(k.canvas, eyeOnScreen())
+function leaveAfterSnap(k, { ambient, laidOut }) {
+  BootLoader.setLeaveBackdrop(k.canvas, eyeOnScreen(), laidOut)
   releasePictureWork()
   goToMenuAfterAssets(k).finally(() => BootLoader.isLoaderVisible() || endAmbient(ambient))
 }

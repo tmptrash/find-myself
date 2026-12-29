@@ -161,6 +161,21 @@ export function near(inst, i, x, y, spot) {
 }
 
 /**
+ * The place on the hero's head nearest a point, free and to be sat on right now (he stands, however short a
+ * time: a cornered one's leap at him).
+ * @param {Object} inst - Seats inst
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {{bulb: boolean, a: number, u: number, side: number}} spot - Written: that place
+ * @returns {number} The seat's number (-1: none)
+ */
+export function onHero(inst, x, y, spot) {
+  const first = inst.seats.findIndex(seat => seat.kind === KIND.HERO)
+  const best = near(inst, first, x, y, spot) <= near(inst, first + 1, x, y, spot) ? first : first + 1
+  return near(inst, best, x, y, spot) < Infinity ? best : -1
+}
+
+/**
  * Where a place on a seat is now, as it sways or walks.
  * @param {Object} inst - Seats inst
  * @param {number} i - Its number

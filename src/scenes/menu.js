@@ -494,6 +494,7 @@ export function sceneMenu(k) {
       continueOnNo: false,
       isLeavingScene: false,
       snap: null,
+      laidOut: BootLoader.frameSizeOf(k.canvas),
       keeper: null,
       teardown: null,
       entered: false,
@@ -962,7 +963,7 @@ function snapForLevel(inst, section, lesson) {
 //
 function snapBackdrop(inst) {
   const { k, snap } = inst
-  BootLoader.setLevelBackdrop(snap.section, k.canvas)
+  BootLoader.setLevelBackdrop(snap.section, k.canvas, inst.laidOut)
   BootLoader.setLoaderScene(snap.lesson)
   BootLoader.showLoader({ fromBackdrop: true })
   inst.snap = null

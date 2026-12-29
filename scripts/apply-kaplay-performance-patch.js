@@ -385,6 +385,14 @@ const TRIGGER_NEW = 'trigger(...e){this.handlers.size&&this.handlers.forEach('
 //
 const GAMEPADS_OLD = 'for(let v of navigator.getGamepads())'
 const GAMEPADS_NEW = 'if(e.gamepads.length)for(let v of navigator.getGamepads())'
+//
+// Two bodies that never move are not tried for a collision: a level's own
+// platforms, pads and walls lie over each other for good, and every pair of
+// them went through the whole of it at every step for nothing (two still
+// bodies are not pushed apart). So no onCollide() between two still ones.
+//
+const STILL_PAIR_OLD = 'function s(u,f){for(let g of u.collisionIgnore)if(f.is(g))return!1;'
+const STILL_PAIR_NEW = 'function s(u,f){if(u.isStatic&&f.isStatic)return!1;for(let g of u.collisionIgnore)if(f.is(g))return!1;'
 
 const PATCHES = [
   { markers: ['_vScratch'], pairs: [[FLUSH_OLD, FLUSH_NEW], [UNIFORM_OLD, UNIFORM_NEW]] },
@@ -456,6 +464,7 @@ const PATCHES = [
     ]
   },
   { markers: ['if(e.gamepads.length)for('], pairs: [[GAMEPADS_OLD, GAMEPADS_NEW]] },
+  { markers: ['if(u.isStatic&&f.isStatic)return!1;'], pairs: [[STILL_PAIR_OLD, STILL_PAIR_NEW]] },
   { markers: ['n.BYTES_PER_ELEMENT===2'], pairs: [[PUSH_INDICES_OLD, PUSH_INDICES_NEW]] },
   {
     markers: ['kept:t.kept'],

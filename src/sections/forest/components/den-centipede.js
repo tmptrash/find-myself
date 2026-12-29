@@ -109,7 +109,8 @@ const SPOTS = { far: 150, close: 70, low: 60, high: 100, sec: 1.8, tired: 2.5 }
 const HALF = 70
 const TOUR = [{ at: HALF, sec: 3 }, { at: 200, sec: 0 }, { at: -HALF, sec: 3 }, { at: -200, sec: 0.3 }]
 //
-// Running after a bird it goes for the hero this near before it (px); at him, it does not lose him any nearer, nor in his leap.
+// Running after a bird it goes for the hero this near before it (px); at him, it does not lose him any nearer, nor in his leap. Once he is up
+// on wood or bouncing, or it has had enough of him, it is after the bird again, all the way (isAmidChase).
 //
 const IN_WAY = 260
 //
@@ -254,6 +255,7 @@ export function hearHero(inst, pos, isInside, isUp) {
   const head = isLoose ? body : inst.head
   const isAbroad = isLoose || ABROAD.includes(doing)
   const isAtHim = doing === DOING.ATTACK
+  const isOutOfReach = isUp && isAmidChase(inst)
   const far = isAtHim ? IN_WAY : isAbroad ? SPOTS.far : CLOSE
   inst.hunted = pos
   inst.intruder = isInside && !isLoose && !mindsNobody(inst) ? pos : null
@@ -265,7 +267,7 @@ export function hearHero(inst, pos, isInside, isUp) {
   const isBehind = isTrailedHome(inst, pos) && off < far && pos.y > groundY - SPOTS.high
   const isNear = Boolean(pos) && (isBehind || (isInside && !isAbroad) || ((isAbroad ? off : Math.abs(pos.x - middleX)) < far && pos.y > groundY - (isAbroad && !isAtHim ? SPOTS.high : HIGH.hero)))
   const isTired = inst.tiredLeft > 0 && (isLoose || !isUnderfoot(inst, pos))
-  inst.heard.hero = isNear && !mindsNobody(inst) && inst.fedLeft <= 0 && !isTired ? pos : null
+  inst.heard.hero = isNear && !isOutOfReach && !mindsNobody(inst) && inst.fedLeft <= 0 && !isTired ? pos : null
 }
 
 /**
@@ -337,7 +339,7 @@ export function wantsApple(inst) {
  * @returns {{x: number}|null}
  */
 export function chaserOf(inst) {
-  return inst && !inst.isAfterHero && (inst.doing === DOING.WAKE || inst.doing === DOING.CHASE) ? inst.head : null
+  return inst && !inst.isAfterHero && (inst.doing === DOING.WAKE || inst.doing === DOING.CHASE || isAmidChase(inst)) ? inst.head : null
 }
 
 /**
@@ -662,6 +664,7 @@ function giveUp(inst) {
   const under = inst.stickX()
   under !== null && inst.head.x < under - HALF && startLeg(inst, 0)
   inst.doing = DOING.LOST
+  inst.prey = null
   inst.doingLeft = LOST
   inst.goal.x = inst.head.x
 }
@@ -728,13 +731,21 @@ function spots(inst) {
   inst.doingLeft = SPOTS.sec
   return true
 }
+//
+// Whether it has only thrown itself at the hero in its way, a bird still to be run after.
+//
+function isAmidChase({ doing, prey, isAfterHero }) {
+  return doing === DOING.ATTACK && Boolean(prey) && !isAfterHero
+}
 function attack(inst, dt) {
   const { heard, goal, body, head, chaseEndX, mouthX } = inst
   const { hero } = heard
   inst.doingLeft -= dt
   if (!hero || (inst.doingLeft <= 0 && !isUnderfoot(inst, hero))) {
     if (hero) inst.tiredLeft = SPOTS.tired
-    return startBack(inst)
+    if (!isAmidChase(inst)) return startBack(inst)
+    inst.doing = DOING.CHASE
+    return
   }
   goal.x = Math.max(chaseEndX, Math.min(mouthX - OUT.leash, hero.x))
   goal.z = 0

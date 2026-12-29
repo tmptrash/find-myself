@@ -506,6 +506,7 @@ export function create(config) {
     }
   ])
   controllable && setupControls(inst)
+  controllable && bakeRunPanic(k)
   bindDefaultHeroFootFx(inst, config)
   inst.auxLayers = [drawLayer]
 
@@ -600,7 +601,6 @@ export function heroWinkSpriteName(prefix, side) {
  */
 export function setPanic(inst, on) {
   inst.panic = Boolean(on)
-  on && bakeRunPanic(inst.k)
 }
 
 /**
@@ -2604,8 +2604,8 @@ function bakeHeroFrames(k) {
   commitHeroFrame(k, EYE_SPRITES.pupil, HeroPicture.bakeEyePupil())
 }
 //
-// The panic's run bodies (see RUN_PANIC_EVERY), baked into a live k the
-// first time he panics there.
+// The panic's run bodies (see RUN_PANIC_EVERY), baked into a live k as its first
+// steered hero is made: at his first fright they held up that very frame.
 //
 function bakeRunPanic(k) {
   if (runPanicFor.has(k)) return

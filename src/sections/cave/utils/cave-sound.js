@@ -786,6 +786,7 @@ export function create(sfx, volume = 1) {
     white: noiseBuffer(ctx, false),
     swamp: loadSwamp(ctx),
     gulps: Gulp.create(ctx),
+    munches: Munch.create(ctx),
     buzz: [],
     wings: [],
     rustles: null,
@@ -1458,7 +1459,7 @@ export function playMunch(inst, near, x) {
   if (!ready(inst) || near <= 0) return
   const at = inst.ctx.currentTime
   const side = Side.at(inst.sides, x)
-  Takes.play(Munch.create(inst.ctx), inst.ctx, side.out, MUNCH.gain * near, MUNCH.vary, MUNCH)
+  Takes.play(inst.munches, inst.ctx, side.out, MUNCH.gain * near, MUNCH.vary, MUNCH)
   if (!inst.swamp.buffer) return
   munchSlice(inst, at, MUNCH_PRESS, near, side)
   munchSlice(inst, at + between(MUNCH_PART.after), MUNCH_PART, near, side)

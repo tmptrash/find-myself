@@ -1438,6 +1438,19 @@ export function playVineStretch(instance) {
   noise.stop(now + VINE_RUSTLE_SEC)
 }
 /**
+ * Makes ready what the forest's sounds are played of, as the level loads: worked out at its first sound, it held up
+ * that very frame (the apple bug's tongue: 6 ms on a computer, 50 on a tablet).
+ * @param {Object} instance - Sound instance from create()
+ */
+export function prepareForest(instance) {
+  const ctx = instance?.audioContext
+  if (!ctx) return
+  RopeSound.create(ctx)
+  StabSound.create(ctx)
+  BerrySound.create(ctx)
+  footNoise(ctx)
+}
+/**
  * Valera cries out before it flies off (see VALERA_CRY).
  * @param {Object} instance - Sound instance from create()
  * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)

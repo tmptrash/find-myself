@@ -134,6 +134,16 @@ export function create(k, kind, sheet) {
 }
 
 /**
+ * A mesh of one bird's own, to be drawn again as it is while the bird does not stir: put in the mesh's place (inst.mesh)
+ * before clear() and onDraw().
+ * @param {Object} inst - Body inst
+ * @returns {{mesh: Object, look: {kept: {isNew: boolean}}}} It, and onDraw()'s look for it: `isNew` is set once laid anew
+ */
+export function createOwn({ k }) {
+  return { mesh: MeshSink.create(k), look: { kept: { isNew: true } } }
+}
+
+/**
  * Empties the mesh for a new frame.
  * @param {Object} inst - Body inst
  */
@@ -389,9 +399,13 @@ function beakOf({ cuts }, spotOf) {
 // The level cut through a bird at a height of its picture: its middle, half its width, half its depth.
 //
 function cutAt({ deep, cuts }, y) {
-  const i = Math.max(0, Math.min(cuts.length - 2, cuts.findLastIndex(([at]) => at <= y)))
-  const share = Math.max(0, Math.min(1, (y - cuts[i][0]) / (cuts[i + 1][0] - cuts[i][0])))
-  const [, back, breast] = cuts[i].map((one, n) => one + (cuts[i + 1][n] - one) * share)
+  let i = cuts.length - 2
+  while (i > 0 && cuts[i][0] > y) i--
+  const [at, fromBack, fromBreast] = cuts[i]
+  const [next, toBack, toBreast] = cuts[i + 1]
+  const share = Math.max(0, Math.min(1, (y - at) / (next - at)))
+  const back = fromBack + (toBack - fromBack) * share
+  const breast = fromBreast + (toBreast - fromBreast) * share
   const half = (breast - back) * HALF
   return { middle: (back + breast) * HALF, half, deep: ROUND * half / Math.hypot(1, half / deep) }
 }

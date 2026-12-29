@@ -159,7 +159,8 @@ import { parseHex } from '../../../utils/helper.js'
 //
 export const STATE = { WALK: 'walking', ESCAPE: 'escaping', CURLED: 'curled', ROLLING: 'rolling', UPSIDE: 'upsideDown', RECOVER: 'recovering', HIDING: 'hiding' }
 export const BALL_R = 15.4
-export const PIECE = 1 / 3
+export const LENGTH = 44
+export const PIECE = 1 / 5
 const BODY_UP = 9
 const WALK = 22
 //
@@ -205,25 +206,27 @@ const QUEUE_PACE = 24
 const QUEUE_HZ = 1.6
 const DEN_FIT = 26
 //
-// Eaten by a newt — on its back out in the cave — a piece at a bite
-// (PIECE of it each, PIECES in all), torn off its front end: its head end
-// first.
-// - The newt goes to that end (biteSpot: its head end while it is whole,
-//   then the torn end) and its jaws close on it there (seize): it stays
-//   where it lies — nothing of it is drawn to the newt's mouth; the newt
-//   comes to what is left of it for every bite.
-// - The newt pulls (tug, 0 … 1): it stays where it lies — the newt's
-//   head draws back, not it to the newt — and shakes (SHAKE rad at
+// Eaten by newts — on its back out in the cave — a piece at a bite
+// (PIECE of it each, PIECES in all), torn off either of its ends (END), two
+// newts at a time: what is left of it runs from `gone` to `left` of its length.
+// - A newt goes to an end (biteSpot: its own, then the torn one) and its
+//   jaws close on it there (seize): the end goes with them (gripped: maws), at the
+//   most MAW_MOST px, what is left of it never longer than STRETCH of itself.
+// - The newt pulls (tug, 0 … 1): it shakes (SHAKE rad at
 //   SHAKE_HZ) — then the piece tears off (bitten): it shakes on for
 //   SHAKE_TIME s; all the while it is being eaten it trembles (TREMBLE
 //   rad).
+// - It is a thing that is shoved about (nudge): it slides along its ground, slower
+//   by SLIDE.drag a second, and rocks (SLIDE.rock rad for a px/s, swinging SLIDE.hz times a second, dying down
+//   by SLIDE.calm a second).
+// - Its legs, those left on it, kick on for LEGS_DIE s from the first bite, weaker and weaker and in
+//   fits (FITS_HZ a second).
 // - Pulled hard (from RIP_FROM on) it comes apart where the piece is to
 //   tear off (rip, 0 … 1: never back again while the jaws hold it): the
 //   piece goes with the jaws, the rest up to RIP_GAP px behind it, both ragged there, strands of
 //   flesh drawn out between them till they snap (EcoAtlas.drawStrands).
-// - What is left of it lies where it lay (its tail where it was), its
-//   picture cut where the piece came off (the strip's picture from its
-//   tail as far as it is left) and ragged there — torn, not cut: teeth of
+// - What is left of it lies where it lay, its
+//   picture cut where the pieces came off and ragged there — torn, not cut: teeth of
 //   its own shell standing out of the cut up to TORN_DEPTH px
 //   (EcoAtlas.drawStrip), over them a dark rim and pale tatters of flesh
 //   (EcoAtlas.drawTorn, TORN_HALF px either way), both a tear's own
@@ -249,6 +252,12 @@ const RIP_FROM = 0.3
 const RIP_LEAST = 0.01
 const RIP_OPEN = 4
 const RIP_GAP = 7
+const MAW_MOST = 34
+const STRETCH = 1.08
+const SLIDE = { drag: 5, least: 2, rock: 0.022, hz: 2.6, calm: 3.4, most: 0.5 }
+const LEGS_DIE = 11
+const FITS_HZ = 0.55
+export const END = { TAIL: 0, HEAD: 1 }
 const BITE_SEED = 997
 const MOUTH = { CLEAR: 0, BUSY: 1, FULL: 2 }
 const EXIT = { NONE: -1, WAIT: -2 }
@@ -558,7 +567,7 @@ const NUDGE = 70
 // lies at the point it is held by (its pivot HELD_PIVOT px under that).
 //
 const SHELL = 12
-const LEN = 44
+const LEN = LENGTH
 const CURL_ARC = Math.PI * 1.9
 const RING = LEN / CURL_ARC
 const ARC_MIN = 0.02
@@ -756,10 +765,14 @@ export function create(cfg) {
     lie: 0,
     top: new Float32Array(TOP_HALF * 2 + 1).fill(Infinity),
     pull: 0,
-    maw: { share: 0, x: 0, y: 0, way: 1, tail: 0, hangs: false },
-    rip: 0,
+    maws: Object.values(END).map(() => ({ share: 0, x: 0, y: 0, pull: 0, rip: 0, follow: 0, off: 0, isFresh: false, dx: 0, dy: 0, ax: 0, ay: 0 })),
+    slideV: 0,
+    rock: 0,
+    rockV: 0,
+    struggle: 1,
     ripped: { xs: new Float32Array(SHELL), ys: new Float32Array(SHELL) },
     shake: 0,
+    gone: 0,
     left: 1,
     goal: cfg.x,
     wait: Math.random() * PAUSE_RANGE,
@@ -1168,52 +1181,88 @@ export function seize(inst) {
 
 /**
  * Where a newt's jaws go for it out on a floor (written to `out`): the
- * end it is eaten from — its head end while it is whole, then the torn
- * end —, as it lies now (its shell laid out here if it has not been
+ * end it is eaten from, its own or a torn one, as it lies now (its shell laid out here if it has not been
  * drawn since it last moved: out of sight, it is not drawn at all).
  * @param {Object} inst - Woodlouse
  * @param {{x: number, y: number}} out - Written
+ * @param {number} end - One of END
  * @param {number} [back=0] - How far from that end along it, of its length
  * @returns {{x: number, y: number}} out
  */
-export function biteSpot(inst, out, back = 0) {
+export function biteSpot(inst, out, end, back = 0) {
   inst.laid || (inst.den >= 0 ? layInDen(inst) : layOut(inst))
-  const at = Math.round((SHELL - 1) * (1 - back))
+  const at = Math.round((SHELL - 1) * (end === END.HEAD ? 1 - back : back))
   out.x = inst.sx[at]
   out.y = inst.sy[at]
   return out
 }
 
 /**
- * The newt pulls at the piece in its jaws: it is drawn toward the newt
- * and shakes the harder the harder it pulls.
+ * Whether there is more of it left than one piece: both its ends may be torn at at once.
  * @param {Object} inst - Woodlouse
- * @param {number} share - How hard, 0 … 1
+ * @returns {boolean}
  */
-export function tug(inst, share) {
-  inst.pull = share
+export function hasTwoEnds(inst) {
+  return inst.left - inst.gone > PIECE + RIP_LEAST
 }
 
 /**
- * Its front end is in the newt's jaws and goes where they go, the rest of
- * its shell the less the nearer its tail.
+ * A newt pulls at the piece in its jaws: it shakes the harder the harder it pulls.
  * @param {Object} inst - Woodlouse
+ * @param {number} share - How hard, 0 … 1
+ * @param {{x: number, y: number}} mouth - The newt's mouth (world)
+ * @param {number} end - The end it holds (END)
+ */
+export function tug(inst, share, mouth, end) {
+  inst.maws[end].pull = share
+  inst.pull = Math.max(...inst.maws.map(maw => maw.pull))
+}
+
+/**
+ * An end of it is in a newt's jaws and goes where they go, the rest of
+ * its shell the less the nearer its other end (said anew every frame, else it is let go).
+ * @param {Object} inst - Woodlouse
+ * @param {number} end - Which (END)
  * @param {number} share - How far it has been taken from where it lay, 0 … 1 (0: let go)
  * @param {{x: number, y: number}} mouth - World point of the mouth
- * @param {number} tail - How much of the way its tail's end goes, 0 … 1
+ * @param {number} follow - How much of the way its other end goes, 0 … 1
  */
-export function gripped(inst, share, mouth, tail) {
-  inst.maw.share = share
-  inst.maw.x = mouth.x
-  inst.maw.y = mouth.y
-  inst.maw.tail = tail
-  inst.maw.hangs = false
-  inst.rip = share > 0 && inst.left > PIECE + RIP_LEAST ? Math.max(inst.rip, ease(Math.max(0, inst.pull - RIP_FROM) / (1 - RIP_FROM))) : 0
+export function gripped(inst, end, share, mouth, follow) {
+  const maw = inst.maws[end]
+  const canRip = share > 0 && inst.left - inst.gone > (inst.maws[1 - end].rip > 0 ? 2 : 1) * PIECE + RIP_LEAST
+  maw.share = share
+  maw.x = mouth.x
+  maw.y = mouth.y
+  maw.follow = follow
+  maw.isFresh = share > 0
+  maw.rip = canRip ? Math.max(maw.rip, ease(Math.max(0, maw.pull - RIP_FROM) / (1 - RIP_FROM))) : 0
+  share > 0 || (maw.off = 0)
   inst.laid = false
 }
 
 /**
- * The newt drags it along its floor.
+ * How far off the mouth that holds an end of it the end was when it was last laid out, along the ground.
+ * @param {Object} inst - Woodlouse
+ * @param {number} end - Which (END)
+ * @returns {number} Px (signed: over 0, the mouth is to its right)
+ */
+export function strainOf(inst, end) {
+  return inst.maws[end].off
+}
+
+/**
+ * Shoved while it lies on its back, by a newt's snout or its pull: it slides off that way and rocks.
+ * @param {Object} inst - Woodlouse
+ * @param {number} speed - How much faster it goes by it (px/s, signed)
+ */
+export function nudge(inst, speed) {
+  if (!isHelpless(inst)) return
+  inst.slideV += speed
+  inst.rockV += speed * SLIDE.rock
+}
+
+/**
+ * A newt drags it along its floor.
  * @param {Object} inst - Woodlouse
  * @param {number} dx - How far (px, signed)
  */
@@ -1223,51 +1272,33 @@ export function haul(inst, dx) {
 }
 
 /**
- * It is being swallowed whole, its front end first: what is still out
- * (`left`) hangs from the mouth down to the ground — or straight down once
- * it no longer reaches it.
- * @param {Object} inst - Woodlouse
- * @param {number} left - Share of its length still out, 0 … 1
- * @param {number} share - How far it has been picked up from where it lay, 0 … 1
- * @param {{x: number, y: number}} mouth - World point of the mouth
- * @param {number} way - The way the newt heads (1 / -1)
- */
-export function swallowed(inst, left, share, mouth, way) {
-  inst.left = left
-  inst.maw.share = share
-  inst.maw.x = mouth.x
-  inst.maw.y = mouth.y
-  inst.maw.way = way
-  inst.maw.hangs = true
-  inst.laid = false
-}
-
-/**
- * Dropped out of the jaws half swallowed: what is left of it lies there,
- * bitten off at the next whole piece.
- * @param {Object} inst - Woodlouse
- */
-export function coughedUp(inst) {
-  inst.maw.share = 0
-  inst.left = Math.max(1, Math.min(PIECES - 1, Math.ceil(inst.left * PIECES))) / PIECES
-  inst.laid = false
-}
-
-/**
- * The piece in the newt's jaws has torn off it (see PIECES): it springs
+ * The piece in a newt's jaws has torn off it (see PIECES): it springs
  * back and shakes; the piece comes back, to be drawn in the jaws
- * (drawPiece); once nothing is left of it (`left` 0) it is gone.
+ * (drawPiece); once nothing is left of it (isEaten) it is gone.
  * @param {Object} inst - Woodlouse
+ * @param {number} end - The end it tore off (END)
  * @returns {{from: number, to: number, xs: Float32Array, ys: Float32Array, girth: Float32Array}} The piece: what share of its length (from its tail) it was
  */
-export function bitten(inst) {
-  const to = inst.left
-  inst.left = Math.max(0, Math.round((inst.left - PIECE) * PIECES) / PIECES)
+export function bitten(inst, end) {
+  const from = end === END.HEAD ? Math.max(inst.gone, wholePieces(inst.left - PIECE)) : inst.gone
+  const to = end === END.HEAD ? inst.left : Math.min(inst.left, wholePieces(inst.gone + PIECE))
+  end === END.HEAD ? (inst.left = from) : (inst.gone = to)
   inst.flipFor = Math.max(inst.flipFor, inst.t + BITTEN_HOLD)
-  inst.pull = 0
-  inst.rip = 0
+  inst.maws[end].rip = 0
+  inst.maws[end].share = 0
+  inst.maws[end].off = 0
+  tug(inst, 0, null, end)
   inst.shake = SHAKE_TIME
-  return { from: inst.left, to, xs: new Float32Array(SHELL), ys: new Float32Array(SHELL), girth: new Float32Array(SHELL) }
+  return { from, to, xs: new Float32Array(SHELL), ys: new Float32Array(SHELL), girth: new Float32Array(SHELL) }
+}
+
+/**
+ * Whether nothing is left of it.
+ * @param {Object} inst - Woodlouse
+ * @returns {boolean}
+ */
+export function isEaten(inst) {
+  return inst.left - inst.gone < RIP_LEAST
 }
 
 /**
@@ -1512,7 +1543,7 @@ export function crunches(inst, dt, dips) {
  */
 export function mouthSpot(inst, out) {
   inst.laid || (inst.den >= 0 ? layInDen(inst) : layOut(inst))
-  const head = headAt(inst.shellH, inst.sx, inst.sy, inst.dir, 0, inst.left, null)
+  const head = headAt(inst.shellH, inst.sx, inst.sy, inst.dir, inst.gone, inst.left, null)
   const len = Math.hypot(head.tx, head.ty) || 1
   const tx = head.tx / len
   const ty = head.ty / len
@@ -1707,9 +1738,9 @@ export function drawPiece(k, parts, piece, x, y, turn, size) {
     piece.girth[i] = size
   }
   const seed = biteSeed(piece.from)
-  EcoAtlas.drawTorn(k, piece.xs[0], piece.ys[0], -c, -s, TORN_HALF * size, size, 1, seed)
+  piece.from > 0 && EcoAtlas.drawTorn(k, piece.xs[0], piece.ys[0], -c, -s, TORN_HALF * size, size, 1, seed)
   piece.to < 1 && EcoAtlas.drawTorn(k, piece.xs[SHELL - 1], piece.ys[SHELL - 1], c, s, TORN_HALF * size, size, 1, biteSeed(piece.to))
-  drawShell(k, parts, piece.xs, piece.ys, c >= 0 ? 1 : -1, 0, 1, piece.from, piece.to, piece.girth, TORN_DEPTH * size, piece.to < 1 ? TORN_DEPTH * size : 0, seed)
+  drawShell(k, parts, piece.xs, piece.ys, c >= 0 ? 1 : -1, 0, 1, piece.from, piece.to, piece.girth, piece.from > 0 ? TORN_DEPTH * size : 0, piece.to < 1 ? TORN_DEPTH * size : 0, seed)
 }
 //
 // The line along the ball's top the hero may stand on: while it is a ball
@@ -3583,9 +3614,8 @@ function drawOut(inst, k, parts) {
   const tint = inst.dry > 0 ? dryTint(inst, k) : undefined
   if (turning) return drawTurning(inst, k, parts)
   const stepping = isUpright(inst)
-  stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true) : drawLooseLegs(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1 - inst.fade, inst.left, tint, inst.legPose, inst.dry)
-  inst.rip > 0 ? drawRipping(inst, k, parts, inst.dir, tint) : drawShell(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, 1 - inst.fade, 0, inst.left, null, 0, 0, 0, tint)
-  inst.left < 1 && !(inst.maw.hangs && inst.maw.share > 0) && drawTornEnd(inst, k)
+  stepping ? drawLegs(inst, k, parts, 0, FAR_LEGS, true) : drawLooseLegs(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, kickOf(inst), inst.t * WAVE_HZ * TAU + inst.phase, 1 - inst.fade, inst.left, tint, inst.legPose, inst.dry, inst.gone)
+  isWhole(inst) && !isRipping(inst) ? drawShell(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, 1 - inst.fade, 0, 1, null, 0, 0, 0, tint) : drawBitten(inst, k, parts, tint)
   stepping && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false)
 }
 //
@@ -3668,32 +3698,63 @@ function layOut(inst) {
   inst.laid = true
   if (turning) layTurning(inst)
   else if (inst.climb >= 0) layOnWall(inst)
-  else layShell(inst.sx, inst.sy, inst.x + inst.slip.x, ground - up - hopOf(inst) + inst.slip.y + inst.lie, inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * (inst.toss.way || inst.dir) + shakeOf(inst), inst.curl, inst.dir, inst.left, isUpright(inst) ? inst.bend : tossBend(inst), true)
+  else layShell(inst.sx, inst.sy, inst.x + inst.slip.x, ground - up - hopOf(inst) + inst.slip.y + inst.lie, inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + spin * (inst.toss.way || inst.dir) + shakeOf(inst) + inst.rock, inst.curl, inst.dir, inst.left, isUpright(inst) ? inst.bend : tossBend(inst), true, inst.gone)
   !turning && inst.nodShare > NOD_LEAST && isUpright(inst) && nod(inst, inst.tilt)
   clearGround(inst, turning)
-  inst.maw.share > 0 && (inst.maw.hangs ? hangFrom(inst, inst.y + middleUp(inst) - SPINE_UP) : drawToMaw(inst))
+  inst.maws.some(isHeld) && drawToMaws(inst)
   return turning
 }
 //
-// Coming apart (see RIP_FROM): what stays and the piece in the jaws, each
-// a strip of its own, the strands between them.
+// What is left of one being eaten, coming apart where a newt pulls hard (see RIP_FROM): what stays
+// and the pieces in the jaws, each a strip of its own, the strands between them.
 //
-function drawRipping(inst, k, parts, side, tint) {
-  const { rip, left, ripped } = inst
+function drawBitten(inst, k, parts, tint = undefined) {
+  const { gone, left, maws, ripped } = inst
   const { xs, ys } = ripped
-  const cut = left - PIECE
-  const at = cut / left * (SHELL - 1)
-  const open = Math.min(1, rip * RIP_OPEN)
-  const seed = biteSeed(cut)
-  layRun(inst, ripped, 0, at, 0, Math.floor(at))
-  const x = xs[SHELL - 1]
-  const y = ys[SHELL - 1]
-  drawRag(k, xs, ys, SHELL - 1, SHELL - 2, open, seed)
-  drawShell(k, parts, xs, ys, side, inst.curl, 1, 0, cut, null, 0, TORN_DEPTH * open, seed, tint)
-  layRun(inst, ripped, at, SHELL - 1, Math.floor(at) + 1, SHELL - 1)
-  EcoAtlas.drawStrands(k, x, y, xs[0], ys[0], TORN_HALF, rip)
-  drawRag(k, xs, ys, 0, 1, open, seed)
-  drawShell(k, parts, xs, ys, side, inst.curl, 1, cut, left, null, TORN_DEPTH * open, 0, seed, tint)
+  const [tail, head] = maws
+  const from = tail.rip > 0 ? gone + PIECE : gone
+  const to = head.rip > 0 ? left - PIECE : left
+  const openAt = maw => maw.rip > 0 ? Math.min(1, maw.rip * RIP_OPEN) : 1
+  const last = SHELL - 1
+  tail.rip > 0 && drawRun(inst, k, parts, gone, from, gone > 0 ? 1 : 0, openAt(tail), tint)
+  const tailX = xs[last]
+  const tailY = ys[last]
+  drawRun(inst, k, parts, from, to, from > 0 ? openAt(tail) : 0, to < 1 ? openAt(head) : 0, tint)
+  tail.rip > 0 && EcoAtlas.drawStrands(k, tailX, tailY, xs[0], ys[0], TORN_HALF, tail.rip)
+  if (head.rip <= 0) return
+  const headX = xs[last]
+  const headY = ys[last]
+  drawRun(inst, k, parts, to, left, openAt(head), left < 1 ? 1 : 0, tint)
+  EcoAtlas.drawStrands(k, headX, headY, xs[0], ys[0], TORN_HALF, head.rip)
+}
+//
+// One strip of it, `from` … `to` of its length, its ends torn open `atTail` and `atHead` (0 … 1) — laid
+// into inst.ripped.
+//
+function drawRun(inst, k, parts, from, to, atTail, atHead, tint) {
+  const { gone, left, ripped } = inst
+  const last = SHELL - 1
+  const a = (from - gone) / (left - gone) * last
+  const b = (to - gone) / (left - gone) * last
+  layRun(inst, ripped, a, b, from > gone ? Math.floor(a) + 1 : 0, to < left ? Math.floor(b) : last)
+  atTail > 0 && drawRag(k, ripped.xs, ripped.ys, 0, 1, atTail, biteSeed(from))
+  atHead > 0 && drawRag(k, ripped.xs, ripped.ys, last, last - 1, atHead, biteSeed(to))
+  drawShell(k, parts, ripped.xs, ripped.ys, inst.dir, inst.curl, 1 - inst.fade, from, to, null, TORN_DEPTH * atTail, TORN_DEPTH * atHead, biteSeed(atHead > 0 ? to : from), tint)
+}
+//
+// A share of its length brought to a whole number of pieces.
+//
+function wholePieces(share) {
+  return Math.round(share * PIECES) / PIECES
+}
+function isWhole(inst) {
+  return inst.left >= 1 && inst.gone <= 0
+}
+function isRipping(inst) {
+  return inst.maws.some(maw => maw.rip > 0)
+}
+function isHeld(maw) {
+  return maw.share > 0
 }
 //
 // A run of its laid shell (from … to of its points, which may lie between two), spread
@@ -3717,45 +3778,82 @@ function drawRag(k, xs, ys, e, inner, size, seed) {
   EcoAtlas.drawTorn(k, xs[e], ys[e], tx / len, ty / len, TORN_HALF, size, 1, seed)
 }
 //
-// Its front end taken to the mouth that grips it (see gripped); as it comes
+// Its ends taken to the mouths that grip them (see gripped); as it comes
 // apart, the piece all the way, the rest at the tear RIP_GAP px less. Pushed back along
-// itself it goes as one: it is stiff, it never crumples.
+// itself it goes as one: it is stiff, it never crumples — and never stretches: pulled apart by two it is
+// held to STRETCH of its length about its middle.
 //
-function drawToMaw(inst) {
-  const { sx, sy, left, rip } = inst
-  const { share, x, y, tail } = inst.maw
+function drawToMaws(inst) {
+  const { sx, sy, maws } = inst
   const last = SHELL - 1
-  const long = Math.hypot(sx[last] - sx[0], sy[last] - sy[0]) || 1
-  const ax = (sx[last] - sx[0]) / long
-  const ay = (sy[last] - sy[0]) / long
-  const pushed = Math.min(0, (x - sx[last]) * ax + (y - sy[last]) * ay)
-  const dx = x - sx[last] - ax * pushed
-  const dy = y - sy[last] - ay * pushed
-  const cut = Math.floor((left - PIECE) / left * last)
-  const held = Math.max(tail, 1 - RIP_GAP / Math.max(RIP_GAP, Math.hypot(dx, dy)))
+  const long = Math.hypot(sx[last] - sx[0], sy[last] - sy[0])
+  aimMaw(inst, END.TAIL, long)
+  aimMaw(inst, END.HEAD, long)
   for (let i = 0; i < SHELL; i++) {
-    const goes = tail + (1 - tail) * i / last
-    const apart = i > cut ? 1 : tail + (held - tail) * i / cut
-    const way = goes + (apart - goes) * rip
-    sx[i] += (ax * pushed + dx * way) * share
-    sy[i] += (ay * pushed + dy * way) * share
+    const tail = reachOf(inst, END.TAIL, last - i)
+    const head = reachOf(inst, END.HEAD, i)
+    sx[i] += maws[END.TAIL].ax + maws[END.TAIL].dx * tail + maws[END.HEAD].ax + maws[END.HEAD].dx * head
+    sy[i] += maws[END.TAIL].ay + maws[END.TAIL].dy * tail + maws[END.HEAD].ay + maws[END.HEAD].dy * head
+  }
+  const most = long * STRETCH + RIP_GAP * maws.filter(maw => maw.rip > 0).length
+  const now = Math.hypot(sx[last] - sx[0], sy[last] - sy[0])
+  now > most && drawIn(inst, most / now)
+}
+//
+// How far a mouth takes the end it holds (MAW_MOST at the most): `ax`, `ay` the whole of it, pushed back along itself, `dx`, `dy`
+// that end alone; `off` how far off the mouth it lay, along the ground.
+//
+function aimMaw({ sx, sy, maws }, end, long) {
+  const maw = maws[end]
+  const last = SHELL - 1
+  const at = end === END.HEAD ? last : 0
+  const outX = long > 0 ? (sx[at] - sx[last - at]) / long : 0
+  const outY = long > 0 ? (sy[at] - sy[last - at]) / long : 0
+  const dx = maw.x - sx[at]
+  const dy = maw.y - sy[at]
+  const far = Math.hypot(dx, dy)
+  const share = isHeld(maw) ? maw.share * Math.min(1, MAW_MOST / (far || 1)) : 0
+  const pushed = Math.min(0, dx * outX + dy * outY)
+  maw.off = isHeld(maw) ? dx : 0
+  maw.ax = outX * pushed * share
+  maw.ay = outY * pushed * share
+  maw.dx = (dx - outX * pushed) * share
+  maw.dy = (dy - outY * pushed) * share
+}
+//
+// How much of the way of the end a mouth holds the shell's `n`-th point goes, counted from the other end (which stays
+// where it is while another mouth holds it).
+//
+function reachOf({ gone, left, maws }, end, n) {
+  const { rip, follow, dx, dy } = maws[end]
+  const last = SHELL - 1
+  const least = follow * (1 - maws[1 - end].share)
+  const goes = least + (1 - least) * n / last
+  if (rip <= 0) return goes
+  const cut = Math.max(1, Math.floor((left - gone - PIECE) / (left - gone) * last))
+  const held = Math.max(least, 1 - RIP_GAP / Math.max(RIP_GAP, Math.hypot(dx, dy)))
+  const apart = n > cut ? 1 : least + (held - least) * n / cut
+  return goes + (apart - goes) * rip
+}
+function drawIn({ sx, sy }, share) {
+  const x = (sx[0] + sx[SHELL - 1]) * HALF
+  const y = (sy[0] + sy[SHELL - 1]) * HALF
+  for (let i = 0; i < SHELL; i++) {
+    sx[i] = x + (sx[i] - x) * share
+    sy[i] = y + (sy[i] - y) * share
   }
 }
 //
-// Its shell hanging from the mouth that swallows it (see swallowed), its
-// tail's end still on the ground (`low`: how low its middle line lies
-// there) while it is long enough.
+// An end no jaws have closed on since its last step is let go (a newt gone in the middle of its bite).
 //
-function hangFrom(inst, low) {
-  const { share, x, y, way } = inst.maw
-  const len = LEN * inst.left
-  const down = Math.max(-len, Math.min(len, low - y))
-  const along = way * Math.sqrt(len * len - down * down)
-  for (let i = 0; i < SHELL; i++) {
-    const out = 1 - i / (SHELL - 1)
-    inst.sx[i] += (x + along * out - inst.sx[i]) * share
-    inst.sy[i] += (y + down * out - inst.sy[i]) * share
+function letGo(maw) {
+  if (!maw.isFresh) {
+    maw.share = 0
+    maw.pull = 0
+    maw.rip = 0
+    maw.off = 0
   }
+  maw.isFresh = false
 }
 //
 // Holds its two ends up over the ground under them (see NOSE_ON): as far as they went into it, eased by the time since it
@@ -3765,7 +3863,7 @@ function clearGround(inst, turning) {
   const { clear } = inst
   const dt = inst.clearDt
   inst.clearDt = 0
-  if (!(turning || isUpright(inst)) || inst.climb >= 0 || inst.left < 1) {
+  if (!(turning || isUpright(inst)) || inst.climb >= 0 || !isWhole(inst)) {
     clear.right = 0
     clear.left = 0
     return
@@ -3855,7 +3953,7 @@ function layOnWall(inst) {
 // the cave or in a burrow.
 //
 function isTurning(inst) {
-  if (inst.turn >= 1 || inst.curl > 0 || inst.left < 1 || inst.rip > 0 || inst.maw.share > 0) return false
+  if (inst.turn >= 1 || inst.curl > 0 || !isWhole(inst) || inst.maws.some(isHeld)) return false
   return inst.den >= 0 ? inst.stage !== DEN.FALL : inst.state === STATE.WALK || inst.state === STATE.ESCAPE
 }
 //
@@ -3896,7 +3994,7 @@ function layInDen(inst) {
   }
   const turn = inst.tilt * (1 - inst.curl) + inst.roll * inst.curl + shakeOf(inst)
   const at = ballAt(inst, inst.p)
-  layShell(inst.sx, inst.sy, at.x + inst.slip.x, at.y + inst.slip.y, turn, inst.curl, inst.dir, inst.left, inst.bend, true)
+  layShell(inst.sx, inst.sy, at.x + inst.slip.x, at.y + inst.slip.y, turn, inst.curl, inst.dir, inst.left, inst.bend, true, inst.gone)
   inst.stage === DEN.FALL || layToChain(inst)
   inst.rear > NOD_LEAST && rearUp(inst)
   inst.nodShare > NOD_LEAST && nod(inst, turn)
@@ -3958,17 +4056,9 @@ function nod(inst, turn) {
 function drawInDen(inst, k, parts) {
   if (layInDen(inst)) return drawTurning(inst, k, parts)
   const upright = inst.placed && inst.curl <= 0
-  upright ? drawLegs(inst, k, parts, 0, FAR_LEGS, true) : drawLooseLegs(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, KICK.curled, inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left)
-  inst.left < 1 && drawTornEnd(inst, k)
-  drawShell(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, 1, 0, inst.left, null, 0, inst.left < 1 ? TORN_DEPTH : 0, biteSeed(inst.left))
+  upright ? drawLegs(inst, k, parts, 0, FAR_LEGS, true) : drawLooseLegs(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, KICK.curled, inst.t * WAVE_HZ * TAU + inst.phase, 1, inst.left, undefined, null, 0, inst.gone)
+  isWhole(inst) ? drawShell(k, parts, inst.sx, inst.sy, inst.dir, inst.curl, 1) : drawBitten(inst, k, parts)
   upright && drawLegs(inst, k, parts, FAR_LEGS, inst.legs.n, false)
-}
-//
-// The ragged end of what is left of one being eaten: across its strip's
-// last point, standing out the way the strip ran there.
-//
-function drawTornEnd(inst, k) {
-  drawRag(k, inst.sx, inst.sy, SHELL - 1, SHELL - 2, 1, biteSeed(inst.left))
 }
 //
 // The seed of the tear at a place along it (both sides of one tear alike:
@@ -3983,7 +4073,7 @@ function biteSeed(at) {
 // while it is being eaten.
 //
 function shakeOf(inst) {
-  if ((inst.maw.share > 0 && inst.maw.hangs) || (inst.left >= 1 && inst.pull <= 0 && inst.shake <= 0)) return 0
+  if (isWhole(inst) && inst.pull <= 0 && inst.shake <= 0) return 0
   const hard = Math.max(inst.pull, inst.shake / SHAKE_TIME)
   return Math.sin(inst.t * SHAKE_HZ * TAU) * (TREMBLE + (SHAKE - TREMBLE) * hard)
 }
@@ -4032,7 +4122,22 @@ function lieOnBack(inst, dt, eco, seen) {
     seen ? feelGround(inst, floor, dt) : lieOnLine(inst, floor, dt)
     inst.t >= toss.time && (inst.thud = TOSS.g * toss.time * HALF)
   }
-  inst.t >= inst.flipFor && inst.left >= 1 && setState(inst, STATE.RECOVER)
+  slide(inst, floor, dt, seen)
+  inst.t >= inst.flipFor && isWhole(inst) && setState(inst, STATE.RECOVER)
+}
+//
+// Shoved about as it lies (see nudge): it slides on along its ground, held short of the pools and the ridge, and rocks.
+//
+function slide(inst, floor, dt, seen) {
+  const drag = Math.exp(-SLIDE.drag * dt)
+  const swing = SLIDE.hz * TAU
+  inst.rockV += (-inst.rock * swing * swing - inst.rockV * SLIDE.calm) * dt
+  inst.rock = Math.max(-SLIDE.most, Math.min(SLIDE.most, inst.rock + inst.rockV * dt))
+  inst.slideV *= drag
+  if (Math.abs(inst.slideV) < SLIDE.least || !floor) return
+  stepHeld(inst, floor, inst.x + inst.slideV * dt)
+  seen ? feelGround(inst, floor, dt) : lieOnLine(inst, floor, dt)
+  inst.laid = false
 }
 function tossSpin({ t, toss }) {
   const down = t - toss.time
@@ -4060,8 +4165,15 @@ function arcUp(u) {
 // twitching as they fold away.
 //
 function kickOf(inst) {
-  if (inst.state === STATE.UPSIDE) return KICK.back * (1 - inst.dry) ** DRY_KICK_POW
+  if (inst.state === STATE.UPSIDE) return KICK.back * (1 - inst.dry) ** DRY_KICK_POW * fitOf(inst)
   return inst.state === STATE.RECOVER && inst.flipFor > 0 ? KICK.righting : KICK.curled
+}
+//
+// How much of their strength the legs of one being eaten kick with now (see LEGS_DIE): all of it while it is whole.
+//
+function fitOf({ struggle, t, phase }) {
+  const fit = HALF + HALF * Math.sin(t * FITS_HZ * TAU + phase)
+  return ease(struggle) * (struggle + (1 - struggle) * fit * fit)
 }
 function ease(u) {
   return u * u * (3 - 2 * u)
@@ -4071,10 +4183,10 @@ function ease(u) {
 // over the ground it walks (over 0: its ends dip) —, or bent round
 // toward a ring by its curl, `share` of it (what is left of one being
 // eaten: the whole strip that much shorter about its middle — or, `keep`,
-// laid as the whole of it would be, as far along it from its tail as is
+// laid as the whole of it would be, from `gone` to `share` of it, what is
 // left), turned by `rot` about its pivot at (cx, cy), headed `dir`.
 //
-function layShell(xs, ys, cx, cy, rot, curl, dir, share, bend, keep = false) {
+function layShell(xs, ys, cx, cy, rot, curl, dir, share, bend, keep = false, gone = 0) {
   const whole = keep ? 1 : share
   const len = LEN * whole
   const arc = CURL_ARC * curl * whole + bend * (1 - curl)
@@ -4082,9 +4194,9 @@ function layShell(xs, ys, cx, cy, rot, curl, dir, share, bend, keep = false) {
   const pivot = PIVOT + ((r || PIVOT) - PIVOT) * curl
   const c = Math.cos(rot)
   const s = Math.sin(rot)
-  const span = keep ? share : 1
+  const span = keep ? share - gone : 1
   for (let i = 0; i < SHELL; i++) {
-    const at = span * i / (SHELL - 1) - HALF
+    const at = gone + span * i / (SHELL - 1) - HALF
     const lx = (r ? r * Math.sin(arc * at) : len * at) * dir
     const ly = (r ? r * (1 - Math.cos(arc * at)) : 0) - pivot
     xs[i] = cx + lx * c - ly * s
@@ -4128,12 +4240,13 @@ function headAt(shellH, xs, ys, dir, from, to, girth) {
 // Its legs with nothing under them (on its back, curling, held): one at
 // each of LEGS along its belly, pointing away from its back, splayed at
 // the ends, waving by `kick`; folded short and faded as it curls. Of one
-// being eaten (its strip as far along it as is `left`, from its tail)
+// being eaten (its strip from `gone` to `left` of it)
 // only those on what is left of it.
 //
-function drawLooseLegs(k, parts, xs, ys, dir, curl, kick, phase, opacity, left = 1, tint = undefined, legPose = null, settle = 0) {
+function drawLooseLegs(k, parts, xs, ys, dir, curl, kick, phase, opacity, left = 1, tint = undefined, legPose = null, settle = 0, gone = 0) {
   for (let i = 0; i < LEGS.length && LEGS[i] < left; i++) {
-    const at = LEGS[i] / left * (SHELL - 1)
+    if (LEGS[i] < gone) continue
+    const at = (LEGS[i] - gone) / (left - gone) * (SHELL - 1)
     const n = Math.min(SHELL - 2, Math.floor(at))
     const tx = xs[n + 1] - xs[n]
     const ty = ys[n + 1] - ys[n]
@@ -4153,6 +4266,8 @@ function move(inst, dt, eco, seen) {
   inst.t += dt
   inst.clearDt = dt
   inst.shake = Math.max(0, inst.shake - dt)
+  inst.maws.forEach(letGo)
+  isWhole(inst) || (inst.struggle = Math.max(0, inst.struggle - dt / LEGS_DIE))
   inst.turn = Math.min(1, inst.turn + dt / TURN_TIME)
   inst.stood = eco.hero.ride === inst.id
   inst.calm = inst.stood ? 0 : inst.calm

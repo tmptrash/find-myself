@@ -510,10 +510,6 @@ const RUNNER_STEP_GAP = 0.07
 const NEWT_CRUNCH = 0.6
 const NEWT_SHELL_LOUD = 0.85
 //
-// Its gulp as a woodlouse goes down whole, next to the lurker's.
-//
-const NEWT_GULP = 0.6
-//
 // The woodlice in the pit gnawing its stalk-eye's roots: each crunches at
 // them in its own time (as many crunching as gnaw there, none with
 // another) — GNAW_LOUD of a newt's crunch, a chew GNAW_CRUNCH..+RANGE
@@ -1424,7 +1420,7 @@ function build(k) {
     heroLastX: null,
     heroLastDt: 0
   }
-  inst.eco = Eco.create({ k, runners: inst.runners, hoppers: inst.hoppers, stakes: Stakes.span(), onFight: (x, y) => onNewtFight(inst, x, y), onHiss: (x, y) => onNewtHiss(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength, shell) => onNewtCrunch(inst, x, y, strength, shell), onSwallow: (x, y, last) => onNewtSwallow(inst, x, y, last), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y), onRootBite: (spot, x, y) => DryFlowers.bite(inst.dryFlowers, spot, x, y), onRootChew: spot => DryFlowers.chew(inst.dryFlowers, spot) })
+  inst.eco = Eco.create({ k, runners: inst.runners, hoppers: inst.hoppers, stakes: Stakes.span(), onFight: (x, y) => onNewtFight(inst, x, y), onHiss: (x, y) => onNewtHiss(inst, x, y), onStep: (x, y, speed) => onNewtStep(inst, x, y, speed), onBiteHero: (x, y, fromX) => onNewtBiteHero(inst, y, fromX), onThud: (x, y, speed) => onLouseThud(inst, x, y, speed), onCrunch: (x, y, strength, shell) => onNewtCrunch(inst, x, y, strength, shell), kept: kept?.eco, wayOpen: get(KEY_GUARD_BLIND, false), pitGnawed: inst.pitDry, onGnawed: () => onPitGnawed(inst), onBite: (x, y) => onPitBite(inst, x, y), onGnaw: (x, y) => onPitGnaw(inst, x, y), onChew: (x, y) => onPitChew(inst, x, y), onRootBite: (spot, x, y) => DryFlowers.bite(inst.dryFlowers, spot, x, y), onRootChew: spot => DryFlowers.chew(inst.dryFlowers, spot) })
   inst.dryFlowers = DryFlowers.create(k)
   Eco.setRoots(inst.eco, DryFlowers.spots(inst.dryFlowers), (on, x1, x2) => shooterStands(inst, on, x1, x2), spot => DryFlowers.eaten(inst.dryFlowers, spot))
   Fireflies.setNest(inst.fireflies, Lantern.holes(inst.lantern))
@@ -2798,7 +2794,8 @@ function hopperEyesOf(inst) {
     shake: (i, vx) => HopperSeats.shake(seats, i, vx),
     isCalm: i => HopperSeats.isCalm(seats, i),
     isHero: i => HopperSeats.kindOf(seats, i) === HopperSeats.KIND.HERO,
-    land: (i, vx) => HopperSeats.nudge(seats, i, vx)
+    land: (i, vx) => HopperSeats.nudge(seats, i, vx),
+    onHero: (x, y, spot) => HopperSeats.onHero(seats, x, y, spot)
   }
 }
 //
@@ -5229,12 +5226,6 @@ function onNewtCrunch(inst, x, y, strength, shell = false) {
   if (shell) return CaveSound.playCrunch(inst.caveSound, near * NEWT_SHELL_LOUD, strength, HaggyPrey.crunchTime(strength), false, x)
   CaveSound.playMunch(inst.caveSound, near, x)
   strength >= 1 && CaveSound.playCrunch(inst.caveSound, near * NEWT_CRUNCH, strength, HaggyPrey.crunchTime(strength), false, x)
-}
-//
-// A newt gulps at the woodlouse it swallows whole.
-//
-function onNewtSwallow(inst, x, y, last) {
-  CaveSound.playGulp(inst.caveSound, last, x, CaveSound.nearOf(heroFocus(inst), x, y, SPLASH_HEAR) * NEWT_GULP)
 }
 //
 // A falling woodlouse has hit the ground: the same quiet rustle, louder

@@ -244,9 +244,10 @@ const UNSEEN = 0.02
 //
 // On ground that rocks (the lily pads) his legs shift against his body by a hair every frame. As one with it
 // (hero-skin.js) they are shaded for where they lie against his body: the mesh goes along with it (drawLayer) and
-// is shaded anew only once a joint is LEG_UNSEEN px off.
+// is shaded anew only once a joint is LEG_UNSEEN px off, or the body leans LEAN_UNSEEN deg otherwise.
 //
 const LEG_UNSEEN = 0.1
+const LEAN_UNSEEN = 0.1
 
 /**
  * Creates one hero's legs (pose state and shaded mesh): a running pair by
@@ -269,7 +270,7 @@ export function create(k, tones, opts = {}) {
     hips,
     colors: legColors(tones, standing),
     tones: tones?.columns ?? null,
-    mesh: { x0: 0, y0: 0, cell: 1, body: null, bodyX: 0, bodyTop: 0, shift: k.vec2(), cols: 0, rows: 0, size: 0, layers: [newLayer(0), newLayer(0)], slot: new Int32Array(0), pose: new Float64Array(hips.length * POSE_PER_LEG + POSE_BODY).fill(NaN) },
+    mesh: { x0: 0, y0: 0, cell: 1, cells: 'running', isMoving: false, body: null, bodyX: 0, bodyTop: 0, shift: k.vec2(), cols: 0, rows: 0, size: 0, layers: [newLayer(0), newLayer(0)], slot: new Int32Array(0), pose: new Float64Array(hips.length * POSE_PER_LEG + POSE_BODY).fill(NaN) },
     at: { x: 0, y: 0, cap: 0, side: 0 },
     px: [{ r: 0, g: 0, b: 0, a: 0 }, { r: 0, g: 0, b: 0, a: 0 }],
     clipL: -Infinity,
@@ -816,7 +817,7 @@ function fillStartY(leg) {
 // legs' tops.
 //
 function drawLayer(inst, layer, opacity, look) {
-  hasMoved(inst) && shadeMesh(inst)
+  layer === BEHIND ? shadeAnew(inst) : hasMoved(inst) && shadeMesh(inst)
   const shape = inst.mesh.layers[layer].shape
   if (!shape.indices.length) return
   opacity < 1 && fadeShape(inst, shape, opacity)
@@ -824,6 +825,20 @@ function drawLayer(inst, layer, opacity, look) {
   inst.k.pushTranslate(inst.mesh.shift.set(inst.bodyX - inst.mesh.bodyX, inst.bodyTop - inst.mesh.bodyTop))
   inst.k.drawPolygon({ pts: shape.pts, colors: shape.colors, indices: shape.indices, opacities: opacity < 1 ? shape.faded : shape.ops, shader: look?.shader, uniform: look?.uniform, kept: opacity < 1 ? undefined : shape.kept })
   inst.k.popTransform()
+}
+//
+// Once a frame, as its first layer is drawn. A standing pair that moves frame after frame (he turns, scratches a leg) is
+// shaded in a running one's bigger cells, less than half as many of them, and in its own the moment it comes to rest.
+//
+function shadeAnew(inst) {
+  const { mesh } = inst
+  const moved = hasMoved(inst)
+  const cells = inst.cells === 'standing' && !(moved && mesh.isMoving) ? 'standing' : 'running'
+  mesh.isMoving = moved
+  if (!moved && (mesh.cells === cells || !inst.isSkinned)) return
+  mesh.cells = cells
+  moved || notePose(inst, inst.bodyX, inst.bodyTop)
+  shadeMesh(inst)
 }
 function fadeShape(inst, shape, opacity) {
   const cut = inst.isSkinned ? -Infinity : Math.max(inst.legs[0].startY, inst.legs[1].startY) + FADE_CUT
@@ -855,7 +870,7 @@ function hasMoved(inst) {
   }
   moved = isOff(pose[n++], inst.bodyX - x, UNSEEN) || moved
   moved = isOff(pose[n++], inst.bodyTop - y, UNSEEN) || moved
-  moved = isOff(pose[n++], inst.lean, UNSEEN) || moved
+  moved = isOff(pose[n++], inst.lean, isSkinned ? LEAN_UNSEEN : UNSEEN) || moved
   moved = isOff(pose[n++], inst.near, UNSEEN) || moved
   moved = isOff(pose[n++], inst.grey, UNSEEN) || moved
   moved = isOff(pose[n++], Number(isSkinned), UNSEEN) || moved
@@ -981,13 +996,16 @@ function spanMesh(mesh, legs) {
 //
 // The mesh over the body's bottom and the legs as one (hero-skin.js), its cells
 // SKIN_CELL px: the contour is all its own there, and stays even on a screen
-// that shows it bigger (a pair's shaded anew every frame, running or in the air, coarser).
+// that shows it bigger (a pair's shaded anew every frame, running, in the air or turning, coarser: shadeAnew).
 //
 function spanSkin(inst) {
   const { skin, legs } = inst
   HeroSkin.lay(skin, { body: inst.body, legs, bodyX: inst.bodyX, bodyTop: inst.bodyTop, facing: inst.facing, lean: inst.lean, near: inst.near, grey: inst.grey, legR: FOOT_R, farR: legR(inst, 1 - inst.near) })
-  inst.skinCfg ??= { legs, legR: FOOT_R, seam: SKIN_SEAM[inst.cells], cell: SKIN_CELL[inst.cells], toneAt: columnTone.bind(null, inst), line: inst.colors[NEAR_LEG].outline, farCore: hexRgb(CFG.visual.colors.hero.legFar.core) }
-  sizeMesh(inst.mesh, skin.x1, skin.y1, skin.x2, skin.y2, SKIN_CELL[inst.cells])
+  const { cells } = inst.mesh
+  inst.skinCfg ??= { legs, legR: FOOT_R, seam: 0, cell: 0, toneAt: columnTone.bind(null, inst), line: inst.colors[NEAR_LEG].outline, farCore: hexRgb(CFG.visual.colors.hero.legFar.core) }
+  inst.skinCfg.seam = SKIN_SEAM[cells]
+  inst.skinCfg.cell = SKIN_CELL[cells]
+  sizeMesh(inst.mesh, skin.x1, skin.y1, skin.x2, skin.y2, SKIN_CELL[cells])
 }
 //
 // The mesh laid over a room, its first point on a pixel's centre; its layers

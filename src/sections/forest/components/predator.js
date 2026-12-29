@@ -326,17 +326,6 @@ export function update(inst, dt) {
 }
 
 /**
- * Silences its hiss: the level calls it while it does not update the
- * centipede (the hero drowning: the level stands still round him).
- * @param {Object} inst
- */
-export function hush(inst) {
-  if (!inst?.sfx) return
-  inst.hissLeft = 0
-  Sound.setForestPredatorHiss(inst.sfx, 0)
-}
-
-/**
  * True when the hero's live hitbox overlaps any body segment, including the snout.
  * @param {Object} inst
  * @param {number} heroX - Fallback center X when the live area is unavailable

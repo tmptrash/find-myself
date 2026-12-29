@@ -1,6 +1,7 @@
 import { CFG } from '../../../cfg.js'
 import { getRGB } from '../../../utils/helper.js'
 import * as BirdBody from '../utils/forest-bird-body.js'
+import * as BirdStill from '../utils/forest-bird-still.js'
 import * as TreeBird from '../utils/forest-tree-bird.js'
 import * as BirdBlur from '../utils/forest-bird-blur.js'
 import { forestDepthBlurRadiusPx } from '../utils/forest-focus-depth.js'
@@ -116,6 +117,12 @@ const CLEAR = 24
 const CHANGE = { from: 0.2, to: 0.86 }
 const VIEW_PAD = 60
 //
+// A bird drawn sharp is put together anew only once something of its pose is so far off (radians and shares, `lift` in px):
+// less than a tenth of a px on the screen. Between, its mesh goes along with its feet.
+//
+const STIRS = { yaw: 0.008, pitch: 0.004, headYaw: 0.01, nod: 0.008, open: 0.004, beat: 0.004, follow: 0.01, tuck: 0.01, tail: 0.006, crest: 0.01, gape: 0.02, shut: 0.02, puff: 0.03, lift: 0.05, pale: 0.004, size: 0.002 }
+const GAZE_STIRS = 0.02
+//
 // How far leaves reach round the perches of a tree.
 //
 const CROWN_PAD = 90
@@ -140,7 +147,7 @@ export function create({ k, rows, greens: shades = CFG.visual.colors.palette.for
   const first = Math.floor(Math.random() * greens.length)
   const voices = Math.random()
   const hazes = CFG.visual.colors.palette.forestBird.hazes.map((haze, i) => getRGB(k, rows[i]?.look?.haze ?? haze))
-  const inst = { k, onSing, onFlap, hazes, rows: rows.map((row, i) => newRow(row, i)), body, blur: isSharp ? null : BirdBlur.create(k), birds: [], far: [], farPoses: [], view: null, hidden: false }
+  const inst = { k, onSing, onFlap, hazes, rows: rows.map((row, i) => newRow(row, i)), body, blur: isSharp ? null : BirdBlur.create(k), birds: [], shift: k.vec2(0, 0), far: [], farPoses: [], view: null, hidden: false }
   inst.rows.forEach((row, i) => {
     const count = Math.max(1, Math.round(row.look.birds * share))
     for (let n = 0; n < count; n++) {
@@ -223,9 +230,7 @@ export function onDraw(inst, row, view) {
   inst.rows.forEach(line => (line.off = line.shift()))
   inst.birds.forEach(bird => placeAcross(inst, bird))
   if (row && blur) return BirdBlur.onDraw(blur, farPoses, i => far[i].layer === row)
-  BirdBody.clear(body)
-  inst.birds.forEach(({ layer, pose }) => layer === row && isInView(pose, view) && TreeBird.lay(body, pose))
-  BirdBody.onDraw(body)
+  inst.birds.forEach(bird => bird.layer === row && isInView(bird.pose, view) && drawSharp(inst, bird))
 }
 /**
  * The boxes of the crowns round the perches of some trees (what hides a bird behind them).
@@ -239,6 +244,25 @@ function crownOver(perches) {
   const xs = perches.map(({ x }) => x)
   const ys = perches.map(({ y }) => y)
   return { x1: Math.min(...xs) - CROWN_PAD, y1: Math.min(...ys) - CROWN_PAD, x2: Math.max(...xs) + CROWN_PAD, y2: Math.max(...ys) + CROWN_PAD }
+}
+//
+// A bird out of its own mesh, laid anew if it has stirred, else moved to where its feet are now.
+//
+function drawSharp({ k, body, shift }, { pose, own }) {
+  own.skin ??= BirdBody.createOwn(body)
+  const { skin, still } = own
+  body.mesh = skin.mesh
+  if (BirdStill.hasStirred(still, pose)) {
+    BirdBody.clear(body)
+    TreeBird.lay(body, pose)
+    skin.look.kept.isNew = true
+    own.x = pose.x
+    own.y = pose.y
+  }
+  k.pushTransform()
+  k.pushTranslate(shift.set(pose.x - own.x, pose.y - own.y))
+  BirdBody.onDraw(body, skin.look)
+  k.popTransform()
 }
 //
 // Those of the backdrop's rows that show, drawn sharp ahead of the frame, to be laid blurred in it.
@@ -268,7 +292,7 @@ function newBird({ index: row, look }, place, tint, haze, voice) {
     state: STATE.SIT, layer: row, place, goal: null, haste: 1, isFrightened: false, isShaken: false, voice, song: null, songT: 0, heard: null, songIn: Math.random() * (SING.least + SING.range), x: place.x, y: place.y, left: Math.random() * (look.sit.least + look.sit.range), t: 0, lasts: 1, arc: 0, from: { x: 0, y: 0, row: 0 },
     fromRow: row, gone: 1, way: isLeft ? -1 : 1, turnT: 1, yawFrom: yaw, phase: Math.random() * TAU, isFlapping: true, flapLeft: 0, power: 0, size: 1 + (Math.random() - 0.5) * 2 * SIZE_STRAY,
     aim: { gape: 0, headYaw: 0, nod: 0, open: 0, beat: 0, tuck: 0, tail: 0, crest: 0, pitch: 0, lift: 0, puff: 0, shut: 0 },
-    clocks: { look: Math.random(), blink: laterOf(BLINK), round: laterOf(ROUND), flick: laterOf(FLICK), shake: laterOf(SHAKE), ruffle: laterOf(RUFFLE) }, age: Math.random() * TAU, hop: 0, bob: 0, slope: 0,
+    clocks: { look: Math.random(), blink: laterOf(BLINK), round: laterOf(ROUND), flick: laterOf(FLICK), shake: laterOf(SHAKE), ruffle: laterOf(RUFFLE) }, age: Math.random() * TAU, hop: 0, bob: 0, slope: 0, own: { skin: null, still: BirdStill.create(STIRS, GAZE_STIRS), x: 0, y: 0 },
     pose: { x: place.x, y: place.y, size: look.size, yaw, pitch: 0, lift: 0, headYaw: 0, nod: 0, gaze: { x: 0, y: 0 }, shut: 0, puff: 0, tint, haze: haze.clone(), pale: look.pale, blur: look.blur, square: 0, gape: 0, open: 0, beat: 0, follow: 0, tuck: 0, tail: 0, crest: 0 }
   }
   place.bird = bird

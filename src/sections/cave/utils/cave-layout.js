@@ -434,7 +434,7 @@ const PERCH_Y = 710
 //
 // The same small bare rock over the muddy pool's left part: the hero leaps down onto it off the tongue's tip.
 //
-const POOL_PERCH = { x: 3932, y: 1112 }
+const POOL_PERCH = { x: 3932, y: 1134 }
 //
 // The rocks hanging over the stakes (9): from the passage's end across to
 // the far wall, each within a hop of the last (no more than 95 px between

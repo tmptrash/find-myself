@@ -393,12 +393,16 @@ function onDraw(inst, z) {
   }
 }
 //
-// One of them where `v` is.
+// One of them where `v` is (its looks handed over in the same object every time: there are dozens of them a frame).
 //
-function drawAnt({ k, v, scale, color }, ant, angle) {
+function drawAnt(inst, ant, angle) {
   if (ant.shown <= 0) return
-  const frame = LOADS.indexOf(ant.load) * FRAMES + Math.floor(ant.steps) % FRAMES
-  k.drawSprite({ sprite: SPRITE, frame, pos: v, width: BODY.w * scale, height: BODY.h * scale, anchor: 'center', angle: angle * 180 / Math.PI, color, opacity: ant.shown })
+  const { k, v, scale, color } = inst
+  const look = inst.look ??= { sprite: SPRITE, frame: 0, pos: v, width: BODY.w * scale, height: BODY.h * scale, anchor: 'center', angle: 0, color, opacity: 1 }
+  look.frame = LOADS.indexOf(ant.load) * FRAMES + Math.floor(ant.steps) % FRAMES
+  look.angle = angle * 180 / Math.PI
+  look.opacity = ant.shown
+  k.drawSprite(look)
 }
 function rockAbout(v, at, angle) {
   const dx = v.x - at.x

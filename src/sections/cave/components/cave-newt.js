@@ -470,14 +470,11 @@ const NECK_PULL = 6
 // (wrench): WRENCH.reach px at its nose, the less down its neck, WRENCH.hz
 // times a second. Or it holds it down (pin): its near fore foot goes onto
 // it at PAW.rate a second and back, that leg drawn out up to PAW.stretch of
-// its length. What it has swallowed whole goes down its neck as a lump
-// (swallow): from its head to its hips in LUMP.time s, LUMP.half points
-// either way, LUMP.thick thicker, lost in its belly.
+// its length.
 //
 const WRENCH = { reach: 9, hz: 4.5, rate: 12 }
 const PAW = { rate: 9, stretch: 1.5 }
 const WRENCH_LEAST = 0.02
-const LUMP = { time: 2.2, half: 3.2, thick: 0.42 }
 const MOUTHFUL_LEAST = 0.25
 const BITS_PER_CHEW = 2
 const BITS_MOST = 12
@@ -913,11 +910,12 @@ export function create(cfg) {
     tear: null,
     worm: null,
     flipped: null,
+    mealOf: null,
+    mealEnd: 0,
     leftover: null,
     pull: 0,
     wrench: { hard: 0, want: 0, t: 0 },
     paw: { on: false, share: 0, x: 0, y: 0, leg: -1, fx: 0, fy: 0 },
-    lump: -1,
     headBack: 0,
     into: -1,
     passing: false,
@@ -1778,14 +1776,6 @@ export function shoulderX(inst) {
 }
 
 /**
- * It has swallowed something whole: a lump goes down its neck (see LUMP).
- * @param {Object} inst - Newt
- */
-export function swallow(inst) {
-  inst.lump = 0
-}
-
-/**
  * The animal it holds in its jaws while it chews it (null: none), how
  * many chews of it are done, and where its mouth is.
  * @param {Object} inst - Newt
@@ -1814,6 +1804,15 @@ export function holding(inst) {
  */
 export function canGo(inst, floor, x) {
   return barred(inst, floor, x) === x
+}
+
+/**
+ * Whether it has chewed since chewed() was last asked, which goes on telling of it.
+ * @param {Object} inst - Newt
+ * @returns {boolean}
+ */
+export function justChewed(inst) {
+  return inst.chews > inst.chewsSeen
 }
 
 /**
@@ -1879,7 +1878,7 @@ export function onDraw(inst, k, parts, view) {
   body.jaw && hingeOf(inst, body)
   drawLeg(inst, k, parts, inst.front, far, far, inst.frontSide < 0, true, inst.frontHands[far])
   drawLeg(inst, k, parts, inst.hind, far, HIND_PIC + far, inst.hindSide < 0, true, inst.hindHands[far])
-  EcoAtlas.drawStrip(k, open ? parts[EcoAtlas.openOf(name)] : body, inst.xs, inst.ys, SPINE, inst.ups, inst.lump >= 0 ? inst.girth : null)
+  EcoAtlas.drawStrip(k, open ? parts[EcoAtlas.openOf(name)] : body, inst.xs, inst.ys, SPINE, inst.ups)
   drawGills(inst, k, parts)
   inst.mouthful.left > 0 && drawMouthful(inst, k, parts, body)
   open && drawJaw(inst, k, parts[body.jaw.name])
@@ -2018,7 +2017,7 @@ function chew(inst, dt) {
 }
 //
 // What goes on with it as it tears and swallows: its shaking and its foot
-// on the prey come and go (said anew every frame), the lump goes down.
+// on the prey come and go (said anew every frame).
 //
 function tearing(inst, dt) {
   const { wrench: shaken, paw } = inst
@@ -2027,7 +2026,6 @@ function tearing(inst, dt) {
   shaken.want = 0
   paw.share = Math.max(0, Math.min(1, paw.share + (paw.on ? PAW.rate : -PAW.rate) * dt))
   paw.on = false
-  inst.lump >= 0 && (inst.lump += dt / LUMP.time) >= 1 && (inst.lump = -1)
 }
 function tearBit(inst) {
   const bit = inst.bits.find(b => b.life <= 0)
@@ -3812,7 +3810,6 @@ function lay(inst, floor, seen, dt = 0) {
   keepDrawn(inst)
   strikeAhead(inst)
   wrenchHead(inst)
-  bulge(inst)
   twitchBody(inst)
   facing(inst)
   bodyMiddle(inst)
@@ -3996,16 +3993,6 @@ function wrenchHead(inst) {
   const throwUp = WRENCH.reach * inst.wrench.hard * Math.sin(inst.wrench.t * WRENCH.hz * TAU)
   const far = HEAD_PTS + NECK_PULL
   for (let k = 0; k < far; k++) inst.ys[SPINE - 1 - k] -= throwUp * (1 - k / far)
-}
-//
-// The lump of what it has swallowed on its way down (see LUMP): how thick
-// its body is there.
-//
-function bulge(inst) {
-  if (inst.lump < 0) return
-  const at = SPINE - 1 - HEAD_PTS * HALF + (HIP - SPINE + 1 + HEAD_PTS * HALF) * inst.lump
-  const thick = LUMP.thick * Math.min(1, (1 - inst.lump) * 2)
-  for (let i = 0; i < SPINE; i++) inst.girth[i] += thick * Math.exp(-(((i - at) / LUMP.half) ** 2))
 }
 //
 // The middle of its body all along (mx, my): off its spine across its

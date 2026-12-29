@@ -63,7 +63,7 @@ export function play(inst, ctx, out, gain, jitter, { pitch = 1, rise = 0, wait =
   source.connect(level)
   level.connect(out)
   freeOnEnd(source, level)
-  source.start(ctx.currentTime + wait, Math.max(0, peakTime(source.buffer) - lead))
+  source.start(ctx.currentTime + wait, lead < Infinity ? Math.max(0, peakTime(source.buffer) - lead) : 0)
 }
 //
 // When a clip is at its loudest (s), looked for once.

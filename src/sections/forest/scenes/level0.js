@@ -364,8 +364,7 @@ const FOREST_EAR_TREE_Z = CFG.visual.zIndex.player - 1 - DECOR_UNDER_PREDATOR
 const FOREST_HERO_HITBOX_HALF_W = 15
 const HERO_TOUCH_DEATH_RESPAWN_CLEARANCE = 32
 //
-// After the hero dies and comes back (a respawn on the stump, or the level
-// restarted after drowning — KEY_RESPAWN_GRACE carries that over), he blinks
+// After the hero dies and comes back on the stump, he blinks
 // for RESPAWN_GRACE_SEC: nothing can kill him and nothing reacts to him (the
 // centipede does not hunt, the water flower does not grab, landings do not
 // jolt the bomb trees). He blinks only for the first RESPAWN_BLINK_SEC of it.
@@ -391,7 +390,8 @@ const HERO_TRAMPOLINE_SPAWN_CLEARANCE = 20
 // world), lining up along his outline first, to their sparkle
 // (playSparkBurst) — then he comes back on the stump, the camera gliding
 // over to it in the last DEATH_CAMERA_GLIDE_SEC before that. Drowned, he just sinks out
-// of sight.
+// of sight, and the camera glides over DROWN_GONE_SEC later: the level is never started anew, it lives on
+// all the while.
 //
 const DEATH_FIREFLY_COUNT = DeathFireflies.HERO_COUNT
 const DEATH_FIREFLY_Z = CFG.visual.zIndex.platforms + 3
@@ -775,7 +775,6 @@ const CAVE_VIEW_SPAN = ForestCave.viewSpan(WORLD_W)
 const WORLD_W_TO_CAVE = WORLD_W - CFG.visual.forest.caveRoom
 const FORMER_WORLD_W = 3000
 const FORMER_OPEN_X = 2500
-const KEY_RESPAWN_GRACE = 'forest.respawnGrace'
 //
 // The pictures the level works on one after another, long after its first
 // ones: all of them are downloaded from its start on (a slow line stood
@@ -842,7 +841,7 @@ const DROWN_DESCEND_SPEED = 340
 //
 const DROWN_UNIFIED_SINK_SPEED = 48
 const DROWN_MAX_SEC = CFG.game.drownMaxSec
-const DROWN_RESTART_DELAY = 1.1
+const DROWN_GONE_SEC = 0.35
 //
 // Where the hero goes under: he stands on the lake floor's sand
 // DROWN_FOOTING of the way from its far rim to its near edge, never lower,
@@ -1563,6 +1562,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     k.onSceneLeave(() => CanvasBackdrop.clearCanvasBackdrop(k))
     k.setGravity(CFG.game.gravity)
     const sound = Sound.create()
+    Sound.prepareForest(sound)
     Sound.startAudioContext(sound)
     sound._k = k
     const deathSound = CaveSound.createDry(sound)
@@ -2169,7 +2169,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     showForestLayers(inst)
     k.add([k.z(LAYERS_LINES_Z), { draw() { Layers.onDraw(inst.layers) } }])
     restoreForestLevelState(inst)
-    get(KEY_RESPAWN_GRACE, false) && startForestRespawnGrace(inst)
     spawnElevated && releaseForestHeroOnElevatedSpawn(inst, heroSpawnY)
     bindForestUnloadPersist(inst)
     ensureForestBirdsBackgroundPlaying(inst)
@@ -2677,7 +2676,8 @@ function ensureForestBirdsBackgroundPlaying(inst) {
 //
 // Full dry birds mix. Until the shared AudioContext runs, the bare element
 // plays unfiltered so the start is never silent; the filtered chain takes
-// over once it resumes.
+// over once it resumes, and is set only once: a write a frame to the audio's
+// thread is not free.
 //
 function syncForestWorldBirdsVolume(inst) {
   const birds = inst.birdsMusic
@@ -2685,6 +2685,10 @@ function syncForestWorldBirdsVolume(inst) {
   const targetVol = CFG.audio.backgroundMusic.birds
   const ctx = inst.sound?.audioContext
   Sound.wakeAudioContext(ctx)
+  if (birds._forestBirdsMixed) {
+    playForestBirdsLoop(birds)
+    return
+  }
   const chain = ensureForestBirdsWebAudio(inst, birds)
   ensureForestBirdsPlaybackRate(birds)
   if (!chain) {
@@ -2694,6 +2698,7 @@ function syncForestWorldBirdsVolume(inst) {
   chain.filter.frequency.value = FOREST_BIRDS_COLOR_LOWPASS_HZ
   chain.gain.gain.value = targetVol
   birds.volume = 1
+  birds._forestBirdsMixed = true
   playForestBirdsLoop(birds)
 }
 //
@@ -5835,13 +5840,12 @@ function runForestTrampolineLatePass(inst) {
 // Late-frame sink pin — runs after the hero body so the tween is not undone.
 //
 function registerDrownLateSink(inst) {
-  if (inst.drownLateSink) return
   const char = inst.heroInst?.character
   //
   // Kaplay runs fixedUpdate (body) before onUpdate; pin Y on the hero object
   // after its normal update so the sink tween wins over floor collision.
   //
-  inst.drownLateSink = inst.k.onUpdate(() => {
+  inst.drownLateSink ??= inst.k.onUpdate(() => {
     if (!inst.forestDrownHeroClipLock) return
     const ch = inst.heroInst?.character
     ch && (ch.hidden = true)
@@ -5856,7 +5860,7 @@ function registerDrownLateSink(inst) {
   })
 }
 //
-// Slow sink then sad death sound and level restart; water stays revealed.
+// Slow sink, then the sad death sound and the way back to the stump.
 //
 function startDrowning(inst) {
   if (inst.drowning || isForestHeroShielded(inst)) return
@@ -5918,22 +5922,22 @@ function startDrowning(inst) {
   registerDrownLateSink(inst)
 }
 //
-// Completes drowning sequence and reloads the scene.
+// He has drowned: he is out of the world, the camera glides over to the stump and he comes back there.
 //
 function finishDrowning(inst) {
   if (inst.deathHandled) return
   inst.deathHandled = true
+  inst.touchDeathHandled = true
+  inst.drowning = false
   inst.drownSinkTween?.cancel?.()
   inst.drownSinkTween = null
-  const char = inst.heroInst?.character
-  char && (char.hidden = true)
+  destroyStrayForestHeroBody(inst.k, inst.heroInst.character)
+  Hero.destroy(inst.heroInst)
+  forestLevel0LiveHeroChar = null
   chimeForestDeath(inst)
   inst.dropHint && DropHint.onHeroDeath(inst.dropHint)
-  countIntroDeath(inst)
-  inst.k.wait(DROWN_RESTART_DELAY, () => {
-    set(KEY_RESPAWN_GRACE, true)
-    inst.k.go('lesson-forest.0')
-  })
+  inst.touchDeathRespawnWait?.cancel?.()
+  inst.touchDeathRespawnWait = inst.k.wait(DROWN_GONE_SEC, glideForestCameraToStump.bind(null, inst))
 }
 //
 // Any death's gentle chime (drowning and touch death).
@@ -6042,10 +6046,9 @@ function noteForestAppleInDen(inst) {
 }
 //
 // The hero's safe blinking moment after he comes back from a death (see
-// RESPAWN_GRACE_SEC); the flag carried over a restart is used up here.
+// RESPAWN_GRACE_SEC).
 //
 function startForestRespawnGrace(inst) {
-  set(KEY_RESPAWN_GRACE, false)
   inst.respawnGraceUntil = inst.k.time() + RESPAWN_GRACE_SEC
   inst.touchDeathGraceUntil = Math.max(inst.touchDeathGraceUntil ?? 0, inst.respawnGraceUntil)
   inst.heroInst && Hero.startBlink(inst.heroInst, RESPAWN_BLINK_SEC)
@@ -6098,7 +6101,7 @@ function tickForestBittenHero(inst) {
   DeathFireflies.burst(inst.deathFlies, end.x, end.y, DEATH_FIREFLY_COUNT)
 }
 //
-// The level while the hero is gone (bitten): the camera shakes with the
+// The level while the hero is gone (bitten) or drowns: the camera shakes with the
 // bite, the stalk-eyes sway and look at the others, the midges fly, the
 // tomato trees sway, his dream bursts — all of it stood still till he was
 // back, the shake coming only then.
@@ -6483,15 +6486,7 @@ function onUpdate(inst) {
     inst._forestBirdsBootstrapKick = false
     ensureForestBirdsBackgroundPlaying(inst)
   }
-  if (inst.drowning) {
-    const drownChar = inst.heroInst?.character
-    inst.forestDrownHeroClipLock && drownChar && (drownChar.hidden = true)
-    Predator.hush(inst.predator)
-    inst.dreamBubble && DreamBubble.onUpdate(inst.dreamBubble, k.dt(), false)
-    updateForestCamera(inst)
-    return
-  }
-  if (!inst.deathHandled && tryStartForestFlowerGrab(inst)) return
+  if (!inst.deathHandled && !inst.drowning && tryStartForestFlowerGrab(inst)) return
   syncForestPredatorPatrolBounds(inst)
   tickForestTreeFruits(inst, k.dt(), FLOOR_Y)
   inst.spikyTomatoes && SpikyTomato.onUpdate(inst.spikyTomatoes, k.dt())
@@ -6509,6 +6504,13 @@ function onUpdate(inst) {
   inst.shoreFallTwigs && HorizFallTwig.onUpdate(
     inst.shoreFallTwigs, k.dt(), FLOOR_Y, inst.predator, inst.heroInst?.character
   )
+  if (inst.drowning) {
+    const drownChar = inst.heroInst?.character
+    drownChar && (drownChar.hidden = true)
+    tickForestWithoutHero(inst, k.dt())
+    updateForestCamera(inst)
+    return
+  }
   if (inst.touchDeathHandled) {
     tickForestBittenHero(inst)
     tickForestWithoutHero(inst, k.dt())

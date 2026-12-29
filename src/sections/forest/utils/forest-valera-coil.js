@@ -46,6 +46,10 @@ const DRIFT = 0.12
 const STIR = 0.35
 const STIR_HZ = 0.35
 const EARLY = 0.22
+//
+// Wound for good, only its tip stirs, and slowly: it is laid out anew once that, its hips or its spot are UNSEEN px off.
+//
+const UNSEEN = 0.2
 const LEAST = 0.05
 //
 // Its back, not its side, is what shows round the wood, its belly being on the
@@ -101,8 +105,11 @@ export function create(k, body) {
     unwind: Unwind.create(),
     line: Array.from({ length: STATIONS }, () => ({ x: 0, y: 0, z: 0, turn: 0, slant: 0, out: 0, held: 0, w: 0, full: 1, back: 0 })),
     skin: { x: new Float64Array(STATIONS * ROWS), y: new Float64Array(STATIONS * ROWS), across: new Float64Array(STATIONS), light: new Float64Array(STATIONS) },
+    laid: { isOn: false, x: 0, y: 0, hipsX: 0, hipsY: 0, bend: 0, side: 0, frame: null },
     behind: MeshSink.create(k),
     front: MeshSink.create(k),
+    behindLook: { kept: { isNew: true } },
+    frontLook: { kept: { isNew: true } },
     side: { uv: row(() => k.vec2(0, 0)) },
     back: { uv: row(() => k.vec2(0, 0)) },
     frame: null
@@ -127,6 +134,7 @@ export function behind(branch, facing) {
  */
 export function settle(inst, wood, hipsY) {
   inst.wood = wood
+  inst.laid.isOn = false
   if (!wood) return
   inst.near = Math.hypot(middleAt(wood, BACK) - hipsY, BACK)
   inst.long = FIRST_LONG
@@ -145,6 +153,7 @@ export function settle(inst, wood, hipsY) {
  * @param {number} side - Which side of its way its back is on: 1 the left hand, -1 the right
  */
 export function lay(inst, pose, hips, loose, side) {
+  if (isLaidSo(inst, pose, hips, side)) return
   layLine(inst, pose, hips, loose)
   layMesh(inst, pose, side)
 }
@@ -190,6 +199,7 @@ export function leave(inst, cfg) {
     p.full = fullAt(inst, u)
     p.back = whole * smooth((s / turned - TWIST.from) / (TWIST.to - TWIST.from))
   })
+  inst.laid.isOn = false
   layMesh(inst, spot, side)
   return true
 }
@@ -199,7 +209,7 @@ export function leave(inst, cfg) {
  * @param {Object} inst - Coil inst
  */
 export function onDrawBehind(inst) {
-  inst.frame && MeshSink.onDraw(inst.behind, inst.frame.tex)
+  inst.frame && MeshSink.onDraw(inst.behind, inst.frame.tex, inst.behindLook)
 }
 
 /**
@@ -207,7 +217,7 @@ export function onDrawBehind(inst) {
  * @param {Object} inst - Coil inst
  */
 export function onDraw(inst) {
-  inst.frame && MeshSink.onDraw(inst.front, inst.frame.tex)
+  inst.frame && MeshSink.onDraw(inst.front, inst.frame.tex, inst.frontLook)
 }
 
 /**
@@ -255,6 +265,25 @@ function windingWay(inst) {
     x += drift * step
   }
   return way
+}
+//
+// Whether the tail, wound all the way, lies as it was last laid out by what can be seen; notes how it lies now if not.
+//
+function isLaidSo({ k, body, way, laid }, { x, y, hold, time }, hips, side) {
+  const bend = endBend(way.at(-1).round, time)
+  const frame = k.getSprite(body.tile.name)?.data?.frames?.[0]
+  const tipOff = Math.abs(bend - laid.bend) * TIP * TIP * HALF
+  const isSame = laid.isOn && hold >= 1 && laid.side === side && laid.frame === frame && tipOff < UNSEEN
+  if (isSame && Math.max(Math.abs(x - laid.x), Math.abs(y - laid.y), Math.abs(hips.x - laid.hipsX), Math.abs(hips.y - laid.hipsY)) < UNSEEN) return true
+  laid.isOn = hold >= 1
+  laid.x = x
+  laid.y = y
+  laid.hipsX = hips.x
+  laid.hipsY = hips.y
+  laid.bend = bend
+  laid.side = side
+  laid.frame = frame
+  return false
 }
 //
 // The middle of the tail, station by station: wound as far as it holds, the rest
@@ -330,6 +359,8 @@ function layMesh(inst, pose, side) {
   const { behind, front } = inst
   MeshSink.clear(behind)
   MeshSink.clear(front)
+  inst.behindLook.kept.isNew = true
+  inst.frontLook.kept.isNew = true
   if (!fitPicture(inst)) return
   laySkin(inst, side)
   addPass(inst, behind, pose, SHOWS.OVER, false)

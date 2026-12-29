@@ -96,7 +96,7 @@ export function load(k) {
  */
 export function create({ k, x, groundY, z, moundZ, floorY }) {
   const picture = Picture.get(k)
-  const inst = { k, x, groundY, z, moundZ, floorY, slab: floorY == null ? null : addSlab(k, x, floorY), heroX: x, time: 0, picture, queenAt: k.vec2(0, 0), queenScale: k.vec2(1, 1), objs: [] }
+  const inst = { k, x, groundY, z, moundZ, floorY, slab: floorY == null ? null : addSlab(k, x, floorY), heroX: x, time: 0, isHidden: false, picture, queenAt: k.vec2(0, 0), queenScale: k.vec2(1, 1), objs: [] }
   if (!picture) return inst
   inst.objs = [
     k.add([k.z(z), { draw: () => onDrawNest(inst) }]),
@@ -157,15 +157,16 @@ export function raycast(inst, x, fromY, depth) {
  * @returns {boolean}
  */
 export function isUpMound(inst, x) {
-  return Boolean(inst) && Plan.heightAt(x - inst.x) > CLIMBED
+  return Boolean(inst) && !inst.isHidden && Plan.heightAt(x - inst.x) > CLIMBED
 }
 
 /**
- * Hides or shows it.
+ * Hides or shows it; hidden, it does not bear the hero, nor do its ants show.
  * @param {Object} inst - Anthill inst
  * @param {boolean} hidden
  */
 export function setHidden(inst, hidden) {
+  inst.isHidden = hidden
   inst.objs.forEach(obj => (obj.hidden = hidden))
 }
 
@@ -204,7 +205,10 @@ export function antPlaces(inst, over) {
     else joinPassage(passage, passages, chambers, i)
   })
   passages[0].birth = BIRTH_AT
-  return [...trails, ...passages, ...chambers]
+  const places = [...trails, ...passages, ...chambers]
+  const isShown = () => !inst.isHidden
+  places.forEach(place => (place.isShown = isShown))
+  return places
 }
 function addSlab(k, x, floorY) {
   const { half } = Plan.MOUND
@@ -212,8 +216,8 @@ function addSlab(k, x, floorY) {
   slab.hidden = true
   return slab
 }
-function heightUnder({ x: middle }, x) {
-  return Math.max(0, Plan.heightAt(x - middle) - SINK)
+function heightUnder({ x: middle, isHidden }, x) {
+  return isHidden ? 0 : Math.max(0, Plan.heightAt(x - middle) - SINK)
 }
 //
 // How far across a step on the slope goes, as a share of its length.

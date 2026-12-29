@@ -22,19 +22,22 @@ const QUEEN = { rect: { x: 500, y: 819, w: 148, h: 72 }, at: { x: 0, y: 0 } }
 const QUEEN_SCALE = 0.72
 const SPRITE = { nest: 'forest0-anthill-nest-v3', mound: 'forest0-anthill-mound-v3', queen: 'forest0-anthill-queen-v2' }
 const GRAIN_SEED = 8311
-const image = lazyPicture(URL, cutPieces, true)
+const image = lazyPicture(URL)
 const bakedFor = new WeakMap()
 
 /**
- * Bakes the anthill's pictures (waits for the sheet to load).
+ * Bakes the anthill's pictures (waits for the sheet to load). Each k cuts pieces of its own: a phone going fullscreen while the menu
+ * loads has two engines waiting here at once, and the pieces they shared came to the second one emptied by the first.
  * @param {Object} k - Kaplay instance
  * @returns {Promise<Object|null>} What `get` gives (null if the picture failed to load)
  */
 export async function load(k) {
   if (bakedFor.has(k)) return bakedFor.get(k)
-  const pieces = await pictureOf(image)
-  if (!pieces) return null
-  bakedFor.has(k) || bakedFor.set(k, {
+  const img = await pictureOf(image)
+  if (bakedFor.has(k)) return bakedFor.get(k)
+  if (!img) return null
+  const pieces = cutPieces(img)
+  bakedFor.set(k, {
     nest: finish(k, pieces.nest, SPRITE.nest, NEST, GRAIN_SEED),
     mound: finish(k, pieces.mound, SPRITE.mound, MOUND, GRAIN_SEED + 1),
     queen: finish(k, pieces.queen, SPRITE.queen, QUEEN, GRAIN_SEED + 2)

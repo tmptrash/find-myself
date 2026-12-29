@@ -66,17 +66,18 @@ export const LIDS = 7
 const LID = { edge: 0.11, seed: 131 }
 const PUPIL = { size: 56, dark: 0.7, glint: { x: -0.3, y: -0.34, r: 0.17 } }
 const lookByK = new WeakMap()
-const leafPicture = lazyPicture(LEAF_URL, straighten, true)
+const leafPicture = lazyPicture(LEAF_URL)
 
 /**
- * Makes the flower's tiles, all of one atlas, once a live k.
+ * Makes the flower's tiles, all of one atlas, once a live k. Each k cuts leaves of its own: the atlas empties
+ * what it is made of, and a second engine waiting here (a phone turned while loading) was left with nothing.
  * @param {Object} k - Kaplay instance
  */
 export async function load(k) {
   if (lookByK.has(k)) return
-  const leaves = await pictureOf(leafPicture)
-  if (!leaves || lookByK.has(k)) return
-  lookByK.set(k, bakeLook(k, leaves))
+  const sheet = await pictureOf(leafPicture)
+  if (!sheet || lookByK.has(k)) return
+  lookByK.set(k, bakeLook(k, straighten(sheet)))
   forgetPicture(leafPicture)
 }
 

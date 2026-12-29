@@ -5172,7 +5172,7 @@ function updateForestAnts(inst, dt) {
   Anthill.bear(inst.anthill, hero?.character)
   AntTickle.onUpdate(inst.antTickle, AntSwarm.isOut(inst.antSwarm) ? null : hero, dt)
   const isRiding = HorizFallTwig.isHeroShieldedByTwig(inst.shoreFallTwigs, hero?.character)
-  AntSwarm.onUpdate(inst.antSwarm, isForestRespawnGrace(inst) || inst.deathHandled ? null : hero, dt, Boolean(inst.chainEyeBounceAir), isRiding)
+  AntSwarm.onUpdate(inst.antSwarm, isForestRespawnGrace(inst) || inst.deathHandled || !shows(inst, Layers.LAYER.ANTHILL) ? null : hero, dt, Boolean(inst.chainEyeBounceAir), isRiding)
 }
 //
 // The left tree, its roots clear of the lake.

@@ -1,5 +1,6 @@
 import * as Panel from '../../../utils/layers-panel.js'
 import { FOREST_CFG } from '../cfg.js'
+import * as Anthill from '../components/anthill.js'
 import * as Ants from '../components/ants.js'
 import * as AppleBug from '../components/apple-bug.js'
 import * as ForestCave from '../components/forest-cave.js'
@@ -15,7 +16,7 @@ import * as ForestGroundLine from './forest-ground-line.js'
 // wide), and along the tops of the stump and the big trees' branches. The midges have a field of how many there are. A layer unticked is
 // gone for the hero too (the level asks shows()): the centipede does not
 // hunt nor carry him, the mushrooms and stalk eyes do not throw him up, the
-// bombs do not come down, the big trees' branches do not carry him. A tree
+// bombs do not come down, the big trees' branches and the anthill do not carry him, nor do its ants go for him. A tree
 // takes what hangs on it along (apples, bombs); its roots stay, they are one
 // picture with the soil. Boxes of their own put the hero somewhere
 // (HERO_SPOTS): ticked at their place, unticked at the level's start. A button takes the player to the
@@ -43,6 +44,7 @@ export const LAYER = {
   VALERA: 'valera',
   MIDGES: 'midges',
   ANTS: 'ants',
+  ANTHILL: 'anthill',
   TREE_BIRDS: 'treeBirds',
   RUNNERS: 'runners',
   GRASS: 'grass',
@@ -71,6 +73,7 @@ const GROUPS = [
       { key: LAYER.VALERA, label: 'Valera' },
       { key: LAYER.MIDGES, label: 'flies', count: true },
       { key: LAYER.ANTS, label: 'ants', count: true },
+      { key: LAYER.ANTHILL, label: 'anthill' },
       { key: LAYER.TREE_BIRDS, label: 'tree birds' },
       { key: LAYER.RUNNERS, label: 'running birds' }
     ]
@@ -185,6 +188,7 @@ function onShow(inst, key, on) {
   key === LAYER.APPLE_BUG && AppleBug.setHidden(level.appleBug, !on)
   key === LAYER.MIDGES && (level.midges.hidden = !on)
   key === LAYER.ANTS && Ants.setHidden(level.ants, !on)
+  key === LAYER.ANTHILL && Anthill.setHidden(level.anthill, !on)
   key === LAYER.TREE_BIRDS && level.treeBirds && (level.treeBirds.hidden = !on)
   key === LAYER.RUNNERS && level.runners && (level.runners.hidden = !on)
   key === LAYER.GROUND_PLANTS && (level.plantSway.hidden = !on)

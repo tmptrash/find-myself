@@ -779,7 +779,7 @@ export function sceneReady(k) {
     // Built: once drawn, the loader goes (it covered this screen's
     // pictures coming in) and the menu's pictures load while it shows.
     //
-    await showReadyScreen(k)
+    await showReadyScreen(k, heroLetterState.leave)
   }
 }
 function skyTop() {
@@ -1522,15 +1522,18 @@ function heroGroundAt(spider, newt, x) {
 // this screen shows (holdPictureWork: decoded and cut up at once, on a
 // tablet they made its first seconds stutter); the rest once the menu is
 // asked for, under its loader (leaveAfterSnap). A picture it could not
-// load the menu bakes without: nothing to do here.
+// load the menu bakes without: nothing to do here. The menu asked for before
+// that (a key while the loader is still up): the loader stays for the way there and no
+// picture is held — held after they were let go, nobody let them go again, and the
+// screen stood there for good, deaf to every key.
 //
-async function showReadyScreen(k) {
+async function showReadyScreen(k, leave) {
   await BootLoader.yieldForGpu(SHOWN_FRAMES)
-  if (!k.canvas.isConnected) return
+  if (!k.canvas.isConnected || leave.wanted) return
   BootLoader.stopFollowingLoads()
   BootLoader.setLoaderBarPct(LOADER_DONE_PCT)
   await BootLoader.hideLoader()
-  if (!k.canvas.isConnected || BootLoader.isLoaderVisible()) return
+  if (!k.canvas.isConnected || leave.wanted || BootLoader.isLoaderVisible()) return
   holdPictureWork()
   loadPlayCode().then(play => k.canvas.isConnected && play.loadMenuArt(k)).catch(ignoreLoadError)
 }

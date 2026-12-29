@@ -44,9 +44,10 @@ const TURN_RATE = 6
 const FLY = { pace: 38, slow: 6, least: 0.7, range: 1.8, bend: 3.4, ease: 2.2, hover: 0.3, flat: 0.65 }
 const TURN_FROM = 3
 //
-// The flies the apple bug hunts from its burrow: their middle this far off its hole (px), how wide they fly.
+// The flies over the stump hang this far higher over its top than others do over their thing (px): clear of the wood and
+// of who stands on it, but within the apple bug's reach from the stump's side (forest-bug-hunt.js).
 //
-export const BURROW_FLIES = { dx: -140, scale: 0.8 }
+export const STUMP_FLIES_UP = 45
 //
 // Skip midges that sit well outside the current camera window.
 //
@@ -59,7 +60,7 @@ const MIDGE_LAKE_COUNT = 9
 //
 // One over all the rest of the water, higher and wider.
 //
-const MIDGE_WATER_COUNT = 15
+const MIDGE_WATER_COUNT = 25
 const MIDGE_WATER_TOP = 120
 const MIDGE_WATER_BOTTOM = 14
 const MIDGE_WATER_INSET = 10

@@ -740,9 +740,14 @@ function settle(inst, stop) {
   Sap.settle(inst.sap)
   inst.rootObj.z = stop.soil?.z ?? inst.rootsZ
 }
+//
+// The centipede coming meanwhile drives it up at once, to come down and take hold anew: only sat down, with that one
+// gone the next moment, it stayed there with its tail in nothing.
+//
 function tickTakeHold(inst, dt) {
   const { pose } = inst
-  if (inst.goal.isRock || inst.foe.isComing) return sitDown(inst)
+  if (inst.foe.isComing) return riseToHover(inst)
+  if (inst.goal.isRock) return sitDown(inst)
   inst.goal.wood && pose.hold <= 0 && windBehind(inst)
   inst.perch === PERCH.GROUND && !inst.goal.wood ? tickStab(inst, dt) : (pose.hold = Math.min(1, pose.hold + dt / PARAMS.takeHold))
   pose.hold >= 1 && sitDown(inst)

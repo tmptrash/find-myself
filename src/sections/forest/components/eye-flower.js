@@ -217,6 +217,11 @@ const BERRY_SWAY_SPEED = 1.4
 const BERRY_CONTOUR_W = 1.5
 const BERRY_PUPIL_FRAC = 0.48
 const BERRY_LOOK_FRAC = 0.4
+//
+// Bent down to a hero low over the lake, the stalk, the leaves and every eye stay over its water: nothing of them comes
+// nearer its line than OVER_WATER px (its waves reach that high) — a stem is lifted the more the farther out along it.
+//
+const OVER_WATER = 9
 const BERRY_REST_LOOK = Math.PI / 2
 const BERRY_REST_LOOK_SPREAD = 1.2
 //
@@ -914,6 +919,7 @@ function updateStem(inst, t, dt) {
   fillArc(inst.stemPts, inst.baseX, inst.baseY, pose.angle, pose.bend, pose.pow, pose.len / STEM_SEGMENTS)
   const pts = inst.stemPts
   const tip = pts[STEM_SEGMENTS]
+  liftOver(pts, inst.waterY - OVER_WATER - STEM_W_BASE)
   if (inst.grab) {
     keepAboveGround(pts, inst.grab.clipY - GRAB_STEM_CLEAR)
     tip.y = Math.min(tip.y, inst.grab.clipY - GRAB_HEAD_CLEAR)
@@ -950,6 +956,7 @@ function updateBerry(inst, berry, t, dt) {
   const y = a.y + (b.y - a.y) * u
   const swing = swingOf(berry, x, y, heading + berry.turn, dt)
   fillArc(berry.pts, x, y, heading + berry.turn + sway + swing * HALF, curl + swing, 1, berry.len / BERRY_STEM_SEGMENTS)
+  liftOver(berry.pts, inst.waterY - OVER_WATER - BERRY_CONTOUR_W - berry.r)
   inst.grab && keepAboveGround(berry.pts, inst.grab.clipY - GRAB_BERRY_CLEAR)
   lookOn(inst, berry, dt)
   blinkOn(berry, dt)
@@ -1058,6 +1065,7 @@ function updateBlade(inst, blade, t, dt) {
   pose.angle += blade.swing.v
   pose.bend += blade.swing.vel * -BLADE_TRAIL
   fillArc(blade.pts, rootX, inst.baseY, pose.angle, pose.bend, pose.pow, pose.len / BLADE_SEGMENTS)
+  liftOver(blade.pts, inst.waterY - OVER_WATER)
 }
 
 //
@@ -1415,6 +1423,14 @@ function keepLink(a, b, len) {
   b.y = a.y + dy / d * len
 }
 
+//
+// A stem bent up as a whole till its end is no lower than maxY (see OVER_WATER).
+//
+function liftOver(pts, maxY) {
+  const last = pts.length - 1
+  const lift = pts[last].y - maxY
+  for (let i = 1; i <= last && lift > 0; i++) pts[i].y -= lift * i / last
+}
 //
 // Flattens any point that dipped below `maxY` back onto that line.
 //

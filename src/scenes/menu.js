@@ -40,7 +40,7 @@ import { loadRunnerBird } from '../sections/forest/utils/forest-runner-bird.js'
 import * as Dangers from '../sections/forest/utils/forest-dangers.js'
 import * as TreeFruit from '../sections/forest/utils/forest-tree-fruit.js'
 import { bakeLeftTreeApple, leftTreeApplePicture, leftTreeApples } from '../sections/forest/utils/forest-left-tree.js'
-import { BURROW_FLIES, createForestMidges, gatherForestMidges, updateForestMidges } from '../sections/forest/utils/forest-fireflies.js'
+import { STUMP_FLIES_UP, createForestMidges, gatherForestMidges, updateForestMidges } from '../sections/forest/utils/forest-fireflies.js'
 import * as CaveAtlas from '../sections/cave/utils/cave-atlas.js'
 import * as CaveMenuBg from '../sections/cave/utils/cave-menu-bg.js'
 import * as CaveLayout from '../sections/cave/utils/cave-layout.js'
@@ -1825,8 +1825,7 @@ function createMenuForestLife(inst) {
   const midges = createForestMidges(k, groundY, { lakeX1: lake.x1, lakeX2: lake.x2, z: MENU_MIDGE_Z, areFlies: true })
   const tallEye = inst.forestEyes.buoys.find(buoy => buoy.prizeEye)
   gatherForestMidges(midges, 'eye', ChainBuoy.getChainBuoyEyePos(tallEye), scale)
-  gatherForestMidges(midges, 'stump', { x: forestLayout.stumpX, y: groundY - Stump.STUMP_H * scale }, scale)
-  gatherForestMidges(midges, 'burrow', { x: bugHoleX + BURROW_FLIES.dx * scale, y: groundY }, BURROW_FLIES.scale * scale)
+  gatherForestMidges(midges, 'stump', { x: forestLayout.stumpX, y: groundY - (Stump.STUMP_H + STUMP_FLIES_UP) * scale }, scale)
   const flower = WaterFlower.create({
     k,
     x: forestLayout.flowerX,

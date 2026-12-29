@@ -1113,11 +1113,14 @@ export const CAVE_CFG = {
   },
   //
   // The leaves of the stalked creatures (cave-stalk-leaf.js), after the broad cut-leaved plant on the rocks: the
-  // yellowed edge, the blade, its bluish deeps, the shade along the midrib, the veins, the dark rim. `red`: the pit's eye.
+  // yellowed edge, the blade, its bluish deeps, the shade along the midrib, the veins, the dark rim. `red`: the pit's eye,
+  // its veins and edges hardly lighter than its blade (paler, they broke up into glinting dots on leaves so small);
+  // `dry`: the same leaves withered.
   //
   stalkLeaf: {
     green: { edge: '#99994f', blade: '#6a784b', deep: '#4b6149', shade: '#293d37', vein: '#a3ab68', rim: '#2b2f22' },
-    red: { edge: '#b0605a', blade: '#7d3238', deep: '#5c2229', shade: '#33121a', vein: '#c4807a', rim: '#26090d' }
+    red: { edge: '#8c3f43', blade: '#7d3238', deep: '#5c2229', shade: '#3d161e', vein: '#874045', rim: '#26090d' },
+    dry: { edge: '#94744a', blade: '#7a5c3a', deep: '#5e452b', shade: '#3f2e1d', vein: '#8a6a43', rim: '#21170e' }
   },
   //
   // The loader's stalk-eye of the cave (cave-loader-eye.js), over creature's,
@@ -1159,7 +1162,7 @@ export const CAVE_CFG = {
     contour: '#1e0a0d',         // Contour: a red-black
     stem: '#8a2530',            // Stalk body: the pool's deep red, fleshier
     stemLight: '#bd4a52',       // Its lit edge
-    stalkVein: '#d0765e',       // The vein up the stalk: a warm coral
+    stalkVein: '#a5353f',       // The vein up the stalk: a red between its body and its lit edge (a coral one glinted in dots)
     bulb: '#8f2631',            // The bulb round the eye, and its lids
     bulbLight: '#b8474f',       // Its lit top
     lidRim: '#d0645e',          // The lids' thick rims

@@ -99,7 +99,8 @@ const STRAY_FLOORS = [Layout.PIT.on, Layout.DEN_FLOOR, Layout.RAMP.id]
 // The pit under the depths' stalk-eye (Burrow's `pit` holes, its mouths):
 // none lives in the depths: only the woodlice the hero rolls down there
 // get into it, and they gnaw its eye's roots only while the way out is
-// shut on them (the hero standing over the mouth: isShut) — with it open
+// shut on them by the hero standing over the mouth (never by a woodlouse curled up in it alone: the
+// hero came down to an eye they had gnawed dead without him) — with it open
 // they hide in the pit and come out again, and
 // the eye is never gnawed dead before the hero has got there. Shut in,
 // every one of them in the pit wakes and crawls up its way to the mouth
@@ -2175,7 +2176,7 @@ function onWayIn(inst, louse) {
 function gnawPit(inst, dt) {
   const pit = inst.pit
   if (!pit.holes.length) return
-  const shut = pit.holes.every(i => inst.holes[i].plug || inst.holes[i].blocked)
+  const shut = pit.holes.some(i => inst.holes[i].blocked) && pit.holes.every(i => inst.holes[i].plug || inst.holes[i].blocked)
   const tried = shut && !pit.still && inst.lice.some(louse => louse.live && isInPit(inst, louse) && (louse.gnaw || Woodlouse.hasBumped(louse)))
   let told = 0
   let biters = 0

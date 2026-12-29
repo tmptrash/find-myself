@@ -67,6 +67,19 @@ const LAKE_SHORE = 40
 const LAKE_RAMP = 120
 const LAKE_ABOVE = 400
 const LAKE_EASE = 2
+//
+// Two things of the world the level names for a while (`pair`: the thorn
+// shooters with the hero between them) are both kept in view: the camera
+// stands no farther to either side than still shows PAIR_MARGIN px past each
+// — midway between them where the view has no room for that —, as far as it
+// has gone over to them: from PAIR_OUT px outside either all the way within
+// PAIR_RAMP px of his way, eased at PAIR_EASE per s, there and back. A view
+// narrower than the two are apart (a screen held upright) is left as it is.
+//
+const PAIR_MARGIN = 90
+const PAIR_OUT = 60
+const PAIR_RAMP = 180
+const PAIR_EASE = 3
 const ROTATE_TR = 90
 const ROTATE_BR = 180
 const ROTATE_BL = 270
@@ -98,6 +111,7 @@ export function create(k) {
     aimY: winH / 2,
     aimRate: AIR_RATE,
     lake: 0,
+    pairDx: 0,
     lead: Lead.create(k),
     frameRgb: getRGB(k, CAVE_CFG.colors.frame)
   }
@@ -120,6 +134,7 @@ export function sizeOn(k) {
  */
 export function snapTo(inst, x, y) {
   Lead.reset(inst.lead, x)
+  inst.pairDx = 0
   inst.camX = clampX(inst, x)
   inst.aimY = y
   inst.lake = lakeShare(x, y)
@@ -146,8 +161,9 @@ export function lookOf(h) {
  * @param {number} y - World Y
  * @param {number} vy - Vertical speed (px/s)
  * @param {boolean} [grounded=false] - Whether it stands or runs on the ground
+ * @param {{x1: number, x2: number}|null} [pair=null] - Two things to keep in view both (see PAIR_MARGIN)
  */
-export function follow(inst, x, y, vy, grounded = false) {
+export function follow(inst, x, y, vy, grounded = false, pair = null) {
   const dt = inst.k.dt()
   const lag = y - inst.aimY
   const aimRate = grounded ? GROUND_RATE * (1 + (lag / GROUND_LAG) ** 2) : AIR_RATE
@@ -156,9 +172,13 @@ export function follow(inst, x, y, vy, grounded = false) {
   const fall = Math.max(0, Math.min(1, (vy - FALL_SPEED_FROM) / (FALL_SPEED_TO - FALL_SPEED_FROM)))
   inst.rate += (FOLLOW_RATE + (FALL_FOLLOW_RATE - FOLLOW_RATE) * fall - inst.rate) * (1 - Math.exp(-RATE_EASE * dt))
   const t = 1 - Math.exp(-inst.rate * dt)
-  const aimX = clampX(inst, x + Lead.update(inst.lead, inst.k, x, inst.winW))
-  inst.camX = Lead.leads(inst.lead) ? aimX : approach(inst.camX, aimX, t, dt)
-  Lead.settle(inst.lead, x, inst.camX)
+  const ledX = clampX(inst, x + Lead.update(inst.lead, inst.k, x, inst.winW))
+  const leads = Lead.leads(inst.lead)
+  leads && Lead.settle(inst.lead, x, ledX)
+  inst.pairDx += (toPair(inst, x, ledX, pair) - inst.pairDx) * (1 - Math.exp(-PAIR_EASE * dt))
+  const aimX = clampX(inst, ledX + inst.pairDx)
+  inst.camX = leads ? aimX : approach(inst.camX, aimX, t, dt)
+  leads || Lead.settle(inst.lead, x, inst.camX)
   inst.lake += (lakeShare(x, y) - inst.lake) * (1 - Math.exp(-LAKE_EASE * dt))
   inst.camY = approach(inst.camY, clampY(inst, overLake(inst, inst.aimY + inst.look, y)), t, dt)
   apply(inst)
@@ -228,6 +248,18 @@ function approach(from, to, t, dt, least = MIN_PACE) {
   const d = to - from
   const step = Math.max(Math.abs(d) * t, least * dt)
   return Math.abs(d) <= step ? to : from + Math.sign(d) * step
+}
+//
+// How far across from where it leads the camera goes to show a pair, the
+// hero at x (see PAIR_MARGIN).
+//
+function toPair({ winW }, x, ledX, pair) {
+  if (!pair || winW < pair.x2 - pair.x1) return 0
+  const least = pair.x2 + PAIR_MARGIN - winW / 2
+  const most = pair.x1 - PAIR_MARGIN + winW / 2
+  const at = least > most ? (least + most) / 2 : Math.max(least, Math.min(most, ledX))
+  const share = Math.max(0, Math.min(1, (Math.min(x - pair.x1, pair.x2 - x) + PAIR_OUT) / PAIR_RAMP))
+  return (at - ledX) * share * share * (3 - 2 * share)
 }
 //
 // How much the camera comes down for the lake with the hero at a point

@@ -24,9 +24,11 @@ import * as Brush from '../utils/cave-brush.js'
 // another (EYE_LAG), at WAKE_RATE a second; with nothing there they doze
 // off again at DOZE_RATE, all three. Awake, each eye watches one of what
 // is about within WATCH_R px, switching to another now and then
-// (SWITCH..+RANGE s; all of them on what it shoots at while it shoots).
+// (SWITCH..+RANGE s; all of them on what it shoots at while it shoots, and
+// on the hero for as long as he is what they are after).
 // What it shoots at: what its group has picked (onUpdateGroup) — the hero
-// first, else what it had picked while it is still there, else the
+// first (and nothing but him while he is between two of them: BETWEEN_UP),
+// else what it had picked while it is still there, else the
 // nearest — while that is within SHOOT_R px of its foot, no nearer its cup
 // than MIN_SHOT px (its fang would start past it), nothing solid lies
 // between its cup and it (isClear) and no living plant of its group lies
@@ -160,6 +162,16 @@ const REGROW = 3.6
 //
 const STILL_R = 12
 const SHUN_FOR = 120
+//
+// The hero between two of a group, in their corridor (from BETWEEN_UP px
+// over the higher one's foot to BETWEEN_DOWN px under the lower one's), is
+// all they are after: hidden from both for a moment he is waited for, a
+// volley being drawn back at an animal is broken off for him, and a fang
+// spent on an animal grows back in REGROW_CLOSE s (he had 4 s to walk
+// through while they grew anew).
+//
+const BETWEEN_UP = 320
+const BETWEEN_DOWN = 60
 //
 // The hero near it (within HURRY_R px of its foot): it hurries — its fang
 // grows back in REGROW_CLOSE s, its group draws back over READY_CLOSE s
@@ -465,6 +477,7 @@ export function create(cfg) {
     past: false,
     guard: cfg.guard ?? 0,
     grow: 1,
+    spent: false,
     gape: 0,
     gapeV: 0,
     opening: 0,
@@ -554,7 +567,7 @@ export function onUpdate(inst, dt) {
   inst.seen = !inst.hidden && inst.dry < 0 && canShoot(inst, inst.group.prey)
   inst.past = inst.dry < 0 && !inst.hidden && Boolean(heroPast(inst))
   inst.close = inst.dry < 0 && !inst.hidden && (inst.past || Boolean(heroWithin(inst, HURRY_R)))
-  inst.grow = Math.min(1, inst.grow + dt / (inst.past ? REGROW_PAST : inst.close ? REGROW_CLOSE : REGROW))
+  inst.grow = Math.min(1, inst.grow + dt / (inst.past ? REGROW_PAST : inst.close || (inst.spent && inst.group.onHero) ? REGROW_CLOSE : REGROW))
   aim(inst, dt * life)
   recoilOn(inst, dt)
   pose(inst)
@@ -660,13 +673,14 @@ function never() {
   return false
 }
 function newGroup(members) {
-  return { members, t: -1, ready: READY, prey: null, arrivals: [], clock: 0, shots: new WeakMap() }
+  return { members, t: -1, ready: READY, prey: null, onHero: false, arrivals: [], clock: 0, shots: new WeakMap() }
 }
 //
 // The group's prey (see the header): the hero if any of them may shoot at
 // him, else the one it had while one of them still may, else the nearest
 // any of them may shoot at — never one where it was shot at before (see
-// STILL_R); null: none.
+// STILL_R), nor any but the hero while he is between them (see BETWEEN_UP);
+// null: none.
 //
 function pickPrey(group) {
   let best = null
@@ -681,7 +695,44 @@ function pickPrey(group) {
       best = !best || at.d < best.d ? at : best
     }
   })
-  group.prey = (hero ?? kept ?? best)?.who ?? null
+  const waits = !hero && isHeroBetween(group)
+  group.prey = waits ? null : (hero ?? kept ?? best)?.who ?? null
+  const onHero = waits || Boolean(hero)
+  onHero && !group.onHero && breakOff(group)
+  group.onHero = onHero
+}
+//
+// Whether the hero is between two living ones of the group (see BETWEEN_UP).
+//
+function isHeroBetween({ members }) {
+  let at = null
+  let before = false
+  let past = false
+  let top = Infinity
+  let bottom = -Infinity
+  for (const inst of members) at ??= inst.dry < 0 ? heroAbout(inst) : null
+  if (!at) return false
+  for (const inst of members) {
+    if (inst.hidden || inst.dry >= 0) continue
+    inst.x < at.x ? (before = true) : (past = true)
+    top = Math.min(top, inst.y)
+    bottom = Math.max(bottom, inst.y)
+  }
+  return before && past && at.y >= top - BETWEEN_UP && at.y <= bottom + BETWEEN_DOWN
+}
+//
+// The hero where one of them has him about; null: he is not.
+//
+function heroAbout(inst) {
+  for (let i = 0; i < inst.aroundN; i++) if (inst.around[i].hero) return inst.around[i]
+  return null
+}
+//
+// A volley being drawn back is given up: they take a new aim first.
+//
+function breakOff(group) {
+  group.t = -1
+  for (const inst of group.members) inst.readyT = -1
 }
 //
 // Whether it may shoot at what is about at `at`: within SHOOT_R px of its
@@ -970,6 +1021,7 @@ function shoot(inst, arrivals) {
   inst.thorns.push({ atHero: t.hero, x: tip.x + Math.cos(a) * on, y: tip.y + Math.sin(a) * on, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, speed, a, flown: 0, stuck: -1, fade: 1, gone: false, carrier: null, loose: false, dx: 0, dy: 0, spans: null, framed: false, la: 0, entry: -1 })
   keepFew(inst)
   inst.grow = 0
+  inst.spent = !t.hero
   inst.recoil = SNAP
   inst.opening = GAPE
   inst.onShoot?.(tip.x, tip.y, aimX, t.y)
@@ -1479,7 +1531,9 @@ function look(inst, eye, dt) {
   const due = eye.switchIn <= 0 || (eye.pick >= inst.aroundN && inst.aroundN > 0)
   due && switchEye(inst, eye)
   const shooting = inst.seen && (inst.readyT >= 0 || inst.pull < 0)
-  const at = shooting ? inst.target : eye.pick < inst.aroundN ? inst.around[eye.pick] : null
+  const hero = inst.group.onHero ? heroAbout(inst) : null
+  const picked = eye.pick < inst.aroundN ? inst.around[eye.pick] : null
+  const at = shooting ? inst.target : hero ?? picked
   const a = at ? Math.atan2(at.y - ball.y, at.x - ball.x) : eye.wanderA
   const ease = Math.min(1, dt * LOOK_EASE)
   ball.lookX += (Math.cos(a) * ball.r * LOOK_FRAC - ball.lookX) * ease

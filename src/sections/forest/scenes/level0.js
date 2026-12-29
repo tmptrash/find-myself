@@ -31,7 +31,7 @@ import * as CavePeek from '../../cave/components/cave-peek.js'
 import { releaseForestArt } from '../utils/forest-menu-bg.js'
 import * as CaveAtlas from '../../cave/utils/cave-atlas.js'
 import * as DreamBubble from '../../../components/dream-bubble.js'
-import { BURROW_FLIES, createForestMidges, gatherForestMidges, updateForestMidges } from '../utils/forest-fireflies.js'
+import { STUMP_FLIES_UP, createForestMidges, gatherForestMidges, updateForestMidges } from '../utils/forest-fireflies.js'
 import { isCrackDecorExcluded, getCrackZone } from '../utils/forest-level-atmosphere.js'
 import * as ForestCave from '../components/forest-cave.js'
 import {
@@ -3023,14 +3023,13 @@ function createForestShoreTreeLayer(k, inst) {
   ])
 }
 //
-// The flies' swarms over the tall stalk-eye by the anthill, over the stump and by the apple bug's burrow, where it
-// gets at them even with the centipede about.
+// The flies' swarms over the tall stalk-eye by the anthill and over the stump (those over the lake: createForestMidges).
+// None by the apple bug's burrow: they hung about the flower with the drop.
 //
 function gatherMidgesOverThings({ midges, chainBuoys, stumpSurface }) {
   const tall = chainBuoys.buoys.find(buoy => buoy.prizeEye)
   gatherForestMidges(midges, 'eye', ChainBuoy.getChainBuoyEyePos(tall))
-  gatherForestMidges(midges, 'stump', { x: STUMP_X, y: stumpSurface?.y ?? FLOOR_Y })
-  gatherForestMidges(midges, 'burrow', { x: BUG_HOLE_X + BURROW_FLIES.dx, y: FLOOR_Y }, BURROW_FLIES.scale)
+  gatherForestMidges(midges, 'stump', { x: STUMP_X, y: (stumpSurface?.y ?? FLOOR_Y) - STUMP_FLIES_UP })
 }
 //
 // The stump by the left mushroom: behind the centipede and the hero, a

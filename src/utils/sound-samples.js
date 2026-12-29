@@ -1,7 +1,7 @@
 //
 // Sounds written sample by sample into an audio buffer's data: the pieces
-// the loader's sounds (loader-sound.js), the munching (munch-sound.js), the
-// squashed berries (berry-sound.js), the thrown rope (rope-sound.js) and the
+// the loader's sounds (loader-sound.js), the squashed berries
+// (berry-sound.js), the thrown rope (rope-sound.js) and the
 // lurker's gulps (cave-gulp-sound.js) are put together of. Everything is in Hz and seconds; `rate` is the buffer's
 // sample rate, `rng` gives 0 … 1.
 //

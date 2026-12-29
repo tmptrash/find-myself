@@ -44,15 +44,11 @@ const cut = { x: 0.1, y: 0.1, nx: 0.1, ny: 0.1, along: 0.1 }
  * Creates a plant's leaves: what they are gathered in before each draw.
  * @param {Object} k - Kaplay instance
  * @param {string} palette - Key of cfg stalkLeaf
+ * @param {string} [dryPalette] - The one they wither into (none: they are seen through the dry tone)
  * @returns {Object} Leaves inst
  */
-export function create(k, palette) {
-  const sprite = `cave-stalk-leaf-${palette}`
-  const baked = bakedFor.get(k) ?? new Set()
-  bakedFor.set(k, baked)
-  baked.has(palette) || bake(k, sprite, CAVE_CFG.stalkLeaf[palette])
-  baked.add(palette)
-  return { k, sprite, mesh: MeshSink.create(k), tint: { r: BYTE_MAX, g: BYTE_MAX, b: BYTE_MAX } }
+export function create(k, palette, dryPalette) {
+  return { k, sprite: sheetOf(k, palette), drySprite: dryPalette ? sheetOf(k, dryPalette) : null, dry: 0, mesh: MeshSink.create(k), tint: { r: BYTE_MAX, g: BYTE_MAX, b: BYTE_MAX } }
 }
 
 /**
@@ -110,12 +106,17 @@ export function addStraight(inst, x, y, a, len, wide, light) {
 }
 
 /**
- * Withers them: from now on they are seen through the dry tone.
+ * Withers them: from now on they are seen through the dry tone, or go over
+ * into their dry sheet (red ones stay red through any tone).
  * @param {Object} inst - Leaves inst
  * @param {{r: number, g: number, b: number}} to - The dry colour
  * @param {number} mix - How far toward it (0 … 1)
+ * @param {number} share - How far withered (0 … 1)
  */
-export function setDry({ tint }, to, mix) {
+export function setDry(inst, to, mix, share) {
+  inst.dry = share
+  if (inst.drySprite) return
+  const { tint } = inst
   const most = Math.max(to.r, to.g, to.b)
   tint.r = BYTE_MAX * (1 + (to.r / most - 1) * mix)
   tint.g = BYTE_MAX * (1 + (to.g / most - 1) * mix)
@@ -126,10 +127,29 @@ export function setDry({ tint }, to, mix) {
  * Draws what has been gathered and starts anew.
  * @param {Object} inst - Leaves inst
  */
-export function onDraw({ k, sprite, mesh }) {
+export function onDraw({ k, sprite, drySprite, dry, mesh }) {
+  const withered = drySprite ? dry : 0
+  withered < 1 && drawSheet(k, sprite, mesh)
+  if (withered > 0) {
+    mesh.opacities.fill(withered)
+    drawSheet(k, drySprite, mesh)
+  }
+  MeshSink.clear(mesh)
+}
+function drawSheet(k, sprite, mesh) {
   const frame = k.getSprite(sprite)?.data?.frames?.[0]
   frame && MeshSink.onDraw(mesh, frame.tex)
-  MeshSink.clear(mesh)
+}
+//
+// A palette's sheet, baked once per live k.
+//
+function sheetOf(k, palette) {
+  const sprite = `cave-stalk-leaf-${palette}`
+  const baked = bakedFor.get(k) ?? new Set()
+  bakedFor.set(k, baked)
+  baked.has(palette) || bake(k, sprite, CAVE_CFG.stalkLeaf[palette])
+  baked.add(palette)
+  return sprite
 }
 function dim({ tint }, light) {
   shade.r = tint.r * light

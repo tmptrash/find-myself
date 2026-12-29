@@ -1,14 +1,14 @@
 //
 // The hero's slipping on the muddy rocks (Layout.PLATFORMS `muddy`): there he
 // gets to the pace he runs at, and loses it, only over MUD_EASE s or so (he
-// goes on, thinning, for his pace times that: some 41 px from a full run), so
+// goes on, thinning, for his pace times that: some 64 px from a full run), so
 // he slides on as he stops, as he turns and as he lands. In the air and on
 // any other ground his pace is his run's own, but forgotten only over
 // AIR_EASE s: the keys let go just before he lands, he still slides on.
 // He is moved by whole pixels, as he runs, what is left of one carried on.
 //
-const MUD_EASE = 0.18
-const AIR_EASE = 0.27
+const MUD_EASE = 0.28
+const AIR_EASE = 0.38
 const STILL = 6
 
 /**

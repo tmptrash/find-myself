@@ -447,6 +447,7 @@ const HALF = 0.5
  * @param {(x: number) => number|null} [cfg.groundAt] - Its floor's top at a world X (null: none there; see BURY_SLACK)
  * @param {Object<string, string>} [cfg.palette] - Colours of its own over creature's (CAVE_CFG.redEye)
  * @param {string} [cfg.leaf] - Its leaves' colours (a key of CAVE_CFG.stalkLeaf)
+ * @param {string} [cfg.dryLeaf] - The colours they wither into (a key of the same; none: the dry tone over them)
  * @param {() => {left: number, top: number, right: number, bottom: number}} cfg.getView - Visible world rect
  * @param {boolean} [cfg.drawn=true] - It draws itself on its own layers (false: the caller draws it, draw — a backdrop drawn in a world of its own)
  * @returns {Object} Stalk-eye inst
@@ -479,7 +480,7 @@ export function create(cfg) {
     arm: 0,
     leaflets: { ...THORNS, step: THORNS.step * scale, len: LEAFLET.len * scale, w: LEAFLET.w },
     foot: Foot.create(x, y, scale, cfg.groundAt ?? null),
-    leaves: StalkLeaf.create(k, cfg.leaf ?? LEAF_OF_ITS_OWN),
+    leaves: StalkLeaf.create(k, cfg.leaf ?? LEAF_OF_ITS_OWN, cfg.dryLeaf),
     coilBelow: COIL_BELOW * scale,
     lungeHit: LUNGE_HIT * scale,
     motionNear: cfg.motionNear,
@@ -797,7 +798,7 @@ export function setDry(inst, share) {
   inst.dry = Math.min(1, share)
   inst.paint === inst.colors && (inst.paint = Object.fromEntries(Object.entries(inst.colors).map(([key, c]) => [key, inst.k.rgb(c.r, c.g, c.b)])))
   for (const key in inst.colors) dryTone(inst.colors[key], inst.dryTo, DRY_MIX * inst.dry, inst.paint[key])
-  StalkLeaf.setDry(inst.leaves, inst.dryTo, DRY_MIX * inst.dry)
+  StalkLeaf.setDry(inst.leaves, inst.dryTo, DRY_MIX * inst.dry, inst.dry)
   inst.dry >= 1 && blind(inst, true)
   inst.cracks ??= layCracks(inst)
   inst.eye.cracks = inst.cracks

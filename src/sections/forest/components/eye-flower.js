@@ -2,6 +2,7 @@ import { CFG } from '../../../cfg.js'
 import * as VineShape from '../utils/forest-vine-shape.js'
 import * as StripBundle from '../../../utils/strip-bundle.js'
 import * as Picture from '../utils/forest-eye-flower-picture.js'
+import * as StalkBark from '../utils/forest-stalk-bark.js'
 import * as HeroLegs from '../../../utils/hero-legs.js'
 import { createSeededRandom, nextSeed } from '../../../utils/seeded-random.js'
 import { hillBounds, hillTopY } from '../../../utils/hill-shape.js'
@@ -13,8 +14,8 @@ import * as IslandStones from '../utils/forest-island-stones.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
 
 //
-// Hill island in the left lake carrying a doll's-eyes bush: a red stalk whose
-// top branches into short red stems, each holding a white eye-berry with a
+// Hill island in the left lake carrying a doll's-eyes bush: a thorny stalk of the
+// stalk-eyes' bark (forest-stalk-bark.js) whose top branches into short stems of it, each holding a white eye-berry with a
 // dark pupil, over long toothed leaves. The closer the hero comes, the harder
 // the whole bush bends and stretches to him, and every berry watches him.
 //
@@ -169,15 +170,17 @@ const STEM_HERO_GAP = 104
 // width (blades may reach farther).
 //
 const STEM_LAKE_REACH_FRAC = 0.5
-const STEM_W_BASE = 6
-const STEM_W_TIP = 3
+const STEM_W_BASE = 8
+const STEM_W_TIP = 5
+const STEM_JOINT = STEM_LEN / STEM_SEGMENTS
+const STEM_KIN = 0.37
 //
-// What the dark rim adds to a stem's or a leaf's width (px).
+// What the dark rim adds to a vine's or a leaf's width (px).
 //
 const RIM_W = 2
 const RAD_TO_DEG = 180 / Math.PI
 //
-// Eye-berries on short red stems branching off the upper stalk, like the
+// Eye-berries on short stems branching off the upper stalk, like the
 // doll's-eyes reference: big berries on long stems at the top, smaller ones
 // lower down. `at` is where the stem leaves the stalk (0 = root, 1 = tip),
 // `turn` its angle off the stalk heading (negative = left of it), `len` the
@@ -198,12 +201,8 @@ const BERRIES = [
   { at: 0.52, turn: 0.85, len: 17, r: 5.5, phase: 1.7 }
 ]
 const BERRY_STEM_SEGMENTS = 4
-const BERRY_STEM_W_BASE = 3
-const BERRY_STEM_W_TIP = 2
-//
-// The share of the stalk's picture laid along a berry's stem.
-//
-const BERRY_STEM_TILE = 0.22
+const BERRY_STEM_W_BASE = 5
+const BERRY_STEM_W_TIP = 4
 //
 // Berry stems curl upward toward their tips and sway on their own.
 //
@@ -490,12 +489,12 @@ const SOFT_DT = 1 / 240
 const DRAW_CULL_PAD = 24
 
 /**
- * Loads the plant's picture, before create().
+ * Loads the plant's pictures, before create().
  * @param {Object} k - Kaplay inst
  * @returns {Promise<void>}
  */
-export function load(k) {
-  return Picture.load(k)
+export async function load(k) {
+  await Promise.all([Picture.load(k), StalkBark.load()])
 }
 
 /**
@@ -566,6 +565,8 @@ export function create(cfg) {
     whip: { v: 0, vel: 0 },
     stemAngle: null,
     stemPts: makePoints(STEM_SEGMENTS + 1),
+    bark: StalkBark.create(k),
+    thorns: StalkBark.thornsOf(STEM_KIN, STEM_SEGMENTS, STEM_JOINT),
     head: { x: baseX, y: baseY - STEM_LEN },
     berries: BERRIES.map(berry => ({ ...berry, pts: makePoints(BERRY_STEM_SEGMENTS + 1), swing: { v: 0, vel: 0 }, at0: null, gaze: { x: 0, y: 0, tx: 0, ty: 0, hold: 0 }, blink: newBlink() })),
     blades: BLADES.map(blade => ({ ...blade, w: blade.len * Picture.LEAF_BROAD, pts: makePoints(BLADE_SEGMENTS + 1), swing: { v: 0, vel: 0 }, k: BLADE_SWING.k + BLADE_SWING.kRange * Math.abs(Math.sin(blade.phase)) })),
@@ -1496,8 +1497,7 @@ function drawPlant(inst) {
   inst.blades.forEach((blade, i) => layBlade(inst, blade, i))
   StripBundle.onDraw(inst.leaves)
   inst.grab && !inst.grab.isPulled && drawVines(inst)
-  layStalk(inst)
-  StripBundle.onDraw(inst.stalk)
+  inst.bark && drawStalk(inst)
   inst.berries.forEach((berry, i) => drawBerry(inst, berry, i))
 }
 function drawVines(inst) {
@@ -1551,10 +1551,11 @@ function isPlantInView(inst) {
 //
 // The stalk with its berries' stems behind it, so that each comes out of it.
 //
-function layStalk(inst) {
-  const { stalk, stemPts, berries } = inst
-  berries.forEach((berry, i) => StripBundle.lay(stalk, i, tapered(berry.pts, BERRY_STEM_W_BASE, BERRY_STEM_W_TIP), 1))
-  StripBundle.lay(stalk, berries.length, tapered(stemPts, STEM_W_BASE, STEM_W_TIP), 1)
+function drawStalk({ bark, thorns, stemPts, berries, open }) {
+  StalkBark.clear(bark)
+  berries.forEach(({ pts, phase }) => StalkBark.layBark(bark, pts, BERRY_STEM_W_BASE, BERRY_STEM_W_TIP, phase))
+  StalkBark.lay(bark, stemPts, STEM_W_BASE, STEM_W_TIP, STEM_KIN, thorns, 0, open, STEM_JOINT)
+  StalkBark.onDraw(bark)
 }
 //
 // A line's points with the widths a strip is laid along them with.
@@ -1601,19 +1602,14 @@ function layBlade(inst, blade, i) {
   StripBundle.lay(inst.leaves, i, tapered(blade.pts, blade.w, blade.w), blade.pts.at(-1).x < blade.pts[0].x ? -1 : 1)
 }
 //
-// The strips the flower is drawn with, all of its one atlas: its leaves; the
-// stems of its berries and its stalk; its vines, and those once more in front of the hero.
+// The strips the flower is drawn with, all of its one atlas: its leaves; its vines, and
+// those once more in front of the hero.
 //
 function createStrips(k, look, blades) {
   const vines = () => StripBundle.create(k, GRAB_VINES.map(() => ({ tiles: [look.vine], count: GRAB_VINE_SEGMENTS + 1 })))
-  const stems = BERRIES.map((_, i) => {
-    const from = i / BERRIES.length * (1 - BERRY_STEM_TILE)
-    return { tiles: [look.stalk], count: BERRY_STEM_SEGMENTS + 1, from, to: from + BERRY_STEM_TILE }
-  })
   return {
     look,
     leaves: StripBundle.create(k, blades.map((_, i) => ({ tiles: [look.leaves[i % look.leaves.length]], count: BLADE_SEGMENTS + 1 }))),
-    stalk: StripBundle.create(k, [...stems, { tiles: [look.stalk], count: STEM_SEGMENTS + 1 }]),
     vines: vines(),
     frontVines: vines()
   }

@@ -45,6 +45,10 @@ const SLOPE_PX = 4
 const KNOCK = 0.35
 const KEPT = 0.45
 const STILL = 0.5
+//
+// In a dip between two slopes steeper than its grip it would rock on by less than can be seen: that slow for DIP_SEC s it lies still.
+//
+const DIP_SEC = 0.6
 const SINK_RATE = 22
 const STEP = 1 / 120
 const MOST = 60
@@ -118,6 +122,7 @@ export function bite(fruit, angle, bitesLeft, rng) {
  */
 export function push(fruit, pace) {
   fruit.spin = held(pace / stand(fruit).high)
+  fruit.slowFor = 0
   fruit.isLoose = true
 }
 
@@ -132,7 +137,7 @@ export function pace(fruit) {
 
 /**
  * Rolls it on over the ground, till it lies still.
- * @param {Object} fruit - Tree fruit spot, on the ground (written: x, y, angle, spin)
+ * @param {Object} fruit - Tree fruit spot, on the ground (written: x, y, angle, spin, slowFor)
  * @param {number} dt - Frame delta
  * @param {{x1: number, x2: number}} span - Where its middle may be: it rolls back off either end
  * @param {(x: number) => number} [groundAt] - The uneven ground under it (world Y), when it is not flat
@@ -210,7 +215,8 @@ function turnOn(fruit, dt, sent, fall) {
   fruit.spin = held((fruit.spin ?? 0) - PULL * was.off / heavy * dt + down * dt)
   fruit.spin *= Math.exp(-drag * dt)
   fruit.spin -= Math.sign(fruit.spin) * Math.min(Math.abs(fruit.spin), grip * dt)
-  if (Math.abs(fruit.spin) < STILL && Math.abs(was.off) < SOLE && Math.abs(down) <= grip) {
+  fruit.slowFor = Math.abs(fruit.spin) < STILL ? (fruit.slowFor ?? 0) + dt : 0
+  if (fruit.slowFor > DIP_SEC || (fruit.slowFor > 0 && Math.abs(was.off) < SOLE && Math.abs(down) <= grip)) {
     halt(fruit)
     return
   }

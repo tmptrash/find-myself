@@ -6,7 +6,7 @@ import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as Leaves from './forest-stalk-leaves.js'
 import * as Thorn from './forest-thorn.js'
 //
-// The stalk-eyes' stalks (forest-chain-buoy.js): the painted bark of the loader's branch laid along the swaying line, bristling
+// The stalk-eyes' stalks (forest-chain-buoy.js), and the stalk and stems of the island's flower of many eyes (components/eye-flower.js): the painted bark of the loader's branch laid along the swaying line, bristling
 // with thorns (forest-thorn.js), a rosette of leaves at its foot (forest-stalk-leaves.js). The pieces stand on one small sheet, QUALITY px a world px; the bark is under a dark rim RIM px wide.
 //
 const URL = 'forest/compact/loader_kit.webp'
@@ -138,14 +138,55 @@ export function thornsOf(kin, joints, long) {
  * @param {number} wTip - And at the eye
  * @param {number} kin - Which of its kind it is (any number): where on the bark it begins
  * @param {Array<Object>} thorns - Its thorns (thornsOf)
- * @param {number} eyeR - Its eye's radius: the collar stands round it
+ * @param {number} eyeR - Its eye's radius: the collar stands round it (0: no eye there, no collar)
  * @param {number} anger - 0 (calm) … 1: how far its thorns are raised
+ * @param {number} [joint] - How long each of its segments is at rest (world px), of one that stretches: its bark stretches with it
  */
-export function lay(inst, pts, wFoot, wTip, kin, thorns, eyeR, anger) {
-  layCollar(inst, pts, eyeR, anger)
+export function lay(inst, pts, wFoot, wTip, kin, thorns, eyeR, anger, joint) {
+  eyeR && layCollar(inst, pts, eyeR, anger)
   for (let i = 0; i < thorns.length; i++) thorns[i].isBehind && layStalkThorn(inst, pts, wFoot, wTip, thorns[i], anger)
-  layBark(inst, pts, wFoot, wTip, kin)
+  layBark(inst, pts, wFoot, wTip, kin, joint)
   for (let i = 0; i < thorns.length; i++) thorns[i].isBehind || layStalkThorn(inst, pts, wFoot, wTip, thorns[i], anger)
+}
+
+/**
+ * Lays bark alone along a line, with no thorn on it: a stem off a stalk.
+ * @param {Object} inst - Bark inst
+ * @param {Array<{x: number, y: number}>} pts - Its joints, from its foot
+ * @param {number} wFoot - How wide it is at its foot (world px)
+ * @param {number} wTip - And at its tip
+ * @param {number} kin - Which of its kind it is (any number): where on the bark it begins
+ * @param {number} [joint] - As in lay()
+ */
+export function layBark({ mesh }, pts, wFoot, wTip, kin, joint) {
+  const { bark } = CELLS.cells
+  const last = (pts.length - 1) * STEPS
+  const long = BARK.long * BARK.scale
+  let gone = Math.abs(kin) * long
+  let fromX = pts[0].x
+  let fromY = pts[0].y
+  for (let n = 0; n <= last; n++) {
+    curveAt(pts, n / STEPS)
+    const { x, y } = at
+    curveAt(pts, Math.min(last, n + 1) / STEPS)
+    const ax = at.x
+    const ay = at.y
+    curveAt(pts, Math.max(0, n - 1) / STEPS)
+    const dx = ax - at.x
+    const dy = ay - at.y
+    const size = Math.hypot(dx, dy) || 1
+    const half = (wFoot + (wTip - wFoot) * n / last) * BARK.show / 2
+    n && (gone += joint ? joint / STEPS : Math.hypot(x - fromX, y - fromY))
+    fromX = x
+    fromY = y
+    const round = gone % (long * 2)
+    uv.x = (bark.x + (round < long ? round : long * 2 - round)) / CELLS.w
+    uv.y = bark.y / CELLS.h
+    MeshSink.addPoint(mesh, x + dy / size * half, y - dx / size * half, uv, LIT, 1)
+    uv.y = (bark.y + bark.h) / CELLS.h
+    MeshSink.addPoint(mesh, x - dy / size * half, y + dx / size * half, uv, LIT, 1)
+    n && addQuad(mesh)
+  }
 }
 
 /**
@@ -171,36 +212,6 @@ export function layLeaves(inst, leaves, foot, time, anger, isFront) {
 export function onDraw({ k, mesh }) {
   const frame = k.getSprite(SPRITE)?.data?.frames?.[0]
   frame && MeshSink.onDraw(mesh, frame.tex)
-}
-function layBark({ mesh }, pts, wFoot, wTip, kin) {
-  const { bark } = CELLS.cells
-  const last = (pts.length - 1) * STEPS
-  const long = BARK.long * BARK.scale
-  let gone = Math.abs(kin) * long
-  let fromX = pts[0].x
-  let fromY = pts[0].y
-  for (let n = 0; n <= last; n++) {
-    curveAt(pts, n / STEPS)
-    const { x, y } = at
-    curveAt(pts, Math.min(last, n + 1) / STEPS)
-    const ax = at.x
-    const ay = at.y
-    curveAt(pts, Math.max(0, n - 1) / STEPS)
-    const dx = ax - at.x
-    const dy = ay - at.y
-    const size = Math.hypot(dx, dy) || 1
-    const half = (wFoot + (wTip - wFoot) * n / last) * BARK.show / 2
-    gone += Math.hypot(x - fromX, y - fromY)
-    fromX = x
-    fromY = y
-    const round = gone % (long * 2)
-    uv.x = (bark.x + (round < long ? round : long * 2 - round)) / CELLS.w
-    uv.y = bark.y / CELLS.h
-    MeshSink.addPoint(mesh, x + dy / size * half, y - dx / size * half, uv, LIT, 1)
-    uv.y = (bark.y + bark.h) / CELLS.h
-    MeshSink.addPoint(mesh, x - dy / size * half, y + dx / size * half, uv, LIT, 1)
-    n && addQuad(mesh)
-  }
 }
 //
 // Which of ROUNDS is the nearest.

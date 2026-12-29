@@ -5090,7 +5090,8 @@ function createForestRunners(inst, groundLine) {
     den: {
       mouthX: inst.den.mouthX,
       isClear: () => !DenCentipede.isOnGround(inst.den) && !DenCentipede.wantsApple(inst.den),
-      isQuiet: () => DenCentipede.isLying(inst.den) && !ValeraCine.isCameraAway(inst.valeraCine),
+      goneTo: () => DenCentipede.goneTo(inst.den),
+      isQuiet: () => (DenCentipede.isLying(inst.den) || DenCentipede.goneTo(inst.den) !== null) && !ValeraCine.isCameraAway(inst.valeraCine),
       isAstir: () => DenCentipede.isAstir(inst.den),
       wake: bird => DenCentipede.wake(inst.den, bird),
       shoo: () => DenCentipede.shoo(inst.den),

@@ -352,6 +352,17 @@ export function isOnGround({ doing, head, mouthX }) {
 }
 
 /**
+ * How far from its cave it has gone, all of it out on the ground: the X of whichever of its ends is nearer to the cave.
+ * @param {Object} inst - Den centipede inst
+ * @returns {number|null} Null: it is at home or at the mouth
+ */
+export function goneTo(inst) {
+  const { segments } = inst.body
+  const x = Math.max(segments[0].x, segments.at(-1).x)
+  return isOnGround(inst) && x < inst.mouthX ? x : null
+}
+
+/**
  * Whether any of it is over the ground.
  * @param {Object} inst - Den centipede inst
  * @returns {boolean}

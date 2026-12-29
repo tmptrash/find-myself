@@ -10,7 +10,7 @@ import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-para
 // code once a live k in the manner of the level's paintings: soft tones laid in
 // strokes along what grows, a thin warm rim, light from the upper left, the
 // level's grain. Straight tiles, bent along the plant's lines as it moves:
-// its stalk's and vines' bark (BARK) and its toothed leaves, painted ones laid straight (MIDRIBS);
+// its vines' bark (BARK; its stalk's and stems' is the stalk-eyes' own, forest-stalk-bark.js) and its toothed leaves, painted ones laid straight (MIDRIBS);
 // and round ones: an eye's ball (BALLS of them), the cup it sits in with the red of its stem
 // running up over it, its pupil, and its lid coming down (LIDS places of it, the last one shut). DENSE px of a tile to a world px.
 //
@@ -24,7 +24,7 @@ const SOFT_PX = 1.1
 // thickness off the middle), fibres along it, darker joints every JOINT px, each
 // a little swollen.
 //
-const BARK = { stalk: { w: 420, h: 34, seed: 11 }, vine: { w: 420, h: 26, seed: 29 } }
+const BARK = { w: 420, h: 26, seed: 29 }
 const LIT = -0.35
 const FIBRE = { along: 0.03, across: 0.42, strong: 0.3 }
 const PATCH = { along: 0.012, across: 0.07, strong: 0.26 }
@@ -84,7 +84,7 @@ export async function load(k) {
 /**
  * The flower's tiles.
  * @param {Object} k - Kaplay instance
- * @returns {{stalk: Object, vine: Object, leaves: Object[], balls: Object[], cup: Object, pupil: Object, lids: Object[]}} Its tiles
+ * @returns {{vine: Object, leaves: Object[], balls: Object[], cup: Object, pupil: Object, lids: Object[]}} Its tiles
  *   (createCanvasAtlasBuilder's); undefined before load() is done
  */
 export function lookOf(k) {
@@ -110,8 +110,7 @@ function bakeLook(k, leaves) {
     return atlas.register(canvas)
   }
   const look = {
-    stalk: bake(paintBark(BARK.stalk, tones)),
-    vine: bake(paintBark(BARK.vine, tones)),
+    vine: bake(paintBark(BARK, tones)),
     leaves: leaves.map(bake),
     balls: Array.from({ length: BALLS }, (_, i) => bake(paintBall(i, tones))),
     cup: bake(paintCup(tones)),

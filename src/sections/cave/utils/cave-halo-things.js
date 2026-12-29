@@ -69,11 +69,11 @@ export function create(level, z, on) {
     { ...base(inst, NAME.PADS, z.pads, until(WAY.PADS)), under: z.padsUnder - GAP, at: () => on.shows(LAYER.PADS) ? padsAt(level.pads) : null, stir: move => Pads.stir(level.pads, move), draw: paint => Pads.onDrawCrownLight(level.pads, paint) },
     ...pack(inst, NAME.STRIDERS, z.strider, until(WAY.STRIDERS), { list: () => on.shows(LAYER.STRIDERS) && level.striders, isFit: isStriderUp, at: inPlace, draw: strider => Strider.onDraw(strider, level.drawView) }),
     { ...thing(inst, NAME.TRUMPET, z.trumpet, until(WAY.BANK), { at: () => on.shows(LAYER.TRUMPET) && !level.inTrumpet && (on.isOnLake() || isPicked(inst, NAME.TRUMPET)) && spotOf(level.trumpet, NAME.TRUMPET, trumpetSpot), draw: trumpet => Trumpet.onDraw(trumpet, level.drawView, level.trumpetDraw) }), where: () => trumpetSpot(level.trumpet) },
-    { ...thing(inst, NAME.POOL, z.pool, until(WAY.CORRIDOR), { at: () => spotOf(level.pool, NAME.POOL, poolSpot) }), prepare: () => keepShape(inst, Pool.outlineOf(level.pool)), draw: drawNothing, isHollow: true, drawLine: paint => drawPoolLine(level, paint) },
+    { ...thing(inst, NAME.POOL, z.pool, until(WAY.CORRIDOR), { at: () => spotOf(level.pool, NAME.POOL, poolSpot) }), prepare: slot => keepShape(inst, Pool.outlineOf(level.pool), slot), draw: drawNothing, isHollow: true, drawLine: paint => drawPoolLine(level, paint) },
     thing(inst, NAME.SLUG, z.slug, () => on.way() >= WAY.CORRIDOR || on.isGuardBlind(), { at: () => on.shows(LAYER.SLUG) && (isPicked(inst, NAME.SLUG) || on.fliesInSightOf(slugSpot(level.slug))) && spotOf(level.slug, NAME.SLUG, slugSpot), draw: slug => Slug.onDraw(slug, level.drawView) }),
     ...pack(inst, NAME.HERD, z.louse, () => on.way() >= WAY.DEPTHS || !level.eco.lice.some(isHerdLouse), { list: () => on.areShootersDry() && on.shows(LAYER.LOUSE) && level.eco.lice, isFit: isHerdLouse, at: inPlace, draw: louse => Eco.drawLouse(level.eco, louse, level.drawView) }),
     ...pack(inst, NAME.LOUSE, z.louse, until(WAY.DEPTHS), { list: () => on.shows(LAYER.LOUSE) && level.eco.lice, isFit: isLouseByShaft, at: inPlace, draw: louse => Eco.drawLouse(level.eco, louse, level.drawView) }),
-    { ...thing(inst, NAME.BURROW, z.burrow, until(WAY.PIT), { at: () => spotOf(pitMouth(inst), NAME.BURROW, burrowSpot) }), prepare: () => keepHollow(inst), draw: drawNothing, isHollow: true }
+    { ...thing(inst, NAME.BURROW, z.burrow, until(WAY.PIT), { at: () => spotOf(pitMouth(inst), NAME.BURROW, burrowSpot) }), prepare: slot => keepHollow(inst, slot), draw: drawNothing, isHollow: true }
   ]
   return inst
 }
@@ -141,8 +141,8 @@ function thing(inst, name, z, isDone, { at, draw, key = name }) {
     ...base(inst, name, z, isDone),
     at: () => keepSpot(inst, key, at()),
     stir: move => (inst.moves[key] = move),
-    prepare: () => keepPicture(inst, key, draw),
-    draw: paint => FadeLayer.layKept(inst.k, paint)
+    prepare: slot => keepPicture(inst, key, draw, slot),
+    draw: (paint, slot) => FadeLayer.layKept(inst.k, paint, slot)
   }
 }
 //
@@ -161,22 +161,22 @@ function keepSpot(inst, key, spot) {
 function isInView({ left, right, top, bottom }, { x, y }) {
   return x > left && x < right && y > top && y < bottom
 }
-function keepPicture(inst, key, draw) {
+function keepPicture(inst, key, draw, slot) {
   const { x, y, r, body, half = r } = inst.spots[key]
   Object.assign(inst.box, { x: x - half - PAD, y: y - r - PAD, w: (half + PAD) * 2, h: (r + PAD) * 2 })
-  FadeLayer.keep(inst.k, inst.box, () => drawStirred(inst, key, body, draw))
+  FadeLayer.keep(inst.k, inst.box, () => drawStirred(inst, key, body, draw), slot)
 }
 //
 // The picture of a hollow in the soil: its outline (world points: one side of it on, the other back)
 // filled by a strip between its sides (the engine's own triangulate now and then gives none).
 //
-function keepShape({ k, box }, pts) {
+function keepShape({ k, box }, pts, slot) {
   const xs = pts.map(({ x }) => x)
   const ys = pts.map(({ y }) => y)
   const x = Math.min(...xs) - PAD
   const y = Math.min(...ys) - PAD
   Object.assign(box, { x, y, w: Math.max(...xs) + PAD - x, h: Math.max(...ys) + PAD - y })
-  FadeLayer.keep(k, box, () => k.drawPolygon({ pts, indices: stripOf(pts.length) }))
+  FadeLayer.keep(k, box, () => k.drawPolygon({ pts, indices: stripOf(pts.length) }), slot)
 }
 function stripOf(count) {
   return Array.from({ length: Math.floor(count / 2) - 1 }, (_, i) => [i, i + 1, count - 1 - i, i + 1, count - 2 - i, count - 1 - i]).flat()
@@ -256,9 +256,9 @@ function pitMouth(inst) {
 //
 // The picture of the whole burrow: its hollow's mask, where it lies.
 //
-function keepHollow({ k, box, hollow }) {
+function keepHollow({ k, box, hollow }, slot) {
   Object.assign(box, { x: hollow.x - PAD, y: hollow.y - PAD, w: hollow.w + PAD * 2, h: hollow.h + PAD * 2 })
-  FadeLayer.keep(k, box, () => k.drawSprite({ sprite: HOLLOW, pos: hollow.pos }))
+  FadeLayer.keep(k, box, () => k.drawSprite({ sprite: HOLLOW, pos: hollow.pos }), slot)
 }
 //
 // The burrow's hollow as a mask: its painted outline (world points, closed: all its ways and its

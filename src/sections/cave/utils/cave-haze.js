@@ -1,13 +1,15 @@
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { fbm2 } from '../../../utils/gradient-noise.js'
 import { CAVE_CFG } from '../cfg.js'
+import * as Cover from './cave-cover.js'
 //
 // The haze drifting between the layers behind the cave (cfg `rocks.haze`):
 // one small picture of soft clouds, loaded once per live k and stretched over
 // the window and SPARE of it more a side, each cloud its own part of it. A
 // cloud sways by two slow waves that never fall in step (WAVES) and thickens
 // and thins by a third (BREATH): its drift is hardly seen, and never comes
-// round to where it began. A frame draws a sprite a cloud, nothing allocated.
+// round to where it began. A cloud is drawn only where its layer
+// shows (cave-cover.js), nothing allocated.
 //
 const NAME = 'cave0-haze'
 const PICTURE = { w: 256, h: 144 }
@@ -42,13 +44,14 @@ export function create(k) {
  * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
  * @param {number} after - The layer (its index)
  * @param {{amount: number, moving: number}} haze - How thick it is and how fast it goes (1: as designed)
+ * @param {Object} cover - Cover inst: where the layer shows
  */
-export function onDraw(inst, view, after, haze) {
+export function onDraw(inst, view, after, haze, cover) {
   const { clouds } = CAVE_CFG.rocks.haze
-  for (let n = 0; n < clouds.length; n++) clouds[n].after === after && haze.amount > 0 && drawCloud(inst, view, clouds[n], n, haze)
+  for (let n = 0; n < clouds.length; n++) clouds[n].after === after && haze.amount > 0 && drawCloud(inst, view, clouds[n], n, haze, cover)
 }
 
-function drawCloud({ k, pos, draw }, view, cloud, n, haze) {
+function drawCloud({ k, pos, draw }, view, cloud, n, haze, cover) {
   const w = view.right - view.left
   const h = view.bottom - view.top
   const t = k.time() * haze.moving / cloud.period * TAU + n * PHASE
@@ -59,7 +62,7 @@ function drawCloud({ k, pos, draw }, view, cloud, n, haze) {
   draw.height = h * (1 + SPARE * 2)
   draw.flipX = n % 2 === 1
   draw.opacity = Math.min(1, cloud.alpha * haze.amount * (1 + Math.sin(t * BREATH.every) * BREATH.share))
-  k.drawSprite(draw)
+  Cover.onDraw(cover, cloud.after, draw)
 }
 //
 // White clouds, their thickness in the alpha: the draw's colour tints them.

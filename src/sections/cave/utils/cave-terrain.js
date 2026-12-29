@@ -5,6 +5,7 @@ import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax
 import * as Layout from './cave-layout.js'
 import * as MossFront from './cave-moss-front.js'
 import * as Scene from './cave-scene.js'
+import * as Solid from './cave-solid.js'
 //
 // The cave's solid world (cave-scene.js) baked into tiles once per live k
 // — each tile well under the 2048 px texture limit of mobile GPUs — with
@@ -16,11 +17,15 @@ import * as Scene from './cave-scene.js'
 // sprite's name): taken from the store, none is painted. With them goes the
 // moss that is drawn over the hero (cave-moss-front.js), cut out of each tile
 // as it is baked: where the store has none of it, the tiles are painted anew.
+// So do the cells of SOLID_CELL px that are solid soil (cave-solid.js): the back
+// wall is not drawn behind them.
 //
 const SPRITE_PREFIX = 'cave0-terrain-v2-'
 const TILE_W = 1200
 const TILE_H = 750
 const GRAIN_SEED = 9200
+const SOLID_CELL = 30
+const SOLID_BAKE = 'terrain-solid'
 //
 // A first bake builds the soil layers before its tiles (Scene.buildLayers),
 // the most of its time: LAYERS_SHARE of the progress told (create's
@@ -29,6 +34,7 @@ const GRAIN_SEED = 9200
 const LAYERS_SHARE = 0.75
 const bakedFor = new WeakSet()
 const mossFor = new WeakMap()
+const solidFor = new WeakMap()
 let rebakes = 0
 
 /**
@@ -43,7 +49,7 @@ export function create(cfg) {
   const tiles = layTiles()
   bakedFor.has(k) || bakeTiles(k, tiles, cfg.onProgress)
   bakedFor.add(k)
-  return { k, tiles, moss: mossFor.get(k) }
+  return { k, tiles, moss: mossFor.get(k), solid: solidFor.get(k) }
 }
 
 /**
@@ -85,7 +91,8 @@ export async function rebake(inst) {
   Scene.releaseBakeInputs()
   const old = inst.tiles
   inst.moss.isTrial && MossFront.release(inst.moss)
-  inst.moss = step.value
+  inst.moss = step.value.moss
+  inst.solid = step.value.solid
   inst.tiles = tiles
   old.forEach(tile => tile.isTrial && unloadSprite(k, tile.name))
 }
@@ -101,6 +108,7 @@ export function release(k) {
   layTiles().forEach(tile => unloadSprite(k, tile.name))
   MossFront.release(mossFor.get(k))
   mossFor.delete(k)
+  solidFor.delete(k)
   bakedFor.delete(k)
 }
 
@@ -166,19 +174,22 @@ function bakeTiles(k, tiles, onProgress = null) {
 }
 //
 // The tiles a step at a time (each soil layer still to build, each tile),
-// telling how far the bake is. The moss over the hero is cut out of them and
-// handed back at the end.
+// telling how far the bake is. The moss over the hero is cut out of them, their
+// solid cells are read, and both are handed back at the end.
 //
 function* tileSteps(k, tiles) {
   let built = false
   const isTrial = tiles[0].isTrial
   const stored = isTrial ? null : MossFront.fromStore(k)
+  const solid = stored && Solid.fromStore(SOLID_BAKE, Layout.WORLD_W, Layout.WORLD_H, SOLID_CELL)
+  const read = solid ? null : Solid.create(Layout.WORLD_W, Layout.WORLD_H, SOLID_CELL)
   const moss = !stored ? MossFront.create(k, isTrial ? `t${rebakes}-` : '') : null
   for (let i = 0; i < tiles.length; i++) {
     const t = tiles[i]
     yield built ? LAYERS_SHARE + (1 - LAYERS_SHARE) * i / tiles.length : i / tiles.length
-    const kept = stored ? BakeCache.image(Layout.BAKE_SCOPE, t.name) : null
+    const kept = stored ? BakeCache.image(Layout.BAKE_SCOPE, t.name, Boolean(read)) : null
     if (kept) {
+      read && Solid.take(read, kept, t.x, t.y)
       k.loadSprite(t.name, kept, { singular: true })
       BakeCache.freeCanvas(kept)
       continue
@@ -193,6 +204,7 @@ function* tileSteps(k, tiles) {
     const apart = moss && mossCanvas(t)
     Scene.paintTerrain(ctx, { x1: t.x, y1: t.y, x2: t.x + t.w, y2: t.y + t.h }, true, false, apart?.getContext('2d'))
     applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + i)
+    read && Solid.take(read, canvas, t.x, t.y)
     if (moss) {
       MossFront.takeTile(moss, canvas, apart, t.x, t.y)
       BakeCache.freeCanvas(apart)
@@ -201,8 +213,11 @@ function* tileSteps(k, tiles) {
     t.isTrial ? BakeCache.freeCanvas(canvas) : BakeCache.keepImage(Layout.BAKE_SCOPE, t.name, canvas, true)
   }
   moss && MossFront.finish(moss)
+  read && Solid.finish(read)
+  read && !isTrial && Solid.keep(read, SOLID_BAKE)
   isTrial || mossFor.set(k, stored ?? moss)
-  return moss
+  isTrial || solidFor.set(k, solid ?? read)
+  return { moss, solid: solid ?? read }
 }
 function mossCanvas(t) {
   const canvas = document.createElement('canvas')

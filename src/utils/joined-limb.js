@@ -49,6 +49,7 @@ const SOLID = 128
 const RGBA = 4
 const HALF = 0.5
 const PAD = 1.5
+const FINE_MOST = 16
 const BYTE_MAX = 255
 //
 // Where a cut of the ribbon is: its middle, the way it runs, how far it may reach to either side,
@@ -56,7 +57,8 @@ const BYTE_MAX = 255
 // array: no garbage a frame).
 //
 const AT = { X: 0, Y: 1, TX: 2, TY: 3, LEFT: 4, RIGHT: 5, OFF: 6, HALF: 7 }
-const cut = new Float64Array(Object.keys(AT).length)
+const PLACES = Object.keys(AT).length
+const cut = new Float64Array(PLACES)
 const meshesFor = new WeakMap()
 
 /**
@@ -112,26 +114,18 @@ export function bandOf(src, from, to, pad = PAD) {
 export function onDraw(k, frame, pieces, joints, how) {
   if (!frame) return
   const { size, mirrored, isOpen, fine, color, opacity = 1 } = how
-  const mesh = meshOf(k, pieces.length, fine)
+  const mesh = meshOf(k, pieces.length, fine, isOpen)
   const hand = mirrored ? -1 : 1
   layPath(mesh.path, pieces, joints, size)
-  let c = 0
-  for (let p = pieces.length - 1; p >= 0; p--) {
-    const from = p * STEPS - leadOf(p)
-    const cuts = cutsOf(p, pieces.length, fine)
-    for (let i = 0; i < cuts; i++, c += 2) {
-      const on = from + i / fine
-      placeCut(mesh.path, on)
-      measureCut(mesh.path, pieces, on, size, isOpen)
-      layCut(mesh, c, frame.q, pieces[p], pictureAt(on, p, pieces.length, isOpen), hand)
-      const seen = opacity * solidAt(on, p, pieces.length, isOpen)
-      mesh.opacities[c] = seen
-      mesh.opacities[c + 1] = seen
-      mesh.colors[c] = color ?? mesh.white
-      mesh.colors[c + 1] = color ?? mesh.white
-    }
+  layCuts(mesh, pieces, size)
+  const { count, piece, station, picture, share, solid } = mesh.corners
+  for (let i = 0; i < count; i++) {
+    layCorner(mesh, i * 2, station[i] * PLACES, frame.q, pieces[piece[i]], picture[i], share[i], hand)
+    const seen = opacity * solid[i]
+    mesh.opacities[i * 2] = seen
+    mesh.opacities[i * 2 + 1] = seen
   }
-  k.drawPolygon({ pts: mesh.pts, uv: mesh.uv, colors: mesh.colors, opacities: mesh.opacities, indices: mesh.idx, tex: frame.tex })
+  k.drawPolygon({ pts: mesh.pts, uv: mesh.uv, color: color ?? mesh.white, opacities: mesh.opacities, indices: mesh.idx, tex: frame.tex })
 }
 function pixelsOf(src) {
   const canvas = document.createElement('canvas')
@@ -177,13 +171,12 @@ function layPath(path, pieces, joints, size) {
 //
 // Where the ribbon is at a cut (STEPS a piece, its joints at the whole ones), into `cut`.
 //
-function placeCut({ arms, bends, count }, on) {
-  const p = Math.max(0, Math.min(count - 1, Math.floor(on / STEPS)))
+function placeCut({ arms, bends, count }, p, part) {
   const arm = arms[p]
   const a = bends[p]
   const b = bends[p + 1]
   const straight = arm.long - a.cut - b.cut
-  const s = (on / STEPS - p) * (a.arc + straight + b.arc) - a.arc
+  const s = part * (a.arc + straight + b.arc) - a.arc
   const before = p > 0 ? s : 0
   const after = p < count - 1 ? straight - s : 0
   const along = a.cut + (before < 0 ? 0 : after < 0 ? straight : s)
@@ -222,21 +215,23 @@ function holdIn({ side, r, slope }, off) {
   cut[at] = Math.min(cut[at], most)
 }
 //
-// How thick the limb is at a cut, and how far its middle lies off its line: as its piece there is
-// painted, but at a joint on the line and as thick as that.
+// Every cut of the ribbon in its place: how thick the limb is there, and how far its middle lies off
+// its line: as its piece there is painted, but at a joint on the line and as thick as that.
 //
-function measureCut({ bends, count }, pieces, on, size, isOpen) {
-  const p = Math.max(0, Math.min(count - 1, Math.floor(on / STEPS)))
-  const at = pictureAt(on, p, count, isOpen)
-  const { band } = pieces[p]
-  const n = Math.min(BAND_CUTS - 2, Math.floor(at))
-  const f = at - n
-  const first = p > 0 ? eased(1 - (on - p * STEPS) / ROUND) : 0
-  const last = p < count - 1 ? eased(1 - ((p + 1) * STEPS - on) / ROUND) : 0
-  const own = between(band[n].half, band[n + 1].half, f) * size
-  const round = isOpen ? roundAt(on + OVER - ROOT_FROM, ROOT_ROUND) : roundAt(count * STEPS + OVER - on, TIP_ROUND)
-  cut[AT.HALF] = (own + (bends[p].half - own) * first + (bends[p + 1].half - own) * last) * round
-  cut[AT.OFF] = between(band[n].off, band[n + 1].off, f) * size * (1 - first) * (1 - last)
+function layCuts({ path, stations, places }, pieces, size) {
+  const { count, piece, part, picture, share, first, last, round } = stations
+  const { bends } = path
+  for (let i = 0; i < count; i++) {
+    const p = piece[i]
+    placeCut(path, p, part[i])
+    const { band } = pieces[p]
+    const a = band[picture[i]]
+    const b = band[picture[i] + 1]
+    const own = between(a.half, b.half, share[i]) * size
+    cut[AT.HALF] = (own + (bends[p].half - own) * first[i] + (bends[p + 1].half - own) * last[i]) * round[i]
+    cut[AT.OFF] = between(a.off, b.off, share[i]) * size * (1 - first[i]) * (1 - last[i])
+    places.set(cut, i * PLACES)
+  }
 }
 //
 // Which cut of a piece's picture is drawn at a cut of the ribbon (see SKIN, TIP_SKIN).
@@ -260,24 +255,26 @@ function fadeAt(fade, on) {
   return n >= fade.length ? 1 : between(fade[n], fade[n + 1] ?? 1, on - n)
 }
 //
-// The two corners of one piece's picture at the cut last placed: cut `at` of the
-// picture, cut short where a bend's inner side is.
+// The two corners of one piece's picture at a cut of the ribbon (its numbers from `at` on in the
+// places): `f` of the way from the picture's cut n to the next, cut short where a bend's inner side is.
 //
-function layCut(mesh, c, q, { quad, band }, at, hand) {
-  const n = Math.min(BAND_CUTS - 2, Math.floor(at))
+function layCorner({ pts, uv, places }, c, at, q, { quad, band }, n, f, hand) {
   const a = band[n]
   const b = band[n + 1]
-  const f = at - n
-  const half = cut[AT.HALF]
-  const off = cut[AT.OFF] * hand
+  const half = places[at + AT.HALF]
+  const off = places[at + AT.OFF] * hand
   for (let edge = 0; edge < 2; edge++) {
     const side = (edge * 2 - 1) * hand
-    const reach = Math.max(-cut[AT.LEFT], Math.min(cut[AT.RIGHT], off + half * side))
+    const reach = Math.max(-places[at + AT.LEFT], Math.min(places[at + AT.RIGHT], off + half * side))
     const share = half > 0 ? (reach - off) / half * hand : 0
     const u = between(a.u + a.du * share, b.u + b.du * share, f)
     const v = between(a.v + a.dv * share, b.v + b.dv * share, f)
-    mesh.pts[c + edge].set(cut[AT.X] - cut[AT.TY] * reach, cut[AT.Y] + cut[AT.TX] * reach)
-    mesh.uv[c + edge].set(q.x + (quad.x + quad.w * u) * q.w, q.y + (quad.y + quad.h * v) * q.h)
+    const pt = pts[c + edge]
+    const on = uv[c + edge]
+    pt.x = places[at + AT.X] - places[at + AT.TY] * reach
+    pt.y = places[at + AT.Y] + places[at + AT.TX] * reach
+    on.x = q.x + (quad.x + quad.w * u) * q.w
+    on.y = q.y + (quad.y + quad.h * v) * q.h
   }
 }
 //
@@ -304,15 +301,16 @@ function cutsOf(p, count, fine) {
   return (leadOf(p) + STEPS + (p < count - 1 ? BLEND : OVER)) * fine + 1
 }
 //
-// A mesh for limbs of so many pieces, made once.
+// A mesh for limbs of so many pieces and one kind of end, made once: what depends on a cut's place in
+// the limb alone is worked out with it, not once a frame.
 //
-function meshOf(k, count, fine) {
+function meshOf(k, count, fine, isOpen) {
   let meshes = meshesFor.get(k)
   meshes || meshesFor.set(k, (meshes = []))
-  const key = count * 2 + fine
-  return meshes[key] ??= newMesh(k, count, fine)
+  const key = (count * FINE_MOST + fine) * 2 + (isOpen ? 1 : 0)
+  return meshes[key] ??= newMesh(k, count, fine, isOpen)
 }
-function newMesh(k, count, fine) {
+function newMesh(k, count, fine, isOpen) {
   const idx = []
   let corners = 0
   for (let p = count - 1; p >= 0; p--) {
@@ -321,18 +319,77 @@ function newMesh(k, count, fine) {
     corners += cuts * 2
   }
   const all = Array.from({ length: corners })
-  const white = k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)
+  const stations = stationsOf(count, fine, isOpen)
   return {
     pts: all.map(() => k.vec2(0, 0)),
     uv: all.map(() => k.vec2(0, 0)),
-    colors: all.map(() => white),
     opacities: all.map(() => 1),
     idx,
-    white,
+    white: k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX),
+    stations,
+    places: new Float64Array(stations.count * PLACES),
+    corners: cornersOf(count, fine, isOpen),
     path: {
       count,
       arms: Array.from({ length: count }, () => ({ x: 0, y: 0, tx: 1, ty: 0, long: 1, most: 0 })),
       bends: Array.from({ length: count + 1 }, () => ({ half: 0, side: 1, slope: 1, cut: 0, r: 0, arc: 0 }))
     }
   }
+}
+//
+// The cuts of the ribbon from its first to its last: the piece each lies on and how far along it
+// (`part`), the cut of that one's picture it is as thick as, how near it is to the joint before and
+// after, how far the limb's end is rounded there.
+//
+function stationsOf(count, fine, isOpen) {
+  const total = (count * STEPS + OVER * 2) * fine + 1
+  const piece = new Uint8Array(total)
+  const [part, first, last, round] = Array.from({ length: 4 }, () => new Float64Array(total))
+  const pictures = pictureRows(total)
+  for (let i = 0; i < total; i++) {
+    const on = i / fine - OVER
+    const p = Math.max(0, Math.min(count - 1, Math.floor(on / STEPS)))
+    piece[i] = p
+    part[i] = on / STEPS - p
+    first[i] = p > 0 ? eased(1 - (on - p * STEPS) / ROUND) : 0
+    last[i] = p < count - 1 ? eased(1 - ((p + 1) * STEPS - on) / ROUND) : 0
+    round[i] = isOpen ? roundAt(on + OVER - ROOT_FROM, ROOT_ROUND) : roundAt(count * STEPS + OVER - on, TIP_ROUND)
+    setPicture(pictures, i, pictureAt(on, p, count, isOpen))
+  }
+  return { count: total, piece, part, first, last, round, ...pictures }
+}
+//
+// The pairs of corners in the order they are drawn, the last piece's first: whose picture each is of,
+// which cut of the ribbon it lies on, which of the picture's it shows, how solid it is.
+//
+function cornersOf(count, fine, isOpen) {
+  let total = 0
+  for (let p = 0; p < count; p++) total += cutsOf(p, count, fine)
+  const piece = new Uint8Array(total)
+  const station = new Uint16Array(total)
+  const solid = new Float64Array(total)
+  const pictures = pictureRows(total)
+  let at = 0
+  for (let p = count - 1; p >= 0; p--) {
+    const from = (p * STEPS - leadOf(p) + OVER) * fine
+    const cuts = cutsOf(p, count, fine)
+    for (let i = 0; i < cuts; i++, at++) {
+      const on = (from + i) / fine - OVER
+      piece[at] = p
+      station[at] = from + i
+      solid[at] = solidAt(on, p, count, isOpen)
+      setPicture(pictures, at, pictureAt(on, p, count, isOpen))
+    }
+  }
+  return { count: total, piece, station, solid, ...pictures }
+}
+//
+// Places on a piece's picture: the cut before each and how far on to the next.
+//
+function pictureRows(total) {
+  return { picture: new Uint8Array(total), share: new Float64Array(total) }
+}
+function setPicture({ picture, share }, i, at) {
+  picture[i] = Math.min(BAND_CUTS - 2, Math.floor(at))
+  share[i] = at - picture[i]
 }

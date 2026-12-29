@@ -4,11 +4,13 @@ import { pauseWhenDue } from '../../../utils/page-yield.js'
 import { unloadSprite } from '../../../utils/sprite-unload.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
 import { CAVE_CFG } from '../cfg.js'
+import * as Cover from './cave-cover.js'
 import * as Layout from './cave-layout.js'
 import * as Haze from './cave-haze.js'
 import * as Paint from './cave-rock-paint.js'
 import * as Plan from './cave-rock-plan.js'
 import * as Scene from './cave-scene.js'
+import * as Solid from './cave-solid.js'
 //
 // The back of the cave, drawn by code: the layers of cfg `rocks`
 // (their shapes: cave-rock-plan.js, their look: cave-rock-paint.js), each going by its own `parallax` as fast as the world
@@ -19,8 +21,10 @@ import * as Scene from './cave-scene.js'
 // layer world px a painted px — more where that would pass TEXTURE_MOST px
 // a side. It is painted once, film-grained, loaded as a sprite of its own
 // and kept between visits under the window's size (bake-cache.js; one
-// painted with the layers panel's numbers is not kept). A frame draws one
-// sprite a layer.
+// painted with the layers panel's numbers is not kept). A frame draws of a
+// layer and of the haze on it only what no solid soil nor a nearer layer's
+// solid rock hides (cave-cover.js), by the cells of SOLID_CELL painted px read
+// off each picture as it is baked (cave-solid.js).
 //
 // The painting is a second of arithmetic: a worker does it
 // (cave-rock-worker.js, one a bake, ended with it), the largest layer first,
@@ -51,6 +55,8 @@ const SNAP = 4
 const GRAIN_SEED = 9400
 const GRAIN = 0.4
 const NAME = 'cave0-rocks'
+const SOLID_CELL = 4
+const SOLID_TAG = '-solid'
 const WORKER_WAIT = 5000
 const RGBA = 4
 const HALF = 0.5
@@ -90,7 +96,7 @@ export function isLoaded(k) {
  * @returns {Object} Backdrop inst: `rocks` what is drawn, `asked` how many times other numbers were
  */
 export function create(k, view) {
-  return { k, view, rocks: designed(k, view), asked: 0, haze: Haze.create(k), live: { hidden: [], haze: { ...C.haze } } }
+  return { k, view, rocks: designed(k, view), asked: 0, haze: Haze.create(k), cover: Cover.create(k, C.layers.length), live: { hidden: [], haze: { ...C.haze } } }
 }
 
 /**
@@ -100,27 +106,31 @@ export function create(k, view) {
  */
 export function setLive(inst, live) {
   Object.assign(inst.live, live)
+  Cover.forget(inst.cover)
 }
 
 /**
  * Draws every layer where the camera's place puts it, the farthest first,
- * the haze between them: a sprite each (nothing allocated).
+ * the haze between them, each only where it shows (nothing allocated).
  * @param {Object} inst - Backdrop inst
  * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
+ * @param {Object} ground - The solid cells of the soil drawn over it (Terrain inst's `solid`)
  */
-export function onDraw(inst, view) {
-  const { k, layers, draw, pos } = inst.rocks
+export function onDraw(inst, view, ground) {
+  const { layers, draw } = inst.rocks
+  const { hidden, haze } = inst.live
+  for (let n = 0; n < layers.length; n++) placeLayer(layers[n], view, hidden[n])
+  Cover.onUpdate(inst.cover, view, ground, layers)
   for (let n = 0; n < layers.length; n++) {
     const layer = layers[n]
-    if (inst.live.hidden[n]) continue
-    pos.x = snapped(view.left * (1 - layer.speedX)) + layer.x
-    pos.y = snapped(view.top * (1 - layer.speedY)) + layer.y
+    if (hidden[n]) continue
     draw.sprite = layer.name
+    draw.pos = layer.spot
     draw.width = layer.w
     draw.height = layer.h
     draw.opacity = layer.opacity
-    k.drawSprite(draw)
-    Haze.onDraw(inst.haze, view, n, inst.live.haze)
+    Cover.onDraw(inst.cover, n, draw)
+    Haze.onDraw(inst.haze, view, n, haze, inst.cover)
   }
 }
 
@@ -173,6 +183,7 @@ export async function retune(inst, numbers) {
   }
   const old = inst.rocks
   inst.rocks = isDesigned ? designed(k, view) : load(k, view, design)
+  Cover.forget(inst.cover)
   old === loadedFor.get(k) || old.layers.forEach(layer => unloadSprite(k, layer.name))
 }
 //
@@ -188,16 +199,40 @@ function designed(k, view) {
 //
 function load(k, view, design) {
   const layers = layersFor(design, view)
-  layers.forEach(layer => k.loadSprite(layer.name, canvasOf(design, layer), { singular: true, filter: 'linear' }))
+  layers.forEach(layer => {
+    const canvas = canvasOf(design, layer)
+    layer.solid = solidOf(design, layer, canvas)
+    k.loadSprite(layer.name, canvas, { singular: true, filter: 'linear' })
+  })
   forget(layers)
-  const pos = k.vec2(0, 0)
-  return { k, layers, pos, draw: { sprite: '', pos, width: 0, height: 0, opacity: 1 } }
+  return { layers, draw: { sprite: '', pos: null, width: 0, height: 0, opacity: 1 } }
+}
+//
+// The solid cells of a layer's picture: kept, or read off it.
+//
+function solidOf(design, { name, tw, th }, canvas) {
+  const bake = name + SOLID_TAG
+  const kept = design.kept && Solid.fromStore(bake, tw, th, SOLID_CELL)
+  if (kept) return kept
+  const solid = Solid.create(tw, th, SOLID_CELL)
+  Solid.take(solid, canvas)
+  design.kept && Solid.keep(solid, bake)
+  return Solid.finish(solid)
+}
+//
+// Where the camera's place puts a layer, and whether it hides what is behind it.
+//
+function placeLayer(layer, view, isHidden) {
+  layer.spot.x = snapped(view.left * (1 - layer.speedX)) + layer.x
+  layer.spot.y = snapped(view.top * (1 - layer.speedY)) + layer.y
+  layer.isHiding = !isHidden && layer.opacity >= 1
 }
 //
 // The layers of a design in a window of this size: each one's share of the
 // camera's way (see the header), its picture's name and size (tw × th
 // painted px), where it lies with the camera at 0 and how large (x, y, w, h:
-// world px), and its place in the design for the painter (`at`: Paint.steps)
+// world px), where it lies now (`spot`), its solid cells once it is loaded,
+// and its place in the design for the painter (`at`: Paint.steps)
 // — whole painted px over and under the middle of its height.
 //
 function layersFor({ plan, tag }, view) {
@@ -215,7 +250,7 @@ function layersFor({ plan, tag }, view) {
     const rows = Math.ceil(middle / texel) + PAD
     const x = -PAD * texel
     const y = middle - rows * texel
-    return { n, name: `${NAME}${tag}-${view.w}x${view.h}-${n}`, speedX, speedY, opacity: layer.opacity, tw, th: rows * 2, x, y, w: tw * texel, h: rows * 2 * texel, at: { x: x / scale, y: -rows * texel / scale, w: tw, h: rows * 2, texel: texel / scale } }
+    return { n, name: `${NAME}${tag}-${view.w}x${view.h}-${n}`, speedX, speedY, opacity: layer.opacity, spot: { x, y }, solid: null, isHiding: false, tw, th: rows * 2, x, y, w: tw * texel, h: rows * 2 * texel, at: { x: x / scale, y: -rows * texel / scale, w: tw, h: rows * 2, texel: texel / scale } }
   })
 }
 function scaleFor(h) {

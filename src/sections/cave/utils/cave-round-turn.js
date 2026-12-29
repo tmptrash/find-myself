@@ -42,7 +42,9 @@ const STEPS = 3
 const EDGE_DARK = 0.22
 const INSET = 0.96
 const LEG_ALONG = 0.25
+const CORNERS = 6
 const meshFor = new WeakMap()
+const shapeFor = new WeakMap()
 
 /**
  * How a turning animal lies, none yet (setTurn).
@@ -246,46 +248,45 @@ export function ropeOf(ctx, x, y, w, h, ux, uy) {
 export function drawRound(k, frame, part, turn, { x, y, pivot, breadth, color, angle = 0, size = 1, opacity = 1, arc = 0, from = 0, to = 1 }) {
   if (!frame) return
   const mesh = meshOf(k)
-  const { q } = frame
-  const { solid, quad } = part
-  mesh.idx.length = 0
+  const { pts, colors, idx } = mesh
+  const { along, down, out, thick, uv } = shapeOf(k, part, frame.q)
+  const cos = Math.cos(angle) * size
+  const sin = Math.sin(angle) * size
+  const dark = EDGE_DARK * turn.s * turn.s
   for (let ring = 0; ring <= LAST_RING; ring++) {
-    const u = ringAt(solid, ring)
-    const mid = bandAt(solid.mids, u)
-    const half = ring < CAPS || ring > LAST_RING - CAPS ? 0 : bandAt(solid.halves, u)
-    const along = u * part.w - pivot.x
-    const bent = arc * along / part.w
-    const lx = arc ? Math.sin(bent) * part.w / arc : along
+    const on = along[ring] - pivot.x
+    const bent = arc * on / part.w
+    const lx = arc ? Math.sin(bent) * part.w / arc : on
     const sag = arc ? (1 - Math.cos(bent)) * part.w / arc : 0
-    const cos = Math.cos(angle) * size
-    const sin = Math.sin(angle) * size
     const acrossX = -Math.sin(angle + bent) * size
     const acrossY = Math.cos(angle + bent) * size
+    const midX = (x + lx * cos - sag * sin) * turn.c
+    const midY = y + lx * sin + sag * cos
     for (let row = 0; row < ROWS; row++) {
-      const inside = row > 0 && row < ROWS - 1
-      const round = Math.PI * (row - 1) / (ROWS - 3)
-      const v = inside ? mid - half * Math.cos(round) : row / (ROWS - 1)
-      const out = inside ? Math.sin(round) : 0
-      const ly = v * part.h - pivot.y
-      const z = out * half * part.h * breadth * size
-      const lit = 1 - EDGE_DARK * out * turn.s * turn.s
-      for (let flank = 0; flank < FLANKS; flank++) {
-        const n = cornerAt(ring, flank, row)
-        mesh.pts[n].set(project(turn, x + lx * cos - sag * sin + ly * acrossX, flank ? -z : z), y + lx * sin + sag * cos + ly * acrossY)
-        mesh.uv[n].set(q.x + (quad.x + quad.w * u) * q.w, q.y + (quad.y + quad.h * v) * q.h)
-        tone(mesh.colors[n], color, lit)
-      }
+      const i = ring * ROWS + row
+      const ly = down[i] - pivot.y
+      const px = midX + ly * acrossX * turn.c
+      const py = midY + ly * acrossY
+      const z = thick[i] * breadth * size * turn.s
+      const lit = 1 - out[row] * dark
+      const n = cornerAt(ring, 0, row)
+      put(pts[n], px - z, py)
+      put(pts[n + ROWS], px + z, py)
+      tone(colors[n], color, lit)
+      tone(colors[n + ROWS], color, lit)
     }
   }
+  mesh.used = 0
   for (let ring = 0; ring < LAST_RING; ring++) {
-    const u = ringAt(solid, ring)
+    const u = along[ring] / part.w
     if (u < from || u >= to) continue
     for (let row = 0; row < ROWS - 1; row++) {
       addFacing(mesh, cornerAt(ring, 0, row), 1)
       addFacing(mesh, cornerAt(ring, 1, row), -1)
     }
   }
-  mesh.idx.length && k.drawPolygon({ pts: mesh.pts, uv: mesh.uv, colors: mesh.colors, indices: mesh.idx, tex: frame.tex, opacity })
+  idx.length === mesh.used || (idx.length = mesh.used)
+  mesh.used && k.drawPolygon({ pts, uv, colors, indices: idx, tex: frame.tex, opacity })
 }
 
 /**
@@ -396,12 +397,59 @@ function newMesh(k) {
   const edges = Array.from({ length: ROPE * 2 })
   return {
     pts: corners.map(() => k.vec2(0, 0)),
-    uv: corners.map(() => k.vec2(0, 0)),
     colors: corners.map(() => k.rgb(BYTE_MAX, BYTE_MAX, BYTE_MAX)),
     idx: [],
+    used: 0,
     rope: { mid: line.map(() => k.vec2(0, 0)), pts: edges.map(() => k.vec2(0, 0)), uv: edges.map(() => k.vec2(0, 0)), idx: line.slice(1).flatMap((_, i) => [i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2]) },
     plate: { pts: four.map(() => k.vec2(0, 0)), uv: four.map(() => k.vec2(0, 0)), idx: [0, 1, 2, 1, 3, 2] }
   }
+}
+//
+// What of a round part is the same however it turns, worked out once: where its rings lie along it,
+// how far down its picture and how far out of its plane (its breadth 1) each corner of one side is
+// (`out`: of its half height, by its row), the corners' places on the atlas.
+//
+function shapeOf(k, part, q) {
+  const kept = shapeFor.get(part)
+  if (kept?.q === q) return kept
+  const shape = kept ?? newShape(k, part)
+  shape.q = q
+  shapeFor.set(part, shape)
+  const { quad } = part
+  for (let ring = 0; ring <= LAST_RING; ring++) {
+    const u = ringAt(part.solid, ring)
+    for (let row = 0; row < ROWS; row++) {
+      const v = shape.down[ring * ROWS + row] / part.h
+      for (let flank = 0; flank < FLANKS; flank++) shape.uv[cornerAt(ring, flank, row)].set(q.x + (quad.x + quad.w * u) * q.w, q.y + (quad.y + quad.h * v) * q.h)
+    }
+  }
+  return shape
+}
+function newShape(k, { solid, w, h }) {
+  const along = new Float64Array(LAST_RING + 1)
+  const down = new Float64Array((LAST_RING + 1) * ROWS)
+  const thick = new Float64Array(down.length)
+  const out = Float64Array.from({ length: ROWS }, (_, row) => (isInside(row) ? Math.sin(roundOf(row)) : 0))
+  for (let ring = 0; ring <= LAST_RING; ring++) {
+    const u = ringAt(solid, ring)
+    const mid = bandAt(solid.mids, u)
+    const half = ring < CAPS || ring > LAST_RING - CAPS ? 0 : bandAt(solid.halves, u)
+    along[ring] = u * w
+    for (let row = 0; row < ROWS; row++) {
+      down[ring * ROWS + row] = (isInside(row) ? mid - half * Math.cos(roundOf(row)) : row / (ROWS - 1)) * h
+      thick[ring * ROWS + row] = out[row] * half * h
+    }
+  }
+  return { q: null, along, down, out, thick, uv: Array.from({ length: down.length * FLANKS }, () => k.vec2(0, 0)) }
+}
+//
+// A row of its round face (the first and the last lie on the picture's rim), and how far round it.
+//
+function isInside(row) {
+  return row > 0 && row < ROWS - 1
+}
+function roundOf(row) {
+  return Math.PI * (row - 1) / (ROWS - 3)
 }
 //
 // Where along its picture a ring lies: the soft rim, the solid part between its first and its
@@ -472,11 +520,24 @@ function cornerAt(ring, flank, row) {
 // row's, if it is turned to the viewer: its corners run round that way
 // (`seen`: 1 or -1).
 //
-function addFacing({ pts, idx }, a, seen) {
+function addFacing(mesh, a, seen) {
+  const { pts, idx } = mesh
   const b = a + ROWS * FLANKS
   const p = pts[a]
   const area = (pts[b + 1].x - p.x) * (pts[a + 1].y - pts[b].y) - (pts[b + 1].y - p.y) * (pts[a + 1].x - pts[b].x)
-  area * seen > 0 && idx.push(a, b, a + 1, b, b + 1, a + 1)
+  if (area * seen <= 0) return
+  const n = mesh.used
+  idx[n] = a
+  idx[n + 1] = b
+  idx[n + 2] = a + 1
+  idx[n + 3] = b
+  idx[n + 4] = b + 1
+  idx[n + 5] = a + 1
+  mesh.used += CORNERS
+}
+function put(point, x, y) {
+  point.x = x
+  point.y = y
 }
 function tone(out, color, lit) {
   out.r = color.r * lit

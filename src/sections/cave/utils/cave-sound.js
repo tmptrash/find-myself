@@ -751,6 +751,7 @@ const ROPE = {
 const CLICK_FLOOR = 0.001
 const SILENT = 0.0001
 const HALF = 0.5
+const hallFloor = { platform: null, undersides: new Map() }
 
 /**
  * Creates the cave sound bus on the shared AudioContext.
@@ -887,7 +888,8 @@ export function setVolume(inst, volume) {
  * @returns {number}
  */
 export function nearOf(ear, x, y, hear) {
-  return Hearing.nearOf(ear, x, y, hear) * muffled(ear, x, y)
+  const near = Hearing.nearOf(ear, x, y, hear)
+  return near > 0 ? near * muffled(ear, x, y) : 0
 }
 
 /**
@@ -2319,11 +2321,16 @@ function throughSoil(ear, x, y) {
 }
 //
 // Whether a point lies over the lake hall's floor (in the hall), where
-// that floor runs.
+// that floor runs. Asked many times a frame: its underside is worked out once
+// a px of its length.
 //
 function inHall(x, y) {
-  const hall = Layout.PLATFORMS.find(p => p.id === Layout.START_PLATFORM)
-  return x >= hall.x1 && x <= hall.x2 && y < Platform.undersideAt(hall, x)
+  const hall = hallFloor.platform ??= Layout.PLATFORMS.find(p => p.id === Layout.START_PLATFORM)
+  if (!(x >= hall.x1 && x <= hall.x2)) return false
+  const { undersides } = hallFloor
+  const at = Math.round(x)
+  undersides.has(at) || undersides.set(at, Platform.undersideAt(hall, at))
+  return y < undersides.get(at)
 }
 //
 // How loud a falling drop at (x, y) is heard: by its own reach (DRIP_HEAR),
@@ -2332,5 +2339,6 @@ function inHall(x, y) {
 // (DRIP_THROUGH_SOIL).
 //
 function dripNear(ear, x, y) {
-  return Hearing.nearBy(ear, x, y, DRIP_HEAR) * (throughSoil(ear, x, y) ? DRIP_THROUGH_SOIL : 1)
+  const near = Hearing.nearBy(ear, x, y, DRIP_HEAR)
+  return near > 0 && throughSoil(ear, x, y) ? near * DRIP_THROUGH_SOIL : near
 }

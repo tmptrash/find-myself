@@ -17,9 +17,14 @@
 // nearest pixel, and a hero drawn at 0.63 of his size lost bits of his
 // eyes' rings and of his outline.
 //
+// Pictures kept to be laid back later (keep) have a layer each, by the slot
+// the caller gives them: all of a frame's are drawn before anything else of it is.
+// Switching to a layer in the middle of a frame costs a tablet's GPU the whole
+// screen, written out to memory and read back.
+//
 const layers = new WeakMap()
 const smoothLayers = new WeakMap()
-const keptLayers = new WeakMap()
+const keptLayers = []
 const BYTE_MAX = 255
 const OPAQUE = 1
 
@@ -41,34 +46,39 @@ export function drawFaded(k, rect, opacity, draw, fixed = false, tint = null, sm
 
 /**
  * Draws what `draw` draws, within a world rect, into a layer kept for that, to be
- * laid back as often as wanted (layKept) till the next one is kept.
+ * laid back as often as wanted (layKept) till the next one is kept in its slot:
+ * best before anything of the frame is drawn.
  * @param {Object} k - Kaplay instance
  * @param {{x: number, y: number, w: number, h: number}} rect - World rect all of the draw lies in
  * @param {() => void} draw - Draws it (in the world, as ever)
+ * @param {number} slot - Which of the pictures kept at a time (from 0 on)
  */
-export function keep(k, rect, draw) {
-  drawInto(k, keptLayers, rect, draw, false)
+export function keep(k, rect, draw, slot) {
+  keptLayers[slot] ??= new WeakMap()
+  drawInto(k, keptLayers[slot], rect, draw, false)
 }
 
 /**
- * Lays back what was last kept.
+ * Lays back what was last kept in a slot.
  * @param {Object} k - Kaplay instance
  * @param {Object} paint - What it is laid with: opacity, colour, shader, blend
+ * @param {number} slot - Its slot
  */
-export function layKept(k, paint) {
-  const layer = keptLayers.get(k)
+export function layKept(k, paint, slot) {
+  const layer = keptLayers[slot]?.get(k)
   layer && layBack(k, layer, paint)
 }
 
 /**
- * How far some world px reach across what was last kept, in shares of its
- * picture (for a shader that looks round itself in it).
+ * How far some world px reach across what was last kept in a slot, in shares of
+ * its picture (for a shader that looks round itself in it).
  * @param {Object} k - Kaplay instance
  * @param {number} px - World px
+ * @param {number} slot - Its slot
  * @returns {Object} Vec2: across, down
  */
-export function keptReach(k, px) {
-  const { at } = keptLayers.get(k)
+export function keptReach(k, px, slot) {
+  const { at } = keptLayers[slot].get(k)
   return k.vec2(px / at.w, px / at.h)
 }
 
@@ -144,7 +154,7 @@ function layerMatrix(k, cam, corner, layer) {
   return cam.inverse.mul(fit).mul(cam)
 }
 //
-// This k's layer of a kind (`kept`: layers, smoothLayers or keptLayers), `w` x `h`
+// This k's layer of a kind (`kept`: layers, smoothLayers or one of keptLayers), `w` x `h`
 // screen px at least: its size in screen px, the buffer px per screen px,
 // the engine's GL context.
 //

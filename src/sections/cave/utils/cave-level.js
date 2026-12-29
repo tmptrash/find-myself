@@ -4866,7 +4866,7 @@ function addDrawLayers(inst) {
 }
 function drawWorld(inst) {
   const view = inst.drawView
-  shows(inst, Layers.LAYER.BACKDROP) && Backdrop.onDraw(inst.backdrop, view)
+  shows(inst, Layers.LAYER.BACKDROP) && Backdrop.onDraw(inst.backdrop, view, inst.terrain.solid)
 }
 //
 // What of the ground stands before the hero, seen only over him: the moss

@@ -75,8 +75,8 @@ const FED = 2.5
 //
 // Woken by a bird it rears up for WAKE s, then runs after it till CHASE_PAST px right of the left big tree's middle, or till the bird
 // has got past it. There it stands for LOST s, hissing till LOST_HISS of them are left. Walking home it goes and stops in turn (WALK, HALT: s; STROLL: px/s).
-// The hero within SPOTS.far px of its head on the way, no higher than SPOTS.high over the ground, it runs at, for SPOTS.sec s at the
-// most, then has no mind to for SPOTS.tired s.
+// The hero within SPOTS.far px of any of its body on the way (it feels him run up behind it), no higher than SPOTS.high over the ground, it runs at, for SPOTS.sec s at the
+// most, then has no mind to for SPOTS.tired s; nearer than SPOTS.close px it is at him for as long as he is.
 //
 const WAKE = 0.5
 //
@@ -101,7 +101,7 @@ const LOST_HISS = 0.5
 const WALK = { least: 1.4, range: 2.2 }
 const HALT = { least: 0.5, range: 1.1 }
 const STROLL = { least: 62, range: 48 }
-const SPOTS = { far: 150, high: 100, sec: 1.8, tired: 2.5 }
+const SPOTS = { far: 150, close: 70, high: 100, sec: 1.8, tired: 2.5 }
 //
 // Its walk under the right big tree: where its head goes in turn, px to the right of where the hanging stick comes down, and how long it stands there (s).
 // Its head HALF its length past that place, its middle is under the stick.
@@ -261,8 +261,11 @@ export function hearHero(inst, pos, isInside, isUp) {
     inst.heard.hero = pos && !isUp && pos.y > groundY - HIGH.hero && pos.x < head.x && pos.x > head.x - IN_WAY ? pos : null
     return
   }
-  const isNear = Boolean(pos) && ((isInside && !isAbroad) || (Math.abs(pos.x - (isAbroad ? head.x : middleX)) < far && pos.y > groundY - (isAbroad && !isAtHim ? SPOTS.high : HIGH.hero)))
-  inst.heard.hero = isNear && !mindsNobody(inst) && inst.fedLeft <= 0 && inst.tiredLeft <= 0 ? pos : null
+  const off = pos ? offBody(inst, pos.x) : Infinity
+  const isBehind = isTrailedHome(inst, pos) && off < far && pos.y > groundY - SPOTS.high
+  const isNear = Boolean(pos) && (isBehind || (isInside && !isAbroad) || ((isAbroad ? off : Math.abs(pos.x - middleX)) < far && pos.y > groundY - (isAbroad && !isAtHim ? SPOTS.high : HIGH.hero)))
+  const isTired = inst.tiredLeft > 0 && (isLoose || off > SPOTS.close)
+  inst.heard.hero = isNear && !mindsNobody(inst) && inst.fedLeft <= 0 && !isTired ? pos : null
 }
 
 /**
@@ -505,6 +508,19 @@ function isFreeAway(body) {
   return !body.swimming && body.islandRetreatX == null && body.writhe <= 0 && !isRideTurning(body.levelInst?.shoreFallTwigs) && !Body.isTurning(body)
 }
 //
+// How far aside of its body a place is (px, 0: over or under it).
+//
+function offBody({ body: { segments } }, x) {
+  const ends = [segments[0].x, segments.at(-1).x]
+  return Math.max(0, Math.min(...ends) - x, x - Math.max(...ends))
+}
+//
+// It goes down into its cave, its tail out on the ground yet, and he is behind it.
+//
+function isTrailedHome({ doing, body: { segments }, head, mouthX }, hero) {
+  return doing === DOING.HOME && hero !== null && segments.at(-1).x < mouthX && hero.x < head.x
+}
+//
 // A stick lies on its back.
 //
 function isLoaded({ body }) {
@@ -710,7 +726,7 @@ function attack(inst, dt) {
   const { heard, goal, body, head, chaseEndX, mouthX } = inst
   const { hero } = heard
   inst.doingLeft -= dt
-  if (!hero || inst.doingLeft <= 0) {
+  if (!hero || (inst.doingLeft <= 0 && offBody(inst, hero.x) > SPOTS.close)) {
     if (hero) inst.tiredLeft = SPOTS.tired
     return startBack(inst)
   }
@@ -761,6 +777,7 @@ function home(inst) {
   goal.z = LANES.far
   goal.yaw = RIGHT
   if (inst.intruder) return goAfterHero(inst)
+  if (isTrailedHome(inst, heard.hero) && spots(inst)) return
   if ((heard.hero || heard.other) && head.x < nest.x + ROUND) return comeOut(inst)
   if (inst.isHungry && head.x > inst.mouthX) return startMeal(inst)
   if (head.x < nest.x + BEHIND) return

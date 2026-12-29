@@ -25,6 +25,10 @@ const DENSE = { most: 1.6, per: 0.25 }
 const STIRS = { yaw: 0.03, pitch: 0.03, headYaw: 0.05, nod: 0.05, open: 0.04, beat: 0.04, follow: 0.05, tuck: 0.05, tail: 0.04, crest: 0.06, gape: 0.08, shut: 0.1, puff: 0.1, lift: 0.2, pale: 0.01, size: 0.004, blur: 0.02 }
 const GAZE_STIRS = 0.1
 //
+// Blurred this far (world px) a bird is 10 - 17 px long in its square: its body is laid by the thinned grid (forest-bird-body.js).
+//
+const COARSE_FROM = 2
+//
 // One that sits (its wings opened less than SITS) is looked at every other frame only, half of them in the one and half in
 // the other: its turns and nods are slow, and blurred.
 //
@@ -122,6 +126,7 @@ function layInSquare(body, pose) {
   pose.y = middleY(square) + MIDDLE * size * dense
   pose.size = size * dense
   pose.lift = lift * dense
+  body.isCoarse = pose.blur >= COARSE_FROM
   TreeBird.lay(body, pose)
   pose.x = x
   pose.y = y

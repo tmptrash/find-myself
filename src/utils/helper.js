@@ -13,24 +13,6 @@ export function getRGB(k, colorHex) {
   return k.rgb(r, g, b)
 }
 
-// Get hex string for Canvas API
-export function getHex(colorHex) {
-  // Type check
-  if (typeof colorHex !== 'string') {
-    console.error('getHex: expected string, got', typeof colorHex, colorHex)
-    // If it's an RGB array, convert to hex
-    if (Array.isArray(colorHex) && colorHex.length === 3) {
-      const r = colorHex[0].toString(16).padStart(2, '0')
-      const g = colorHex[1].toString(16).padStart(2, '0')
-      const b = colorHex[2].toString(16).padStart(2, '0')
-      return `#${r}${g}${b}`
-    }
-    throw new Error(`getHex: colorHex must be a string, got ${typeof colorHex}`)
-  }
-  
-  return `#${colorHex.replace('#', '')}`
-}
-
 //
 // Parse hex string into RGB components
 //

@@ -48,7 +48,7 @@ export function addPoint(inst, x, y, uv, light, opacity) {
  */
 export function addBlank(inst, color, opacity) {
   const n = inst.count++
-  takeSpare(inst, n)
+  hasSpare(inst, n) || takeSpare(inst, n)
   const own = inst.colors[n]
   own.r = color.r
   own.g = color.g
@@ -69,10 +69,10 @@ export function addBlank(inst, color, opacity) {
  * @param {number} opacity - 0 … 1
  */
 export function addRun(inst, count, xs, ys, us, vs, { r, g, b }, opacity) {
-  const { pts, uv, colors, opacities, spare } = inst
+  const { pts, uv, colors, opacities } = inst
   for (let i = 0; i < count; i++) {
     const n = inst.count++
-    pts.length > n && spare.pts[n] === pts[n] || takeSpare(inst, n)
+    hasSpare(inst, n) || takeSpare(inst, n)
     const pt = pts[n]
     const at = uv[n]
     const color = colors[n]
@@ -142,7 +142,7 @@ export function onDraw(inst, tex, look) {
 }
 function put(inst, x, y, uv, r, g, b, opacity) {
   const n = inst.count++
-  takeSpare(inst, n)
+  hasSpare(inst, n) || takeSpare(inst, n)
   const pt = inst.pts[n]
   const at = inst.uv[n]
   const color = inst.colors[n]
@@ -154,6 +154,12 @@ function put(inst, x, y, uv, r, g, b, opacity) {
   color.g = g
   color.b = b
   inst.opacities[n] = opacity
+}
+//
+// Whether its n-th vertex is there yet from the frame before: nothing but takeSpare() puts one in.
+//
+function hasSpare({ pts }, n) {
+  return pts.length > n
 }
 //
 // Its n-th vertex is the one it has kept for that place (made the first time).

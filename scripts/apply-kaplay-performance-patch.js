@@ -419,6 +419,17 @@ const GAMEPADS_NEW = 'if(e.gamepads.length)for(let v of navigator.getGamepads())
 //
 const STILL_PAIR_OLD = 'function s(u,f){for(let g of u.collisionIgnore)if(f.is(g))return!1;'
 const STILL_PAIR_NEW = 'function s(u,f){if(u.isStatic&&f.isStatic)return!1;for(let g of u.collisionIgnore)if(f.is(g))return!1;'
+//
+// A body that never moves is left as it lies: at every step the engine wrote its
+// own place to it again (it eases a moving body between two steps), so the
+// matrix, the area and the box of each platform of a level were worked out anew
+// over and over. One put elsewhere by hand (pos.x = ...) is still seen to be,
+// in the same frame.
+//
+const STILL_BODY_SEEN_OLD = 'r=e.pos.clone());let c=l.app.restDt();'
+const STILL_BODY_SEEN_NEW = 'r=e.pos.clone()),this.isStatic&&(this.pos.x!==a.x||this.pos.y!==a.y)&&(a=this.pos.clone(),this.pos=this.pos);let c=l.app.restDt();'
+const STILL_BODY_OLD = 'this.pos=m,s=null}if(l.game.gravity&&!this.isStatic){'
+const STILL_BODY_NEW = 'this.pos=m,s=null}if(this.isStatic&&!this.vel.x&&!this.vel.y){(this.pos.x!==a.x||this.pos.y!==a.y)&&(a=this.pos.clone(),this.pos=this.pos);return}if(l.game.gravity&&!this.isStatic){'
 
 const PATCHES = [
   { markers: ['_vScratch'], pairs: [[FLUSH_OLD, FLUSH_NEW], [UNIFORM_OLD, UNIFORM_NEW]] },
@@ -498,7 +509,8 @@ const PATCHES = [
     markers: ['kept:t.kept'],
     pairs: [[KEPT_TEX_OLD, KEPT_TEX_NEW], [KEPT_TINT_OLD, KEPT_TINT_NEW], [KEPT_TAKE_OLD, KEPT_TAKE_NEW], [KEPT_KEEP_OLD, KEPT_KEEP_NEW]]
   },
-  { markers: ['(kp.hold||'], pairs: [[KEPT_HOLD_FROM_OLD, KEPT_HOLD_FROM_NEW], [KEPT_HOLD_TO_OLD, KEPT_HOLD_TO_NEW]] }
+  { markers: ['(kp.hold||'], pairs: [[KEPT_HOLD_FROM_OLD, KEPT_HOLD_FROM_NEW], [KEPT_HOLD_TO_OLD, KEPT_HOLD_TO_NEW]] },
+  { markers: ['a=this.pos.clone(),this.pos=this.pos'], pairs: [[STILL_BODY_SEEN_OLD, STILL_BODY_SEEN_NEW], [STILL_BODY_OLD, STILL_BODY_NEW]] }
 ]
 
 for (const name of DIST_FILES) {

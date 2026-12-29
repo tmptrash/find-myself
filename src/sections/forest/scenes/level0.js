@@ -956,6 +956,11 @@ const APPLE_BY_NEST = 62
 const APPLE_BY_EGGS = 30
 const APPLE_IN_DEN = 40
 //
+// Asleep in its cave over DEN_FAR px off the view the centipede runs on every DEN_EVERY-th frame only, by the time gone since.
+//
+const DEN_FAR = 400
+const DEN_EVERY = 3
+//
 // It draws over the big trees' crowns and the fruit, so no foliage hides it.
 //
 const DREAM_BUBBLE_Z = FOREST_FRUIT_Z + 1
@@ -5965,6 +5970,7 @@ function createForestDen(inst, groundLine) {
     bare: { x1: anthillX() - ANTHILL_BARE.before, x2: anthillX() + ANTHILL_BARE.past },
     at: x => (x > mouthX ? ForestCave.floorAt(pit, x) : FLOOR_Y)
   }
+  inst.denLag = { time: 0, frames: 0 }
   inst.den = DenCentipede.create({
     k,
     body: predator,
@@ -5995,8 +6001,22 @@ function tickForestDen(inst, dt) {
   RunnerBirds.tellLoud(runners, hear, FLOOR_Y)
   TreeBirds.tellSitting(treeBirds, hear)
   AppleBug.isOnSurface(appleBug) && shows(inst, Layers.LAYER.APPLE_BUG) && hear(appleBug.x, FLOOR_Y)
-  DenCentipede.onUpdate(den, dt)
+  runForestDen(inst, dt)
   inst.appleGround.x2 = den.nest.x - (DenCentipede.wantsApple(den) ? APPLE_BY_EGGS : APPLE_BY_NEST)
+}
+//
+// The centipede lives it on, in fewer frames while it is asleep far off the view (see DEN_FAR).
+//
+function runForestDen(inst, dt) {
+  const { den, denLag } = inst
+  denLag.time += dt
+  denLag.frames++
+  const view = forestCameraViewXRange(inst.k, inst, DEN_FAR)
+  const isUnseen = view && DenCentipede.isLying(den) && den.mouthX > view.x2
+  if (isUnseen && denLag.frames < DEN_EVERY) return
+  DenCentipede.onUpdate(den, denLag.time)
+  denLag.time = 0
+  denLag.frames = 0
 }
 function canForestDenHuntHero(inst, pos) {
   if (inst.drowning || inst.deathHandled) return false

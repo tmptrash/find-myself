@@ -32,6 +32,11 @@ const WHITE = '#ffffff'
 //
 const COLS = 10
 const ROWS = 8
+//
+// Such a grid thinned for a bird so small and blurred that no finer one shows (inst.isCoarse): of its columns and rows
+// every THIN-th, and always the two at either edge.
+//
+const THIN = 2
 const FRINGE = 22
 const FRINGE_GONE = 0.3
 const INNER = { from: 0.76, most: 0.9 }
@@ -90,7 +95,8 @@ export function kindOf(plan) {
   }
   const sheet = layCells(Object.values(pieces))
   const spotOf = spotOn(pieces.body, sheet)
-  return { ...plan, pieces, sheet, core: plan.egg ?? plan.middle, grid: flatOf(plan.outline ? latheOf(plan, spotOf) : gridOf(plan, spotOf)), beakGrid: plan.beak && flatOf(beakOf(plan.beak, spotOf)) }
+  const grid = plan.outline ? latheOf(plan, spotOf) : gridOf(plan, spotOf)
+  return { ...plan, pieces, sheet, core: plan.egg ?? plan.middle, grid: flatOf(grid), coarseGrid: flatOf(thinned(grid)), beakGrid: plan.beak && flatOf(beakOf(plan.beak, spotOf)) }
 }
 
 /**
@@ -128,7 +134,7 @@ export function create(k, kind, sheet) {
   }
   const count = Math.max(kind.grid.count, kind.beakGrid?.count ?? 0)
   return {
-    k, kind, mesh: MeshSink.create(k), pose: null, cos: 1, sin: 0, leanCos: 1, leanSin: 0,
+    k, kind, isCoarse: false, mesh: MeshSink.create(k), pose: null, cos: 1, sin: 0, leanCos: 1, leanSin: 0,
     at: { x: 0, y: 0, depth: 0 }, corners: Array.from({ length: 4 }, () => ({ x: 0, y: 0 })), spots: { x: new Float64Array(count), y: new Float64Array(count), u: new Float64Array(count), v: new Float64Array(count), hazeV: new Float64Array(count) }
   }
 }
@@ -269,8 +275,9 @@ export function layBody(inst) {
   const { pose, sin } = inst
   const isAside = Math.abs(sin) < STILL && Math.abs(pose.headYaw) < STILL
   const near = inst.cos >= 0 ? 1 : -1
-  isAside || layHalf(inst, inst.kind.grid, -near)
-  layHalf(inst, inst.kind.grid, near)
+  const grid = inst.isCoarse ? inst.kind.coarseGrid : inst.kind.grid
+  isAside || layHalf(inst, grid, -near)
+  layHalf(inst, grid, near)
   layEye(inst, 1)
   layEye(inst, -1)
   if (!inst.kind.beakGrid) return
@@ -352,6 +359,17 @@ function spotOn({ box, cell }, sheet) {
     const v = (cell.y + y - box[1]) / sheet.h / 2
     return { uv: { x: u, y: v }, hazeUv: { x: u, y: v + HALF } }
   }
+}
+//
+// A grid with only some of its columns and rows (see THIN).
+//
+function thinned({ points, cols, rows }) {
+  const across = keptOf(cols)
+  const down = keptOf(rows)
+  return { points: down.flatMap(row => across.map(col => points[row * (cols + 1) + col])), cols: across.length - 1, rows: down.length - 1 }
+}
+function keptOf(last) {
+  return Array.from({ length: last + 1 }, (_, i) => i).filter(i => i <= 1 || i >= last - 1 || i % THIN)
 }
 //
 // The points of the body laid over an egg.

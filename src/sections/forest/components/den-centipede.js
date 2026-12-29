@@ -12,6 +12,7 @@ import { drawStaticDecorSprite } from '../utils/forest-static-bake.js'
 // very mouth makes it run out up the burrow, rear up there, hiss and throw itself at him till he is gone. Then it
 // goes back in and curls up again. An apple means nothing to it: only the one the bird has come for it eats up, come home from
 // the chase, before it lies down, and one that lies by it with nobody coming for it (OWN_MEAL). A bird that only looks in it drives off from the mouth (shoo).
+// Once a bird is down in its cave it is after that one, whatever else it was about there, the hero bouncing on a stalk-eye by the mouth too.
 //
 // A bird that comes right in to peck at an apple (runner-birds.js) wakes it, and so does the hero down in its cave: it starts up and
 // is after him, out of the burrow and all the way to the left big tree. The hero in its way as it is after a bird it throws itself at. There it gives up, hisses, and walks home by and by, stopping to
@@ -154,6 +155,7 @@ const CHEW = { bites: 5, hz: 4.2, crumbs: 3, size: 2.3, held: 0.42, turn: 0.7 }
 const DOING = { REST: 'rest', OUT: 'out', HOME: 'home', CURL: 'curl', WAKE: 'wake', CHASE: 'chase', LOST: 'lost', BACK: 'back', ATTACK: 'attack', FLEE: 'flee', ROUND: 'round', EAT: 'eat', AWAY: 'away' }
 const ABROAD = [DOING.LOST, DOING.BACK, DOING.ATTACK]
 const HURRIES = [DOING.HOME, DOING.CURL]
+const AT_HOME = [DOING.OUT, DOING.HOME, DOING.CURL, DOING.ROUND, DOING.EAT]
 const FACE = { calm: 'search', run: 'stalk', hiss: 'hunt', lunge: 'lunge' }
 const NEAR = 6
 const TURNED = 0.02
@@ -244,8 +246,9 @@ export function create(cfg) {
  * @param {Object} inst - Den centipede inst
  * @param {{x: number, y: number}|null} pos - His middle; null: he is not to be seen
  * @param {boolean} isInside - He is down in the cave
+ * @param {boolean} isUp - He is on wood or bouncing on something: after a bird it does not mind him
  */
-export function hearHero(inst, pos, isInside) {
+export function hearHero(inst, pos, isInside, isUp) {
   const { middleX, groundY, body, doing } = inst
   const isLoose = doing === DOING.AWAY
   const head = isLoose ? body : inst.head
@@ -255,7 +258,7 @@ export function hearHero(inst, pos, isInside) {
   inst.hunted = pos
   inst.intruder = isInside && !isLoose && !mindsNobody(inst) ? pos : null
   if (doing === DOING.CHASE) {
-    inst.heard.hero = pos && pos.y > groundY - HIGH.hero && pos.x < head.x && pos.x > head.x - IN_WAY ? pos : null
+    inst.heard.hero = pos && !isUp && pos.y > groundY - HIGH.hero && pos.x < head.x && pos.x > head.x - IN_WAY ? pos : null
     return
   }
   const isNear = Boolean(pos) && ((isInside && !isAbroad) || (Math.abs(pos.x - (isAbroad ? head.x : middleX)) < far && pos.y > groundY - (isAbroad && !isAtHim ? SPOTS.high : HIGH.hero)))
@@ -263,18 +266,28 @@ export function hearHero(inst, pos, isInside) {
 }
 
 /**
- * A bird pecks right by its nest: it wakes up and goes after it.
+ * A bird is down in its cave: it goes after it, lying there it wakes up first.
  * @param {Object} inst - Den centipede inst
  * @param {{x: number, y: number}} bird - Its place, kept up to date
- * @returns {boolean} Whether it does: only at home
+ * @returns {boolean} Whether it does: only at home, up or not, and not frightened by a bomb
  */
 export function wake(inst, bird) {
-  if (!isLying(inst)) return false
+  const wasLying = isLying(inst)
+  if (!wasLying && !isAstir(inst)) return false
   inst.doing = DOING.WAKE
-  inst.doingLeft = WAKE
+  inst.doingLeft = wasLying ? WAKE : 0
   inst.prey = bird
   inst.isAfterHero = false
   return true
+}
+
+/**
+ * Whether it is up in its cave or at the mouth of it, about something that a bird down there makes it leave.
+ * @param {Object} inst - Den centipede inst
+ * @returns {boolean}
+ */
+export function isAstir(inst) {
+  return AT_HOME.includes(inst.doing) && !mindsNobody(inst) && !inst.intruder && inst.head.x > inst.mouthX - OUT.leash
 }
 
 /**

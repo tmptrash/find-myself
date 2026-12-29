@@ -203,7 +203,7 @@ const pictureByK = new WeakMap()
  * is true it hangs in the air `hoverUp` px over it.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
- * @param {Array<{x: number, y: number, perch: string, heroOn?: Function, isShut?: () => boolean, wood?: Object, soil?: Object, isRock?: boolean, isTaken?: () => boolean, hoverUp?: number}>} cfg.stops - Its stops in order (perch: PERCH.BRANCH or PERCH.GROUND; y the surface it stands on; wood: the branch there, one of WOOD; soil: the ground there, forest-valera-root.js settle()'s; isRock: it is of stone, its tail only hangs there)
+ * @param {Array<{x: number, y: number, perch: string, heroOn?: Function, isShut?: () => boolean, wood?: Object, soil?: Object, isRock?: boolean, isTaken?: () => boolean, hoverUp?: number, drawLip?: (x: number) => void}>} cfg.stops - Its stops in order (perch: PERCH.BRANCH or PERCH.GROUND; y the surface it stands on; wood: the branch there, one of WOOD; soil: the ground there, forest-valera-root.js settle()'s, and the layer of the root in it, `z`, if not rootsZ, behind what it stands on; isRock: it is of stone, its tail only hangs there; drawLip: draws the ground's edge before the tail run into it at X)
  * @param {{min: number, max: number}|null} [cfg.rest=null] - With it, it ignores the hero and leaves every stop after a random rest of min..max seconds, round and round
  * @param {number} [cfg.scale=1] - Drawn size (a scene painted smaller than the level); it lives in its own space, its stops and hero given there (screen / scale)
  * @param {number} [cfg.startStop=0] - Stop it starts at (the first if there is no such stop)
@@ -261,6 +261,8 @@ export function create(cfg) {
     root: Root.create(k, look.root),
     sap: Sap.create(k, look.root.grain),
     drawSapInside: null,
+    rootObj: null,
+    rootsZ: cfg.rootsZ,
     flight: Flight.create(home.x, home.y),
     isStartled: false,
     napLeft: 0,
@@ -283,7 +285,7 @@ export function create(cfg) {
   }
   inst.drawSapInside = () => Sap.onDraw(inst.sap, true)
   inst.restLeft = pickRest(inst)
-  k.add([k.pos(0, 0), k.scale(scale), k.z(cfg.rootsZ), { draw() { onDrawRoot(inst) } }])
+  inst.rootObj = k.add([k.pos(0, 0), k.scale(scale), k.z(cfg.rootsZ), { draw() { onDrawRoot(inst) } }])
   const obj = k.add([k.pos(0, 0), k.scale(scale), k.z(cfg.z), { draw() { onDraw(inst) } }])
   obj.onUpdate(() => onUpdate(inst))
   settle(inst, home)
@@ -728,14 +730,15 @@ function tickLand(inst, dt) {
 }
 //
 // The place its tail is to take hold of: the wood (behind it: see
-// tickWinding) or the ground behind it, with a new root in it; on a stone nothing.
+// tickWinding) or the ground behind it, with a new root in it, in the layer it lies in there; on a stone nothing.
 //
 function settle(inst, stop) {
   inst.perch = stop.perch
   inst.pose.slack = 0
-  Body.settle(inst.body, stop.wood ? Coil.behind(stop.wood, inst.facing) : null, stop.isRock)
+  Body.settle(inst.body, stop.wood ? Coil.behind(stop.wood, inst.facing) : null, stop.isRock, stop.soil?.z !== undefined)
   Root.settle(inst.root, stop.soil)
   Sap.settle(inst.sap)
+  inst.rootObj.z = stop.soil?.z ?? inst.rootsZ
 }
 function tickTakeHold(inst, dt) {
   const { pose } = inst
@@ -940,7 +943,9 @@ function onDrawRoot(inst) {
   Sap.onDraw(inst.sap, false)
 }
 function onDraw(inst) {
-  inst.isVisible() && isInView(inst) && Body.onDraw(inst.body, inst.lids, inst.drawSapInside)
+  if (!inst.isVisible() || !isInView(inst)) return
+  Body.onDraw(inst.body, inst.lids, inst.drawSapInside)
+  inst.pose.hold > 0 && inst.goal.drawLip?.(inst.body.entry.x)
 }
 function clamp(value, max) {
   return Math.max(-max, Math.min(max, value))

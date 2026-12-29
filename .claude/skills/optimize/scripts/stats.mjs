@@ -3,7 +3,7 @@
 //   node stats.mjs start [commit]           begins anew: compared with that commit (HEAD)
 //   node stats.mjs fix <area> <what> <was> <now> <proof>    one change, as it is done
 //   node stats.mjs back <area> <what> <was> <now> <why>     one tried and taken back
-//   node stats.mjs measure [frame] [leaks] [load] [memory] [files]    all of them if none is named
+//   node stats.mjs measure [frame] [leaks] [stay] [load] [memory] [files]    all of them if none is named
 //   node stats.mjs table                    all of it as Markdown tables, in Russian
 // Both versions are measured in the same minutes, turn about: serve.mjs runs for the working tree (PORT)
 // and for that commit (BASE_PORT). ROUNDS times each: the animals live by chance, and one run of the very same
@@ -22,23 +22,25 @@ const TESTS = path.join(PROJECT, '.claude/skills/game-test/scripts')
 const FILE = outFile('optimize-stats.jsonl')
 const VIEWS = [['ready', 'desktop'], ['menu', 'desktop'], [FOREST, 'desktop'], [CAVE, 'desktop'], [FOREST, 'portrait'], [CAVE, 'portrait']]
 const SCENES = ['ready', 'menu', FOREST, CAVE]
-const PARTS = { frame: measureFrames, leaks: measureLeaks, load: measureLoad, memory: measureMemory, files: measureFiles }
+const PARTS = { frame: measureFrames, leaks: measureLeaks, stay: measureStay, load: measureLoad, memory: measureMemory, files: measureFiles }
 const COMMANDS = { start, fix: (...args) => note('fix', args), back: (...args) => note('back', args), measure, table }
 const ROUNDS = +(process.env.ROUNDS || 3)
 //
 // Under this share a change is noise, whatever the runs say; growths are told in MB, not in per cent.
 //
 const NOISE = 0.05
-const GROWTHS = ['heapGrowth', 'gpuGrowth']
+const GROWTHS = ['heapGrowth', 'gpuGrowth', 'heapHour', 'gpuHour', 'objectsHour', 'frameLater']
 const PLACES = {
-  ready: 'Экран ready', menu: 'Меню', [FOREST]: 'Лес', [CAVE]: 'Пещера', trips: 'Переходы между сценами', files: 'Файлы'
+  ready: 'Экран ready', menu: 'Меню', [FOREST]: 'Лес', [CAVE]: 'Пещера', trips: 'Переходы между сценами', stay: 'Долгая игра', files: 'Файлы'
 }
-const VIEW_NAMES = { desktop: 'компьютер', portrait: 'телефон' }
+const VIEW_NAMES = { desktop: 'компьютер', portrait: 'телефон', [FOREST]: 'лес', [CAVE]: 'пещера' }
 const NAMES = {
   frame: 'Время скриптов на кадр', p95: 'Каждый 20-й кадр дольше', draws: 'Вызовов отрисовки за кадр', garbage: 'Мусор в памяти за секунду',
   pieces: 'Деталей рисуется за кадр', triangles: 'Треугольников за кадр', off: 'Деталей рисуется за экраном', clear: 'Деталей рисуется полностью прозрачных', over: 'Сколько раз закрашен экран',
   gpu: 'Память видеокарты', textures: 'Текстур', idle: 'Текстуры, которые не рисовались', heap: 'Память JS', canvases: 'Холсты в памяти', listeners: 'Обработчиков событий',
-  heapGrowth: 'Прирост памяти JS за круг', gpuGrowth: 'Прирост памяти видеокарты за круг', cold: 'Первая загрузка', warm: 'Повторная загрузка', peak: 'Пик холстов при загрузке (телефон)',
+  heapGrowth: 'Прирост памяти JS за круг', gpuGrowth: 'Прирост памяти видеокарты за круг',
+  heapHour: 'Прирост памяти JS за час', gpuHour: 'Прирост памяти видеокарты за час', objectsHour: 'Прирост объектов за час', frameLater: 'Насколько кадр дольше к концу', sounds: 'Звуков начато за секунду',
+  cold: 'Первая загрузка', warm: 'Повторная загрузка', peak: 'Пик холстов при загрузке (телефон)',
   lines: 'Строк кода в src', js: 'Собранный код', assets: 'Папка assets', compact: 'Картинки, звуки и шрифты, которые грузит игра'
 }
 const [command, ...rest] = process.argv.slice(2)
@@ -72,6 +74,9 @@ function measureFrames(part) {
 }
 function measureLeaks(part) {
   inRounds(round => bothPorts(part, `${HERE}/leaks.mjs`, [], round))
+}
+function measureStay(part) {
+  inRounds(round => [FOREST, CAVE].forEach(scene => bothPorts(part, `${HERE}/stay.mjs`, [scene], round)))
 }
 function inRounds(measureOnce) {
   Array.from({ length: ROUNDS }, (_, round) => round).forEach(measureOnce)
@@ -159,7 +164,7 @@ function byPlace(a, b) {
 }
 function orderOf(place) {
   const [scene, view] = place.split(' ')
-  return Object.keys(PLACES).indexOf(scene) * 2 + (view === 'portrait' ? 1 : 0)
+  return Object.keys(PLACES).indexOf(scene) * 2 + (['portrait', CAVE].includes(view) ? 1 : 0)
 }
 function placeName(place) {
   const [scene, view] = place.split(' ')

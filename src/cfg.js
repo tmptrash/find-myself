@@ -837,7 +837,7 @@ export const CFG = {
       wink: MASTER_VOLUME,             // What is heard as a thing winks at the hero (wink-sound.js), as recorded
       birdSong: MASTER_VOLUME * 0.1,   // A bird of the forest's trees singing right by the hero (bird-song.js)
       birdStep: MASTER_VOLUME * 0.3,    // A runner bird's foot on the ground
-      birdFlap: MASTER_VOLUME * 0.14,  // One wingbeat of a bird of the trees
+      birdFlap: MASTER_VOLUME * 0.19,  // One wingbeat of a bird of the trees
       step: MASTER_VOLUME * 0.75,
       stepFade: MASTER_VOLUME * 0.075,
       stepDuration: 0.05,

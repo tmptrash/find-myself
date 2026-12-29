@@ -1001,9 +1001,10 @@ const VALERA_ISLAND_SHARE = 1
 //
 const VALERA_OVER_ISLAND = { from: 420, to: 470, up: 270, under: 50 }
 //
-// Its root by the bomb tree: aslant to the left, away from the cave. On stone, over the cave and on the island, it has none.
+// Its root by the bomb tree: aslant to the left, away from the cave; on the island deeper, behind the stones it is heaped of, its tail run in between them. On the rock over the cave it has none.
 //
 const VALERA_BOMB_TREE_SOIL = { lean: -0.6 }
+const VALERA_ISLAND_SOIL = { deep: 150, z: EyeFlower.ISLAND_Z - 0.02 }
 const TOMATO_BURST_HERO_SAFE_RADIUS = 100
 const TOMATO_BURST_HERO_SAFE_SEC = 3.2
 const FOREST_EAR_TREE_COUNT = 2
@@ -5108,6 +5109,7 @@ function createForestRunners(inst, groundLine) {
       mouthX: inst.den.mouthX,
       isClear: () => !DenCentipede.isOnGround(inst.den) && !DenCentipede.wantsApple(inst.den),
       isQuiet: () => DenCentipede.isLying(inst.den) && !ValeraCine.isCameraAway(inst.valeraCine),
+      isAstir: () => DenCentipede.isAstir(inst.den),
       wake: bird => DenCentipede.wake(inst.den, bird),
       shoo: () => DenCentipede.shoo(inst.den),
       chaser: () => DenCentipede.chaserOf(inst.den)
@@ -6004,7 +6006,7 @@ function tickForestDen(inst, dt) {
   if (!den || predator.obj.hidden) return
   const pos = inst.heroInst?.character?.pos
   const isHunted = pos && canForestDenHuntHero(inst, pos)
-  DenCentipede.hearHero(den, isHunted ? pos : null, isHunted && isHeroInsideForestPitCave(pos.x, pos.y + SURFACE_DETECT_Y))
+  DenCentipede.hearHero(den, isHunted ? pos : null, isHunted && isHeroInsideForestPitCave(pos.x, pos.y + SURFACE_DETECT_Y), isForestHeroUp(inst))
   const hear = den.hear
   RunnerBirds.tellLoud(runners, hear, FLOOR_Y)
   TreeBirds.tellSitting(treeBirds, hear)
@@ -7006,7 +7008,7 @@ function buildForestValeraStops(inst) {
   const flower = inst.eyeFlower
   if (!flower) return stops
   const islandX = flower.baseX + (flower.walkX2 - flower.baseX) * VALERA_ISLAND_SHARE
-  stops.push({ x: islandX, y: EyeFlower.surfaceY(flower, islandX), perch: perch.GROUND, isRock: true, isTaken: () => isHeroByIsland(inst), hoverUp: VALERA_OVER_ISLAND.up })
+  stops.push({ x: islandX, y: EyeFlower.surfaceY(flower, islandX), perch: perch.GROUND, soil: VALERA_ISLAND_SOIL, drawLip: x => EyeFlower.drawLip(flower, x), isTaken: () => isHeroByIsland(inst), hoverUp: VALERA_OVER_ISLAND.up })
   return stops
 }
 //

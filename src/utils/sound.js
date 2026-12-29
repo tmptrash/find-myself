@@ -6,7 +6,6 @@ import * as BerrySound from './berry-sound.js'
 import * as RopeSound from './rope-sound.js'
 import * as StabSound from './stab-sound.js'
 import * as WinkSound from './wink-sound.js'
-import * as WingSound from './wing-sound.js'
 import * as Takes from './sound-takes.js'
 import { freeOnEnd } from './audio-free.js'
 import { isTouchDevice } from './touch-input.js'
@@ -180,14 +179,13 @@ const footNoiseBy = new WeakMap()
 //
 // The birds of the forest, on kept chains of their own in the same way (BIRD_VOICES, each with its own side): a runner's foot
 // on the soil — a soft low pat, duller and rounder than the hero's step, the faster it runs the shorter (`run`: shares) — and a small
-// bird's wingbeat (wing-sound.js), each a little off its own pitch and loudness (`off`, `stray`: shares), the farther off the duller: nothing
-// over `far` … `near` Hz is heard of it. A song holds its side BIRD_SONG_TAIL s past its end.
+// bird's wingbeat, a breath of air through a band that sinks as the wing comes down. A song holds its side BIRD_SONG_TAIL s past its end.
 //
-const BIRD_VOICES = 10
+const BIRD_VOICES = 6
 const BIRD_SONG_TAIL = 0.1
 const BIRD_LEAST = 0.002
 const BIRD_STEP = { time: 0.075, attack: 0.014, from: 420, to: 150, q: 0.3, fade: 0.2, run: 0.35 }
-const BIRD_FLAP = { far: 1400, near: 9000, q: 0.5, off: 0.07, stray: 0.22 }
+const BIRD_FLAP = { time: 0.07, attack: 0.022, from: 1500, to: 620, q: 0.7, fade: 0.2, stray: 0.12 }
 //
 // Forest spiky tomato burst: noise blast, sub thump and a short shard rattle.
 //
@@ -375,7 +373,6 @@ export function create() {
   const spawnGain = ctx.createGain()
   spawnGain.connect(forestSfxGain)
   WinkSound.load(ctx)
-  WingSound.create(ctx)
   return {
     // Audio context
     audioContext: ctx,
@@ -838,25 +835,7 @@ export function playBirdStep(instance, near, run, x) {
  * @param {number} x - World X it sounds from
  */
 export function playBirdFlap(instance, near, x) {
-  const { far, near: close, q, off, stray } = BIRD_FLAP
-  const loud = CFG.audio.sfx.birdFlap * near * (1 + (Math.random() - HALF) * 2 * stray)
-  if (!instance?.audioContext || loud < BIRD_LEAST || globalMuteProceduralSounds) return
-  const { filter, envelope } = nextBirdVoice(instance, x)
-  const ctx = instance.audioContext
-  const now = ctx.currentTime
-  const takes = WingSound.create(ctx)
-  const beat = ctx.createBufferSource()
-  filter.type = 'lowpass'
-  filter.Q.setValueAtTime(q, now)
-  filter.frequency.cancelScheduledValues(now)
-  filter.frequency.setValueAtTime(far * (close / far) ** Math.min(1, near), now)
-  envelope.gain.cancelScheduledValues(now)
-  envelope.gain.setValueAtTime(loud, now)
-  beat.buffer = takes[Math.floor(Math.random() * takes.length)]
-  beat.playbackRate.value = 1 + (Math.random() - HALF) * 2 * off
-  beat.connect(filter)
-  freeOnEnd(beat)
-  beat.start(now)
+  playBirdPuff(instance, BIRD_FLAP, 'bandpass', CFG.audio.sfx.birdFlap * near * (1 + (Math.random() - HALF) * 2 * BIRD_FLAP.stray), BIRD_FLAP.time, x)
 }
 
 /**
@@ -1992,7 +1971,10 @@ function playBirdPuff(instance, { attack, from, to, q, fade }, type, peak, time,
   if (!instance?.audioContext || peak < BIRD_LEAST || globalMuteProceduralSounds) return
   const ctx = instance.audioContext
   const now = ctx.currentTime
-  const { filter, envelope } = nextBirdVoice(instance, x)
+  instance.birdVoices ??= Array.from({ length: BIRD_VOICES }, () => createBirdVoice(instance))
+  instance.birdNext = ((instance.birdNext ?? 0) + 1) % BIRD_VOICES
+  const { filter, envelope, side } = instance.birdVoices[instance.birdNext]
+  Side.put(instance.sides, side, x)
   filter.type = type
   filter.Q.setValueAtTime(q, now)
   filter.frequency.cancelScheduledValues(now)
@@ -2004,16 +1986,6 @@ function playBirdPuff(instance, { attack, from, to, q, fade }, type, peak, time,
   noise.connect(filter)
   freeOnEnd(noise)
   noise.start(now, Math.random() * (FOOT.kept - time), time)
-}
-//
-// The next chain in turn, at x.
-//
-function nextBirdVoice(instance, x) {
-  instance.birdVoices ??= Array.from({ length: BIRD_VOICES }, () => createBirdVoice(instance))
-  instance.birdNext = ((instance.birdNext ?? 0) + 1) % BIRD_VOICES
-  const voice = instance.birdVoices[instance.birdNext]
-  Side.put(instance.sides, voice.side, x)
-  return voice
 }
 function createBirdVoice({ audioContext: ctx, sides }) {
   const filter = ctx.createBiquadFilter()

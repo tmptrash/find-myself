@@ -100,6 +100,11 @@ const PADDLE = 2
 // then on its root grows on from it: as long and as straight as that spear at first
 // (forest-valera-root.js), in its place.
 //
+// Where something stands before the soil (the island's stones), the tail
+// is seen only SUNK px down: its root, behind them, goes on from there. Out of
+// the ground it is seen whole again, however low it hangs.
+//
+const SUNK = 22
 const ENTRY = { long: 56, slopes: [56, 38, 27, 25, 33, 46, 60, 75, 90] }
 const ENTRY_WAY = entryWay()
 export const DIVE = 0.45
@@ -179,6 +184,7 @@ export function create(k, look) {
     wood: null,
     leaving: { isOn: false, x: 0, y: 0, side: 1, freed: 1, last: Array.from({ length: TAIL_STATIONS }, () => ({ x: 0, y: 0 })) },
     hang: null,
+    sunk: Infinity,
     pose: null,
     yaw: 0,
     tailYaw: 0,
@@ -200,9 +206,11 @@ export function create(k, look) {
  * @param {Object} inst - Body inst
  * @param {Object|null} wood - The branch under it (the part of it behind it: forest-valera-coil.js behind; null: the ground)
  * @param {boolean} [isRock=false] - It stands on a stone: its tail hangs down before it
+ * @param {boolean} [isBehind=false] - Its root goes down behind what it stands on
  */
-export function settle(inst, wood, isRock = false) {
+export function settle(inst, wood, isRock = false, isBehind = false) {
   inst.wood = wood
+  inst.sunk = isBehind ? SUNK : Infinity
   inst.hang = wood ? TAIL.wood : isRock ? TAIL.rock : null
   Coil.settle(inst.coil, wood, HIPS.stand)
   inst.leaving.isOn = false
@@ -535,11 +543,12 @@ function layPlanted(inst) {
   const step = tail / (TAIL_STATIONS - 1)
   const { cut } = PLANT
   const isRooted = rootGrown(pose.hold) > 0
+  const sunk = pose.hold > 0 ? inst.sunk : Infinity
   loose.forEach((p, i) => {
     const q = pointAt(way, i / cut * way.at(-1).s)
     const past = Math.max(0, i - cut) * step
     const y = mix(p.y, q.y + past, dive) + pose.quiver * Math.sin(Math.PI * Math.min(1, i / cut))
-    put(line[i], inst, mix(p.x, q.x, dive), y, p, isRooted && i > cut ? 0 : thick)
+    put(line[i], inst, mix(p.x, q.x, dive), y, p, y > sunk || (isRooted && i > cut) ? 0 : thick)
   })
   lap(line, step)
   layEntry(inst)

@@ -59,16 +59,15 @@ const DOWN = 0.26
 const ARC = { least: 16, share: 0.1, most: 85 }
 const NEAR = 700
 //
-// The wings: HZ.least..+range beats a second, each bird its own (a flock put up beats out of step), by BEAT rad about HELD; beating for FLAP s, then, on the way, held out for GLIDE s. A
-// beat lifts the bird by BOB px. The first one, off its place, is OFF_LOUD times as loud, less and less so till it has speeded up.
+// The wings: HZ beats a second by BEAT rad about HELD; beating for FLAP s, then, on the way, held out for GLIDE s. A
+// beat lifts the bird by BOB px.
 //
-const HZ = { least: 8.8, range: 1.6 }
+const HZ = 9.5
 const BEAT = 0.82
 const HELD = 0.16
 const FLAP = { least: 0.8, range: 0.9 }
 const GLIDE = { least: 0.25, range: 0.35 }
 const BOB = 1.2
-const OFF_LOUD = 1.5
 //
 // How it lies in the air (rad, beak down), how much of its way's slope it takes, how it rears up to land.
 //
@@ -266,7 +265,7 @@ function newBird({ index: row, look }, place, tint, haze, voice) {
   const yaw = isLeft ? Math.PI : 0
   const bird = {
     state: STATE.SIT, layer: row, place, goal: null, haste: 1, isFrightened: false, isShaken: false, voice, song: null, songT: 0, heard: null, songIn: Math.random() * (SING.least + SING.range), x: place.x, y: place.y, left: Math.random() * (look.sit.least + look.sit.range), t: 0, lasts: 1, arc: 0, from: { x: 0, y: 0, row: 0 },
-    fromRow: row, gone: 1, way: isLeft ? -1 : 1, turnT: 1, yawFrom: yaw, phase: Math.random() * TAU, hz: laterOf(HZ), isFlapping: true, flapLeft: 0, power: 0, size: 1 + (Math.random() - 0.5) * 2 * SIZE_STRAY,
+    fromRow: row, gone: 1, way: isLeft ? -1 : 1, turnT: 1, yawFrom: yaw, phase: Math.random() * TAU, isFlapping: true, flapLeft: 0, power: 0, size: 1 + (Math.random() - 0.5) * 2 * SIZE_STRAY,
     aim: { gape: 0, headYaw: 0, nod: 0, open: 0, beat: 0, tuck: 0, tail: 0, crest: 0, pitch: 0, lift: 0, puff: 0, shut: 0 },
     clocks: { look: Math.random(), blink: laterOf(BLINK), round: laterOf(ROUND), flick: laterOf(FLICK), shake: laterOf(SHAKE), ruffle: laterOf(RUFFLE) }, age: Math.random() * TAU, hop: 0, bob: 0, slope: 0,
     pose: { x: place.x, y: place.y, size: look.size, yaw, pitch: 0, lift: 0, headYaw: 0, nod: 0, gaze: { x: 0, y: 0 }, shut: 0, puff: 0, tint, haze: haze.clone(), pale: look.pale, blur: look.blur, gape: 0, open: 0, beat: 0, follow: 0, tuck: 0, tail: 0, crest: 0 }
@@ -482,7 +481,6 @@ function leave(inst, bird) {
   bird.phase = 0
   bird.isFlapping = true
   bird.flapLeft = laterOf(FLAP)
-  soundBeat(inst, bird, 1)
   bird.state = STATE.FLY
   place.bird = null
   bird.place = goal
@@ -539,14 +537,11 @@ function beat(inst, bird, dt) {
   }
   bird.power += ((bird.isFlapping ? 1 : 0) - bird.power) * follow(RATE.beat, dt)
   const beats = Math.floor(bird.phase / TAU)
-  bird.phase += dt * bird.hz * TAU
-  Math.floor(bird.phase / TAU) !== beats && soundBeat(inst, bird, bird.power)
+  bird.phase += dt * HZ * TAU
+  Math.floor(bird.phase / TAU) !== beats && inst.onFlap?.(bird.pose.x, bird.pose.y, inst.rows[bird.layer].look.loud * bird.power)
   bird.aim.beat = HELD + Math.sin(bird.phase) * BEAT * bird.power
   bird.pose.follow = Math.cos(bird.phase) * bird.power
   bird.bob = -Math.sin(bird.phase) * BOB * bird.power
-}
-function soundBeat({ rows, onFlap }, { t, pose, layer }, power) {
-  onFlap?.(pose.x, pose.y, rows[layer].look.loud * power * (1 + (OFF_LOUD - 1) * Math.max(0, 1 - t / UP)))
 }
 //
 // A colour on the way from one to another (a haze's, from one row's to the other's).

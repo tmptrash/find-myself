@@ -86,8 +86,13 @@ const PLANT_BEHIND = 9
 // Island sits under the lake fill (LAKE_Z = 12) so the water hides its
 // submerged half; the plant draws just behind the hero.
 //
-const ISLAND_Z = 11.8
+export const ISLAND_Z = 11.8
 const PLANT_Z = CFG.visual.zIndex.player - 0.5
+//
+// The edge over what is run into it (drawLip): `half` px to either side, its top `under` px below that of its painted moss, uneven by `rough` px
+// (`waves`: how many px long each of its waves is), down to `deep` px below it, a corner every `step` px.
+//
+const LIP = { half: 15, under: 10, rough: 1.3, waves: [9.4, 4.3], deep: 30, step: 1 }
 //
 // Static collider over the walkable top (hidden far away while the plant is off).
 //
@@ -560,6 +565,7 @@ export function create(cfg) {
     berries: BERRIES.map(berry => ({ ...berry, pts: makePoints(BERRY_STEM_SEGMENTS + 1), swing: { v: 0, vel: 0 }, at0: null, gaze: { x: 0, y: 0, tx: 0, ty: 0, hold: 0 }, blink: newBlink() })),
     blades: BLADES.map(blade => ({ ...blade, w: blade.len * Picture.LEAF_BROAD, pts: makePoints(BLADE_SEGMENTS + 1), swing: { v: 0, vel: 0 }, k: BLADE_SWING.k + BLADE_SWING.kRange * Math.abs(Math.sin(blade.phase)) })),
     ...createStrips(k, Picture.lookOf(k), BLADES),
+    lip: { x: null, tex: null, pts: [], uv: [], indices: [] },
     grab: null
   }
   k.add([
@@ -827,6 +833,21 @@ export function soilLineY(inst, x) {
  */
 export function surfaceY(inst, x) {
   return Math.min(inst.waterY, hillTopY(inst.hill, Math.max(inst.x1, x)))
+}
+
+/**
+ * Draws the mossy edge of the island over what is run in between its stones at
+ * a place: the island's own picture again there, from an uneven line down (see LIP).
+ * @param {Object} inst - Eye-flower inst
+ * @param {number} x - World X of the middle of it
+ */
+export function drawLip(inst, x) {
+  const { k, lip } = inst
+  const baked = bakeIsland(inst)
+  const frame = baked && k.getSprite(baked.sprite)?.data?.frames?.[0]
+  if (!frame || !inst.visible) return
+  lip.x === x && lip.tex === frame.tex || layLip(inst, x, baked, frame)
+  k.drawPolygon({ pts: lip.pts, uv: lip.uv, indices: lip.indices, tex: frame.tex })
 }
 
 //
@@ -1598,6 +1619,22 @@ function drawIsland(inst) {
   const baked = bakeIsland(inst)
   if (!baked || !isWorldSpanInView(baked.x, baked.x + baked.w, flowerViewRange(inst))) return
   PlantSway.drawRow(inst.islandRow)
+}
+//
+// The edge's corners, a pair a step: on its uneven top and right under it, and where they are on the island's picture.
+//
+function layLip(inst, x, { x: left, y: top, w, h }, { q, tex }) {
+  const { k, lip } = inst
+  Object.assign(lip, { x, tex, pts: [], uv: [], indices: [] })
+  for (let at = x - LIP.half, i = 0; at <= x + LIP.half; at += LIP.step, i += 2) {
+    const turf = paintedTopY(inst, at)
+    const wave = LIP.waves.reduce((sum, long) => sum + Math.sin(at / long * Math.PI * 2), 0) / LIP.waves.length
+    for (const y of [turf + LIP.under + wave * LIP.rough, turf + LIP.deep]) {
+      lip.pts.push(k.vec2(at, y))
+      lip.uv.push(k.vec2(q.x + (at - left) / w * q.w, q.y + (y - top) / h * q.h))
+    }
+    i > 0 && lip.indices.push(i - 2, i - 1, i, i, i - 1, i + 1)
+  }
 }
 //
 // The island is baked as the flower is created (not on its first frame on

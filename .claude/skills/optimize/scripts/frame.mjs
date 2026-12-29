@@ -55,6 +55,7 @@ function report({ frames, draws, grown, sec }, { n, pushes, triangles, off, clea
   const idle = textures.filter(t => !t.binds)
   const empty = textures.filter(t => t.empty >= EMPTY_FROM && t.w * t.h * 4 > EMPTY_BYTES)
   say(`-- pictures on the GPU: ${textures.length}, ${mb(bytes(textures))} MB; not drawn meanwhile ${idle.length}, ${mb(bytes(idle))} MB`)
+  say(`   made from: ${Object.entries(Object.groupBy(textures, t => t.kind)).map(([kind, list]) => `${kind} ${list.length} (${mb(bytes(list))} MB)`).join(', ')}`)
   const place = `${scene} ${view}`
   const numbers = [
     ['frame', median(frames), 'мс'], ['p95', sorted[Math.floor(sorted.length * P95)], 'мс'], ['draws', draws / frames.length, ''], ['garbage', grown / sec / MB, 'МБ'],

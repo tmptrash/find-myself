@@ -45,6 +45,10 @@ export function watchPage() {
     return empty / (PROBE * PROBE)
   }
   //
+  // What a picture comes from: a file as it is, a kept bake (or a file) unpacked to a bitmap, a canvas, bare pixels.
+  //
+  const kindOf = source => source instanceof HTMLImageElement ? 'file' : source instanceof ImageBitmap ? 'bitmap' : source instanceof HTMLCanvasElement || source instanceof OffscreenCanvas ? 'canvas' : 'pixels'
+  //
   // The pictures on the GPU.
   //
   for (const Gl of [WebGLRenderingContext, WebGL2RenderingContext]) {
@@ -64,7 +68,7 @@ export function watchPage() {
     wrap('texImage2D', function (args) {
       const source = args.length > 6 ? { width: args[3], height: args[4] } : args[5]
       const texture = bound.get(this)
-      texture && opt.textures.set(texture, { w: source?.width ?? 0, h: source?.height ?? 0, empty: emptyShare(source), by: makers(), binds: 0, pieces: 0 })
+      texture && opt.textures.set(texture, { w: source?.width ?? 0, h: source?.height ?? 0, empty: emptyShare(source), kind: kindOf(args.at(-1)), by: makers(), binds: 0, pieces: 0 })
     })
     //
     // Kaplay makes a texture bare and lays the picture on it: one piece, or on a packer's page many.
@@ -73,6 +77,7 @@ export function watchPage() {
       const known = opt.textures.get(bound.get(this))
       if (!known) return
       known.pieces++
+      known.kind = known.pieces === 1 ? kindOf(args.at(-1)) : 'a page of many'
       known.by = makers() || known.by
       known.empty = known.pieces === 1 ? emptyShare(args.at(-1)) : null
     })

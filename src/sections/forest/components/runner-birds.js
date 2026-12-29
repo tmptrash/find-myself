@@ -206,8 +206,8 @@ const VIEW_PAD = 60
  * @param {{find: () => Object|null, finish: (fruit: Object) => void, onPeck: (x: number) => void, piece: {sprite: string, size: number}}} cfg.food - The apple on the ground (a tree fruit spot), its end, a peck at it heard,
  *   what a piece of it looks like
  * @param {number} [cfg.moundX] - The middle of the anthill the hero cannot walk over
- * @param {{mouthX: number, isClear: () => boolean, isQuiet: () => boolean, wake: (place: {x: number, y: number}) => boolean, shoo: () => boolean, chaser: () => ({x: number}|null)}} [cfg.den] - The centipede's cave: where it begins, whether the
- *   centipede is neither out of it nor at the apple, whether it lies still there, wakes the centipede, has it run out to the mouth, its head while it is after a bird
+ * @param {{mouthX: number, isClear: () => boolean, isQuiet: () => boolean, isAstir: () => boolean, wake: (place: {x: number, y: number}) => boolean, shoo: () => boolean, chaser: () => ({x: number}|null)}} [cfg.den] - The centipede's cave: where it begins, whether the
+ *   centipede is neither out of it nor at the apple, whether it lies still there, whether it is up and about there, sets the centipede on a bird down there, has it run out to the mouth, its head while it is after a bird
  * @param {(x: number, y: number, run: number) => void} [cfg.onStep] - A foot of one comes down at a world point; run: 0 walking … 1 at full run
  * @returns {Object|null} Runners inst, null if their picture is not there
  */
@@ -728,6 +728,7 @@ function sideOf(inst, bird) {
 function fetch(inst, bird) {
   const { fruit, den } = inst
   if (bird.isSneaking && !isDownIn(inst, bird) && !den.isQuiet()) return waitBefore(inst, bird)
+  if (isMet(inst, bird)) return
   const side = sideOf(inst, bird)
   const at = spotBy(inst, fruit, side)
   if (at === null) {
@@ -770,6 +771,7 @@ function waitBefore({ den }, bird) {
 //
 function biteApple(inst, bird, dt) {
   const { fruit } = inst
+  if (isMet(inst, bird)) return
   bird.pace = 0
   bird.haste = HASTE.stop
   bird.left -= dt
@@ -827,7 +829,7 @@ function dropCrumbs(inst, bird) {
 // Whether that was the end: of the apple, or of its peace.
 //
 function takePiece(inst, bird, fruit) {
-  const { food, den } = inst
+  const { food } = inst
   fruit.pecksLeft ??= FOOD.pecks
   FruitBody.bite(fruit, bird.way > 0 ? Math.PI : 0, fruit.pecksLeft, Math.random)
   fruit.pecksLeft--
@@ -841,7 +843,19 @@ function takePiece(inst, bird, fruit) {
     stopFor(bird, STATE.GULP, PECK.gulp)
     if (!bird.isSneaking) return true
   } else FruitBody.push(fruit, wayFor(inst, bird, fruit) * laterOf(FOOD.jerk))
-  if (!bird.isSneaking || !den.wake(bird.pose)) return false
+  return bird.isSneaking && isFoundOut(inst, bird)
+}
+//
+// It is down in the cave with the centipede up already, about somebody else: that one is after it at once.
+//
+function isMet(inst, bird) {
+  return isDownIn(inst, bird) && inst.den.isAstir() && isFoundOut(inst, bird)
+}
+//
+// The centipede is after it from now on, if it can be: the bird runs.
+//
+function isFoundOut({ den }, bird) {
+  if (!den.wake(bird.pose)) return false
   bird.isSneaking = false
   bird.state = STATE.CHASED
   return true

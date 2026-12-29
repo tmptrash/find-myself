@@ -2,6 +2,7 @@ import * as Body from './predator-body.js'
 import * as Predator from './predator.js'
 import { JAW_OPEN, SNOUT_REACH, mouthAt } from './predator-draw.js'
 import * as AppleCrumb from '../utils/forest-apple-crumb.js'
+import * as AppleMeal from '../utils/forest-apple-meal.js'
 import * as FruitBody from '../utils/forest-fruit-body.js'
 import * as DenNest from '../utils/forest-den-nest.js'
 import { isRideTurning, isTwigOnPredator } from '../utils/forest-horiz-fall-twig.js'
@@ -128,28 +129,17 @@ const LIFT = { hiss: 26, run: 5, rest: 0, bite: -6, chew: 9 }
 const CLEAR = { up: 7, lie: 1.5 }
 const CLEAR_EASE = 5
 //
-// Its meal, the apple a body that rolls (forest-fruit-body.js). Coming up to it, it knocks it on with its snout, once for every MEAL.nudges
-// (px/s), from MEAL.nudgeGap px off it, and goes after it (running out after the bird it knocked it down by MEAL.kicked). A bite: it draws its
-// head back MEAL.pull px with its jaws opening (AIM), shoots forward (LUNGE), its jaws shutting from MEAL.shutFrom of it on, which shoves the
-// apple (MEAL.shove px/s); a piece comes off where their tips meet, it jerks back with it (BACK) and chews (CHEW), parting its jaws MEAL.times
-// times by MEAL.part; MEAL_SEC s each. What is left of the apple is sent rolling by MEAL.jerk px/s, away from it or back to it, whichever way
-// it has more room (MEAL.drift px about a place MEAL.room px before the eggs): so it turns over and shifts, and the next bite comes on another
-// side of it. It reaches back MEAL.back px at the most for one that has rolled up to it. One that will not lie still it holds down after
-// MEAL.patience s. Its head drawn back, the body gives way behind it over MEAL.soft px or so.
+// Its meal: how it eats (forest-apple-meal.js tells what the numbers are). It keeps the apple about a place MEAL.room px before the eggs;
+// running out after the bird it knocks it down by MEAL.kicked. For a bite it draws its head back MEAL.pull px, and reaches back MEAL.back px at
+// the most for an apple that has rolled up to it; the body gives way behind its head over MEAL.soft px or so.
 //
-const MEAL = {
-  bites: 5, nudges: [115, 65], nudgeGap: 5, kicked: 30, pull: 17, shutFrom: 0.6, shove: 26,
-  jerk: { least: 70, range: 55 }, away: 0.5, room: 14, drift: 8, times: 4, part: 0.3, patience: 2.2, back: 48, soft: 62
+const MEAL_WAY = {
+  bites: 5, nudges: [115, 65], nudgeGap: 5, near: 3, shutFrom: 0.6, shove: 26, jerk: { least: 70, range: 55 }, drift: 8, times: 4, part: 0.3, patience: 2.2,
+  sec: { aim: 0.46, lunge: 0.26, back: 0.32, chew: 0.92 },
+  piece: { bites: 5, hz: 4.2, crumbs: 3, size: 2.3, held: 0.42, turn: 0.7 }
 }
-const BITE = { AIM: 'aim', LUNGE: 'lunge', BACK: 'back', CHEW: 'chew' }
-const MEAL_SEC = { aim: 0.46, lunge: 0.26, back: 0.32, chew: 0.92 }
-const BITE_NEXT = { aim: BITE.LUNGE, lunge: BITE.BACK, back: BITE.CHEW, chew: BITE.AIM }
+const MEAL = { kicked: 30, pull: 17, room: 14, back: 48, soft: 62 }
 const PULL_EASE = 12
-//
-// The piece it has bitten off is in its jaws till it has chewed it up: `bites` times, `hz` a second, smaller each time, up to `crumbs` crumbs falling; `size` times a
-// bird's piece. The jaws stand apart by `held` round a whole one; it turns `turn` rad a bite.
-//
-const CHEW = { bites: 5, hz: 4.2, crumbs: 3, size: 2.3, held: 0.42, turn: 0.7 }
 //
 // What it does; AWAY it goes by itself, ABROAD it is out on the ground on its own feet, the hero its only care.
 //
@@ -200,10 +190,10 @@ export function create(cfg) {
     stickX,
     tour: { at: TOUR.length, left: 0 },
     isHungry: false,
-    meal: { left: MEAL.bites, phase: BITE.AIM, t: 0, nudged: 0, waited: 0, isShoved: false, x: 0, over: 0, from: 0 },
+    meal: AppleMeal.create({ k, piece: food.piece, groundAt: floorAt, way: MEAL_WAY }),
+    over: 0,
     pull: 0,
-    chewed: 0,
-    crumbs: AppleCrumb.create({ k, piece: food.piece, groundAt: floorAt }),
+    pullFrom: 0,
     mouth: { x: 0, y: 0 },
     doing: DOING.HOME,
     goal: { x, yaw: RIGHT, z: LANES.far },
@@ -437,7 +427,7 @@ export function onUpdate(inst, dt) {
   hasStick && isOnGround(inst) && letGo(inst)
   inst.doing === DOING.AWAY && !hasStick && isFreeAway(body) && (inst.isScared || body.state === FACE.calm) && takeBack(inst)
   chew(inst, dt)
-  AppleCrumb.onUpdate(inst.crumbs, dt)
+  AppleCrumb.onUpdate(inst.meal.crumbs, dt)
   inst.fedLeft = Math.max(0, inst.fedLeft - dt)
   inst.tiredLeft = Math.max(0, inst.tiredLeft - dt)
   if (inst.doing === DOING.AWAY) {
@@ -458,7 +448,7 @@ export function onUpdate(inst, dt) {
   body.isLying = lies
   body.bodyClear += ((lies || inst.doing === DOING.CURL ? CLEAR.lie : CLEAR.up) - body.bodyClear) * Math.min(1, dt * CLEAR_EASE)
   body.headLift = isHissing(inst) && inst.doing !== DOING.ATTACK ? LIFT.hiss : RUNS.includes(inst.doing) ? LIFT.run : inst.doing === DOING.EAT ? liftAtMeal(inst.meal) : LIFT.rest
-  body.bite = CHEW.held * body.mouthful + (inst.doing === DOING.EAT ? jawsAtMeal(inst.meal) : 0)
+  body.bite = AppleMeal.jawsHeld(inst.meal) + (inst.doing === DOING.EAT ? AppleMeal.jawsAt(inst.meal) : 0)
   body.isAfterPrey = inst.doing === DOING.CHASE
   body.slopePitch = inst.doing === DOING.EAT ? pitchAtMeal(inst, slopeUnder(inst)) : slopeUnder(inst)
   body.aimAt = target(inst)
@@ -834,7 +824,7 @@ function startMeal(inst) {
   inst.isHungry = Boolean(fruit) && fruit.x > inst.head.x
   if (!inst.isHungry) return
   inst.doing = DOING.EAT
-  Object.assign(inst.meal, { phase: BITE.AIM, t: 0, nudged: 0, waited: 0, isShoved: false, x: fruit.x - MEAL.room })
+  AppleMeal.start(inst.meal, fruit.x - MEAL.room)
 }
 //
 // Up to the apple, a bite, chewing, and after what is left of it wherever it has rolled; then on round its eggs.
@@ -847,39 +837,11 @@ function eat(inst, dt) {
   goal.z = 0
   if (inst.intruder) return goAfterHero(inst)
   if (heard.hero || heard.other) return comeOut(inst)
-  if (!fruit && meal.phase !== BITE.BACK && meal.phase !== BITE.CHEW) return endMeal(inst)
+  if (!fruit && !AppleMeal.isChewing(meal)) return endMeal(inst)
   const jawsX = fruit ? placeToBite(inst, fruit) : head.x
-  meal.over = Math.max(0, Math.min(MEAL.back, head.x - jawsX))
-  if (meal.phase === BITE.AIM) {
-    goal.x = Math.max(head.x, jawsX)
-    if (isStillGoing(inst, fruit)) {
-      meal.waited += dt
-      meal.waited > MEAL.patience && FruitBody.halt(fruit)
-      return
-    }
-    meal.waited = 0
-  } else goal.x = head.x
-  meal.t += dt
-  if (meal.phase === BITE.LUNGE && !meal.isShoved && meal.t >= MEAL_SEC.lunge * MEAL.shutFrom) {
-    meal.isShoved = true
-    FruitBody.push(fruit, MEAL.shove)
-  }
-  if (meal.t < MEAL_SEC[meal.phase]) return
-  meal.phase === BITE.LUNGE && takeBite(inst, fruit)
-  meal.phase = BITE_NEXT[meal.phase]
-  meal.t = 0
-  meal.isShoved = false
-}
-//
-// On its way to the apple, knocking it on; it waits till it lies still.
-//
-function isStillGoing({ head, goal, meal }, fruit) {
-  if (meal.t > 0) return false
-  if (meal.left === MEAL.bites && meal.nudged < MEAL.nudges.length && goal.x - head.x < MEAL.nudgeGap && !FruitBody.isRolling(fruit)) {
-    FruitBody.push(fruit, MEAL.nudges[meal.nudged++])
-    return true
-  }
-  return FruitBody.isRolling(fruit) || goal.x - head.x > NEAR / 2
+  inst.over = Math.max(0, Math.min(MEAL.back, head.x - jawsX))
+  goal.x = AppleMeal.isAiming(meal) ? Math.max(head.x, jawsX) : head.x
+  AppleMeal.step(meal, fruit, goal.x - head.x, dt) && onPiece(inst, fruit)
 }
 //
 // Where its head is to be for its jaws' tips to meet where the next bite ends, however steep the ground: the first place left of the apple
@@ -904,72 +866,52 @@ function pitchAtMeal({ body, food }, slope) {
   const head = body.segments[0]
   return Math.atan2(fruit.y - head.y, Math.max(1, fruit.x - head.x)) - body.mouth * JAW_OPEN / 2
 }
-function takeBite(inst, fruit) {
+function onPiece(inst, fruit) {
   const { meal, food, body, isOwnMeal } = inst
-  FruitBody.bite(fruit, LEFT, meal.left, Math.random)
-  meal.left--
-  body.mouthful = 1
-  inst.chewed = 0
+  body.mouthful = meal.mouthful
   dropCrumbs(inst)
   food.onBite(fruit.x)
-  if (meal.left <= 0) return food.finish(fruit, isOwnMeal)
-  const drift = fruit.x - meal.x
-  const isAway = drift > MEAL.drift ? false : drift < -MEAL.drift || Math.random() < MEAL.away
-  FruitBody.push(fruit, (isAway ? 1 : -1) * laterOf(MEAL.jerk))
+  meal.left <= 0 && food.finish(fruit, isOwnMeal)
 }
 //
 // The piece in its jaws, whatever it does meanwhile.
 //
 function chew(inst, dt) {
-  const { body } = inst
-  if (body.mouthful <= 0) return
-  const was = Math.floor(inst.chewed)
-  inst.chewed += dt * CHEW.hz
-  if (Math.floor(inst.chewed) === was) return
-  body.mouthful = Math.max(0, 1 - Math.floor(inst.chewed) / CHEW.bites)
+  const { body, meal } = inst
+  if (!AppleMeal.chew(meal, dt)) return
+  body.mouthful = meal.mouthful
   dropCrumbs(inst)
 }
-function dropCrumbs(inst) {
-  const { body, mouth, crumbs } = inst
+function dropCrumbs({ body, mouth, meal }) {
   mouthAt(body, mouth)
-  AppleCrumb.spill(crumbs, mouth.x, mouth.y, 0, CHEW.crumbs)
+  AppleMeal.spill(meal, mouth)
 }
-function drawMorsel({ body, crumbs, chewed }, x, y) {
-  AppleCrumb.drawPiece(crumbs, x, y, Math.sqrt(body.mouthful) * CHEW.size, Math.floor(chewed) * CHEW.turn, 1)
+function drawMorsel({ meal }, x, y) {
+  AppleMeal.drawPiece(meal, x, y)
 }
 function endMeal(inst) {
-  inst.meal.left = MEAL.bites
-  inst.meal.over = 0
+  AppleMeal.renew(inst.meal)
+  inst.over = 0
   inst.isHungry = false
   inst.doing = DOING.HOME
 }
-//
-// How open its jaws are at its meal: 0 … 1.
-//
-function jawsAtMeal({ phase, t }) {
-  const share = t / MEAL_SEC[phase]
-  if (phase === BITE.AIM) return Math.min(1, share * 1.5)
-  if (phase === BITE.LUNGE) return share < MEAL.shutFrom ? 1 : (1 - share) / (1 - MEAL.shutFrom)
-  return phase === BITE.CHEW ? MEAL.part * Math.sin(Math.PI * MEAL.times * share) ** 2 : 0
-}
-function liftAtMeal({ phase }) {
-  return phase === BITE.CHEW || phase === BITE.BACK ? LIFT.chew : LIFT.bite
+function liftAtMeal(meal) {
+  return AppleMeal.isChewing(meal) ? LIFT.chew : LIFT.bite
 }
 //
 // How far back along its trail its head is: drawn back between two bites, at the apple as it lunges.
 //
 function drawBack(inst, dt) {
-  const { meal } = inst
+  const { meal, over } = inst
   const isEating = inst.doing === DOING.EAT
-  const isAt = !isEating || (meal.phase === BITE.AIM && meal.t <= 0)
-  if (isEating && meal.phase === BITE.LUNGE) {
-    const share = Math.min(1, meal.t / MEAL_SEC.lunge / MEAL.shutFrom)
-    inst.pull = meal.over + (meal.from - meal.over) * (1 - share * share * (3 - 2 * share))
+  const shot = isEating ? AppleMeal.lungeShare(meal) : null
+  if (shot !== null) {
+    inst.pull = over + (inst.pullFrom - over) * (1 - shot)
     return
   }
-  const to = (isEating ? meal.over : 0) + (isAt ? 0 : MEAL.pull)
+  const to = (isEating ? over : 0) + (!isEating || AppleMeal.isComingUp(meal) ? 0 : MEAL.pull)
   inst.pull += (to - inst.pull) * Math.min(1, dt * PULL_EASE)
-  meal.from = inst.pull
+  inst.pullFrom = inst.pull
 }
 //
 // Round them, till its head lies before them.
@@ -1134,7 +1076,7 @@ function slopeUnder({ head, body }) {
   const way = Math.cos(head.yaw)
   return Math.atan((body.landAt(head.x + SLOPE_PX) - body.landAt(head.x - SLOPE_PX)) / (SLOPE_PX * 2)) * way
 }
-function drawNest({ k, crumbs }, nest) {
+function drawNest({ k, meal: { crumbs } }, nest) {
   drawStaticDecorSprite(k, nest)
   AppleCrumb.onDraw(crumbs)
 }

@@ -5,8 +5,11 @@ import * as Solid from './cave-solid.js'
 // tablet's graphics chip, and much of that lies behind solid soil or a nearer layer's solid rock. The window is
 // looked through in cells of the terrain's map (cave-solid.js), MARGIN of them more a side (the
 // camera shakes): for each, how far back one sees there. The cells a
-// layer shows in are put together into as few rects as come easily, and only
+// layer shows in, and has anything in itself, are put together into as few rects as come easily, and only
 // those are drawn: the same picture, pixel for pixel.
+//
+// The terrain's own tiles go by it too (onUpdateBare): they are drawn but for their bare cells — over a lake's
+// open hall they are more air than soil, and a texture's clear pixels cost the chip as much as painted ones.
 //
 // Worked out anew only when the window or a layer has moved. The rects of a
 // layer are four numbers each in one row, its mesh's points and uvs made once
@@ -46,7 +49,32 @@ export function onUpdate(inst, view, ground, layers) {
   if (isSame(inst, view, ground)) return
   layGrid(inst, view, ground.cell)
   lookThrough(inst.grid, ground, layers)
-  for (let n = 0; n < layers.length; n++) gather(inst.grid, inst.shown[n], layers.length - n, ground.cell)
+  for (let n = 0; n < layers.length; n++) {
+    passBare(inst.grid, layers[n], ground.cell)
+    gather(inst.grid, inst.shown[n], layers.length - n, ground.cell)
+  }
+}
+
+/**
+ * Finds where a picture of the terrain's size has anything in it.
+ * @param {Object} inst - Cover inst, of one layer
+ * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
+ * @param {Object} ground - The terrain's cells (cave-solid.js)
+ */
+export function onUpdateBare(inst, view, ground) {
+  if (isSame(inst, view, ground)) return
+  const { grid } = inst
+  const { cell } = ground
+  layGrid(inst, view, cell)
+  grid.used.fill(0, 0, grid.cols * grid.rows)
+  for (let row = 0, i = 0; row < grid.rows; row++) {
+    const y = (grid.row + row) * cell
+    for (let col = 0; col < grid.cols; col++, i++) {
+      const x = (grid.col + col) * cell
+      grid.depth[i] = Solid.isBare(ground, x, y, x + cell, y + cell) ? 0 : 1
+    }
+  }
+  gather(grid, inst.shown[0], 1, cell)
 }
 
 /**
@@ -61,7 +89,7 @@ export function forget(inst) {
  * Draws a picture laid over a rect, only where a layer shows.
  * @param {Object} inst - Cover inst
  * @param {number} n - The layer (its index)
- * @param {{sprite: string, pos: {x: number, y: number}, width: number, height: number, opacity: number}} picture - The picture as k.drawSprite takes it, its sprite a texture of its own
+ * @param {{sprite: string, pos: {x: number, y: number}, width: number, height: number, opacity: number}} picture - The picture as k.drawSprite takes it, its sprite a texture of its own (it may be a part of what the rects lie over)
  */
 export function onDraw(inst, n, picture) {
   const { rects, count } = inst.shown[n]
@@ -69,7 +97,10 @@ export function onDraw(inst, n, picture) {
   if (!frame || !count) return
   const { mesh, draw } = inst
   fitMesh(inst.k, mesh, count * CORNERS)
-  for (let i = 0; i < count; i++) layRect(mesh, i * CORNERS, rects, i * SIDES, picture, frame.q)
+  let laid = 0
+  for (let i = 0; i < count; i++) reaches(rects, i * SIDES, picture) && layRect(mesh, laid++ * CORNERS, rects, i * SIDES, picture, frame.q)
+  if (!laid) return
+  laid < count && fitMesh(inst.k, mesh, laid * CORNERS)
   draw.pts = mesh.pts
   draw.uv = mesh.uv
   draw.indices = mesh.indices
@@ -120,19 +151,32 @@ function depthAt(layers, x, y, cell) {
   }
   return layers.length
 }
-function hides({ solid, isHiding, spot, w, h, tw, th }, x, y, cell) {
-  if (!isHiding) return false
-  const across = tw / w
-  const down = th / h
-  return Solid.covers(solid, (x - spot.x) * across, (y - spot.y) * down, (x + cell - spot.x) * across, (y + cell - spot.y) * down)
+function hides(layer, x, y, cell) {
+  return layer.isHiding && isAll(Solid.covers, layer, x, y, cell)
 }
 //
-// The cells where one sees at least `depth` layers back, put together: each
+// Whether all of a layer's picture there is so.
+//
+function isAll(isSo, { solid, spot, w, h, tw, th }, x, y, cell) {
+  const across = tw / w
+  const down = th / h
+  return isSo(solid, (x - spot.x) * across, (y - spot.y) * down, (x + cell - spot.x) * across, (y + cell - spot.y) * down)
+}
+//
+// The cells where a layer has nothing to show are done with before they are gathered.
+//
+function passBare(grid, layer, cell) {
+  for (let row = 0, i = 0; row < grid.rows; row++) {
+    const y = (grid.row + row) * cell
+    for (let col = 0; col < grid.cols; col++, i++) grid.used[i] = Number(isAll(Solid.isBare, layer, (grid.col + col) * cell, y, cell))
+  }
+}
+//
+// The cells where one sees at least `depth` layers back, but for those done with (`used`), put together: each
 // run of a row goes on down as long as all of it does.
 //
 function gather(grid, shown, depth, cell) {
   const { cols, rows, used } = grid
-  used.fill(0, 0, cols * rows)
   shown.count = 0
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
@@ -180,6 +224,9 @@ function fitMesh(k, { pts, uv, indices, spare }, count) {
   uv.length = count
   for (let n = indices.length / TRIANGLES * CORNERS; n < count; n += CORNERS) indices.push(n, n + 1, n + 2, n, n + 2, n + 3)
   indices.length = count / CORNERS * TRIANGLES
+}
+function reaches(rects, at, { pos, width, height }) {
+  return rects[at] < pos.x + width && rects[at + 2] > pos.x && rects[at + 1] < pos.y + height && rects[at + 3] > pos.y
 }
 //
 // One rect of the picture, no farther than its edges.

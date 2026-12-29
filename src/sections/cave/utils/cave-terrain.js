@@ -2,6 +2,7 @@ import * as BakeCache from '../../../utils/bake-cache.js'
 import { pauseWhenDue } from '../../../utils/page-yield.js'
 import { unloadSprite } from '../../../utils/sprite-unload.js'
 import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax-grain.js'
+import * as Cover from './cave-cover.js'
 import * as Layout from './cave-layout.js'
 import * as MossFront from './cave-moss-front.js'
 import * as Scene from './cave-scene.js'
@@ -18,14 +19,14 @@ import * as Solid from './cave-solid.js'
 // moss that is drawn over the hero (cave-moss-front.js), cut out of each tile
 // as it is baked: where the store has none of it, the tiles are painted anew.
 // So do the cells of SOLID_CELL px that are solid soil (cave-solid.js): the back
-// wall is not drawn behind them.
+// wall is not drawn behind them — and those with nothing in them: the tiles are drawn without them (cave-cover.js).
 //
 const SPRITE_PREFIX = 'cave0-terrain-v2-'
 const TILE_W = 1200
 const TILE_H = 750
 const GRAIN_SEED = 9200
 const SOLID_CELL = 30
-const SOLID_BAKE = 'terrain-solid'
+const SOLID_BAKE = 'terrain-cells'
 //
 // A first bake builds the soil layers before its tiles (Scene.buildLayers),
 // the most of its time: LAYERS_SHARE of the progress told (create's
@@ -49,7 +50,7 @@ export function create(cfg) {
   const tiles = layTiles()
   bakedFor.has(k) || bakeTiles(k, tiles, cfg.onProgress)
   bakedFor.add(k)
-  return { k, tiles, moss: mossFor.get(k), solid: solidFor.get(k) }
+  return { k, tiles, moss: mossFor.get(k), solid: solidFor.get(k), cover: Cover.create(k, 1), draw: { sprite: '', pos: null, width: 0, height: 0, opacity: 1 } }
 }
 
 /**
@@ -122,12 +123,13 @@ export function isBaked(k) {
 }
 
 /**
- * Draws the tiles the window overlaps.
+ * Draws the tiles the window overlaps, but for their bare cells.
  * @param {Object} inst - Terrain instance
  * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
  */
 export function onDraw(inst, view) {
-  inst.tiles.forEach(tile => drawTile(inst.k, tile, view))
+  Cover.onUpdateBare(inst.cover, view, inst.solid)
+  inst.tiles.forEach(tile => drawTile(inst, tile, view))
 }
 
 /**
@@ -165,9 +167,13 @@ function layTiles() {
   }
   return tiles
 }
-function drawTile(k, t, view) {
-  t.x < view.right && t.x + t.w > view.left && t.y < view.bottom && t.y + t.h > view.top &&
-    k.drawSprite({ sprite: t.name, pos: k.vec2(t.x, t.y) })
+function drawTile({ cover, draw }, t, view) {
+  if (t.x >= view.right || t.x + t.w <= view.left || t.y >= view.bottom || t.y + t.h <= view.top) return
+  draw.sprite = t.name
+  draw.pos = t
+  draw.width = t.w
+  draw.height = t.h
+  Cover.onDraw(cover, 0, draw)
 }
 function bakeTiles(k, tiles, onProgress = null) {
   for (const share of tileSteps(k, tiles)) onProgress?.(share)

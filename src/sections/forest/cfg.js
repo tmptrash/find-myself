@@ -183,7 +183,7 @@ const APPLE_BUG = {
   climbOut: { speed: 620, dashMin: 0.6, dashMax: 0.6, pauseMin: 0, pauseMax: 0, dashStart: 0.5 },
   climbOutHop: 0.1,                 // Seconds from the lip to the doorway beside it
   pileMax: 3,                       // Apples stored at the far end; with that many there it eats the next one
-  eatBites: 8
+  eatBites: 6
 }
 
 //

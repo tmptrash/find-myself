@@ -1,9 +1,10 @@
 //
 // What a forest animal has bitten off an apple: the piece in its mouth, drawn by whoever chews it, and the crumbs that drop from there,
-// fall, lie for a while and fade. The runner birds (runner-birds.js) and the centipede in its cave (den-centipede.js) eat with them.
+// fall, lie for a while and fade. The runner birds (runner-birds.js) eat with them, and whoever eats as in forest-apple-meal.js.
 //
 const TAU = Math.PI * 2
 const RAD_TO_DEG = 180 / Math.PI
+const TINT_FULL = 255
 //
 // A crumb: its size (of the piece), how it flies off (px/s), falls and lies, seconds, the last `fade` of them going. No more than `most` at once.
 //
@@ -15,10 +16,12 @@ const CRUMB = { size: { least: 0.22, range: 0.24 }, side: 34, up: { least: 8, ra
  * @param {Object} cfg.k - Kaplay inst
  * @param {{sprite: string, size: number}} cfg.piece - What a piece of the apple looks like, how wide it is (world px)
  * @param {(x: number) => number} cfg.groundAt - The ground's top at an X
+ * @param {number} [cfg.deep=0] - How far (px) under that top some of them come to lie: the ground is seen a little from above
+ * @param {Object} [cfg.tint] - Kaplay color over them (they lie in the dark)
  * @returns {Object} Crumbs inst
  */
-export function create({ k, piece, groundAt }) {
-  return { k, piece, groundAt, at: k.vec2(0, 0), crumbs: [] }
+export function create({ k, piece, groundAt, deep = 0, tint = k.rgb(TINT_FULL, TINT_FULL, TINT_FULL) }) {
+  return { k, piece, groundAt, deep, tint, at: k.vec2(0, 0), crumbs: [] }
 }
 
 /**
@@ -33,7 +36,7 @@ export function spill(inst, x, y, vx, most) {
   const { crumbs } = inst
   const n = Math.min(CRUMB.most - crumbs.length, Math.ceil(Math.random() * most))
   for (let i = 0; i < n; i++) {
-    crumbs.push({ x, y, vx: vx + (Math.random() - 0.5) * 2 * CRUMB.side, vy: -laterOf(CRUMB.up), size: laterOf(CRUMB.size), turn: Math.random() * TAU, left: laterOf(CRUMB.sec) })
+    crumbs.push({ x, y, vx: vx + (Math.random() - 0.5) * 2 * CRUMB.side, vy: -laterOf(CRUMB.up), size: laterOf(CRUMB.size), turn: Math.random() * TAU, deep: Math.random() * inst.deep, left: laterOf(CRUMB.sec) })
   }
 }
 
@@ -70,17 +73,17 @@ export function onDraw(inst) {
  * @param {number} turn - Rad
  * @param {number} opacity - 0 … 1
  */
-export function drawPiece({ k, piece, at }, x, y, size, turn, opacity) {
+export function drawPiece({ k, piece, tint, at }, x, y, size, turn, opacity) {
   at.x = x
   at.y = y
-  k.drawSprite({ sprite: piece.sprite, pos: at, width: piece.size * size, height: piece.size * size, anchor: 'center', angle: turn * RAD_TO_DEG, opacity })
+  k.drawSprite({ sprite: piece.sprite, pos: at, width: piece.size * size, height: piece.size * size, anchor: 'center', angle: turn * RAD_TO_DEG, color: tint, opacity })
 }
 //
 // One of them on, till it lies.
 //
 function drop(inst, crumb, dt) {
   crumb.left -= dt
-  const floor = inst.groundAt(crumb.x) - CRUMB.over
+  const floor = inst.groundAt(crumb.x) - CRUMB.over + crumb.deep
   if (crumb.vy === 0 && crumb.y >= floor) return
   crumb.vy += CRUMB.fall * dt
   crumb.x += crumb.vx * dt

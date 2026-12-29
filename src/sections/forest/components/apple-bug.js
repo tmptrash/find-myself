@@ -10,6 +10,8 @@ import * as Ants from './ants.js'
 import * as WaterFlower from './water-flower.js'
 import * as Predator from './predator.js'
 import * as TreeFruit from '../utils/forest-tree-fruit.js'
+import * as AppleCrumb from '../utils/forest-apple-crumb.js'
+import * as AppleMeal from '../utils/forest-apple-meal.js'
 import * as FruitBody from '../utils/forest-fruit-body.js'
 import * as Fireflies from '../utils/forest-fireflies.js'
 import * as Sound from '../../../utils/sound.js'
@@ -52,7 +54,9 @@ import { getRGB } from '../../../utils/helper.js'
 // the bottom, and climbs back up the same way, head up, to come out.
 //
 // With an apple it runs along the cave's floor to the far end and stores
-// the apple in a pile there, or eats it bite by bite once the pile is full,
+// the apple in a pile there, or eats it once the pile is full: it knocks it on
+// with its snout, bites pieces off it, which it chews, crumbs falling, and goes
+// after what is left of it as it rolls (forest-apple-meal.js),
 // then rests. An apple falling up there sends it rushing back out at once:
 // one in its mouth it drops where it stands.
 //
@@ -499,19 +503,34 @@ const HEAD_AHEAD_MIN = 6
 // Tunnel: full size like the apples there; its body follows the floor's
 // slope measured SLOPE_SPAN to either side. It puts an apple down over
 // PUT_DURATION. The pile's places are in apple radii from the pile's spot
-// (the third on top of the two), an apple it eats lies EAT_DX radii before
-// the pile, and it bites every BITE_CYCLE (head down for its first half),
-// creeping up to what is left of the apple, its mouth BITE_INTO into it.
+// (the third on top of the two), an apple it eats it puts down EAT_DX radii before
+// the pile, letting it go at PUT_PACE px/s.
 //
 const SLOPE_SPAN = 12
 const PUT_DURATION = 0.3
 const PILE_SLOTS = [{ dx: 0, up: 0 }, { dx: -1.9, up: 0 }, { dx: -0.95, up: 1.7 }]
 const PILE_SIZE = Math.min(PARAMS.pileMax, PILE_SLOTS.length)
-const EAT_DX = -4.4
-const BITE_CYCLE = 0.55
-const BITE_INTO = 0.8
-const EAT_CREEP = 6
+const EAT_DX = -6.4
+const PUT_PACE = 14
 const APPLE_FLOOR_SINK = 1
+//
+// How it eats (forest-apple-meal.js tells what the numbers are): it steps after the apple at EAT.creep px/s, for a bite it leans EAT.pull px
+// back on its feet and thrusts forward; chewing it holds its head up by EAT.up rad and tosses it by EAT.toss at every squash. Its lips are
+// EAT.into px past where a bite ends. The piece in its mouth lies EAT.at of the way from its throat to its lips, let down by EAT.down px with
+// its jaw wide open. Its crumbs lie EAT.spread px deep over the cave's floor.
+//
+const MEAL_WAY = {
+  bites: PARAMS.eatBites, nudges: [70, 45], nudgeGap: 3, near: 1.5, shutFrom: 0.6, shove: 16, jerk: { least: 38, range: 34 }, drift: 8, times: 4, part: 0.3, patience: 2,
+  sec: { aim: 0.34, lunge: 0.18, back: 0.24, chew: 0.86 },
+  piece: { bites: 5, hz: 4.6, crumbs: 3, size: 1.15, held: 0.55, turn: 0.7 }
+}
+const EAT = { creep: 62, pull: 7, ease: 14, up: -0.16, toss: 0.12, into: 1, at: 0.6, down: 2.4, spread: 5 }
+//
+// An apple in its cave rolls from the shaft's foot to the pile, ROLL_GAP radii off that. One it dropped there it knocks on running into it,
+// at KNOCK_ON of its own pace.
+//
+const ROLL_GAP = 2
+const KNOCK_ON = 0.9
 const EATER_ON_LEFT = Math.PI
 //
 // Burrow: clear ground on each side of its picture.
@@ -590,8 +609,12 @@ export function create(cfg) {
     pile: [],
     put: null,
     meal: null,
-    bitesLeft: 0,
-    biteT: 0,
+    eating: null,
+    eatX: 0,
+    pull: 0,
+    pullFrom: 0,
+    rollX: tunnelX + tunnel.restX,
+    caveFloorAt: null,
     lakeX2,
     standX: lakeX2 + PARAMS.lakeStandMin,
     standLeft: 0,
@@ -701,6 +724,8 @@ export function create(cfg) {
   inst.x = inst.restX
   inst.goalX = inst.restX
   inst.floor = inst.tunnelFloor
+  inst.caveFloorAt = floorY.bind(null, inst.tunnelFloor)
+  inst.eating = createMeal(inst)
   inst.way = Way.create({ surfaceY: groundY, wallX: inst.mouthX1, floor: inst.tunnelFloor, high: Pose.middleHigh(bug.unit) })
   inst.ground = WalkLine.create(x => surfaceAt(inst, x))
   updateFloor(inst, 0)
@@ -912,6 +937,8 @@ function onUpdate(inst) {
   updateBody(inst, dt)
   updateLegs(inst, dt)
   updateTongue(inst, dt)
+  chewApple(inst, dt)
+  rollApples(inst, dt)
   rotLoose(inst, dt)
   if (inst.floor) return
   checkWater(inst)
@@ -1311,39 +1338,116 @@ function tickStore(inst, dt) {
   inst.state = STATES.REST
 }
 function startEat(inst, fruit, spot) {
-  inst.meal = { fruit, x: spot.x, y: spot.y }
-  inst.bitesLeft = PARAMS.eatBites
-  inst.biteT = 0
+  inst.meal = lieInCave(inst, fruit, spot.x, spot.y, PUT_PACE)
+  inst.eatX = inst.x
+  inst.pull = 0
+  AppleMeal.renew(inst.eating)
+  AppleMeal.start(inst.eating, spot.x)
   inst.state = STATES.EAT
 }
 //
-// Bite by bite like the crawler: it creeps up to what is left of the apple,
-// dips its head and takes a piece off its near side as the head comes up;
-// the last bite finishes it.
+// Up to the apple, a bite, chewing, and after what is left of it wherever it has rolled; the last piece chewed, it rests.
 //
 function tickEat(inst, dt) {
-  const { meal } = inst
-  const reach = FruitBody.reach(meal.fruit, EATER_ON_LEFT)
-  const biteX = meal.x - reach * BITE_INTO - inst.bug.reach.low * inst.zoom
-  inst.x += (biteX - inst.x) * Math.min(1, dt * EAT_CREEP)
+  const { meal, eating } = inst
+  if (!meal && !AppleMeal.isChewing(eating)) {
+    restHead(inst)
+    inst.state = STATES.REST
+    return
+  }
+  const gap = meal && AppleMeal.isAiming(eating) ? stepToApple(inst, meal.fruit, dt) : 0
+  AppleMeal.step(eating, meal?.fruit ?? null, gap, dt) && onPiece(inst)
+  leanBack(inst, dt)
+  inst.x = inst.eatX - inst.pull
   inst.vx = 0
-  const half = BITE_CYCLE * 0.5
-  const wasDown = inst.biteT < half
-  inst.biteT += dt
-  inst.headTarget = inst.biteT < half ? HEAD_GRAB_DIP : 0
-  wasDown && inst.biteT >= half && takeBite(inst)
-  if (inst.biteT < BITE_CYCLE) return
-  inst.biteT = 0
-  if (inst.bitesLeft > 0) return
-  TreeFruit.forgetForestFruitBites(inst.k, meal.fruit)
-  inst.meal = null
-  inst.state = STATES.REST
+  if (AppleMeal.isChewing(eating) || !inst.meal) tossHead(inst)
+  else aimHead(inst, inst.meal)
 }
-function takeBite(inst) {
-  const { fruit } = inst.meal
-  FruitBody.bite(fruit, EATER_ON_LEFT, inst.bitesLeft, Math.random)
-  inst.bitesLeft -= 1
+//
+// Its feet go after the apple, either way. Returns how far it still is from where it bites.
+//
+function stepToApple(inst, fruit, dt) {
+  const lipsX = fruit.x - FruitBody.biteLine(fruit, EATER_ON_LEFT, inst.eating.left) + EAT.into
+  const off = Math.max(inst.restX, lipsX - inst.bug.reach.low * inst.zoom) - inst.eatX
+  const go = Math.sign(off) * Math.min(Math.abs(off), EAT.creep * dt)
+  inst.eatX += go
+  return Math.abs(off - go)
+}
+function leanBack(inst, dt) {
+  const shot = AppleMeal.lungeShare(inst.eating)
+  if (shot !== null) {
+    inst.pull = inst.pullFrom * (1 - shot)
+    return
+  }
+  const to = AppleMeal.isComingUp(inst.eating) ? 0 : EAT.pull
+  inst.pull += (to - inst.pull) * Math.min(1, dt * EAT.ease)
+  inst.pullFrom = inst.pull
+}
+function tossHead(inst) {
+  inst.craneTarget = 0
+  inst.headTarget = EAT.up - EAT.toss * AppleMeal.jawsAt(inst.eating) / MEAL_WAY.part
+}
+function onPiece(inst) {
+  spillCrumbs(inst)
   inst.squashLoud = 1
+  squashFood(inst)
+  if (inst.eating.left > 0) return
+  TreeFruit.forgetForestFruitBites(inst.k, inst.meal.fruit)
+  inst.meal = null
+}
+//
+// The piece in its mouth, whatever it does meanwhile; crumbs only down in its cave: they lie on the floor there.
+//
+function chewApple(inst, dt) {
+  const { eating } = inst
+  AppleCrumb.onUpdate(eating.crumbs, dt)
+  if (!AppleMeal.chew(eating, dt)) return
+  inst.floor && !inst.wall && spillCrumbs(inst)
+  inst.squashLoud = CHEW_LOUD
+  squashFood(inst)
+}
+function spillCrumbs(inst) {
+  AppleMeal.spill(inst.eating, mouthWorld(inst))
+}
+function createMeal(inst) {
+  const { k, levelInst: { treeApples }, deepColor } = inst
+  const tint = k.rgb(TINT_FULL, TINT_FULL, TINT_FULL)
+  shade(tint, null, deepColor, PARAMS.tunnelBugDark)
+  return AppleMeal.create({ k, piece: TreeFruit.forestFruitPiece(k, treeApples.picture), groundAt: inst.caveFloorAt, way: MEAL_WAY, deep: EAT.spread, tint })
+}
+//
+// An apple let go in its cave: from there on a body that rolls over the floor.
+//
+function lieInCave(inst, fruit, x, y, pace) {
+  Object.assign(fruit, { x, y, isRolledFar: true, _restFloorY: inst.caveFloorAt(x) })
+  FruitBody.push(fruit, pace)
+  return { fruit, x, y, room: { x1: Math.min(x, inst.rollX), x2: inst.pileX + (PILE_SLOTS[1].dx - ROLL_GAP) * fruit.r } }
+}
+function rollApples(inst, dt) {
+  inst.meal && rollApple(inst, inst.meal, dt)
+  for (let i = 0; i < inst.loose.length; i++) {
+    knockOn(inst, inst.loose[i])
+    rollApple(inst, inst.loose[i], dt)
+  }
+}
+function rollApple(inst, item, dt) {
+  const { fruit, room } = item
+  if (!FruitBody.isRolling(fruit)) return
+  FruitBody.roll(fruit, dt, room, inst.caveFloorAt)
+  FruitBody.isRolling(fruit) || FruitBody.settle(fruit)
+  item.x = fruit.x
+  item.y = fruit.y
+}
+//
+// One lying in its way goes on before its snout.
+//
+function knockOn(inst, { fruit, room }) {
+  if (!inst.floor || inst.wall || inst.turnT < 1 || inst.vx === 0) return
+  const way = Math.sign(inst.vx)
+  const ahead = (fruit.x - inst.x) * way - inst.bug.reach.low * inst.zoom
+  const isStuck = way > 0 ? fruit.x >= room.x2 : fruit.x <= room.x1
+  if (isStuck || Math.abs(ahead) > fruit.r || FruitBody.pace(fruit) * way >= Math.abs(inst.vx) * KNOCK_ON) return
+  FruitBody.push(fruit, inst.vx * KNOCK_ON)
 }
 //
 // Back to the foot of the shaft's left wall, its front just short of the
@@ -1417,16 +1521,15 @@ function rotLoose(inst, dt) {
 }
 function finishPut(inst) {
   const { fruit, put } = inst
-  const item = { fruit, x: put.x, y: put.y }
-  put.eat ? inst.loose.push(item) : inst.pile.push(item)
+  put.eat ? inst.loose.push(lieInCave(inst, fruit, put.x, put.y, PUT_PACE)) : inst.pile.push({ fruit, x: put.x, y: put.y })
   inst.carrying = false
   inst.fruit = null
   inst.put = null
 }
 function dropInTunnel(inst) {
   const { fruit } = inst
-  const x = mouthWorld(inst).x + inst.f * fruit.r * APPLE_HOLD_AHEAD
-  inst.loose.push({ fruit, x, y: floorY(inst.tunnelFloor, x) - fruit.r + APPLE_FLOOR_SINK })
+  const { x, y } = mouthWorld(inst)
+  inst.loose.push(lieInCave(inst, fruit, x + inst.f * fruit.r * APPLE_HOLD_AHEAD, y, inst.vx * KNOCK_ON))
   inst.carrying = false
   inst.fruit = null
 }
@@ -2386,16 +2489,16 @@ function jawTarget(inst) {
   if (phase === TONGUE.AIM) return JAW.AIM
   if (phase !== TONGUE.IDLE || inst.state === STATES.GRAB) return JAW.WIDE
   if (inst.state === STATES.BITE) return inst.dropBitten ? JAW.SHUT : JAW.WIDE
-  if (inst.state === STATES.EAT) return inst.headTarget > 0 ? JAW.WIDE : JAW.SHUT
+  if (inst.state === STATES.EAT) return Math.min(JAW.WIDE, AppleMeal.jawsHeld(inst.eating) + AppleMeal.jawsAt(inst.eating))
   if (inst.chewLeft > 0) return CHEW_OPEN * (1 - Math.cos((CHEW_TIME - inst.chewLeft) * CHEW_HZ * Math.PI * 2)) / 2
-  return inst.carrying ? JAW.HOLD : JAW.SHUT
+  return inst.carrying ? JAW.HOLD : AppleMeal.jawsHeld(inst.eating)
 }
 //
 // The way its pupil looks, on its head (each axis -1 … 1).
 //
 function updateGaze(inst, dt) {
   const { gaze } = inst
-  const target = inst.tongue.prey ?? (inst.stalk?.isShot ? null : inst.stalk?.prey) ?? inst.fruit
+  const target = inst.tongue.prey ?? (inst.stalk?.isShot ? null : inst.stalk?.prey) ?? inst.fruit ?? inst.meal
   if (target) {
     const frame = headFrame(inst)
     const eye = framePoint(inst, frame, headPoint(inst, inst.bug.eye))
@@ -2744,6 +2847,7 @@ function onDrawTunnel(inst) {
   for (let i = 0; i < inst.pile.length; i++) drawTunnelApple(inst, inst.pile[i])
   for (let i = 0; i < inst.loose.length; i++) drawTunnelApple(inst, inst.loose[i])
   inst.meal && drawTunnelApple(inst, inst.meal)
+  AppleCrumb.onDraw(inst.eating.crumbs)
 }
 function drawTunnelApple(inst, { fruit, x, y, rot = 0 }) {
   TreeFruit.drawForestFruitAt(inst.k, fruit, x, y, { opacity: 1 - rot })
@@ -2840,6 +2944,7 @@ function drawSide(inst, legs, head) {
   StripMesh.onDraw(inst.skin, bug.skin.tile, inst.tint)
   drawPart(inst, head, bug.heads[Math.round(inst.jaw * (bug.heads.length - 1))], ORIGIN, headAngle(inst), inst.tint)
   inst.chewLeft > 0 && drawChewed(inst, head)
+  inst.eating.mouthful > 0 && drawAppleInMouth(inst, head)
   drawEye(inst, head, 1)
   drawLegs(inst, legs, false)
 }
@@ -2882,6 +2987,14 @@ function drawChewed(inst, head) {
   if (left <= 0) return
   const at = headPoint(inst, { x: throat.x + (lips.x - throat.x) * CHEW_AT, y: throat.y + (lips.y - throat.y) * CHEW_AT })
   k.drawCircle({ pos: vecOf(k, framePoint(inst, head, at)), radius: (chewed.radius ?? ANT_R) * left * Math.min(1, inst.jaw / CHEW_OPEN), color: chewed.radius ? Fireflies.forestMidgeColor(inst.midges) : inst.antColor })
+}
+//
+// The piece of the apple it chews, between its parted lips.
+//
+function drawAppleInMouth(inst, head) {
+  const { bug: { lips, throat }, jaw } = inst
+  const { x, y } = framePoint(inst, head, headPoint(inst, { x: throat.x + (lips.x - throat.x) * EAT.at, y: throat.y + (lips.y - throat.y) * EAT.at + EAT.down * jaw }))
+  AppleMeal.drawPiece(inst.eating, x, y)
 }
 //
 // The pupil on one eye's white with its glint; seen from its side it is

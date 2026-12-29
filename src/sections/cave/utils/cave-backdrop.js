@@ -21,7 +21,7 @@ import * as Solid from './cave-solid.js'
 // a side. It is painted once, film-grained, loaded as a sprite of its own
 // and kept between visits under the window's size (bake-cache.js; one
 // painted with the layers panel's numbers is not kept). A frame draws of a
-// layer only what no solid soil nor a nearer layer's solid rock hides
+// layer only where it has anything, and no solid soil nor a nearer layer's solid rock hides it
 // (cave-cover.js), by the cells of SOLID_CELL painted px read
 // off each picture as it is baked (cave-solid.js).
 //
@@ -55,7 +55,7 @@ const GRAIN_SEED = 9400
 const GRAIN = 0.4
 const NAME = 'cave0-rocks'
 const SOLID_CELL = 4
-const SOLID_TAG = '-solid'
+const SOLID_TAG = '-cells'
 const WORKER_WAIT = 5000
 const RGBA = 4
 const HALF = 0.5

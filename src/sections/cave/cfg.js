@@ -93,25 +93,8 @@ export const CAVE_CFG = {
     //
     layers: [
       { color: '#0A3746', parallax: [0.07, 0.05], opacity: 1, texel: 3, blur: 4, pitch: 330, share: 0.7, width: [46, 130], ceiling: { y: -345, amp: 185, long: 640 }, ridges: [{ y: 150, amp: 140, long: 520 }], merge: 120, relief: 0.2, haze: 0, foot: 0.35, spires: 0.45 },
-      { color: '#062D3B', parallax: [0.2, 0.13], opacity: 1, texel: 2.5, blur: 1.8, pitch: 760, share: 0.7, width: [120, 270], ceiling: { y: -470, amp: 210, long: 980 }, ridges: [{ y: 390, amp: 180, long: 950 }, { y: 510, amp: 140, long: 760 }], merge: 220, relief: 0.5, haze: 0, foot: 0.5, spires: 0 },
-      { color: '#042631', parallax: [0.38, 0.25], opacity: 1, texel: 2.2, blur: 0.9, pitch: 1120, share: 0.85, width: [150, 300], ceiling: { y: -590, amp: 220, long: 1200 }, ridges: [{ y: 560, amp: 190, long: 1150 }, { y: 690, amp: 150, long: 900 }], merge: 260, relief: 0.55, haze: 0, foot: 0.4, spires: 0 }
-    ],
-    //
-    // The haze that drifts between the layers (cave-haze.js): each a wide soft
-    // cloud drawn over the layer `after`, `alpha` thick at the most, going
-    // `speed` px a second at the most, its slower wave `period` s long;
-    // `amount` and `moving`: sliders of the panel.
-    //
-    haze: {
-      amount: 1,
-      moving: 1,
-      color: '#104656',
-      clouds: [
-        { after: 0, alpha: 0.12, speed: 0.5, period: 88 },
-        { after: 1, alpha: 0.06, speed: 1, period: 61 },
-        { after: 2, alpha: 0.04, speed: 1.8, period: 37 }
-      ]
-    }
+      { color: '#062D3B', parallax: [0.2, 0.13], opacity: 1, texel: 2.5, blur: 1.8, pitch: 760, share: 0.7, width: [120, 270], ceiling: { y: -470, amp: 210, long: 980 }, ridges: [{ y: 390, amp: 180, long: 950 }, { y: 510, amp: 140, long: 760 }], merge: 220, relief: 0.5, haze: 0, foot: 0.5, spires: 0 }
+    ]
   },
   //
   // The decorative plants' underground colours (cave-plant-tone.js): each

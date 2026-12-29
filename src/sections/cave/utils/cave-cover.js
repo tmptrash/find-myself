@@ -1,9 +1,8 @@
 import * as Solid from './cave-solid.js'
 //
-// What of the cave's back wall shows at all: its three layers and the haze
-// between them (cave-backdrop.js) fill the window six times over, the most a
-// frame asks of a tablet's graphics chip, and more than half of that lies
-// behind solid soil or a nearer layer's solid rock. The window is
+// What of the cave's back wall shows at all: its layers
+// (cave-backdrop.js) fill the window once each, the most a frame asks of a
+// tablet's graphics chip, and much of that lies behind solid soil or a nearer layer's solid rock. The window is
 // looked through in cells of the terrain's map (cave-solid.js), MARGIN of them more a side (the
 // camera shakes): for each, how far back one sees there. The cells a
 // layer shows in are put together into as few rects as come easily, and only
@@ -32,7 +31,7 @@ export function create(k, count) {
     grid: { col: 0, row: 0, cols: 0, rows: 0, depth: new Uint8Array(0), used: new Uint8Array(0) },
     shown: Array.from({ length: count }, () => ({ rects: [], count: 0 })),
     mesh: { pts: [], uv: [], indices: [], spare: { pts: [], uv: [] } },
-    draw: { pts: null, uv: null, indices: null, tex: null, color: undefined, opacity: 1 }
+    draw: { pts: null, uv: null, indices: null, tex: null, opacity: 1 }
   }
 }
 
@@ -62,7 +61,7 @@ export function forget(inst) {
  * Draws a picture laid over a rect, only where a layer shows.
  * @param {Object} inst - Cover inst
  * @param {number} n - The layer (its index)
- * @param {{sprite: string, pos: {x: number, y: number}, width: number, height: number, opacity: number, flipX?: boolean, color?: Object}} picture - The picture as k.drawSprite takes it, its sprite a texture of its own
+ * @param {{sprite: string, pos: {x: number, y: number}, width: number, height: number, opacity: number}} picture - The picture as k.drawSprite takes it, its sprite a texture of its own
  */
 export function onDraw(inst, n, picture) {
   const { rects, count } = inst.shown[n]
@@ -75,7 +74,6 @@ export function onDraw(inst, n, picture) {
   draw.uv = mesh.uv
   draw.indices = mesh.indices
   draw.tex = frame.tex
-  draw.color = picture.color
   draw.opacity = picture.opacity
   inst.k.drawPolygon(draw)
 }
@@ -187,13 +185,13 @@ function fitMesh(k, { pts, uv, indices, spare }, count) {
 // One rect of the picture, no farther than its edges.
 //
 function layRect({ pts, uv }, n, rects, at, picture, q) {
-  const { pos, width, height, flipX } = picture
+  const { pos, width, height } = picture
   const x1 = Math.max(pos.x, Math.min(pos.x + width, rects[at]))
   const y1 = Math.max(pos.y, Math.min(pos.y + height, rects[at + 1]))
   const x2 = Math.max(pos.x, Math.min(pos.x + width, rects[at + 2]))
   const y2 = Math.max(pos.y, Math.min(pos.y + height, rects[at + 3]))
-  const u1 = acrossAt(x1, pos.x, width, flipX, q)
-  const u2 = acrossAt(x2, pos.x, width, flipX, q)
+  const u1 = q.x + (x1 - pos.x) / width * q.w
+  const u2 = q.x + (x2 - pos.x) / width * q.w
   const v1 = q.y + (y1 - pos.y) / height * q.h
   const v2 = q.y + (y2 - pos.y) / height * q.h
   pts[n].set(x1, y1)
@@ -204,8 +202,4 @@ function layRect({ pts, uv }, n, rects, at, picture, q) {
   uv[n + 1].set(u2, v1)
   uv[n + 2].set(u2, v2)
   uv[n + 3].set(u1, v2)
-}
-function acrossAt(x, left, width, flipX, q) {
-  const share = (x - left) / width
-  return q.x + (flipX ? 1 - share : share) * q.w
 }

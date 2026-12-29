@@ -36,8 +36,8 @@ import * as Plan from './cave-rock-plan.js'
 // (the bends, the mist's clouds) are worked out at every WARP_EVERY-th or
 // CLOUD_EVERY-th px and evened out between (coarse, fieldAt).
 //
-// The face's numbers, in design px of the nearest layer (a farther one's are
-// smaller by its scale). LEDGE: `every` how far apart, `tilt`, `wave`, `chip`
+// The face's numbers, in design px of a layer whose `merge` is MERGE_UNIT (another's
+// go by its scale). LEDGE: `every` how far apart, `tilt`, `wave`, `chip`
 // the noises its edge runs by (how far each moves it: `amp`), `up` how far above
 // the edge it begins to swell, `nose` its rounded end, `out` how far it moves the
 // outline, `high` how far it stands out, `shade` how far down its shadow
@@ -67,7 +67,7 @@ const DABS = [{ w: 21, h: 36, share: 0.32, seed: 71 }, { w: 9, h: 16, share: 0.3
 const DAB_SLANT = 0.32
 const DAB_RAGGED = 4
 const FOOT_RISE = 380
-const FOOT_NEAR = 250
+const FOOT_NEAR = 125
 const FOOT_DEEP = 190
 const WARP_EVERY = 6
 const CLOUD_EVERY = 12
@@ -458,7 +458,7 @@ function colour(piece, j0, j1, at, out) {
   const behind = n > 0 ? inks.layers[n - 1] : mist
   const next = inks.layers[Math.min(n + 1, cfg.layers.length - 1)]
   const cloudy = base.map((v, c) => (v + next[c]) * HALF)
-  const rise = FOOT_RISE - n / Math.max(1, cfg.layers.length - 1) * FOOT_NEAR
+  const rise = FOOT_RISE - n * FOOT_NEAR
   const pivot = inks.layers[Math.floor(cfg.layers.length / 2)]
   const plain = 1 - DABS.reduce((sum, dab) => sum + dab.share, 0)
   for (let j = Math.max(MARGIN, j0); j < Math.min(h - MARGIN, j1); j++) {

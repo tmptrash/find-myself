@@ -2,9 +2,8 @@ import { CAVE_CFG } from '../cfg.js'
 import * as Row from '../../../utils/panel-row.js'
 //
 // The background's part of the layers panel (cave-layers.js): a slider for
-// each number of cfg `rocks`, the haze's thickness and whether it drifts, and
-// for each layer a row: whether it is drawn, its colour, its opacity and how
-// fast it goes with the camera (across, down). The haze and the layers' boxes
+// each number of cfg `rocks`, and for each layer a row: whether it is drawn, its colour, its opacity and how
+// fast it goes with the camera (across, down). The layers' boxes
 // work at once (`live`); the rest once it is let go: the layers are painted
 // anew for it. A button puts everything back as designed. Only what differs
 // from the design is kept.
@@ -27,7 +26,6 @@ const NUMBERS = [
   { key: 'contrast', min: 0.4, max: 1.8, step: 0.02 },
   { key: 'resolution', min: 0.5, max: 2, step: 0.25 }
 ]
-const HAZE = [{ key: 'amount', min: 0, max: 4, step: 0.1, hasBox: true }, { key: 'moving', min: 0, max: 10, step: 0.5, hasBox: true }]
 const FIELDS = [{ key: 'opacity', title: 'opacity' }, { key: 'parallax', axis: 0, title: 'parallax x' }, { key: 'parallax', axis: 1, title: 'parallax y' }]
 const FIELD_STEP = 0.01
 const FIELD_STYLE = 'flex:1;min-width:0;font:11px monospace'
@@ -49,7 +47,7 @@ export function create({ list, kept, onChange, onLive }) {
   return inst
 }
 function liveAsDesigned() {
-  return { hidden: C.layers.map(() => false), haze: { amount: C.haze.amount, moving: C.haze.moving } }
+  return { hidden: C.layers.map(() => false) }
 }
 //
 // Every row as the numbers are now.
@@ -57,7 +55,6 @@ function liveAsDesigned() {
 function addRows(inst) {
   inst.list.replaceChildren(
     ...NUMBERS.map(number => Row.numberRow(number, inst.rocks[number.key] ?? C[number.key], C[number.key], value => setNumber(inst, number.key, value))),
-    ...HAZE.map(number => Row.numberRow({ ...number, key: `haze ${number.key}` }, inst.live.haze[number.key], C.haze[number.key], value => setHaze(inst, number.key, value))),
     ...C.layers.map((_, n) => layerRow(inst, n)),
     Row.button('as designed', () => putBack(inst))
   )
@@ -100,10 +97,6 @@ function setLayer(inst, n, change) {
 }
 function setShown(inst, n, isOn) {
   inst.live.hidden[n] = !isOn
-  inst.onLive(inst.live)
-}
-function setHaze(inst, key, value) {
-  inst.live.haze[key] = value
   inst.onLive(inst.live)
 }
 function putBack(inst) {

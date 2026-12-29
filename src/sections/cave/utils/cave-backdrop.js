@@ -6,7 +6,6 @@ import { applyForestFilmGrainToCanvas } from '../../forest/utils/forest-parallax
 import { CAVE_CFG } from '../cfg.js'
 import * as Cover from './cave-cover.js'
 import * as Layout from './cave-layout.js'
-import * as Haze from './cave-haze.js'
 import * as Paint from './cave-rock-paint.js'
 import * as Plan from './cave-rock-plan.js'
 import * as Scene from './cave-scene.js'
@@ -14,7 +13,7 @@ import * as Solid from './cave-solid.js'
 //
 // The back of the cave, drawn by code: the layers of cfg `rocks`
 // (their shapes: cave-rock-plan.js, their look: cave-rock-paint.js), each going by its own `parallax` as fast as the world
-// as the camera moves, and the haze between them (cave-haze.js).
+// as the camera moves.
 //
 // A layer is one picture, just as large as the camera's travel can show of
 // it in a window of this size (PAD painted px more a side), a `texel` of the
@@ -22,8 +21,8 @@ import * as Solid from './cave-solid.js'
 // a side. It is painted once, film-grained, loaded as a sprite of its own
 // and kept between visits under the window's size (bake-cache.js; one
 // painted with the layers panel's numbers is not kept). A frame draws of a
-// layer and of the haze on it only what no solid soil nor a nearer layer's
-// solid rock hides (cave-cover.js), by the cells of SOLID_CELL painted px read
+// layer only what no solid soil nor a nearer layer's solid rock hides
+// (cave-cover.js), by the cells of SOLID_CELL painted px read
 // off each picture as it is baked (cave-solid.js).
 //
 // The painting is a second of arithmetic: a worker does it
@@ -96,13 +95,13 @@ export function isLoaded(k) {
  * @returns {Object} Backdrop inst: `rocks` what is drawn, `asked` how many times other numbers were
  */
 export function create(k, view) {
-  return { k, view, rocks: designed(k, view), asked: 0, haze: Haze.create(k), cover: Cover.create(k, C.layers.length), live: { hidden: [], haze: { ...C.haze } } }
+  return { k, view, rocks: designed(k, view), asked: 0, cover: Cover.create(k, C.layers.length), live: { hidden: [] } }
 }
 
 /**
  * Sets what of the back wall needs no new painting (the layers panel).
  * @param {Object} inst - Backdrop inst
- * @param {{hidden: Array<boolean>, haze: {amount: number, moving: number}}} live - Layers left out, the haze's numbers
+ * @param {{hidden: Array<boolean>}} live - Layers left out
  */
 export function setLive(inst, live) {
   Object.assign(inst.live, live)
@@ -111,14 +110,14 @@ export function setLive(inst, live) {
 
 /**
  * Draws every layer where the camera's place puts it, the farthest first,
- * the haze between them, each only where it shows (nothing allocated).
+ * each only where it shows (nothing allocated).
  * @param {Object} inst - Backdrop inst
  * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
  * @param {Object} ground - The solid cells of the soil drawn over it (Terrain inst's `solid`)
  */
 export function onDraw(inst, view, ground) {
   const { layers, draw } = inst.rocks
-  const { hidden, haze } = inst.live
+  const { hidden } = inst.live
   for (let n = 0; n < layers.length; n++) placeLayer(layers[n], view, hidden[n])
   Cover.onUpdate(inst.cover, view, ground, layers)
   for (let n = 0; n < layers.length; n++) {
@@ -130,7 +129,6 @@ export function onDraw(inst, view, ground) {
     draw.height = layer.h
     draw.opacity = layer.opacity
     Cover.onDraw(inst.cover, n, draw)
-    Haze.onDraw(inst.haze, view, n, haze, inst.cover)
   }
 }
 

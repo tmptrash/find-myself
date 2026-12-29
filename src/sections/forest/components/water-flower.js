@@ -193,12 +193,13 @@ export function create(cfg) {
     time: 0,
     clock: OrganicMotion.createClock(PHYSICS_STEP, MAX_FRAME_DT),
     growth: 0,
+    filled: 0,
     regrowLeft: startDelay,
     sway: OrganicMotion.create(),
     wobble: OrganicMotion.create(),
     centre: { x: 0, y: 0 },
     fall: { x: 0, y: 0, vy: 0, r: 0, tip: 0 },
-    ripeSpot: { x: 0, y: 0, r: 0 },
+    ripeSpot: { x: 0, y: 0, r: 0, stage: 0 },
     wateredPos: { x: 0, y }
   }
   const obj = k.add([
@@ -302,11 +303,12 @@ export function isRipe(inst) {
 /**
  * Where the full-size drop hangs now.
  * @param {Object} inst - Flower inst
- * @returns {{x: number, y: number, r: number}} Its centre and radius (world px, reused object)
+ * @returns {{x: number, y: number, r: number, stage: number}} Its centre and radius (world px, reused object), and which of the flower's drops it is
  */
 export function ripeSpot(inst) {
   const spot = inst.ripeSpot
   spot.r = hangingRadius(inst)
+  spot.stage = inst.filled
   hangingCentre(inst, spot.r, 1 + inst.wobble.value, spot)
   return spot
 }
@@ -322,18 +324,22 @@ export function stir(inst, move) {
 }
 
 /**
- * Draws what winks of it once more (halo.js): its full-size drop, or, while
- * that is still growing, the flower itself.
+ * Draws the flower itself once more as it winks (halo.js).
  * @param {Object} inst - Flower inst
  * @param {Object} paint - What it is drawn with: opacity, colour, shader, blend
  */
 export function onDrawLight(inst, paint) {
-  if (!isRipe(inst)) {
-    Shape.drawLeaves(inst.shape, false, paint)
-    Shape.drawStem(inst.shape, paint)
-    Shape.drawLeaves(inst.shape, true, paint)
-    return
-  }
+  Shape.drawLeaves(inst.shape, false, paint)
+  Shape.drawStem(inst.shape, paint)
+  Shape.drawLeaves(inst.shape, true, paint)
+}
+
+/**
+ * Draws its full-size drop once more as that winks (halo.js).
+ * @param {Object} inst - Flower inst
+ * @param {Object} paint - What it is drawn with: opacity, colour, shader, blend
+ */
+export function onDrawDropLight(inst, paint) {
   const r = hangingRadius(inst)
   const stretch = 1 + inst.wobble.value
   const c = hangingCentre(inst, r, stretch, inst.centre)
@@ -585,6 +591,7 @@ function updateGrowth(inst, dt) {
 }
 function ripen(inst) {
   inst.state = STATES.RIPE
+  inst.filled++
 }
 function hangingRadius(inst) {
   const g = 1 - inst.growth

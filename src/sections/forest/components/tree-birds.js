@@ -132,7 +132,7 @@ const spot = { x: 0, y: 0 }
  * Sets the birds on their trees.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay inst
- * @param {Array<{trees: Array<Array<{x: number, y: number, isShown: Function, turn: Object}>>, crowns: Array<Object>, shift: () => number, look: Object|undefined}>} cfg.rows - By row: the places to sit, tree by tree (one that moves on its own has at(out); a stalk-eye has shake()); the boxes {x1, y1, x2, y2} of what hides a bird behind that row; how far the row is off the world now; `look`: what of ROWS is otherwise there, `haze`, the colour it pales into, `isApart`: at first each on a tree of its own, `sit`: how long it sits, `dip`: how deep it swings down on its way (px; none: up). A place with `odds` is so many times as likely as another, one with `isLow` lies on the ground: nobody starts there
+ * @param {Array<{trees: Array<Array<{x: number, y: number, isShown: Function, turn: Object}>>, crowns: Array<Object>, shift: () => number, look: Object|undefined}>} cfg.rows - By row: the places to sit, tree by tree (one that moves on its own has at(out); a stalk-eye has shake()); the boxes {x1, y1, x2, y2} of what hides a bird behind that row; how far the row is off the world now; `look`: what of ROWS is otherwise there, `haze`, the colour it pales into, `isApart`: at first each on a tree of its own, `sit`: how long it sits, `dip`: how deep it swings down on its way (px; none: up). A place with `odds` is so many times as likely as another, one with a `dip` has its own for the way to it and from it, one with `isLow` lies on the ground: nobody starts there
  * @param {Array<string>} [cfg.greens] - What they are seen through, each a mix of two next to each other (the forest's own by default)
  * @param {boolean} [cfg.isSharp=false] - No row is out of focus
  * @param {number} [cfg.share=1] - How much of the level is there: so many of its birds (at least one a row)
@@ -500,7 +500,7 @@ function leave(inst, bird) {
   seatOf(goal, spot)
   const far = Math.hypot(spot.x + inst.rows[goal.row].off - from.x - inst.rows[from.row].off, spot.y - from.y)
   bird.lasts = (far / PACE + OVER) / bird.haste
-  const { dip } = inst.rows[goal.row].look
+  const dip = goal.dip ?? place.dip ?? inst.rows[goal.row].look.dip
   bird.arc = dip && !goal.isLow && !place.isLow ? -dip : Math.min(ARC.most, ARC.least + far * ARC.share)
   bird.t = 0
   bird.phase = 0

@@ -130,6 +130,7 @@ const NEEDS = [{ key: 'hideLeft', most: 20 }]
 //
 const THINGS = {
   apple: 'ripe apple',
+  flower: 'water flower',
   drop: 'water drop',
   branchTramp: 'left trampoline',
   rightTramp: 'right trampoline',

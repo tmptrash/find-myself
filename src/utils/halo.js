@@ -12,7 +12,7 @@ import { get, set } from './progress.js'
 // GLEAM), one that stands gives and springs back up on its foot (SPRING). How it stirs is
 // told to the thing by its `move` (turn: radians, wide and tall: of its size), which it
 // draws itself by, so its light goes along with it. Nothing flies off it. It does so once
-// (`winked`, by the level's section, kept with its progress but for those out of the order: not again as he comes up to it
+// (`winked`, by the level's section, kept with its progress but for those that wink anew each time, `isAnew`: not again as he comes up to it
 // anew or after a death; all of the level's do so again once
 // it is started over from the menu: forget) — only the one he had come to as he left the level, the last that
 // has winked and he is not past, does so once again on his next entry (`again`; `first`: that one, or the one he
@@ -23,7 +23,8 @@ import { get, set } from './progress.js'
 // with all of its name together (the bombs in their trees), as he comes near
 // any of them. Whose turn it is is looked at anew only as the hero moves (STILL px from where it was looked at last): while he just
 // stands, it stays as it is, whatever goes on round him. One that stands aside of that order (`isAside`: an apple just
-// grown) winks whatever he needs now, after what is winking. Each
+// grown, a drop just filled) winks whatever he needs now, after what is winking. One that winks
+// `isAnew` does so at each new `stage` of it, on every entry, at once: not waiting for its turn to be told. Each
 // has a layer right under its own and one right over it. The level hears
 // of a thing once, as it begins to wink (onWink), and lets its sound be heard
 // there (wink-sound.js), SOUND_IN s later: with its first light, the second has none. Nothing winks while he cannot
@@ -138,18 +139,19 @@ const winked = {}
  * @param {Object} cfg.k - Kaplay instance
  * @param {string} cfg.section - The level's section (its things' winks are remembered under it)
  * @param {(x: number, y: number) => void} cfg.onWink - A thing at (x, y) begins to wink
- * @param {Array<{name: string, under: number, over: number, isDone: () => boolean, at: () => ({x: number, y: number, r: number, half?: number, stage?: number}|null), way: string, stir: (move: {turn: number, wide: number, tall: number}) => void, draw: (paint: {opacity: number, color?: Object, shader?: string, blend?: number}, slot: number) => void, prepare?: (slot: number) => void, isHollow?: boolean, drawLine?: (paint: {opacity: number, color: Object}) => void, near?: number, isAside?: boolean, where?: () => ({x: number, y: number}|null)}>} cfg.things - Each
+ * @param {Array<{name: string, under: number, over: number, isDone: () => boolean, at: () => ({x: number, y: number, r: number, half?: number, stage?: number}|null), way: string, stir: (move: {turn: number, wide: number, tall: number}) => void, draw: (paint: {opacity: number, color?: Object, shader?: string, blend?: number}, slot: number) => void, prepare?: (slot: number) => void, isHollow?: boolean, isAnew?: boolean, drawLine?: (paint: {opacity: number, color: Object}) => void, near?: number, isAside?: boolean, where?: () => ({x: number, y: number}|null)}>} cfg.things - Each
  *   one's name (several may share one), the layers under it and over it, whether he is past needing it; where its
  *   middle is and its radius (world px; null: not there now), how far from there all of it lies (HALF_IN_R), its stage; whether it hangs or stands (WAY); takes the move it
  *   draws itself by from its wink's start on; how it is drawn as it is now with a paint of ours, and what must be done before that once a frame (it keeps its picture in the slot told: FadeLayer.keep); whether it is
  *   a hollow, no light in it, only round it; its outline drawn by itself, for one with no silhouette of its own (a pool in the soil); how near he
- *   comes (px); whether it winks out of the order; where he glances at it as he needs it next (none: `at`)
+ *   comes (px); whether it winks out of the order; whether its winks are forgotten by the next entry; where he glances at it as he needs it next (none: `at`)
  * @param {boolean} [cfg.isOnce=false] - A thing that has winked is done with: the next one's turn has come
  * @returns {Object} Halo inst
  */
 export function create({ k, section, onWink, things, isOnce = false }) {
   loadedFor.has(k) || loadLook(k)
   winked[section] ??= new Set(get(`${section}.${KEPT}`, []))
+  things.forEach(thing => thing.isAnew && forgetThing(winked[section], thing))
   const inst = { k, box: { x: 0, y: 0, w: 0, h: 0 }, section, onWink, isOnce, winked: winked[section], again: null, first: null, isBack: false, turn: null, now: null, next: null, seenFrom: { x: Infinity, y: Infinity }, lights: things.map(newLight), shown: null, t: 0, waitFor: START, canLook: true, v: k.vec2(0, 0), at: k.vec2(0, 0), colors: colorsOf(k) }
   k.add([k.z(FIRST_Z), { draw: () => takePictures(inst) }])
   inst.lights.forEach(light => {
@@ -175,7 +177,7 @@ export function onUpdate(inst, dt, hero, canLook = true) {
   hero && !inst.isBack && comeBack(inst)
   hero && far(inst.seenFrom, hero) > STILL && takeTurn(inst, hero)
   inst.lights.forEach(light => {
-    updateLight(inst, light, light.isAside || (light.name === inst.turn && isNeeded(inst, light)) || light.name === inst.shown?.name ? hero : null)
+    updateLight(inst, light, light.isAside || ((light.isAnew || light.name === inst.turn) && isNeeded(inst, light)) || light.name === inst.shown?.name ? hero : null)
     moveLight(light, momentOf(inst, light))
   })
 }
@@ -241,6 +243,12 @@ export function lookAt(inst) {
   return inst.shown?.isThere ? inst.shown : null
 }
 
+//
+// A thing that winks anew each time does so on the level's next entry too.
+//
+function forgetThing(winks, { name }) {
+  [...winks].forEach(wink => wink.startsWith(`${name} `) && winks.delete(wink))
+}
 //
 // The first of the things in order he still needs.
 //
@@ -308,7 +316,7 @@ function keepWink(inst, light) {
   light.isAside || tellTurn(inst, light.name)
   inst.winked.delete(wink)
   inst.winked.add(wink)
-  light.isAside || set(`${inst.section}.${KEPT}`, [...inst.winked].filter(one => !inst.lights.some(({ name, isAside }) => isAside && one.startsWith(`${name} `))))
+  light.isAnew || set(`${inst.section}.${KEPT}`, [...inst.winked].filter(one => !inst.lights.some(({ name, isAnew }) => isAnew && one.startsWith(`${name} `))))
 }
 function far(spot, hero) {
   return Math.hypot(spot.x - hero.x, spot.y - hero.y)

@@ -73,6 +73,10 @@ const SNAKE = {
 // from its foot to its cap, the cap in one piece over the last of them.
 //
 const SNAKE_ROWS = 14
+//
+// Where a bird may sit on it: tops of letters with no leaf or mushroom over them (the picture's px).
+//
+const PERCHES = [[650, 332], [824, 332], [1385, 334], [1735, 246]]
 const PUPIL = { r: 0.34, reach: 0.44, rest: { least: 0.8, range: 2.4 }, ease: 4, together: 0.4, glint: 0.32, glintOff: 0.35 }
 const TAU = Math.PI * 2
 const DEG = Math.PI / 180
@@ -100,7 +104,7 @@ const loads = new WeakMap()
  * @param {Object} cfg - Title configuration
  * @param {Object} cfg.k - Kaplay instance (the picture loaded on it)
  * @param {number} cfg.size - Its size, a share of the full one (ABOVE, BELOW)
- * @returns {Object} Title inst: k, w, h (view px), ox, oy (where its letters' middle lies in it)
+ * @returns {Object} Title inst: k, size, w, h (view px), ox, oy (where its letters' middle lies in it)
  */
 export function create(cfg) {
   const { k, size } = cfg
@@ -108,6 +112,7 @@ export function create(cfg) {
   const scale = SCALE * size
   return {
     k,
+    size,
     w: crop.cw * scale,
     h: crop.ch * scale,
     ox: ((LETTERS_X1 + LETTERS_X2) * HALF - crop.x) * scale,
@@ -167,6 +172,18 @@ export function onDraw(inst, x, y, opacity) {
   for (let i = 0; i < inst.leaves.length; i++) drawLeaf(k, inst.leaves[i], left, top, opacity)
   for (let i = 0; i < inst.stalks.length; i++) drawStalk(k, inst.stalks[i], left, top, opacity)
   for (let i = 0; i < inst.stalks.length; i++) drawPupil(inst, inst.stalks[i], opacity)
+}
+
+/**
+ * Where a bird may sit on the title with its letters' middle at (x, y).
+ * @param {Object} inst - Title inst
+ * @param {number} x - The letters' middle X (view px)
+ * @param {number} y - The letters' middle Y (view px)
+ * @returns {Array<{x: number, y: number}>}
+ */
+export function perches({ size }, x, y) {
+  const scale = SCALE * size
+  return PERCHES.map(([px, py]) => ({ x: x + (px - (LETTERS_X1 + LETTERS_X2) * HALF) * scale, y: y + (py - MIDDLE_Y) * scale }))
 }
 //
 // A leaf as drawn: its box in the title (view px) and the foot it turns

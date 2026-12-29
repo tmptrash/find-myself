@@ -679,7 +679,7 @@ export function sceneReady(k) {
     //
     // The green bird of the front trees, afraid of the hero and the newt.
     //
-    const frontBird = ReadyFrontBird.create({ k, trees: Scenery.laidFrontPerches(), stones: rests.stoneTops, scale: Scenery.size(), z: Z_FRONT_BIRD, w: VIEW_W, onFlap })
+    const frontBird = ReadyFrontBird.create({ k, trees: Scenery.laidFrontPerches(), stones: rests.stoneTops, letters: ReadyTitle.perches(title, TITLE_TEXT_X, TITLE_TEXT_Y), scale: Scenery.size(), z: Z_FRONT_BIRD, w: VIEW_W, onFlap })
     const scares = { newtHead: { x: 0, y: 0 }, newtBody: { x: 0, y: 0 } }
     k.onUpdate(() => ReadyFrontBird.onUpdate(frontBird, k.dt(), spiderState.departureFade, scaresOf(scares, hero, newt)))
     k.add([k.pos(0, 0), k.z(Z_VEIL), { draw() { drawDepartureVeil(k, spiderState) } }])

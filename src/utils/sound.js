@@ -185,7 +185,7 @@ const BIRD_VOICES = 6
 const BIRD_SONG_TAIL = 0.1
 const BIRD_LEAST = 0.002
 const BIRD_STEP = { time: 0.075, attack: 0.014, from: 420, to: 150, q: 0.3, fade: 0.2, run: 0.35 }
-const BIRD_FLAP = { time: 0.07, attack: 0.022, from: 1500, to: 620, q: 0.7, fade: 0.2, stray: 0.12 }
+const BIRD_FLAP = { time: 0.078, attack: 0.03, from: 950, to: 400, q: 0.75, fade: 0.2, stray: 0.12 }
 //
 // Forest spiky tomato burst: noise blast, sub thump and a short shard rattle.
 //

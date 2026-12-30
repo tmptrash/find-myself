@@ -4,18 +4,18 @@ import * as HeroLegs from '../../../utils/hero-legs.js'
 // the ground's own uneven surface (the soil lip and lumps painted along the
 // ground's top edge, see addGround). A piece lying on the ground that is no
 // taller than the top of the hero's leg (HeroLegs.LEG_TOP_HEIGHT, measured
-// from the ground line floorY) bulges the line up with its own contour —
-// moss and litter cushions, small stones. A taller piece never shapes the
-// line itself, nor does a mushroom of any height (addCover): the line runs
-// along its foot. Under the foot of a big mushroom (addFoot) it keeps to the
-// ground's own surface, whatever lies hidden about the stem.
+// from the hills' line under it) bulges the line up with its own contour —
+// a pebble. A taller piece never shapes the
+// line itself, nor does a bigger stone, a cushion of moss or a plant of any height (addCover): the line runs
+// along its foot, he walks before it. Under the foot of a big mushroom or the stump (addFoot) it keeps to the
+// ground's own surface, whatever lies hidden about it.
 //
 // Only what shows counts: every picture laid in (the ground's surface, low
 // and tall pieces alike) keeps its solid mask, draw z and the order it was
 // laid in (seq — pictures at one z draw in that order), and a low piece
 // shapes the line over a column only where its top
 // pixel there is not covered by a shown picture drawn over it (a moss
-// cushion behind a big stone does not lift the line). The ground's own
+// cushion behind something tall does not lift the line). The ground's own
 // surface always does: it is the same soil behind a tuft of grass. Where nothing that
 // shapes the line shows, the line drops to the ground line (the level's flat
 // platform).
@@ -36,17 +36,17 @@ const BUCKET_W = 64
 const RGBA = 4
 const MAX_HEIGHT = HeroLegs.LEG_TOP_HEIGHT
 const SMOOTH_R = 1
-const FOOT_SUPPORT_HALF = 3
+const FOOT_SUPPORT_HALF = 2
 const WALKER_RAY_PAD = 4
 const KIND = { GROUND: 'ground', PIECE: 'piece', COVER: 'cover' }
 
 /**
  * Creates an empty ground line.
- * @param {number} floorY - World Y of the ground's top edge (pieces' heights are measured from it)
+ * @param {function(number): number} floorAt - World Y of the hills' line at a world X (pieces' heights are measured from it)
  * @returns {Object} Ground line inst
  */
-export function create(floorY) {
-  return { floorY, buckets: new Map(), feet: [], seq: 0 }
+export function create(floorAt) {
+  return { floorAt, buckets: new Map(), feet: [], seq: 0 }
 }
 
 /**
@@ -59,7 +59,7 @@ export function create(floorY) {
  * @param {number} z - Its draw z
  */
 export function addGround(inst, canvas, left, top, z) {
-  const scan = scanPicture(inst, canvas, top)
+  const scan = scanPicture(inst, canvas, left, top)
   scan && addEntry(inst, scan, left, top, { kind: KIND.GROUND, tops: evened(scan.tops), z, obj: null })
 }
 
@@ -76,9 +76,9 @@ export function addGround(inst, canvas, left, top, z) {
  * @returns {boolean} Whether it bulges the line (is low enough)
  */
 export function addPiece(inst, canvas, left, top, z, obj = null) {
-  const scan = scanPicture(inst, canvas, top)
+  const scan = scanPicture(inst, canvas, left, top)
   if (!scan) return false
-  const low = inst.floorY - scan.highest <= MAX_HEIGHT
+  const low = scan.high <= MAX_HEIGHT
   addEntry(inst, scan, left, top, { kind: low ? KIND.PIECE : KIND.COVER, tops: low ? evened(scan.tops) : null, z, obj })
   return low
 }
@@ -94,14 +94,14 @@ export function addPiece(inst, canvas, left, top, z, obj = null) {
  * @param {Object} [obj=null] - Game object it belongs to (counts only while shown)
  */
 export function addCover(inst, canvas, left, top, z, obj = null) {
-  const scan = scanPicture(inst, canvas, top)
+  const scan = scanPicture(inst, canvas, left, top)
   scan && addEntry(inst, scan, left, top, { kind: KIND.COVER, tops: null, z, obj })
 }
 
 /**
- * Marks where a big mushroom's stem stands: no piece lifts the line there.
+ * Marks where a big mushroom's stem or the stump with its greens stands: no piece lifts the line there.
  * @param {Object} inst - Ground line inst
- * @param {number} x - World X of the stem's middle
+ * @param {number} x - World X of its middle
  * @param {number} half - Half its width
  */
 export function addFoot(inst, x, half) {
@@ -113,12 +113,13 @@ export function addFoot(inst, x, half) {
  * a hero's leg over the ground).
  * @param {Object} inst - Ground line inst
  * @param {HTMLCanvasElement} canvas - The piece's picture
+ * @param {number} left - World X of the picture's left edge
  * @param {number} top - World Y of the picture's top edge
  * @returns {boolean}
  */
-export function isLowPiece(inst, canvas, top) {
-  const scan = scanPicture(inst, canvas, top)
-  return Boolean(scan) && inst.floorY - scan.highest <= MAX_HEIGHT
+export function isLowPiece(inst, canvas, left, top) {
+  const scan = scanPicture(inst, canvas, left, top)
+  return Boolean(scan) && scan.high <= MAX_HEIGHT
 }
 
 /**
@@ -153,7 +154,7 @@ export function raycast(inst, x, fromY, depth, half = FOOT_SUPPORT_HALF) {
  * @returns {number} Surface Y
  */
 export function surfaceY(inst, x, flatY, half) {
-  const fromY = inst.floorY - MAX_HEIGHT - WALKER_RAY_PAD
+  const fromY = inst.floorAt(x) - MAX_HEIGHT - WALKER_RAY_PAD
   return raycast(inst, x, fromY, MAX_HEIGHT + WALKER_RAY_PAD * 2, half) ?? flatY
 }
 //
@@ -204,10 +205,10 @@ function addEntry(inst, scan, left, top, fields) {
 }
 //
 // One picture read once: its solid mask, per column the top of its solid
-// silhouette above the ground line (Infinity where none) and its highest
-// point. Null when nothing solid rises above the ground line.
+// silhouette above the hills' line (Infinity where none) and how high it
+// stands over that. Null when nothing solid rises above that line.
 //
-function scanPicture(inst, canvas, top) {
+function scanPicture(inst, canvas, left, top) {
   const w = canvas.width
   const h = canvas.height
   if (!w || !h) return null
@@ -215,15 +216,16 @@ function scanPicture(inst, canvas, top) {
   const mask = new Uint8Array(w * h)
   for (let i = 0; i < w * h; i++) mask[i] = px[i * RGBA + 3] >= SOLID_ALPHA ? 1 : 0
   const tops = new Float32Array(w).fill(Infinity)
-  let highest = Infinity
+  let high = 0
   for (let x = 0; x < w; x++) {
     let first = 0
     while (first < h && px[(first * w + x) * RGBA + 3] < SOLID_ALPHA) first++
-    if (first === h || top + first >= inst.floorY) continue
+    const up = inst.floorAt(Math.round(left) + x) - top - first
+    if (first === h || up <= 0) continue
     tops[x] = top + first
-    highest = Math.min(highest, top + first)
+    high = Math.max(high, up)
   }
-  return highest === Infinity ? null : { tops, highest, mask, w, h }
+  return high > 0 ? { tops, high, mask, w, h } : null
 }
 //
 // Each solid column's top averaged with its solid neighbours within

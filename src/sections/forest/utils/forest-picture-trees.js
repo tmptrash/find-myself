@@ -1,11 +1,13 @@
+import { CFG } from '../../../cfg.js'
 import { shuffledCopy } from '../../../utils/helper.js'
 import { forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
+import { KIND } from './forest-tree-plan.js'
 //
 // Trees of forest level 0's parallax rows, cut from pictures: the far row
 // from assets/forest/trees_far.png, the middle and near rows from
-// assets/forest/trees_mid.png. Each row stands its trees on the ground line,
-// each a little bigger or smaller and some mirrored so repeats do not read as
-// copies; the row's baked canvas then gets its depth blur, grade and haze.
+// assets/forest/trees_mid.png. No two read as copies: each is stretched, leant over, bent and
+// tinted by its shape (forest-tree-plan.js), some are mirrored, some have dead branches low on the trunk, and
+// between them stand dry leafless ones, drawn here; the row's baked canvas then gets its depth blur, grade and haze.
 // The pictures load once first asked for (lazyPicture) and are prepared
 // once per page.
 //
@@ -94,12 +96,29 @@ const CROWN_SHARE = 0.6
 // much (the trees' own grey-green stays well under it).
 //
 const FRINGE_EXCESS = 45
-//
-// Per tree: its size varies this much around the row's scale, and this share
-// of the trees is drawn mirrored.
-//
-const TREE_SCALE_JITTER = 0.08
 const MIRROR_SHARE = 0.5
+//
+// A leaning tree is drawn slice by slice (px high), finer over its foot's widening (FOOT_SHARE of its height).
+//
+const SLICE = { usual: 14, foot: 2 }
+const FOOT_SHARE = 0.16
+//
+// Each kind's trees of the sheet (all, where none are named): giants have thick trunks, young ones slim ones.
+//
+const FITS = { [KIND.GIANT]: [0, 2, 7], [KIND.YOUNG]: [1, 3, 5, 6], [KIND.LEANING]: [1, 4, 5, 7] }
+//
+// Dead wood: which share of the usual and the leaning trees has a dry branch or two on the trunk, how high (of the tree) and how
+// long and thick (of its height). A branch is TWIG.parts pieces, each a little aside of the last; a twig leaves it at a piece's end.
+//
+const DRY = { share: 0.55, most: 2, from: 0.2, range: 0.24, len: [0.09, 0.17], thick: 0.015, out: 1.05, sway: 0.3 }
+const SNAG = { thick: 0.055, tilt: 0.16 }
+const TWIG = { parts: 5, wander: 0.22, odds: 0.75, out: [0.5, 1], len: [0.35, 0.62], thin: 0.66, tip: 0.14, depth: 2 }
+//
+// A tree's tint: one of the colours, laid over it this strong. A perch this near the view's top (px) is no use.
+//
+const TINT = [0.05, 0.26]
+const PERCH_UNDER_TOP = 24
+const ROOM = 4
 //
 // A tree's rect may hold bits of its neighbours: only its own figure is
 // kept — the biggest 8-connected piece of pixels at least TREE_SOLID_ALPHA
@@ -137,60 +156,168 @@ export function releaseForestPictureTrees() {
 }
 
 /**
- * Draws a row's trees, their trunks' feet on the ground line: the picture's
- * trees in turn (each round in a new random order), each at a slightly
- * random size, some mirrored. Draws nothing until loadForestPictureTrees()
- * has resolved.
- * @param {CanvasRenderingContext2D} ctx - The row's canvas (world coordinates)
+ * Draws a row's trees as planned, their feet on the row's ground, the first ones behind the rest. Draws nothing until
+ * loadForestPictureTrees() has resolved.
+ * @param {CanvasRenderingContext2D} ctx - The row's canvas (world coordinates, moved by whole px only)
  * @param {string} sheetId - TREE_SHEET.*
- * @param {Array<number>} xs - World X of each tree's foot
- * @param {number} baseY - World Y of the feet
- * @param {number} scale - World px per picture px
+ * @param {Array<Object>} trees - The trees and their shapes (forest-tree-plan.js, plan())
+ * @param {Object} at
+ * @param {(x: number) => number} at.baseAt - Y of the feet by X
+ * @param {number} at.scale - World px per picture px
+ * @param {number} at.top - Y over which nothing is seen: what is higher is not drawn
  * @returns {{perches: Array<Array<{x: number, y: number}>>, crowns: Array<{x1: number, y1: number, x2: number, y2: number}>}} Tree by tree where birds may sit, and the boxes of the crowns
  */
-export function drawForestPictureTrees(ctx, sheetId, xs, baseY, scale) {
-  const trees = ready[sheetId]
-  if (!trees) return { perches: [], crowns: [] }
+export function drawForestPictureTrees(ctx, sheetId, trees, { baseAt, scale, top }) {
+  const pictures = ready[sheetId]
+  if (!pictures) return { perches: [], crowns: [] }
   const sheet = SHEETS[sheetId]
-  const h = sheet.foot - sheet.top
-  let round = []
-  const stood = xs.map(x => {
-    round.length || (round = shuffledCopy(sheet.trees))
-    const tree = round.pop()
-    const s = scale * sheet.scale * (1 + (Math.random() * 2 - 1) * TREE_SCALE_JITTER)
-    const mirror = Math.random() < MIRROR_SHARE ? -1 : 1
-    ctx.save()
-    ctx.imageSmoothingQuality = 'high'
-    ctx.translate(x, baseY)
-    ctx.scale(s * mirror, s)
-    const index = sheet.trees.indexOf(tree)
-    ctx.drawImage(trees[index], tree.x - tree.footX, -h, tree.w, h)
-    ctx.restore()
-    return { index, tree, picture: trees[index], x, y: baseY, s, mirror, h }
-  })
+  const rounds = {}
+  const brush = document.createElement('canvas')
+  const stood = trees.map(shape => {
+    const x = Math.round(shape.x)
+    const y = Math.round(baseAt(shape.x))
+    const own = standing(shape, sheet, pictures, rounds, x, y, scale)
+    paintTree(ctx, brush, own, sheetId, top)
+    return own
+  }).filter(({ kind }) => kind !== KIND.DEAD)
+  brush.width = 0
+  brush.height = 0
   return {
-    perches: stood.map((own, i) => perchesOf(own, sheetId, stood.slice(i + 1))),
+    perches: stood.map((own, i) => perchesOf(own, sheetId, stood.slice(i + 1), top)),
     crowns: stood.map(crownOf)
   }
 }
 //
+// A planned tree with its picture: one of those that fit its kind, each once a round.
+//
+function standing(shape, sheet, pictures, rounds, x, y, scale) {
+  const fits = FITS[shape.kind] ?? sheet.trees.map((_, i) => i)
+  rounds[shape.kind]?.length || (rounds[shape.kind] = shuffledCopy(fits))
+  const index = rounds[shape.kind].pop()
+  const s = scale * sheet.scale
+  const h = sheet.foot - sheet.top
+  const mirror = Math.random() < MIRROR_SHARE ? -1 : 1
+  return { ...shape, index, tree: sheet.trees[index], picture: pictures[index], x, y, sx: s * shape.wide * mirror, sy: s * shape.tall, h, height: h * s * shape.tall }
+}
+//
+// How far aside of its foot a tree stands `up` px over it, and how wide it is there (px a picture px).
+//
+function asideAt({ lean, bend, height }, up) {
+  const t = up / height
+  return lean * height * t * (1 - bend + bend * t)
+}
+function widthAt({ sx, flare, height }, up) {
+  const low = Math.max(0, 1 - up / height / FOOT_SHARE)
+  return sx * (1 + flare * low * low)
+}
+//
+// One tree, painted on a canvas of its own size (the tint goes over it alone), then laid in the row.
+//
+function paintTree(ctx, brush, own, sheetId, top) {
+  const { x, y, tree, height, kind } = own
+  const seen = Math.min(Math.ceil(height), Math.ceil(y - top))
+  if (seen <= 0) return
+  const reach = Math.ceil(Math.max(tree.footX - tree.x, tree.x + tree.w - tree.footX) * Math.abs(own.sx) * (1 + own.flare) + Math.abs(asideAt(own, height)) + height * DRY.len[1]) + ROOM
+  brush.width = reach * 2
+  brush.height = seen + ROOM
+  const own2d = brush.getContext('2d')
+  own2d.imageSmoothingQuality = 'high'
+  own2d.translate(reach, seen)
+  own2d.strokeStyle = CFG.visual.forest.backTrees.wood[sheetId]
+  own2d.lineCap = 'round'
+  kind === KIND.DEAD ? paintSnag(own2d, own) : paintSlices(own2d, own, seen)
+  own2d.setTransform(1, 0, 0, 1, 0, 0)
+  own2d.globalCompositeOperation = 'source-atop'
+  own2d.globalAlpha = between(TINT)
+  const tints = CFG.visual.forest.backTrees.tints
+  own2d.fillStyle = tints[Math.floor(Math.random() * tints.length)]
+  own2d.fillRect(0, 0, brush.width, brush.height)
+  ctx.drawImage(brush, x - reach, y - seen)
+}
+function paintSlices(ctx, own, seen) {
+  const { tree, picture, h, sy, height, kind } = own
+  const isDry = kind === KIND.USUAL || kind === KIND.LEANING
+  isDry && Math.random() < DRY.share && paintDryBranches(ctx, own)
+  let up = 0
+  while (up < seen) {
+    const next = Math.min(Math.ceil(height), up + (own.flare && up < height * FOOT_SHARE ? SLICE.foot : SLICE.usual))
+    const from = asideAt(own, up)
+    const slope = (asideAt(own, next) - from) / (next - up)
+    const high = Math.min(h, next / sy)
+    const low = up / sy
+    ctx.save()
+    ctx.transform(widthAt(own, (up + next) / 2), 0, -sy * slope, sy, from - up * slope, 0)
+    ctx.drawImage(picture, 0, h - high, tree.w, high - low, tree.x - tree.footX, -high, tree.w, high - low)
+    ctx.restore()
+    up = next
+  }
+}
+//
+// Dead branches low on a trunk, and a whole dead young tree.
+//
+function paintDryBranches(ctx, own) {
+  const count = 1 + Math.floor(Math.random() * DRY.most)
+  for (let i = 0; i < count; i++) {
+    const up = (DRY.from + Math.random() * DRY.range) * own.height
+    const side = Math.random() < 0.5 ? -1 : 1
+    paintTwig(ctx, asideAt(own, up), -up, side * (DRY.out + (Math.random() - 0.5) * DRY.sway), between(DRY.len) * own.height, own.height * DRY.thick, TWIG.depth)
+  }
+}
+function paintSnag(ctx, own) {
+  paintTwig(ctx, 0, 0, Math.atan(own.lean) + (Math.random() - 0.5) * SNAG.tilt, own.height, own.height * SNAG.thick, TWIG.depth)
+}
+//
+// A bare branch from its thick end on, `angle` off straight up, with its twigs.
+//
+function paintTwig(ctx, x, y, angle, len, thick, depth) {
+  const step = len / TWIG.parts
+  let side = Math.random() < 0.5 ? -1 : 1
+  for (let i = 0; i < TWIG.parts; i++) {
+    const left = 1 - i / TWIG.parts
+    const to = { x: x + Math.sin(angle) * step, y: y - Math.cos(angle) * step }
+    ctx.lineWidth = Math.max(1, thick * (TWIG.tip + (1 - TWIG.tip) * left))
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.lineTo(to.x, to.y)
+    ctx.stroke()
+    x = to.x
+    y = to.y
+    if (depth && i < TWIG.parts - 1 && Math.random() < TWIG.odds) {
+      paintTwig(ctx, x, y, angle + side * between(TWIG.out), len * between(TWIG.len) * left, ctx.lineWidth * TWIG.thin, depth - 1)
+      side = -side
+    }
+    angle += (Math.random() - 0.5) * 2 * TWIG.wander
+  }
+}
+function between([least, most]) {
+  return least + Math.random() * (most - least)
+}
+//
 // A standing tree's perches no later one of its row hides.
 //
-function perchesOf(own, sheetId, later) {
+function perchesOf(own, sheetId, later, top) {
+  if (own.kind === KIND.YOUNG) return []
   return PERCHES[sheetId][own.index]
-    .map(([x, y]) => ({ x: own.x + (x - own.tree.footX) * own.s * own.mirror, y: own.y + (y - SHEETS[sheetId].foot) * own.s }))
-    .filter(({ x, y }) => PERCH_CLEAR.every(up => !later.some(tree => isSolidAt(tree, x, y - up * own.s))))
+    .map(([x, y]) => placeOf(own, x, (SHEETS[sheetId].foot - y) * own.sy))
+    .filter(({ x, y }) => y > top + PERCH_UNDER_TOP && PERCH_CLEAR.every(up => !later.some(tree => isSolidAt(tree, x, y - up * own.sy))))
 }
-function isSolidAt({ picture, tree, x, y, s, mirror, h }, px, py) {
-  const col = Math.floor((px - x) / s * mirror + tree.footX - tree.x)
-  const row = Math.floor((py - y) / s + h)
+function placeOf(own, column, up) {
+  return { x: own.x + asideAt(own, up) + (column - own.tree.footX) * widthAt(own, up), y: own.y - up }
+}
+function isSolidAt(own, px, py) {
+  const { picture, tree, x, y, sy, h } = own
+  const up = y - py
+  const col = Math.floor((px - x - asideAt(own, up)) / widthAt(own, up) + tree.footX - tree.x)
+  const row = Math.floor(h - up / sy)
   if (col < 0 || row < 0 || col >= picture.width || row >= picture.height) return false
   return picture.getContext('2d').getImageData(col, row, 1, 1).data[RGBA - 1] >= PERCH_SOLID
 }
-function crownOf({ tree, x, y, s, mirror, h }) {
-  const one = x + (tree.x - tree.footX) * s * mirror
-  const other = one + tree.w * s * mirror
-  return { x1: Math.min(one, other), y1: y - h * s, x2: Math.max(one, other), y2: y - h * s * (1 - CROWN_SHARE) }
+function crownOf(own) {
+  const { tree, y, height } = own
+  const middle = height * (1 - CROWN_SHARE / 2)
+  const one = placeOf(own, tree.x, middle).x
+  const other = placeOf(own, tree.x + tree.w, middle).x
+  return { x1: Math.min(one, other), y1: y - height, x2: Math.max(one, other), y2: y - height * (1 - CROWN_SHARE) }
 }
 //
 // Each tree of a picture cut out on its own canvas, its neighbours' bits

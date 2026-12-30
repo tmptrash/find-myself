@@ -140,14 +140,15 @@ export function releaseForestBombTrees() {
  * @param {Object} cfg.k - Kaplay inst
  * @param {Object} cfg.sway - The level's swaying plants (forest-plant-sway.js)
  * @param {Array<{x: number, groundY: number}>} cfg.spots - World points where the trunks meet the ground
+ * @param {(x: number) => number} cfg.groundAt - World Y of where a plant stands, by X
  * @param {Array<{x1: number, y1: number, x2: number, y2: number}>} [cfg.shut] - World boxes no root comes into (the open cave)
  * @param {number|null} [cfg.z=null] - The draw z of the trees, for what crawls over the greens at their feet
  * @returns {Object} Bomb tree inst
  */
 export function create(cfg) {
-  const { k, spots, sway, shut = [], z = null } = cfg
+  const { k, spots, sway, groundAt, shut = [], z = null } = cfg
   const trees = spots.map((spot, i) => ({ x: spot.x, groundY: spot.groundY, look: TREES[i % TREES.length], lookIndex: i % TREES.length, sprites: null, roots: null, ...swingOf(spot, TREES[i % TREES.length]) }))
-  const inst = { k, trees, sway, shut, z }
+  const inst = { k, trees, sway, groundAt, shut, z }
   ensureSprites(inst)
   return inst
 }
@@ -307,16 +308,17 @@ function ensureSprites(inst) {
       foot: { x: tree.x, y: tree.groundY },
       shut: inst.shut
     })
-    tree.greens = PlantSway.addFootPlants(inst.sway, footPlants(inst.k, tree, i), tree.x, tree.groundY, inst.z)
+    tree.greens = PlantSway.addFootPlants(inst.sway, footPlants(inst.k, tree, i, inst.groundAt), tree.x, tree.groundY, inst.z)
   })
 }
 //
-// The greens over one tree's foot, baked once per live k and spot index.
+// The greens over one tree's foot, baked once per live k, spot index and place: they stand as the ground there does.
 //
-function footPlants(k, tree, index) {
-  let byIndex = plantsByK.get(k)
-  byIndex || plantsByK.set(k, byIndex = new Map())
-  const cached = byIndex.get(index)
+function footPlants(k, tree, index, groundAt) {
+  let byPlace = plantsByK.get(k)
+  byPlace || plantsByK.set(k, byPlace = new Map())
+  const place = `${index}-${Math.round(tree.x)}`
+  const cached = byPlace.get(place)
   if (cached) return cached
   const seed = PLANTS_SEED + index * PLANTS_SEED_STEP
   const rng = createSeededRandom(seed)
@@ -325,10 +327,11 @@ function footPlants(k, tree, index) {
   const side = rng() < STONE_LEFT_SHARE ? -1 : 1
   const stone = mossy.length && rng() < STONE_CHANCE ? mossy[Math.floor(rng() * mossy.length)] : null
   const plants = bakeForestFootPlants(k, {
-    name: `${SPRITE_PREFIX}-plants-${index}`,
+    name: `${SPRITE_PREFIX}-plants-${place}`,
     halfW: PLANTS_HALF_W,
     above: PLANTS_ABOVE,
     below: PLANTS_BELOW,
+    riseAt: x => tree.groundY - groundAt(tree.x + x),
     seed,
     ferns: [
       { x: -half - FERN_OUTER_GAP, size: FERN_OUTER_SIZE },
@@ -344,7 +347,7 @@ function footPlants(k, tree, index) {
       h: STONE_W * stone.canvas.height / stone.canvas.width
     }] : []
   })
-  byIndex.set(index, plants)
+  byPlace.set(place, plants)
   return plants
 }
 //

@@ -263,14 +263,13 @@ export function swingForestAnchorFruit(levelInst) {
  * Where the knocked apples still in the world lie (falling or on the
  * ground), the first fallen first — saved level state.
  * @param {Object} levelInst - Forest level inst
- * @param {number} floorY - Ground surface Y used while it is still falling
- * @returns {Array<{x: number, floorY: number}>}
+ * @returns {Array<{x: number}>}
  */
-export function getFallenAnchorFruits(levelInst, floorY) {
+export function getFallenAnchorFruits(levelInst) {
   return (levelInst.treeFruitSpots ?? [])
     .filter(f => f.fromAnchorDrop && !f.removed && !f.carried && !isForestFruitFading(f))
     .sort((a, b) => a.fallen - b.fallen)
-    .map(fruit => ({ x: fruit.x, floorY: fruit.settled ? (fruit._restFloorY ?? floorY) : floorY }))
+    .map(({ x }) => ({ x }))
 }
 
 /**
@@ -305,12 +304,12 @@ export function restoreFallenAnchorFruit(levelInst, x, floorY) {
  * Grows the tree's apples and steps falling fruit physics.
  * @param {Object} levelInst - Forest level inst
  * @param {number} dt - Frame delta
- * @param {number} floorY - Ground surface Y
+ * @param {function(number): number} groundAt - Ground surface Y at a world X
  */
-export function tickForestTreeFruits(levelInst, dt, floorY) {
+export function tickForestTreeFruits(levelInst, dt, groundAt) {
   growTreeApples(levelInst, dt)
   const spots = levelInst.treeFruitSpots
-  if (!spots?.length || floorY == null) return
+  if (!spots?.length) return
   const now = levelInst.k?.time?.() ?? 0
   let prune = false
   const left = []
@@ -318,7 +317,7 @@ export function tickForestTreeFruits(levelInst, dt, floorY) {
     if (fruit.removed) return
     if (fruit.attached || fruit.carried) return
     if (!fruit.settled) {
-      stepFallingFruit(fruit, dt, floorY, levelInst)
+      stepFallingFruit(fruit, dt, groundAt(fruit.x), levelInst)
       return
     }
     rollFruit(fruit, dt, levelInst)

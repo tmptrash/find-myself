@@ -524,7 +524,8 @@ export function sceneMenu(k) {
         k,
         sway: plantSway,
         z: MENU_ANT_Z,
-        spots: forestLayout.earTreeSpots.map(spot => ({ x: spot.x, groundY: forestLayout.groundY }))
+        spots: forestLayout.earTreeSpots,
+        groundAt: forestLayout.groundAt
       }),
       clouds: Clouds.create({ k, x1: 0, x2: k.width(), topY: MENU_CLOUD_TOP }),
       ants: null,
@@ -543,7 +544,7 @@ export function sceneMenu(k) {
       earTrees: inst.earTrees,
       particles: null,
       sfx: sound,
-      groundY: forestLayout.groundY
+      groundAt: forestLayout.footAt
     })
     inst.crawler = createMenuCrawler(inst)
     inst.menuTramps = createMenuTramps(k, forestLayout)
@@ -1154,7 +1155,7 @@ function updateMenuForestLife(inst, dt) {
   // An apple falls with the level's soft thud, heard with the forest only.
   //
   life.orchard.sound = life.fruitLayers[0].hidden ? null : inst.sound
-  TreeFruit.tickForestTreeFruits(life.orchard, dt, inst.forestLayout.groundY)
+  TreeFruit.tickForestTreeFruits(life.orchard, dt, inst.forestLayout.footAt)
   updateMenuWaterCycle(life, dt)
 }
 //
@@ -1769,7 +1770,7 @@ function createMenuCrawler(inst) {
     x: minX + Math.random() * (maxX - minX),
     minX,
     maxX,
-    groundAt: () => forestLayout.groundY,
+    groundAt: forestLayout.footAt,
     hero: inst.heroInst,
     rushPace: MENU_CRAWLER_RUSH,
     sfx: inst.sound
@@ -1818,18 +1819,18 @@ function loadMenuForestLife(k) {
 //
 function createMenuForestLife(inst) {
   const { k, forestLayout } = inst
-  const { groundY, lake, appleTreeX, bugHoleX, branchTrampX, scale } = forestLayout
-  const hangs = leftTreeApples({ x: appleTreeX, y: groundY }, scale)
+  const { groundY, footAt, stumpX, flowerX, anthillX, lake, appleTreeX, bugHoleX, branchTrampX, scale } = forestLayout
+  const hangs = leftTreeApples({ x: appleTreeX, y: footAt(appleTreeX) }, scale)
   const orchard = { k, treeFruitSpots: [], treeApples: TreeFruit.createForestTreeApples(hangs, leftTreeApplePicture(k)), appleClear: { x1: AppleBug.holeClearSpan(bugHoleX).x1, x2: branchTrampX + MENU_APPLE_PAST_TRAMP * scale } }
   TreeFruit.restoreForestTreeApples(orchard, MENU_TREE_APPLES)
   const midges = createForestMidges(k, groundY, { lakeX1: lake.x1, lakeX2: lake.x2, z: MENU_MIDGE_Z, areFlies: true })
   const tallEye = inst.forestEyes.buoys.find(buoy => buoy.prizeEye)
   gatherForestMidges(midges, 'eye', ChainBuoy.getChainBuoyEyePos(tallEye), scale)
-  gatherForestMidges(midges, 'stump', { x: forestLayout.stumpX, y: groundY - (Stump.STUMP_H + STUMP_FLIES_UP) * scale }, scale)
+  gatherForestMidges(midges, 'stump', { x: stumpX, y: footAt(stumpX) - (Stump.STUMP_H + STUMP_FLIES_UP) * scale }, scale)
   const flower = WaterFlower.create({
     k,
-    x: forestLayout.flowerX,
-    y: groundY,
+    x: flowerX,
+    y: footAt(flowerX),
     lakeX2: lake.x2,
     z: MENU_WATER_FLOWER_Z,
     startDelay: MENU_FLOWER_START_DELAY,
@@ -1837,7 +1838,7 @@ function createMenuForestLife(inst) {
     sfx: inst.sound,
     onSoilWatered: () => onMenuDropLanded(inst)
   })
-  const anthill = Anthill.create({ k, x: forestLayout.anthillX, groundY, z: MENU_ANTHILL_Z, moundZ: MENU_ANTHILL_Z })
+  const anthill = Anthill.create({ k, x: anthillX, groundY: footAt(anthillX), z: MENU_ANTHILL_Z, moundZ: MENU_ANTHILL_Z })
   const ants = createMenuAnts(inst, flower, anthill)
   inst.crawler.levelInst = orchard
   inst.forestLife = {
@@ -1850,7 +1851,8 @@ function createMenuForestLife(inst) {
     bug: AppleBug.create({
       k,
       holeX: bugHoleX,
-      groundY,
+      groundY: footAt(bugHoleX),
+      groundAt: footAt,
       lakeX2: lake.x2,
       treeX: appleTreeX,
       lastTreeX: forestLayout.rightTreeX,
@@ -1879,13 +1881,14 @@ function createMenuBirds(inst) {
   const { k, forestLayout, forestPieces, earTrees, tomatoes, forestEyes } = inst
   const trees = forestMenuBirdTrees(forestLayout, k.width(), k.height(), earTrees, index => !SpikyTomato.isThere(tomatoes, index))
   const backRows = [PART.NEAR, PART.MID, PART.FAR].map(row => forestPieces.find(({ part, trees }) => part === row && trees)?.trees)
+  const onShake = (x, y) => Sound.playEyeWhistle(inst.sound, menuBirdHeard(inst, x, y, CFG.audio.hear.step), x)
   const birds = TreeBirds.create({
     k,
     share: k.width() / CFG.visual.forest.worldWidth,
     onSing: (song, x, y, loud, dull) => Sound.playBirdSong(inst.sound, song, menuBirdHeard(inst, x, y, CFG.audio.hear.song) * loud, dull, x),
     onFlap: (x, y, loud) => Sound.playBirdFlap(inst.sound, menuBirdHeard(inst, x, y, CFG.audio.hear.wings) * loud, x),
     rows: [
-      { trees: [...trees, ...onScreen(k, ChainBuoy.birdPerches(forestEyes, () => true))], crowns: TreeBirds.crownsOver(trees), shift: () => 0 },
+      { trees: [...trees, ...onScreen(k, ChainBuoy.birdPerches(forestEyes, () => true, onShake))], crowns: TreeBirds.crownsOver(trees), shift: () => 0 },
       ...backRows.map(row => ({ trees: onScreen(k, row?.perches ?? []), crowns: row?.crowns ?? [], shift: () => 0 }))
     ]
   })
@@ -1924,8 +1927,8 @@ function createMenuRunners(inst, ants, orchard) {
 //
 // Where the backdrop's forest is heard from: the hero's middle, were he on the stump.
 //
-function forestEarOnStump({ stumpX, groundY, scale }) {
-  return { x: stumpX, y: groundY - (Stump.STUMP_H + MENU_EAR_OVER_STUMP) * scale }
+function forestEarOnStump({ stumpX, footAt, scale }) {
+  return { x: stumpX, y: footAt(stumpX) - (Stump.STUMP_H + MENU_EAR_OVER_STUMP) * scale }
 }
 //
 // The birds are heard with the forest only.

@@ -103,6 +103,9 @@ const APPLE_BUG = {
   mouthJumpReach: 30,               // The hero jumping this near its burrow's lips (px) drives it deeper in
   mouthHushMin: 4,                  // and keeps it there this long after his last jump (s)
   mouthHushMax: 6,
+  mouthStandReach: 60,              // The hero standing this near its burrow's lips (px) keeps it in for as long as he is there
+  mouthStandHigh: 90,               // no higher over the ground than this (px): the trampoline mushroom by it counts, the tree's branch does not
+  mouthStandGone: 1.5,              // and this long after he has gone (s)
   bombCowerMin: 2,                  // Out in the open a burst makes it crouch and freeze this long (s)
   bombCowerMax: 3.5,
   //

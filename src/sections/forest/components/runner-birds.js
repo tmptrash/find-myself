@@ -54,8 +54,11 @@ const PASS = 210
 const TOGETHER = { near: 190, by: 160 }
 const PLACE_STEP = 45
 const RETHINK = 0.3
-const BURST_REACH = 1000
 const BURST_RUN = 420
+//
+// At a burst it springs up into the air, FRIGHT.high px, and comes down FRIGHT.far px farther from it, never on less than FRIGHT.least px of room.
+//
+const FRIGHT = { high: 150, far: 270, least: 120 }
 const THERE = 8
 //
 // A leap over the burrow's mouth and over a low animal in its way: from FROM px before it to as far behind, HIGH px up. An animal
@@ -256,11 +259,11 @@ export function onUpdate(inst, dt, dangers, hero, valera, bug, isHeroUp = false)
  * Tells of each of them that makes itself heard: not of one creeping into the centipede's cave, nor of one it is after.
  * @param {Object|null} inst - Runners inst
  * @param {(x: number, y: number) => void} hear - Told of each
- * @param {number} groundY - The ground line's Y
+ * @param {(x: number) => number} groundAt - The hills' line's Y at an X
  */
-export function tellLoud(inst, hear, groundY) {
+export function tellLoud(inst, hear, groundAt) {
   if (!inst || inst.hidden) return
-  inst.birds.forEach(bird => bird.isSneaking || bird.state === STATE.CHASED || hear(bird.x, groundY))
+  inst.birds.forEach(bird => bird.isSneaking || bird.state === STATE.CHASED || hear(bird.x, groundAt(bird.x)))
 }
 
 /**
@@ -281,16 +284,17 @@ export function onRobbed(inst) {
 }
 
 /**
- * Something burst: every one near enough runs from it.
+ * Something burst: every one flies up in fright and runs from it, wherever it is; one in the centipede's cave only runs.
  * @param {Object|null} inst - Runners inst
  * @param {number} x - World X of it
  */
 export function startle(inst, x) {
   inst?.birds.forEach(bird => {
-    if (Math.abs(bird.x - x) > BURST_REACH || bird.state === STATE.CHASED) return
+    if (bird.state === STATE.CHASED) return
     bird.state === STATE.FLEE || startFlight(bird)
     bird.goalX = clearOfGaps(Math.max(inst.x1, Math.min(inst.ownX2, bird.x + (bird.x < x ? -BURST_RUN : BURST_RUN))), inst.gaps)
     bird.think = RETHINK
+    bird.leap || bird.isSneaking || bird.x > inst.x2 || springUp(inst, bird)
   })
 }
 
@@ -934,6 +938,18 @@ function startFlight(bird) {
   bird.state = STATE.FLEE
   bird.prey = null
   bird.isSneaking = false
+}
+//
+// Off the ground at once, the way it is to run.
+//
+function springUp({ x1, x2 }, bird) {
+  const { x } = bird
+  const away = Math.sign(bird.goalX - x) || bird.way
+  const room = away > 0 ? x2 - x : x - x1
+  const way = room < FRIGHT.least ? -away : away
+  turnTo(bird, way)
+  bird.vx = way * LEAP.least
+  bird.leap = { x1: way > 0 ? x : Math.max(x1, x - FRIGHT.far), x2: way > 0 ? Math.min(x2, x + FRIGHT.far) : x, high: FRIGHT.high, isGap: false }
 }
 function isOnLevel(danger, y) {
   return Math.abs(danger.y - y) < FEAR_HIGH

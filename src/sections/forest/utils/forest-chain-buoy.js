@@ -437,11 +437,12 @@ export function antPlaces(inst, z, isShown) {
  * Where birds sit down on them: on top of each eye, wherever it sways — till it shakes them off.
  * @param {Object} inst - Chain-buoy inst
  * @param {() => boolean} isShown - Whether they show now
+ * @param {(x: number, y: number) => void} onShake - An eye there jerks its bird off
  * @returns {Array<Array<{x: number, y: number, isShown: Function, at: Function, shake: Function}>>} One place an eye
  */
-export function birdPerches(inst, isShown) {
+export function birdPerches(inst, isShown, onShake) {
   return inst.buoys.map(buoy => {
-    const place = { x: 0, y: 0, isShown, at: out => eyeTop(inst, buoy, out), shake: () => throwOff(buoy) }
+    const place = { x: 0, y: 0, isShown, at: out => eyeTop(inst, buoy, out), shake: () => throwOff(inst, buoy, onShake) }
     eyeTop(inst, buoy, place)
     return [place]
   })
@@ -825,11 +826,13 @@ export function getChainBuoyEyePos(buoy, time = 0) {
 //
 // One hard jerk to a side, the eye wide awake: whoever sat on it flies off.
 //
-function throwOff(buoy) {
+function throwOff(inst, buoy, onShake) {
   const way = Math.random() < 0.5 ? -1 : 1
   const last = buoy.joltV.length - 1
   THROW.forEach((push, i) => i <= last && (buoy.joltV[last - i] += way * push / buoy.give.dense))
   buoy.anger = 1
+  const eye = getChainBuoyEyePos(buoy, inst.time)
+  onShake(eye.x, eye.y)
 }
 function eyeTop(inst, buoy, out) {
   const eye = getChainBuoyEyePos(buoy, inst.time)

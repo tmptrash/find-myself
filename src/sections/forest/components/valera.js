@@ -25,7 +25,7 @@ import { FOREST_PAL } from '../utils/forest-palette.js'
 // drawn along behind it (utils/forest-valera-flight.js, forest-valera-rope.js). At the last
 // one it stays for good, only looking at the hero as he comes (a resting
 // one leaves each stop after a random rest instead, from the last one back to
-// the first, and sleeps it out whoever is near, but for its first PARAMS.doze s). A bomb bursting near sends it up over its stop, and it comes down onto the same
+// the first, and sleeps it out whoever is near, but for its first PARAMS.doze s). A bomb bursting anywhere sends it up over its stop, and it comes down onto the same
 // one (startle). Whoever comes running up to it wakes it (see COMER); from the centipede it flies up before it is there and stays
 // over its stop till it has gone (see FOE); a stop whose `isTaken` says so it leaves for the air above it too, and stays up there for as long. Come to a new stop, it sleeps there first (PARAMS.nap), whoever was near before; chased on
 // meanwhile, it wakes when it has slept and only then flies on. How it is drawn: utils/forest-valera-body.js.
@@ -186,13 +186,12 @@ const BEAT_SEC = 0.22
 const STAB = { aim: 0.5, thrust: 0.09, stuck: 0.28, rise: -0.32, drop: 9 }
 const QUIVER = { px: 3.2, hz: 17, fade: 0.09 }
 //
-// Hovering over its stop after a bomb that burst within BURST_REACH px: HOVER.up px
+// Hovering over its stop after a bomb that burst: HOVER.up px
 // over it, drifting round a lying eight, HOVER.x and HOVER.y px either way, hz
 // times a second, its body hanging and swinging under it. After HOVER.stay s, or that long
 // after the stop is no longer taken, it comes down.
 //
 const HOVER = { up: 200, x: 38, y: 11, hz: 0.16, stay: 1.2 }
-const BURST_REACH = 1100
 const pictureByK = new WeakMap()
 
 /**
@@ -321,12 +320,11 @@ export function stopIndex(inst) {
 }
 
 /**
- * A bomb burst somewhere: near enough, it flies up off its stop, hovers a moment and comes down on the same one.
+ * A bomb burst somewhere: it flies up off its stop, hovers a moment and comes down on the same one.
  * @param {Object|null} inst - Valera inst
- * @param {number} x - World X of the burst
  */
-export function startle(inst, x) {
-  if (inst && Math.abs(x - inst.x) < BURST_REACH && inst.state === STATES.SIT) inst.isStartled = true
+export function startle(inst) {
+  if (inst && inst.state === STATES.SIT) inst.isStartled = true
 }
 
 /**

@@ -1,5 +1,5 @@
 import { CFG } from '../cfg.js'
-import { getColor, getRGB, bindStartGameKeys, onPhysicalKeyPress } from '../utils/helper.js'
+import { getRGB, bindStartGameKeys, onPhysicalKeyPress } from '../utils/helper.js'
 import { pageHeight, topInset } from '../utils/page-size.js'
 import * as CanvasBackdrop from '../utils/canvas-backdrop.js'
 import * as Sound from '../utils/sound.js'
@@ -14,6 +14,7 @@ import * as Fullscreen from '../utils/fullscreen.js'
 import { registerEngineTeardown } from '../utils/engine-teardown.js'
 import { getActiveSceneName } from '../utils/engine-switch.js'
 import { unloadSprite } from '../utils/sprite-unload.js'
+import * as DiscMesh from '../utils/disc-mesh.js'
 import * as InkAtlas from '../utils/ink-atlas.js'
 import * as HeroGesture from '../utils/hero-gesture.js'
 import { TURN_LOUD } from '../utils/hero-foot-fx.js'
@@ -23,7 +24,7 @@ import * as TextLine from '../utils/text-line.js'
 import { isTouchDevice } from '../utils/touch-input.js'
 import * as Scenery from '../utils/ready-scenery.js'
 import * as ReadyRest from '../utils/ready-rest.js'
-import { createStrewnMidges, setMidgesCalm, updateForestMidges } from '../sections/forest/utils/forest-fireflies.js'
+import { createDeepFireflies, createStrewnMidges, setMidgesCalm, updateForestMidges } from '../sections/forest/utils/forest-fireflies.js'
 import { drawForestFilmGrainWorldPatch } from '../sections/forest/utils/forest-parallax-grain.js'
 import * as EyeHud from '../utils/eye-hud.js'
 import * as ReadyBirds from '../components/ready-birds.js'
@@ -142,6 +143,7 @@ const Z_TITLE = 15
 // veil the scene goes out under (drawDepartureVeil); over that the
 // description, which stays.
 //
+const Z_DEEP_FIREFLIES = [Z_SCENERY + 0.03, Z_SCENERY + 0.02]
 const Z_BIRDS = Z_SCENERY + 0.05
 const Z_RESTING = Z_SCENERY + 0.1
 const Z_NEWT = Z_SCENERY + 0.2
@@ -177,7 +179,7 @@ const STAR_TWINKLE_FREQ_MIN = 0.5
 const STAR_TWINKLE_FREQ_RANGE = 2.4
 const STAR_BASE_ALPHA_MIN = 0.35
 const STAR_BASE_ALPHA_RANGE = 0.45
-const STAR_WHITE = 255
+const STAR_WHITE = { r: 255, g: 255, b: 255 }
 //
 // The part of the screen the stars are strewn over (shares of its size).
 //
@@ -185,11 +187,16 @@ const STAR_AREA = { x: 0.03, y: 0.05, w: 0.94, h: 0.5 }
 //
 // The forest's own fireflies (forest-fireflies.js) over the whole height of the screen — the sky, the
 // trees and the dark ground band under them — FIREFLY_EDGE_INSET px clear
-// of its edges. They rest on the big trees, the boulders, the flowers and the grass (firefly-perch.js),
+// of its edges. They rest on the big trees, the boulders, the flowers and the grass, the title and the eye (firefly-perch.js),
 // till the hero leaves and the forest goes dark.
+// More of them fly farther back (DEEP_FIREFLIES: before the near trees, before the middle ones), the farther the
+// smaller, the fainter and the more of those trees' own blue (cfg `ready.birdAir`), DEEP_OVER_GROUND px clear of the ground.
 //
 const FIREFLY_COUNT = 40
 const FIREFLY_EDGE_INSET = 80
+const DEEP_FIREFLIES = [{ count: 13, size: 0.72, light: 0.6, share: 0.5 }, { count: 13, size: 0.5, light: 0.42, share: 0.7 }]
+const DEEP_OVER_GROUND = 40
+const DEEP_EDGE_INSET = 12
 let FIREFLY_MIN_Y = FIREFLY_EDGE_INSET
 let FIREFLY_MAX_Y = CFG.visual.screen.height - FIREFLY_EDGE_INSET
 let FIREFLY_MIN_X = FIREFLY_EDGE_INSET
@@ -587,32 +594,27 @@ export function sceneReady(k) {
       titleFlicker: 1,
       departureFade: 1
     }
-    k.add([
-      k.rect(VIEW_W, VIEW_H),
-      getColor(k, skyTop()),
-      k.pos(0, 0),
-      k.fixed(),
-      k.z(CFG.visual.zIndex.background)
-    ])
     //
     // The static background, baked once into full-screen sprites, and the
     // sky under it.
     //
     const title = ReadyTitle.create({ k, size: TITLE_SIZE })
-    const { ground, rests, perches, stones } = buildReadyStaticSprite(k)
-    k.add([k.pos(0, 0), k.z(Z_SKY), { draw() { spiderState.departureFade > 0 && onDrawBg(k, READY_SKY_SPRITE) } }])
-    k.add([k.pos(0, 0), k.z(Z_SCENERY), { draw() { spiderState.departureFade > 0 && onDrawBg(k, READY_STATIC_SPRITE) } }])
+    const { ground, rests, perches, covers, stones } = buildReadyStaticSprite(k)
+    k.add([k.pos(0, 0), k.z(Z_SKY), { draw() { spiderState.departureFade > 0 && onDrawBg(k, READY_SKY_SPRITE, Scenery.skyShare()) } }])
+    k.add([k.pos(0, 0), k.z(Z_SCENERY), { draw() { spiderState.departureFade > 0 && onDrawBg(k, READY_STATIC_SPRITE, 1) } }])
     k.add([k.pos(0, 0), k.z(Z_FRONT_STONES), { draw() { onDrawStones(stones, spiderState.departureFade) } }])
     //
     // Twinkling star field over the sky.
     //
     const starField = createStarField()
-    k.add([k.pos(0, 0), k.z(Z_STARS), { draw() { spiderState.departureFade > 0 && drawStarField(k, starField) } }])
+    const starDiscs = DiscMesh.create(k)
+    k.add([k.pos(0, 0), k.z(Z_STARS), { draw() { spiderState.departureFade > 0 && drawStarField(k, starField, starDiscs) } }])
     //
     // Wandering fireflies over the whole screen (see FIREFLY_COUNT).
     //
-    const fireflies = createStrewnMidges(k, { minX: FIREFLY_MIN_X, maxX: FIREFLY_MAX_X, minY: FIREFLY_MIN_Y, maxY: FIREFLY_MAX_Y }, FIREFLY_COUNT, Z_FIREFLIES, { spots: rests.spots, z: Z_RESTING, frontZ: Z_FRONT_RESTING })
-    k.onUpdate(() => updateFireflies(k, fireflies, spiderState))
+    const fireflies = createStrewnMidges(k, { minX: FIREFLY_MIN_X, maxX: FIREFLY_MAX_X, minY: FIREFLY_MIN_Y, maxY: FIREFLY_MAX_Y }, FIREFLY_COUNT, Z_FIREFLIES, { spots: [...rests.spots, ReadyTitle.rests(title, TITLE_TEXT_X, TITLE_TEXT_Y), EyeHud.rests(LIFE_X, LIFE_Y, LIFE_HEIGHT)], z: Z_RESTING, frontZ: Z_FRONT_RESTING })
+    const deepFireflies = createReadyDeepFireflies(k, covers)
+    k.onUpdate(() => updateFireflies(k, fireflies, deepFireflies, spiderState))
     //
     // The green birds on the trees behind.
     //
@@ -643,7 +645,7 @@ export function sceneReady(k) {
     EyeHud.load(k, LIFE_HEIGHT)
     BootLoader.standEye(k.canvas, eyeOnScreen())
     k.onSceneLeave(() => EyeHud.unload(k))
-    const readyEyeState = { blink: EyeHud.create(k), hero: null, leave: null }
+    const readyEyeState = { eye: EyeHud.create(k, LIFE_HEIGHT), hero: null, leave: null }
     k.add([k.pos(0, 0), k.z(Z_ILLUSTRATION), { draw() { onDrawIllustration(k, readyEyeState) } }])
     //
     // Hint text — the keys on desktop, a tap anywhere on touch devices.
@@ -679,7 +681,7 @@ export function sceneReady(k) {
     //
     // The green bird of the front trees, afraid of the hero and the newt.
     //
-    const frontBird = ReadyFrontBird.create({ k, trees: Scenery.laidFrontPerches(), stones: rests.stoneTops, letters: ReadyTitle.perches(title, TITLE_TEXT_X, TITLE_TEXT_Y), scale: Scenery.size(), z: Z_FRONT_BIRD, w: VIEW_W, onFlap })
+    const frontBird = ReadyFrontBird.create({ k, trees: Scenery.laidFrontPerches(), stones: rests.stoneTops, groundAt: x => ReadyNewt.topY(newt, x), letters: ReadyTitle.perches(title, TITLE_TEXT_X, TITLE_TEXT_Y), scale: Scenery.size(), z: Z_FRONT_BIRD, w: VIEW_W, onFlap })
     const scares = { newtHead: { x: 0, y: 0 }, newtBody: { x: 0, y: 0 } }
     k.onUpdate(() => ReadyFrontBird.onUpdate(frontBird, k.dt(), spiderState.departureFade, scaresOf(scares, hero, newt)))
     k.add([k.pos(0, 0), k.z(Z_VEIL), { draw() { drawDepartureVeil(k, spiderState) } }])
@@ -699,7 +701,7 @@ export function sceneReady(k) {
       const dt = k.dt()
       spiderState.timer += dt
       updateReadyHero(k, hero, spiderState, heroLetterState, sound, dt)
-      EyeHud.onUpdate(readyEyeState.blink, dt)
+      EyeHud.onUpdate(readyEyeState.eye, dt, scares.newtHead)
       ReadyTitle.onUpdate(title, dt)
       //
       // Hint flicker
@@ -786,14 +788,16 @@ function skyTop() {
   return CFG.visual.colors.ready.skyTop
 }
 //
-// Draws a full-screen baked layer of the background: the sky or the scenery.
+// Draws a full-screen baked layer of the background: the sky or the scenery, down to `share` of its height
+// (what is under that is empty). What is behind them is the canvas's own colour (applyCanvasBackdrop).
 //
-function onDrawBg(k, sprite) {
+function onDrawBg(k, sprite, share) {
   k.drawSprite({
     sprite,
     pos: k.vec2(-edgeOverscan(), -edgeOverscan()),
     width: VIEW_W + edgeOverscan() * 2,
-    height: VIEW_H + edgeOverscan() * 2
+    height: (VIEW_H + edgeOverscan() * 2) * share,
+    quad: { x: 0, y: 0, w: 1, h: share }
   })
 }
 //
@@ -817,7 +821,7 @@ function drawDepartureVeil(k, { departureFade }) {
 //
 // Bakes the sky, the scenery and the boulders before it into sprites (or
 // takes them as kept). The ground the hero and the newt walk comes back,
-// where the fireflies rest and where birds may sit.
+// where the fireflies rest, where birds may sit and what hides the trees behind.
 //
 function buildReadyStaticSprite(k) {
   const names = readyBakeNames()
@@ -825,7 +829,9 @@ function buildReadyStaticSprite(k) {
   if (kept) return kept
   const ground = Scenery.walkedGround()
   const rests = ReadyRest.lay(ground)
-  const perches = Scenery.laidPerches()
+  const over = Scenery.overRows()
+  const perches = Scenery.laidPerches(over)
+  const covers = Scenery.laidCovers(over)
   bakeScenery(k, READY_SKY_SPRITE, names.sky, Scenery.paintSky)
   bakeScenery(k, READY_STATIC_SPRITE, names.picture, ctx => Scenery.paint(ctx, paintVignette, textSpots()))
   const stones = bakeScenery(k, READY_STONES_SPRITE, names.stones, Scenery.paintFront, packStones)
@@ -833,8 +839,9 @@ function buildReadyStaticSprite(k) {
   BakeCache.keepJson(READY_BAKE_SCOPE, names.ground, Array.from(ground))
   BakeCache.keepJson(READY_BAKE_SCOPE, names.rests, rests)
   BakeCache.keepJson(READY_BAKE_SCOPE, names.perches, perches)
+  BakeCache.keepJson(READY_BAKE_SCOPE, names.covers, covers)
   BakeCache.save(READY_BAKE_SCOPE)
-  return { ground, rests, perches, stones }
+  return { ground, rests, perches, covers, stones }
 }
 //
 // Where the words lie over the soil: the caption, the language switch and the
@@ -924,17 +931,18 @@ function packStones(k, sprite, canvas) {
 //
 function readyBakeNames() {
   const size = `${Math.round(VIEW_W * VIEW_SCALE)}x${Math.round(VIEW_H * VIEW_SCALE)}`
-  return { sky: `${READY_SKY_SPRITE}-${size}`, picture: `${READY_STATIC_SPRITE}-${size}`, stones: `${READY_STONES_SPRITE}-${size}`, ground: `ready-ground-${size}`, rests: `ready-rests-${size}`, perches: `ready-perches-${size}` }
+  return { sky: `${READY_SKY_SPRITE}-${size}`, picture: `${READY_STATIC_SPRITE}-${size}`, stones: `${READY_STONES_SPRITE}-${size}`, ground: `ready-ground-${size}`, rests: `ready-rests-${size}`, perches: `ready-perches-${size}`, covers: `ready-covers-${size}` }
 }
 //
 // The sky, the scenery and its front stones loaded as kept, the ground
-// line, the fireflies' rests and the birds' perches; null unless all of them were kept.
+// line, the fireflies' rests, the birds' perches and what hides the trees behind; null unless all of them were kept.
 //
 function keptReadyBackground(k, names) {
   const ground = BakeCache.json(READY_BAKE_SCOPE, names.ground)
   const rests = ground && BakeCache.json(READY_BAKE_SCOPE, names.rests)
   const perches = rests && BakeCache.json(READY_BAKE_SCOPE, names.perches)
-  const sky = perches && BakeCache.image(READY_BAKE_SCOPE, names.sky)
+  const covers = perches && BakeCache.json(READY_BAKE_SCOPE, names.covers)
+  const sky = covers && BakeCache.image(READY_BAKE_SCOPE, names.sky)
   const picture = sky && BakeCache.image(READY_BAKE_SCOPE, names.picture)
   const stones = picture && BakeCache.image(READY_BAKE_SCOPE, names.stones)
   BakeCache.release(READY_BAKE_SCOPE)
@@ -943,7 +951,7 @@ function keptReadyBackground(k, names) {
   k.loadSprite(READY_STATIC_SPRITE, picture, bakeSpriteOpts())
   const pack = packStones(k, READY_STONES_SPRITE, stones)
   BakeCache.freeCanvas(stones)
-  return { ground: Float32Array.from(ground), rests, perches, stones: pack }
+  return { ground: Float32Array.from(ground), rests, perches, covers, stones: pack }
 }
 //
 // The soil's corners darkened (see VIGNETTE_ALPHA).
@@ -1011,9 +1019,6 @@ function buildStar(x, y, isLarge) {
     y,
     radius,
     isLarge,
-    r: STAR_WHITE,
-    g: STAR_WHITE,
-    b: STAR_WHITE,
     baseAlpha: STAR_BASE_ALPHA_MIN + Math.random() * STAR_BASE_ALPHA_RANGE,
     twinkleFreq: STAR_TWINKLE_FREQ_MIN + Math.random() * STAR_TWINKLE_FREQ_RANGE,
     twinklePhase: Math.random() * Math.PI * 2
@@ -1025,8 +1030,9 @@ function buildStar(x, y, isLarge) {
 // part of their cycle so the field reads as actual stars rather than
 // uniformly flickering dots.
 //
-function drawStarField(k, stars) {
+function drawStarField(k, stars, discs) {
   const time = k.time()
+  DiscMesh.clear(discs)
   for (const star of stars) {
     //
     // Twinkle: sin gives [-1, 1]; remap to [0.25, 1] so even the dim
@@ -1035,7 +1041,6 @@ function drawStarField(k, stars) {
     //
     const cycle = 0.5 * (1 + Math.sin(time * star.twinkleFreq + star.twinklePhase))
     const alpha = star.baseAlpha * (0.25 + 0.75 * cycle)
-    const color = k.rgb(star.r, star.g, star.b)
     //
     // Large stars get a wider, brighter dot during the peak of the
     // twinkle cycle (`radius * (1 + 0.6 * cycle)`) instead of an
@@ -1043,13 +1048,9 @@ function drawStarField(k, stars) {
     // horizontal lines while still letting big stars feel "bright".
     //
     const radius = star.isLarge ? star.radius * (1 + 0.6 * cycle) : star.radius
-    k.drawCircle({
-      pos: k.vec2(star.x, star.y),
-      radius,
-      color,
-      opacity: alpha
-    })
+    DiscMesh.add(discs, star.x, star.y, radius, STAR_WHITE, alpha)
   }
+  DiscMesh.onDraw(discs)
 }
 //
 // Draws the title on its place, at its soft flicker.
@@ -1067,11 +1068,9 @@ function onDrawIllustration(k, readyEyeState) {
   const { leave } = readyEyeState
   if (leave?.wanted && !leave.asked) return
   const target = resolveReadyEyeLookTarget(readyEyeState?.hero)
-  EyeHud.onDraw(k, {
+  EyeHud.onDraw(readyEyeState.eye, {
     x: LIFE_X,
     y: LIFE_Y,
-    height: LIFE_HEIGHT,
-    frame: readyEyeState.blink.frame,
     targetX: target?.x ?? (LIFE_X + LIFE_WIDTH / 2),
     targetY: target?.y ?? (LIFE_Y + LIFE_HEIGHT / 2),
     opacity: LIFE_OPACITY
@@ -1119,9 +1118,17 @@ function createReadyHero(k) {
 //
 // The fireflies: as the forest goes with the hero they have nothing to rest on.
 //
-function updateFireflies(k, fireflies, { departureFade }) {
+function updateFireflies(k, fireflies, deepFireflies, { departureFade }) {
   setMidgesCalm(fireflies, departureFade >= 1)
   updateForestMidges(fireflies, k.dt(), 1)
+  deepFireflies.forEach(swarm => updateForestMidges(swarm, k.dt(), departureFade))
+}
+//
+// Those far behind, among the trees there (see DEEP_FIREFLIES): they go out with the forest.
+//
+function createReadyDeepFireflies(k, covers) {
+  const band = { minX: DEEP_EDGE_INSET, maxX: VIEW_W - DEEP_EDGE_INSET, minY: DEEP_EDGE_INSET, maxY: Scenery.GROUND_Y - DEEP_OVER_GROUND }
+  return DEEP_FIREFLIES.map(({ count, ...depth }, i) => createDeepFireflies(k, band, count, Z_DEEP_FIREFLIES[i], { ...depth, air: CFG.visual.colors.ready.birdAir[i] }, (x, y) => Scenery.coveredAt(covers[i], x, y)))
 }
 //
 // The night's sounds while the ready scene is on: the crickets' chirps

@@ -1,5 +1,4 @@
-import { CFG } from '../cfg.js'
-import { getRGB } from '../utils/helper.js'
+import * as StalkEyes from '../utils/stalk-eyes.js'
 import { loadPictureCopy } from '../sections/forest/utils/forest-picture.js'
 //
 // The ready screen's title, "rootward": a painted picture (title.png, the
@@ -22,18 +21,9 @@ import { loadPictureCopy } from '../sections/forest/utils/forest-picture.js'
 // edge-on (turn); it breathes all the while (breath), and a sprout's two
 // leaves sometimes move against each other, as two hands (answer).
 // Its two mushrooms over the "d" (STALKS: each its outline, the foot of its
-// stalk, its cap's middle and white's radius) are eyes on stalks: cut out
-// as the leaves are, they now and then writhe like two snakes, never with
-// a jerk — bends run up each stalk from its foot to its cap (SNAKE:
-// slow waves, each its lean, its pace and how many of it the stalk holds,
-// out of step with each other; the second eye's `behind` the first one's),
-// the cap riding on the end of it, round as it is. Each bout of it lasts
-// a while (`bout`), swelling from nothing and dying away again (`ease` s
-// each), then the stalk stands as painted for a longer while (`rest`);
-// each eye in its own time, the other one often joining in (`together`). On each cap a small
-// pupil (PUPIL: a share of the white's radius, a glint on it) looks about
-// — gliding to a new spot of the white every while, both of them now and
-// then to the same side, as if something caught their eye.
+// stalk, its cap's middle and white's radius) are eyes on stalks (stalk-eyes.js), cut out
+// as the leaves are. They look about (LOOK): to a new spot every while (`rest`), both of them now and
+// then to the same side (`together`), as if something caught their eye.
 //
 const URL = 'compact/title.webp'
 const SPRITE = 'ready-title'
@@ -60,26 +50,22 @@ const LEAF = {
   answer: { share: 0.6, delay: 0.18 }
 }
 const STALK_SPRITE = 'ready-title-stalk'
-const SNAKE = {
-  waves: [{ leanDeg: 24, hz: 0.31, along: 0.6 }, { leanDeg: 13, hz: 0.47, along: 1.05 }],
-  behind: 0.9,
-  bout: { least: 2.6, range: 2.2 },
-  rest: { least: 3.5, range: 5 },
-  ease: 0.9,
-  together: 0.5
-}
 //
-// A stalk is drawn as a strip bent along its line: SNAKE_ROWS rows of it
-// from its foot to its cap, the cap in one piece over the last of them.
+// Where a bird may sit on it: tops of letters with no leaf or mushroom over them (the picture's px), as deep in the
+// letter's cream, past its dark contour, as its toes dig in.
 //
-const SNAKE_ROWS = 14
+const PERCHES = [[650, 342], [824, 342], [1385, 344], [1735, 262]]
 //
-// Where a bird may sit on it: tops of letters with no leaf or mushroom over them (the picture's px).
+// Where a firefly may rest on it: along the tops of the letters (clear of a bird's places), on their faces, on the
+// moss and at the tips of the roots (the picture's px).
 //
-const PERCHES = [[650, 332], [824, 332], [1385, 334], [1735, 246]]
-const PUPIL = { r: 0.34, reach: 0.44, rest: { least: 0.8, range: 2.4 }, ease: 4, together: 0.4, glint: 0.32, glintOff: 0.35 }
+const RESTS = [
+  [470, 292], [546, 326], [598, 345], [714, 358], [772, 346], [884, 360], [922, 324], [968, 268], [1030, 336], [1066, 330], [1150, 368], [1250, 326],
+  [1290, 306], [1424, 332], [1562, 330], [1768, 240], [460, 440], [612, 410], [860, 470], [978, 430], [1222, 440], [1412, 430], [1462, 420], [1738, 380],
+  [650, 492], [1180, 516], [440, 614], [957, 600], [1374, 600], [1740, 628]
+]
+const LOOK = { rest: { least: 0.8, range: 2.4 }, together: 0.4 }
 const TAU = Math.PI * 2
-const DEG = Math.PI / 180
 const DT_MOST = 1 / 30
 const LEAVES = [
   { edge: [[315, 260], [345, 243], [375, 240], [402, 248], [420, 266], [430, 282], [437, 293], [430, 301], [416, 299], [400, 309], [370, 313], [344, 306], [320, 291]], pivot: [431, 296], mate: 1 },
@@ -118,10 +104,8 @@ export function create(cfg) {
     ox: ((LETTERS_X1 + LETTERS_X2) * HALF - crop.x) * scale,
     oy: (MIDDLE_Y - crop.y) * scale,
     leaves: LEAVES.map((leaf, i) => layLeaf(k, leaf, `${LEAF_SPRITE}-${i}`, crop, scale)),
-    stalks: STALKS.map((stalk, i) => layStalk(k, stalk, i, crop, scale)),
-    pupil: getRGB(k, CFG.visual.colors.ready.titlePupil),
-    glint: getRGB(k, CFG.visual.colors.ready.titleGlint),
-    at: k.vec2(0, 0)
+    stalks: StalkEyes.create(k, STALKS.map((stalk, i) => layStalk(stalk, i, crop, scale))),
+    lookIn: STALKS.map(() => Math.random() * LOOK.rest.range)
   }
 }
 
@@ -149,10 +133,8 @@ export function load(k) {
 export function onUpdate(inst, dt) {
   const step = Math.min(dt, DT_MOST)
   for (let i = 0; i < inst.leaves.length; i++) live(inst.leaves, inst.leaves[i], step)
-  for (let i = 0; i < inst.stalks.length; i++) {
-    writhe(inst.stalks, inst.stalks[i], step)
-    lookAbout(inst.stalks, inst.stalks[i], step)
-  }
+  for (let i = 0; i < inst.lookIn.length; i++) lookAbout(inst, i, step)
+  StalkEyes.onUpdate(inst.stalks, step)
 }
 
 /**
@@ -170,8 +152,7 @@ export function onDraw(inst, x, y, opacity) {
   const top = y - inst.oy
   k.drawSprite({ sprite: SPRITE, pos: k.vec2(left, top), width: inst.w, height: inst.h, opacity, fixed: true })
   for (let i = 0; i < inst.leaves.length; i++) drawLeaf(k, inst.leaves[i], left, top, opacity)
-  for (let i = 0; i < inst.stalks.length; i++) drawStalk(k, inst.stalks[i], left, top, opacity)
-  for (let i = 0; i < inst.stalks.length; i++) drawPupil(inst, inst.stalks[i], opacity)
+  StalkEyes.onDraw(inst.stalks, left, top, opacity, true)
 }
 
 /**
@@ -181,9 +162,26 @@ export function onDraw(inst, x, y, opacity) {
  * @param {number} y - The letters' middle Y (view px)
  * @returns {Array<{x: number, y: number}>}
  */
-export function perches({ size }, x, y) {
+export function perches(inst, x, y) {
+  return PERCHES.map(spot => placeOf(inst, x, y, spot))
+}
+
+/**
+ * Where a firefly may rest on the title, over whoever walks by.
+ * @param {Object} inst - Title inst
+ * @param {number} x - The letters' middle X (view px)
+ * @param {number} y - The letters' middle Y (view px)
+ * @returns {Array<{x: number, y: number, isFront: boolean}>}
+ */
+export function rests(inst, x, y) {
+  return RESTS.map(spot => ({ ...placeOf(inst, x, y, spot), isFront: true }))
+}
+//
+// Where a px of the picture lies in the view.
+//
+function placeOf({ size }, x, y, [px, py]) {
   const scale = SCALE * size
-  return PERCHES.map(([px, py]) => ({ x: x + (px - (LETTERS_X1 + LETTERS_X2) * HALF) * scale, y: y + (py - MIDDLE_Y) * scale }))
+  return { x: x + (px - (LETTERS_X1 + LETTERS_X2) * HALF) * scale, y: y + (py - MIDDLE_Y) * scale }
 }
 //
 // A leaf as drawn: its box in the title (view px) and the foot it turns
@@ -210,45 +208,24 @@ function layLeaf(k, leaf, sprite, crop, scale) {
   }
 }
 //
-// An eye on its stalk (view px): its foot in the title, the strip it is
-// drawn as — a pair of corners a row, x1 / x2 off its foot's line, their
-// places on its picture —, how long its stalk is up to its cap (`neck`),
-// its cap's middle off its foot (across, up) and its white's radius; its
-// pupil, looking straight out.
+// An eye on its stalk, in view px (StalkEyes.create).
 //
-function layStalk(k, stalk, i, crop, scale) {
+function layStalk(stalk, i, crop, scale) {
   const [bx, by, br] = stalk.ball
   const [px, py] = stalk.pivot
   const box = boxOf(stalk.edge)
-  const neck = (py - by - br) * scale
-  const tall = (py - box.y1) * scale
-  const rows = Array.from({ length: SNAKE_ROWS + 1 }, (_, r) => neck * r / SNAKE_ROWS).concat(tall)
   return {
     sprite: `${STALK_SPRITE}-${i}`,
     x: (px - crop.x) * scale,
     y: (py - crop.y) * scale,
     x1: (box.x1 - px) * scale,
     x2: (box.x2 - px) * scale,
-    neck,
-    tall,
-    rows,
-    pts: rows.flatMap(() => [k.vec2(0, 0), k.vec2(0, 0)]),
-    uv: rows.flatMap(() => [k.vec2(0, 0), k.vec2(0, 0)]),
-    indices: rows.slice(1).flatMap((_, r) => [r * 2, r * 2 + 1, r * 2 + 2, r * 2 + 1, r * 2 + 3, r * 2 + 2]),
-    cap: { x: 0, y: 0, lean: 0 },
-    age: -i * SNAKE.behind,
-    bout: 0,
-    boutFor: 1,
-    rest: Math.random() * SNAKE.rest.least,
+    neck: (py - by - br) * scale,
+    tall: (py - box.y1) * scale,
     mate: stalk.mate,
     ballX: (bx - px) * scale,
     ballY: (py - by) * scale,
-    ballR: br * scale,
-    lookX: 0,
-    lookY: 0,
-    toX: 0,
-    toY: 0,
-    lookIn: Math.random() * PUPIL.rest.range
+    ballR: br * scale
   }
 }
 //
@@ -280,52 +257,22 @@ function gesture(list, leaf) {
   mate.wait = m.answer.delay + m.rest.least
 }
 //
-// A stalk's frame: its rest run down, a new bout of writhing (its mate, if
-// it rests, may join in); in a bout its waves run on.
+// Every while an eye looks at a new spot (now and then its mate too, at the same one).
 //
-function writhe(list, eye, dt) {
-  if (eye.bout > 0) {
-    eye.bout -= dt
-    eye.age += dt
-    return
-  }
-  eye.rest -= dt
-  if (eye.rest > 0) return
-  startBout(eye)
-  const mate = list[eye.mate]
-  mate.bout <= 0 && Math.random() < SNAKE.together && startBout(mate)
-}
-function startBout(eye) {
-  eye.boutFor = SNAKE.bout.least + Math.random() * SNAKE.bout.range
-  eye.bout = eye.boutFor
-  eye.rest = SNAKE.rest.least + Math.random() * SNAKE.rest.range
-}
-//
-// How much of its writhing a stalk does now (0 … 1): swelling as a bout
-// begins, dying away as it ends, none between two.
-//
-function boutShare(eye) {
-  const t = Math.max(0, Math.min(1, eye.bout / SNAKE.ease, (eye.boutFor - eye.bout) / SNAKE.ease))
-  return t * t * (3 - 2 * t)
-}
-//
-// A pupil's frame: every while it glides to a new spot of the white (now
-// and then its mate's too, the same spot).
-//
-function lookAbout(list, eye, dt) {
-  eye.lookIn -= dt
-  if (eye.lookIn <= 0) {
-    eye.lookIn = PUPIL.rest.least + Math.random() * PUPIL.rest.range
-    const a = Math.random() * TAU
-    const d = Math.sqrt(Math.random())
-    eye.toX = Math.cos(a) * d
-    eye.toY = Math.sin(a) * d
-    const mate = list[eye.mate]
-    mate && Math.random() < PUPIL.together && (mate.toX = eye.toX, mate.toY = eye.toY, mate.lookIn = eye.lookIn)
-  }
-  const t = 1 - Math.exp(-PUPIL.ease * dt)
-  eye.lookX += (eye.toX - eye.lookX) * t
-  eye.lookY += (eye.toY - eye.lookY) * t
+function lookAbout({ stalks, lookIn }, i, dt) {
+  lookIn[i] -= dt
+  if (lookIn[i] > 0) return
+  const eye = stalks.eyes[i]
+  const a = Math.random() * TAU
+  const d = Math.sqrt(Math.random())
+  lookIn[i] = LOOK.rest.least + Math.random() * LOOK.rest.range
+  eye.toX = Math.cos(a) * d
+  eye.toY = Math.sin(a) * d
+  if (Math.random() >= LOOK.together) return
+  const mate = stalks.eyes[eye.mate]
+  mate.toX = eye.toX
+  mate.toY = eye.toY
+  lookIn[eye.mate] = lookIn[i]
 }
 function drawLeaf(k, leaf, left, top, opacity) {
   leaf.pos.x = left + leaf.x
@@ -338,74 +285,6 @@ function drawLeaf(k, leaf, left, top, opacity) {
 function shiverOf(leaf) {
   const s = LEAF.shiver
   return s.deg * (leaf.shiver / s.sec) * Math.sin(leaf.shiver * s.hz * TAU)
-}
-//
-// An eye's stalk drawn along its line as it writhes now: walked up from
-// its foot a row at a time, each row square to the way the line runs
-// there; past its neck straight on, its cap in one piece (eye.cap: where
-// the neck ends and its lean there).
-//
-function drawStalk(k, eye, left, top, opacity) {
-  const frame = k.getSprite(eye.sprite)?.data?.frames?.[0]
-  if (!frame) return
-  const q = frame.q
-  const at = eye.cap
-  at.x = left + eye.x
-  at.y = top + eye.y
-  let up = 0
-  const writhing = boutShare(eye)
-  eye.rows.forEach((row, r) => {
-    const onCap = row > eye.neck
-    if (!onCap) {
-      at.lean = writhing * leanAt(eye, (up + row) * HALF / eye.neck)
-      at.x += Math.sin(at.lean) * (row - up)
-      at.y -= Math.cos(at.lean) * (row - up)
-      up = row
-    }
-    placeOff(at, eye.x1, onCap ? row - eye.neck : 0, eye.pts[r * 2])
-    placeOff(at, eye.x2, onCap ? row - eye.neck : 0, eye.pts[r * 2 + 1])
-    const v = q.y + q.h * (1 - row / eye.tall)
-    eye.uv[r * 2].x = q.x
-    eye.uv[r * 2].y = v
-    eye.uv[r * 2 + 1].x = q.x + q.w
-    eye.uv[r * 2 + 1].y = v
-  })
-  k.drawPolygon({ pts: eye.pts, uv: eye.uv, indices: eye.indices, tex: frame.tex, opacity, fixed: true })
-}
-//
-// How far a stalk's line leans off upright (rad) `share` of the way up it:
-// its waves running up it, nothing of them at its foot.
-//
-function leanAt(eye, share) {
-  let lean = 0
-  for (const wave of SNAKE.waves) lean += wave.leanDeg * Math.sin(TAU * (wave.hz * eye.age - wave.along * share))
-  return lean * DEG * Math.sin(Math.min(1, share) * Math.PI * HALF)
-}
-//
-// The point `across` and `up` px off a place on a stalk's line (x, y, its
-// lean there), written to `out`.
-//
-function placeOff(at, across, up, out) {
-  const c = Math.cos(at.lean)
-  const s = Math.sin(at.lean)
-  out.x = at.x + across * c + up * s
-  out.y = at.y + across * s - up * c
-}
-//
-// An eye's pupil on its cap, where its stalk has turned the cap to, a
-// glint on it.
-//
-function drawPupil(inst, eye, opacity) {
-  const k = inst.k
-  const reach = eye.ballR * PUPIL.reach
-  const r = eye.ballR * PUPIL.r
-  placeOff(eye.cap, eye.ballX, eye.ballY - eye.neck, inst.at)
-  inst.at.x += eye.lookX * reach
-  inst.at.y += eye.lookY * reach
-  k.drawCircle({ pos: inst.at, radius: r, color: inst.pupil, opacity, fixed: true })
-  inst.at.x -= r * PUPIL.glintOff
-  inst.at.y -= r * PUPIL.glintOff
-  k.drawCircle({ pos: inst.at, radius: r * PUPIL.glint, color: inst.glint, opacity, fixed: true })
 }
 //
 // The box round an outline (the picture's px).

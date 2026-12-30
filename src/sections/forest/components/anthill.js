@@ -36,7 +36,7 @@ const LEAD = { mound: 0.4, passage: 0.85, chamber: 0.22 }
 // What is carried from chamber to chamber, and what is brought from outside.
 //
 const GIVES = { [Plan.HOLDS.EGGS]: Ants.LOAD.EGG, [Plan.HOLDS.QUEEN]: Ants.LOAD.EGG }
-const TAKES = { [Plan.HOLDS.COCOONS]: [Ants.LOAD.EGG], [Plan.HOLDS.EGGS]: [Ants.LOAD.EGG], [Plan.HOLDS.SEEDS]: [Ants.LOAD.SEED], [Plan.HOLDS.LEAVES]: [Ants.LOAD.LEAF, Ants.LOAD.NEEDLE] }
+const TAKES = { [Plan.HOLDS.COCOONS]: [Ants.LOAD.EGG], [Plan.HOLDS.EGGS]: [Ants.LOAD.EGG], [Plan.HOLDS.SEEDS]: [Ants.LOAD.SEED, Ants.LOAD.CRUMB], [Plan.HOLDS.LEAVES]: [Ants.LOAD.LEAF, Ants.LOAD.NEEDLE] }
 //
 // The ants keep this far off a passage's walls and a chamber's; they walk on its floor, up to so
 // far over it by its height.

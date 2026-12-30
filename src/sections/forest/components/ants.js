@@ -10,34 +10,38 @@ import * as AntPlace from '../utils/forest-ant-place.js'
 // and then for a moment, its feelers going, and picks the next: on the same place
 // mostly, else down to the ground, or on to a place it leads to. Along the ground it goes over its
 // line, and may climb whatever stands by the spot it has come to.
-// Now and then one finds a seed, a bit of a leaf or a dry needle on the ground and takes it home: by the nearest hole
-// of the mound down to the stores, and does not come out with it again. In the nest they carry the eggs about.
+// Now and then one finds a bit of a leaf, a white crumb, a seed or a dry needle, on the ground or on what stands there, and takes it home:
+// down to the ground, by the nearest hole
+// of the mound and the shortest way down to the stores, and is off for more. In the nest they carry the eggs about.
 // Something may call one (visitorTo) and take it (take, leadTo, carry), throw it off (fling) or eat it (catchAnt):
 // another comes out of the nest instead.
 // On a branch in the crown one is lost to sight where leaves lie over it.
 // Seen from above, the same at any turn: one little sheet of FRAMES steps, once with every
 // load, all of the ants in one batch a layer. Those out of sight stand still.
 //
-export const LOAD = { NONE: 'none', EGG: 'egg', SEED: 'seed', NEEDLE: 'needle', LEAF: 'leaf' }
+export const LOAD = { NONE: 'none', EGG: 'egg', SEED: 'seed', NEEDLE: 'needle', LEAF: 'leaf', CRUMB: 'crumb' }
 const LOADS = Object.values(LOAD)
-const FINDS = [LOAD.SEED, LOAD.NEEDLE, LOAD.LEAF]
-const SPRITE = 'forest-ant-v3'
+const FINDS = [LOAD.LEAF, LOAD.CRUMB, LOAD.LEAF, LOAD.CRUMB, LOAD.SEED, LOAD.NEEDLE]
+const SPRITE = 'forest-ant-v4'
 const FRAMES = 4
 const DENSITY = 2
-const BODY = { w: 13, h: 7 }
+const BODY = { w: 17, h: 9 }
 //
 // Its three parts along its body (px from the picture's middle, half sizes),
-// its legs (where each pair stands, how far it swings), its feelers; what it carries.
+// its legs (where each pair stands, how far it swings), its feelers; what it carries, bigger than its head, for that is
+// what is seen of it, with a contour LOAD_LINE wide; a leaf has a vein as well.
 //
 const PARTS = [{ x: -1.75, rx: 1.25, ry: 0.95 }, { x: 0, rx: 0.7, ry: 0.55 }, { x: 1.5, rx: 0.85, ry: 0.75 }]
 const LEGS = { at: [-0.7, 0, 0.7], spread: [-0.8, 0, 0.8], reach: 2, swing: 0.55, wide: 0.32 }
 const FEELER = { from: 2.1, to: 3.2, half: 0.8 }
 const LOAD_SHAPE = {
   [LOAD.EGG]: { x: 3.5, rx: 1.25, ry: 0.85, turn: 0 },
-  [LOAD.SEED]: { x: 3.4, rx: 1.15, ry: 0.9, turn: 0.4 },
-  [LOAD.NEEDLE]: { x: 3, rx: 3, ry: 0.35, turn: 1.1 },
-  [LOAD.LEAF]: { x: 3.9, rx: 2.3, ry: 1.25, turn: 0.6 }
+  [LOAD.SEED]: { x: 3.7, rx: 1.6, ry: 1.2, turn: 0.4 },
+  [LOAD.NEEDLE]: { x: 3.3, rx: 3.8, ry: 0.45, turn: 1.1 },
+  [LOAD.LEAF]: { x: 4.4, rx: 3.2, ry: 1.9, turn: 0.6, isVeined: true },
+  [LOAD.CRUMB]: { x: 4, rx: 1.95, ry: 1.7, turn: 0.3 }
 }
+const LOAD_LINE = 0.45
 const SPEED = { least: 11, range: 13 }
 const STEPS_PER_PX = 0.9
 const TURN_RATE = 7
@@ -67,13 +71,13 @@ const WALK = { least: 30, range: 190 }
 const CLIMB = 0.55
 const CLIMB_NEAR = 110
 //
-// Under the ground no more of them are than NEST_CROWD times those at first — with ROOMY of these there, those
-// who carry nothing and do not live there go on and on till they are out — and a place is not left
+// Under the ground no more of them are than NEST_CROWD times those at first — with ROOMY of these there only those who
+// bring something are let in, and those who carry nothing and do not live there go out — and a place is not left
 // by the last STAY of its own.
 //
 const CROWD = 1.6
 const NEST_CROWD = 1.25
-const ROOMY = 0.85
+const ROOMY = 0.65
 const STAY = 0.6
 //
 // On a line it keeps to one side of it, goes for another one by CROSS as it picks a spot, over to it
@@ -83,10 +87,14 @@ const CROSS = 0.3
 const SIDE_PACE = 0.9
 const SETTLE_RATE = 5
 //
-// How often it takes up what is where it stops: on the ground, in the nest.
+// How often it takes up what is where it stops: out of the nest, in it; so many of those out of it have something at first;
+// with it one goes CARRY_PACE as fast. Nothing is left to find within FIND_FAR px of the mound's holes.
 //
-const FIND = 0.14
+const FIND = 0.3
+const FIND_FAR = 130
 const PICK_UP = 0.4
+const AT_FIRST = 0.2
+const CARRY_PACE = 0.8
 //
 // Going into a hole of the mound, or coming out of it, it is lost in its dark over so many px.
 //
@@ -134,6 +142,8 @@ export function create({ k, places, grounds, groundAt, groundZ, scale = 1, carri
     ground.doors.forEach(({ to }) => (to.ground = ground))
   })
   inst.homes = [...homes, ...places]
+  inst.out = waysTo(places.filter(place => !place.isNest && place.leads.some(({ to }) => to.isNest)))
+  inst.stores = Object.fromEntries(FINDS.map(load => [load, waysTo(places.filter(({ takes }) => takes?.includes(load)))]))
   const crew = { n: 0, most: 0 }
   homes.forEach(ground => (ground.stores = crew))
   places.filter(({ isNest }) => isNest).forEach(place => {
@@ -342,7 +352,7 @@ function newAnt(inst, home, isDweller) {
   const ant = {
     home, x: 0, y: 0, to: null, toX: 0, at: 0, side: 0, toAt: 0, toSide: 0, onAt: 0, offX: 0, offY: 0, from: null, outAt: null, shown: 1,
     wait: Math.random() * STOP.range, goneFor: 0, heading: Math.random() * Math.PI * 2, steps: Math.random() * FRAMES,
-    pace: SPEED.least + Math.random() * SPEED.range, load: LOAD.NONE, isDweller, isCaught: false, rebornLeft: 0, isTaken: false, isCarried: false, isFlying: false, vx: 0, vy: 0
+    pace: SPEED.least + Math.random() * SPEED.range, load: LOAD.NONE, isDweller, isLeaving: false, isCaught: false, rebornLeft: 0, isTaken: false, isCarried: false, isFlying: false, vx: 0, vy: 0
   }
   countIn(home, 1)
   pickSpot(ant, home, Infinity)
@@ -350,6 +360,7 @@ function newAnt(inst, home, isDweller) {
   ant.side = ant.toSide
   settle(inst, ant)
   ant.shown = leafShare(ant)
+  if (!home.isNest && nestsOf(home) && Math.random() < AT_FIRST) ant.load = anyFind()
   return ant
 }
 //
@@ -436,7 +447,7 @@ function crawl(inst, ant, dt) {
     arrive(inst, ant)
     return
   }
-  const pace = ant.pace * inst.scale * dt
+  const pace = ant.pace * (ant.load === LOAD.NONE ? 1 : CARRY_PACE) * inst.scale * dt
   ant.steps += pace / inst.scale * STEPS_PER_PX
   walk(inst, ant, pace, dt)
 }
@@ -563,7 +574,7 @@ function arrive(inst, ant) {
   if (isThere && ant.to) enter(inst, ant, ant.to)
   else if (isThere) {
     if (Math.random() < STOP.chance) ant.wait = STOP.least + Math.random() * STOP.range
-    ant.load === LOAD.NONE && findLoad(ant)
+    ant.load === LOAD.NONE && findLoad(inst, ant)
   }
   ant.goneFor = 0
   pickNext(inst, ant)
@@ -573,7 +584,11 @@ function arrive(inst, ant) {
 //
 function enter(inst, ant, to) {
   moveTo(ant, to)
-  if (to.takes?.includes(ant.load)) ant.load = LOAD.NONE
+  if (to.takes?.includes(ant.load)) {
+    ant.isLeaving = !ant.isDweller && ant.load !== LOAD.EGG
+    ant.load = LOAD.NONE
+  }
+  if (!to.isNest) ant.isLeaving = false
   if (!to.line) return
   ant.at = ant.onAt
   if (ant.from.isNest && !to.isNest) {
@@ -589,10 +604,21 @@ function enter(inst, ant, to) {
 //
 // It takes up what lies where it is — outside only while there is room in the nest for one more to bring it.
 //
-function findLoad(ant) {
+function findLoad({ scale }, ant) {
   const { home } = ant
   if (home.gives && Math.random() < PICK_UP) ant.load = home.gives
-  if (home.nests?.length && home.stores.n < home.stores.most && Math.random() < FIND) ant.load = FINDS[Math.floor(Math.random() * FINDS.length)]
+  const ground = !home.isNest && nestsOf(home)
+  if (ground && ground.stores.n < ground.stores.most && Math.random() < FIND && ground.nests.every(({ x }) => Math.abs(x - ant.x) > FIND_FAR * scale)) ant.load = anyFind()
+}
+function anyFind() {
+  return FINDS[Math.floor(Math.random() * FINDS.length)]
+}
+//
+// The ground a home is on, or stands on, if a nest is to be reached from there.
+//
+function nestsOf(home) {
+  const ground = home.isGround ? home : home.ground
+  return ground?.nests.length ? ground : null
 }
 function pickNext(inst, ant) {
   const { home } = ant
@@ -601,8 +627,17 @@ function pickNext(inst, ant) {
     return
   }
   const isLoaded = ant.load !== LOAD.NONE
-  const isCrowded = home.isNest && !ant.isDweller && home.crew.n > home.crew.most * ROOMY
-  const leads = isLoaded || isCrowded || Math.random() < (home.lead ?? LEAD) ? home.leads.filter(({ to }) => mayGo(ant, to)) : []
+  const isOff = home.isNest && (ant.isLeaving || (!ant.isDweller && home.crew.n > home.crew.most * ROOMY))
+  if (isLoaded && home.ground && !home.leads.some(({ to }) => to.isNest)) {
+    goDown(ant)
+    return
+  }
+  const way = home.isNest && (isLoaded ? inst.stores[ant.load]?.get(home) : isOff && inst.out.get(home))
+  if (way) {
+    goBy(ant, way)
+    return
+  }
+  const leads = isLoaded || isOff || Math.random() < (home.lead ?? LEAD) ? home.leads.filter(({ to }) => mayGo(ant, to)) : []
   if (leads.length) {
     const onward = leads.filter(({ to }) => to !== ant.from)
     const ways = onward.length ? onward : leads
@@ -610,11 +645,30 @@ function pickNext(inst, ant) {
     return
   }
   if (home.ground && !isLoaded && !ant.isDweller && home.n > home.ants * STAY && Math.random() < (home.leave ?? LEAVE)) {
-    const [door] = [...home.doors].sort((a, b) => Math.abs(a.at - ant.at) - Math.abs(b.at - ant.at))
-    goBy(ant, { to: home.ground, at: door.at })
+    goDown(ant)
     return
   }
   pickSpot(ant, home, NEAR_BY * inst.scale)
+}
+//
+// The way through the nest to the nearest of some places: for each place of the nest, which of its leads to take.
+//
+function waysTo(goals) {
+  const ways = new Map()
+  const met = new Set(goals)
+  met.forEach(place => place.leads.forEach(({ to }) => {
+    if (!to.isNest || met.has(to)) return
+    met.add(to)
+    ways.set(to, to.leads.find(lead => lead.to === place))
+  }))
+  return ways
+}
+//
+// Along its line down to the ground, by the nearer end that stands there.
+//
+function goDown(ant) {
+  const { ground, doors } = ant.home
+  goBy(ant, { to: ground, at: doors.reduce((best, { at }) => (Math.abs(at - ant.at) < Math.abs(best - ant.at) ? at : best), doors[0].at) })
 }
 //
 // Along the ground: home with what it carries, by the hole it has the least way to; up something near, or just on.
@@ -641,7 +695,7 @@ function mayGo(ant, place) {
   const isLoaded = ant.load !== LOAD.NONE
   if (!place.isNest && ant.home.isNest && (ant.isDweller || isLoaded)) return false
   if (place.isNest && isLoaded) return true
-  if (place.isNest && !ant.home.isNest && place.crew.n >= place.crew.most) return false
+  if (place.isNest && !ant.home.isNest && place.crew.n >= place.crew.most * ROOMY) return false
   return place.n < place.most
 }
 //
@@ -722,11 +776,21 @@ function paintAnt(ctx, swing, load) {
   ctx.beginPath()
   ctx.ellipse(PARTS[0].x, -PARTS[0].ry / 3, PARTS[0].rx / 2, PARTS[0].ry / 4, 0, 0, Math.PI * 2)
   ctx.fill()
-  load !== LOAD.NONE && paintLoad(ctx, colors[load], LOAD_SHAPE[load])
+  load !== LOAD.NONE && paintLoad(ctx, colors, load)
 }
-function paintLoad(ctx, color, { x, rx, ry, turn }) {
-  ctx.fillStyle = color
+function paintLoad(ctx, colors, load) {
+  const { x, rx, ry, turn, isVeined } = LOAD_SHAPE[load]
+  ctx.fillStyle = colors[load]
+  ctx.strokeStyle = colors.contour
+  ctx.lineWidth = LOAD_LINE
+  ctx.translate(x, 0)
+  ctx.rotate(turn)
   ctx.beginPath()
-  ctx.ellipse(x, 0, rx, ry, turn, 0, Math.PI * 2)
+  ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2)
   ctx.fill()
+  if (isVeined) {
+    ctx.moveTo(-rx, 0)
+    ctx.lineTo(rx, 0)
+  }
+  ctx.stroke()
 }

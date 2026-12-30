@@ -2563,22 +2563,24 @@ function setEyes(u, spots) {
 // Surface Y under a point: a ray HeroLegs.RAY_DEPTH px straight down,
 // raycast against each platform around it (a cheap box test skips the far
 // ones) and against the level's ground line if it gave one; the nearest
-// surface it hits, null when there is none.
+// surface it hits, null when there is none. A flat floor that only bears his body where
+// the ground goes up and down (isUnderLine) is no surface where that line is: down a slope the
+// lower foot stood on it, in the air.
 //
 function surfaceBelow(inst, x, fromY) {
   const k = inst.k
   const origin = k.vec2(x, fromY)
   const ray = k.vec2(0, HeroLegs.RAY_DEPTH)
+  const line = inst.surfaceRay?.(x, fromY, HeroLegs.RAY_DEPTH) ?? null
   let best = null
   for (const obj of inst.surfaceCandidates) {
-    if (obj === inst.character || obj.hidden || !obj.exists?.() || !obj.worldArea) continue
+    if ((obj.isUnderLine && line !== null) || obj === inst.character || obj.hidden || !obj.exists?.() || !obj.worldArea) continue
     const rect = getPlatformWorldRect(obj)
     if (rect && (x < rect.left || x > rect.right || rect.bottom < fromY || rect.top > fromY + HeroLegs.RAY_DEPTH)) continue
     const hit = obj.worldArea().raycast(origin, ray)
     if (!hit || hit.normal.y >= 0 || (best && hit.fraction >= best.fraction)) continue
     best = hit
   }
-  const line = inst.surfaceRay?.(x, fromY, HeroLegs.RAY_DEPTH) ?? null
   const platform = best ? best.point.y : null
   if (line === null) return platform
   return platform === null ? line : Math.min(line, platform)

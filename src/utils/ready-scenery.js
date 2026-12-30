@@ -24,9 +24,11 @@ const SKY_URL = './ready/compact/sky.webp'
 // from the top) as tall as the design's sky is there, but no wider than
 // leaves NARROW_SHARE of it to a screen's width: on one held upright it is
 // drawn smaller, and its sides moved apart past the edges (NARROW_OUT px at
-// the most), so the middle stays open for the title and the eye.
+// the most), so the middle stays open for the title and the eye. SKY_PAST: the
+// sky is drawn this far past where the soil begins (px).
 //
 const GROUND_SHARE = 0.66
+const SKY_PAST = 2
 const NARROW_SHARE = 0.5
 const NARROW_OUT = 130
 const SIDES_W = 1296
@@ -97,6 +99,8 @@ const OPAQUE = 255
 // room about it free of that (px of the design to either side and up).
 //
 const COVER_DENSE = 0.5
+const COVER_CELL = 6
+const COVER_MOST = 9
 const PERCH_ROOM = { wide: 16, high: 30, covered: 0.1 }
 const HALF = 0.5
 const CLEAR = 'rgba(0, 0, 0, 0)'
@@ -151,6 +155,14 @@ export function recomputeLayout(w, h) {
 export function paintSky(ctx) {
   ctx.imageSmoothingQuality = 'high'
   art.sky && ctx.drawImage(art.sky, 0, 0, width, soilTop())
+}
+
+/**
+ * How far down the screen the sky's picture reaches: the soil covers the rest.
+ * @returns {number} Share of the view's height
+ */
+export function skyShare() {
+  return Math.min(1, (soilTop() + SKY_PAST) / height)
 }
 
 /**
@@ -245,17 +257,49 @@ export function overTrunks() {
 }
 
 /**
+ * What hides the trees behind.
+ * @returns {Array<(x: number, y: number) => number>} How much of a view point, 0 … 1: before the near trees, before the middle ones
+ */
+export function overRows() {
+  return [overTrees(false), overTrees(true)]
+}
+
+/**
  * Where birds may sit on the trees behind: on their branches (Plan.PERCHES), those that show, tree by tree.
+ * @param {Array<Function>} over - overRows()
  * @returns {Array<Array<Array<{x: number, y: number}>>>} The near trees' and the middle ones'
  */
-export function laidPerches() {
-  return [Plan.NEAR_TREES, Plan.MID_TREES].map((plan, i) => {
-    const coveredAt = overTrees(i > 0)
-    return laidSides(plan)
-      .map(piece => perchesOn(piece, Plan.PERCHES))
-      .map(tree => tree.filter(({ x, y }) => isClear(coveredAt, x, y)))
-      .filter(tree => tree.length)
-  })
+export function laidPerches(over) {
+  return [Plan.NEAR_TREES, Plan.MID_TREES].map((plan, i) => laidSides(plan)
+    .map(piece => perchesOn(piece, Plan.PERCHES))
+    .map(tree => tree.filter(({ x, y }) => isClear(over[i], x, y)))
+    .filter(tree => tree.length))
+}
+
+/**
+ * The same coverings as plain data, to be kept: a digit a cell of COVER_CELL px, row by row, down to the ground.
+ * @param {Array<Function>} over - overRows()
+ * @returns {Array<{across: number, cells: string}>}
+ */
+export function laidCovers(over) {
+  const across = Math.ceil(width / COVER_CELL)
+  const count = across * Math.ceil(GROUND_Y / COVER_CELL)
+  return over.map(coveredAt => ({
+    across,
+    cells: Array.from({ length: count }, (_, i) => Math.round(coveredAt((i % across + HALF) * COVER_CELL, (Math.floor(i / across) + HALF) * COVER_CELL) * COVER_MOST)).join('')
+  }))
+}
+
+/**
+ * How much of a view point such a covering hides.
+ * @param {{across: number, cells: string}} cover - One of laidCovers()
+ * @param {number} x - View X
+ * @param {number} y - View Y
+ * @returns {number} 0 … 1
+ */
+export function coveredAt({ across, cells }, x, y) {
+  const column = Math.max(0, Math.min(across - 1, Math.floor(x / COVER_CELL)))
+  return (cells[Math.max(0, Math.floor(y / COVER_CELL)) * across + column] ?? 0) / COVER_MOST
 }
 
 /**

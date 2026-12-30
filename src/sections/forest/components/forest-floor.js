@@ -22,7 +22,7 @@ import * as Relief from '../utils/forest-ground-relief.js'
 //
 const LAYOUT_SEED = 40213
 const CHUNK_W = 420
-const BAKE_VARIANT = 'v15'
+const BAKE_VARIANT = 'v18'
 const BAKE_HOLDER_ID = 'forest-floor'
 const SEED_GROUND = 7100
 const SEED_BACK = 7200
@@ -169,7 +169,7 @@ export function footY(inst, x) {
  * @param {Object} cfg.sway - The level's swaying plants (forest-plant-sway.js)
  * @param {Function} cfg.getOpacity - () => number, 0 outside the colour world
  * @param {number} cfg.backZ - Z of the layer behind the hero
- * @param {number} cfg.groundZ - Z of the ground's top and the hill (over the stones lying on it, behind the hero)
+ * @param {number} cfg.groundZ - Z of the ground's top and the hill (under the stones lying on it, behind the hero)
  * @param {number} cfg.frontZ - Z of the layer in front of the hero
  * @param {function(function(): void): void} cfg.drawOverHero - Draws that layer, given what draws it (Hero.drawPlantsOver)
  * @returns {Object} Forest-floor inst
@@ -219,9 +219,8 @@ export function create(cfg) {
 
 /**
  * Lays the floor's pieces into the level's ground line, each painted alone
- * once: the rim's soil lip and lumps as the ground's own surface, its moss
- * cushions and every other piece no taller than the hero's leg
- * bulging it up where they show; taller ones only hide what they are drawn
+ * once: the rim's soil as the ground's own surface; its moss
+ * cushions and all that grows never lift it, they only hide what they are drawn
  * over (each at its layer's z).
  * @param {Object} inst - Forest-floor inst
  * @param {Object} groundLine - Ground line inst (forest-ground-line.js)
@@ -273,7 +272,7 @@ function buildPainterColors(c) {
   return {
     fern: { contour: c.contour, stem: c.fernDark, dark: c.fernDark, mid: c.fernMid, light: c.fernLight },
     rim: {
-      soil: c.rimSoil, earth: c.rimEarth, moss: c.rimMoss, dry: c.rimDry
+      edge: c.rimEdge, moss: c.rimMoss, dry: c.rimDry
     }
   }
 }
@@ -429,15 +428,14 @@ function isChunkInView({ baked }, view) {
   return isWorldSpanInView(baked.x, baked.x + baked.w, view)
 }
 function itemBounds(inst, item) {
-  if (item.kind === KIND.RIM) return groundRimBounds(item.x1, item.x2, inst.floorY, Relief.MOST)
+  if (item.kind === KIND.RIM) return groundRimBounds(item.x1, item.x2, inst.floorY, Relief.mostRise(reliefAt(inst, item.x1), item.x1, item.x2))
   if (item.kind === KIND.HILL) return hillBounds(inst.hill)
   const y = groundYAt(inst, item.x)
   return item.kind === KIND.MUSHROOMS ? forestMushroomBounds(item.x, y) : forestPlantBounds(item.x, y, item.size)
 }
 //
 // One piece painted alone on a canvas of its bounds, then scanned. The rim
-// splits into the ground's surface (soil lip, lumps) and its low cushions;
-// its twigs are too thin to step on and go nowhere.
+// splits into the ground's surface and its low cushions.
 //
 function addItemToGroundLine(inst, item, groundLine) {
   const b = itemBounds(inst, item)
@@ -445,21 +443,19 @@ function addItemToGroundLine(inst, item, groundLine) {
   if (item.kind !== KIND.RIM) {
     const canvas = itemCanvas(b)
     paintItem(canvas.getContext('2d'), inst, item)
-    const add = item.kind === KIND.MUSHROOMS ? ForestGroundLine.addCover : ForestGroundLine.addPiece
+    const add = isGround(item) ? ForestGroundLine.addPiece : ForestGroundLine.addCover
     add(groundLine, canvas, b.x1, b.y1, z)
     releaseCanvas(canvas)
     return
   }
   const ground = itemCanvas(b)
   const cushions = itemCanvas(b)
-  const twigs = itemCanvas(b)
-  const parts = { ground: ground.getContext('2d'), cushions: cushions.getContext('2d'), twigs: twigs.getContext('2d') }
+  const parts = { ground: ground.getContext('2d'), cushions: cushions.getContext('2d') }
   paintRim(parts.ground, inst, item, parts)
   ForestGroundLine.addGround(groundLine, ground, b.x1, b.y1, z)
-  ForestGroundLine.addPiece(groundLine, cushions, b.x1, b.y1, z)
+  ForestGroundLine.addCover(groundLine, cushions, b.x1, b.y1, z)
   releaseCanvas(ground)
   releaseCanvas(cushions)
-  releaseCanvas(twigs)
 }
 //
 // A blank canvas over bounds b, already shifted to world coordinates.
@@ -510,7 +506,7 @@ function paintRim(ctx, inst, item, parts) {
   drawGroundRimToCanvas(ctx, { x1, x2, floorY, riseAt: x => Relief.riseAt(relief, x), rng: createSeededRandom(seed), colors: colors.rim, parts })
 }
 //
-// The ground's own top at an X.
+// Where what grows at an X stands: the ground's own top, a stone's foot before a stone.
 //
 function groundYAt(inst, x) {
   return inst.floorY - Relief.riseAt(reliefAt(inst, x), x)

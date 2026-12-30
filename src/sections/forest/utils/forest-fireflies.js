@@ -112,6 +112,11 @@ const BEHIND_Z = CFG.visual.zIndex.player - 0.5
 const SHY = { near: 96, from: 40, leap: 120, rise: 0.28, calm: 1, out: 5.5, back: 2.8, pace: 190, lift: 0.4 }
 const MIDGE_LEAST_DT = 0.001
 //
+// One far behind goes out of sight past what stands before it, and comes out again, softly (`open`: how much of it shows, OPEN_RATE a second).
+//
+const OPEN_RATE = 7
+const OPEN_LEAST = 0.02
+//
 // Strewn ones are drawn in three layers: those flying, those sitting on what stands behind whoever walks
 // by, and those at a spot in front of him.
 //
@@ -172,6 +177,24 @@ export function createStrewnMidges(k, band, count, z, { spots, z: restZ, frontZ 
 }
 
 /**
+ * Creates fireflies strewn over a view far behind: smaller, slower and fainter, the colour of the air there; what stands nearer hides them.
+ * @param {Object} k - Kaplay instance
+ * @param {{minX: number, maxX: number, minY: number, maxY: number}} band - Where they fly
+ * @param {number} count - How many
+ * @param {number} z - Draw layer
+ * @param {Object} depth - Their look there (FireflyPicture.create)
+ * @param {(x: number, y: number) => number} coveredAt - How much of a point is hidden by what stands before them: 0 … 1
+ * @returns {Object} Midges controller
+ */
+export function createDeepFireflies(k, band, count, z, depth, coveredAt) {
+  const ctrl = { ...newMidges(k), isWhole: true, look: FireflyPicture.create(k, depth), pace: depth.size, coveredAt }
+  addSwarm(ctrl, 'view', count, band)
+  ctrl.midges.forEach(m => (m.open = 1 - coveredAt(m.x, m.y)))
+  addMidgesLayer(ctrl, z)
+  return ctrl
+}
+
+/**
  * Whether the strewn midges may rest: when not, all that do lift off.
  * @param {Object} ctrl - Midges controller
  * @param {boolean} isCalm
@@ -219,7 +242,7 @@ export function updateForestMidges(ctrl, dt, worldLife = 0, hero = null, standin
   ctrl.perches && FireflyPerch.onUpdate(ctrl.perches, ctrl.midges, dt)
   standing && HeroSeats.invite(ctrl.seats, ctrl.midges, SEATS_REACH, isMidgeFree)
   const t = performance.now() * 0.001
-  const move = worldLife
+  const move = worldLife * ctrl.pace
   const ease = Math.exp(-MIDGE_DRIFT_DECAY * dt)
   for (const m of ctrl.midges) {
     const bounds = ctrl.bands[m.role]
@@ -246,6 +269,7 @@ export function updateForestMidges(ctrl, dt, worldLife = 0, hero = null, standin
     const pace = (m.x - m.lastX) / Math.max(dt, MIDGE_LEAST_DT)
     m.lastX = m.x
     placeByHero(ctrl.scare, m, dt)
+    ctrl.coveredAt && (m.open += (1 - ctrl.coveredAt(m.x, m.y) - m.open) * Math.min(1, dt * OPEN_RATE))
     !m.sits && Math.abs(pace) > TURN_FROM && (m.facing += (Math.sign(pace) - m.facing) * Math.min(1, dt * TURN_RATE))
   }
 }
@@ -297,7 +321,7 @@ export function catchForestMidge(m) {
 // No midges yet.
 //
 function newMidges(k, areFlies = false) {
-  return { k, areFlies, midges: [], bands: {}, usual: 0, isWhole: false, perches: null, look: (areFlies ? FlyPicture : FireflyPicture).create(k), scare: { x: 0, y: 0, isNear: false, isMoving: false }, seats: HeroSeats.create(), flung: { x: 0, y: 0 } }
+  return { k, areFlies, midges: [], bands: {}, usual: 0, isWhole: false, pace: 1, coveredAt: null, perches: null, look: (areFlies ? FlyPicture : FireflyPicture).create(k), scare: { x: 0, y: 0, isNear: false, isMoving: false }, seats: HeroSeats.create(), flung: { x: 0, y: 0 } }
 }
 function addMidgesLayer(ctrl, z, layer = LAYER.FLYING) {
   ctrl.k.add([ctrl.k.z(z), { draw: () => drawForestMidges(ctrl.k, ctrl, layer) }])
@@ -346,6 +370,7 @@ function makeMidge(x, y, role) {
     driftVx: (Math.random() - 0.5) * 14,
     driftVy: (Math.random() - 0.5) * 10,
     grow: 1,
+    open: 1,
     ...FireflyPicture.newLamp(),
     facing: Math.random() < 0.5 ? -1 : 1,
     lastX: x,
@@ -489,10 +514,10 @@ function drawForestMidges(k, ctrl, layer) {
   layer === LAYER.FLYING && HeroSeats.settle(ctrl.seats, ctrl.midges, k.dt())
   if (ctrl.areFlies) return drawFlies(ctrl, layer, camX, half, time, life)
   for (const m of ctrl.midges) {
-    layerOf(m) === layer && isMidgeSeen(m, camX, half) && FireflyPicture.drawGlow(ctrl.look, m.x, m.y, m.radius * m.grow, FireflyPicture.shownOf(m) * life * m.seen)
+    layerOf(m) === layer && isMidgeSeen(m, camX, half) && FireflyPicture.drawGlow(ctrl.look, m.x, m.y, m.radius * m.grow, FireflyPicture.shownOf(m) * life * m.seen * m.open)
   }
   for (const m of ctrl.midges) {
-    layerOf(m) === layer && isMidgeSeen(m, camX, half) && FireflyPicture.drawBody(ctrl.look, m.x, m.y, m.radius * m.grow, m.facing, m.sits ? 0 : time + m.beat, FireflyPicture.shownOf(m), life * m.seen)
+    layerOf(m) === layer && isMidgeSeen(m, camX, half) && FireflyPicture.drawBody(ctrl.look, m.x, m.y, m.radius * m.grow, m.facing, m.sits ? 0 : time + m.beat, FireflyPicture.shownOf(m), life * m.seen * m.open)
   }
 }
 function drawFlies(ctrl, layer, camX, half, time, life) {
@@ -506,5 +531,5 @@ function layerOf({ isBehind, isFront, perch, sits }) {
   return perch && sits ? LAYER.RESTING : LAYER.FLYING
 }
 function isMidgeSeen(m, camX, half) {
-  return !m.caught && m.seen > 0 && Math.abs(m.x - camX) < half
+  return !m.caught && m.seen > 0 && m.open > OPEN_LEAST && Math.abs(m.x - camX) < half
 }

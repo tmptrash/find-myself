@@ -1,3 +1,4 @@
+import * as DiscMesh from './disc-mesh.js'
 //
 // The pupil of a watching eye, drawn over the eye's picture: a dark disc
 // with a small glint up and to its right, on the eye's white — an ellipse
@@ -13,7 +14,7 @@
 //   of it round;
 // - the upper lid covers the white from its top down (`cover`: 0 open … 1
 //   shut): the disc and the glint are cut off straight along the lid's
-//   edge (an arc of ARC_STEPS steps), and nothing is drawn once the lid
+//   edge, and nothing is drawn once the lid
 //   covers SHUT of the white.
 //
 const PUPIL_R = 0.46
@@ -22,11 +23,10 @@ const BOUNDS = [0.48, 0.4]
 const GLINT_AT = [0.27, -0.35]
 const GLINT_R = 0.21
 const GLINT_ALPHA = 0.95
-const GLINT_RGB = [255, 255, 255]
-const PUPIL_RGB = [0, 0, 0]
+const GLINT_RGB = { r: 255, g: 255, b: 255 }
+const PUPIL_RGB = { r: 0, g: 0, b: 0 }
 const SHUT = 0.995
 const FAINT = 0.01
-const ARC_STEPS = 18
 //
 // A watching eye's blink: its picture's frames in turn (open, half shut,
 // shut, and back), each `step` s.
@@ -35,7 +35,7 @@ export const EYE_BLINK = { frames: [0, 1, 2, 1, 0], step: 0.09 }
 
 /**
  * Draws the pupil of an eye turned toward a target.
- * @param {Object} k - Kaplay instance
+ * @param {Object} discs - What it is drawn with (disc-mesh.js), the eye's own
  * @param {Object} eye
  * @param {number} eye.x - X of the middle of the eye's white (in the space it is drawn in)
  * @param {number} eye.y - Y of it
@@ -46,13 +46,15 @@ export const EYE_BLINK = { frames: [0, 1, 2, 1, 0], step: 0.09 }
  * @param {number} eye.targetY - Y of it
  * @param {number} [eye.opacity=1]
  */
-export function drawEyePupil(k, eye) {
+export function drawEyePupil(discs, eye) {
   const { opacity = 1 } = eye
   if (opacity <= FAINT) return
   const at = pupilOf(eye)
   if (!at) return
-  drawDiscUnderLid(k, at.x, at.y, at.r, at.lidY, k.rgb(...PUPIL_RGB), opacity)
-  drawDiscUnderLid(k, at.x + GLINT_AT[0] * at.r, at.y + GLINT_AT[1] * at.r, GLINT_R * at.r, at.lidY, k.rgb(...GLINT_RGB), opacity * GLINT_ALPHA)
+  DiscMesh.clear(discs)
+  DiscMesh.addUnder(discs, at.x, at.y, at.r, at.lidY, PUPIL_RGB, opacity)
+  DiscMesh.addUnder(discs, at.x + GLINT_AT[0] * at.r, at.y + GLINT_AT[1] * at.r, GLINT_R * at.r, at.lidY, GLINT_RGB, opacity * GLINT_ALPHA)
+  DiscMesh.onDraw(discs)
 }
 //
 // Where the pupil lies: its middle and radius, and the lid's edge (a level
@@ -74,25 +76,4 @@ function pupilOf({ x, y, rx, ry, cover, targetX, targetY }) {
   }
   if (y + oy + r <= lidY) return null
   return { x: x + ox, y: y + oy, r, lidY }
-}
-//
-// A disc, what of it lies under the lid's edge (a level line at lidY):
-// whole, or the arc under that line closed straight along it.
-//
-function drawDiscUnderLid(k, cx, cy, r, lidY, color, opacity) {
-  if (cy + r <= lidY) return
-  if (cy - r >= lidY) return k.drawCircle({ pos: k.vec2(cx, cy), radius: r, color, opacity })
-  const beta = lidAngle(cy, r, lidY)
-  const pts = []
-  for (let i = 0; i <= ARC_STEPS; i++) {
-    const a = beta + (Math.PI - 2 * beta) * i / ARC_STEPS
-    pts.push(k.vec2(cx + r * Math.cos(a), cy + r * Math.sin(a)))
-  }
-  k.drawPolygon({ pts, color, opacity })
-}
-//
-// The angle at which the lid's edge crosses a disc.
-//
-function lidAngle(cy, r, lidY) {
-  return Math.asin(Math.max(-1, Math.min(1, (lidY - cy) / r)))
 }

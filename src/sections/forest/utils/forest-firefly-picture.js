@@ -34,16 +34,24 @@ const BURN = { least: 7, range: 11 }
 const DIM = { down: 0.6, low: 0.25, up: 0.45 }
 const BREATH = { depth: 0.14, speed: 1.7 }
 export const GLIMMER = 0.34
+const NEAR_BY = { size: 1, light: 1 }
 const bakedFor = new WeakSet()
 
 /**
  * Creates the look.
  * @param {Object} k - Kaplay instance
+ * @param {Object|null} [depth=null] - Far back they are smaller, sunk into the air there, their light fainter (none: near by)
+ * @param {string} depth.air - The air's colour (hex)
+ * @param {number} depth.share - How much of it they take: 0 … 1
+ * @param {number} depth.size - How big they are, a share of those near by
+ * @param {number} depth.light - How bright, a share of those near by
  * @returns {Object} Look inst
  */
-export function create(k) {
+export function create(k, depth = null) {
   bakedFor.has(k) || bake(k)
-  return { k, pos: k.vec2(0, 0), white: k.rgb(255, 255, 255), glow: getRGB(k, CFG.visual.colors.palette.firefly.glow) }
+  const { size, light } = depth ?? NEAR_BY
+  const sunk = color => (depth ? color.lerp(getRGB(k, depth.air), depth.share) : color)
+  return { k, size, light, pos: k.vec2(0, 0), white: sunk(k.rgb(255, 255, 255)), glow: sunk(getRGB(k, CFG.visual.colors.palette.firefly.glow)) }
 }
 
 /**
@@ -88,11 +96,11 @@ export function shownOf(fly) {
  * @param {number} radius - Its size
  * @param {number} lit - How bright its lamp is: 0 … 1
  */
-export function drawGlow({ k, pos, glow }, x, y, radius, lit) {
-  const size = (GLOW.base + GLOW.more * radius) * (1 + GLOW.flash * lit)
+export function drawGlow({ k, pos, glow, size: big, light }, x, y, radius, lit) {
+  const size = (GLOW.base + GLOW.more * radius) * (1 + GLOW.flash * lit) * big
   pos.x = x
-  pos.y = y + LAMP.y * scaleOf(radius)
-  k.drawSprite({ sprite: SPRITE.glow, pos, anchor: 'center', width: size, height: size, color: glow, opacity: GLOW.strong * lit, blend: k.BlendMode.Add })
+  pos.y = y + LAMP.y * scaleOf(radius) * big
+  k.drawSprite({ sprite: SPRITE.glow, pos, anchor: 'center', width: size, height: size, color: glow, opacity: GLOW.strong * lit * light, blend: k.BlendMode.Add })
 }
 
 /**
@@ -106,8 +114,8 @@ export function drawGlow({ k, pos, glow }, x, y, radius, lit) {
  * @param {number} lit - How bright its lamp is: 0 … 1
  * @param {number} [opacity=1] - Opacity
  */
-export function drawBody({ k, pos, white }, x, y, radius, facing, time, lit, opacity = 1) {
-  const scale = scaleOf(radius)
+export function drawBody({ k, pos, white, size }, x, y, radius, facing, time, lit, opacity = 1) {
+  const scale = scaleOf(radius) * size
   const wide = Math.max(HANG, Math.abs(facing)) * CELL.w * scale
   pos.x = x
   pos.y = y

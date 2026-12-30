@@ -20,6 +20,11 @@ import { forestBareStones } from './forest-stones.js'
 //
 export const DEPTH = 158
 export const MOUTH = { x1: -197, x2: -88 }
+//
+// To the left of its mouth the picture goes on this far, running out over `soft` px: the level's hills begin there, its moss would
+// lie along the flat line under them.
+//
+const BEFORE_MOUTH = { px: 27, soft: 3 }
 const SKY = -60
 const DEEP = 60
 const OUTLINE = [
@@ -190,7 +195,7 @@ function paintGround(box, field, origin) {
     box: { x1: box.x1 + origin.x, y1: box.y1 + origin.y, x2: box.x2 + origin.x, y2: box.y2 + origin.y },
     openAt: inWorld((x, y) => (y < 0 && x <= MOUTH.x2 ? 1 : SoilEdge.openBy(edgeAt(field, x, Math.max(0, y))))),
     paintEdges: layer => edgeLines(layer, box, field, origin).forEach((edge, i) => SoilDetail.paintEdge(layer, edge, SEED.soil + i)),
-    keepAt: inWorld((x, y) => (y < 0 && x > MOUTH.x2 ? 0 : SoilEdge.beltAt(edgeAt(field, x, y), x, y)))
+    keepAt: inWorld((x, y) => (y < 0 && x > MOUTH.x2 ? 0 : SoilEdge.beltAt(edgeAt(field, x, y), x, y) * smooth((x - MOUTH.x1 + BEFORE_MOUTH.px) / BEFORE_MOUTH.soft)))
   })
 }
 //

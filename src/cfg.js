@@ -119,7 +119,16 @@ export const CFG = {
       worldWidth: 3820,
       caveRoom: 220,                // How far the level goes on to the right past the point the open cave is laid from, so that its hollow shows whole
       sideMargin: 100,              // The world's walls, left and right of the playfield
-      playfieldHeight: 1117         // Playfield height inside the world's walls: fills a 1728x1117 screen
+      playfieldHeight: 1117,        // Playfield height inside the world's walls: fills a 1728x1117 screen
+      //
+      // The trees behind the level, in the menu's backdrop too: dead branches as each sheet's trunks are, what a tree may be
+      // tinted with (an olive, a yellowed green, a blue-green, a deep teal), each row's own ground under its bushes.
+      //
+      backTrees: {
+        wood: { far: '#728d84', mid: '#2f5c5c' },
+        tints: ['#6d7a3f', '#8a8a4a', '#2f7c86', '#123c44'],
+        ground: { far: '#4f7f78', mid: '#4b7161', near: '#23504f' }
+      }
     },
     //
     // Water shared by every level's lake (components/water.js); a level may
@@ -648,8 +657,8 @@ export const CFG = {
           fernMid: PALETTE.teal1,      // Front fronds
           fernLight: PALETTE.teal2,    // Lit leaflets
           grass: PALETTE.green1,       // Hill grass blades
-          rimSoil: PALETTE.brown0,     // Dark soil lip under the ground line
-          rimEarth: PALETTE.brown1,    // Crumbly earth bumps on the lip
+          rimEdge: '#70604f',          // The ground's lit top edge, as the cave's
+          topsoil: { pebble: '#6a5a4e', light: '#75614f', dark: '#33261f' }, // Right under the top: what its pebbles are pulled to, its grains
           //
           // Cushions of moss along the ground line and at the water flower's
           // foot (utils/moss-cushion.js), each dark to lit: the tones of the
@@ -728,7 +737,7 @@ export const CFG = {
         // The forest's tiny ants: their body, the thin legs and feelers, the
         // glint on the back; what they carry.
         //
-        ant: { body: '#5a2f1c', leg: '#4a2a1c', shine: '#b57a50', egg: '#efe3c6', seed: '#c99a52', needle: '#a8743c', leaf: '#7fa83a' },
+        ant: { body: '#5a2f1c', leg: '#4a2a1c', shine: '#b57a50', egg: '#efe3c6', seed: '#c99a52', needle: '#c08a4a', leaf: '#a4d24c', crumb: '#fffaf0', contour: '#2c2415' },
         //
         // The forest's fireflies: the glow round the lamp, the lamp lit and dark, the body,
         // the shield behind its head, the wings: near the haze, so that the light is seen and not the beetle.
@@ -838,6 +847,7 @@ export const CFG = {
       birdSong: MASTER_VOLUME * 0.1,   // A bird of the forest's trees singing right by the hero (bird-song.js)
       birdStep: MASTER_VOLUME * 0.3,    // A runner bird's foot on the ground
       birdFlap: MASTER_VOLUME * 0.145,  // One wingbeat of a bird of the trees
+      eyeWhistle: MASTER_VOLUME * 0.22, // A stalk-eye throwing a bird off with a jerk
       step: MASTER_VOLUME * 0.75,
       stepFade: MASTER_VOLUME * 0.075,
       stepDuration: 0.05,

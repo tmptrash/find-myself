@@ -8,6 +8,7 @@ import * as StabSound from './stab-sound.js'
 import * as WinkSound from './wink-sound.js'
 import * as Takes from './sound-takes.js'
 import { freeOnEnd } from './audio-free.js'
+import * as EyeWhistle from './eye-whistle.js'
 import { isTouchDevice } from './touch-input.js'
 /**
  * Audio context singleton
@@ -836,6 +837,17 @@ export function playBirdStep(instance, near, run, x) {
  */
 export function playBirdFlap(instance, near, x) {
   playBirdPuff(instance, BIRD_FLAP, 'bandpass', CFG.audio.sfx.birdFlap * near * (1 + (Math.random() - HALF) * 2 * BIRD_FLAP.stray), BIRD_FLAP.time, x)
+}
+
+/**
+ * A stalk-eye jerking its head to throw a bird off it: one whistle, as the red eye's of the cave.
+ * @param {Object} instance - Sound instance from create()
+ * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)
+ * @param {number} x - World X it sounds from
+ */
+export function playEyeWhistle(instance, near, x) {
+  if (!instance?.audioContext || near <= 0 || globalMuteProceduralSounds) return
+  EyeWhistle.play(instance.audioContext, footNoise(instance.audioContext), Side.at(instance.sides, x).out, CFG.audio.sfx.eyeWhistle * near, 1)
 }
 
 /**

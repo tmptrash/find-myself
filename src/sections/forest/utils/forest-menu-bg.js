@@ -9,9 +9,9 @@ import { applyForestFilmGrainToCanvas, applyParallaxPostFxToContext, FOREST_LAYE
 import { forestDepthBlurRadiusPx } from './forest-focus-depth.js'
 import * as TrampMushroom from './forest-tramp-mushroom.js'
 import * as Lake from '../../../components/lake.js'
-import { renderBushStrip } from './forest-bush-strip.js'
-import { TREE_SHEET, loadForestPictureTrees, drawForestPictureTrees, releaseForestPictureTrees } from './forest-picture-trees.js'
-import { BUSH_SHEET, loadForestPictureBushes, drawForestPictureBushes, releaseForestPictureBushes } from './forest-picture-bushes.js'
+import * as WoodRow from './forest-wood-row.js'
+import { loadForestPictureTrees, releaseForestPictureTrees } from './forest-picture-trees.js'
+import { loadForestPictureBushes, releaseForestPictureBushes } from './forest-picture-bushes.js'
 import { loadForestStones, forestGroundStones, forestBareStones, forestGroundStoneScale, bakeForestGroundStone } from './forest-stones.js'
 import * as LeftTree from './forest-left-tree.js'
 import * as ShoreTree from './forest-shore-tree.js'
@@ -24,6 +24,8 @@ import { drawForestMushroom, loadForestMushrooms } from './forest-mushrooms.js'
 import * as TunnelPicture from './forest-bug-tunnel-picture.js'
 import * as Stump from './forest-stump.js'
 import * as GroundRelief from './forest-ground-relief.js'
+import * as Hills from './forest-hills.js'
+import * as Topsoil from './forest-topsoil.js'
 import * as WaterFlower from '../components/water-flower.js'
 import * as AppleBug from '../components/apple-bug.js'
 import * as WaterFlowerPicture from './forest-water-flower-picture.js'
@@ -88,6 +90,7 @@ const LEVEL_BRANCH_TRAMP_X = 1110
 const LEVEL_RIGHT_TRAMP_X = 2300
 const LEVEL_ANTHILL_X = LEVEL_RIGHT_TRAMP_X + 350
 const LEVEL_ANTHILL_CLEAR_HALF = 108
+const LEVEL_BACK_EYE_X = LEVEL_ANTHILL_X + 160
 const LEVEL_TRAMPS = [
   { x: LEVEL_BRANCH_TRAMP_X, mushroom: TrampMushroom.TRAMP_MUSHROOM.BRANCH },
   { x: LEVEL_RIGHT_TRAMP_X, mushroom: TrampMushroom.TRAMP_MUSHROOM.RIGHT }
@@ -130,51 +133,21 @@ const LEVEL_FLOOR_Y = 795
 //
 const SKY_GROUND_OVERLAP = 8
 //
-// Parallax rows behind the scene — as many as the level has (far, mid,
-// near): full-width rows of the level's picture trees (tree sheet, count,
-// scale as in the level) with bushes at their feet (the nearer rows' picture
-// hedges, the far row's leafy bush strip), finished exactly like the
-// level's rows: the depth blur of their tier and their grade (contrast /
-// saturation pulled toward the hued haze). Trees stand one per `every` world
-// px, as thick as round the level's start, spread evenly over the row width
-// (jittered).
+// Parallax rows behind the scene — the level's three (forest-wood-row.js),
+// finished exactly like the level's: the depth blur of their tier and their
+// grade (contrast / saturation pulled toward the hued haze). About one big tree
+// per `every` world px, as thick as round the level's start.
 //
 const PARALLAX_ROWS = [
-  {
-    seed: 51307,
-    sheet: TREE_SHEET.FAR,
-    every: 92,
-    treeScale: 0.62,
-    grade: 'far',
-    depth: 'background',
-    sink: 0,
-    bushScale: 1.55
-  },
-  {
-    seed: 51419,
-    sheet: TREE_SHEET.MID,
-    every: 214,
-    treeScale: 0.8,
-    grade: 'mid',
-    depth: 'midground',
-    sink: 4,
-    bushSheet: BUSH_SHEET.MID,
-    bushScale: 0.56
-  },
-  {
-    seed: 51533,
-    sheet: TREE_SHEET.MID,
-    every: 220,
-    treeScale: 0.96,
-    grade: 'near',
-    depth: 'nearground',
-    sink: 6,
-    bushSheet: BUSH_SHEET.NEAR,
-    bushScale: 0.36
-  }
+  { name: 'far', seed: 51307, every: 100, depth: 'background' },
+  { name: 'mid', seed: 51419, every: 250, depth: 'midground' },
+  { name: 'near', seed: 51533, every: 280, depth: 'nearground' }
 ]
-const PARALLAX_TREE_JITTER = 0.4
 const PARALLAX_GRAIN_SEED = 7907
+//
+// Painted this far past the screen's top and sides, so that the blur has no edge to pale at (px).
+//
+const PARALLAX_ROOM = 24
 //
 // Parallax rows are painted only down to just below the ground line (the
 // soil band covers everything lower).
@@ -244,7 +217,7 @@ const STONE_STEP = 130
 // The plants' own layers (see generateForestMenuBackdrop): this high over
 // the ground line and deep under it (level px).
 //
-const PLANTS_UP = 110
+const PLANTS_UP = 110 + Hills.ROOM
 const PLANTS_DOWN = 16
 const PLANTS_GRAIN_SEED = 7743
 //
@@ -281,7 +254,7 @@ const LEVEL_EYES = [
   { x: 1912, segmentCount: 11, segmentLen: 26 },
   { x: 2060, segmentCount: 6, segmentLen: 26 },
   { x: 2450, segmentCount: 11, segmentLen: 26, prizeEye: true },
-  { x: LEVEL_ANTHILL_X + 160, segmentCount: 4, segmentLen: 20, ownRoot: true }
+  { x: LEVEL_BACK_EYE_X, segmentCount: 4, segmentLen: 20, ownRoot: true }
 ]
 const CRAWLER_LAKE_PAD = 28
 const FRONT_GRAIN_SEED = 7741
@@ -324,7 +297,7 @@ export function releaseForestArt() {
  *   eyeSpots, earTreeSpots [{x}] (the bomb trees), crawler {minX, maxX}, appleTreeX (its trunk),
  *   tramps [{x, footY, kind, width}] (the ground trampolines, drawn live), bugHoleX (the apple bug's burrow), branchTrampX (the left trampoline mushroom), caveX (the cave mouth's left edge), leftBranch {x1 (leafy tip), x2, y} and rightBranch
  *   {x1 (trunk), x2, y}: the flat tops of the two big trees' branches, flowerX (the water flower's foot),
- *   rightTreeX, stumpX (their trunks), ground {x1, x2} (the uneven stretch from the lake to the cave), groundAt (x) => the ground's top there,
+ *   rightTreeX, stumpX (their trunks), ground {x1, x2} (the uneven stretch from the lake to the cave), groundAt (x) => the ground's top there, footAt (x) => its hills' line, on which all that is planted stands,
  *   isFree (x) => nothing stands there that plants keep clear of, isGrassy (x) => grass may stand there: anywhere but on the burrow and the anthill
  */
 export function forestMenuLayout(width, height) {
@@ -338,18 +311,21 @@ export function forestMenuLayout(width, height) {
   const flats = groundFlats(toX, scale, flowerX)
   const grassless = [{ x: toX(LEVEL_ANTHILL_X) / scale, half: LEVEL_ANTHILL_CLEAR_HALF }, burrowFlat(toX, scale)]
   const ground = { x1: lakeEnd, x2: Math.min(width, toX(ForestCave.mouthLeftX(LEVEL_WORLD_W))) }
-  const relief = GroundRelief.create({ x1: ground.x1 / scale, x2: ground.x2 / scale, flats })
+  const relief = GroundRelief.create({ x1: ground.x1 / scale, x2: ground.x2 / scale, flats, hills: layHills(toX, scale, lakeEnd, flowerX) })
+  const footAt = x => groundY - GroundRelief.hillAt(relief, x / scale) * scale
+  const footOn = x => ({ x: toX(x), y: footAt(toX(x)) })
   return {
     groundY,
     scale,
     ground,
     relief,
     flowerX,
+    footAt,
     groundAt: x => groundY - GroundRelief.riseAt(relief, x / scale) * scale,
     isFree: x => isOff(flats, x, scale),
     isGrassy: x => isOff(grassless, x, scale),
-    leftBranch: LeftTree.leftTreeBranch({ x: toX(LEVEL_LEFT_TREE_X), y: groundY }, scale),
-    rightBranch: ShoreTree.shoreTreeBranchOnCanvas({ x: toX(LEVEL_RIGHT_TREE_X), y: groundY }, LEVEL_RIGHT_TREE_SCALE * scale),
+    leftBranch: LeftTree.leftTreeBranch(footOn(LEVEL_LEFT_TREE_X), scale),
+    rightBranch: ShoreTree.shoreTreeBranchOnCanvas(footOn(LEVEL_RIGHT_TREE_X), LEVEL_RIGHT_TREE_SCALE * scale),
     appleTreeX: toX(LEVEL_LEFT_TREE_X),
     rightTreeX: toX(LEVEL_RIGHT_TREE_X),
     stumpX: toX(LEVEL_STUMP_X),
@@ -358,9 +334,9 @@ export function forestMenuLayout(width, height) {
     caveX: toX(ForestCave.mouthLeftX(LEVEL_WORLD_W)),
     branchTrampX: toX(LEVEL_BRANCH_TRAMP_X),
     lake: { x1, x2Core, x2: lakeEnd, surfaceY: groundY + LAKE_SURFACE_DROP },
-    eyeSpots: LEVEL_EYES.map(eye => ({ ...eye, x: toX(eye.x), groundY })),
-    earTreeSpots: LEVEL_BOMB_TREE_XS.map(x => ({ x: toX(x) })),
-    tramps: menuTrampSpots(toX, groundY, scale),
+    eyeSpots: LEVEL_EYES.map(eye => ({ ...eye, x: toX(eye.x), groundY: footAt(toX(eye.x)) })),
+    earTreeSpots: LEVEL_BOMB_TREE_XS.map(x => ({ x: toX(x), groundY: footAt(toX(x)) })),
+    tramps: menuTrampSpots(toX, footAt, scale),
     crawler: { minX: lakeEnd + CRAWLER_LAKE_PAD, maxX: Math.min(width, toX(LEVEL_CRAWLER_MAX_X)) }
   }
 }
@@ -374,11 +350,11 @@ export function forestMenuLayout(width, height) {
  * @param {(index: number) => boolean} isFree - Whether birds may sit on a bomb tree (its index) now
  * @returns {Array<Array<{x: number, y: number}>>} The perches, tree by tree
  */
-export function forestMenuBirdTrees({ groundY, scale, appleTreeX, rightTreeX }, width, height, earTrees, isFree) {
+export function forestMenuBirdTrees({ groundY, footAt, scale, appleTreeX, rightTreeX }, width, height, earTrees, isFree) {
   const toX = menuWorldToScreenX(width, height)
   return [
-    LeftTree.birdPerches({ x: appleTreeX, y: groundY }),
-    ShoreTree.birdPerches({ x: rightTreeX, groundY, scale: LEVEL_RIGHT_TREE_SCALE * scale }),
+    LeftTree.birdPerches({ x: appleTreeX, y: footAt(appleTreeX) }),
+    ShoreTree.birdPerches({ x: rightTreeX, groundY: footAt(rightTreeX), scale: LEVEL_RIGHT_TREE_SCALE * scale }),
     ...BombTree.birdPerches(earTrees, isFree),
     ForestCave.birdPerches(LEVEL_WORLD_W, groundY).map(({ x, y }) => ({ x: toX(x), y }))
   ].map(tree => tree.filter(({ x }) => x > 0 && x < width)).filter(tree => tree.length)
@@ -394,16 +370,16 @@ export function forestMenuBirdTrees({ groundY, scale, appleTreeX, rightTreeX }, 
  * @param {Array<Object>} lived - The places of what lives in it: the anthill, the stalk-eyes, the water flower
  * @returns {{grounds: Array<{x1: number, x2: number}>, places: Array<Object>}}
  */
-export function forestMenuAntWays({ ground, groundY, scale, appleTreeX, rightTreeX, stumpX, bugHoleX }, stones, earTrees, z, lived) {
+export function forestMenuAntWays({ ground, footAt, scale, appleTreeX, rightTreeX, stumpX, bugHoleX }, stones, earTrees, z, lived) {
   const hole = AppleBug.holeClearSpan(bugHoleX)
   const cut = Stump.cutOnCanvas(stumpX, scale)
   return {
     grounds: [{ x1: ground.x1, x2: hole.x1 }, { x1: hole.x2, x2: ground.x2 }],
     places: [
-      ...LeftTree.antPlaces({ x: appleTreeX, y: groundY }, z.ground, scale),
-      ...ShoreTree.antPlaces({ x: rightTreeX, y: groundY }, LEVEL_RIGHT_TREE_SCALE * scale, z.ground),
+      ...LeftTree.antPlaces({ x: appleTreeX, y: footAt(appleTreeX) }, z.ground, scale),
+      ...ShoreTree.antPlaces({ x: rightTreeX, y: footAt(rightTreeX) }, LEVEL_RIGHT_TREE_SCALE * scale, z.ground),
       ...BombTree.antPlaces(earTrees, z.trees),
-      ...(cut ? Stump.antPlaces(cut, groundY, z.ground, scale) : []),
+      ...(cut ? Stump.antPlaces(cut, footAt(stumpX), z.ground, scale) : []),
       ...AntPlace.onStones(stones.map(({ line }) => line), z.ground),
       ...lived
     ]
@@ -452,7 +428,7 @@ export function generateForestMenuBackdrop(cfg) {
     const { canvas, trees } = paintParallaxRow(row, width, groundY + PARALLAX_BOTTOM_PAD, groundY, scale)
     const piece = cropToContent(canvas)
     releaseCanvas(canvas)
-    return { ...piece, part: PART[row.grade.toUpperCase()], trees }
+    return { ...piece, part: PART[row.name.toUpperCase()], trees }
   })
   const front = newCanvas(width, height)
   const rows = { tall: plantsLayer(width, scale), low: plantsLayer(width, scale) }
@@ -465,34 +441,70 @@ export function generateForestMenuBackdrop(cfg) {
 
 //
 // The front scene from one seeded stream: soil band, the cave and the hill
-// over it, ground stones and the ground rim (open over the lake), the apple
+// over it, the ground rim (open over the lake) and the stones on it, the apple
 // tree with its roots over the soil, then the shadows and roots of the
 // ground plants (themselves on `rows`), the stump by the left mushroom with
 // its greens. Returns the spans its stones lie on.
 //
 function paintFrontScene(ctx, rows, width, height, layout, scale) {
-  const { groundY, lake, ground, relief } = layout
+  const { groundY, footAt, lake, ground, relief } = layout
   const rng = createSeededRandom(LAYOUT_SEED)
-  paintSoil(ctx, width, height, groundY, scale)
+  paintSoil(ctx, width, height, layout, scale)
+  cutSoilOverHills(ctx, width, layout)
   const toX = menuWorldToScreenX(width, height)
+  const footOn = x => ({ x: toX(x), y: footAt(toX(x)) })
   paintCave(ctx, width, groundY, toX, scale)
   const mouth = { x1: toX(ForestCave.mouthLeftX(LEVEL_WORLD_W)), x2: toX(ForestCave.rockX(LEVEL_WORLD_W)) }
   paintForestFloorHill(ctx, mouth.x2, groundY, scale)
   paintForestFloorFoot(ctx, mouth.x2, groundY, scale, { x1: ForestCave.rockX(LEVEL_WORLD_W), edgeX: LEVEL_WORLD_W })
-  const stones = paintGroundStones(ctx, toX, layout, scale)
   const rimColors = forestFloorPainterColors().rim
   ctx.save()
   ctx.translate(0, groundY)
   ctx.scale(scale, scale)
   lake.x1 > 0 && drawGroundRimToCanvas(ctx, { x1: 0, x2: lake.x1 / scale, floorY: 0, rng, colors: rimColors })
-  GroundRelief.paint(ctx, relief, ground.x1 / scale, ground.x2 / scale, 0)
+  GroundRelief.paint(ctx, relief, ground.x1 / scale, ground.x2 / scale, 0, { x: -MENU_WORLD_X0, y: -LEVEL_FLOOR_Y })
   drawGroundRimToCanvas(ctx, { x1: ground.x1 / scale, x2: ground.x2 / scale, floorY: 0, riseAt: x => GroundRelief.riseAt(relief, x), rng, colors: rimColors })
   ctx.restore()
-  LeftTree.drawLeftTreeToCanvas(ctx, { x: toX(LEVEL_LEFT_TREE_X), y: groundY }, scale, { shut: [{ x1: lake.x1, y1: groundY, x2: lake.x2, y2: groundY + LAKE_ROOTS_UNDER * scale }] })
-  ShoreTree.drawShoreTreeToCanvas(ctx, { x: toX(LEVEL_RIGHT_TREE_X), y: groundY }, LEVEL_RIGHT_TREE_SCALE * scale, scale)
-  rows.low.plants.push(...Stump.paintOnCanvas(ctx, { x: toX(LEVEL_STUMP_X), y: groundY }, scale, rows.low.ctx))
+  const stones = paintGroundStones(ctx, toX, layout, scale)
+  const room = { shut: [{ x1: lake.x1, y1: groundY, x2: lake.x2, y2: groundY + LAKE_ROOTS_UNDER * scale }] }
+  rows.low.plants.push(...paintAtFoot(rows.low, footOn(LEVEL_LEFT_TREE_X), layout, (foot, low) => LeftTree.drawLeftTreeToCanvas(ctx, foot, scale, room, low, [WaterFlower.clearSpan(layout.flowerX), AppleBug.holeClearSpan(layout.bugHoleX)])))
+  ShoreTree.drawShoreTreeToCanvas(ctx, footOn(LEVEL_RIGHT_TREE_X), LEVEL_RIGHT_TREE_SCALE * scale, scale)
+  rows.low.plants.push(...paintAtFoot(rows.low, footOn(LEVEL_STUMP_X), layout, (foot, low) => Stump.paintOnCanvas(ctx, foot, scale, low)))
   paintGroundPlants(ctx, rows, rng, width, layout, stones, toX, scale)
   return stones
+}
+//
+// Paints what stands on the hills with greens at its foot, those on the plants' layer brought to its height.
+//
+function paintAtFoot({ ctx }, foot, { groundY, scale }, paint) {
+  ctx.save()
+  ctx.translate(0, (foot.y - groundY) / scale)
+  const plants = paint(foot, ctx)
+  ctx.restore()
+  return plants
+}
+//
+// The level's hills, where the backdrop has what stands on them.
+//
+function layHills(toX, scale, lakeEnd, flowerX) {
+  const at = x => toX(x) / scale
+  const hole = AppleBug.holeClearSpan(toX(LEVEL_BUG_HOLE_X))
+  const anthillX = at(LEVEL_ANTHILL_X)
+  return Hills.ofForest({
+    lakeX2: lakeEnd / scale,
+    flowerX: flowerX / scale,
+    leftTreeX: at(LEVEL_LEFT_TREE_X),
+    burrow: { x1: hole.x1 / scale, x2: hole.x2 / scale },
+    leftTrampX: at(LEVEL_BRANCH_TRAMP_X),
+    stumpX: at(LEVEL_STUMP_X),
+    rightTreeX: at(LEVEL_RIGHT_TREE_X),
+    eyeXs: LEVEL_EYES.map(eye => eye.x).filter(x => x !== LEVEL_BACK_EYE_X).map(at),
+    trampX: at(LEVEL_RIGHT_TRAMP_X),
+    anthill: { x1: anthillX - LEVEL_ANTHILL_CLEAR_HALF, x2: anthillX + LEVEL_ANTHILL_CLEAR_HALF },
+    backEyeX: at(LEVEL_BACK_EYE_X),
+    mouthX: at(ForestCave.mouthLeftX(LEVEL_WORLD_W)),
+    past: at(LEVEL_LEFT_TREE_X) - LEVEL_LEFT_TREE_X
+  }, Hills.ROOM - GroundRelief.MOST)
 }
 //
 // Where the ground keeps flat (px at the level's size from the screen's left),
@@ -559,14 +571,23 @@ function paintCave(ctx, width, groundY, toX, scale) {
 //
 // The level's soil at the menu's scale, from the backdrop's left edge on.
 //
-function paintSoil(ctx, width, height, groundY, scale) {
+function paintSoil(ctx, width, height, { groundY, ground, relief }, scale) {
   ctx.save()
   ctx.translate(0, groundY)
   ctx.scale(scale, scale)
+  ctx.save()
   ctx.translate(-MENU_WORLD_X0, -LEVEL_FLOOR_Y)
-  Soil.paint(ctx, { x1: MENU_WORLD_X0, y1: LEVEL_FLOOR_Y, x2: MENU_WORLD_X0 + width / scale, y2: LEVEL_FLOOR_Y + (height - groundY) / scale })
+  Soil.paint(ctx, { x1: MENU_WORLD_X0, y1: LEVEL_FLOOR_Y - Hills.ROOM, x2: MENU_WORLD_X0 + width / scale, y2: LEVEL_FLOOR_Y + (height - groundY) / scale })
+  ctx.restore()
+  Topsoil.paint(ctx, { x1: ground.x1 / scale, x2: ground.x2 / scale, lineAt: x => -GroundRelief.hillAt(relief, x) })
   ctx.restore()
   Soil.release()
+}
+//
+// The soil is there up to the hills' line only.
+//
+function cutSoilOverHills(ctx, width, { footAt }) {
+  for (let x = 0; x < width; x++) ctx.clearRect(x, 0, 1, footAt(x))
 }
 //
 // The level's even sky colour over the whole sky canvas.
@@ -580,35 +601,27 @@ function paintSkyCanvas(width, height) {
   return canvas
 }
 //
-// One full-width parallax row: evenly spread picture trees, bushes along
-// their feet, then the level's finish for the row: its depth blur and
+// One full-width parallax row, then the level's finish for it: its depth blur and
 // grade (contrast / saturation pulled toward the hued haze, little or no
 // grain).
 //
 function paintParallaxRow(row, width, height, groundY, scale) {
-  const canvas = newCanvas(width, height)
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  const rng = createSeededRandom(row.seed)
-  const count = Math.max(1, Math.round(width / scale / row.every))
-  const bottomY = groundY + row.sink
-  const slot = width / count
-  const xs = Array.from({ length: count }, (_, i) => Math.round(slot * (i + 0.5 + (rng() - 0.5) * PARALLAX_TREE_JITTER)))
-  const trees = drawForestPictureTrees(ctx, row.sheet, xs, bottomY, row.treeScale * scale)
-  row.bushSheet
-    ? drawForestPictureBushes(ctx, row.bushSheet, 0, width, bottomY, row.bushScale * scale)
-    : renderBushStrip(ctx, {
-      x1: 0,
-      x2: width,
-      baseY: bottomY,
-      heightScale: row.bushScale * scale,
-      colorAt: () => forestRgb(FOREST_PAL.farBush.menu)
-    })
-  applyParallaxPostFxToContext(ctx, width, height, {
+  const room = newCanvas(width + PARALLAX_ROOM * 2, height + PARALLAX_ROOM)
+  const ctx = room.getContext('2d', { willReadFrequently: true })
+  ctx.translate(PARALLAX_ROOM, PARALLAX_ROOM)
+  const trees = WoodRow.paint(ctx, row.name, { x1: -PARALLAX_ROOM, x2: width + PARALLAX_ROOM, floorY: groundY, top: -PARALLAX_ROOM, bottom: height, every: row.every, scale, bushColorAt: menuFarBushColor })
+  applyParallaxPostFxToContext(ctx, room.width, room.height, {
     blurRadius: forestDepthBlurRadiusPx(row.depth),
-    grade: FOREST_LAYER_GRADE[row.grade],
+    grade: FOREST_LAYER_GRADE[row.name],
     grainSeedOffset: PARALLAX_GRAIN_SEED + row.seed
   })
+  const canvas = newCanvas(width, height)
+  canvas.getContext('2d', { willReadFrequently: true }).drawImage(room, -PARALLAX_ROOM, -PARALLAX_ROOM)
+  releaseCanvas(room)
   return { canvas, trees }
+}
+function menuFarBushColor() {
+  return forestRgb(FOREST_PAL.farBush.menu)
 }
 //
 // The level's ground stones and pebbles along the strip from the lake's
@@ -623,8 +636,8 @@ function paintGroundStones(ctx, toX, layout, scale) {
   ctx.imageSmoothingQuality = 'high'
   const spans = scatterStones(forestGroundStones(), x1, x2, GROUND_STONE_STEP, rng)
     .map(spot => paintGroundStone(ctx, groundStoneSizing(spot, rng), rng, toX, layout, scale))
-  scatterStones(forestBareStones(), x1, x2, PEBBLE_STEP, rng)
-    .forEach(spot => paintGroundStone(ctx, pebbleSizing(spot, rng), rng, toX, layout, scale))
+  const pebbles = scatterStones(forestBareStones(), x1, x2, PEBBLE_STEP, rng)
+    .map(spot => paintGroundStone(ctx, pebbleSizing(spot, rng), rng, toX, layout, scale))
   ctx.restore()
   return spans
 }
@@ -655,17 +668,16 @@ function scatterStones(stones, x1, x2, step, rng) {
 function shuffledStones(stones, rng) {
   return stones.map(stone => ({ stone, order: rng() })).sort((a, b) => a.order - b.order).map(e => e.stone)
 }
-function paintGroundStone(ctx, spot, rng, toX, { groundY, relief }, scale) {
-  const canvas = bakeForestGroundStone(spot.stone, rng, STONE_GRAIN_SEED + Math.round(spot.x), spot.sizeMul)
+function paintGroundStone(ctx, spot, rng, toX, { groundY, footAt, relief }, scale) {
+  const stone = bakeForestGroundStone(spot.stone, rng, STONE_GRAIN_SEED + Math.round(spot.x), spot.sizeMul)
+  const { canvas, x: left, y: top } = GroundRelief.lay(relief, stone, toX(spot.x) / scale, spot.sink, 0)
   const w = canvas.width * scale
-  const h = canvas.height * scale
-  const x = toX(spot.x) - w / 2
-  const rise = GroundRelief.leastRise(relief, x / scale, (x + w) / scale)
-  const y = groundY + (spot.sink - rise) * scale - h
-  ctx.drawImage(canvas, x, y, w, h)
-  const line = AntPlace.stoneLine(canvas, x, y, groundY, scale)
-  canvas.width = 0
-  canvas.height = 0
+  const x = left * scale
+  const y = groundY + top * scale
+  ctx.drawImage(canvas, x, y, w, canvas.height * scale)
+  const line = AntPlace.stoneLine(canvas, x, y, footAt(toX(spot.x)), scale)
+  releaseCanvas(stone)
+  releaseCanvas(canvas)
   return { x1: x, x2: x + w, line }
 }
 //
@@ -675,7 +687,7 @@ function paintGroundStone(ctx, spot, rng, toX, { groundY, relief }, scale) {
 // layout is not free, nothing small on a stone.
 //
 function paintGroundPlants(ctx, rows, rng, width, layout, stones, toX, scale) {
-  const { groundY, ground, isFree, groundAt } = layout
+  const { groundY, footAt, groundAt, ground, isFree } = layout
   const shadow = forestContactShadowRgb()
   const stumpX = toX(LEVEL_STUMP_X)
   const rooted = Stump.rootedPlants().map(plant => ({ x: stumpX + plant.x * scale, size: plant.size * scale }))
@@ -688,7 +700,7 @@ function paintGroundPlants(ctx, rows, rng, width, layout, stones, toX, scale) {
     growOn(size > SMALL_PLANT_MAX_H ? rows.tall : rows.low, drawForestPlant, { ...spotOf(x), size })
     rooted.push({ x, size: size * scale })
   })
-  menuTrampSpots(toX, groundY, scale).forEach(t => paintForestContactShadow(ctx, t.x, t.footY, t.width * 0.45, CONTACT_SHADOW_RY, shadow))
+  menuTrampSpots(toX, footAt, scale).forEach(t => paintForestContactShadow(ctx, t.x, t.footY, t.width * 0.45, CONTACT_SHADOW_RY, shadow))
   MUSHROOM_SPOTS.map(x => footOf(toX(x))).filter(x => x !== null).forEach(x => growOn(rows.low, drawForestMushroom, spotOf(x)))
   for (let i = 0; i < TUFT_COUNT; i++) {
     const t = Math.pow(rng(), TUFT_EDGE_BIAS) * 0.5
@@ -718,10 +730,10 @@ function trampWidth(mushroom, width) {
 // and width (the menu draws them live, squatting now and then like the
 // level's; only their contact shadows are baked).
 //
-function menuTrampSpots(toX, groundY, scale) {
+function menuTrampSpots(toX, footAt, scale) {
   return LEVEL_TRAMPS.map(t => ({
     x: toX(t.x),
-    footY: groundY + TRAMP_MUSHROOM_SINK * scale,
+    footY: footAt(toX(t.x)) + TRAMP_MUSHROOM_SINK * scale,
     kind: t.mushroom,
     width: Math.round(trampWidth(t.mushroom, TRAMP_MUSHROOM_W * scale))
   }))

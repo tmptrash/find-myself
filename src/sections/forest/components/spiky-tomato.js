@@ -56,12 +56,12 @@ const TOMATO_GROW_MIN_SCALE = 0.12
  * @param {Object} cfg.earTrees - Bomb tree inst (bombs ride its forks)
  * @param {Object} cfg.particles - Forest foot-particle inst for the shard burst
  * @param {Object} cfg.sfx - Sound inst for the explosion
- * @param {number} cfg.groundY - Ground line Y where a falling bomb bursts
+ * @param {function(number): number} cfg.groundAt - The ground's Y at a world X, where a falling bomb bursts
  * @param {Function} [cfg.onExplode] - (x, y) => void after a burst
  * @returns {Object} Bomb inst
  */
 export function create(cfg) {
-  const { k, earTrees, particles, sfx, groundY, onExplode } = cfg
+  const { k, earTrees, particles, sfx, groundAt, onExplode } = cfg
   const tomatoes = earTrees.trees.map((tree, index) => {
     const seat = BombTree.getCrownTop(earTrees, index)
     return {
@@ -84,7 +84,7 @@ export function create(cfg) {
     earTrees,
     particles,
     sfx,
-    groundY,
+    groundAt,
     onExplode,
     tomatoes
   }
@@ -237,14 +237,15 @@ function updateTomato(inst, tomato, dt) {
   tomato.vy += TOMATO_GRAVITY * dt
   tomato.y += tomato.vy * dt
   tomato.spin += TOMATO_FALL_SPIN * dt
-  tomato.y + bombHalfHeight(inst, tomato) >= inst.groundY && explodeTomato(inst, tomato)
+  tomato.y + bombHalfHeight(inst, tomato) >= inst.groundAt(tomato.x) && explodeTomato(inst, tomato)
 }
 function explodeTomato(inst, tomato) {
   tomato.state = STATE_GONE
   tomato.regrowTimer = TOMATO_REGROW_SEC
   const x = tomato.x
-  const y = inst.groundY - bombHalfHeight(inst, tomato)
-  ForestFootParticles.spawnLeafBurst(inst.particles, x, y, burstPalette(), TOMATO_BURST_COUNT, inst.groundY)
+  const groundY = inst.groundAt(x)
+  const y = groundY - bombHalfHeight(inst, tomato)
+  ForestFootParticles.spawnLeafBurst(inst.particles, x, y, burstPalette(), TOMATO_BURST_COUNT, groundY)
   inst.sfx && Sound.playForestTomatoExplosion(inst.sfx, Sound.heard(inst.sfx, x, y, BURST_HEAR), x)
   inst.onExplode?.(x, y)
 }

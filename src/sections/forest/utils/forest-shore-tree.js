@@ -101,20 +101,30 @@ const bakedByK = new WeakMap()
 let sheet = null
 
 /**
+ * Where its trunk stands.
+ * @param {number} eyeX - World X of the first stalk-eye right of it
+ * @returns {number} World X
+ */
+export function trunkX(eyeX) {
+  return eyeX - SHORE_TREE_LEFT_OF_EYE
+}
+
+/**
  * Places the shore tree left of the first stalk-eye so its horizontal branch
  * sits above that eye — the landing after the eye-to-eye bounce.
  * @param {Array<Object>} buoySpots - Chain-buoy spot list
- * @param {number} floorY - Ground line Y
+ * @param {function(number): number} groundAt - Y of the hills' line at a world X
  * @returns {{ x: number, groundY: number, branchAttachY: number }|null}
  */
-export function buildForestShoreTreeLayout(buoySpots, floorY) {
+export function buildForestShoreTreeLayout(buoySpots, groundAt) {
   const leftEye = buoySpots?.find(s => s.chainTrampRole === SHORE_TREE_FIRST_EYE_ROLE) ??
     buoySpots?.filter(s => !s.prizeEye).reduce((best, s) => (!best || s.x < best.x ? s : best), null)
   if (!leftEye) return null
   const eyeTopY = leftEye.groundY - leftEye.segmentCount * leftEye.segmentLen - SHORE_TREE_STALK_EYE_RADIUS
+  const x = trunkX(leftEye.x)
   return {
-    x: leftEye.x - SHORE_TREE_LEFT_OF_EYE,
-    groundY: floorY,
+    x,
+    groundY: groundAt(x),
     branchAttachY: eyeTopY - SHORE_TREE_BRANCH_ABOVE_EYE
   }
 }

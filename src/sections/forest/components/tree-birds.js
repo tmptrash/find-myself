@@ -44,9 +44,9 @@ const NO_PLACE_WAIT = 2
 //
 const EYE = { odds: 1.6, least: 0.5, range: 0.7, shaken: 0.07, open: 0.8, hz: 8 }
 //
-// A burst is heard BURST.reach px off; the bird starts up as the noise gets to it (BURST.pace px/s), give or take BURST.stray s.
+// A burst is heard all over the forest; the bird starts up as the noise gets to it (BURST.pace px/s), give or take BURST.stray s.
 //
-const BURST = { reach: 1100, pace: 3200, stray: 0.16 }
+const BURST = { pace: 3200, stray: 0.16 }
 const FRIGHT_WAIT = 0.3
 //
 // A flight: PACE px/s and OVER s for its start and its landing, speeding up over the first UP of its time and slowing
@@ -203,15 +203,15 @@ export function setPale(inst, row, pale) {
 }
 
 /**
- * Something burst: all that sit near enough fly up.
+ * Something burst: all that sit fly up.
  * @param {Object|null} inst - Birds inst
  * @param {number} x - World X of it
  * @param {number} y - World Y of it
  */
 export function startle(inst, x, y) {
   inst?.birds.forEach(bird => {
+    if (bird.state !== STATE.SIT) return
     const far = Math.hypot(bird.pose.x - x, bird.pose.y - y)
-    if (bird.state !== STATE.SIT || far > BURST.reach) return
     bird.left = Math.min(bird.left, far / BURST.pace + Math.random() * BURST.stray)
     bird.isFrightened = true
   })

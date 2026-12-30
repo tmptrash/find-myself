@@ -1,7 +1,9 @@
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
-import { bakeForestFootPlants } from './forest-foot-plants.js'
+import { freeCanvas } from '../../../utils/bake-cache.js'
+import { bakeForestFootPlants, paintForestFootPlants } from './forest-foot-plants.js'
 import { clearPictureRect, forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
 import { FOREST_PAL, forestRgb } from './forest-palette.js'
+import { forestBareStones, forestGroundStones, loadForestStones } from './forest-stones.js'
 import * as TreeRoots from './forest-tree-roots.js'
 import * as AntPlace from './forest-ant-place.js'
 
@@ -76,6 +78,14 @@ const FOOT_BAKE_HALF_W = 120
 const FOOT_BAKE_ABOVE = 70
 const FOOT_BAKE_BELOW = 12
 const FOOT_SEED = 6040
+//
+// Right along the trunk's bottom, by the flower and the burrow too: low grass and small stones (which of the sheet's, mossy or bare).
+//
+const FOOT_SEAM = { from: -48, to: 48, step: 6, size: 9, range: 11 }
+const FOOT_SEAM_STONES = [
+  { x: -39, w: 19, pick: 1, isMossy: true }, { x: -21, w: 11, pick: 2, isMossy: false }, { x: -4, w: 15, pick: 4, isMossy: false },
+  { x: 13, w: 21, pick: 3, isMossy: true }, { x: 30, w: 12, pick: 5, isMossy: false }, { x: 43, w: 16, pick: 0, isMossy: true }
+]
 //
 // The start branch's walkable top on the picture: its flat stretch from
 // where it leaves the leafy tip on into the trunk, up to the trunk's middle.
@@ -152,10 +162,13 @@ export function releaseForestLeftTreePicture() {
  * @param {CanvasRenderingContext2D} ctx - Target context
  * @param {{x: number, y: number}} foot - Where the trunk meets the ground
  * @param {number} scale - Size relative to the level's tree
- * @param {Object} [room] - Where its roots may grow (TreeRoots.paint)
+ * @param {Object} room - Where its roots may grow (TreeRoots.paint)
+ * @param {CanvasRenderingContext2D} low - Where the greens at its foot go, at the level's size with 0 on its ground
+ * @param {Array<{x1: number, x2: number}>} clear - The spans of the ground they leave bare
+ * @returns {Array<Object>} Those greens, for their sway
  */
-export function drawLeftTreeToCanvas(ctx, foot, scale, room) {
-  if (!picture) return
+export function drawLeftTreeToCanvas(ctx, foot, scale, room, low, clear) {
+  if (!picture) return []
   const s = SCALE * scale
   const crown = document.createElement('canvas')
   crown.width = Math.ceil(CROWN.w * s)
@@ -168,6 +181,7 @@ export function drawLeftTreeToCanvas(ctx, foot, scale, room) {
   ctx.drawImage(crown, foot.x - (TRUNK_X - CROWN.x) * s, foot.y - CROWN.h * s + GROUND_TUCK * scale)
   crown.width = 0
   crown.height = 0
+  return paintGreens(ctx, foot, scale, low, clear)
 }
 
 /**
@@ -186,6 +200,7 @@ export async function bakeLeftTree(k, foot, clear = null, shut = []) {
   if (cached) return cached
   const img = await pictureOf(image)
   if (!img) return null
+  await loadForestStones()
   const crown = bakePart(k, img, CROWN, 'crown', CROWN_CLEAR).name
   const out = {
     plants: bakeFootPlants(k, foot, clear),
@@ -352,12 +367,14 @@ function clamp01(v) {
 }
 //
 // The plants over the trunk's foot on one canvas (ground line at its
-// FOOT_BAKE_ABOVE row), graded and grained like the forest floor; none in
-// the clear spans.
+// FOOT_BAKE_ABOVE row), graded and grained like the forest floor; in the clear spans
+// only the seam's.
 //
 function bakeFootPlants(k, foot, clear) {
-  return bakeForestFootPlants(k, {
-    name: `${SPRITE_PREFIX}-foot-plants`,
+  return bakeForestFootPlants(k, { name: `${SPRITE_PREFIX}-foot-plants`, ...footPlants(foot, 1, clear) })
+}
+function footPlants(foot, scale, clear) {
+  return {
     halfW: FOOT_BAKE_HALF_W,
     above: FOOT_BAKE_ABOVE,
     below: FOOT_BAKE_BELOW,
@@ -366,7 +383,28 @@ function bakeFootPlants(k, foot, clear) {
     tufts: { from: FOOT_TUFT_FROM, to: FOOT_TUFT_TO, step: FOOT_TUFT_STEP },
     mushrooms: FOOT_MUSHROOMS,
     spotted: FOOT_SPOTTED,
-    clear: clear && clear.map(span => ({ x1: span.x1 - foot.x, x2: span.x2 - foot.x }))
+    seam: { ...FOOT_SEAM, stones: seamStones() },
+    clear: clear && clear.map(span => ({ x1: (span.x1 - foot.x) / scale, x2: (span.x2 - foot.x) / scale }))
+  }
+}
+//
+// The same greens on a canvas.
+//
+function paintGreens(ctx, foot, scale, low, clear) {
+  const greens = paintForestFootPlants(footPlants(foot, scale, clear))
+  const { canvas, front, dx, dy } = greens
+  const x = foot.x / scale
+  ctx.drawImage(canvas, foot.x + dx * scale, foot.y + dy * scale, canvas.width * scale, canvas.height * scale)
+  low.drawImage(front, x + dx, dy)
+  freeCanvas(canvas)
+  freeCanvas(front)
+  return greens.low.map(plant => ({ ...plant, x: x + plant.x }))
+}
+function seamStones() {
+  return FOOT_SEAM_STONES.flatMap(({ x, w, pick, isMossy }) => {
+    const sheet = isMossy ? forestGroundStones() : forestBareStones()
+    const canvas = sheet[pick % sheet.length]?.canvas
+    return canvas ? [{ x, canvas, w, h: w * canvas.height / canvas.width }] : []
   })
 }
 //

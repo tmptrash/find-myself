@@ -82,14 +82,14 @@ export function addRow(inst, { sprite, x, y, baseAt, plants, staysShown = false,
 export function addFootPlants(inst, plants, x, groundY, z = null) {
   const stones = plants.stones.map(s => ({ x1: x + s.x1 - COLUMN_W, x2: x + s.x2 + COLUMN_W, y: groundY - s.up }))
   const at = { x: Math.round(x + plants.dx), y: groundY + plants.dy }
-  inst.front.push(addRow(inst, { ...at, sprite: plants.small, baseAt: () => groundY, plants: plantsAt(plants.low, x), z: inst.frontZ }))
+  inst.front.push(addRow(inst, { ...at, sprite: plants.small, baseAt: px => groundY - plants.riseAt(px - x), plants: plantsAt(plants.low, x), z: inst.frontZ }))
   inst.rooted.push(...plants.rooted.map(plant => ({ x: x + plant.x, size: plant.size })))
   return addRow(inst, {
     ...at,
     sprite: plants.sprite,
     plants: plantsAt(plants.tall, x),
     z,
-    baseAt: px => stones.find(s => px > s.x1 && px < s.x2)?.y ?? groundY
+    baseAt: px => stones.find(s => px > s.x1 && px < s.x2)?.y ?? groundY - plants.riseAt(px - x)
   })
 }
 

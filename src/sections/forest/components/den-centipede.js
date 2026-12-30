@@ -74,7 +74,7 @@ const CALM = 1.1
 const REST = 4
 const FED = 2.5
 //
-// Woken by a bird it rears up for WAKE s, then runs after it till CHASE_PAST px right of the left big tree's middle, or till the bird
+// Woken by a bird it rears up for WAKE s, then runs after it till its head is CHASE_SHORE px from the lake, or till the bird
 // has got past it. There it stands for LOST s, hissing till LOST_HISS of them are left. Walking home it goes and stops in turn (WALK, HALT: s; STROLL: px/s).
 // The hero within SPOTS.far px of any of its body on the way (it feels him run up behind it), no higher than SPOTS.high over the ground, it runs at, for SPOTS.sec s at the
 // most, then has no mind to for SPOTS.tired s; nearer than SPOTS.close px it is at him for as long as he is there on the ground (his middle no higher than SPOTS.low).
@@ -96,7 +96,7 @@ const OWN_MEAL = { wait: 5, most: 10 }
 //
 const ROUND_APPLE = 60
 const ROUND_LIP = 25
-const CHASE_PAST = 60
+const CHASE_SHORE = 110
 const LOST = 2.4
 const LOST_HISS = 0.5
 const WALK = { least: 1.4, range: 2.2 }
@@ -159,10 +159,10 @@ const RIGHT = 0
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
  * @param {Object} cfg.body - The centipede (predator.js)
- * @param {number} cfg.treeX - World X of the left big tree
+ * @param {number} cfg.lakeX - World X of the lake's shore, where the ground begins
  * @param {number} cfg.mouthX - World X of the mouth's lip, where the ground ends
  * @param {number} cfg.rockX - World X of the mouth's other side
- * @param {number} cfg.groundY - The ground line's Y
+ * @param {number} cfg.groundY - The ground's Y at the mouth
  * @param {{x: number, y: number}} cfg.nest - The nest's middle on the floor
  * @param {(x: number) => number} cfg.floorAt - The way under it: the ground's line and past the lip the cave's floor
  * @param {(x: number, fromY: number, depth: number) => number|null} cfg.surfaceRay - The uneven surface under a foot
@@ -172,7 +172,7 @@ const RIGHT = 0
  * @returns {Object} Den centipede inst (`hear(x, y)`: tells it of an animal by the cave this frame, before onUpdate — it minds the nearest of them)
  */
 export function create(cfg) {
-  const { k, body, treeX, mouthX, rockX, groundY, nest, floorAt, surfaceRay, food, stickX } = cfg
+  const { k, body, lakeX, mouthX, rockX, groundY, nest, floorAt, surfaceRay, food, stickX } = cfg
   const x = nest.x + ROUND
   const heard = { hero: null, other: null, far: Infinity, at: { x: 0, y: 0 } }
   body.landAt = floorAt
@@ -213,7 +213,7 @@ export function create(cfg) {
     tiredLeft: 0,
     scaredLeft: 0,
     isScared: false,
-    chaseEndX: treeX + CHASE_PAST,
+    chaseEndX: lakeX + CHASE_SHORE,
     prey: null,
     hunted: null,
     intruder: null,
@@ -240,7 +240,8 @@ export function create(cfg) {
  * @param {boolean} isUp - He is on wood or bouncing on something: after a bird it does not mind him
  */
 export function hearHero(inst, pos, isInside, isUp) {
-  const { middleX, groundY, body, doing } = inst
+  const { middleX, body, doing } = inst
+  const groundY = pos ? groundOver(inst, pos.x) : inst.groundY
   const isLoose = doing === DOING.AWAY
   const head = isLoose ? body : inst.head
   const isAbroad = isLoose || ABROAD.includes(doing)
@@ -518,10 +519,16 @@ function offBody({ body: { segments } }, x) {
   return Math.max(0, Math.min(...ends) - x, x - Math.max(...ends))
 }
 //
+// The ground's Y at a world X; over the cave, its mouth's.
+//
+function groundOver({ groundY, body }, x) {
+  return Math.min(groundY, body.landAt(x))
+}
+//
 // The hero is on the ground right by it, or in it.
 //
 function isUnderfoot(inst, pos) {
-  return pos !== null && offBody(inst, pos.x) <= SPOTS.close && pos.y > inst.groundY - SPOTS.low
+  return pos !== null && offBody(inst, pos.x) <= SPOTS.close && pos.y > groundOver(inst, pos.x) - SPOTS.low
 }
 //
 // It goes down into its cave, its tail out on the ground yet, and he is behind it.
@@ -545,7 +552,8 @@ function mindsNobody({ doing, scaredLeft }) {
 // An animal by the cave: it minds the nearest of all it is told of in a frame.
 //
 function hearAnimal(inst, x, y) {
-  const { heard, middleX, groundY } = inst
+  const { heard, middleX } = inst
+  const groundY = groundOver(inst, x)
   if (mindsNobody(inst)) return
   const far = Math.abs(x - middleX)
   if (far > CLOSE || far > heard.far || y < groundY - HIGH.other || y > groundY + LOW) return

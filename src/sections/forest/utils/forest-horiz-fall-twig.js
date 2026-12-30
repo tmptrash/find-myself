@@ -297,7 +297,7 @@ export function shakeHorizFallTwigs(inst) {
  * Physics, fade-out on the ground, pause, then fade-in regrow under the branch.
  * @param {Object} inst - Twig inst
  * @param {number} dt - Frame delta
- * @param {number} floorY - Ground line Y
+ * @param {function(number): number} groundAt - The ground's Y at a world X
  * @param {Object} [predator] - Centipede inst (twig may mount its back)
  */
 /**
@@ -407,12 +407,12 @@ export function isTwigPausingPredatorMove(predatorInst) {
   return Boolean(tw.riderAirborne)
 }
 
-export function onUpdate(inst, dt, floorY, predator, heroChar) {
+export function onUpdate(inst, dt, groundAt, predator, heroChar) {
   if (!inst?.twigs?.length) return
   inst.predator = predator ?? inst.predator ?? null
   inst._heroChar = heroChar ?? inst._heroChar ?? null
   tickShedding(inst, dt)
-  inst.twigs.forEach(twig => stepTwig(twig, dt, floorY, predator, inst))
+  inst.twigs.forEach(twig => stepTwig(twig, dt, groundAt(twig.x), predator, inst))
   stepShake(inst.shake, dt)
   carryJumpingRider(inst)
   syncRidePlatform(inst)

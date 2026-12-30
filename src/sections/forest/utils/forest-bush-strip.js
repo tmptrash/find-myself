@@ -49,7 +49,7 @@ const BUSH_LEAF_DARKEN_STEPS = [0, 0.08]
  * @param {Object} stripCfg - Strip configuration
  * @param {number} stripCfg.x1 - Strip left X
  * @param {number} stripCfg.x2 - Strip right X
- * @param {number} stripCfg.baseY - Ground line Y the mounds sit on
+ * @param {(x: number) => number} stripCfg.baseAt - Ground line Y the mounds sit on, by X
  * @param {number} stripCfg.heightScale - Mound radius scale
  * @param {function(number): {r: number, g: number, b: number}} stripCfg.colorAt - Mound tone by X
  * @param {number} [stripCfg.eastX=Infinity] - From here on the strip breaks into clumps
@@ -138,7 +138,7 @@ function renderStrip(ctx, stripCfg) {
     colorAt,
     x1,
     x2,
-    baseY,
+    baseAt,
     eastX = Infinity
   } = stripCfg
   let x = x1
@@ -152,7 +152,7 @@ function renderStrip(ctx, stripCfg) {
       continue
     }
     clumpLeft--
-    drawLeafyBushMound(ctx, buildLeafyBushMoundSpec(x, baseY, radius), colorAt(x))
+    drawLeafyBushMound(ctx, buildLeafyBushMoundSpec(x, baseAt(x), radius), colorAt(x))
     //
     // Advance less than a radius so each mound overlaps the next one.
     //

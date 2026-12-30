@@ -1,5 +1,7 @@
 import { CFG } from '../../../cfg.js'
+import * as EyeWhistle from '../../../utils/eye-whistle.js'
 import * as Hearing from '../../../utils/hearing.js'
+import * as NoiseSweep from '../../../utils/noise-sweep.js'
 import * as WinkSound from '../../../utils/wink-sound.js'
 import * as Side from '../../../utils/sound-side.js'
 import * as Takes from '../../../utils/sound-takes.js'
@@ -337,34 +339,11 @@ const SPLAT_DROP_TIME = 0.03
 const SPLAT_DROP_SHARE = 0.3
 //
 // A blinded stalk-eye tossing its head to shake the slug off (each
-// lurch, as hard as it is): a thin whistle of the air past its head —
-// noise in a narrow band (Q THRASH_WHISTLE_Q) rising from THRASH_FROM to
-// THRASH_TO Hz, in over THRASH_ATTACK s, gone by THRASH_TIME s — and the
-// slug squeaking on it: THRASH_SQUEAKS short squeaks (the first at once,
-// the rest within THRASH_SQUEAK_SPREAD s), each a tone leaping from
-// THRASH_SQUEAK_FROM to THRASH_SQUEAK_PEAK Hz (each SQUEAK_VARY of that
-// off) in THRASH_SQUEAK_UP s and falling back to THRASH_SQUEAK_TO of the
-// peak by THRASH_SQUEAK_TIME s, trilling SQUEAK_TRILL of its pitch at
-// SQUEAK_TRILL_HZ, THRASH_SQUEAK_SHARE as loud; THRASH_GAIN loud by the
-// hero.
+// lurch, as hard as it is): a whistle with THRASH_SQUEAKS squeaks of the
+// slug on it (eye-whistle.js), THRASH_GAIN loud by the hero.
 //
 const THRASH_GAIN = 0.22
-const THRASH_FROM = 1300
-const THRASH_TO = 3600
-const THRASH_WHISTLE_Q = 14
-const THRASH_ATTACK = 0.05
-const THRASH_TIME = 0.3
 const THRASH_SQUEAKS = 2
-const THRASH_SQUEAK_SPREAD = 0.2
-const THRASH_SQUEAK_FROM = 1700
-const THRASH_SQUEAK_PEAK = 3400
-const THRASH_SQUEAK_TO = 0.7
-const THRASH_SQUEAK_UP = 0.035
-const THRASH_SQUEAK_TIME = 0.12
-const THRASH_SQUEAK_SHARE = 0.35
-const SQUEAK_VARY = 0.15
-const SQUEAK_TRILL = 0.03
-const SQUEAK_TRILL_HZ = 38
 //
 // The grasshoppers' wings flapping: WING_VOICES voices, each a deep dry
 // rattle — nothing like a fly's thin even buzz: a sawtooth low, about
@@ -1204,11 +1183,8 @@ export function playSplat(inst, near, x) {
  */
 export function playThrash(inst, near, strength, x) {
   if (!ready(inst) || near <= 0) return
-  const at = inst.ctx.currentTime
   const side = Side.at(inst.sides, x)
-  const gain = THRASH_GAIN * near * strength
-  sweep(inst, at, THRASH_FROM, THRASH_TO, THRASH_WHISTLE_Q, THRASH_ATTACK, THRASH_TIME, gain, side)
-  for (let i = 0; i < THRASH_SQUEAKS; i++) squeak(inst, at + (i ? Math.random() * THRASH_SQUEAK_SPREAD : 0), gain * THRASH_SQUEAK_SHARE, side)
+  EyeWhistle.play(inst.ctx, inst.white, side.out, THRASH_GAIN * near * strength, THRASH_SQUEAKS, { to: side.send, share: ECHO_GAIN })
 }
 
 /**
@@ -1721,37 +1697,6 @@ function raspInto(inst, flutter, share, now) {
   return [src, band, g]
 }
 //
-// One squeak of the slug (see THRASH_SQUEAKS): a tone leaping up and
-// falling back, trilling.
-//
-function squeak(inst, at, gain, side) {
-  const { ctx } = inst
-  const peak = THRASH_SQUEAK_PEAK * (1 + (Math.random() * 2 - 1) * SQUEAK_VARY)
-  const osc = ctx.createOscillator()
-  osc.type = 'sine'
-  osc.frequency.setValueAtTime(THRASH_SQUEAK_FROM, at)
-  osc.frequency.exponentialRampToValueAtTime(peak, at + THRASH_SQUEAK_UP)
-  osc.frequency.exponentialRampToValueAtTime(peak * THRASH_SQUEAK_TO, at + THRASH_SQUEAK_TIME)
-  const trill = ctx.createOscillator()
-  trill.frequency.value = SQUEAK_TRILL_HZ
-  const depth = ctx.createGain()
-  depth.gain.value = peak * SQUEAK_TRILL
-  const g = ctx.createGain()
-  g.gain.setValueAtTime(SILENT, at)
-  g.gain.linearRampToValueAtTime(gain, at + THRASH_SQUEAK_UP)
-  g.gain.exponentialRampToValueAtTime(SILENT, at + THRASH_SQUEAK_TIME)
-  trill.connect(depth)
-  depth.connect(osc.frequency)
-  osc.connect(g)
-  g.connect(side.out)
-  freeOnEnd(osc, g)
-  freeOnEnd(trill, depth)
-  osc.start(at)
-  trill.start(at)
-  osc.stop(at + THRASH_SQUEAK_TIME)
-  trill.stop(at + THRASH_SQUEAK_TIME)
-}
-//
 // A voice of the grasshoppers' wings (made at its first use, silent; its
 // nodes stopped with the bus's loops): a hum as the flies' (see
 // WING_VOICES).
@@ -1948,28 +1893,8 @@ function softBurst(inst, buffer, at, type, freq, q, time, gain, side = inst.side
 // White noise through a band-pass swelling in over `attack` s and dying out by `time` s,
 // its filter gliding from f0 to f1 Hz; to its side and partly the echo.
 //
-function sweep(inst, at, f0, f1, q, attack, time, gain, side) {
-  const { ctx } = inst
-  const src = ctx.createBufferSource()
-  src.buffer = inst.white
-  const filter = ctx.createBiquadFilter()
-  filter.type = 'bandpass'
-  filter.frequency.setValueAtTime(f0, at)
-  filter.frequency.exponentialRampToValueAtTime(f1, at + time)
-  filter.Q.value = q
-  const g = ctx.createGain()
-  g.gain.setValueAtTime(SILENT, at)
-  g.gain.linearRampToValueAtTime(gain, at + attack)
-  g.gain.exponentialRampToValueAtTime(SILENT, at + time)
-  const echo = ctx.createGain()
-  echo.gain.value = ECHO_GAIN
-  src.connect(filter)
-  filter.connect(g)
-  g.connect(side.out)
-  g.connect(echo)
-  echo.connect(side.send)
-  freeOnEnd(src, filter, g, echo)
-  src.start(at, Math.random() * NOISE_SECONDS / 2, time * 2)
+function sweep(inst, at, from, to, q, attack, time, gain, side) {
+  NoiseSweep.play(inst.ctx, inst.white, at, { from, to, q, attack, time }, gain, side.out, { to: side.send, share: ECHO_GAIN })
 }
 //
 // The throat opening: a very short dry click of noise.

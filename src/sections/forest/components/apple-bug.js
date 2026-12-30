@@ -63,6 +63,7 @@ import { getRGB } from '../../../utils/helper.js'
 // The hero jumping at the burrow's mouth keeps it in: on the wall or peeking
 // out it backs down, runs deeper into the cave, turns to face the way in and
 // waits there till it has been quiet for a while — whatever falls up there.
+// The hero just standing there keeps it in the same way till he has gone.
 //
 const STATES = {
   REST: 'rest',
@@ -553,7 +554,8 @@ const pictureByK = new WeakMap()
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
  * @param {number} cfg.holeX - World X of the burrow's middle on the ground line
- * @param {number} cfg.groundY - World Y of the ground line
+ * @param {number} cfg.groundY - World Y of the ground at its burrow
+ * @param {function(number): number} [cfg.groundAt] - World Y of the hills' line at a world X (none: as at the burrow everywhere)
  * @param {Object} cfg.groundLine - Level's ground line (raycast under its feet, like the hero's)
  * @param {number} cfg.lakeX2 - World X of the lake's right edge (it hunts from past it)
  * @param {number} cfg.treeX - World X of the left big tree's trunk
@@ -589,6 +591,7 @@ export function create(cfg) {
     treeX,
     ants,
     surfaceY: groundY,
+    standAt: cfg.groundAt ?? (() => groundY),
     mouthX,
     tunnelPos: k.vec2(Math.round(tunnelX + tunnel.dx), Math.round(tunnelTopY + tunnel.dy)),
     tunnelFloor: tunnel.floor.map(p => ({ x: tunnelX + p.x, y: tunnelTopY + p.y })),
@@ -872,12 +875,21 @@ export function onHeroLanded(inst, heroX) {
  * @param {number} footY - His feet's world Y
  */
 export function onHeroJumped(inst, heroX, footY) {
-  if (!inst || !UNDERGROUND.has(inst.state)) return
-  if (heroX < inst.lipX1 - PARAMS.mouthJumpReach || heroX > inst.lipX2 + PARAMS.mouthJumpReach) return
-  if (Math.abs(footY - inst.surfaceY) > PARAMS.mouthJumpReach) return
-  inst.hushLeft = randomIn(PARAMS.mouthHushMin, PARAMS.mouthHushMax)
-  inst.fled = true
-  DISTURBED.has(inst.state) && goDeeper(inst)
+  if (!inst || !UNDERGROUND.has(inst.state) || !isAtMouth(inst, heroX, footY, PARAMS.mouthJumpReach, PARAMS.mouthJumpReach)) return
+  hush(inst, randomIn(PARAMS.mouthHushMin, PARAMS.mouthHushMax))
+}
+
+/**
+ * Where the hero is this frame: at the burrow's mouth (mouthStandReach px past
+ * its lips at the most, on the ground or bouncing on the mushroom there) he keeps the bug down in it, and
+ * for mouthStandGone s after he has left.
+ * @param {Object|null} inst - Bug inst
+ * @param {number} heroX - The hero's world X
+ * @param {number} footY - His feet's world Y
+ */
+export function onHeroNear(inst, heroX, footY) {
+  if (!inst || !UNDERGROUND.has(inst.state) || !isAtMouth(inst, heroX, footY, PARAMS.mouthStandReach, PARAMS.mouthStandHigh)) return
+  hush(inst, Math.max(inst.hushLeft, PARAMS.mouthStandGone))
 }
 
 /**
@@ -972,12 +984,23 @@ function updateBehaviour(inst, dt) {
     case STATES.PEEK: return tickPeek(inst, dt)
   }
 }
+function isAtMouth(inst, x, footY, reach, high) {
+  return x >= inst.lipX1 - reach && x <= inst.lipX2 + reach && Math.abs(footY - inst.surfaceY) <= high
+}
+//
+// Somebody is at the mouth: it does not come out for `sec` s, and goes back down if it was about to.
+//
+function hush(inst, sec) {
+  inst.hushLeft = sec
+  inst.fled = true
+  DISTURBED.has(inst.state) && goDeeper(inst)
+}
 //
 // Resting in the cave; an apple by the tree calls it out early unless it
 // is hiding scared. It stays in while a crawler is too
 // near for it to be back in time, and
-// picks what to do next before it goes up. The hero has just jumped at the
-// mouth: it gets deeper in, and stays there.
+// picks what to do next before it goes up. The hero is at the mouth, or has just
+// jumped there: it gets deeper in, and stays there.
 //
 function tickRest(inst) {
   if (inst.hushLeft > 0) {
@@ -1069,9 +1092,9 @@ function startStalk(inst) {
   return true
 }
 function huntLook(inst) {
-  const { ants, midges, x, surfaceY, zoom, stump, bug, flower, lastMeal } = inst
+  const { ants, midges, x, standAt, zoom, stump, bug, flower, lastMeal } = inst
   const drop = WaterFlower.isRipe(flower) ? WaterFlower.ripeSpot(flower) : null
-  return { ants, midges, lastMeal, x, groundY: surfaceY, zoom, reach: PARAMS.tongueReach, ahead: bug.reach.raised * zoom, stump, drop, canStand: at => canStalkAt(inst, at) }
+  return { ants, midges, lastMeal, x, groundY: standAt(x), zoom, reach: PARAMS.tongueReach, ahead: bug.reach.raised * zoom, stump, drop, canStand: at => canStalkAt(inst, at) }
 }
 //
 // Whether it may go there: on its grounds, off its burrow's mouth, home in time from there or no farther
@@ -1152,12 +1175,13 @@ function updateRear(inst, dt) {
   isUp && rear.share === 0 && (rear.way = stalk.facing > 0 ? rear.ways.left : rear.ways.right)
   rear.share = Math.max(0, Math.min(1, rear.share + (isUp ? dt / REAR.sec : -dt / REAR.down)))
 }
-function rearWay({ stump, surfaceY, zoom, bug }, side) {
+function rearWay({ stump, standAt, zoom, bug }, side) {
   const edge = side > 0 ? stump.x1 : stump.x2
+  const footY = standAt(edge)
   const corners = [
-    { x: edge - side * REAR.before * zoom, y: surfaceY },
-    { x: edge, y: surfaceY },
-    { x: edge + side * REAR.tall * REAR.lean * zoom, y: surfaceY - REAR.tall * zoom }
+    { x: edge - side * REAR.before * zoom, y: footY },
+    { x: edge, y: footY },
+    { x: edge + side * REAR.tall * REAR.lean * zoom, y: footY - REAR.tall * zoom }
   ]
   const laid = { corners: side > 0 ? corners : corners.reverse(), isGroundLast: side < 0 }
   return {
@@ -2165,9 +2189,10 @@ function updateFloor(inst, dt) {
 // nothing; before the left tree's trunk, whose foot is painted lower than that line, as low.
 //
 function surfaceAt(inst, x) {
-  const line = inst.groundLine ? GroundLine.surfaceY(inst.groundLine, x, inst.surfaceY) : inst.surfaceY
+  const standY = inst.standAt(x)
+  const line = inst.groundLine ? GroundLine.surfaceY(inst.groundLine, x, standY) : standY
   const near = Math.max(0, Math.min(1, 1 - (Math.abs(x - inst.treeX) / inst.zoom - TRUNK_FOOT.half) / TRUNK_FOOT.out))
-  return line + (inst.surfaceY + TRUNK_FOOT.down * inst.zoom - line) * near * near * (3 - 2 * near)
+  return line + (standY + TRUNK_FOOT.down * inst.zoom - line) * near * near * (3 - 2 * near)
 }
 //
 // Height of a walking line (points left to right) at x, flat past its ends.

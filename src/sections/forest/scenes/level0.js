@@ -751,7 +751,7 @@ const FORMER_OPEN_X = 2500
 // ones: all of them are downloaded from its start on (a slow line stood
 // idle between them for seconds), once a page.
 //
-const FOREST_LATER_PICTURES = ['left_tree', 'stones', 'trees_far', 'trees_mid', 'bushes', 'bushes_mid', 'clouds', 'right_tree', 'bombs', 'hill'].map(name => `forest/compact/${name}.webp`)
+const FOREST_LATER_PICTURES = ['left_tree', 'stones', 'trees_far', 'trees_mid', 'trees_big', 'trees_dry', 'bushes', 'bushes_mid', 'clouds', 'right_tree', 'bombs', 'hill'].map(name => `forest/compact/${name}.webp`)
 let laterPicturesAsked = false
 //
 // Ambient birds loop for the whole level.
@@ -2015,7 +2015,14 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     createForestHorizFallTwigLayer(k, inst)
     settledFor.has(k) || await Clouds.loadForestClouds()
     if (forestInitStale(session)) return
-    createForestCloudLayer(k, inst, Clouds.create({ k, x1: LEFT_MARGIN, x2: WORLD_W - RIGHT_MARGIN, topY: TOP_MARGIN + FOREST_CLOUD_TOP_GAP }))
+    inst.clouds = Clouds.create({
+      k,
+      x1: LEFT_MARGIN,
+      x2: WORLD_W - RIGHT_MARGIN,
+      topY: TOP_MARGIN + FOREST_CLOUD_TOP_GAP,
+      shifts: [PAR_LAYER_MID, PAR_LAYER_NEAR].map(({ speed }) => () => ForestCamera.getParallaxDrawX(inst.camera, speed))
+    })
+    createForestCloudLayer(k, inst)
     if (await forestBootstrapPause(bootstrap, 87, session)) return
     if (await forestBootstrapPause(bootstrap, 89, session)) return
     applyLayerVisibility(inst)
@@ -2807,11 +2814,11 @@ function syncShoreBranchPlatform(inst) {
 // on the ground, so they always show.
 //
 //
-// Clouds drift over the parallax forest (drawn in the scene's onDraw, before
-// every object) and behind the level's big trees.
+// The nearest clouds drift over the parallax forest (drawn in the scene's onDraw, before
+// every object, with the clouds between its rows) and behind the level's big trees.
 //
-function createForestCloudLayer(k, inst, clouds) {
-  k.add([k.z(FOREST_CLOUD_Z), { draw: () => shows(inst, Layers.LAYER.BACKDROP) && Clouds.onDraw(clouds) }])
+function createForestCloudLayer(k, inst) {
+  k.add([k.z(FOREST_CLOUD_Z), { draw: () => shows(inst, Layers.LAYER.BACKDROP) && Clouds.onDraw(inst.clouds, Clouds.DEPTH.FRONT) }])
 }
 function createForestGrassLayer(k, inst) {
   const draw = () => drawForestGrass(k, inst)
@@ -5225,14 +5232,16 @@ function onDrawWorld(inst) {
 }
 //
 // The forest behind the level: the far rows, the birds far away, then the near row, each
-// with the birds on its trees.
+// with the birds on its trees, clouds between them.
 //
 function drawForestParallaxRows(inst) {
   drawForestParallaxBackdropOffscreen(inst)
   const view = forestCameraViewXRange(inst.k, inst, 0)
   TreeBirds.onDraw(inst.treeBirds, BIRD_ROW.FAR, view)
+  inst.clouds && Clouds.onDraw(inst.clouds, Clouds.DEPTH.FAR)
   drawParallaxLayer(inst, PAR_LAYER_MID)
   TreeBirds.onDraw(inst.treeBirds, BIRD_ROW.MID, view)
+  inst.clouds && Clouds.onDraw(inst.clouds, Clouds.DEPTH.MID)
   drawParallaxLayer(inst, PAR_LAYER_NEAR)
   TreeBirds.onDraw(inst.treeBirds, BIRD_ROW.NEAR, view)
 }

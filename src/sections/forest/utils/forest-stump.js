@@ -152,16 +152,10 @@ export function undergroundLayers(k, x, floorY) {
 export function paintOnCanvas(ctx, foot, scale, low) {
   const body = paintBody()
   if (!body) return []
-  const plants = paintForestFootPlants(PLANTS)
   TreeRoots.paint(ctx, TreeRoots.TREE.STUMP, ShoreTree.trunkBark(), foot, scale)
   ctx.drawImage(body.canvas, foot.x + body.dx * scale, foot.y + body.dy * scale, body.canvas.width * scale, body.canvas.height * scale)
-  ctx.drawImage(plants.canvas, foot.x + plants.dx * scale, foot.y + plants.dy * scale, plants.canvas.width * scale, plants.canvas.height * scale)
-  const x = foot.x / scale
-  low.drawImage(plants.front, x + plants.dx, plants.dy)
   freeCanvas(body.canvas)
-  freeCanvas(plants.canvas)
-  freeCanvas(plants.front)
-  return plants.low.map(plant => ({ ...plant, x: x + plant.x }))
+  return paintForestFootPlants(ctx, foot, scale, low, PLANTS)
 }
 
 /**

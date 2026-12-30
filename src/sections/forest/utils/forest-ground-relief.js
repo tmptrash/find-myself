@@ -4,16 +4,16 @@ import * as Soil from './forest-soil.js'
 //
 // The uneven top of the forest's ground: the soil swells up over the line of its hills (forest-hills.js),
 // which the bodies stand on, never more than MOST px — as much as the hero's
-// legs take on their own — in low mounds with smaller humps
+// legs take on their own — in long low mounds with slighter humps
 // on them (WAVES: how high, how long, px). It lies down flat where
 // something stands on that line (the trunks, the trampolines, the burrow),
 // EASE px round it, and at both ends of the stretch.
 //
 export const MOST = 11
-const LIFT = 5.2
-const WAVES = [{ up: 13, len: 74 }, { up: 4, len: 27 }]
+const LIFT = 4
+const WAVES = [{ up: 9, len: 190 }, { up: 2, len: 70 }]
 const LOOK_STEP = 3
-const EASE = 34
+const EASE = 60
 const SEED = 6007
 const FOOT = 3
 //

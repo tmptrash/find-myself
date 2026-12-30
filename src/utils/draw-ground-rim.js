@@ -1,11 +1,16 @@
 import { nextSeed } from './seeded-random.js'
+import { perlin2 } from './gradient-noise.js'
 import * as MossCushion from './moss-cushion.js'
 //
 // Canvas2D ground rim: the thin lit edge of the ground's top and on it cushions
 // of green and of yellow moss (moss-cushion.js) with bare stretches between. It lies on the walkable line floorY or, where the
 // ground is uneven (riseAt), as far over it as the ground rises there.
 //
-const EDGE = { over: 1, wide: 2.3, sway: 0.7, wave: 0.11 }
+// The edge goes `thin` to about `thick` px down, in uneven waves (how long, px, and their share): mostly thin, in places a few px
+// deep. A deep place is bright for its first `lit` of the depth and fainter under it, its lower side ragged by `rag` px.
+//
+const EDGE = { over: 1, thin: 1.1, thick: 6.5, middle: 0.44, waves: [{ len: 58, share: 0.7 }, { len: 17, share: 0.4 }], seed: 911 }
+const EDGE_UNDER = { lit: 0.5, alpha: 0.45, rag: 2.4, len: 4 }
 const RIM_PATCH_MIN = 14
 const RIM_PATCH_RANGE = 46
 const RIM_PATCH_GAP_MAX = 18
@@ -57,11 +62,27 @@ function flat() {
   return 0
 }
 //
-// The ground's top edge, dry and lit: a thin line, here a little wider, there thinner.
+// The ground's top edge, dry and lit: here a thin line, there a few px deep.
 //
 function paintEdge(ctx, x1, x2, lineAt, color) {
+  ctx.save()
   ctx.fillStyle = color
-  for (let x = Math.floor(x1); x < x2; x++) ctx.fillRect(x, lineAt(x) - EDGE.over, 1, EDGE.wide + Math.sin(x * EDGE.wave) * EDGE.sway)
+  for (let x = Math.floor(x1); x < x2; x++) {
+    const y = lineAt(x) - EDGE.over
+    const depth = edgeDepth(x)
+    const lit = EDGE.thin + (depth - EDGE.thin) * EDGE_UNDER.lit
+    ctx.globalAlpha = 1
+    ctx.fillRect(x, y, 1, lit)
+    ctx.globalAlpha = EDGE_UNDER.alpha
+    ctx.fillRect(x, y + lit, 1, depth - lit)
+  }
+  ctx.restore()
+}
+function edgeDepth(x) {
+  const wave = EDGE.waves.reduce((sum, { len, share }, i) => sum + perlin2(x / len, 0.5, EDGE.seed + i) * share, EDGE.middle)
+  const deep = Math.max(0, Math.min(1, wave)) ** 2
+  const rag = perlin2(x / EDGE_UNDER.len, 0.5, EDGE.seed + EDGE.waves.length) * EDGE_UNDER.rag
+  return EDGE.thin + Math.max(0, (EDGE.thick - EDGE.thin + rag) * deep)
 }
 //
 // Alternating green-moss / yellow-moss / bare runs along the line.

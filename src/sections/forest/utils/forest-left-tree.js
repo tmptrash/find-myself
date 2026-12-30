@@ -1,9 +1,8 @@
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
-import { freeCanvas } from '../../../utils/bake-cache.js'
 import { bakeForestFootPlants, paintForestFootPlants } from './forest-foot-plants.js'
 import { clearPictureRect, forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
 import { FOREST_PAL, forestRgb } from './forest-palette.js'
-import { forestBareStones, forestGroundStones, loadForestStones } from './forest-stones.js'
+import { loadForestStones } from './forest-stones.js'
 import * as TreeRoots from './forest-tree-roots.js'
 import * as AntPlace from './forest-ant-place.js'
 
@@ -181,7 +180,7 @@ export function drawLeftTreeToCanvas(ctx, foot, scale, room, low, clear) {
   ctx.drawImage(crown, foot.x - (TRUNK_X - CROWN.x) * s, foot.y - CROWN.h * s + GROUND_TUCK * scale)
   crown.width = 0
   crown.height = 0
-  return paintGreens(ctx, foot, scale, low, clear)
+  return paintForestFootPlants(ctx, foot, scale, low, footPlants(foot, scale, clear))
 }
 
 /**
@@ -383,29 +382,9 @@ function footPlants(foot, scale, clear) {
     tufts: { from: FOOT_TUFT_FROM, to: FOOT_TUFT_TO, step: FOOT_TUFT_STEP },
     mushrooms: FOOT_MUSHROOMS,
     spotted: FOOT_SPOTTED,
-    seam: { ...FOOT_SEAM, stones: seamStones() },
+    seam: { ...FOOT_SEAM, stones: FOOT_SEAM_STONES },
     clear: clear && clear.map(span => ({ x1: (span.x1 - foot.x) / scale, x2: (span.x2 - foot.x) / scale }))
   }
-}
-//
-// The same greens on a canvas.
-//
-function paintGreens(ctx, foot, scale, low, clear) {
-  const greens = paintForestFootPlants(footPlants(foot, scale, clear))
-  const { canvas, front, dx, dy } = greens
-  const x = foot.x / scale
-  ctx.drawImage(canvas, foot.x + dx * scale, foot.y + dy * scale, canvas.width * scale, canvas.height * scale)
-  low.drawImage(front, x + dx, dy)
-  freeCanvas(canvas)
-  freeCanvas(front)
-  return greens.low.map(plant => ({ ...plant, x: x + plant.x }))
-}
-function seamStones() {
-  return FOOT_SEAM_STONES.flatMap(({ x, w, pick, isMossy }) => {
-    const sheet = isMossy ? forestGroundStones() : forestBareStones()
-    const canvas = sheet[pick % sheet.length]?.canvas
-    return canvas ? [{ x, canvas, w, h: w * canvas.height / canvas.width }] : []
-  })
 }
 //
 // World point of a point on the picture (above the ground line: the trunk's

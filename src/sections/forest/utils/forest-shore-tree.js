@@ -1,7 +1,7 @@
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas, FOREST_GRAIN_BLOCK_PX } from './forest-parallax-grain.js'
 import { cutPicture, forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
 import { isWorldSpanInView } from './forest-static-bake.js'
-import { bakeForestFootPlants } from './forest-foot-plants.js'
+import { bakeForestFootPlants, paintForestFootPlants } from './forest-foot-plants.js'
 import * as PlantSway from './forest-plant-sway.js'
 import { STONE_KIND, forestGroundStones } from './forest-stones.js'
 import * as EarthMerge from './forest-earth-merge.js'
@@ -96,6 +96,16 @@ const PLANT_MUSH_GAP = 46
 const PLANT_SPOTTED_SHARE = 0.75
 const PLANT_TUFT_OVERHANG = 20
 const PLANT_TUFT_STEP = 7
+//
+// Low grass and small stones right along the trunk's bottom.
+//
+const SEAM = {
+  from: -40, to: 40, step: 6, size: 9, range: 12,
+  stones: [
+    { x: -33, w: 20, pick: 3, isMossy: true }, { x: -17, w: 12, pick: 4, isMossy: false }, { x: -2, w: 17, pick: 1, isMossy: true },
+    { x: 14, w: 13, pick: 2, isMossy: false }, { x: 31, w: 22, pick: 5, isMossy: true }
+  ]
+}
 const picture = lazyPicture(URL)
 const bakedByK = new WeakMap()
 let sheet = null
@@ -271,15 +281,18 @@ export function trunkBark() {
  * @param {CanvasRenderingContext2D} ctx - Target context
  * @param {{x: number, y: number}} foot - Where the trunk meets the ground
  * @param {number} scale - Canvas px per picture px
- * @param {number} rootScale - Size of its roots over the level's
+ * @param {number} rootScale - Size of its roots and its greens over the level's
+ * @param {CanvasRenderingContext2D} low - Where the greens at its foot go, at the level's size with 0 on its ground
+ * @returns {Array<Object>} Those greens, for their sway
  */
-export function drawShoreTreeToCanvas(ctx, foot, scale, rootScale) {
-  if (!sheet) return
+export function drawShoreTreeToCanvas(ctx, foot, scale, rootScale, low) {
+  if (!sheet) return []
   const crown = cutPicture(sheet, CROWN, scale)
   TreeRoots.paint(ctx, TreeRoots.TREE.SHORE, trunkBark(), foot, rootScale)
   ctx.drawImage(crown, foot.x - (FOOT_X - CROWN.x) * scale, foot.y + GROUND_TUCK - (FOOT_Y - CROWN.y) * scale)
   crown.width = 0
   crown.height = 0
+  return paintForestFootPlants(ctx, foot, rootScale, low, footPlants(FOOT_HALF_W * scale / rootScale))
 }
 
 /**
@@ -328,7 +341,7 @@ function bakeSprites(inst) {
   const out = {
     crown: { ...crown, x: Math.round(inst.x - (FOOT_X - CROWN.x) * s), y: Math.round(inst.groundY + GROUND_TUCK - (FOOT_Y - CROWN.y) * s) },
     roots: TreeRoots.bake(inst.k, { id: TreeRoots.TREE.SHORE, tree: TreeRoots.TREE.SHORE, bark: trunkBark(), foot: { x: inst.x, y: inst.groundY } }),
-    plants: bakeFootPlants(inst.k, FOOT_HALF_W * s)
+    plants: bakeForestFootPlants(inst.k, { name: `${SPRITE_PREFIX}-plants`, ...footPlants(FOOT_HALF_W * s) })
   }
   bakedByK.set(inst.k, out)
   return out
@@ -337,15 +350,14 @@ function bakeSprites(inst) {
 // Ferns, mossy stones, mushrooms and grass over the trunk's foot (half: half
 // the trunk's width there).
 //
-function bakeFootPlants(k, half) {
+function footPlants(half) {
   const mossy = forestGroundStones().filter(stone => stone.kind === STONE_KIND.MOSSY)
   const stones = mossy.length ? PLANT_STONE_W.map((w, i) => {
     const stone = mossy[(i * PLANT_STONE_PICK_STEP) % mossy.length]
     const side = i === 0 ? -1 : 1
     return { x: side * (half + PLANT_STONE_GAP), canvas: stone.canvas, w, h: w * stone.canvas.height / stone.canvas.width }
   }) : []
-  return bakeForestFootPlants(k, {
-    name: `${SPRITE_PREFIX}-plants`,
+  return {
     halfW: PLANTS_HALF_W,
     above: PLANTS_ABOVE,
     below: PLANTS_BELOW,
@@ -359,8 +371,9 @@ function bakeFootPlants(k, half) {
     stones,
     mushrooms: [-half - PLANT_MUSH_GAP],
     spotted: [half * PLANT_SPOTTED_SHARE],
-    tufts: { from: -half - PLANT_TUFT_OVERHANG, to: half + PLANT_TUFT_OVERHANG, step: PLANT_TUFT_STEP }
-  })
+    tufts: { from: -half - PLANT_TUFT_OVERHANG, to: half + PLANT_TUFT_OVERHANG, step: PLANT_TUFT_STEP },
+    seam: SEAM
+  }
 }
 //
 // The broken branch turned so its stick runs along +X from the cut end,

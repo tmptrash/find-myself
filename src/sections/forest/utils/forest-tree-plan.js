@@ -9,22 +9,23 @@ export const KIND = { USUAL: 'usual', LEANING: 'leaning', YOUNG: 'young', GIANT:
 const GROUPS = [
   [[0, KIND.GIANT], [0.5, KIND.YOUNG], [0.7, KIND.YOUNG]],
   [[0, KIND.USUAL], [0.42, KIND.LEANING]],
-  [[0, KIND.YOUNG], [0.3, KIND.USUAL], [0.58, KIND.DEAD]],
+  [[0, KIND.YOUNG], [0.3, KIND.USUAL], [0.76, KIND.DEAD]],
   [[0, KIND.LEANING], [0.36, KIND.YOUNG], [0.78, KIND.USUAL]],
-  [[0, KIND.USUAL], [0.27, KIND.YOUNG]]
+  [[0, KIND.DEAD], [0.46, KIND.USUAL], [0.73, KIND.YOUNG]]
 ]
 const CLEARING = { least: 0.62, range: 0.75 }
 const STRAY = 0.08
 //
-// The kinds: how tall and how wide they are drawn (of the row's usual tree), how far their tops hang over (of their height, to
+// The kinds: how tall they are drawn (of the row's usual tree), how wide for that height (`slim`, 1: as painted; far from it the leaves
+// show that the picture is squeezed), how far their tops hang over (of their height, to
 // either side) and how much of that comes only near the top (`bend`), how much wider the foot is than the trunk (`flare`).
 //
 const SHAPES = {
-  [KIND.USUAL]: { tall: [0.86, 1.16], wide: [0.86, 1.14], lean: [0, 0.07], bend: 0.4, flare: 0.12 },
-  [KIND.LEANING]: { tall: [0.78, 1.02], wide: [0.78, 0.96], lean: [0.17, 0.3], bend: 0.55, flare: 0.3 },
-  [KIND.YOUNG]: { tall: [0.42, 0.68], wide: [0.3, 0.44], lean: [0.02, 0.13], bend: 0.7, flare: 0 },
-  [KIND.GIANT]: { tall: [1.75, 1.95], wide: [1.8, 2.15], lean: [0, 0.05], bend: 0.3, flare: 0.42 },
-  [KIND.DEAD]: { tall: [0.3, 0.5], wide: [0.3, 0.5], lean: [0.02, 0.16], bend: 0.5, flare: 0 }
+  [KIND.USUAL]: { tall: [0.86, 1.16], slim: [0.92, 1.08], lean: [0, 0.07], bend: 0.4, flare: 0.12 },
+  [KIND.LEANING]: { tall: [0.78, 1.02], slim: [0.9, 1.04], lean: [0.17, 0.3], bend: 0.55, flare: 0.3 },
+  [KIND.YOUNG]: { tall: [0.42, 0.64], slim: [0.82, 0.94], lean: [0.02, 0.13], bend: 0.7, flare: 0 },
+  [KIND.GIANT]: { tall: [1.18, 1.34], slim: [0.94, 1.04], lean: [0, 0.05], bend: 0.3, flare: 0 },
+  [KIND.DEAD]: { tall: [0.55, 0.85], slim: [0.92, 1.05], lean: [0.02, 0.14], bend: 0.5, flare: 0 }
 }
 //
 // The rows' own ground: up to `up` px over the level's line, in soft hills `len` px long.
@@ -68,8 +69,9 @@ export function groundUp(x, up, seed) {
   const share = 0.5 + perlin2(x / GROUND.len, 0.5, seed) * 0.8 + perlin2(x / GROUND.fineLen, 0.5, seed + 1) * GROUND.fine
   return up * Math.max(0, Math.min(1, share))
 }
-function shapeOf({ tall, wide, lean, bend, flare }) {
-  return { tall: between(tall), wide: between(wide), lean: between(lean) * (Math.random() < 0.5 ? -1 : 1), bend, flare }
+function shapeOf({ tall, slim, lean, bend, flare }) {
+  const high = between(tall)
+  return { tall: high, wide: high * between(slim), lean: between(lean) * (Math.random() < 0.5 ? -1 : 1), bend, flare }
 }
 function between([least, most]) {
   return least + Math.random() * (most - least)

@@ -2,12 +2,11 @@ import * as BombTree from '../utils/forest-bomb-tree.js'
 import * as ForestFootParticles from '../utils/forest-foot-particles.js'
 import * as Sound from '../../../utils/sound.js'
 import { CFG } from '../../../cfg.js'
-import { FOREST_PAL, forestRgb } from '../utils/forest-palette.js'
 //
 // Slowly turning bomb flower sitting in the fork of each bomb tree (its picture
 // comes with the tree, utils/forest-bomb-tree.js). Landing near a tree jolts
-// it; enough jolts drop the bomb, which spins down and bursts into shards on
-// the ground like the hero's leaf death.
+// it; enough jolts drop the bomb, which spins down and bursts into leaves
+// and petals on the ground (forest-burst-leaf.js).
 //
 // Each hanging bomb turns at its own rate (TURN_MIN..TURN_MIN + TURN_RANGE
 // rad/s, every other one the opposite way), a little faster after every jolt.
@@ -33,7 +32,7 @@ const TOMATO_PREDATOR_TOUCH_RADIUS = 55
 const SHAKE_HEAR = CFG.audio.hear.splash
 const BURST_HEAR = CFG.audio.hear.far
 //
-// Free fall from the fork, then a shard burst on the ground line.
+// Free fall from the fork, then a burst into leaves on the ground line.
 //
 const TOMATO_GRAVITY = 1800
 const TOMATO_FALL_SPIN = 4
@@ -54,7 +53,7 @@ const TOMATO_GROW_MIN_SCALE = 0.12
  * @param {Object} cfg - Configuration
  * @param {Object} cfg.k - Kaplay inst
  * @param {Object} cfg.earTrees - Bomb tree inst (bombs ride its forks)
- * @param {Object} cfg.particles - Forest foot-particle inst for the shard burst
+ * @param {Object} cfg.particles - Forest foot-particle inst for the burst into leaves
  * @param {Object} cfg.sfx - Sound inst for the explosion
  * @param {function(number): number} cfg.groundAt - The ground's Y at a world X, where a falling bomb bursts
  * @param {Function} [cfg.onExplode] - (x, y) => void after a burst
@@ -78,7 +77,7 @@ export function create(cfg) {
       predatorInside: false
     }
   })
-  particles && ForestFootParticles.prewarmLeafBurst(particles, burstPalette())
+  particles && ForestFootParticles.prewarmLeafBurst(particles)
   return {
     k,
     earTrees,
@@ -245,16 +244,9 @@ function explodeTomato(inst, tomato) {
   const x = tomato.x
   const groundY = inst.groundAt(x)
   const y = groundY - bombHalfHeight(inst, tomato)
-  ForestFootParticles.spawnLeafBurst(inst.particles, x, y, burstPalette(), TOMATO_BURST_COUNT, groundY)
+  ForestFootParticles.spawnLeafBurst(inst.particles, x, y, TOMATO_BURST_COUNT, groundY)
   inst.sfx && Sound.playForestTomatoExplosion(inst.sfx, Sound.heard(inst.sfx, x, y, BURST_HEAR), x)
   inst.onExplode?.(x, y)
-}
-//
-// The burst's leaves take the bomb's own colours.
-//
-function burstPalette() {
-  const c = FOREST_PAL.forestTomato
-  return [c.body, c.light, c.petal, c.spike].map(forestRgb)
 }
 function resetTomatoInFork(tomato, inst) {
   tomato.state = STATE_HANG

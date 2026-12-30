@@ -1,4 +1,4 @@
-import { applyForestLayerGradeToCanvas, FOREST_LAYER_GRADE } from './forest-parallax-grain.js'
+import * as BurstLeaf from './forest-burst-leaf.js'
 import { forestRgb } from './forest-palette.js'
 //
 // Foot burst particles for forest level landings
@@ -26,20 +26,14 @@ const BURST_SPEED_RANGE = 220
 const BURST_ANGLE_MIN_DEG = 15
 const BURST_ANGLE_RANGE_DEG = 150
 //
-// Leaf-shaped burst (hero death) — teardrop leaves instead of dust squares,
-// tumbling outward with their own spin, so it reads as a clear
-// "the hero scattered into leaves" beat rather than a quick dust puff —
-// big enough to read at a glance and slow-falling enough (reduced gravity)
-// to stay on screen through the death countdown.
+// A burst into leaves and petals (forest-burst-leaf.js; a bomb): tumbling outward with their own spin and falling slowly
+// (reduced gravity), big enough to read at a glance. LEAF_SIZE: a leaf's square on the screen; in the air it turns about its length
+// too, seen no narrower than LEAF_EDGE_ON of its width.
 //
-const LEAF_SIZE_MIN = 10
-const LEAF_SIZE_RANGE = 9
-//
-// Leaf sprites are baked per half pixel of size (see ensureForestLeafSprite).
-//
-const LEAF_SIZE_STEPS_PER_PX = 2
+const LEAF_SIZE_MIN = 16
+const LEAF_SIZE_RANGE = 11
+const LEAF_EDGE_ON = 0.4
 const LEAF_ROT_SPEED_RANGE = 420
-const LEAF_BEZIER_STEPS = 6
 const LEAF_GRAVITY_SCALE = 0.55
 //
 // Once past the initial outward burst, leaves settle into a gentle
@@ -61,25 +55,12 @@ const LEAF_HORIZONTAL_DRAG_PER_SEC = 0.15
 //
 // Once a leaf reaches the ground it rests there (still gently spinning
 // down) for LEAF_GROUND_LINGER seconds and only then fades out over
-// LEAF_GROUND_FADE — the hero visibly scatters into leaves that settle on
-// the floor before disappearing. Its spin dies away by LEAF_GROUND_SPIN_DECAY
+// LEAF_GROUND_FADE. Its spin dies away by LEAF_GROUND_SPIN_DECAY
 // (1/s), as fast at any frame rate.
 //
 const LEAF_GROUND_LINGER = 1.4
 const LEAF_GROUND_FADE = 0.55
 const LEAF_GROUND_SPIN_DECAY = 6.3
-//
-// Cache of pre-built leaf polygon point sets, keyed by rounded size —
-// avoids rebuilding the same small point array for every particle.
-//
-const leafPointsCache = new Map()
-const FOREST_LEAF_SPRITE_PREFIX = 'forest-leaf-'
-//
-// Baked leaf sprite metadata keyed by the live Kaplay instance — resolution
-// swaps tear the engine down and empty the sprite registry, so a plain Map
-// would hand stale names to a fresh k and drawSprite() would throw.
-//
-const forestLeafSpriteMetaByK = new WeakMap()
 //
 // Creates the foot-particle pool and its two draw passes for the level scene: the dust, the leaves over it
 //
@@ -89,7 +70,6 @@ export function create(cfg) {
     k,
     particles: [],
     posScratch: k.vec2(0, 0),
-    whiteColor: k.rgb(255, 255, 255),
     colorCache: new Map(),
     span: { x1: 0, x2: 0 }
   }
@@ -135,34 +115,24 @@ export function spawnLanding(inst, footX, footY, color, countMult = 1, z = PARTI
   }
 }
 /**
- * Bakes now (at level load) every leaf sprite a burst of these colours can
- * use, one per size step, so the burst itself (a death, a bomb) never bakes
- * mid-game.
+ * Bakes now (at level load) all that a burst into leaves is drawn with, so that the burst itself never bakes mid-game.
  * @param {Object} inst - Particles inst
- * @param {Array<{r: number, g: number, b: number}>} colors - Burst palette
  */
-export function prewarmLeafBurst(inst, colors) {
-  const steps = Math.round(LEAF_SIZE_RANGE * LEAF_SIZE_STEPS_PER_PX)
-  colors.forEach(c => {
-    for (let i = 0; i <= steps; i++) {
-      ensureForestLeafSprite(inst.k, LEAF_SIZE_MIN + i / LEAF_SIZE_STEPS_PER_PX, c.r, c.g, c.b)
-    }
-  })
+export function prewarmLeafBurst(inst) {
+  BurstLeaf.bake(inst.k)
 }
-//
-// Leaf-shaped radial burst (e.g. forest touch deaths) — wide arc with
-// tumbling teardrop leaves instead of squares. colors may
-// be a single colour or a palette array; each leaf picks one at random so
-// the burst reads as a scatter of individual leaves. groundY, if given, is
-// the line each leaf actually flutters down to and lands on (see
-// updateLeafParticle) rather than just hanging in the air until it fades.
-//
-export function spawnLeafBurst(inst, x, y, colors, count, groundY = null) {
+
+/**
+ * Scatters leaves and petals from a point, each fluttering down to the ground.
+ * @param {Object} inst - Particles inst
+ * @param {number} x - World X
+ * @param {number} y - World Y
+ * @param {number} count - How many
+ * @param {number|null} [groundY=null] - The line they land on (none: they stay in the air till they fade)
+ */
+export function spawnLeafBurst(inst, x, y, count, groundY = null) {
   if (!inst) return
-  const palette = Array.isArray(colors) ? colors : [colors || forestRgb('void')]
-  for (let i = 0; i < count; i++) {
-    pushLeafBurstParticle(inst, x, y, palette[Math.floor(Math.random() * palette.length)], groundY)
-  }
+  for (let i = 0; i < count; i++) pushLeafBurstParticle(inst, x, y, groundY)
 }
 //
 // Private helpers
@@ -185,13 +155,10 @@ function pushParticle(inst, footX, footY, color, speedMin, speedRange, splash) {
     b: c.b
   })
 }
-function pushLeafBurstParticle(inst, x, y, color, groundY) {
+function pushLeafBurstParticle(inst, x, y, groundY) {
   const side = Math.random() < 0.5 ? -1 : 1
   const angle = (BURST_ANGLE_MIN_DEG + Math.random() * BURST_ANGLE_RANGE_DEG) * (Math.PI / 180)
   const speed = BURST_SPEED_MIN + Math.random() * BURST_SPEED_RANGE
-  const c = color || forestRgb('void')
-  const size = LEAF_SIZE_MIN + Math.random() * LEAF_SIZE_RANGE
-  ensureForestLeafSprite(inst.k, size, c.r, c.g, c.b)
   inst.particles.push({
     x: x + side * (2 + Math.random() * 10),
     y: y - 4 + Math.random() * 8,
@@ -200,12 +167,9 @@ function pushLeafBurstParticle(inst, x, y, color, groundY) {
     life: Infinity,
     age: 0,
     fadeFrom: null,
-    size,
-    r: c.r,
-    g: c.g,
-    b: c.b,
+    size: LEAF_SIZE_MIN + Math.random() * LEAF_SIZE_RANGE,
     shape: 'leaf',
-    pts: buildLeafPoints(inst.k, size),
+    look: BurstLeaf.pick(inst.k),
     angle: Math.random() * 360,
     rotSpeed: (Math.random() - 0.5) * LEAF_ROT_SPEED_RANGE,
     gravityScale: LEAF_GRAVITY_SCALE,
@@ -252,31 +216,6 @@ function updateLeafParticle(p, dt) {
     p.vx = 0
     p.vy = 0
   }
-}
-//
-// Builds a small teardrop leaf polygon (two quadratic-bezier halves) at
-// local origin, cached by rounded size so repeated bursts reuse the array.
-//
-function buildLeafPoints(k, size) {
-  const key = Math.round(size * 2) / 2
-  if (leafPointsCache.has(key)) return leafPointsCache.get(key)
-  const pts = []
-  for (let i = 0; i <= LEAF_BEZIER_STEPS; i++) {
-    const t = i / LEAF_BEZIER_STEPS
-    const oneMinusT = 1 - t
-    const px = 2 * oneMinusT * t * (-size * 0.6)
-    const py = 2 * oneMinusT * t * (-size * 0.3) + t * t * (-size)
-    pts.push(k.vec2(px, py))
-  }
-  for (let i = 0; i <= LEAF_BEZIER_STEPS; i++) {
-    const t = i / LEAF_BEZIER_STEPS
-    const oneMinusT = 1 - t
-    const px = 2 * oneMinusT * t * (size * 0.6)
-    const py = oneMinusT * oneMinusT * (-size) + 2 * oneMinusT * t * (-size * 0.3)
-    pts.push(k.vec2(px, py))
-  }
-  leafPointsCache.set(key, pts)
-  return pts
 }
 function particleColor(inst, r, g, b) {
   const key = ((r & 255) << 16) | ((g & 255) << 8) | (b & 255)
@@ -325,13 +264,6 @@ function shownSpan({ k, span }) {
   return span
 }
 //
-// Draws one leaf particle rotated in place around its own centre. Points
-// are rotated/translated by hand into world space rather than through
-// k.pushTransform()/popTransform() — that push-matrix stack doesn't end up
-// applied to drawPolygon() in this Kaplay build, which silently drew every
-// leaf at the wrong (invisible) spot.
-//
-//
 // Arms the fade-out: from here on the leaf has LEAF_GROUND_FADE seconds
 // left, after which onUpdate() drops it from the pool.
 //
@@ -348,82 +280,20 @@ function leafOpacity(p) {
   if (p.fadeFrom == null) return 1
   return Math.max(0, 1 - (p.age - p.fadeFrom) / LEAF_GROUND_FADE)
 }
-function drawLeafParticle(inst, p, opacity) {
-  const k = inst.k
-  const baked = ensureForestLeafSprite(k, p.size, p.r, p.g, p.b)
-  if (baked && k.getSprite(baked.name)) {
-    const pos = inst.posScratch
-    pos.x = p.x
-    pos.y = p.y
-    k.drawSprite({
-      sprite: baked.name,
-      pos,
-      anchor: 'center',
-      angle: p.angle,
-      width: baked.w,
-      height: baked.h,
-      color: inst.whiteColor,
-      opacity
-    })
-    return
-  }
-  const rad = p.angle * Math.PI / 180
-  const cos = Math.cos(rad)
-  const sin = Math.sin(rad)
-  const pts = p.pts.map(pt => k.vec2(p.x + pt.x * cos - pt.y * sin, p.y + pt.x * sin + pt.y * cos))
-  k.drawPolygon({ pts, color: particleColor(inst, p.r, p.g, p.b), opacity })
-}
 //
-// Bakes a coloured leaf sprite with grain for one size + RGB key — same bake
-// pattern as other forest decor (colour on canvas, grain once, white-tint blit).
+// One leaf turned in place, as wide as it is seen now.
 //
-function forestLeafSpriteCache(k) {
-  let cache = forestLeafSpriteMetaByK.get(k)
-  if (!cache) {
-    cache = new Map()
-    forestLeafSpriteMetaByK.set(k, cache)
-  }
-  return cache
-}
-function ensureForestLeafSprite(k, size, r, g, b) {
-  const sizeKey = Math.round(size * LEAF_SIZE_STEPS_PER_PX) / LEAF_SIZE_STEPS_PER_PX
-  const name = FOREST_LEAF_SPRITE_PREFIX +
-    String(sizeKey).replace('.', '_') + '_' + r + '_' + g + '_' + b
-  const cache = forestLeafSpriteCache(k)
-  const cached = cache.get(name)
-  if (cached && k.getSprite(name)) return cached
-  const pts = buildLeafPoints(k, size)
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  pts.forEach(pt => {
-    minX = Math.min(minX, pt.x)
-    minY = Math.min(minY, pt.y)
-    maxX = Math.max(maxX, pt.x)
-    maxY = Math.max(maxY, pt.y)
+function drawLeafParticle({ k, posScratch: pos }, p, opacity) {
+  pos.x = p.x
+  pos.y = p.y
+  k.drawSprite({
+    sprite: p.look.name,
+    quad: p.look.quad,
+    pos,
+    anchor: 'center',
+    angle: p.angle,
+    width: p.size * (LEAF_EDGE_ON + (1 - LEAF_EDGE_ON) * Math.abs(Math.cos(p.wavePhase))),
+    height: p.size,
+    opacity
   })
-  const pad = 2
-  const w = Math.ceil(maxX - minX + pad * 2)
-  const h = Math.ceil(maxY - minY + pad * 2)
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, w)
-  canvas.height = Math.max(1, h)
-  const ctx = canvas.getContext('2d')
-  ctx.fillStyle = `rgb(${r | 0},${g | 0},${b | 0})`
-  ctx.beginPath()
-  pts.forEach((pt, i) => {
-    const x = pt.x - minX + pad
-    const y = pt.y - minY + pad
-    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)
-  })
-  ctx.closePath()
-  ctx.fill()
-  applyForestLayerGradeToCanvas(canvas, FOREST_LAYER_GRADE.decor, 7500 + (sizeKey * 10) + (r * 3 + g * 5 + b * 7) | 0)
-  k.loadSprite(name, canvas)
-  canvas.width = 0
-  canvas.height = 0
-  const meta = { name, w, h }
-  cache.set(name, meta)
-  return meta
 }

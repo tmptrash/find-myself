@@ -8,10 +8,10 @@ import { perlin2 } from '../../../utils/gradient-noise.js'
 // where the marks are WIDE px apart or more, lower the nearer they are, coming up within EASE px of a mark; a hollow takes up to
 // DIP of the height the ground would have there.
 //
-const WAVES = [{ up: 52, len: 165 }, { up: 12, len: 60 }]
-const WIDE = 200
-const EASE = 90
-const DIP = 0.85
+const WAVES = [{ up: 46, len: 340 }, { up: 7, len: 150 }]
+const WIDE = 320
+const EASE = 160
+const DIP = 0.6
 const SWING = 0.55
 const ROW = 0.5
 //

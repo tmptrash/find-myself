@@ -165,6 +165,8 @@ const PICTURES = [
   { src: 'forest/right_tree.png', scale: 1 },
   { src: 'forest/runner.png', scale: 0.3 },
   { src: 'forest/stones.png', scale: 0.75, erase: UNCUT.forestStones },
+  { src: 'forest/trees_big.png', scale: 1 },
+  { src: 'forest/trees_dry.png', scale: 0.85 },
   { src: 'forest/trees_far.png', scale: 1 },
   { src: 'forest/trees_mid.png', scale: 1 },
   { src: 'forest/tunnel.png', scale: 0.4 },

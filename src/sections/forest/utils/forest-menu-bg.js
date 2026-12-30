@@ -468,7 +468,7 @@ function paintFrontScene(ctx, rows, width, height, layout, scale) {
   const stones = paintGroundStones(ctx, toX, layout, scale)
   const room = { shut: [{ x1: lake.x1, y1: groundY, x2: lake.x2, y2: groundY + LAKE_ROOTS_UNDER * scale }] }
   rows.low.plants.push(...paintAtFoot(rows.low, footOn(LEVEL_LEFT_TREE_X), layout, (foot, low) => LeftTree.drawLeftTreeToCanvas(ctx, foot, scale, room, low, [WaterFlower.clearSpan(layout.flowerX), AppleBug.holeClearSpan(layout.bugHoleX)])))
-  ShoreTree.drawShoreTreeToCanvas(ctx, footOn(LEVEL_RIGHT_TREE_X), LEVEL_RIGHT_TREE_SCALE * scale, scale)
+  rows.low.plants.push(...paintAtFoot(rows.low, footOn(LEVEL_RIGHT_TREE_X), layout, (foot, low) => ShoreTree.drawShoreTreeToCanvas(ctx, foot, LEVEL_RIGHT_TREE_SCALE * scale, scale, low)))
   rows.low.plants.push(...paintAtFoot(rows.low, footOn(LEVEL_STUMP_X), layout, (foot, low) => Stump.paintOnCanvas(ctx, foot, scale, low)))
   paintGroundPlants(ctx, rows, rng, width, layout, stones, toX, scale)
   return stones

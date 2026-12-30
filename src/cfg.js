@@ -121,13 +121,26 @@ export const CFG = {
       sideMargin: 100,              // The world's walls, left and right of the playfield
       playfieldHeight: 1117,        // Playfield height inside the world's walls: fills a 1728x1117 screen
       //
-      // The trees behind the level, in the menu's backdrop too: dead branches as each sheet's trunks are, what a tree may be
-      // tinted with (an olive, a yellowed green, a blue-green, a deep teal), each row's own ground under its bushes.
+      // The trees behind the level, in the menu's backdrop too: dead branches as each sheet's trunks and their contours are, what a tree may be
+      // tinted with (an olive, a yellowed green, a blue-green, a deep teal), each row's own ground under its bushes,
+      // the far row's air laid over its giants and dry trees, which are painted darker.
       //
       backTrees: {
         wood: { far: '#728d84', mid: '#2f5c5c' },
+        woodEdge: { far: '#728d84', mid: '#254b4c' },
+        veil: { far: '#9ea598' },
         tints: ['#6d7a3f', '#8a8a4a', '#2f7c86', '#123c44'],
         ground: { far: '#4f7f78', mid: '#4b7161', near: '#23504f' }
+      },
+      //
+      // The leaves and petals a bomb bursts into, in the trees' own tones: contour, body, lit part.
+      //
+      burstLeaf: {
+        red: { edge: '#4a1a1c', base: '#a82f38', lit: '#e8685c' },
+        pale: { edge: '#4b3226', base: '#c9a987', lit: '#f0dfc2' },
+        light: { edge: '#2f5a33', base: '#648a38', lit: '#aebd55' },
+        deep: { edge: '#1c4038', base: '#33704a', lit: '#5f9a4c' },
+        olive: { edge: '#33331a', base: '#5f6a2a', lit: '#858f3c' }
       }
     },
     //
@@ -704,19 +717,6 @@ export const CFG = {
           lit: PALETTE.green3,         // Lit edge down the blade
           tip: PALETTE.green4,         // Pale blade tip
           dry: PALETTE.gold2           // Rare dry golden tip
-        },
-        //
-        // Spiky tomato grenade on the lip-trees — danger red, green spikes.
-        //
-        //
-        // Bomb bud on the ear-trees: orange body with gold spikes and cream
-        // petals, so it pops against the crimson leaves it hangs in.
-        //
-        forestTomato: {
-          body: PALETTE.orange1,
-          light: PALETTE.red4,
-          spike: PALETTE.gold1,
-          petal: PALETTE.red5        // Flower-like petals around the bud
         },
         //
         // The eye-berry stalks' roots: the warm rust brown of the wood.

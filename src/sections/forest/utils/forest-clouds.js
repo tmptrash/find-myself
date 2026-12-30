@@ -1,11 +1,14 @@
+import { freeCanvas } from '../../../utils/bake-cache.js'
 import { createCanvasAtlasBuilder, shuffledCopy } from '../../../utils/helper.js'
-import { applyForestFilmGrainToCanvas } from './forest-parallax-grain.js'
+import { FOREST_LAYER_GRADE, applyForestFilmGrainToCanvas, applyParallaxPostFxToContext } from './forest-parallax-grain.js'
+import { forestDepthBlurRadiusPx } from './forest-focus-depth.js'
 import { cutPicture, forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
 //
 // Clouds of forest level 0, cut from assets/forest/clouds.png: a few of the
 // sheet's clouds drifting slowly left to right along the top of the whole
-// level, in front of the parallax forest. They live in the world, so the
-// camera passes them by; each wraps round from the level's right end to its
+// level: some before the parallax forest, some between its rows (DEPTH). The first live in the world, so the
+// camera passes them by, the others go with the row behind which they are and are finished as such a row is: the farther, the
+// softer and the paler, the smaller and the slower. Each wraps round from the level's right end to its
 // left one. The sheet's faint white speckle round the clouds is cut
 // away (alpha under SPECK_ALPHA). The sheet loads once first asked for
 // (lazyPicture); sprites are baked once per live k.
@@ -31,16 +34,30 @@ const CLOUDS = [
   { x: 1703, y: 522, w: 391, h: 129 }
 ]
 //
-// One cloud per CLOUD_SPACING px of the level, their size (world px per
-// sheet px, a little random), drift speed (px/s, a little random) and the
-// band they float in (from the band's top).
+// Where a cloud is: behind the middle row of trees, behind the near one, before them all.
 //
-const CLOUD_SPACING = 300
-const CLOUD_SCALE = 0.42
+export const DEPTH = { FAR: 0, MID: 1, FRONT: 2 }
+//
+// The far row's own contrast would leave nothing of a cloud, pale as it is.
+//
+const FAR_CONTRAST = 0.56
+//
+// Each depth's: one cloud per `spacing` px of the level, their size (world px per
+// sheet px, a little random), drift speed (px/s, a little random), the
+// band they float in (`band` px from its top), which of the sheet's they are, and the finish of a row of trees that far
+// (`blur`: its tier; none: sharp).
+//
+const LAYERS = [
+  { spacing: 520, scale: 0.34, speed: 2, band: 230, looks: [1, 5, 7, 9], blur: 'background', grade: { ...FOREST_LAYER_GRADE.far, contrast: FAR_CONTRAST } },
+  { spacing: 640, scale: 0.38, speed: 3, band: 190, looks: [2, 4, 8, 11], blur: 'midground', grade: FOREST_LAYER_GRADE.mid },
+  { spacing: 820, scale: 0.43, speed: 4, band: 150, looks: [0, 3, 6, 10] }
+]
 const CLOUD_SCALE_JITTER = 0.2
-const CLOUD_SPEED = 4
 const CLOUD_SPEED_JITTER = 0.4
-const CLOUD_BAND_H = 150
+//
+// Room round a blurred cloud for its soft edge (of the blur).
+//
+const BLUR_ROOM = 3
 const VIEW_PAD = 20
 const picture = lazyPicture(URL, cutSpeckle, true)
 const bakedByK = new WeakMap()
@@ -64,57 +81,47 @@ export function releaseForestClouds() {
 }
 
 /**
- * Creates the drifting clouds (spread evenly along the level, each a
- * random cloud of the sheet at a random height in the band).
+ * Creates the drifting clouds (each depth's spread evenly along the level, each a
+ * random cloud of that depth's at a random height in its band).
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay inst
  * @param {number} cfg.x1 - World X of the level's left end
  * @param {number} cfg.x2 - World X of the level's right end
- * @param {number} cfg.topY - World Y of the band's top
+ * @param {number} cfg.topY - World Y of the bands' top
+ * @param {Array<() => number>} [cfg.shifts=[]] - By depth how far its row of trees now stands off its place (px; none: nowhere)
  * @returns {Object} Clouds inst
  */
 export function create(cfg) {
-  const { k, x1, x2, topY } = cfg
-  const maxW = Math.max(...CLOUDS.map(c => c.w)) * CLOUD_SCALE * (1 + CLOUD_SCALE_JITTER)
+  const { k, x1, x2, topY, shifts = [] } = cfg
+  const maxW = Math.max(...CLOUDS.map(c => c.w)) * Math.max(...LAYERS.map(layer => layer.scale)) * (1 + CLOUD_SCALE_JITTER)
   const start = x1 - maxW
   const span = x2 - x1 + maxW * 2
-  const count = Math.max(1, Math.round(span / CLOUD_SPACING))
-  let looks = []
-  const clouds = Array.from({ length: count }, (_, i) => {
-    looks.length || (looks = shuffledCopy(CLOUDS.map((_, j) => j)))
-    return {
-      look: looks.pop(),
-      scale: CLOUD_SCALE * (1 + (Math.random() * 2 - 1) * CLOUD_SCALE_JITTER),
-      speed: CLOUD_SPEED * (1 + (Math.random() * 2 - 1) * CLOUD_SPEED_JITTER),
-      offset: (i + Math.random() * 0.5) / count * span,
-      y: topY + Math.random() * CLOUD_BAND_H
-    }
-  })
-  return { k, clouds, start, span, posScratch: k.vec2(0, 0) }
+  return { k, layers: LAYERS.map(layer => cloudsOf(layer, span, topY)), shifts, start, span, posScratch: k.vec2(0, 0) }
 }
 
 /**
- * Draws the clouds on screen where they have drifted to in the world
+ * Draws one depth's clouds on screen where they have drifted to in the world
  * (nothing before the sheet has loaded).
  * @param {Object} inst - Clouds inst
- * @param {number} [opacity=1] - Fade (menu backdrop cross-fade)
+ * @param {number} depth - DEPTH.*
  */
-export function onDraw(inst, opacity = 1) {
+export function onDraw(inst, depth) {
   const k = inst.k
   const sprites = bakeSprites(k)
   if (!sprites) return
+  const shift = inst.shifts[depth]?.() ?? 0
   const camX = k.getCamPos().x
   const halfView = k.width() / 2 / (k.getCamScale().x || 1) + VIEW_PAD
   const minX = camX - halfView
   const maxX = camX + halfView
   const t = k.time()
   const pos = inst.posScratch
-  const clouds = inst.clouds
+  const clouds = inst.layers[depth]
   for (let i = 0; i < clouds.length; i++) {
     const cloud = clouds[i]
     const s = sprites[cloud.look]
     const w = s.tileW * cloud.scale
-    const x = inst.start + ((cloud.offset + cloud.speed * t) % inst.span)
+    const x = shift + inst.start + ((cloud.offset + cloud.speed * t) % inst.span)
     if (x + w < minX || x > maxX) continue
     pos.x = x
     pos.y = cloud.y
@@ -123,10 +130,26 @@ export function onDraw(inst, opacity = 1) {
       quad: s.quad,
       pos,
       width: w,
-      height: s.tileH * cloud.scale,
-      ...(opacity < 1 ? { opacity } : {})
+      height: s.tileH * cloud.scale
     })
   }
+}
+//
+// A depth's clouds along the level. Those of a finished row are baked at their usual size, the sharp ones at the sheet's.
+//
+function cloudsOf({ spacing, scale, speed, band, looks, blur }, span, topY) {
+  const count = Math.max(1, Math.round(span / spacing))
+  let left = []
+  return Array.from({ length: count }, (_, i) => {
+    left.length || (left = shuffledCopy(looks))
+    return {
+      look: left.pop(),
+      scale: (blur ? 1 : scale) * (1 + (Math.random() * 2 - 1) * CLOUD_SCALE_JITTER),
+      speed: speed * (1 + (Math.random() * 2 - 1) * CLOUD_SPEED_JITTER),
+      offset: (i + Math.random() * 0.5) / count * span,
+      y: topY + Math.random() * band
+    }
+  })
 }
 //
 // Every cloud of the sheet packed into one grained atlas sprite per live k
@@ -138,13 +161,33 @@ function bakeSprites(k) {
   if (!sheet) return null
   const atlas = createCanvasAtlasBuilder()
   const out = CLOUDS.map((rect, i) => {
-    const canvas = cutPicture(sheet, rect, 1)
-    applyForestFilmGrainToCanvas(canvas, GRAIN_SEED + i)
-    return atlas.register(canvas)
+    const layer = LAYERS.find(({ looks }) => looks.includes(i))
+    return atlas.register(layer.blur ? softCloud(rect, layer, GRAIN_SEED + i) : sharpCloud(rect, GRAIN_SEED + i))
   })
   atlas.build(k)
   bakedByK.set(k, out)
   return out
+}
+function sharpCloud(rect, seed) {
+  const canvas = cutPicture(sheet, rect, 1)
+  applyForestFilmGrainToCanvas(canvas, seed)
+  return canvas
+}
+//
+// A cloud finished as the row of trees it goes with.
+//
+function softCloud(rect, { scale, blur, grade }, seed) {
+  const blurRadius = forestDepthBlurRadiusPx(blur)
+  const room = Math.ceil(blurRadius * BLUR_ROOM)
+  const cut = cutPicture(sheet, rect, scale)
+  const canvas = document.createElement('canvas')
+  canvas.width = cut.width + room * 2
+  canvas.height = cut.height + room * 2
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.drawImage(cut, room, room)
+  freeCanvas(cut)
+  applyParallaxPostFxToContext(ctx, canvas.width, canvas.height, { blurRadius, grade, grainSeedOffset: seed })
+  return canvas
 }
 //
 // Copy of the sheet without its faint speckle (one pixel read of the loaded

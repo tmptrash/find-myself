@@ -1295,7 +1295,7 @@ function drawBackdropVeil(inst) {
 }
 //
 // The forest goes back to front like the level: baked sky and parallax
-// rows, the trees' birds among them, the drifting clouds, the baked front scene, the lake (bed, algae,
+// rows, the trees' birds and the drifting clouds among them, the baked front scene, the lake (bed, algae,
 // water), the bomb trees' roots and trees with their bombs, then the stalk
 // eyes — all of it opaque (the veil fades it).
 //
@@ -1305,11 +1305,13 @@ function drawForestBackdrop(inst) {
   const birds = inst.forestLife?.birds
   drawForestPieces(k, pieces, PART.FAR, OPAQUE)
   TreeBirds.onDraw(birds, BIRD_ROW.FAR, inst.view)
+  Clouds.onDraw(inst.clouds, Clouds.DEPTH.FAR)
   drawForestPieces(k, pieces, PART.MID, OPAQUE)
   TreeBirds.onDraw(birds, BIRD_ROW.MID, inst.view)
+  Clouds.onDraw(inst.clouds, Clouds.DEPTH.MID)
   drawForestPieces(k, pieces, PART.NEAR, OPAQUE)
   TreeBirds.onDraw(birds, BIRD_ROW.NEAR, inst.view)
-  Clouds.onDraw(inst.clouds, OPAQUE)
+  Clouds.onDraw(inst.clouds, Clouds.DEPTH.FRONT)
   drawForestPieces(k, pieces, PART.GROUND, OPAQUE)
   inst.plantRows[PART.TALL].forEach(row => PlantSway.drawRow(row))
   inst.menuTramps.forEach(t => drawMenuTramp(k, t, OPAQUE))

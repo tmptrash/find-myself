@@ -30,7 +30,7 @@ export const NEAR_SIDE = 1
 // head's radius: the hit test takes both in.
 //
 export const TAIL_REACH = 18
-export const SNOUT_REACH = 8.3
+export const SNOUT_REACH = 5.6
 export const SNOUT_DROP = 2.2
 //
 // The lower jaw, a fang hinged on the cheek and shut along the painted line of the mouth, swings JAW_OPEN rad down at full open.
@@ -114,11 +114,18 @@ const HEAD_SIZE = 0.87
 const NAPE = { x: -8, y: 2 }
 const HEAD = [[-6.2, -11.8], [-8.3, -10.6], [-9.8, -8.7], [-10.6, -5.9], [-10.9, -3.3], [-10.5, -0.9], [-9.6, 1.5], [-7.8, 3.6], [-5.4, 4.8], [-2.8, 5.3], [-0.6, 6.9], [2.3, 7.9], [6, 8.8], [8.1, 4.6], [10, 5.3], [12, 5.9], [15.8, 6.8], [20.7, 7.2], [23.4, 7], [24.3, 6], [24, 4.3], [22.6, 2.6], [20.7, 1.2], [17.8, -0.4], [15.2, -1.9], [13.4, -3.9], [11.2, -6.3], [8.3, -8.8], [5.2, -11.2], [2.5, -12.7], [-0.1, -13.4], [-2.5, -13.4], [-4.6, -12.9]]
 const HEAD_AT = { x: -11.59, y: -14.2 }
+//
+// The snout is drawn shorter than painted: from SNOUT_FROM px on, right before the eye, SNOUT_LONG of its length (drawnX). HEAD, LIPS and
+// BROW_LOW are in the painting's px, LIP_LINE and all that moves in the mouth in the drawn ones.
+//
+const SNOUT_FROM = 10
+const SNOUT_LONG = 0.78
 const HEAD_MIDDLE = { x: 4, y: -1 }
 //
 // The snout's lower lip line, from the corner of the mouth to its tip.
 //
 const LIPS = [[8.1, 4.1], [10, 4.9], [12, 5.5], [13.9, 6], [15.8, 6.4], [17.8, 6.7], [20.7, 6.9], [22.6, 6.8], [24, 6.5]]
+const LIP_LINE = LIPS.map(([x, y]) => [drawnX(x), y])
 //
 // The lower jaw is one curved fang: JAW_STEPS points from JAW_ROOT px behind its hinge under the eye, where its round root covers the
 // painted cheek, to the snout's tip (JAW_TIP). JAW_ROOT is also half its thickness there; it thins to JAW_TIP_HALF by the JAW_THIN power
@@ -126,7 +133,7 @@ const LIPS = [[8.1, 4.1], [10, 4.9], [12, 5.5], [13.9, 6], [15.8, 6.4], [17.8, 6
 // head's middle plane, their tips together.
 //
 const HINGE = { x: 1.5, y: 3.8 }
-const JAW_TIP = { x: 24.4, y: 6.7 }
+const JAW_TIP = { x: 21.3, y: 6.7 }
 const JAW_STEPS = 12
 const JAW_ROOT = 4.3
 const JAW_TIP_HALF = 0.2
@@ -161,7 +168,7 @@ const HEAD_BREADTH = 9.5
 const HEAD_ROUND = 14
 const FACE_FORWARD = 0.5
 const TURNED_LEAST = 0.02
-const EYE_SEEN = 0.12
+const EYE_SEEN = 0.3
 //
 // The antennae's roots stand FEELER_ASIDE px off the head's middle plane and
 // their tips FEELER_SPREAD px further.
@@ -213,8 +220,8 @@ const OPEN_LEAST = 0.02
 // The upper ones stand in the snout, a fang near its tip; the lower ones on
 // the jaw; GUM px of each are behind the lip.
 //
-const UPPER_TEETH = [{ at: 12, len: 2.2, w: 1.7 }, { at: 14.4, len: 3, w: 1.8 }, { at: 16.8, len: 2.6, w: 1.7 }, { at: 19.4, len: 5.6, w: 2.4 }, { at: 22, len: 3.4, w: 1.8 }]
-const LOWER_TEETH = [{ at: 11.6, len: 2, w: 1.6 }, { at: 14.4, len: 3, w: 1.8 }, { at: 17.2, len: 2.4, w: 1.7 }]
+const UPPER_TEETH = [{ at: 11.3, len: 2.2, w: 1.7 }, { at: 13.2, len: 3, w: 1.8 }, { at: 15.1, len: 2.6, w: 1.7 }, { at: 17.2, len: 5.6, w: 2.4 }, { at: 19.4, len: 3.4, w: 1.8 }]
+const LOWER_TEETH = [{ at: 10, len: 2, w: 1.6 }, { at: 12.4, len: 3, w: 1.8 }, { at: 14.8, len: 2.4, w: 1.7 }]
 const GUM = 0.6
 const TEETH_BARED = 0.27
 const TOOTH_TIP_W = 0.2
@@ -258,7 +265,7 @@ const FEELER_QUIVER = 0.1
 const FEELER_QUIVER_HZ = 9
 const TAU = Math.PI * 2
 const HALF = 0.5
-const HEAD_ROWS = rowsOf(HEAD)
+const HEAD_ROWS = rowsOf(HEAD.map(([x, y]) => [drawnX(x), y]))
 const SIDE_NETS = netsOf(false)
 const TURNED_NETS = netsOf(true)
 
@@ -839,7 +846,7 @@ function drawMouth(inst) {
   for (let m = 0; m < JAW_STEPS; m++) {
     const u = m / (JAW_STEPS - 1) * MOUTH_FILL
     const x = mix(HINGE.x, JAW_TIP.x, u)
-    headPoint(inst, x, heightAt(LIPS, x) - GUM, lips[m])
+    headPoint(inst, x, heightAt(LIP_LINE, x) - GUM, lips[m])
     jawPoint(inst, line, line.reach * u, -jawSag(line.reach * u, line.reach), jaw[m])
   }
   for (let m = 1; m < JAW_STEPS; m++) PolyBatch.addQuad(batch, lips[m - 1].x, lips[m - 1].y, lips[m].x, lips[m].y, jaw[m].x, jaw[m].y, jaw[m - 1].x, jaw[m - 1].y, colors.mouth)
@@ -851,7 +858,7 @@ function drawMouth(inst) {
 function drawTeeth(inst) {
   const bared = Math.min(1, jawDrop(inst) / TEETH_BARED)
   const { cos, sin, reach } = jawLine(inst)
-  UPPER_TEETH.forEach(({ at, len, w }) => drawTooth(inst, at, heightAt(LIPS, at) - GUM, -TOOTH_LEAN * len * bared, len * bared, w))
+  UPPER_TEETH.forEach(({ at, len, w }) => drawTooth(inst, at, heightAt(LIP_LINE, at) - GUM, -TOOTH_LEAN * len * bared, len * bared, w))
   LOWER_TEETH.forEach(({ at, len, w }) => {
     const gum = jawTop(at, reach) - GUM
     const x = HINGE.x + cos * at + sin * gum
@@ -1039,7 +1046,7 @@ function netOf(tile, cols, rows, x1, x2, topAt, lowAt) {
     for (let col = 0; col < cols; col++) {
       const x = mix(x1, x2, col / (cols - 1))
       const y = mix(topAt(x), lowAt(x), down)
-      points.push({ x, y, u: (x - HEAD_AT.x) / wide, v: (y - HEAD_AT.y) / high })
+      points.push({ x: drawnX(x), y, u: (x - HEAD_AT.x) / wide, v: (y - HEAD_AT.y) / high })
     }
   }
   return { points, rows, cols, tile }
@@ -1050,6 +1057,9 @@ function netOf(tile, cols, rows, x1, x2, topAt, lowAt) {
 function edgeAt(x, side) {
   const ys = HEAD.flatMap(([ax, ay], n) => crossingX([ay, ax], [HEAD[(n + 1) % HEAD.length][1], HEAD[(n + 1) % HEAD.length][0]], x))
   return side < 0 ? Math.min(...ys) : Math.max(...ys)
+}
+function drawnX(x) {
+  return x > SNOUT_FROM ? SNOUT_FROM + (x - SNOUT_FROM) * SNOUT_LONG : x
 }
 function lipAt(x) {
   return heightAt(LIPS, x) + LIP_RIM

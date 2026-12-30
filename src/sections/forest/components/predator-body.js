@@ -9,7 +9,7 @@
 // one in front of it, OFFSETS: from the head to each). The head is only HEAD_GAP of a section before the first segment: it lies on its plate.
 //
 const SEGMENT_COUNT = 17
-const BODY_LENGTH = 150
+const BODY_LENGTH = 171
 const SECTION_TAIL = 0.42
 const HEAD_GAP = 0.72
 const GAPS = sectionGaps()
@@ -93,14 +93,14 @@ const RISE_EASE = 7
 // to BODY_R_TAIL.
 //
 const HEAD_R = 11
-const BODY_R_FRONT = 9.8
-const BODY_R_TAIL = 3.6
+const BODY_R_FRONT = 11.2
+const BODY_R_TAIL = 4.1
 //
 // How high the head's and a body segment's centre ride above the ground; the
 // head only so much higher that it sits right on the first segment, with no neck.
 //
-export const HEAD_RIDE = 9.2
-const BODY_RIDE = 6
+export const HEAD_RIDE = 10.4
+const BODY_RIDE = 7
 //
 // The tail is carried lower than the front, on shorter legs: at its end
 // everything under the body is SMALL_TAIL of what it is at the front.

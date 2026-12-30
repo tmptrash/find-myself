@@ -17,10 +17,13 @@ const FOOT = { out: 1.5, under: 2.6, over: 1.5, into: 1.5 }
 // The contour is no wider than this on a twig (of its thickness, and px).
 //
 const CONTOUR = { share: 0.35, least: 0.4 }
+//
+// A bird sits on the middle of this piece of the branch itself: past the trunk, before the wood gets too thin.
+//
+const SEAT_PIECE = 2
 
 /**
- * Paints one on a painted trunk.
- * @param {CanvasRenderingContext2D} ctx - The tree's own canvas, Y down
+ * Lays a branch out (nothing is painted yet).
  * @param {Object} branch
  * @param {(y: number) => (number|null)} branch.edgeAt - X of the trunk's edge on the branch's side by Y (null: no plain trunk there)
  * @param {number} branch.y - Where it leaves the trunk
@@ -28,17 +31,29 @@ const CONTOUR = { share: 0.35, least: 0.4 }
  * @param {number} branch.len - Its length (px)
  * @param {number} branch.thick - Its thickness at the foot (px)
  * @param {number} branch.line - How wide the trunk's contour is (px)
- * @param {{wood: string, edge: string}} colors - The wood's and the contour's colours
+ * @returns {{foot: Path2D, pieces: Array<Object>, line: number, points: Array<{x: number, y: number}>, seat: {x: number, y: number}}|null} What paint() paints, the points it goes through off the trunk and where a bird may sit on it (null: no plain trunk there)
  */
-export function paint(ctx, { edgeAt, y, angle, len, thick, line }, { wood, edge }) {
+export function layOut({ edgeAt, y, angle, len, thick, line }) {
   const side = Math.sign(angle)
   const [under, middle, over] = [y + FOOT.under * thick, y, y - FOOT.over * thick].map(edgeAt)
-  if (under === null || middle === null || over === null) return
+  if (under === null || middle === null || over === null) return null
   const way = { x: Math.sin(angle), y: -Math.cos(angle) }
   const root = { x: middle - side * line, y }
   const start = { x: root.x + way.x * FOOT.out * thick, y: root.y + way.y * FOOT.out * thick }
   const pieces = grow([], start.x, start.y, angle, len, thick, TWIG.depth)
   const foot = footOf({ x: under - side * line, y: y + FOOT.under * thick }, { x: over - side * line, y: y - FOOT.over * thick }, root, start, way, side, thick)
+  const { x, y: from, to, wide } = pieces.filter(({ isTwig }) => !isTwig)[SEAT_PIECE]
+  const seat = { x: (x + to.x) / 2, y: (from + to.y - wide) / 2 }
+  return { foot, pieces, line, seat, points: pieces.flatMap(({ x, y: from, to }) => [{ x: (x + to.x) / 2, y: (from + to.y) / 2 }, to]) }
+}
+
+/**
+ * Paints a laid out branch on a painted trunk.
+ * @param {CanvasRenderingContext2D} ctx - The tree's own canvas, Y down
+ * @param {Object} branch - From layOut()
+ * @param {{wood: string, edge: string}} colors - The wood's and the contour's colours
+ */
+export function paint(ctx, { foot, pieces, line }, { wood, edge }) {
   ctx.save()
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
@@ -83,7 +98,7 @@ function grow(pieces, x, y, angle, len, thick, depth) {
     const left = 1 - i / TWIG.parts
     const to = { x: x + Math.sin(angle) * step, y: y - Math.cos(angle) * step }
     const wide = Math.max(1, thick * (TWIG.tip + (1 - TWIG.tip) * left))
-    pieces.push({ x, y, to, wide })
+    pieces.push({ x, y, to, wide, isTwig: depth < TWIG.depth })
     x = to.x
     y = to.y
     if (depth && i < TWIG.parts - 1 && Math.random() < TWIG.odds) {

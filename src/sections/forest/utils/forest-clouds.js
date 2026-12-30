@@ -48,9 +48,9 @@ const FAR_CONTRAST = 0.56
 // (`blur`: its tier; none: sharp).
 //
 const LAYERS = [
-  { spacing: 520, scale: 0.34, speed: 2, band: 230, looks: [1, 5, 7, 9], blur: 'background', grade: { ...FOREST_LAYER_GRADE.far, contrast: FAR_CONTRAST } },
-  { spacing: 640, scale: 0.38, speed: 3, band: 190, looks: [2, 4, 8, 11], blur: 'midground', grade: FOREST_LAYER_GRADE.mid },
-  { spacing: 820, scale: 0.43, speed: 4, band: 150, looks: [0, 3, 6, 10] }
+  { spacing: 330, scale: 0.34, speed: 2, band: 230, looks: [1, 5, 7, 9], blur: 'background', grade: { ...FOREST_LAYER_GRADE.far, contrast: FAR_CONTRAST } },
+  { spacing: 400, scale: 0.38, speed: 3, band: 190, looks: [2, 4, 8, 11], blur: 'midground', grade: FOREST_LAYER_GRADE.mid },
+  { spacing: 520, scale: 0.43, speed: 4, band: 150, looks: [0, 3, 6, 10] }
 ]
 const CLOUD_SCALE_JITTER = 0.2
 const CLOUD_SPEED_JITTER = 0.4

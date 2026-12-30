@@ -7,11 +7,12 @@ import * as TreePlan from './forest-tree-plan.js'
 // The three rows of wood behind the forest, alike in the level and in the menu's backdrop. A row has ground of its own, in soft
 // hills up to `up` px over the line (`seed`: which), its trees (`sheet`, how big) on it and bushes at their feet: from a sheet of
 // pictures, or the far row's leafy strip. Before the near row's trees, behind them, see-through shrubs (SHRUBS): what stands farther shows in them.
+// The near row runs down to the lake: its bank is all overgrown (BANK), so that no bare ground shows over the water.
 //
 const ROWS = {
   far: { sheet: TREE_SHEET.FAR, tree: 0.62, up: 46, seed: 31, bush: 1.55, sink: 8 },
   mid: { sheet: TREE_SHEET.MID, tree: 0.8, up: 40, seed: 47, bushes: BUSH_SHEET.MID, bush: 0.56, sink: 8 },
-  near: { sheet: TREE_SHEET.MID, tree: 0.96, up: 30, seed: 59, bushes: BUSH_SHEET.NEAR, bush: 0.36, sink: 8, hasShrubs: true }
+  near: { sheet: TREE_SHEET.MID, tree: 0.96, up: 30, seed: 59, bushes: BUSH_SHEET.NEAR, bush: 0.36, sink: 8, hasShrubs: true, hasBank: true }
 }
 const GROUND_STEP = 8
 const NO_PULL = { x: 0, share: 0 }
@@ -19,6 +20,12 @@ const NO_PULL = { x: 0, share: 0 }
 // Trees stand this far past the row's ends too: their crowns reach in (world px).
 //
 const TREE_ROOM = 160
+//
+// The bank: hedges one before another down the slope (how far down, 0: the row's ground, 1: the water's edge, which is `down` px
+// under the ground's flat line; how big), before the first of them saplings, one about `every` px, none nearer
+// than `apart` px to a dead branch of the trees behind: it would seem to stick out of the sapling's leaves.
+//
+const BANK = { hedges: [{ at: 0.45, bush: 0.32 }, { at: 1, bush: 0.27 }], down: 6, every: 300, apart: 95 }
 const SHRUBS = { scale: 0.86, alpha: 0.5, room: 240, down: 12 }
 
 /**
@@ -46,12 +53,31 @@ export function paint(ctx, name, { x1, x2, floorY, top, bottom, every, scale = 1
   const trees = drawForestPictureTrees(ctx, row.sheet, TreePlan.plan(outOf(x1 - TREE_ROOM * scale, pull), outOf(x2 + TREE_ROOM * scale, pull), every * scale, x => x + (pull.x - x) * pull.share), {
     baseAt: x => groundAt(x) + row.sink * scale,
     scale: row.tree * scale,
+    step: every * scale,
     top
   })
   row.bushes
     ? drawForestPictureBushes(ctx, row.bushes, x1, x2, groundAt, row.bush * scale)
     : renderBushStrip(ctx, { x1, x2, baseAt: groundAt, heightScale: row.bush * scale, colorAt: bushColorAt, eastX })
-  return trees
+  return row.hasBank ? overgrow(paintBank(ctx, row, x1, x2, groundAt, floorY, scale, top, trees.seats), trees) : trees
+}
+//
+// The overgrown slope from the row's ground down to the water; returns its saplings' crowns.
+//
+function paintBank(ctx, row, x1, x2, groundAt, floorY, scale, top, seats) {
+  const lineAt = at => x => groundAt(x) + (floorY + BANK.down * scale - groundAt(x)) * at
+  const every = BANK.every * scale
+  const saplings = TreePlan.saplings(x1, x2, every).filter(({ x }) => !seats.some(seat => Math.abs(seat.x - x) < BANK.apart * scale))
+  const { crowns } = drawForestPictureTrees(ctx, row.sheet, saplings, { baseAt: lineAt(BANK.hedges[0].at), scale: row.tree * scale, step: every, top })
+  BANK.hedges.forEach(({ at, bush }) => drawForestPictureBushes(ctx, row.bushes, x1, x2, lineAt(at), bush * scale))
+  return crowns
+}
+//
+// The row's trees with the saplings before them: no bird sits where a sapling's leaves are.
+//
+function overgrow(crowns, trees) {
+  const isFree = ({ x, y }) => !crowns.some(({ x1, y1, x2, y2 }) => x > x1 && x < x2 && y > y1 && y < y2)
+  return { perches: trees.perches.map(tree => tree.filter(isFree)), crowns: [...trees.crowns, ...crowns] }
 }
 //
 // Which planned X the pull brings to this one.

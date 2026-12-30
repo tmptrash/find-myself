@@ -16,17 +16,20 @@ const GROUPS = [
 const CLEARING = { least: 0.62, range: 0.75 }
 const STRAY = 0.08
 //
-// The kinds: how tall they are drawn (of the row's usual tree), how wide for that height (`slim`, 1: as painted; far from it the leaves
-// show that the picture is squeezed), how far their tops hang over (of their height, to
-// either side) and how much of that comes only near the top (`bend`), how much wider the foot is than the trunk (`flare`).
+// The kinds: how tall they are drawn (of the row's usual tree) and how far they are turned about the foot (rad, to
+// either side). Nothing else is done to a painted tree: squeezed, slanted or bent it looks misshapen.
 //
 const SHAPES = {
-  [KIND.USUAL]: { tall: [0.86, 1.16], slim: [0.92, 1.08], lean: [0, 0.07], bend: 0.4, flare: 0.12 },
-  [KIND.LEANING]: { tall: [0.78, 1.02], slim: [0.9, 1.04], lean: [0.17, 0.3], bend: 0.55, flare: 0.3 },
-  [KIND.YOUNG]: { tall: [0.42, 0.64], slim: [0.82, 0.94], lean: [0.02, 0.13], bend: 0.7, flare: 0 },
-  [KIND.GIANT]: { tall: [1.18, 1.34], slim: [0.94, 1.04], lean: [0, 0.05], bend: 0.3, flare: 0 },
-  [KIND.DEAD]: { tall: [0.55, 0.85], slim: [0.92, 1.05], lean: [0.02, 0.14], bend: 0.5, flare: 0 }
+  [KIND.USUAL]: { tall: [0.86, 1.16], turn: [0, 0.05] },
+  [KIND.LEANING]: { tall: [0.78, 1.02], turn: [0.12, 0.21] },
+  [KIND.YOUNG]: { tall: [0.42, 0.64], turn: [0.02, 0.09] },
+  [KIND.GIANT]: { tall: [1.18, 1.34], turn: [0, 0.03] },
+  [KIND.DEAD]: { tall: [0.55, 0.85], turn: [0.02, 0.1] }
 }
+//
+// Saplings: a row of small trees by themselves, `every` px apart, each strays by a share of that.
+//
+const SAPLING = { tall: [0.24, 0.4], turn: [0, 0.07], stray: 0.36 }
 //
 // The rows' own ground: up to `up` px over the level's line, in soft hills `len` px long.
 //
@@ -38,7 +41,7 @@ const GROUND = { len: 420, fine: 0.28, fineLen: 130 }
  * @param {number} x2 - Right end
  * @param {number} every - The row's step (px): about as far apart its groups' trees stand
  * @param {(x: number) => number} [placeAt] - Where what is planned for an X really stands
- * @returns {Array<{x: number, kind: string, tall: number, wide: number, lean: number, bend: number, flare: number}>} The trees, each with its shape (lean: how far its top hangs over, of its height)
+ * @returns {Array<{x: number, kind: string, tall: number, turn: number}>} The trees, each with its height (of the usual one) and its turn (rad, over 0: to the right)
  */
 export function plan(x1, x2, every, placeAt = x => x) {
   const trees = []
@@ -55,7 +58,20 @@ export function plan(x1, x2, every, placeAt = x => x) {
     })
     x += (wide + CLEARING.least + Math.random() * CLEARING.range) * every
   }
-  return trees.sort((a, b) => sizeOf(b) - sizeOf(a))
+  return trees.sort((a, b) => b.tall - a.tall)
+}
+
+/**
+ * Lays out saplings from a row's one end to the other.
+ * @param {number} x1 - Left end
+ * @param {number} x2 - Right end
+ * @param {number} every - How far apart they stand (px)
+ * @returns {Array<Object>} The trees, as plan()'s
+ */
+export function saplings(x1, x2, every) {
+  const trees = []
+  for (let x = x1; x < x2; x += every) trees.push({ x: x + (Math.random() - 0.5) * 2 * SAPLING.stray * every, kind: KIND.YOUNG, ...shapeOf(SAPLING) })
+  return trees
 }
 
 /**
@@ -69,13 +85,9 @@ export function groundUp(x, up, seed) {
   const share = 0.5 + perlin2(x / GROUND.len, 0.5, seed) * 0.8 + perlin2(x / GROUND.fineLen, 0.5, seed + 1) * GROUND.fine
   return up * Math.max(0, Math.min(1, share))
 }
-function shapeOf({ tall, slim, lean, bend, flare }) {
-  const high = between(tall)
-  return { tall: high, wide: high * between(slim), lean: between(lean) * (Math.random() < 0.5 ? -1 : 1), bend, flare }
+function shapeOf({ tall, turn }) {
+  return { tall: between(tall), turn: between(turn) * (Math.random() < 0.5 ? -1 : 1) }
 }
 function between([least, most]) {
   return least + Math.random() * (most - least)
-}
-function sizeOf({ tall, wide }) {
-  return tall * wide
 }

@@ -2028,6 +2028,15 @@ export function exactX(inst) {
 }
 
 /**
+ * How much of his pace he has: less of it in water.
+ * @param {Object} inst - Hero instance
+ * @param {number} share - 0 … 1
+ */
+export function setPace(inst, share) {
+  inst.speed = CFG.game.moveSpeed * share
+}
+
+/**
  * The pace he runs at by his keys now.
  * @param {Object} inst - Hero instance
  * @returns {number} Px/s, left below 0; 0: he does not run

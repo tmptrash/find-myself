@@ -104,6 +104,7 @@ import * as EarthBand from '../utils/forest-earth-band.js'
 import * as EarthMerge from '../utils/forest-earth-merge.js'
 import * as HorizFallTwig from '../utils/forest-horiz-fall-twig.js'
 import * as LakeBubbles from '../utils/forest-lake-bubbles.js'
+import * as LakeWade from '../utils/forest-lake-wade.js'
 import * as SpikyTomato from '../components/spiky-tomato.js'
 import * as Valera from '../components/valera.js'
 import * as ValeraCine from '../utils/forest-valera-cine.js'
@@ -844,6 +845,12 @@ const parallaxRowsByK = new WeakMap()
 //
 const HERO_FALL_WAVE = 1.6
 //
+// Wading (forest-lake-wade.js): how loud its splashes are at a wave of 1, and from what speed down (px/s) he falls into
+// the shallows, not walks in.
+//
+const WADE_VOLUME = 0.55
+const WADE_FALL = 250
+//
 // Front ground layer: the base the forest-floor front decor, the bomb trees'
 // roots and trunks and the cave hero blit stack on.
 //
@@ -859,8 +866,8 @@ const PIT_CAVE_FRONT_STONES_Z = PIT_CAVE_HERO_FOREGROUND_Z + 1
 //
 const DEN_SPAWN_GAP = 260
 //
-// Colour-world forest floor: ground, hill and cream mushrooms behind the hero (under
-// the stones and the decor mushrooms, GROUND_STONE_Z), ferns and plumes in front of him.
+// Colour-world forest floor: ground and cream mushrooms behind the hero (under
+// the stones and the decor mushrooms, GROUND_STONE_Z), ferns, plumes and the hill by the cave in front of him.
 //
 const FOREST_FLOOR_BACK_Z = 6.5
 const FOREST_FLOOR_GROUND_Z = 7.5
@@ -875,6 +882,7 @@ const ANTHILL_MOUND_Z = FOREST_FLOOR_GROUND_Z - 0.6
 const ANT_ON_HERO_Z = CFG.visual.zIndex.player + 0.05
 const FOREST_FLOOR_FRONT_Z = GROUND_FRONT_Z - 1
 const GROUND_STONE_FRONT_Z = FOREST_FLOOR_FRONT_Z - 0.5
+const FOREST_HILL_Z = FOREST_FLOOR_FRONT_Z - 0.2
 //
 // The leaves at a stalk-eye's foot reach this far to either side: the ground is flat under them, no stone stands before them
 // and no small one hides behind them (whoever walks there would step up on nothing),
@@ -1410,13 +1418,31 @@ function layForestHills() {
   }, Hills.ROOM - GroundRelief.MOST)
 }
 //
-// The floor that bears the hero is flat: it goes up and down under him with the hill he is over.
+// The floor that bears the hero is flat: it goes up and down under him with the hill he is over, down the lake's bank as he wades in.
 //
-function bearForestFloor({ floorPlat, heroInst }) {
+function bearForestFloor(inst) {
+  const { floorPlat, heroInst } = inst
   const x = heroInst?.character?.pos?.x
   if (x === undefined) return
-  const y = heroFloorYAt(x)
+  const y = bearingYAt(inst, x)
   floorPlat.pos.y !== y && (floorPlat.pos.y = y)
+}
+function bearingYAt({ wade }, x) {
+  return Math.max(heroFloorYAt(x), (wade && LakeWade.bedY(wade, x)) ?? -Infinity)
+}
+//
+// The hero in the shallows by the lake's bank: slowed by the water, breaking its surface at his steps; not while he drowns.
+//
+function wadeForestHero(inst, char) {
+  const { wade, heroInst, sound } = inst
+  if (inst.drowning || inst.deathHandled) return
+  const { x, y } = char.pos
+  const footY = y + SURFACE_DETECT_Y
+  const wave = LakeWade.onUpdate(wade, x, footY, (char.vel?.y ?? 0) > WADE_FALL)
+  Hero.setPace(heroInst, LakeWade.paceAt(wade, footY))
+  if (wave <= 0) return
+  Lake.disturb(inst.zones._lake, x, wave)
+  Sound.playWaterStroke(sound, WADE_VOLUME * wave, x)
 }
 function forestInitStale(session) {
   return session !== forestLevel0SceneSession
@@ -2021,6 +2047,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     updatePlayfieldBorderColors(inst)
     inst.zones._sceneRef = inst
     if (await forestBootstrapPause(bootstrap, 91, session)) return
+    inst.wade = LakeWade.create({ x1: inst.lakeX1, x2: inst.lakeX2, surfaceY: WATER_SURFACE_Y, bedAt: drownFootingY.bind(null, inst) })
     inst.pit = ForestCave.create({ k, worldW: WORLD_W, floorY: FLOOR_Y })
     createForestDen(inst, groundLine)
     inst.footParticles = ForestFootParticles.create({ k })
@@ -2140,6 +2167,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       getOpacity: () => 1,
       backZ: FOREST_FLOOR_BACK_Z,
       groundZ: FOREST_FLOOR_GROUND_Z,
+      hillZ: FOREST_HILL_Z,
       frontZ: FOREST_FLOOR_FRONT_Z,
       drawOverHero: draw => Hero.drawPlantsOver(heroInst, draw)
     })
@@ -2478,6 +2506,8 @@ function forestHeroRay(inst, x, fromY, depth) {
   if (moundY !== null) return moundY
   const caveY = inst.pit ? ForestCave.raycast(inst.pit, x, fromY - HERO_RAY_UP, depth + HERO_RAY_UP) : null
   if (caveY !== null) return caveY
+  const bedY = LakeWade.bedY(inst.wade, x)
+  if (bedY !== null && bedY > groundYAt(x)) return bedY
   const lineY = ForestGroundLine.raycast(inst.groundLine, x, fromY - HERO_RAY_UP, depth + HERO_RAY_UP)
   return lineY === null ? null : lineY + SOLE_IN
 }
@@ -4575,6 +4605,7 @@ function detectForestSurface(inst) {
   if (!grounded) return 'air'
   const x = hero.pos.x
   const footY = hero.pos.y + SURFACE_DETECT_Y
+  if (LakeWade.isWading(inst.wade, x, footY)) return 'water'
   for (const s of inst.woodSurfaces) {
     if (x >= s.x1 - 8 && x <= s.x2 + 8 && footY >= s.y - 18 && footY <= s.y + s.h + 28) {
       return 'wood'
@@ -4604,6 +4635,12 @@ function isOverForestWoodSurface(inst, footX, footY) {
 function isInWaterZone(inst, x, footY) {
   if (isOnForestLakeDryFooting(inst, x, footY)) return false
   return x >= inst.lakeX1 && x <= inst.lakeX2 - LAKE_BANK_STAND_OVER && footY >= FLOOR_Y - 40
+}
+//
+// The same past the shallows he can wade in: where he drowns.
+//
+function isInDeepWater(inst, x, footY) {
+  return x < inst.wade.deepX && isInWaterZone(inst, x, footY)
 }
 //
 // The eye-flower island is the only dry footing inside the lake band.
@@ -4900,7 +4937,7 @@ function createForestAnts(inst) {
       ...stones(GROUND_STONE_FRONT_Z),
       ...ChainBuoy.antPlaces(chainBuoys, FOREST_CHAIN_BUOY_Z + FOREST_ANT_OVER, () => shows(inst, Layers.LAYER.STALK_EYES)),
       WaterFlower.antPlace(waterFlower, WATER_FLOWER_Z + FOREST_ANT_OVER),
-      ForestCave.antPlace(WORLD_W, FLOOR_Y, GROUND_STONE_Z + FOREST_ANT_OVER),
+      ForestCave.antPlace(WORLD_W, FLOOR_Y, FOREST_HILL_Z + FOREST_ANT_OVER),
       ...AntPlace.onPlants(plantSway, FOREST_ANT_OVER),
       ...ForestGrass.antPlaces(grass, GRASS_Z + FOREST_ANT_OVER, () => shows(inst, Layers.LAYER.GRASS)),
       ...Anthill.antPlaces(anthill, FOREST_ANT_OVER)
@@ -5236,7 +5273,7 @@ function shouldDrownInWater(inst, heroX, footY) {
   // Over the start branch above the lake floor — not drowning yet
   //
   if (isHeroOverStartBranchX(inst, heroX) && footY < FLOOR_Y - 12) return false
-  return isInWaterZone(inst, heroX, footY) && footY >= FLOOR_Y - LOG_SNAP_STANDING_MAX
+  return isInDeepWater(inst, heroX, footY) && footY >= FLOOR_Y - LOG_SNAP_STANDING_MAX
 }
 //
 // Feet on the cap surface only — not the lake floor under the mushroom's X.
@@ -6240,7 +6277,7 @@ function refreshForestBranchJumpState(inst, char) {
 function refreshForestMainGroundJumpState(inst, char, grounded, footY) {
   if (!char?.pos || !grounded) return
   if (footY < groundYAt(char.pos.x) - LOG_SNAP_STANDING_MAX) return
-  if (isInWaterZone(inst, char.pos.x, footY)) return
+  if (isInDeepWater(inst, char.pos.x, footY)) return
   if (isHeroOnStartBranch(inst, char)) return
   if (inst.trampBounceAir || inst.branchTrampBounceAir) return
   if (isOnTrampolineCap(inst, char, inst.trampState)) return
@@ -6458,7 +6495,7 @@ function onUpdate(inst) {
   // Bounce is the main L-log trigger; a jump-land on the cap is the backup.
   //
   const surface = detectForestSurface(inst)
-  if (surface === 'wood' || surface === 'ground') {
+  if (surface !== 'air') {
     inst.sound._forestSurface = surface
   }
   maybePlayForestEarlyLandSfx(inst, char, hero, footY, grounded)
@@ -6544,6 +6581,7 @@ function onUpdate(inst) {
   updateForestHeroLook(inst, hero, char)
   inst.flyShake && FlyShake.onUpdate(inst.flyShake, hero, k.dt())
   updateForestMidges(inst.midges, k.dt(), 1, isForestHeroUnseen(inst) ? null : char.pos, standingForestHero(inst, hero, char))
+  wadeForestHero(inst, char)
   bearForestFloor(inst)
   updateForestAnts(inst, k.dt())
   inst.pit && ForestCave.onUpdate(inst.pit, hero)
@@ -7439,7 +7477,7 @@ function snapHeroToMainGround(inst, char, heroX, footY) {
   // hero up before the box ever touched the floor (endless frozen jump frame).
   //
   const bottomY = forestHeroHitboxBottomY(char)
-  const floorY = heroFloorYAt(heroX)
+  const floorY = bearingYAt(inst, heroX)
   if (bottomY <= floorY + LOG_SNAP_STANDING_MAX) return
   //
   // Feet under the floor line, including a shallow sink beside a mushroom.
@@ -7819,6 +7857,7 @@ function syncHeroTrampDrawOrder(inst) {
   predatorZ !== undefined && HorizFallTwig.isHeroRidingPredator(inst.shoreFallTwigs, ch) &&
     (targetZ = predatorZ + PREDATOR_RIDER_DZ)
   const footY = ch.pos.y + SURFACE_DETECT_Y
+  LakeWade.isWading(inst.wade, ch.pos.x, footY) && (targetZ = FOREST_DROWN_HERO_UNDERWATER_Z)
   !inst.pitCaveHeroForeground &&
     isHeroInsideForestPitCave(ch.pos.x, footY) &&
     (targetZ = CFG.visual.zIndex.player + 24)

@@ -454,15 +454,18 @@ const CHEW_NOD = 3
 const PULL_LIFT = 6
 //
 // Tearing at a piece (pullAt) its head draws back PULL_BACK px the harder
-// it pulls — its neck with it, the less down it over NECK_PULL points —
+// it pulls — its neck and the fore half of its body drawn together, the
+// less down it over DRAW_PTS points, its hips and its tail lying still —
 // and comes forward to its prey again once the piece is off (eased at
 // PULL_EASE a second): its jaws go to the woodlouse, never the woodlouse
 // to them. As a tough piece gives at last its head flies back RECOIL px more
-// (recoil), RECOIL_BITS bits off it at once.
+// (recoil), dying away at RECOIL_EASE a second, RECOIL_BITS bits off it at once.
 //
 const PULL_BACK = 8
 const PULL_EASE = 14
 const RECOIL = 9
+const RECOIL_EASE = 9
+const DRAW_PTS = 28
 const RECOIL_BITS = 5
 const NECK_PULL = 6
 //
@@ -922,6 +925,7 @@ export function create(cfg) {
     wrench: { hard: 0, want: 0, t: 0 },
     paw: { on: false, share: 0, x: 0, y: 0, leg: -1, fx: 0, fy: 0 },
     headBack: 0,
+    flung: 0,
     into: -1,
     passing: false,
     den: -1,
@@ -1715,7 +1719,7 @@ export function pullAt(inst, share) {
  * @param {Object} inst - Newt
  */
 export function recoil(inst) {
-  inst.headBack += RECOIL
+  inst.flung = RECOIL
   for (let n = 0; n < RECOIL_BITS; n++) tearBit(inst)
 }
 
@@ -3810,9 +3814,9 @@ function lay(inst, floor, seen, dt = 0) {
   inst.pden[SPINE - 1 - HEAD_PTS] >= 0 && holdNeck(inst)
   easeNeck(inst)
   easeBends(inst)
-  drawBack(inst, dt)
   holdLength(inst)
   keepDrawn(inst)
+  drawBack(inst, dt)
   strikeAhead(inst)
   wrenchHead(inst)
   twitchBody(inst)
@@ -3975,16 +3979,18 @@ function strikeAhead(inst) {
 }
 //
 // Its head drawn back as it tears at a piece (see PULL_BACK), along the
-// way it points.
+// way it points: after the body is eased, as a strike — eased from a body
+// drawn back already it went farther back every frame, the whole body jerking.
 //
 function drawBack(inst, dt) {
-  inst.headBack += (PULL_BACK * inst.pull - inst.headBack) * Math.min(1, dt * PULL_EASE)
+  inst.flung *= Math.exp(-RECOIL_EASE * dt)
+  inst.headBack += (PULL_BACK * inst.pull + inst.flung - inst.headBack) * Math.min(1, dt * PULL_EASE)
   const head = SPINE - 1
   const tx = inst.xs[head] - inst.xs[head - 1]
   const ty = inst.ys[head] - inst.ys[head - 1]
   const long = Math.hypot(tx, ty) || 1
-  for (let k = 0; k <= HEAD_PTS + NECK_PULL; k++) {
-    const share = k <= HEAD_PTS ? 1 : 1 - (k - HEAD_PTS) / (NECK_PULL + 1)
+  for (let k = 0; k <= HEAD_PTS + DRAW_PTS; k++) {
+    const share = k <= HEAD_PTS ? 1 : 1 - (k - HEAD_PTS) / (DRAW_PTS + 1)
     inst.xs[head - k] -= tx / long * inst.headBack * share
     inst.ys[head - k] -= ty / long * inst.headBack * share
   }

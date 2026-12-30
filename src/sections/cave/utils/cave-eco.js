@@ -394,14 +394,14 @@ const EAT_WAY = { SHAKE: 'shake', PIN: 'pin' }
 //
 // The woodlouse is shoved about as it is eaten (Woodlouse.nudge, px/s): by the snout thrust into it (`thrust`), by each
 // jerk of the jaws the other way (`jerk`, times how hard), by one chewing at it (`chew`), and by a
-// snout that runs into it, `snout` px/s of push a second (one waiting for its turn or on its way to it, its nose
+// snout that runs into it, `snout` px/s of push a second (one chewing, waiting for its turn or on its way to it, its nose
 // `into` px and more past the end, none deeper than LOUSE_DIP over it). Its end more than `loose` px off the mouth that
 // holds it, it is drawn after it (`draw` of the way a second); more than `slip` px, it slips out of the jaws.
 //
 const SHOVE = { thrust: 45, jerk: 80, chew: 26, snout: 260, into: 12, loose: 12, draw: 5, slip: 52, by: 150 }
 const EAT = {
   [EAT_WAY.SHAKE]: { time: 1.35, tail: 0.25 },
-  [EAT_WAY.PIN]: { time: 1.35, near: 38, haul: 0.35, on: 0.25, up: 4, tail: 0 }
+  [EAT_WAY.PIN]: { time: 1.35, near: 54, haul: 0.35, on: 0.15, up: 4, tail: 0 }
 }
 //
 // How each kind of prey is torn at (tearOn): whether it is still there to
@@ -3138,7 +3138,7 @@ function biteReach(kind) {
 // `free`: even out of a pen's newt's pen.
 //
 function spotLouse(inst, told, newt, louse, free = false) {
-  const at = Woodlouse.biteSpot(louse, inst.biteAt, freeEnd(inst, newt, louse) ?? nearEnd(newt, louse))
+  const at = Woodlouse.biteSpot(louse, inst.biteAt, freeEnd(inst, newt, louse) ?? nearEnd(inst, newt, louse))
   spot(told, newt, louse, PREY.LOUSE, at.x, at.y, hearsFlip(newt, louse), free)
 }
 //
@@ -3246,7 +3246,7 @@ function settleBite(inst, newt) {
 //
 function seizeLouse(inst, newt, louse, worth) {
   const end = freeEnd(inst, newt, louse)
-  if (end === null || !reachesLouse(Newt.noseOf(newt), ...pointOf(Woodlouse.biteSpot(louse, inst.biteAt, end)))) return
+  if (end === null || isAcross(inst, newt, louse, end) || !reachesLouse(Newt.noseOf(newt), ...pointOf(Woodlouse.biteSpot(louse, inst.biteAt, end)))) return
   Woodlouse.seize(louse)
   const way = isTornAt(inst, louse) || inst.lastEatWay === EAT_WAY.PIN ? EAT_WAY.SHAKE : EAT_WAY.PIN
   inst.lastEatWay = way
@@ -3264,27 +3264,36 @@ function isTornAt(inst, louse, end = null) {
   return false
 }
 //
-// The end of a woodlouse a newt may close its jaws on: the nearer one, or the other while another newt tears at
-// that; null: both are taken, or one piece is left and it is — it waits for its turn, hissing (quarrel).
+// The end of a woodlouse a newt may close its jaws on: the one towards it (nearEnd); null: another newt tears at
+// that, or at the one piece left — it waits for its turn, hissing (quarrel).
 //
 function freeEnd(inst, newt, louse) {
-  const near = nearEnd(newt, louse)
+  const near = nearEnd(inst, newt, louse)
   if (newt.tear?.prey === louse) return newt.tear.end
   if (!Woodlouse.hasTwoEnds(louse)) return isTornAt(inst, louse) ? null : near
-  if (!isTornAt(inst, louse, near)) return near
-  if (isTornAt(inst, louse, 1 - near)) return null
-  newt.mealEnd = 1 - near
-  return newt.mealEnd
+  return isTornAt(inst, louse, near) ? null : near
 }
 //
-// The end of a woodlouse a newt makes for: the one nearer to it as it comes, kept to while it is by it (SHOVE.by) — chosen
-// anew as it ran past, it turned from end to end and never bit.
+// Whether a newt would bite an end of a woodlouse over all the rest of it (caught turning round right by it).
 //
-function nearEnd(newt, louse) {
-  if (newt.mealOf === louse && Math.abs(newt.x - louse.x) < SHOVE.by) return newt.mealEnd
-  const isLeft = newt.x < louse.x
+function isAcross(inst, newt, louse, end) {
+  const x = Newt.shoulderX(newt)
+  const far = Math.abs(Woodlouse.biteSpot(louse, inst.biteAt, end).x - x)
+  return far > Math.abs(Woodlouse.biteSpot(louse, inst.biteAt, 1 - end).x - x)
+}
+//
+// The end of a woodlouse a newt makes for: the one towards its body, so that it never eats it reaching over all of it —
+// kept to while it is by it (SHOVE.by) till it has turned round to it from its other side: chosen anew as its nose
+// ran past, it turned from end to end and never bit. By where the ends lie, not by which way it faced: rolled onto
+// its back it lies the other way round.
+//
+function nearEnd(inst, newt, louse) {
+  const isLeft = Newt.shoulderX(newt) < louse.x
+  if (newt.mealOf === louse && Math.abs(newt.x - louse.x) < SHOVE.by && isLeft !== newt.dir > 0) return newt.mealEnd
   newt.mealOf = louse
-  newt.mealEnd = isLeft === louse.dir > 0 ? Woodlouse.END.TAIL : Woodlouse.END.HEAD
+  const tailX = Woodlouse.biteSpot(louse, inst.biteAt, Woodlouse.END.TAIL).x
+  const headX = Woodlouse.biteSpot(louse, inst.biteAt, Woodlouse.END.HEAD).x
+  newt.mealEnd = isLeft === tailX < headX ? Woodlouse.END.TAIL : Woodlouse.END.HEAD
   return newt.mealEnd
 }
 //
@@ -3292,11 +3301,11 @@ function nearEnd(newt, louse) {
 //
 function snoutOn(inst, newt, louse, dt) {
   const nose = Newt.noseOf(newt)
-  const near = Woodlouse.biteSpot(louse, inst.biteAt, nearEnd(newt, louse))
+  const near = Woodlouse.biteSpot(louse, inst.biteAt, nearEnd(inst, newt, louse))
   const into = (nose.x - near.x) * newt.dir
   if (Math.abs(nose.y - near.y) > LOUSE_DIP || into < -LOUSE_BITE || into > Woodlouse.LENGTH) return
-  const isFree = freeEnd(inst, newt, louse) === nearEnd(newt, louse)
-  isFree && into > SHOVE.into && newt.speed > 0 && Woodlouse.nudge(louse, newt.dir * SHOVE.snout * dt)
+  const isFree = freeEnd(inst, newt, louse) === nearEnd(inst, newt, louse)
+  isFree && into > SHOVE.into && Woodlouse.nudge(louse, newt.dir * SHOVE.snout * dt)
   Newt.justChewed(newt) && Woodlouse.nudge(louse, (Math.random() < HALF ? -1 : 1) * SHOVE.chew)
 }
 //

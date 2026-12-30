@@ -77,7 +77,9 @@ export function showTransitionToLevel(k, targetLevel, opts = {}) {
   }
 }
 /**
- * Fades to black and loads the next level behind an opaque overlay:
+ * Into a level: under the loader from the first frame till the level shows,
+ * no dark screen before it. Anywhere else it fades to black and loads the next
+ * scene behind an opaque overlay:
  * 1. Prepare the next level's assets (forest: pack, engine swap, heavy bakes)
  * 2. Fade to black (0.8s) unless the overlay starts opaque
  * 3. Black screen pause (0.5s)
@@ -90,7 +92,7 @@ export function showTransitionToLevel(k, targetLevel, opts = {}) {
  * @param {Function} onComplete - Callback when there is no next level
  * @param {Object} [opts]
  * @param {boolean} [opts.keepSound] - Leave the sound on: what is left of the scene is heard under the loader
- * @param {boolean} [opts.underLoader] - The loader is up already (over the menu's backdrop): held up till the level shows, no black pause
+ * @param {boolean} [opts.underLoader] - The loader is up already (over the menu's backdrop)
  */
 export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
   const nextLevel = LEVEL_TRANSITIONS[currentLevel] || null
@@ -115,7 +117,6 @@ export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
   opts.keepSound || Sound.suspendGlobalAudio()
   const originalVolume = k.getVolume()
   opts.keepSound || k.setVolume(0)
-  opts.underLoader && BootLoader.holdLoader(true)
   //
   // Save progress for next level immediately (before the transition), so it
   // is saved even if the player interrupts it with Esc. Plain menu entries
@@ -139,10 +140,11 @@ export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
   const needsEarlyAssetLoad = isLessonScene(nextLevel)
   const isForestPrelevel = needsEarlyAssetLoad && nextLevel === FOREST_PRELEVEL_SCENE
   let phase = needsEarlyAssetLoad ? 'asset_prepare' : postAssetPreparePhase
-  if (isForestPrelevel) {
+  if (needsEarlyAssetLoad && !opts.underLoader) {
     BootLoader.showLoader()
     BootLoader.setLoaderBarPct(0)
   }
+  needsEarlyAssetLoad && BootLoader.holdLoader(true)
   //
   // No reboot for a new window size till the next scene is entered (see
   // reboot-hold.js).
@@ -343,7 +345,7 @@ export function createLevelTransition(k, currentLevel, onComplete, opts = {}) {
       timer = 0
       return
     }
-    if (timer < (opts.underLoader ? 0 : BLACK_PAUSE_DURATION)) return
+    if (timer < (needsEarlyAssetLoad ? 0 : BLACK_PAUSE_DURATION)) return
     transitionInterval?.cancel?.()
     BootLoader.hideLoader()
     //

@@ -53,16 +53,16 @@ const LAYERS = {
 // The big rock over the ground, for the ants: its edge, from its foot over its top, from
 // the level's edge and the ground's line ([x, y]).
 //
-const ROCK_EDGE = [[-54, -9], [-84, -48], [-80, -78], [-74, -98], [-82, -125], [-79, -145], [-66, -157], [20, -159]]
+const ROCK_EDGE = [[-41, -4], [-80, -56], [-75, -95], [-67, -122], [-78, -157], [-74, -184], [-57, -200], [57, -202]]
 const ROCK_ANTS = { n: 6, step: 9, half: 1 }
 //
 // Where birds sit on it, from the same corner: in the bushes on its top, on its ledge.
 //
-const ROCK_PERCHES = [[-56, -166], [-26, -172], [2, -168], [-62, -93], [-22, -90]]
+const ROCK_PERCHES = [[-43, -212], [-4, -220], [33, -214], [-51, -115], [2, -111]]
 //
 // The bare middle of its top, where Valera sits.
 //
-const ROCK_TOP_AT = { x: -18, y: -156 }
+const ROCK_TOP_AT = { x: 7, y: -198 }
 const EDGE_OVER = ROOM + 24
 const VIEW_SPAN = { x1: -396, x2: 116 }
 const HERO_VIEW_SIDE = 0.06

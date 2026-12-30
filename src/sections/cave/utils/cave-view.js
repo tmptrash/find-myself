@@ -75,11 +75,15 @@ const LAKE_EASE = 2
 // has gone over to them: from PAIR_OUT px outside either all the way within
 // PAIR_RAMP px of his way, eased at PAIR_EASE per s, there and back. A view
 // narrower than the two are apart (a screen held upright) is left as it is.
+// Held (`heldFor` > 0: they die) they are kept in view wherever he goes — he
+// himself PAIR_HERO px inside it —, and a narrow view goes over to one of
+// them (`lookX`).
 //
 const PAIR_MARGIN = 90
 const PAIR_OUT = 60
 const PAIR_RAMP = 180
 const PAIR_EASE = 3
+const PAIR_HERO = 60
 const ROTATE_TR = 90
 const ROTATE_BR = 180
 const ROTATE_BL = 270
@@ -161,7 +165,7 @@ export function lookOf(h) {
  * @param {number} y - World Y
  * @param {number} vy - Vertical speed (px/s)
  * @param {boolean} [grounded=false] - Whether it stands or runs on the ground
- * @param {{x1: number, x2: number}|null} [pair=null] - Two things to keep in view both (see PAIR_MARGIN)
+ * @param {{x1: number, x2: number, heldFor: number, lookX: number}|null} [pair=null] - Two things to keep in view both (see PAIR_MARGIN)
  */
 export function follow(inst, x, y, vy, grounded = false, pair = null) {
   const dt = inst.k.dt()
@@ -254,10 +258,13 @@ function approach(from, to, t, dt, least = MIN_PACE) {
 // hero at x (see PAIR_MARGIN).
 //
 function toPair({ winW }, x, ledX, pair) {
-  if (!pair || winW < pair.x2 - pair.x1) return 0
+  if (!pair) return 0
+  const isHeld = pair.heldFor > 0
+  if (winW < pair.x2 - pair.x1) return isHeld ? pair.lookX - ledX : 0
   const least = pair.x2 + PAIR_MARGIN - winW / 2
   const most = pair.x1 - PAIR_MARGIN + winW / 2
   const at = least > most ? (least + most) / 2 : Math.max(least, Math.min(most, ledX))
+  if (isHeld) return Math.max(x + PAIR_HERO - winW / 2, Math.min(x - PAIR_HERO + winW / 2, at)) - ledX
   const share = Math.max(0, Math.min(1, (Math.min(x - pair.x1, pair.x2 - x) + PAIR_OUT) / PAIR_RAMP))
   return (at - ledX) * share * share * (3 - 2 * share)
 }

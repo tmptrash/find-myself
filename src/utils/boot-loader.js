@@ -159,6 +159,14 @@ let followTimer = null
 //
 const LOADER_FINISH_HOLD_SEC = 0.15
 const LOADER_FINISH_TIMEOUT_SEC = 2
+//
+// The game's canvas, hidden under the loader, comes on this many frames before the loader goes: a browser lets go of what a
+// hidden canvas held, and where its next frame was late (a weak tablet's first one) the screen stood black.
+//
+const SEEN_FRAMES = 3
+//
+// The loader's look and place.
+//
 const LOADER_Z_DEFAULT = '9999'
 const LOADER_BG_OPAQUE = '#000000'
 //
@@ -427,9 +435,7 @@ export function showLoader(opts = {}) {
   drawLoaderEye(0)
   startLoaderBarAnimation()
   opts.fromBackdrop && sharp && easeInOverSharp(loaderEl)
-  document.querySelectorAll(GAME_CANVASES).forEach(canvas => {
-    canvas.style.visibility = 'hidden'
-  })
+  showCanvases(false)
   loaderToggleListener?.(true)
   tellLevelLoader(true)
 }
@@ -493,7 +499,7 @@ export function isLoaderVisible() {
 /**
  * Hides the loader, or hands the hide over to a registered outro handler.
  * The stalk always grows to its full length first, so the loader never
- * vanishes halfway.
+ * vanishes halfway; then the game draws under it (see SEEN_FRAMES).
  */
 export function hideLoader() {
   if (loaderHeld) return
@@ -504,6 +510,8 @@ export function hideLoader() {
   const token = ++loaderHideToken
   return growStalkToEnd()
     .then(() => wait(LOADER_FINISH_HOLD_SEC))
+    .then(() => token === loaderHideToken && showCanvases(true))
+    .then(() => pause(SEEN_FRAMES))
     .then(() => token === loaderHideToken && finishHideLoader())
 }
 /**
@@ -599,7 +607,12 @@ function resolveFinishWaiters() {
   loaderFinishWaiters = []
   waiters.forEach(resolve => resolve())
 }
-
+//
+// Shows or hides all the game draws on (hidden under the loader).
+//
+function showCanvases(shown) {
+  document.querySelectorAll(GAME_CANVASES).forEach(canvas => (canvas.style.visibility = shown ? 'visible' : 'hidden'))
+}
 function finishHideLoader() {
   orderStage('complete')
   resolveFinishWaiters()
@@ -616,9 +629,7 @@ function finishHideLoader() {
   restoreLoaderDefaultBackdrop()
   loaderEl.style.display === 'flex' && (lastLoad = performance.now() - loadFrom)
   loaderEl.style.display = 'none'
-  document.querySelectorAll(GAME_CANVASES).forEach(canvas => {
-    canvas.style.visibility = 'visible'
-  })
+  showCanvases(true)
   focusGameCanvas()
   loaderToggleListener?.(false)
   tellLevelLoader(false)

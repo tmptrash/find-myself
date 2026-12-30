@@ -886,8 +886,12 @@ const SLIP_UP = 48
 // Both thorn shooters are kept in view (shootersInView) with the hero in
 // their corridor: no higher than _UP px over the higher one's foot, no
 // lower than _DOWN px under the lower one's, no farther out than _OUT px
-// past either.
+// past either. Withering they are shown to the end, wherever he runs
+// meanwhile (no farther than SHOOTERS_DEATH.far px past either), and `hold` s
+// more; on a view too narrow for both the first of them till it has dried
+// by `seen`, then the other.
 //
+const SHOOTERS_DEATH = { hold: 1, seen: 0.7, far: 700 }
 const SHOOTERS_SHOWN_UP = 320
 const SHOOTERS_SHOWN_DOWN = 60
 const SHOOTERS_SHOWN_OUT = 60
@@ -1507,7 +1511,7 @@ function build(k) {
   const fangs = get(KEY_SHOOTERS_DRY, false) ? get(KEY_SHOOTER_FANGS, null) : null
   inst.shooters = Layout.THORN_SHOOTERS.map((spot, i) => ThornShooter.create({ k, ...RootSystem.rootedOn(spot), scale: spot.scale, seed: spot.seed, findAround: (x, y, r, out) => shooterAround(inst, x, y, r, out), isClear: clearBetween, isSolid: isThornSoil, isStone: thornStone, strike: (x, y, a) => thornStrike(inst, x, y, a), bodyOf: (who, out) => thornBody(inst, who, out), onShoot: (x, y, aimX, aimY) => onThornShot(inst, x, y, aimX, aimY), onStick: (x, y) => onThornSound(inst, x, y, false), withered: get(KEY_SHOOTERS_DRY, false), onWither: () => onShooterWither(inst, spot), onLodge: () => set(KEY_SHOOTER_FANGS, inst.shooters.map(ThornShooter.fangsOf)), fangs: fangs?.[i], getView, guard: spot.guard }))
   inst.shooterGroup = ThornShooter.link(inst.shooters)
-  inst.shooterPair = { x1: 0, x2: 0 }
+  inst.shooterPair = { x1: 0, x2: 0, heldFor: 0, lookX: 0 }
   const roots = RootSystem.create({ k, z: Z_STALK_ROOTS, net: rootNet, getView, getHeroPos, isShown: () => shows(inst, Layers.LAYER.STALK_EYE), onShooterPulse: i => ThornShooter.rouse(inst.shooters[i]), onEyePulse: i => StalkEye.enrage(inst.stalkEyes[i]), onHangPulse: () => HangShooter.rouse(inst.hanger) })
   inst.stalkRoots = [...roots.eyes, ...roots.shooters, roots.hang]
   inst.hanger = HangShooter.create({ k, ...RootSystem.hangsAt(), scale: Layout.HANG_SHOOTER.scale, seed: Layout.HANG_SHOOTER.seed, heroAt: out => heroUnder(inst, out), isClear: clearBetween, isSolid: isThornSoil, isStone: thornStone, strike: (x, y) => hitsHero(inst, x, y), onShoot: (x, y, aimX, aimY) => onThornShot(inst, x, y, aimX, aimY), onStick: (x, y) => onThornSound(inst, x, y, false), getView })
@@ -1647,15 +1651,30 @@ function onUpdate(inst) {
 }
 //
 // The two shooters by one root, for the camera to keep both in view while the hero is in their corridor and either lives
-// (null: not now).
+// — or till both are dead and it has been seen (SHOOTERS_DEATH) — (null: not now).
 //
 function shootersInView(inst, { x, y }) {
-  const [left, right] = inst.shooters
+  const { shooters, shooterPair } = inst
+  const [left, right] = shooters
+  watchShootersDie(shooters, shooterPair, inst.k.dt())
+  const isHeld = shooterPair.heldFor > 0
+  const out = isHeld ? SHOOTERS_DEATH.far : SHOOTERS_SHOWN_OUT
   const isNear = y > Math.min(left.y, right.y) - SHOOTERS_SHOWN_UP && y < Math.max(left.y, right.y) + SHOOTERS_SHOWN_DOWN
-  if (!isNear || x < left.x - SHOOTERS_SHOWN_OUT || x > right.x + SHOOTERS_SHOWN_OUT || inst.shooters.every(ThornShooter.isWithered)) return null
-  inst.shooterPair.x1 = left.x
-  inst.shooterPair.x2 = right.x
-  return inst.shooterPair
+  if (!isNear || x < left.x - out || x > right.x + out || (!isHeld && shooters.every(ThornShooter.isWithered))) return null
+  shooterPair.x1 = left.x
+  shooterPair.x2 = right.x
+  return shooterPair
+}
+//
+// How long yet the withering shooters are held in view, and which of them a narrow view is on: the one struck first,
+// then the other (see SHOOTERS_DEATH). Those found withered already are not.
+//
+function watchShootersDie(shooters, pair, dt) {
+  const isDrying = shooters.some(ThornShooter.isWithered) && shooters.some(shooter => ThornShooter.dryness(shooter) < 1)
+  pair.heldFor = isDrying ? SHOOTERS_DEATH.hold : Math.max(0, pair.heldFor - dt)
+  if (!isDrying) return
+  const [first, last] = ThornShooter.dryness(shooters[0]) >= ThornShooter.dryness(shooters[1]) ? shooters : [shooters[1], shooters[0]]
+  pair.lookX = ThornShooter.dryness(first) < SHOOTERS_DEATH.seen ? first.x : last.x
 }
 //
 // The stalk-eyes and the shooters by one root (as one: they shoot together) run on.

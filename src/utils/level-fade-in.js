@@ -5,6 +5,7 @@ import { focusGameCanvas } from './canvas-focus.js'
 // engine installs it at boot, and that one brings the levels' code along.
 //
 const SCENE_FADE_IN_DURATION = 0.5   // Duration of fade-in overlay when entering new scene
+const MS_PER_SEC = 1000
 
 /**
  * Wraps k.go so every level entry (transitions, death reloads, menu picks)
@@ -36,7 +37,7 @@ export function installLevelFadeIn(k) {
  * @param {number} [b=0] - Blue component of overlay color
  */
 function createSceneFadeIn(k, sceneName, r = 0, g = 0, b = 0) {
-  const fade = { k, timer: 0, entered: false, overlay: null }
+  const fade = { k, from: 0, entered: false, overlay: null }
   fade.overlay = k.add([
     k.rect(k.width(), k.height()),
     k.pos(0, 0),
@@ -59,15 +60,17 @@ function createSceneFadeIn(k, sceneName, r = 0, g = 0, b = 0) {
 //
 function onSceneFadeEntered(fade) {
   fade.entered = true
+  fade.from = performance.now()
   fade.overlay.hidden = false
 }
 //
-// Fades the overlay out once its scene is entered, then removes it.
+// Fades the overlay out once its scene is entered, then removes it: by the
+// clock, not by the game's time — a device that gives a frame a second, its
+// time cut to a tenth of that, stood dark for long after the loader had gone.
 //
 function updateSceneFadeIn(fade) {
   if (!fade.entered) return
-  fade.timer += fade.k.dt()
-  const progress = Math.min(fade.timer / SCENE_FADE_IN_DURATION, 1)
+  const progress = Math.min((performance.now() - fade.from) / MS_PER_SEC / SCENE_FADE_IN_DURATION, 1)
   fade.overlay.opacity = 1 - progress
   progress >= 1 && fade.overlay.exists() && fade.k.destroy(fade.overlay)
 }

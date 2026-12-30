@@ -12,7 +12,9 @@ import * as CanvasBackdrop from "../utils/canvas-backdrop.js"
 import { bindPointerActivate } from '../utils/pointer-activate.js'
 import * as NoMouse from '../utils/no-mouse.js'
 import { unloadSprite } from '../utils/sprite-unload.js'
+import * as StripPage from '../utils/strip-page.js'
 import { registerEngineTeardown, unregisterEngineTeardown } from '../utils/engine-teardown.js'
+import * as RowStrip from '../sections/forest/utils/forest-row-strip.js'
 import { PART, generateForestMenuBackdrop, forestMenuLayout, forestMenuAntWays, forestMenuBirdTrees, loadForestMenuBackdropArt, releaseForestArt } from '../sections/forest/utils/forest-menu-bg.js'
 import * as Clouds from '../sections/forest/utils/forest-clouds.js'
 import { releaseForestBackdrop } from '../sections/forest/scenes/level0.js'
@@ -173,6 +175,11 @@ const FOREST_BAKE = 'forest'
 //
 const MENU_BG_EDGE_OVERSCAN = 1
 const MENU_FOREST_LAYER_SPRITE = 'menu-forest-layer'
+//
+// The forest's layers that bend as rows of plants; the others stand still, each all in sight.
+//
+const SWAYING_PARTS = [PART.TALL, PART.LOW]
+const WHOLE_VIEW = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity }
 const MENU_LAKE_SPRITE_KEY = 'menu'
 //
 // The level's clouds drift this far under the screen top.
@@ -630,7 +637,7 @@ export function loadMenuArt(k) {
  * @param {boolean} forestRuns - The level started is the forest (it draws those pictures)
  */
 export function releaseMenuAssets(k, forestRuns) {
-  menuForestPiecesByK.get(k)?.forEach(piece => unloadSprite(k, piece.sprite))
+  menuForestPiecesByK.get(k)?.forEach(({ row, sprite }) => (row ? StripPage.release(row) : unloadSprite(k, sprite)))
   menuForestPiecesByK.delete(k)
   menuForestBackdropCache.forEach(layers => layers.forEach(layer => freeCanvas(layer.canvas)))
   menuForestBackdropCache.clear()
@@ -1301,18 +1308,17 @@ function drawBackdropVeil(inst) {
 //
 function drawForestBackdrop(inst) {
   const { k } = inst
-  const pieces = inst.forestPieces
   const birds = inst.forestLife?.birds
-  drawForestPieces(k, pieces, PART.FAR, OPAQUE)
+  drawForestPieces(inst, PART.FAR)
   TreeBirds.onDraw(birds, BIRD_ROW.FAR, inst.view)
   Clouds.onDraw(inst.clouds, Clouds.DEPTH.FAR)
-  drawForestPieces(k, pieces, PART.MID, OPAQUE)
+  drawForestPieces(inst, PART.MID)
   TreeBirds.onDraw(birds, BIRD_ROW.MID, inst.view)
   Clouds.onDraw(inst.clouds, Clouds.DEPTH.MID)
-  drawForestPieces(k, pieces, PART.NEAR, OPAQUE)
+  drawForestPieces(inst, PART.NEAR)
   TreeBirds.onDraw(birds, BIRD_ROW.NEAR, inst.view)
   Clouds.onDraw(inst.clouds, Clouds.DEPTH.FRONT)
-  drawForestPieces(k, pieces, PART.GROUND, OPAQUE)
+  drawForestPieces(inst, PART.GROUND)
   inst.plantRows[PART.TALL].forEach(row => PlantSway.drawRow(row))
   inst.menuTramps.forEach(t => drawMenuTramp(k, t, OPAQUE))
   Lake.drawBed(k, inst.lake, OPAQUE)
@@ -1331,12 +1337,12 @@ function drawMenuGrass(inst) {
   PlantSway.drawFront(inst.plantSway, null)
   ForestGrass.onDraw(inst.grass, null)
 }
-function drawForestPieces(k, pieces, part, opacity) {
-  pieces.forEach(piece => piece.part === part && k.drawSprite({
-    sprite: piece.sprite,
-    pos: k.vec2(piece.x, piece.y),
-    opacity
-  }))
+function drawForestPieces(inst, part) {
+  const { forestPieces } = inst
+  for (let i = 0; i < forestPieces.length; i++) {
+    const { part: own, row, x, y } = forestPieces[i]
+    own === part && StripPage.onDraw(row, WHOLE_VIEW, x, y)
+  }
 }
 //
 // The chosen cell's painting out of focus (and that of the one just left,
@@ -1699,8 +1705,8 @@ function keepForestLayers(layers, cacheKey) {
 //
 // Uploads the forest layers once per live k (keyed by k, so a fresh engine
 // after a resolution swap re-uploads instead of finding an empty registry).
-// Returns the draw list (under the lake). Each has a texture of its own, given back
-// whole as the menu is left (releaseMenuAssets).
+// Returns the draw list (under the lake). Each has textures of its own, given back
+// whole as the menu is left (releaseMenuAssets): the plants that sway one (SWAYING_PARTS), the others the strips of them that hold anything (`row`).
 //
 const menuForestPiecesByK = new WeakMap()
 function loadMenuForestLayerSprites(k) {
@@ -1708,6 +1714,7 @@ function loadMenuForestLayerSprites(k) {
   if (loaded) return loaded
   const pieces = forestMenuBackdrop(k.width(), k.height()).map((piece, i) => {
     const sprite = `${MENU_FOREST_LAYER_SPRITE}-v3-${i}`
+    if (!SWAYING_PARTS.includes(piece.part)) return { ...piece, row: RowStrip.create(k, sprite, piece.canvas) }
     k.loadSprite(sprite, piece.canvas, { singular: true })
     return { ...piece, sprite }
   })

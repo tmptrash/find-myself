@@ -8,9 +8,6 @@ import * as Solid from './cave-solid.js'
 // layer shows in, and has anything in itself, are put together into as few rects as come easily, and only
 // those are drawn: the same picture, pixel for pixel.
 //
-// The terrain's own tiles go by it too (onUpdateBare): they are drawn but for their bare cells — over a lake's
-// open hall they are more air than soil, and a texture's clear pixels cost the chip as much as painted ones.
-//
 // Worked out anew only when the window or a layer has moved. The rects of a
 // layer are four numbers each in one row, its mesh's points and uvs made once
 // and used again: a frame leaves no garbage.
@@ -53,28 +50,6 @@ export function onUpdate(inst, view, ground, layers) {
     passBare(inst.grid, layers[n], ground.cell)
     gather(inst.grid, inst.shown[n], layers.length - n, ground.cell)
   }
-}
-
-/**
- * Finds where a picture of the terrain's size has anything in it.
- * @param {Object} inst - Cover inst, of one layer
- * @param {{left: number, top: number, right: number, bottom: number}} view - Visible world rect
- * @param {Object} ground - The terrain's cells (cave-solid.js)
- */
-export function onUpdateBare(inst, view, ground) {
-  if (isSame(inst, view, ground)) return
-  const { grid } = inst
-  const { cell } = ground
-  layGrid(inst, view, cell)
-  grid.used.fill(0, 0, grid.cols * grid.rows)
-  for (let row = 0, i = 0; row < grid.rows; row++) {
-    const y = (grid.row + row) * cell
-    for (let col = 0; col < grid.cols; col++, i++) {
-      const x = (grid.col + col) * cell
-      grid.depth[i] = Solid.isBare(ground, x, y, x + cell, y + cell) ? 0 : 1
-    }
-  }
-  gather(grid, inst.shown[0], 1, cell)
 }
 
 /**

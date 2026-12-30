@@ -51,6 +51,19 @@ Go through all of the areas below, and write down each finding with its **number
 - **Many pictures on one texture**: things drawn one after another share a page, so they go in one draw call. Order the draws by texture where the order cannot be seen.
 - **Overdraw**: a big quad with empty rows is cut to its ink; a fade at 0 is not drawn.
 
+### What the code generates: principles for FPS
+Almost all of the game's pictures, meshes and sounds are made by its own JS. What keeps them from costing frames (the numbers are in `.claude/rules/performance.md`):
+1. **Generate once, draw many times.** Paint, blur, grade, grain and pixel reads belong to the load, never to a frame; the result is kept by the live `k` and in the bake store. The first use counts too: a sound, a body or a burst made at its first play holds that frame up, so it is made as the level loads.
+2. **Only what holds something goes to the GPU and is drawn.** A clear pixel costs the graphics chip as much as a painted one. A big picture with holes (soil round halls, a row of trees) goes in strips (`src/utils/strip-page.js`), a still sparse one by cells (`ink-atlas.js`), a sheet's cell is cropped to its ink. Crop the texture, not the thing: its root, its sway, its box for culling stay as they were.
+3. **Nothing is painted under what hides it.** Read off the bake, once, where a layer is solid (`cave-solid.js`, `solidBandOf` in the forest's `level0.js`) and draw what lies behind only where it shows. Look at full-screen fills first: a plain sky under a solid row was a whole screen a frame.
+4. **What has not changed is not worked out again**: a pose, a mesh, a shade, a list of what is in view is laid anew only once its input is off by what can be seen (a part of a px); the camera's view is compared, not assumed to move.
+5. **As fine as it is seen.** Fewer points, rows and rings for what is small, far, blurred or moving fast; the full mesh only near and at rest.
+6. **One mesh, one texture, one call** for what is drawn together; its points, uvs, colours and indices are made once and refilled. No new object, array, closure or string per piece a frame.
+7. **What depends on shape alone is a table**: curves, circles, noise, a limb's outline. What depends on time alone is worked out once a frame, not once a piece.
+8. **Off the view: slower or not at all.** Not drawn; its life goes on in long steps with the time gone by (see "Speed of the code").
+9. **A small generated picture has a texture of its own when its filter is not the common one** (`singular: true`): the first `filter: 'linear'` sprite without it opens a shared page of 8 MB.
+10. **Proof.** A change of how a thing is kept or drawn must give the same pixels: over a loud colour, the old way against the new, at a shift that is a part of a px too. Things placed by lot differ between two pages: compare both ways in one page. Then count screens painted (`frame.mjs`) and the page's ms: a computer hides a gain in fill that a tablet feels.
+
 ### Web load
 - What is asked for, when and how heavy (`load-time.mjs`, `profile.mjs cold`, the built game under a throttled network): nothing the first screen does not need before it is up; pictures in `compact/` at the size they are drawn; code split so that ready imports no level.
 - Long bakes: in a worker or in steps (`page-yield.js`), kept in the browser's file store (OPFS, `bake-cache.js`): **every** bake slower than about 10 ms and every asset worked out of a picture is taken from there on the next visit.

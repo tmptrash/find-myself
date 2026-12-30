@@ -40,7 +40,7 @@ const bakedByK = new WeakMap()
  */
 export function bake(k) {
   if (bakedByK.has(k)) return
-  const atlas = createCanvasAtlasBuilder(null, { filter: 'linear' })
+  const atlas = createCanvasAtlasBuilder(null, { filter: 'linear', singular: true })
   const looks = KINDS.flatMap(({ shape, tones, share }, i) => {
     const look = atlas.register(paintLook(shape, CFG.visual.forest.burstLeaf[tones], GRAIN_SEED + i))
     return Array(share).fill(look)

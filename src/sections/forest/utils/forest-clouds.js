@@ -5,11 +5,11 @@ import { forestDepthBlurRadiusPx } from './forest-focus-depth.js'
 import { cutPicture, forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
 //
 // Clouds of forest level 0, cut from assets/forest/clouds.png: a few of the
-// sheet's clouds drifting slowly left to right along the top of the whole
-// level: some before the parallax forest, some between its rows (DEPTH). The first live in the world, so the
-// camera passes them by, the others go with the row behind which they are and are finished as such a row is: the farther, the
-// softer and the paler, the smaller and the slower. Each wraps round from the level's right end to its
-// left one. The sheet's faint white speckle round the clouds is cut
+// sheet's clouds drifting slowly left to right along the top of the
+// view: some before the parallax forest, some between its rows (DEPTH). Far up as they are, they all but hang there while the
+// camera goes along the level (LAYERS' `pace`), and are finished as the row behind which they are: the farther, the
+// softer and the paler, the smaller and the slower. Each wraps round from the right end of what the camera ever
+// shows of its depth to the left one. The sheet's faint white speckle round the clouds is cut
 // away (alpha under SPECK_ALPHA). The sheet loads once first asked for
 // (lazyPicture); sprites are baked once per live k.
 //
@@ -42,15 +42,15 @@ export const DEPTH = { FAR: 0, MID: 1, FRONT: 2 }
 //
 const FAR_CONTRAST = 0.56
 //
-// Each depth's: one cloud per `spacing` px of the level, their size (world px per
+// Each depth's: which share of the camera's way it is passed by (`pace`), one cloud per `spacing` px, their size (world px per
 // sheet px, a little random), drift speed (px/s, a little random), the
 // band they float in (`band` px from its top), which of the sheet's they are, and the finish of a row of trees that far
 // (`blur`: its tier; none: sharp).
 //
 const LAYERS = [
-  { spacing: 330, scale: 0.34, speed: 2, band: 230, looks: [1, 5, 7, 9], blur: 'background', grade: { ...FOREST_LAYER_GRADE.far, contrast: FAR_CONTRAST } },
-  { spacing: 400, scale: 0.38, speed: 3, band: 190, looks: [2, 4, 8, 11], blur: 'midground', grade: FOREST_LAYER_GRADE.mid },
-  { spacing: 520, scale: 0.43, speed: 4, band: 150, looks: [0, 3, 6, 10] }
+  { pace: 0.02, spacing: 330, scale: 0.34, speed: 2, band: 230, looks: [1, 5, 7, 9], blur: 'background', grade: { ...FOREST_LAYER_GRADE.far, contrast: FAR_CONTRAST } },
+  { pace: 0.03, spacing: 400, scale: 0.38, speed: 3, band: 190, looks: [2, 4, 8, 11], blur: 'midground', grade: FOREST_LAYER_GRADE.mid },
+  { pace: 0.045, spacing: 520, scale: 0.43, speed: 4, band: 150, looks: [0, 3, 6, 10] }
 ]
 const CLOUD_SCALE_JITTER = 0.2
 const CLOUD_SPEED_JITTER = 0.4
@@ -81,22 +81,25 @@ export function releaseForestClouds() {
 }
 
 /**
- * Creates the drifting clouds (each depth's spread evenly along the level, each a
+ * Creates the drifting clouds (each depth's spread evenly along what shows of it, each a
  * random cloud of that depth's at a random height in its band).
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay inst
- * @param {number} cfg.x1 - World X of the level's left end
- * @param {number} cfg.x2 - World X of the level's right end
+ * @param {number} cfg.x1 - World X of the view's left end, the camera at the level's left one
+ * @param {number} cfg.x2 - World X of the view's right end there
  * @param {number} cfg.topY - World Y of the bands' top
- * @param {Array<() => number>} [cfg.shifts=[]] - By depth how far its row of trees now stands off its place (px; none: nowhere)
+ * @param {number} [cfg.travel=0] - How far the camera ever goes from there (px)
+ * @param {(pace: number) => number} [cfg.shiftAt] - How far what is passed by at such a pace now stands off its place (px; none: the camera never moves)
  * @returns {Object} Clouds inst
  */
 export function create(cfg) {
-  const { k, x1, x2, topY, shifts = [] } = cfg
+  const { k, x1, x2, topY, travel = 0, shiftAt = null } = cfg
   const maxW = Math.max(...CLOUDS.map(c => c.w)) * Math.max(...LAYERS.map(layer => layer.scale)) * (1 + CLOUD_SCALE_JITTER)
-  const start = x1 - maxW
-  const span = x2 - x1 + maxW * 2
-  return { k, layers: LAYERS.map(layer => cloudsOf(layer, span, topY)), shifts, start, span, posScratch: k.vec2(0, 0) }
+  const layers = LAYERS.map(layer => {
+    const span = x2 - x1 + travel * layer.pace + maxW * 2
+    return { pace: layer.pace, span, clouds: cloudsOf(layer, span, topY) }
+  })
+  return { k, layers, shiftAt, start: x1 - maxW, posScratch: k.vec2(0, 0) }
 }
 
 /**
@@ -109,19 +112,19 @@ export function onDraw(inst, depth) {
   const k = inst.k
   const sprites = bakeSprites(k)
   if (!sprites) return
-  const shift = inst.shifts[depth]?.() ?? 0
+  const { pace, span, clouds } = inst.layers[depth]
+  const shift = inst.shiftAt?.(pace) ?? 0
   const camX = k.getCamPos().x
   const halfView = k.width() / 2 / (k.getCamScale().x || 1) + VIEW_PAD
   const minX = camX - halfView
   const maxX = camX + halfView
   const t = k.time()
   const pos = inst.posScratch
-  const clouds = inst.layers[depth]
   for (let i = 0; i < clouds.length; i++) {
     const cloud = clouds[i]
     const s = sprites[cloud.look]
     const w = s.tileW * cloud.scale
-    const x = shift + inst.start + ((cloud.offset + cloud.speed * t) % inst.span)
+    const x = shift + inst.start + ((cloud.offset + cloud.speed * t) % span)
     if (x + w < minX || x > maxX) continue
     pos.x = x
     pos.y = cloud.y
@@ -135,7 +138,7 @@ export function onDraw(inst, depth) {
   }
 }
 //
-// A depth's clouds along the level. Those of a finished row are baked at their usual size, the sharp ones at the sheet's.
+// A depth's clouds along its span. Those of a finished row are baked at their usual size, the sharp ones at the sheet's.
 //
 function cloudsOf({ spacing, scale, speed, band, looks, blur }, span, topY) {
   const count = Math.max(1, Math.round(span / spacing))

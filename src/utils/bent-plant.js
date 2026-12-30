@@ -139,7 +139,8 @@ export function createMesh(k, sprite) {
  * @param {number} pic.y - World Y of its top
  * @param {number} pic.w - Its width (px)
  * @param {number} pic.h - Its height (px)
- * @param {{x: number, y: number, w: number, h: number}} pic.quad - Its place on the sprite (0 … 1)
+ * @param {{x: number, y: number, w: number, h: number}} [pic.ink=pic] - The part of it that holds anything, where the rest is not on the sprite: it bends as the whole does
+ * @param {{x: number, y: number, w: number, h: number}} pic.quad - Its place on the sprite (0 … 1), of its ink alone
  * @param {{x: number, y: number}} pic.root - World point it is held by
  * @param {{x: number, y: number}} pic.dir - The way it grows: one of the two is 0, the other -1 or 1
  * @param {number} bend - How far aside its far end is, px a px of its length
@@ -155,21 +156,33 @@ export function draw(mesh, pic, bend) {
   const root = Math.max(start, Math.min(start + long, upright ? pic.root.y : pic.root.x))
   const far = way < 0 ? start : start + long
   const reach = Math.abs(far - root)
+  const ink = pic.ink ?? pic
+  const inkStart = upright ? ink.y : ink.x
+  const inkEnd = inkStart + (upright ? ink.h : ink.w)
   for (let i = 0; i < LINES; i++) {
     const u = Math.max(0, 1 - i / BENDS)
     const at = i > BENDS ? (way < 0 ? start + long : start) : root + (far - root) * u
-    setLine(mesh, i, pic, upright, at, bend * reach * shareAt(u))
+    const near = Math.max(inkStart, Math.min(inkEnd, at))
+    setLine(mesh, i, ink, pic.quad, upright, near, bend * reach * (near === at ? shareAt(u) : chordAt((near - root) / (far - root))))
   }
   mesh.k.drawPolygon({ pts: mesh.pts, uv: mesh.uv, indices: INDICES, tex: mesh.frame.tex })
   return true
 }
 //
+// How far aside the strip is between two of its lines, `u` of its length from the root: straight from the one to the other.
+//
+function chordAt(u) {
+  const up = Math.max(0, u) * BENDS
+  const from = Math.floor(up)
+  const low = shareAt(from / BENDS)
+  return low + (shareAt((from + 1) / BENDS) - low) * (up - from)
+}
+//
 // One line across the picture (a row of an upright one, a column of one
 // growing out of a wall) at `at` along it, `off` px aside.
 //
-function setLine(mesh, i, pic, upright, at, off) {
+function setLine(mesh, i, pic, quad, upright, at, off) {
   const { q } = mesh.frame
-  const { quad } = pic
   const share = upright ? (at - pic.y) / pic.h : (at - pic.x) / pic.w
   const a = mesh.pts[i * 2]
   const b = mesh.pts[i * 2 + 1]

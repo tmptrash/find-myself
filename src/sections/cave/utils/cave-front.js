@@ -31,7 +31,8 @@ import * as Sedge from './cave-sedge.js'
 // right on the terrain, under the water). The level's terrain has none of
 // these plants in it: they are alive, they sway. All are baked once per page
 // into one atlas (each in its own cell, clipped to it; a plant's cell is
-// its box and PLANT_PAD px round it), loaded once per live k; each part
+// its box and PLANT_PAD px round it), then packed anew without the empty part of each cell (`ink`: what is left of it),
+// a third of it, and loaded once per live k; each part
 // is drawn apart (FRONT_PART), so a level lays each where it belongs.
 //
 // Only what grows up from a top stands before the hero: what hangs from a
@@ -249,9 +250,10 @@ export function stoneLayers() {
 //
 function drawCell(inst, i, view) {
   const cell = inst.cells[i]
-  if (!isIn(cell, view)) return
+  const { ink } = cell
+  if (!ink || !isIn(cell, view)) return
   if (inst.springs[i].bend && BentPlant.draw(inst.mesh, cell, inst.springs[i].bend)) return
-  inst.k.drawSprite({ sprite: SPRITE, quad: cell.quad, width: cell.w, height: cell.h, pos: inst.pos.set(cell.x, cell.y) })
+  inst.k.drawSprite({ sprite: SPRITE, quad: cell.quad, width: ink.w, height: ink.h, pos: inst.pos.set(ink.x, ink.y) })
 }
 function isIn(cell, view) {
   return cell.x < view.right && cell.x + cell.w > view.left && cell.y < view.bottom && cell.y + cell.h > view.top
@@ -289,12 +291,13 @@ function cellLayer(cell) {
   canvas.width = cell.w
   canvas.height = cell.h
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  ctx.drawImage(pictureOf(atlas), cell.ax, cell.ay, cell.w, cell.h, 0, 0, cell.w, cell.h)
+  const { ink } = cell
+  ink && ctx.drawImage(pictureOf(atlas), ink.ax, ink.ay, ink.w, ink.h, ink.x - cell.x, ink.y - cell.y, ink.w, ink.h)
   return { canvas, ctx, x: cell.x, y: cell.y }
 }
 //
 // The atlas: kept between visits (ATLAS_BAKE its picture, CELLS_BAKE its
-// cells — each one's part, world rect and place on the picture — and the
+// cells — each one's part, world rect and ink with its place on the picture — and the
 // perches; bake-cache.js), each cell given its stone or plant again in
 // the order they were laid out (the front stones, bare and covered, then the
 // plants in front of the hero, in the rock, of the lake) — else painted.
@@ -357,10 +360,12 @@ function paintAtlas() {
   cells.push(...plantCells, ...rockCells, ...bedCells)
   const perches = cells.flatMap((cell, i) => (isPerched(cell) ? perchesOf(data, canvas.width, cell, i) : []))
   applyForestFilmGrainToCanvas(canvas, GRAIN_SEED)
-  cells.forEach(cell => quadOf(cell, canvas))
-  BakeCache.keepImage(Layout.BAKE_SCOPE, ATLAS_BAKE, canvas)
-  BakeCache.keepJson(Layout.BAKE_SCOPE, CELLS_BAKE, { cells: cells.map(({ part, w, h, x, y, ax, ay }) => ({ part, w, h, x, y, ax, ay })), perches })
-  return { canvas, cells, perches, sways: swayBuckets(cells), beforeStones: beforeStones(cells) }
+  cells.forEach(cell => (cell.ink = inkOf(data, canvas.width, cell)))
+  const packed = pack(canvas, cells)
+  cells.forEach(cell => quadOf(cell, packed))
+  BakeCache.keepImage(Layout.BAKE_SCOPE, ATLAS_BAKE, packed)
+  BakeCache.keepJson(Layout.BAKE_SCOPE, CELLS_BAKE, { cells: cells.map(({ part, w, h, x, y, ink }) => ({ part, w, h, x, y, ink })), perches })
+  return { canvas: packed, cells, perches, sways: swayBuckets(cells), beforeStones: beforeStones(cells) }
 }
 //
 // What may be sat on: the stones, the plants standing up in front of the hero
@@ -380,7 +385,41 @@ function isStone(cell) {
   return cell.part === FRONT_PART.STONES || cell.part === FRONT_PART.STONES_OVER
 }
 function quadOf(cell, canvas) {
-  cell.quad = { x: cell.ax / canvas.width, y: cell.ay / canvas.height, w: cell.w / canvas.width, h: cell.h / canvas.height }
+  const { ink } = cell
+  ink && (cell.quad = { x: ink.ax / canvas.width, y: ink.ay / canvas.height, w: ink.w / canvas.width, h: ink.h / canvas.height })
+}
+//
+// The part of a cell that holds anything, in the world (null: it is empty); `data`: the atlas as painted.
+//
+function inkOf(data, wide, { x, y, w, h, ax, ay }) {
+  let left = w
+  let right = -1
+  let top = h
+  let bottom = -1
+  for (let row = 0; row < h; row++) {
+    for (let col = 0; col < w; col++) {
+      if (!data[((ay + row) * wide + ax + col) * RGBA + ALPHA]) continue
+      left = Math.min(left, col)
+      right = Math.max(right, col)
+      top = Math.min(top, row)
+      bottom = row
+    }
+  }
+  return right < 0 ? null : { x: x + left, y: y + top, w: right - left + 1, h: bottom - top + 1, ax: 0, ay: 0 }
+}
+//
+// The atlas anew, of the cells' ink alone; the old one is given back.
+//
+function pack(canvas, cells) {
+  const inked = cells.filter(cell => cell.ink)
+  const from = inked.map(({ x, y, ax, ay, ink }) => ({ x: ax + ink.x - x, y: ay + ink.y - y }))
+  const packed = document.createElement('canvas')
+  packed.width = ATLAS_W
+  packed.height = shelveAll(inked.map(cell => cell.ink))
+  const ctx = packed.getContext('2d', { willReadFrequently: true })
+  inked.forEach(({ ink }, i) => ctx.drawImage(canvas, from[i].x, from[i].y, ink.w, ink.h, ink.ax, ink.ay, ink.w, ink.h))
+  BakeCache.freeCanvas(canvas)
+  return packed
 }
 //
 // What grows on the lake's bed, then on its shores (in the order they are

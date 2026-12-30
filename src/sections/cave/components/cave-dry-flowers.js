@@ -37,6 +37,7 @@ import * as Sway from '../utils/cave-soft-sway.js'
 const SPRITE = 'cave0-dry-flowers'
 const PAGE_ROWS = 7
 const BAKE_OVER = 2
+const CELL_EDGE = 1
 const GRAIN_SEED = 5821
 const C = CAVE_CFG.dryFlower
 //
@@ -358,7 +359,7 @@ export function onDraw(inst, view) {
     drawStalk(flower)
     drawHead(inst, flower)
   }
-  for (let i = 0; i < inst.crumbs.length; i++) drawCrumb(inst, inst.crumbs[i])
+  for (let i = 0; i < inst.crumbs.length; i++) isInView(inst.crumbs[i], view) && drawCrumb(inst, inst.crumbs[i])
 }
 //
 // The middle of a flower's head as it sways now (inst.headAt).
@@ -422,6 +423,9 @@ function fall(crumb, dt) {
   crumb.x += crumb.vx * dt
   crumb.y = Math.min(crumb.floor, crumb.y + crumb.vy * dt)
 }
+function isInView({ x, y }, view) {
+  return x < view.right && x + CRUMB_SIZE > view.left && y - CRUMB_SIZE < view.bottom && y > view.top
+}
 //
 // A crumb, fading as it goes.
 //
@@ -472,18 +476,16 @@ function bake(k) {
   return out
 }
 //
-// Some flowers painted on one canvas (a row a flower), grained: the stalks
-// and heads, its left side, are loaded as they lie; the root pieces, mostly
+// Some flowers painted on one canvas (a row a flower), grained: the stalks,
+// no wider than what is painted of them, and the heads are laid side by side; the root pieces, mostly
 // empty in all their states, without their empty part (ink-atlas.js).
 //
 function bakePage(k, sprite, plans) {
   const sets = plans.map(cellsOf)
   const canvas = paintRows(sets.map(set => [set.stalk, set.head, ...set.ground[0], ...set.ground[1]]), GRAIN_SEED)
-  const tops = document.createElement('canvas')
-  tops.width = Math.ceil(Math.max(...sets.map(({ head }) => head.ax + head.w + 1)) * BAKE_OVER)
-  tops.height = canvas.height
-  tops.getContext('2d').drawImage(canvas, 0, 0)
-  loadCells(k, sprite, tops, sets.flatMap(set => [set.stalk, set.head]))
+  sets.forEach(({ stalk }) => narrow(canvas, stalk))
+  const tops = sets.flatMap(set => [set.stalk, set.head])
+  loadCells(k, sprite, sideBySide(canvas, tops), tops)
   const pieces = sets.flatMap(set => set.ground.flat())
   InkAtlas.createSheet(k, `${sprite}-roots`, canvas, pieces.map(({ ax, ay, w, h }) => ({ x: ax * BAKE_OVER, y: ay * BAKE_OVER, w: w * BAKE_OVER, h: h * BAKE_OVER }))).forEach((ink, i) => (pieces[i].ink = ink))
   BakeCache.freeCanvas(canvas)
@@ -500,6 +502,50 @@ function bakePage(k, sprite, plans) {
     outer: plan.outer,
     cells: sets[i]
   }))
+}
+//
+// A stalk's cell without the empty columns at its two sides.
+//
+function narrow(canvas, cell) {
+  const w = Math.ceil(cell.w * BAKE_OVER)
+  const h = Math.ceil(cell.h * BAKE_OVER)
+  const { data } = canvas.getContext('2d').getImageData(cell.ax * BAKE_OVER, cell.ay * BAKE_OVER, w, h)
+  let from = 0
+  let to = w
+  while (from < to && isColumnClear(data, w, from)) from++
+  while (to > from && isColumnClear(data, w, to - 1)) to--
+  cell.x += from / BAKE_OVER
+  cell.ax += from / BAKE_OVER
+  cell.w = Math.min(cell.w - from / BAKE_OVER, (to - from) / BAKE_OVER)
+}
+function isColumnClear(data, w, x) {
+  for (let i = x * RGBA + RGBA - 1; i < data.length; i += w * RGBA) {
+    if (data[i]) return false
+  }
+  return true
+}
+//
+// Cells of a canvas on a new one in one row, CELL_EDGE px of what lies round each with it; each keeps its part of a px.
+//
+function sideBySide(canvas, cells) {
+  const spots = cells.map(({ ax, ay, w, h }) => {
+    const left = Math.floor(ax * BAKE_OVER) - CELL_EDGE
+    const top = Math.floor(ay * BAKE_OVER) - CELL_EDGE
+    return { left, top, w: Math.ceil((ax + w) * BAKE_OVER) + CELL_EDGE - left, h: Math.ceil((ay + h) * BAKE_OVER) + CELL_EDGE - top }
+  })
+  const out = document.createElement('canvas')
+  out.width = spots.reduce((sum, spot) => sum + spot.w, 0)
+  out.height = Math.max(...spots.map(spot => spot.h))
+  const ctx = out.getContext('2d')
+  let x = 0
+  cells.forEach((cell, i) => {
+    const { left, top, w, h } = spots[i]
+    ctx.drawImage(canvas, left, top, w, h, x, 0, w, h)
+    cell.ax += (x - left) / BAKE_OVER
+    cell.ay -= top / BAKE_OVER
+    x += w
+  })
+  return out
 }
 //
 // The outer humps' pictures (ARCHES, each in every state) on an atlas.

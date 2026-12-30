@@ -116,6 +116,17 @@ export function isBare({ cell, cols, rows, bares }, x1, y1, x2, y2) {
   const bottom = Math.min(rows, Math.ceil(y2 / cell))
   return left >= right || top >= bottom || countIn(bares, cols, left, top, right, bottom) === (right - left) * (bottom - top)
 }
+
+/**
+ * Whether a cell has nothing in it (it may be asked as soon as its part of the picture is read).
+ * @param {Object} inst - Solid inst
+ * @param {number} col - Its column
+ * @param {number} row - Its row
+ * @returns {boolean}
+ */
+export function isBareCell({ cols, solid }, col, row) {
+  return solid[row * cols + col] === CELL.BARE
+}
 //
 // How many cells of a kind lie above and left of each corner.
 //

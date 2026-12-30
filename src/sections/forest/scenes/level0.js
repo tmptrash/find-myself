@@ -95,6 +95,7 @@ import * as CaveSound from '../../cave/utils/cave-sound.js'
 import * as CaveScene from '../../cave/utils/cave-scene.js'
 import * as Soil from '../utils/forest-soil.js'
 import * as WoodRow from '../utils/forest-wood-row.js'
+import * as RowStrip from '../utils/forest-row-strip.js'
 import * as FlowerGrab from '../components/flower-grab.js'
 import { createLevelTransition } from '../../../utils/transition.js'
 import * as ShoreTree from '../utils/forest-shore-tree.js'
@@ -120,6 +121,7 @@ import * as ForestGroundLine from '../utils/forest-ground-line.js'
 import * as ForestCamera from '../utils/forest-camera.js'
 import { versioned } from '../../../utils/asset-url.js'
 import { alphaOf } from '../../../utils/canvas-strips.js'
+import * as StripPage from '../../../utils/strip-page.js'
 import * as StoneSeat from '../../../utils/stone-seat.js'
 import {
   applyParallaxPostFxToContext,
@@ -489,34 +491,15 @@ const PAR_TREE_HORIZ_BLEED = 200
 //
 const PARALLAX_DRAW_CULL_PAD = 48
 //
-// Width of one baked parallax column (px). Each column remembers the
-// vertical span of its non-transparent pixels, so empty sky above short
-// crowns and gaps between trunks are never blitted.
+// How finely the near row is asked how high it is solid from its bottom (px a column).
 //
 const PAR_COLUMN_W = 128
 const WORLD_MID_X = (LEFT_MARGIN + WORLD_W - RIGHT_MARGIN) * 0.5
-//
-// A parallax layer spans the screen and its own travel (over 3000 px on a
-// big one) — wider than many mobile GPUs take as one texture (often 4096),
-// which leaves the texture empty and draws it black. Each layer is baked
-// into tiles this wide (whole columns, so column runs only split at tile
-// edges): with its PAR_TILE_PAD border a tile stays under 2048 px, the size
-// every WebGL GPU takes.
-//
-const PAR_TILE_W = PAR_COLUMN_W * 15
-//
-// Tiles that size share a texture atlas with other sprites: each is baked
-// with a PAR_TILE_PAD px border repeating its edge pixels, and drawn from
-// inside it, so sampling at a drawn rect's edge (a scaled phone screen) never
-// picks up a neighbour sprite's texels as a thin line.
-//
-const PAR_TILE_PAD = 1
 //
 // Fully opaque alpha — rows below a near-row column's solid run hide every
 // farther layer, so those rows are trimmed from sky/far/mid draws.
 //
 const PAR_ALPHA_OPAQUE = 255
-const PAR_ALPHA_INK = 8
 //
 // Render scale of the offscreen backdrop (sky/far + mid rows) in
 // the settled colour world. Those layers are depth-blurred at bake time, so
@@ -531,10 +514,13 @@ const PAR_STILL_FRAMES = 3
 //
 const PAR_BACKDROP_CROP_PAD = 4
 //
-// Per live Kaplay instance: baked parallax sprite name → column bounds.
-// Keyed by k so a native-resolution engine reboot re-measures fresh bakes.
+// The top rows of the near row's solid columns, by engine (measureSolidTops).
 //
-const parallaxColumnBoundsByK = new WeakMap()
+const nearSolidTopsByK = new WeakMap()
+//
+// Where the far row is solid, by engine (solidBandOf).
+//
+const farSolidByK = new WeakMap()
 //
 // The trees of the backdrop's middle and near rows as birds need them, by engine and by
 // row (drawForestPictureTrees' answer).
@@ -849,9 +835,9 @@ const settledFor = new WeakSet()
 //
 const spotsByK = new WeakMap()
 //
-// The loaded tiles of the backdrop's rows, by engine (releaseForestBackdrop).
+// The backdrop's rows on the GPU, by engine (releaseForestBackdrop).
 //
-const parallaxTilesByK = new WeakMap()
+const parallaxRowsByK = new WeakMap()
 //
 // The hero falling into the lake breaks its surface this hard
 // (Lake.disturb, 1: a full splash).
@@ -1499,11 +1485,11 @@ export function cancelForestLevel0Prewarm() {
  * @param {Object} k - Kaplay instance
  */
 export function releaseForestBackdrop(k) {
-  const tiles = parallaxTilesByK.get(k)
-  if (!tiles) return
-  tiles.forEach(name => unloadSprite(k, name))
+  const rows = parallaxRowsByK.get(k)
+  if (!rows) return
+  rows.forEach(StripPage.release)
   unloadSprite(k, BG_STATIC_COLOR)
-  parallaxTilesByK.delete(k)
+  parallaxRowsByK.delete(k)
   CavePeek.release(k)
 }
 //
@@ -2018,9 +2004,10 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     inst.clouds = Clouds.create({
       k,
       x1: LEFT_MARGIN,
-      x2: WORLD_W - RIGHT_MARGIN,
+      x2: LEFT_MARGIN + VIEW_W,
       topY: TOP_MARGIN + FOREST_CLOUD_TOP_GAP,
-      shifts: [PAR_LAYER_MID, PAR_LAYER_NEAR].map(({ speed }) => () => ForestCamera.getParallaxDrawX(inst.camera, speed))
+      travel: GAME_W - VIEW_W,
+      shiftAt: pace => ForestCamera.getParallaxDrawX(inst.camera, pace)
     })
     createForestCloudLayer(k, inst)
     if (await forestBootstrapPause(bootstrap, 87, session)) return
@@ -3203,9 +3190,10 @@ function bakeParallaxLayer(k, layer, drawFn, postFxCfg) {
   ctx.translate(bleed, -worldY)
   drawFn(ctx, { x1: -bleed, x2: canvasW - bleed, floorY: FLOOR_Y, top: worldY, bottom: worldY + canvasH })
   applyParallaxPostFxToContext(ctx, canvasW, canvasH, postFxCfg)
-  parallaxColumnBoundsMap(k).set(name, measureParallaxColumnBounds(canvas, name === PAR_LAYER_NEAR.color))
+  name === PAR_LAYER_NEAR.color && nearSolidTopsByK.set(k, measureSolidTops(canvas))
   name === BG_PAR_TREE3_COLOR && skyTopRgbByK.set(k, sampleSkyTop(canvas, worldY))
-  loadParallaxTiles(k, name, canvas)
+  name === BG_PAR_TREE3_COLOR && farSolidByK.set(k, solidBandOf(canvas, bleed))
+  parallaxRowsOf(k).set(name, RowStrip.create(k, name, canvas))
   canvas.width = 0
   canvas.height = 0
 }
@@ -3217,89 +3205,41 @@ function parallaxLayerW(speed, horizBleed) {
   return LEFT_MARGIN + VIEW_W + Math.ceil((GAME_W - VIEW_W) * speed) + horizBleed * 2
 }
 //
-// Loads a baked parallax canvas as PAR_TILE_W wide tile sprites, each a texture of its own:
-// they are loaded anew at every entry, and a shared page never gives the place of an
-// unloaded picture out again — the narrow last ones took a new page (16 MB) every few visits.
+// The rows as they lie on the GPU of this k, by their names.
 //
-function loadParallaxTiles(k, name, canvas) {
-  for (let i = 0; i * PAR_TILE_W < canvas.width; i++) {
-    const w = Math.min(PAR_TILE_W, canvas.width - i * PAR_TILE_W)
-    const tile = document.createElement('canvas')
-    tile.width = w + PAR_TILE_PAD * 2
-    tile.height = canvas.height + PAR_TILE_PAD * 2
-    const ctx = tile.getContext('2d')
-    ctx.drawImage(canvas, i * PAR_TILE_W, 0, w, canvas.height, PAR_TILE_PAD, PAR_TILE_PAD, w, canvas.height)
-    extrudeTileEdges(ctx, tile.width, tile.height)
-    k.loadSprite(parallaxTileName(name, i), tile, { singular: true })
-    parallaxTilesOf(k).push(parallaxTileName(name, i))
-    tile.width = 0
-    tile.height = 0
+function parallaxRowsOf(k) {
+  parallaxRowsByK.has(k) || parallaxRowsByK.set(k, new Map())
+  return parallaxRowsByK.get(k)
+}
+//
+// How high each PAR_COLUMN_W px wide column of the near row is solid from its bottom up (its top row there):
+// farther layers are hidden behind that.
+//
+function measureSolidTops(canvas) {
+  const { width, height } = canvas
+  const alpha = alphaOf(canvas.getContext('2d'), width, height)
+  return Int32Array.from({ length: Math.ceil(width / PAR_COLUMN_W) }, (_, c) => columnSolidTop(alpha, width, height, c * PAR_COLUMN_W, Math.min(width, (c + 1) * PAR_COLUMN_W)))
+}
+//
+// The part of the far row nothing is seen through: all of it between its two bleeds, but for the blurred
+// rows at its top and bottom.
+//
+function solidBandOf(canvas, bleed) {
+  const { width, height } = canvas
+  const alpha = alphaOf(canvas.getContext('2d'), width, height)
+  const right = width - bleed
+  const mid = height >> 1
+  let top = mid
+  while (top > 0 && isRowSolid(alpha, width, top - 1, bleed, right)) top--
+  let bottom = mid
+  while (bottom < height && isRowSolid(alpha, width, bottom, bleed, right)) bottom++
+  return { left: bleed, right, top, bottom }
+}
+function isRowSolid(alpha, w, y, x1, x2) {
+  for (let x = x1; x < x2; x++) {
+    if (alpha[y * w + x] < PAR_ALPHA_OPAQUE) return false
   }
-}
-//
-// Repeats a padded tile's outermost pixels into its PAR_TILE_PAD border.
-//
-function extrudeTileEdges(ctx, w, h) {
-  const p = PAR_TILE_PAD
-  const c = ctx.canvas
-  ctx.drawImage(c, p, p, w - p * 2, 1, p, 0, w - p * 2, p)
-  ctx.drawImage(c, p, h - p - 1, w - p * 2, 1, p, h - p, w - p * 2, p)
-  ctx.drawImage(c, p, 0, 1, h, 0, 0, p, h)
-  ctx.drawImage(c, w - p - 1, 0, 1, h, w - p, 0, p, h)
-}
-function parallaxTileName(name, index) {
-  return `${name}-${index}`
-}
-function parallaxTilesOf(k) {
-  parallaxTilesByK.has(k) || parallaxTilesByK.set(k, [])
-  return parallaxTilesByK.get(k)
-}
-//
-// Column bounds registry for the live Kaplay instance (created on demand).
-//
-function parallaxColumnBoundsMap(k) {
-  let bounds = parallaxColumnBoundsByK.get(k)
-  if (!bounds) {
-    bounds = new Map()
-    parallaxColumnBoundsByK.set(k, bounds)
-  }
-  return bounds
-}
-//
-// Scans one baked parallax canvas in PAR_COLUMN_W strips: top/bottom rows
-// holding any ink, plus (optionally) the top of the fully opaque run that
-// reaches the canvas bottom — used to hide farther layers behind the near row.
-//
-function measureParallaxColumnBounds(canvas, withSolid) {
-  const w = canvas.width
-  const h = canvas.height
-  const alpha = alphaOf(canvas.getContext('2d'), w, h)
-  const count = Math.ceil(w / PAR_COLUMN_W)
-  const top = new Int32Array(count)
-  const bottom = new Int32Array(count)
-  const solidTop = withSolid ? new Int32Array(count) : null
-  for (let c = 0; c < count; c++) {
-    const x0 = c * PAR_COLUMN_W
-    const x1 = Math.min(w, x0 + PAR_COLUMN_W)
-    top[c] = firstInkRow(alpha, w, h, x0, x1, 0, 1)
-    bottom[c] = top[c] >= h ? 0 : firstInkRow(alpha, w, h, x0, x1, h - 1, -1) + 1
-    withSolid && (solidTop[c] = columnSolidTop(alpha, w, h, x0, x1))
-  }
-  return { top, bottom, solidTop, count, height: h }
-}
-//
-// First row (scanning from startY by step) with any pixel that can be seen
-// (PAR_ALPHA_INK: an AVIF leaves a trace of alpha where there was none)
-// in [x0, x1); h when scanning down finds nothing, -1 when scanning up.
-//
-function firstInkRow(alpha, w, h, x0, x1, startY, step) {
-  for (let y = startY; y >= 0 && y < h; y += step) {
-    const row = y * w
-    for (let x = x0; x < x1; x++) {
-      if (alpha[row + x] >= PAR_ALPHA_INK) return y
-    }
-  }
-  return step > 0 ? h : -1
+  return true
 }
 //
 // Top row of the fully opaque run touching the canvas bottom in [x0, x1);
@@ -4721,115 +4661,39 @@ function drawWorldSpriteSlice(k, x1, x2, earth, opacity = 1) {
   k.drawSprite(opts)
 }
 //
-// Draws only the on-screen slice of one parallax layer sprite, split into
-// baked columns so fully transparent rows are skipped. Rows at or below
-// bottomWorldY are hidden by an opaque nearer layer and are not drawn.
-//
-function drawParallaxLayerSlice(inst, layer, spriteName, opacity = 1, rgbTint = null, bottomWorldY = Infinity) {
-  const k = inst.k
-  const drawX = ForestCamera.getParallaxDrawX(inst.camera, layer.speed, layer.bleed)
-  const spriteW = parallaxLayerW(layer.speed, layer.bleed)
-  const { left: visLeft, right: visRight } = visibleWorldXRange(inst)
-  const sx0 = Math.max(visLeft, drawX) - drawX
-  const sx1 = Math.min(visRight, drawX + spriteW) - drawX
-  if (sx1 <= sx0 + 1) return
-  const slice = inst._parSlice ?? (inst._parSlice = {})
-  slice.sprite = spriteName
-  slice.drawX = drawX
-  slice.spriteW = spriteW
-  slice.worldY = layer.worldY
-  slice.worldH = layer.worldH
-  slice.opacity = opacity
-  slice.color = rgbTint ? k.rgb(rgbTint.r, rgbTint.g, rgbTint.b) : null
-  const yLimit = Math.min(layer.worldH, bottomWorldY - layer.worldY)
-  const cols = parallaxColumnBoundsByK.get(k)?.get(spriteName)
-  if (!cols) {
-    drawParallaxColumnRun(k, slice, sx0, sx1, 0, yLimit)
-    return
-  }
-  drawParallaxColumns(k, slice, cols, sx0, sx1, yLimit)
-}
-//
-// Walks the visible baked columns and merges neighbours with identical
-// vertical bounds into one draw — all runs share one texture, so they stay
-// in a single GPU batch.
-//
-function drawParallaxColumns(k, slice, cols, sx0, sx1, yLimit) {
-  const c0 = Math.max(0, Math.floor(sx0 / PAR_COLUMN_W))
-  const c1 = Math.min(cols.count - 1, Math.floor((sx1 - 1) / PAR_COLUMN_W))
-  let runX = sx0
-  let runY0 = 0
-  let runY1 = 0
-  for (let c = c0; c <= c1; c++) {
-    const y0 = cols.top[c]
-    const y1 = Math.min(cols.bottom[c], yLimit)
-    if (y0 === runY0 && y1 === runY1) continue
-    const x0 = Math.max(sx0, c * PAR_COLUMN_W)
-    drawParallaxColumnRun(k, slice, runX, x0, runY0, runY1)
-    runX = x0
-    runY0 = y0
-    runY1 = y1
-  }
-  drawParallaxColumnRun(k, slice, runX, sx1, runY0, runY1)
-}
-//
-// One sprite-space rectangle [x0, x1) × [y0, y1) of a parallax layer, cut
-// at its tiles' edges.
-//
-function drawParallaxColumnRun(k, slice, x0, x1, y0, y1) {
-  if (x1 <= x0 || y1 <= y0) return
-  const last = Math.floor((x1 - 1) / PAR_TILE_W)
-  for (let t = Math.floor(x0 / PAR_TILE_W); t <= last; t++) {
-    const tileX = t * PAR_TILE_W
-    drawParallaxTileRun(k, slice, t, Math.max(x0, tileX) - tileX, Math.min(x1, tileX + PAR_TILE_W) - tileX, y0, y1)
-  }
-}
-//
-// One rectangle inside one tile (tile-space x0..x1).
-//
-function drawParallaxTileRun(k, slice, tile, x0, x1, y0, y1) {
-  const w = x1 - x0
-  const h = y1 - y0
-  const texW = Math.min(PAR_TILE_W, slice.spriteW - tile * PAR_TILE_W) + PAR_TILE_PAD * 2
-  const texH = slice.worldH + PAR_TILE_PAD * 2
-  const opts = {
-    sprite: parallaxTileName(slice.sprite, tile),
-    pos: k.vec2(slice.drawX + tile * PAR_TILE_W + x0, slice.worldY + y0),
-    width: w,
-    height: h,
-    quad: { x: (x0 + PAR_TILE_PAD) / texW, y: (y0 + PAR_TILE_PAD) / texH, w: w / texW, h: h / texH },
-    anchor: 'topleft'
-  }
-  slice.opacity < 0.999 && (opts.opacity = slice.opacity)
-  slice.color && (opts.color = slice.color)
-  k.drawSprite(opts)
-}
-//
 // World Y from which the opaque near row hides everything behind it across
 // the whole visible slice (deepest solid column top wins).
 //
 function parallaxNearOccluderWorldY(inst) {
   const layer = PAR_LAYER_NEAR
-  const cols = parallaxColumnBoundsByK.get(inst.k)?.get(layer.color)
-  if (!cols?.solidTop) return Infinity
+  const tops = nearSolidTopsByK.get(inst.k)
+  if (!tops) return Infinity
   const drawX = ForestCamera.getParallaxDrawX(inst.camera, layer.speed, layer.bleed)
   const { left, right } = visibleWorldXRange(inst)
   const c0 = Math.max(0, Math.floor((left - drawX) / PAR_COLUMN_W))
-  const c1 = Math.min(cols.count - 1, Math.floor((right - drawX) / PAR_COLUMN_W))
+  const c1 = Math.min(tops.length - 1, Math.floor((right - drawX) / PAR_COLUMN_W))
   if (c1 < c0) return Infinity
   let solid = 0
   for (let c = c0; c <= c1; c++) {
-    solid = Math.max(solid, cols.solidTop[c])
+    solid = Math.max(solid, tops[c])
   }
   return layer.worldY + solid
 }
 //
-// Draws one parallax layer as a single opaque colour slice. Rows behind the
-// near row are culled below the near row's solid top.
+// Draws what is in sight of one parallax layer; of those behind the
+// near row nothing under the near row's solid top.
 //
 function drawParallaxLayer(inst, layer) {
+  const row = parallaxRowsByK.get(inst.k)?.get(layer.color)
+  if (!row) return
   const occluderY = layer === PAR_LAYER_NEAR ? Infinity : inst._parOccluderY ?? Infinity
-  drawParallaxLayerSlice(inst, layer, layer.color, 1, null, occluderY)
+  const drawX = ForestCamera.getParallaxDrawX(inst.camera, layer.speed, layer.bleed)
+  const { left, right } = visibleWorldXRange(inst)
+  const view = inst._parView ??= { left: 0, top: -Infinity, right: 0, bottom: 0 }
+  view.left = left - drawX
+  view.right = right - drawX
+  view.bottom = occluderY - layer.worldY
+  StripPage.onDraw(row, view, drawX, layer.worldY)
 }
 //
 // Settled colour world: renders the sky and the far tree row into a
@@ -5274,12 +5138,28 @@ function drawPlayfieldTopBar(inst) {
 // The backdrop pass starts from a whole screen of the sky's finished colour
 // (unless the playfield shows as a rounded window): the sky goes on over a
 // tall screen's playfield (the clouds drift there too), and the sky
-// layer's blurred edges fade into the same colour instead of a dark seam.
+// layer's blurred edges fade into the same colour instead of a dark seam. Only where that layer leaves it in sight: over
+// its solid part (farSolidByK) and under it, down to where the near row hides everything.
 //
 function drawSkyUnderlay(inst) {
   if (PLAYFIELD_ROUNDED) return
-  const k = inst.k
-  k.drawRect({ pos: k.vec2(0, 0), width: k.width(), height: k.height(), color: skyTopColor(inst), fixed: true })
+  const full = inst.k.height()
+  const solid = farSolidByK.get(inst.k)
+  if (!solid || !isFarSolidAcross(inst, solid)) return drawSkyBand(inst, 0, full)
+  drawSkyBand(inst, 0, Math.min(full, Math.ceil(forestWorldToScreenY(inst, PAR_LAYER_FAR.worldY + solid.top))))
+  drawSkyBand(inst, Math.max(0, Math.floor(forestWorldToScreenY(inst, PAR_LAYER_FAR.worldY + solid.bottom))), Math.min(full, Math.ceil(forestWorldToScreenY(inst, inst._parOccluderY))))
+}
+function drawSkyBand(inst, y1, y2) {
+  const { k } = inst
+  y2 > y1 && k.drawRect({ pos: k.vec2(0, y1), width: k.width(), height: y2 - y1, color: skyTopColor(inst), fixed: true })
+}
+//
+// Whether the far row is solid from the view's one side to the other.
+//
+function isFarSolidAcross(inst, solid) {
+  const drawX = ForestCamera.getParallaxDrawX(inst.camera, PAR_LAYER_FAR.speed, PAR_LAYER_FAR.bleed)
+  const { left, right } = visibleWorldXRange(inst, 0)
+  return left >= drawX + solid.left && right <= drawX + solid.right
 }
 function skyTopColor(inst) {
   if (inst._skyTopColor) return inst._skyTopColor
@@ -7261,7 +7141,7 @@ function onBranchTrampolineBounce(inst) {
 // True when parallax static layer exists from prewarm.
 //
 function forestParallaxSpritesPrewarmed(k) {
-  return Boolean((k.getSprite(BG_STATIC_COLOR) || EarthMerge.madeOn(k)) && k.getSprite(parallaxTileName(BG_PAR_TREE1_COLOR, 0)))
+  return Boolean((k.getSprite(BG_STATIC_COLOR) || EarthMerge.madeOn(k)) && parallaxRowsByK.get(k)?.has(BG_PAR_TREE1_COLOR))
 }
 //
 // Layout for anchor-fruit placement on the main tree canopy.

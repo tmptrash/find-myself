@@ -30,7 +30,7 @@ export const NEAR_SIDE = 1
 // head's radius: the hit test takes both in.
 //
 export const TAIL_REACH = 18
-export const SNOUT_REACH = 12.5
+export const SNOUT_REACH = 5.4
 export const SNOUT_DROP = 2.2
 //
 // The lower jaw, shut along the painted line of the mouth, swings JAW_OPEN rad down at full open.
@@ -54,25 +54,27 @@ const RIM = 0.8
 // A back plate from the side: its rear and front end in shares of the way between two segments, its top and bottom in
 // shares of the segment's radius; seen from the front it is BALL_HALF of the radius to either side. In a rage
 // (inst.anger) the plates bristle: their rear edges lift by PLATE_LIFT rad. The body stretched out, a plate is no longer than for PLATE_MOST of the radius (the first one: `neck`)
-// between the two. One plate more lies NECK_AT of the way from the first segment to the head, NECK_SIZE of the first one's size, seen only as the head is up.
+// between the two. It has no neck: its head sits right on the first plate, and as it is
+// lifted one plate more, as big as the first, fills the way between them (NECK_AT of it).
 //
 const PLATE = { back: -0.92, front: 0.32, top: -0.9, bottom: 0.56 }
 const BALL_HALF = 0.76
 const PLATE_LIFT = 0.3
 const PLATE_LIFT_REST = 0.03
 const PLATE_MOST = { neck: 1.6, body: 2.3 }
-const NECK_AT = 0.58
-const NECK_SIZE = 0.92
+const NECK_AT = 0.5
 //
 // The thorns, from segment THORN_FROM on (the neck has none), three painted ones in turn: `x`, `y` the middle of its root on
-// its picture (shares), `size` the picture's px to the segment's radius. The root stands THORN_AT of the
-// radius behind the segment's middle and THORN_ROOT over it. In a rage the thorns grow by THORN_GROW and stand up by THORN_RAGE rad.
+// its picture (shares), `size` the picture's px to the segment's radius. A thorn sits on its plate and goes wherever the plate
+// does: its root's middle stands THORN_AT rad before the plate's top (there the plate falls forward as steeply as the painted root does)
+// and THORN_SUNK of the radius under its edge, deep enough for the root's both ends to be behind the round plate. In a rage the thorns grow
+// by THORN_GROW and stand up, the root staying where it is: their tips come forward by THORN_RAGE of their height.
 // Seen from the front one is still THORN_THIN as wide.
 //
 const THORN_FROM = 2
 const THORNS = [{ x: 0.65, y: 0.9, size: 99 }, { x: 0.66, y: 0.9, size: 82 }, { x: 0.64, y: 0.86, size: 84 }]
-const THORN_AT = 0.06
-const THORN_ROOT = 0.76
+const THORN_AT = 0.14
+const THORN_SUNK = 0.17
 const THORN_RAGE = 0.5
 const THORN_GROW = 0.25
 const THORN_THIN = 0.35
@@ -81,7 +83,7 @@ const THORN_THIN = 0.35
 // higher: `tail`, `head`). Of a segment turned to the viewer it shows BELLY.half of the radius to either side, its lower corners rounded
 // off: that much up (BELLY.round) from BELLY.straight of the half on.
 //
-const BELLY = { top: 0.02, bottom: 0.98, tail: 0.72, head: 0.66, half: 0.62, round: 0.3, straight: 0.55 }
+const BELLY = { top: 0.02, bottom: 0.98, tail: 0.5, head: 0.66, half: 0.62, round: 0.3, straight: 0.55 }
 //
 // A leg is a painted strip from its hip over the knee and the ankle to the claw: its knee lies KNEE_AT along it, its ankle ANKLE_U,
 // and it bends round the knee from KNEE_FROM of the thigh to KNEE_TO of the shin's upper half. The ankle stands ANKLE_AT down the
@@ -96,18 +98,22 @@ const LEG_MOST_REACH = 0.96
 const ANKLE_AT = 0.5
 const ANKLE_BOW = 1.3
 //
-// The tail's pair of claws, rooted in the last segment's rear end TAIL_ROOT
-// of its radius behind its middle, TAIL_APART px off its middle line: spread TAIL_OPEN px and curling in over TAIL_CURL of a half
-// wave; now and then the two snap shut (inst.tailShut).
+// The tail's pair of claws, alike and mirrored, TAIL_SIZE as thick as painted. Both grow out of the last segment: their roots lie together under its
+// plate (TAIL_ROOT of its radius behind its middle, TAIL_OVER of it over it, the plate's own middle), from there they spread TAIL_OPEN px and curl
+// in over TAIL_CURL of a half wave; now and then the two snap shut (inst.tailShut).
 //
 const TAIL_STEPS = 9
-const TAIL_APART = 1.6
-const TAIL_OPEN = 6.6
-const TAIL_CURL = 0.92
-const TAIL_ROOT = 0.55
+const TAIL_SIZE = 0.72
+const TAIL_OPEN = 7
+const TAIL_CURL = 0.86
+const TAIL_ROOT = 0.45
+const TAIL_OVER = 0.12
 //
 // The head in its own frame (px forward, px down from its middle): its painted outline, and where its picture's corner lies.
+// It is drawn HEAD_SIZE as big as that frame has it, drawn in to its nape (NAPE), so that it stays on the neck.
 //
+const HEAD_SIZE = 0.78
+const NAPE = { x: -8, y: 2 }
 const HEAD = [[-6.2, -11.8], [-8.3, -10.6], [-9.8, -8.7], [-10.6, -5.9], [-10.9, -3.3], [-10.5, -0.9], [-9.6, 1.5], [-7.8, 3.6], [-5.4, 4.8], [-2.8, 5.3], [-0.6, 6.9], [2.3, 7.9], [6.2, 8.9], [11, 9.4], [15.8, 9.3], [20.7, 8.5], [23, 7.6], [24.3, 6], [24, 4.3], [22.6, 2.6], [20.7, 1.2], [17.8, -0.4], [15.2, -1.9], [13.4, -3.9], [11.2, -6.3], [8.3, -8.8], [5.2, -11.2], [2.5, -12.7], [-0.1, -13.4], [-2.5, -13.4], [-4.6, -12.9]]
 const HEAD_AT = { x: -11.59, y: -14.2 }
 const HEAD_MIDDLE = { x: 4, y: -1 }
@@ -176,8 +182,8 @@ const TONGUE_ROOT = 3
 const TONGUE_OVER = 1.7
 const TONGUE_STEPS = 10
 const TONGUE_LEN = 28
-const TONGUE_W = 1.9
-const TONGUE_TIP_W = 0.8
+const TONGUE_W = 1.5
+const TONGUE_TIP_W = 0.65
 const TONGUE_WAVE = 0.42
 const TONGUE_RATE = 24
 const TONGUE_CURL = 0.5
@@ -459,10 +465,10 @@ function drawPlate(inst, i) {
   const long = Math.min(Math.max(Math.hypot(front.x - seg.x, heightStep(seg, front)), 1), r * (i === 1 ? PLATE_MOST.neck : PLATE_MOST.body))
   const half = r * BALL_HALF
   const angle = (pitchOf(seg, front) + PLATE_LIFT_REST + PLATE_LIFT * inst.anger) * turned
-  i >= THORN_FROM && drawThorn(inst, i)
   const { balls } = Picture.TILES
   const x1 = mix(PLATE.back * long, -half, aside)
   const x2 = mix(PLATE.front * long, half, aside)
+  i >= THORN_FROM && drawThorn(inst, i, x1, x2, angle)
   drawTile(inst, i < THORN_FROM ? balls[0] : balls[1 + i % (balls.length - 1)], seg.x, seg.y, x1, PLATE.top * r, x2, PLATE.bottom * r, way, angle, inst.look.colors.lit)
 }
 //
@@ -470,8 +476,8 @@ function drawPlate(inst, i) {
 //
 function drawNeck(inst) {
   const [head, seg] = inst.segments
-  const half = seg.radius * BALL_HALF * NECK_SIZE
-  drawTile(inst, Picture.TILES.balls[0], mix(seg.x, head.x, NECK_AT), mix(seg.y, head.y, NECK_AT), -half, -half, half, half, inst.look.links[1], 0, inst.look.colors.lit)
+  const half = seg.radius * BALL_HALF
+  drawTile(inst, Picture.TILES.balls[0], mix(seg.x, head.x, NECK_AT), mix(seg.y, head.y, NECK_AT), -half, PLATE.top * seg.radius, half, PLATE.bottom * seg.radius, inst.look.links[1], 0, inst.look.colors.lit)
 }
 //
 // How much lower the segment in front lies, and by what angle the body goes
@@ -484,25 +490,25 @@ function pitchOf(seg, front) {
   return Math.atan2(heightStep(seg, front), Math.max(Math.abs(front.x - seg.x), Math.sin(seg.yaw) * seg.link))
 }
 //
-// The thorn on a segment's back (see THORNS), leaning back against the way
-// the segment goes; its root is under the plate, drawn after it.
+// The thorn on a segment's plate (see THORNS), that reaches from x1 to x2 along the body and is turned by `angle`; its root is
+// under the plate, drawn after it.
 //
-function drawThorn(inst, i) {
+function drawThorn(inst, i, x1, x2, angle) {
   const seg = inst.segments[i]
-  const pitch = pitchOf(seg, inst.segments[i - 1])
-  const turned = Math.cos(seg.yaw)
   const way = inst.look.links[i]
   const r = seg.radius
   const n = i % THORNS.length
   const { x, y, size } = THORNS[n]
   const tile = Picture.TILES.thorns[n]
   const scale = r / size * (1 + THORN_GROW * inst.anger)
-  const wide = tile.w * Picture.SHEET.w * scale * Math.max(THORN_THIN, Math.abs(turned))
+  const turned = Math.max(THORN_THIN, Math.abs(Math.cos(seg.yaw)))
+  const wide = tile.w * Picture.SHEET.w * scale * turned
   const high = tile.h * Picture.SHEET.h * scale
-  const rootX = seg.x - Math.cos(pitch) * turned * r * THORN_AT + Math.sin(pitch) * turned * r * THORN_ROOT
-  const rootY = seg.y - Math.sin(pitch) * Math.abs(turned) * r * THORN_AT - Math.cos(pitch) * r * THORN_ROOT
-  const angle = (pitch + THORN_RAGE * inst.anger) * turned
-  drawTile(inst, tile, rootX, rootY, -wide * x, -high * y, wide * (1 - x), high * (1 - y), way, angle, inst.look.colors.lit)
+  const rootX = ((x1 + x2) * HALF + (x2 - x1) * HALF * Math.sin(THORN_AT)) * way
+  const rootY = ((PLATE.top + PLATE.bottom) * HALF - (PLATE.bottom - PLATE.top) * HALF * Math.cos(THORN_AT) + THORN_SUNK) * r
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  drawTile(inst, tile, seg.x + rootX * cos - rootY * sin, seg.y + rootX * sin + rootY * cos, -wide * x, -high * y, wide * (1 - x), high * (1 - y), way, angle, inst.look.colors.lit, high * THORN_RAGE * inst.anger * turned)
 }
 //
 // A leg from its hip to its claw (see LEG_STATIONS); under the water line it is
@@ -588,10 +594,10 @@ function drawTail(inst) {
     for (let m = 0; m < TAIL_STEPS; m++) {
       const u = m / (TAIL_STEPS - 1)
       const along = end.radius * TAIL_ROOT + TAIL_REACH * u
-      const spread = (open * Math.sin(u * Math.PI * TAIL_CURL) + TAIL_APART * (1 - u)) * side
-      setStation(tail[m], end.x + tx * along + px * spread, end.y + ty * along + tx * spread, u)
+      const spread = open * Math.sin(u * Math.PI * TAIL_CURL) * side
+      setStation(tail[m], end.x + tx * along + px * spread, end.y - end.radius * TAIL_OVER + ty * along + tx * spread, u)
     }
-    drawStrip(inst, Picture.TILES.tails[side * tx > 0 ? 1 : 0], tail, 1, links[last], colors.lit)
+    drawStrip(inst, Picture.TILES.tails[side * tx > 0 ? 1 : 0], tail, TAIL_SIZE, links[last], colors.lit)
   }
 }
 //
@@ -721,16 +727,19 @@ function headPoint(inst, forward, down, out, aside = 0) {
   tiltedPoint(inst, forward * Math.cos(yaw) - aside * Math.sin(yaw), down, out)
 }
 //
-// A point `across` and `down` px from the head's centre as it shows, turned
-// with the pitch.
+// A point `across` and `down` px of its frame from the head's centre as it shows, drawn in to the
+// nape (see HEAD_SIZE) and turned with the pitch.
 //
 function tiltedPoint(inst, across, down, out) {
   const head = inst.segments[0]
-  const pitch = inst.headPitch * Math.cos(head.yaw)
+  const turned = Math.cos(head.yaw)
+  const pitch = inst.headPitch * turned
   const c = Math.cos(pitch)
   const s = Math.sin(pitch)
-  out.x = head.x + across * c - down * s
-  out.y = head.y + across * s + down * c
+  const px = mix(NAPE.x * turned, across, HEAD_SIZE)
+  const py = mix(NAPE.y, down, HEAD_SIZE)
+  out.x = head.x + px * c - py * s
+  out.y = head.y + px * s + py * c
 }
 //
 // How far the jaw is dropped now (rad): hissing or biting, and working it.
@@ -833,8 +842,8 @@ function drawTooth(inst, x, y, dx, dy, w) {
   headPoint(inst, x + dx, y + dy, to)
   setPoint(tooth[0], at.x, at.y)
   setPoint(tooth[1], to.x, to.y)
-  PolyBatch.addTaperedRibbon(batch, tooth, w + RIM, TOOTH_TIP_W + RIM, colors.contour, false)
-  PolyBatch.addTaperedRibbon(batch, tooth, w, TOOTH_TIP_W, colors.tooth, false)
+  PolyBatch.addTaperedRibbon(batch, tooth, w * HEAD_SIZE + RIM, TOOTH_TIP_W + RIM, colors.contour, false)
+  PolyBatch.addTaperedRibbon(batch, tooth, w * HEAD_SIZE, TOOTH_TIP_W, colors.tooth, false)
 }
 //
 // An eye on one flank of the head: narrower the further it has gone round, its slit upright.
@@ -849,15 +858,15 @@ function drawEye(inst, eye, flank) {
   if (seen < EYE_SEEN) return
   const way = flank
   const angle = inst.headPitch * turned
-  const wide = 1 + EYE_WIDE * inst.eyeWide
-  const small = 1 - PUPIL_SMALL * inst.eyeWide
+  const wide = HEAD_SIZE * (1 + EYE_WIDE * inst.eyeWide)
+  const small = HEAD_SIZE * (1 - PUPIL_SMALL * inst.eyeWide)
   const x = flankX(eye.ox, eye.oy, flank, yaw)
   tiltedPoint(inst, x, eye.oy, at)
   drawTile(inst, ball, at.x, at.y, -EYE_HALF * wide * seen, -EYE_HALF * wide, EYE_HALF * wide * seen, EYE_HALF * wide, way, angle, colors.lit)
   tiltedPoint(inst, x + (PUPIL.x + clampLook(eye.px) * PUPIL_X) * turned, eye.oy + PUPIL.y + clampLook(eye.py) * PUPIL_Y, at)
   drawTile(inst, pupil, at.x, at.y, -PUPIL.w * small * seen, -PUPIL.h * small, PUPIL.w * small * seen, PUPIL.h * small, way, angle, colors.lit)
   tiltedPoint(inst, x + GLINT.x * way * seen, eye.oy + GLINT.y, at)
-  drawTile(inst, glint, at.x, at.y, -GLINT.w * seen, -GLINT.h, GLINT.w * seen, GLINT.h, way, angle, colors.lit)
+  drawTile(inst, glint, at.x, at.y, -GLINT.w * HEAD_SIZE * seen, -GLINT.h * HEAD_SIZE, GLINT.w * HEAD_SIZE * seen, GLINT.h * HEAD_SIZE, way, angle, colors.lit)
 }
 //
 // One antenna (see FEELERS).
@@ -879,12 +888,13 @@ function drawFeeler(inst, which) {
     x += Math.cos(angle) * bit
     y += Math.sin(angle) * bit
   }
-  drawStrip(inst, Picture.TILES.feelers[feeler.side > 0 ? 0 : 1], pts, 1, wayOf(inst.segments[0]), colors.lit)
+  drawStrip(inst, Picture.TILES.feelers[feeler.side > 0 ? 0 : 1], pts, HEAD_SIZE, wayOf(inst.segments[0]), colors.lit)
 }
 //
-// A part of the picture in a box round a point (px forward and down from it), mirrored as its owner goes (`way`) and turned.
+// A part of the picture in a box round a point (px forward and down from it), mirrored as its owner goes (`way`) and turned; its top
+// leans `lean` px forward.
 //
-function drawTile(inst, tile, x, y, x1, y1, x2, y2, way, angle, color) {
+function drawTile(inst, tile, x, y, x1, y1, x2, y2, way, angle, color, lean = 0) {
   const { mesh } = inst.look
   const cos = Math.cos(angle)
   const sin = Math.sin(angle)
@@ -892,7 +902,7 @@ function drawTile(inst, tile, x, y, x1, y1, x2, y2, way, angle, color) {
   for (let c = 0; c < 4; c++) {
     const u = c % 2
     const v = c >> 1
-    const px = (u ? x2 : x1) * way
+    const px = ((u ? x2 : x1) + (v ? 0 : lean)) * way
     const py = v ? y2 : y1
     addVertex(inst, tile, u, v, x + px * cos - py * sin, y + px * sin + py * cos, color)
   }

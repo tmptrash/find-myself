@@ -96,9 +96,9 @@ const BODY_R_FRONT = 9.8
 const BODY_R_TAIL = 3.6
 //
 // How high the head's and a body segment's centre ride above the ground; the
-// head is carried higher so its mandibles hang down to the ground.
+// head only so much higher that it sits right on the first segment, with no neck.
 //
-export const HEAD_RIDE = 12
+export const HEAD_RIDE = 8.5
 const BODY_RIDE = 6
 //
 // The tail is carried lower than the front, on shorter legs: at its end

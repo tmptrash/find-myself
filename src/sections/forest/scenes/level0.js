@@ -157,8 +157,8 @@ const SOIL_DUST = FOREST_PAL.soilDust.map(forestRgb)
 const BOTTOM_MARGIN = 50
 const TOP_MARGIN = BOTTOM_MARGIN
 //
-// Clouds float this far under the playfield top, on their own layer (under
-// every world object, over the parallax forest).
+// Clouds float this far under the top of what the view shows of the playfield,
+// on their own layer (under every world object, over the parallax forest).
 //
 const FOREST_CLOUD_TOP_GAP = 6
 const FOREST_CLOUD_Z = CFG.visual.zIndex.background
@@ -2006,8 +2006,11 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       x1: LEFT_MARGIN,
       x2: LEFT_MARGIN + VIEW_W,
       topY: TOP_MARGIN + FOREST_CLOUD_TOP_GAP,
+      bandShare: inst.camera.viewH / GAME_H,
       travel: GAME_W - VIEW_W,
-      shiftAt: pace => ForestCamera.getParallaxDrawX(inst.camera, pace)
+      paces: [PAR_LAYER_FAR, PAR_LAYER_MID, PAR_LAYER_NEAR].map(layer => layer.speed),
+      shiftAt: pace => ForestCamera.getParallaxDrawX(inst.camera, pace),
+      dropAt: () => ForestCamera.getHangingDrawY(inst.camera)
     })
     createForestCloudLayer(k, inst)
     if (await forestBootstrapPause(bootstrap, 87, session)) return
@@ -2799,7 +2802,6 @@ function syncShoreBranchPlatform(inst) {
 // The stick on the centipede's back draws under the hero; the hanging,
 // falling and lying twigs behind the right big tree but over everything
 // on the ground, so they always show.
-//
 //
 // The nearest clouds drift over the parallax forest (drawn in the scene's onDraw, before
 // every object, with the clouds between its rows) and behind the level's big trees.

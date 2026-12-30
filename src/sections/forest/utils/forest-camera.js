@@ -262,6 +262,17 @@ export function getParallaxDrawX(inst, speed, horizBleed = 0) {
   const scroll = inst.k.getCamPos().x - inst.minCamX
   return scroll * (1 - speed) - horizBleed
 }
+
+/**
+ * How far down the view has gone from the playfield's top: what hangs in the
+ * sky, laid out under that top, is drawn as much lower to keep its place on
+ * the screen (a screen lower than the playfield never shows the top itself).
+ * @param {Object} inst - Camera instance from create()
+ * @returns {number} World px
+ */
+export function getHangingDrawY(inst) {
+  return inst.k.getCamPos().y - inst.minCamY
+}
 //
 // Sets the camera at the hero's X (led, moved over to the span shown,
 // clamped) and the eased camera Y, both on the whole-pixel grid, plus the

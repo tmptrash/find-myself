@@ -6,11 +6,16 @@ import { cutPicture, forgetPicture, lazyPicture, pictureOf } from './forest-pict
 //
 // Clouds of forest level 0, cut from assets/forest/clouds.png: a few of the
 // sheet's clouds drifting slowly left to right along the top of the
-// view: some before the parallax forest, some between its rows (DEPTH). Far up as they are, they all but hang there while the
-// camera goes along the level (LAYERS' `pace`), and are finished as the row behind which they are: the farther, the
-// softer and the paler, the smaller and the slower. Each wraps round from the right end of what the camera ever
-// shows of its depth to the left one. The sheet's faint white speckle round the clouds is cut
-// away (alpha under SPECK_ALPHA). The sheet loads once first asked for
+// view, some before the parallax forest, some between its rows (DEPTH). One
+// wind carries them all: those of one depth go together, none overtaking
+// another. As the camera goes along the level each depth goes with the row of
+// trees right behind it (`paces`), so a cloud keeps to the trees it floats
+// before, and the wind alone moves it over them; they keep their height on
+// the screen. Each depth is finished as the row behind which it is: the
+// farther, the softer and the paler, the smaller and the slower. Each cloud
+// wraps round from the right end of what the camera ever shows of its depth to
+// the left one. The sheet's faint white speckle round the clouds is cut away
+// (alpha under SPECK_ALPHA). The sheet loads once first asked for
 // (lazyPicture); sprites are baked once per live k.
 //
 const URL = 'forest/compact/clouds.webp'
@@ -42,18 +47,18 @@ export const DEPTH = { FAR: 0, MID: 1, FRONT: 2 }
 //
 const FAR_CONTRAST = 0.56
 //
-// Each depth's: which share of the camera's way it is passed by (`pace`), one cloud per `spacing` px, their size (world px per
+// Each depth's: one cloud per `spacing` px, their size (world px per
 // sheet px, a little random), drift speed (px/s, a little random), the
 // band they float in (`band` px from its top), which of the sheet's they are, and the finish of a row of trees that far
 // (`blur`: its tier; none: sharp).
 //
 const LAYERS = [
-  { pace: 0.02, spacing: 330, scale: 0.34, speed: 2, band: 230, looks: [1, 5, 7, 9], blur: 'background', grade: { ...FOREST_LAYER_GRADE.far, contrast: FAR_CONTRAST } },
-  { pace: 0.03, spacing: 400, scale: 0.38, speed: 3, band: 190, looks: [2, 4, 8, 11], blur: 'midground', grade: FOREST_LAYER_GRADE.mid },
-  { pace: 0.045, spacing: 520, scale: 0.43, speed: 4, band: 150, looks: [0, 3, 6, 10] }
+  { spacing: 330, scale: 0.34, speed: 2, band: 230, looks: [1, 5, 7, 9], blur: 'background', grade: { ...FOREST_LAYER_GRADE.far, contrast: FAR_CONTRAST } },
+  { spacing: 400, scale: 0.38, speed: 3, band: 190, looks: [2, 4, 8, 11], blur: 'midground', grade: FOREST_LAYER_GRADE.mid },
+  { spacing: 520, scale: 0.43, speed: 4, band: 150, looks: [0, 3, 6, 10] }
 ]
 const CLOUD_SCALE_JITTER = 0.2
-const CLOUD_SPEED_JITTER = 0.4
+const CLOUD_SPEED_JITTER = 0.06
 //
 // Room round a blurred cloud for its soft edge (of the blur).
 //
@@ -88,18 +93,22 @@ export function releaseForestClouds() {
  * @param {number} cfg.x1 - World X of the view's left end, the camera at the level's left one
  * @param {number} cfg.x2 - World X of the view's right end there
  * @param {number} cfg.topY - World Y of the bands' top
+ * @param {number} [cfg.bandShare=1] - How much of the bands' height they take (a low view: less, or they would float before the trunks)
  * @param {number} [cfg.travel=0] - How far the camera ever goes from there (px)
+ * @param {number[]} [cfg.paces] - By depth which share of the camera's way it is passed by (none: the camera never moves)
  * @param {(pace: number) => number} [cfg.shiftAt] - How far what is passed by at such a pace now stands off its place (px; none: the camera never moves)
+ * @param {() => number} [cfg.dropAt] - How far down from the bands' top the view has gone (px; none: it never does): they hang that much lower
  * @returns {Object} Clouds inst
  */
 export function create(cfg) {
-  const { k, x1, x2, topY, travel = 0, shiftAt = null } = cfg
+  const { k, x1, x2, topY, bandShare = 1, travel = 0, paces = [], shiftAt = null, dropAt = null } = cfg
   const maxW = Math.max(...CLOUDS.map(c => c.w)) * Math.max(...LAYERS.map(layer => layer.scale)) * (1 + CLOUD_SCALE_JITTER)
-  const layers = LAYERS.map(layer => {
-    const span = x2 - x1 + travel * layer.pace + maxW * 2
-    return { pace: layer.pace, span, clouds: cloudsOf(layer, span, topY) }
+  const layers = LAYERS.map((layer, depth) => {
+    const pace = paces[depth] ?? 0
+    const span = x2 - x1 + travel * pace + maxW * 2
+    return { pace, span, clouds: cloudsOf(layer, span, topY, bandShare) }
   })
-  return { k, layers, shiftAt, start: x1 - maxW, posScratch: k.vec2(0, 0) }
+  return { k, layers, shiftAt, dropAt, start: x1 - maxW, posScratch: k.vec2(0, 0) }
 }
 
 /**
@@ -114,6 +123,7 @@ export function onDraw(inst, depth) {
   if (!sprites) return
   const { pace, span, clouds } = inst.layers[depth]
   const shift = inst.shiftAt?.(pace) ?? 0
+  const drop = inst.dropAt?.() ?? 0
   const camX = k.getCamPos().x
   const halfView = k.width() / 2 / (k.getCamScale().x || 1) + VIEW_PAD
   const minX = camX - halfView
@@ -127,7 +137,7 @@ export function onDraw(inst, depth) {
     const x = shift + inst.start + ((cloud.offset + cloud.speed * t) % span)
     if (x + w < minX || x > maxX) continue
     pos.x = x
-    pos.y = cloud.y
+    pos.y = cloud.y + drop
     k.drawSprite({
       sprite: s.name,
       quad: s.quad,
@@ -140,7 +150,7 @@ export function onDraw(inst, depth) {
 //
 // A depth's clouds along its span. Those of a finished row are baked at their usual size, the sharp ones at the sheet's.
 //
-function cloudsOf({ spacing, scale, speed, band, looks, blur }, span, topY) {
+function cloudsOf({ spacing, scale, speed, band, looks, blur }, span, topY, bandShare) {
   const count = Math.max(1, Math.round(span / spacing))
   let left = []
   return Array.from({ length: count }, (_, i) => {
@@ -150,7 +160,7 @@ function cloudsOf({ spacing, scale, speed, band, looks, blur }, span, topY) {
       scale: (blur ? 1 : scale) * (1 + (Math.random() * 2 - 1) * CLOUD_SCALE_JITTER),
       speed: speed * (1 + (Math.random() * 2 - 1) * CLOUD_SPEED_JITTER),
       offset: (i + Math.random() * 0.5) / count * span,
-      y: topY + Math.random() * band
+      y: topY + Math.random() * band * bandShare
     }
   })
 }

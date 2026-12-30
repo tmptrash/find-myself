@@ -1,7 +1,7 @@
 //
 // What a frame of a scene costs, and what of it is for nothing:
 //   node frame.mjs [ready|menu|lesson-forest.0|lesson-cave.0] [portrait|landscape]
-// The page's time a frame, the draw calls, the heap's growth; the pieces drawn off the screen, those
+// The page's time a frame, the draw calls, the heap's growth and what it holds after a GC; the pieces drawn off the screen, those
 // drawn unseen (no opacity) and how many times over the screen is painted, each
 // with the code that draws it; the pictures on the GPU, the biggest of them,
 // the emptiest, and those not drawn once meanwhile.
@@ -27,6 +27,7 @@ await run(async (page, errors) => {
   await page.evaluate(startPlain)
   await play(page, PLAIN_SEC)
   const plain = await page.evaluate(endPlain)
+  plain.heap = await heldHeap(page)
   await page.evaluate(nameTextures, SCENE_INST)
   await page.evaluate(startLook, SCENE_INST)
   await play(page, LOOK_SEC)
@@ -42,10 +43,21 @@ async function play(page, sec) {
     isLevel && await page.keyboard.up(key)
   }
 }
-function report({ frames, draws, grown, sec }, { n, pushes, triangles, off, clear, over, by, textures }) {
+//
+// The heap after a GC (twice: what the first round of it lets go of holds more).
+//
+async function heldHeap(page) {
+  const cdp = await page.createCDPSession()
+  await cdp.send('HeapProfiler.collectGarbage')
+  await cdp.send('HeapProfiler.collectGarbage')
+  const { usedSize } = await cdp.send('Runtime.getHeapUsage')
+  await cdp.detach()
+  return usedSize
+}
+function report({ frames, draws, grown, sec, heap }, { n, pushes, triangles, off, clear, over, by, textures }) {
   const sorted = [...frames].sort((a, b) => a - b)
   say(`== ${scene}`)
-  say(`the page's time a frame: ${median(frames).toFixed(2)} ms, one in twenty over ${sorted[Math.floor(sorted.length * P95)].toFixed(2)}; draw calls ${(draws / frames.length).toFixed(0)}; the heap grows ${(grown / sec / 1e6).toFixed(1)} MB a second`)
+  say(`the page's time a frame: ${median(frames).toFixed(2)} ms, one in twenty over ${sorted[Math.floor(sorted.length * P95)].toFixed(2)}; draw calls ${(draws / frames.length).toFixed(0)}; the heap grows ${(grown / sec / 1e6).toFixed(1)} MB a second and holds ${mb(heap)} MB`)
   say(`drawn a frame: ${avg(pushes)} pieces, ${avg(triangles)} triangles; off the screen ${avg(off)} pieces, with no opacity ${avg(clear)}; the screen is painted ${(over / n).toFixed(1)} times over`)
   table('off the screen (pieces a frame)', 'off', q => (q / n).toFixed(1))
   table('with no opacity (pieces a frame)', 'clear', q => (q / n).toFixed(1))
@@ -58,7 +70,7 @@ function report({ frames, draws, grown, sec }, { n, pushes, triangles, off, clea
   say(`   made from: ${Object.entries(Object.groupBy(textures, t => t.kind)).map(([kind, list]) => `${kind} ${list.length} (${mb(bytes(list))} MB)`).join(', ')}`)
   const place = `${scene} ${view}`
   const numbers = [
-    ['frame', median(frames), 'мс'], ['p95', sorted[Math.floor(sorted.length * P95)], 'мс'], ['draws', draws / frames.length, ''], ['garbage', grown / sec / MB, 'МБ'],
+    ['frame', median(frames), 'мс'], ['p95', sorted[Math.floor(sorted.length * P95)], 'мс'], ['draws', draws / frames.length, ''], ['garbage', grown / sec / MB, 'МБ'], ['heap', heap / MB, 'МБ'],
     ['pieces', pushes / n, ''], ['triangles', triangles / n, ''], ['off', off / n, ''], ['clear', clear / n, ''], ['over', over / n, ''],
     ['textures', textures.length, ''], ['gpu', bytes(textures) / MB, 'МБ'], ['idle', bytes(idle) / MB, 'МБ']
   ]

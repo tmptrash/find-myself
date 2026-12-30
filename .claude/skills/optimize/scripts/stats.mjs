@@ -4,7 +4,8 @@
 //   node stats.mjs fix <area> <what> <was> <now> <proof>    one change, as it is done
 //   node stats.mjs back <area> <what> <was> <now> <why>     one tried and taken back
 //   node stats.mjs measure [frame] [leaks] [stay] [load] [memory] [files]    all of them if none is named
-//   node stats.mjs table                    all of it as Markdown tables, in Russian
+//   node stats.mjs summary                  the short table: a line a level, a line for the whole game
+//   node stats.mjs table                    the short table, then all of it as Markdown tables, in Russian
 // Both versions are measured in the same minutes, turn about: serve.mjs runs for the working tree (PORT)
 // and for that commit (BASE_PORT). ROUNDS times each: the animals live by chance, and one run of the very same
 // code differs from another by up to 15 %. A difference counts only where no run of the one version is among those of the other. Kept in OUT/optimize-stats.jsonl; a part measured again takes the place of its last numbers.
@@ -23,7 +24,7 @@ const FILE = outFile('optimize-stats.jsonl')
 const VIEWS = [['ready', 'desktop'], ['menu', 'desktop'], [FOREST, 'desktop'], [CAVE, 'desktop'], [FOREST, 'portrait'], [CAVE, 'portrait']]
 const SCENES = ['ready', 'menu', FOREST, CAVE]
 const PARTS = { frame: measureFrames, leaks: measureLeaks, stay: measureStay, load: measureLoad, memory: measureMemory, files: measureFiles }
-const COMMANDS = { start, fix: (...args) => note('fix', args), back: (...args) => note('back', args), measure, table }
+const COMMANDS = { start, fix: (...args) => note('fix', args), back: (...args) => note('back', args), measure, summary, table }
 const ROUNDS = +(process.env.ROUNDS || 3)
 //
 // Under this share a change is noise, whatever the runs say; growths are told in MB, not in per cent.
@@ -43,6 +44,18 @@ const NAMES = {
   cold: 'Первая загрузка', warm: 'Повторная загрузка', peak: 'Пик холстов при загрузке (телефон)',
   lines: 'Строк кода в src', js: 'Собранный код', assets: 'Папка assets', compact: 'Картинки, звуки и шрифты, которые грузит игра'
 }
+//
+// The short table's columns: what of a level goes there. A frame's time is told as the FPS the scripts alone would
+// allow. The loads and the canvases' peak are measured once a scene, not a view.
+//
+const FPS = 'fps'
+const SHORT = {
+  [FPS]: 'Запас FPS', over: 'Закраска экрана', gpu: 'Видеопамять', heap: 'Память JS', peak: 'Пик холстов', cold: 'Первая загрузка', warm: 'Повторная загрузка'
+}
+const ONCE = ['cold', 'warm']
+const PHONE_ONLY = 'peak'
+const TOTALS = { gpu: 'trips', heap: 'trips' }
+const NOTHING = '–'
 const [command, ...rest] = process.argv.slice(2)
 if (!COMMANDS[command]) throw new Error(`stats.mjs ${Object.keys(COMMANDS).join(' | ')}`)
 COMMANDS[command](...rest)
@@ -131,18 +144,70 @@ function sum(files) {
   return files.reduce((n, { size }) => n + size, 0)
 }
 //
-// The report's tables: the measures scene by scene, the changes, those taken back, what git counts.
+// Every measured number with its runs, both versions', by its place and name.
 //
-function table() {
-  const rows = read()
-  const { sha } = rows.find(({ kind }) => kind === 'start')
+function gather(rows) {
   const measures = new Map()
   rows.filter(({ kind }) => kind === 'measure').forEach(({ place, name, value, unit, when }) => {
     const key = `${place}|${name}`
     measures.has(key) || measures.set(key, { place, name, unit, before: [], after: [] })
     measures.get(key)[when].push(value)
   })
-  say('### Замеры\n\n| Где | Что | Было | Стало | Разница |\n|---|---|---:|---:|---:|')
+  return measures
+}
+//
+// The short table: what a level costs now against before, and the whole game: all the loads together, the memory after the trips
+// through all the scenes.
+//
+function summary() {
+  const measures = gather(read())
+  const names = Object.keys(SHORT)
+  say(`### Коротко по уровням\n\n| Где | ${Object.values(SHORT).join(' | ')} |\n|---|${names.map(() => '---:').join('|')}|`)
+  VIEWS.map(([scene, view]) => `${scene} ${view}`).sort((a, b) => orderOf(a) - orderOf(b)).forEach(place => {
+    say(`| ${placeName(place)} | ${names.map(name => brief(name, ofLevel(measures, place, name))).join(' | ')} |`)
+  })
+  say(`| **Вся игра** | ${names.map(name => brief(name, ofGame(measures, name))).join(' | ')} |`)
+  say('\n`→` настоящая разница, `≈` шум или без перемен, `–` не измерялось. Запас FPS: сколько кадров в секунду успели бы одни скрипты этого компьютера, без видеокарты; экран больше своей частоты не покажет. Закраска: сколько раз за кадр закрашен весь экран (меньше лучше, важно для планшетов). Вся игра: память после переходов по всем сценам, загрузки всех сцен вместе.')
+}
+function ofLevel(measures, place, name) {
+  const [scene, view] = place.split(' ')
+  const isPhone = view === 'portrait'
+  const hasPhone = VIEWS.some(([other, way]) => other === scene && way === 'portrait')
+  if (ONCE.includes(name)) return isPhone ? undefined : measures.get(`${scene}|${name}`)
+  if (name === PHONE_ONLY) return isPhone || !hasPhone ? measures.get(`${scene}|${name}`) : undefined
+  return measures.get(`${place}|${name === FPS ? 'frame' : name}`)
+}
+//
+// The scenes' loads are added up run by run, so that the sum has a spread of its own.
+//
+function ofGame(measures, name) {
+  if (TOTALS[name]) return measures.get(`${TOTALS[name]}|${name}`)
+  if (!ONCE.includes(name)) return undefined
+  const loads = SCENES.map(scene => measures.get(`${scene}|${name}`))
+  if (!loads.every(Boolean)) return undefined
+  const added = when => loads[0][when].map((_, run) => loads.reduce((total, load) => total + (load[when][run] ?? median(load[when])), 0))
+  return { unit: loads[0].unit, before: added('before'), after: added('after') }
+}
+function brief(name, measure) {
+  if (!measure?.before.length || !measure.after.length) return NOTHING
+  const isFps = name === FPS
+  const [before, after] = [measure.before, measure.after].map(list => isFps ? list.map(ms => 1000 / ms) : list)
+  const [was, now] = [median(before), median(after)]
+  const share = was ? (now - was) / was : 0
+  const unit = isFps ? '' : measure.unit
+  if (was === now) return shown(now, unit, isFps)
+  if (isNoise(Math.abs(share), before, after)) return `${shown(was, '', isFps)} ≈ ${shown(now, unit, isFps)}`
+  return `${shown(was, '', isFps)} → ${shown(now, unit, isFps)} (${share > 0 ? '+' : '−'}${Math.abs(share * 100).toFixed(0)} %)`
+}
+//
+// The report's tables: the short one, the measures scene by scene, the changes, those taken back, what git counts.
+//
+function table() {
+  const rows = read()
+  const { sha } = rows.find(({ kind }) => kind === 'start')
+  const measures = gather(rows)
+  summary()
+  say('\n### Замеры подробно\n\n| Где | Что | Было | Стало | Разница |\n|---|---|---:|---:|---:|')
   let last = null
   ;[...measures.values()].filter(({ before, after }) => before.length && after.length).sort(byPlace).forEach(({ place, name, unit, before, after }) => {
     const [was, now] = [median(before), median(after)]
@@ -170,9 +235,9 @@ function placeName(place) {
   const [scene, view] = place.split(' ')
   return `**${PLACES[scene] ?? scene}**${view ? `, ${VIEW_NAMES[view] ?? view}` : ''}`
 }
-function shown(value, unit) {
+function shown(value, unit, isWhole = false) {
   const size = Math.abs(value)
-  const digits = size >= 100 || Number.isInteger(value) ? 0 : size >= 10 ? 1 : 2
+  const digits = isWhole || size >= 100 || Number.isInteger(value) ? 0 : size >= 10 ? 1 : 2
   return `${value < 0 ? '−' : ''}${size.toFixed(digits)}${unit ? ` ${unit}` : ''}`
 }
 function change(name, before, after) {

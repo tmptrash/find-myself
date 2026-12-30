@@ -1916,7 +1916,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       leftCrown,
       branchPlatHome,
       branchPlatSegs: branchPlatBundle,
-      standing: { x: 0, y: 0, side: 0 },
       midges: createForestMidges(k, FLOOR_Y, { lakeX1, lakeX2, areFlies: true }),
       valeraOverGround: { x: 0, up: 0, beat: 0 },
       pit: null,
@@ -7058,16 +7057,12 @@ function isForestHeroStill(inst, char, grounded) {
   return grounded && Math.abs(char.pos.x - inst.lastHeroX) <= HERO_STILL_EPS
 }
 //
-// His body's middle while he stands still: the flies settle on him then, but not on a big tree's
+// The hero while he stands still: the flies settle on him then, but not on a big tree's
 // branch, where he is behind the leaves and they would be before them.
 //
 function standingForestHero(inst, hero, char) {
   if (isForestHeroUnseen(inst) || !Hero.standsStill(hero) || isHeroOnStartBranch(inst, char) || isHeroOnShoreBranch(inst, char)) return null
-  const { standing } = inst
-  standing.x = char.pos.x
-  standing.y = char.pos.y + Hero.bodyDy(hero)
-  standing.side = Hero.sideShare(hero)
-  return standing
+  return hero
 }
 //
 // Tomato burst on the ground — camera jolt, the centipede bolts home and every bird flies up or runs.

@@ -759,15 +759,6 @@ export function isLookingAbout(inst) {
 }
 
 /**
- * How far he is turned side on as he stands: 0 facing the player, -1 all the way to the left, 1 to the right.
- * @param {Object} inst - Hero instance
- * @returns {number}
- */
-export function sideShare(inst) {
-  return HeroGesture.turnShare(inst.gesture) * inst.direction
-}
-
-/**
  * Has him go on standing at ease: he does not squat of his own accord meanwhile (call it every frame).
  * @param {Object} inst - Hero instance
  */
@@ -792,7 +783,7 @@ export function spotUpLeg(inst, leg, up, out) {
  * @returns {Object} Shape: `kind` tells one pose from another
  */
 export function newShape() {
-  return { kind: 0, legs: null, top: 0, x: 0, y: 0, shakeX: 0, shakeY: 0, facing: 1, stretch: 0 }
+  return { kind: 0, legs: null, top: 0, x: 0, y: 0, shakeX: 0, shakeY: 0, facing: 1, stretch: 0, round: 0 }
 }
 
 /**
@@ -810,6 +801,7 @@ export function shapeNow(inst, out) {
   out.shakeX = shake.x
   out.shakeY = shake.y
   out.stretch = airPoseOn ? inst.air.stretch : 0
+  out.round = HeroPicture.ROUND_SIDE_ON * direction * (isStanding ? (HeroGesture.turnFrame(inst.gesture) + 1) / HeroGesture.TURN_FRAMES : 1)
 }
 
 /**
@@ -825,6 +817,7 @@ export function standingShape(legs, x, y, out) {
   out.shakeX = 0
   out.shakeY = 0
   out.stretch = 0
+  out.round = 0
 }
 
 /**
@@ -859,6 +852,20 @@ export function spotOnShape(shape, up, side, out) {
   out.x += shakeX
   out.y += shakeY
   return out
+}
+
+/**
+ * A place on his body's skin, going round with him as he turns.
+ * @param {Object} shape - Shape (shapeNow, standingShape)
+ * @param {number} up - 0 his soles … 1 the top of his head, not on his legs (isLegHigh)
+ * @param {number} round - How far round him it is as he faces the player (rad): 0 in front, below 0 to the left
+ * @param {{x: number, y: number}} out - Written: world px
+ * @returns {number} How much it faces the player: 1 in front, 0 on his outline, below 0 behind him
+ */
+export function spotRound(shape, up, round, out) {
+  const at = round + shape.round
+  spotOnShape(shape, up, Math.sin(at), out)
+  return Math.cos(at)
 }
 
 /**

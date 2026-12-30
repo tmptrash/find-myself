@@ -171,6 +171,13 @@ export const AIR_EYE_SPOTS = [{
 // The sheet is kept only as keyed (keyOutBackground): the picture drawn
 // back to its original's size is given back once its paper is keyed out.
 //
+//
+// How far his eyes go round him (rad) as he turns from facing the player to all the way side on: half their distance
+// apart as he faces the player (EYES_APART), and on to where the run body has its one eye.
+//
+const RUN_MIDDLE_X = RUN_EYE_X + (RUN_BODY.x + RUN_BODY.w / 2 - RUN_BODY.eyeX) * RUN_SCALE
+const EYES_APART = Math.asin((IDLE_EYE_SPOTS[1].x - IDLE_EYE_SPOTS[0].x) / 2 / TURN_EYE_DRUM)
+export const ROUND_SIDE_ON = EYES_APART + Math.asin((RUN_EYE_SPOTS[0].x - RUN_MIDDLE_X) / TURN_EYE_DRUM)
 const sheet = lazyPicture(URL, keyOutBackground, true)
 const FULL_TURN = Math.PI * 2
 let picture = null
@@ -272,13 +279,11 @@ export function turnEyeSpots(turn) {
   const [side] = RUN_EYE_SPOTS
   const y = mix(stays.y, side.y, turn)
   const idleMiddle = (stays.x + goes.x) / 2
-  const sideMiddle = RUN_EYE_X + (RUN_BODY.x + RUN_BODY.w / 2 - RUN_BODY.eyeX) * RUN_SCALE
-  const middle = mix(idleMiddle, sideMiddle, turn)
-  const apart = Math.asin((goes.x - idleMiddle) / TURN_EYE_DRUM)
-  const round = (apart + Math.asin((side.x - sideMiddle) / TURN_EYE_DRUM)) * turn
-  const spots = [{ x: middle + Math.sin(round - apart) * TURN_EYE_DRUM, y, r: stays.r, narrow: 1 }]
-  const narrow = Math.cos(round + apart) / Math.cos(apart)
-  return narrow < TURN_EYE_LEAST ? spots : [...spots, { x: middle + Math.sin(round + apart) * TURN_EYE_DRUM, y, r: goes.r, narrow }]
+  const middle = mix(idleMiddle, RUN_MIDDLE_X, turn)
+  const round = ROUND_SIDE_ON * turn
+  const spots = [{ x: middle + Math.sin(round - EYES_APART) * TURN_EYE_DRUM, y, r: stays.r, narrow: 1 }]
+  const narrow = Math.cos(round + EYES_APART) / Math.cos(EYES_APART)
+  return narrow < TURN_EYE_LEAST ? spots : [...spots, { x: middle + Math.sin(round + EYES_APART) * TURN_EYE_DRUM, y, r: goes.r, narrow }]
 }
 
 /**

@@ -303,7 +303,7 @@ export function eat(inst, f, box = null) {
  * @param {Object} inst - Fireflies instance
  * @param {{x: number, y: number}|null} [heroPos=null] - The hero's centre (null: none)
  * @param {boolean} [airborne=false] - Whether he is off the ground
- * @param {{x: number, y: number, side: number}|null} [standing=null] - His body's middle while he stands still: they settle on him (null: they scatter)
+ * @param {Object|null} [standing=null] - Hero instance while he stands still: they settle on him (null: they scatter)
  */
 export function onUpdate(inst, heroPos = null, airborne = false, standing = null) {
   const dt = inst.k.dt()
@@ -369,6 +369,7 @@ export function onUpdate(inst, heroPos = null, airborne = false, standing = null
 export function onDraw(inst, view) {
   const k = inst.k
   const t = k.time()
+  HeroSeats.settle(inst.seats, inst.ambient, k.dt())
   drawAmbient(inst, isAbroad, t, view)
   inst.sparks.forEach(s => {
     const fade = s.life / s.maxLife
@@ -388,13 +389,13 @@ export function onDrawNest(inst, view) {
   drawAmbient(inst, isByNest, t, view)
 }
 //
-// Its lamp burning on, and the way it is turned.
+// Its lamp burning on, and the way it is turned (sitting it stays as it is, whatever it is carried by).
 //
 function burnOn(f, dt, t) {
   FireflyPicture.burnLamp(f, dt, t)
   const pace = dt > 0 ? (f.x - f.lastX) / dt : 0
   f.lastX = f.x
-  Math.abs(pace) > TURN_FROM && (f.facing += (Math.sign(pace) - f.facing) * Math.min(1, dt * TURN_RATE))
+  !f.sits && Math.abs(pace) > TURN_FROM && (f.facing += (Math.sign(pace) - f.facing) * Math.min(1, dt * TURN_RATE))
 }
 function isAbroad({ state }) {
   return state === STATE.FREE || state === STATE.PERCHING || state === STATE.PERCHED || state === STATE.ON_HERO
@@ -410,7 +411,7 @@ function drawAmbient(inst, isOf, t, view) {
   for (let i = 0; i < ambient.length; i++) {
     const f = ambient[i]
     if (!isOf(f) || isOutOfView(f, view)) continue
-    const seen = FireflyPicture.shownOf(f) * f.fade * f.vis
+    const seen = FireflyPicture.shownOf(f) * f.fade * f.vis * f.seen
     FireflyPicture.drawGlow(look, f.x, f.y, f.size, seen)
     f.state === STATE.PERCHED && Glow.drawGlow(k, f.x, f.y, PERCH_HALO_R, inst.glowRgb, PERCH_HALO_OPACITY * seen)
   }
@@ -418,7 +419,7 @@ function drawAmbient(inst, isOf, t, view) {
     const f = ambient[i]
     if (!isOf(f) || isOutOfView(f, view)) continue
     const rests = f.sits || f.state === STATE.PERCHED
-    FireflyPicture.drawBody(look, f.x, f.y, f.size, f.facing, rests ? 0 : t + f.phase, FireflyPicture.shownOf(f), f.fade * f.vis)
+    FireflyPicture.drawBody(look, f.x, f.y, f.size, f.facing, rests ? 0 : t + f.phase, FireflyPicture.shownOf(f), f.fade * f.vis * f.seen)
   }
 }
 function isOutOfView(f, view) {
@@ -662,8 +663,8 @@ function callToHero(inst, standing, dt) {
   const called = HeroSeats.invite(inst.seats, inst.ambient, HERO_REACH, f => f.state === STATE.FREE && isClearToHero(inst, f))
   called && (called.state = STATE.ON_HERO)
 }
-function isClearToHero({ isOpen, seats }, f) {
-  return !isOpen || isOpen((f.x + seats.x) * HALF, (f.y + seats.y) * HALF)
+function isClearToHero({ isOpen, seats: { shape } }, f) {
+  return !isOpen || isOpen((f.x + shape.x) * HALF, (f.y + shape.y) * HALF)
 }
 function stepOnHero(inst, f, dt) {
   f.fade = Math.min(1, f.fade + dt / RELIGHT_FADE)

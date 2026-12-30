@@ -1,3 +1,4 @@
+import { CFG } from '../../../cfg.js'
 import * as FireflyPerch from '../../../utils/firefly-perch.js'
 import * as HeroSeats from '../../../utils/hero-seats.js'
 import * as FireflyPicture from './forest-firefly-picture.js'
@@ -30,7 +31,7 @@ const MIDGE_Z = 14
 // They are fireflies: each has a lamp that burns steadily and dims for a moment now and then (forest-firefly-picture.js). Burning
 // it rises slowly (at LIFT px/s) and sinks (SINK) as its lamp is down, so the light draws a little hook in the air, as the real
 // ones do. It faces the way it flies (turning at TURN_RATE per s, once it goes faster
-// than TURN_FROM px/s), its body hanging with the tail down, its lamp there.
+// than TURN_FROM px/s; sitting it stays as it is, whatever it is carried by), its body hanging with the tail down, its lamp there.
 //
 const HALF = 0.5
 const LIFT = 1.4
@@ -98,18 +99,23 @@ const MIDGE_DRIFT_DECAY = 1.2
 // SHY.back: 1/s), never faster than SHY.pace px/s: sent there at once, they jerked round him as he
 // jumped among them. Its own place — where its
 // wander has it in its swarm's band — is not changed by him: with him standing they are all back
-// there, before him too. Once he stands a few of those within SEATS_REACH px settle on him
+// there, past him too, but behind his back: within ROOM px of his middle those that neither sit on him nor come to
+// him nor have left him within the last LEAVES s are drawn under him (BEHIND_Z) — hanging in the air before him
+// they seemed to sit on him and not to move as he bent. Once he stands a few of those within SEATS_REACH px settle on him
 // (hero-seats.js), and as he runs or jumps they are flung off him back to their places.
 //
 const SEATS_REACH = 170
 const SHY_LEAST = 0.01
+const ROOM = { x: 44, y: 62 }
+const LEAVES = 1.2
+const BEHIND_Z = CFG.visual.zIndex.player - 0.5
 const SHY = { near: 96, from: 40, leap: 120, rise: 0.28, calm: 1, out: 5.5, back: 2.8, pace: 190, lift: 0.4 }
 const MIDGE_LEAST_DT = 0.001
 //
 // Strewn ones are drawn in three layers: those flying, those sitting on what stands behind whoever walks
 // by, and those at a spot in front of him.
 //
-const LAYER = { FLYING: 0, RESTING: 1, FRONT: 2 }
+const LAYER = { FLYING: 0, RESTING: 1, FRONT: 2, BEHIND: 3 }
 /**
  * Creates the midges: a swarm over the lake, thicker by its shore. More
  * swarms come by gatherForestMidges.
@@ -137,6 +143,7 @@ export function createForestMidges(k, floorY, { lakeX1, lakeX2, z = MIDGE_Z, are
     maxY: floorY - MIDGE_WATER_BOTTOM
   })
   addMidgesLayer(ctrl, z)
+  addMidgesLayer(ctrl, BEHIND_Z, LAYER.BEHIND)
   return ctrl
 }
 
@@ -201,7 +208,7 @@ export function setForestMidgeCount(ctrl, n) {
  * @param {number} dt - Delta time
  * @param {number} [worldLife=1] - Post-L meditation fade (0 = frozen/hidden)
  * @param {{x: number, y: number}|null} [hero=null] - The hero's middle, if he is about: they shy off him (see SHY)
- * @param {{x: number, y: number, side: number}|null} [standing=null] - His body's middle while he stands still: they settle on him
+ * @param {Object|null} [standing=null] - Hero instance while he stands still: they settle on him
  */
 export function updateForestMidges(ctrl, dt, worldLife = 0, hero = null, standing = null) {
   if (!ctrl?.midges) return
@@ -238,7 +245,8 @@ export function updateForestMidges(ctrl, dt, worldLife = 0, hero = null, standin
     else stepFree(ctrl, m, dt)
     const pace = (m.x - m.lastX) / Math.max(dt, MIDGE_LEAST_DT)
     m.lastX = m.x
-    Math.abs(pace) > TURN_FROM && (m.facing += (Math.sign(pace) - m.facing) * Math.min(1, dt * TURN_RATE))
+    placeByHero(ctrl.scare, m, dt)
+    !m.sits && Math.abs(pace) > TURN_FROM && (m.facing += (Math.sign(pace) - m.facing) * Math.min(1, dt * TURN_RATE))
   }
 }
 /**
@@ -324,6 +332,8 @@ function makeMidge(x, y, role) {
     offVx: 0,
     offVy: 0,
     fear: 0,
+    isBehind: false,
+    offHimFor: Infinity,
     role,
     radius: MIDGE_RADIUS_MIN + Math.random() * (MIDGE_RADIUS_MAX - MIDGE_RADIUS_MIN),
     speed: MIDGE_SPEED_MIN + Math.random() * (MIDGE_SPEED_MAX - MIDGE_SPEED_MIN),
@@ -434,6 +444,13 @@ function shyOff(m, scare, dt) {
   m.offY += m.offVy * dt
 }
 //
+// Whether it flies behind him (see ROOM).
+//
+function placeByHero(scare, m, dt) {
+  m.offHimFor = m.seat >= 0 ? 0 : m.offHimFor + dt
+  m.isBehind = m.offHimFor > LEAVES && scare.isNear && Math.abs(m.x - scare.x) < ROOM.x && Math.abs(m.y - scare.y) < ROOM.y
+}
+//
 // Its lamp and what it does to its flight.
 //
 function burnMidge(m, dt, t, { minY }) {
@@ -469,23 +486,25 @@ function drawForestMidges(k, ctrl, layer) {
   const zoom = (typeof camScale === 'object' ? camScale.x : camScale) || 1
   const half = ctrl.isWhole ? Infinity : k.width() / (2 * zoom) + MIDGE_DRAW_CULL_PAD
   const time = k.time()
+  layer === LAYER.FLYING && HeroSeats.settle(ctrl.seats, ctrl.midges, k.dt())
   if (ctrl.areFlies) return drawFlies(ctrl, layer, camX, half, time, life)
   for (const m of ctrl.midges) {
-    layerOf(m) === layer && isMidgeSeen(m, camX, half) && FireflyPicture.drawGlow(ctrl.look, m.x, m.y, m.radius * m.grow, FireflyPicture.shownOf(m) * life)
+    layerOf(m) === layer && isMidgeSeen(m, camX, half) && FireflyPicture.drawGlow(ctrl.look, m.x, m.y, m.radius * m.grow, FireflyPicture.shownOf(m) * life * m.seen)
   }
   for (const m of ctrl.midges) {
-    layerOf(m) === layer && isMidgeSeen(m, camX, half) && FireflyPicture.drawBody(ctrl.look, m.x, m.y, m.radius * m.grow, m.facing, m.sits ? 0 : time + m.beat, FireflyPicture.shownOf(m), life)
+    layerOf(m) === layer && isMidgeSeen(m, camX, half) && FireflyPicture.drawBody(ctrl.look, m.x, m.y, m.radius * m.grow, m.facing, m.sits ? 0 : time + m.beat, FireflyPicture.shownOf(m), life * m.seen)
   }
 }
 function drawFlies(ctrl, layer, camX, half, time, life) {
   for (const m of ctrl.midges) {
-    layerOf(m) === layer && isMidgeSeen(m, camX, half) && FlyPicture.onDraw(ctrl.look, m.x, m.y, m.radius * m.grow, m.facing, time + m.beat, Boolean(m.sits), life)
+    layerOf(m) === layer && isMidgeSeen(m, camX, half) && FlyPicture.onDraw(ctrl.look, m.x, m.y, m.radius * m.grow, m.facing, time + m.beat, Boolean(m.sits), life * m.seen)
   }
 }
-function layerOf({ isFront, perch, sits }) {
+function layerOf({ isBehind, isFront, perch, sits }) {
+  if (isBehind) return LAYER.BEHIND
   if (isFront) return LAYER.FRONT
   return perch && sits ? LAYER.RESTING : LAYER.FLYING
 }
 function isMidgeSeen(m, camX, half) {
-  return !m.caught && Math.abs(m.x - camX) < half
+  return !m.caught && m.seen > 0 && Math.abs(m.x - camX) < half
 }

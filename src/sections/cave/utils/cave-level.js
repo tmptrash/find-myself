@@ -1262,7 +1262,6 @@ function build(k) {
     terrain,
     front,
     deathFlies: DeathFireflies.create({ k, z: Z_DEATH_FLIES }),
-    standing: { x: 0, y: 0, side: 0 },
     haggy: Haggy.create({ k, seed: HAGGY_SEED, at: haggyStart(kept?.haggy), least: Beast.ROOMY }),
     haggyDare: HaggyPrey.createDare(),
     haggyCtx: { view: { left: 0, top: 0, right: 0, bottom: 0 }, prey: [], onEat: null, beings: [], poles: [], onSeize: null, onJaws: null, onBite: null, onDrop: null, onGrip: null, onWet: null },
@@ -2639,16 +2638,10 @@ function heroPos(inst) {
   return inst.dead || inst.underLake || heroHidden(inst) || !char?.exists?.() ? null : char.pos
 }
 //
-// His body's middle while he stands still: the fireflies settle on him then.
+// The hero while he stands still: the fireflies settle on him then.
 //
 function standingHero(inst) {
-  const pos = heroPos(inst)
-  if (!pos || !Hero.standsStill(inst.heroInst)) return null
-  const { standing } = inst
-  standing.x = pos.x
-  standing.y = pos.y + Hero.bodyDy(inst.heroInst)
-  standing.side = Hero.sideShare(inst.heroInst)
-  return standing
+  return heroPos(inst) && Hero.standsStill(inst.heroInst) ? inst.heroInst : null
 }
 //
 // The layers panel's `hidden hero` ticked (a debug aid): the hero is

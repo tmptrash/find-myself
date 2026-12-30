@@ -6,11 +6,12 @@
 // Head-to-tail length and the number of body sections along it (one per
 // segment behind the head). A section is the shorter the nearer the tail:
 // the last one is SECTION_TAIL of the first (GAPS: from each segment to the
-// one in front of it, OFFSETS: from the head to each).
+// one in front of it, OFFSETS: from the head to each). The head is only HEAD_GAP of a section before the first segment: it lies on its plate.
 //
 const SEGMENT_COUNT = 17
 const BODY_LENGTH = 150
 const SECTION_TAIL = 0.42
+const HEAD_GAP = 0.72
 const GAPS = sectionGaps()
 const OFFSETS = GAPS.map((_, i) => GAPS.slice(0, i + 1).reduce((sum, gap) => sum + gap, 0))
 //
@@ -98,7 +99,7 @@ const BODY_R_TAIL = 3.6
 // How high the head's and a body segment's centre ride above the ground; the
 // head only so much higher that it sits right on the first segment, with no neck.
 //
-export const HEAD_RIDE = 8.5
+export const HEAD_RIDE = 9.2
 const BODY_RIDE = 6
 //
 // The tail is carried lower than the front, on shorter legs: at its end
@@ -595,7 +596,7 @@ function segmentYaw(seg) {
 //
 function sectionGaps() {
   const last = SEGMENT_COUNT - 2
-  const shares = Array.from({ length: SEGMENT_COUNT - 1 }, (_, i) => 1 - (1 - SECTION_TAIL) * i / last)
+  const shares = Array.from({ length: SEGMENT_COUNT - 1 }, (_, i) => i ? 1 - (1 - SECTION_TAIL) * i / last : HEAD_GAP)
   const all = shares.reduce((sum, share) => sum + share, 0)
   return [0, ...shares.map(share => share * BODY_LENGTH / all)]
 }

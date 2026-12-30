@@ -3,17 +3,17 @@ import { applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 //
 // The centipede's parts, cut from flatline's painting of it (assets/forest/refs/centipede_painted.png) onto one sheet
 // (assets/forest/centipede_kit.png): the round back plates and their thorns, the belly, the head with its brow, eye and
-// pupil apart, a white spot for flat colours. Legs, tail claws and antennae lie on it pulled straight, the way they are laid along their bent
+// pupil apart, a white spot for flat colours. Legs, tail claws, antennae and the fang that is its lower jaw (in the painting's colours) lie on it pulled straight, the way they are laid along their bent
 // lines (predator-draw.js). The sheet is baked whole, once per live k, as fine as the screen shows it.
 //
 const URL = 'forest/compact/centipede_kit.webp'
-const SPRITE = 'forest0-centipede-v2'
+const SPRITE = 'forest0-centipede-v3'
 const SEED = 8147
 //
 // Seen as small as it is in the game its lit spots and dark rims run together: it is graded a little stronger than painted.
 //
 const GRADE = { contrast: 1.1, saturation: 1.15, grain: 0.12 }
-export const SHEET = { w: 1100, h: 540 }
+export const SHEET = { w: 1100, h: 640 }
 //
 // The sheet's px to a world px, and the bake's: FINER than the screen's, within DENSITY.
 //
@@ -35,7 +35,8 @@ const PARTS = {
   eye: [480, 266, 85, 85],
   pupil: [407, 426, 33, 49],
   glint: [750, 494, 36, 24],
-  white: [794, 494, 8, 8]
+  white: [794, 494, 8, 8],
+  jaw: [6, 540, 284, 92]
 }
 //
 // The parts in shares of the sheet: { x, y, w, h }.

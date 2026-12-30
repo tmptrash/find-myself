@@ -1,5 +1,5 @@
 import * as BootLoader from './boot-loader.js'
-import { getActiveSceneName } from './engine-switch.js'
+import { getActiveSceneName, isCanvasResized } from './engine-switch.js'
 import { rebootIntoActiveScene } from './scene-reboot.js'
 import { fitPageSize } from './page-size.js'
 import { areRebootsHeld } from './reboot-hold.js'
@@ -101,10 +101,13 @@ export function installWindowResizeReboot() {
   //
   // A window that grows back from the background without a 'resize' (an
   // Android tablet's home-screen app) still grows the visual viewport and
-  // the page's root: either is looked at as a resize.
+  // the page's root: either is looked at as a resize. So is the page's body, which
+  // holds the canvas.
   //
   window.visualViewport?.addEventListener('resize', onWindowResize)
-  new ResizeObserver(onWindowResize).observe(document.documentElement)
+  const observer = new ResizeObserver(onWindowResize)
+  observer.observe(document.documentElement)
+  observer.observe(document.body)
   onWindowResize()
 }
 function onVisibilityChange() {
@@ -140,12 +143,16 @@ function isKeyboardOver() {
 
 function onWindowResize() {
   if (isKeyboardOver()) return
-  const w = window.innerWidth
-  const h = window.innerHeight
-  if (Math.abs(w - lastW) < MIN_SIZE_DELTA && Math.abs(h - lastH) < MIN_SIZE_DELTA) return
+  if (isLaidOut()) return
   coverCanvas()
   clearTimeout(resizeTimer)
   resizeTimer = setTimeout(() => applyWindowResize(), RESIZE_DEBOUNCE_MS)
+}
+//
+// Whether the game is laid out for the size it has: the window's as noted, the canvas's as its engine took over.
+//
+function isLaidOut() {
+  return Math.abs(window.innerWidth - lastW) < MIN_SIZE_DELTA && Math.abs(window.innerHeight - lastH) < MIN_SIZE_DELTA && !isCanvasResized(MIN_SIZE_DELTA)
 }
 //
 // A loader already up (a level loading, a scene change) is not this one's
@@ -170,12 +177,12 @@ async function applyWindowResize() {
     resizeTimer = setTimeout(applyWindowResize, HELD_RETRY_MS)
     return
   }
-  const w = window.innerWidth
-  const h = window.innerHeight
-  if (!stale && Math.abs(w - lastW) < MIN_SIZE_DELTA && Math.abs(h - lastH) < MIN_SIZE_DELTA) {
+  if (!stale && isLaidOut()) {
     uncoverCanvas()
     return
   }
+  const w = window.innerWidth
+  const h = window.innerHeight
   const turned = w > h !== lastW > lastH
   turned && (rebootTimes.length = 0)
   lastW = w

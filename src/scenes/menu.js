@@ -637,8 +637,7 @@ export function loadMenuArt(k) {
  * @param {boolean} forestRuns - The level started is the forest (it draws those pictures)
  */
 export function releaseMenuAssets(k, forestRuns) {
-  menuForestPiecesByK.get(k)?.forEach(({ row, sprite }) => (row ? StripPage.release(row) : unloadSprite(k, sprite)))
-  menuForestPiecesByK.delete(k)
+  releaseForestPieces(k)
   menuForestBackdropCache.forEach(layers => layers.forEach(layer => freeCanvas(layer.canvas)))
   menuForestBackdropCache.clear()
   CaveMenuBg.release(k)
@@ -1703,23 +1702,31 @@ function keepForestLayers(layers, cacheKey) {
   return layers
 }
 //
-// Uploads the forest layers once per live k (keyed by k, so a fresh engine
-// after a resolution swap re-uploads instead of finding an empty registry).
+// Uploads the forest layers once per live k and screen size (keyed by k, so a fresh engine
+// after a resolution swap re-uploads instead of finding an empty registry; a phone turned over may
+// change the canvas under the same k: the layers baked for the size before stood with their ground
+// under the screen's bottom edge, the rest of the menu hanging in the sky).
 // Returns the draw list (under the lake). Each has textures of its own, given back
 // whole as the menu is left (releaseMenuAssets): the plants that sway one (SWAYING_PARTS), the others the strips of them that hold anything (`row`).
 //
 const menuForestPiecesByK = new WeakMap()
 function loadMenuForestLayerSprites(k) {
+  const size = menuBakeSize(k)
   const loaded = menuForestPiecesByK.get(k)
-  if (loaded) return loaded
+  if (loaded?.size === size) return loaded.pieces
+  releaseForestPieces(k)
   const pieces = forestMenuBackdrop(k.width(), k.height()).map((piece, i) => {
     const sprite = `${MENU_FOREST_LAYER_SPRITE}-v3-${i}`
     if (!SWAYING_PARTS.includes(piece.part)) return { ...piece, row: RowStrip.create(k, sprite, piece.canvas) }
     k.loadSprite(sprite, piece.canvas, { singular: true })
     return { ...piece, sprite }
   })
-  menuForestPiecesByK.set(k, pieces)
+  menuForestPiecesByK.set(k, { size, pieces })
   return pieces
+}
+function releaseForestPieces(k) {
+  menuForestPiecesByK.get(k)?.pieces.forEach(({ row, sprite }) => (row ? StripPage.release(row) : unloadSprite(k, sprite)))
+  menuForestPiecesByK.delete(k)
 }
 //
 // The backdrop's plants as rows that bend (PlantSway), by their layer.

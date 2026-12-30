@@ -23,6 +23,10 @@ let activeEngine = null
 let activeResolutionMode = null
 let activeSceneName = null
 //
+// The canvas's size (CSS px) as the active engine took over: its scenes are baked and laid out after that.
+//
+let laidOutSize = null
+//
 // Native-resolution scenes register audio teardown here — Kaplay onSceneLeave
 // does not run when the native engine is destroyed during a resolution swap
 // (menu / other levels).
@@ -54,6 +58,19 @@ export function getActiveResolutionMode() {
 export function setActiveEngine(k, mode) {
   activeEngine = k
   activeResolutionMode = mode
+  laidOutSize = BootLoader.frameSizeOf(k.canvas)
+}
+
+/**
+ * Whether the live engine's canvas has another size than its scenes were laid out for: the page of a phone turned over
+ * may keep its old height for a moment and then change it with no word from the window (window-resize.js).
+ * @param {number} least - A change smaller than this is none (CSS px)
+ * @returns {boolean}
+ */
+export function isCanvasResized(least) {
+  if (!activeEngine?.canvas.isConnected) return false
+  const { w, h } = BootLoader.frameSizeOf(activeEngine.canvas)
+  return Math.abs(w - laidOutSize.w) >= least || Math.abs(h - laidOutSize.h) >= least
 }
 
 /**

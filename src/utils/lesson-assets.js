@@ -1,6 +1,6 @@
 import * as BootLoader from './boot-loader.js'
 import { normalizeSceneName } from './progress.js'
-import { ensureEngineForScene, getActiveResolutionMode, resolutionModeForScene, setActiveSceneName } from './engine-switch.js'
+import { ensureEngineForScene, getActiveResolutionMode, getActiveSceneName, resolutionModeForScene, setActiveSceneName } from './engine-switch.js'
 import { RESOLUTION_MODE } from './game-engine.js'
 import { ensurePlayScenes, playCode } from './play-code.js'
 
@@ -127,11 +127,15 @@ export function onEngineResolutionSwapped() {
  * really started (Kaplay switches at the frame's end), the level is ready
  * to be seen (the forest's init, the cave's pictures loaded and its level
  * built) and its first frames are drawn — never over an empty screen.
+ * An engine torn down on the way (a phone turned over while the menu's
+ * pictures came in) ends the way when it led to the scene the reboot enters by
+ * itself, once the new engine has all it draws.
  * @param {Object} k
  * @param {string} sceneName
  * @param {Function} [afterGo]
  */
 export async function enterPreparedScene(k, sceneName, afterGo) {
+  if (!k.canvas.isConnected && sceneName === getActiveSceneName()) return
   const nativeTarget = resolutionModeForScene(sceneName) === RESOLUTION_MODE.NATIVE
   const { k: liveK, switched } = await ensureEngineForScene(sceneName, {
     loaderDuringBoot: nativeTarget
@@ -145,6 +149,7 @@ export async function enterPreparedScene(k, sceneName, afterGo) {
   switched && await prepareSceneAssets(sceneName, { deferLoaderReveal: true })
   setActiveSceneName(sceneName)
   sceneName === READY_SCENE || await ensurePlayScenes(liveK)
+  if (!liveK.canvas.isConnected) return
   sceneName.startsWith(LEVEL_SCENE_PREFIX) && releaseMenuOnLeave(liveK, sceneName.startsWith(FOREST_SCENE_PREFIX))
   //
   // The cave's pictures — seconds of loading, decoding and drawing on a slow

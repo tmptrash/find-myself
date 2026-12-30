@@ -1819,7 +1819,7 @@ function onMenuForestLifeLoaded(inst, ready) {
 }
 function loadMenuForestLife(k) {
   const birds = Promise.all([loadTreeBird(), loadRunnerBird()])
-  return Promise.all([AppleBug.load(k), WaterFlower.load(k), bakeLeftTreeApple(k), Valera.load(k), Anthill.load(k)]).then(baked => birds.then(() => baked.every(Boolean)))
+  return Promise.all([AppleBug.load(k), Predator.load(k), WaterFlower.load(k), bakeLeftTreeApple(k), Valera.load(k), Anthill.load(k)]).then(baked => birds.then(() => baked.every(Boolean)))
 }
 //
 // The level's apple tree crop on the menu's tree (its "level" for the

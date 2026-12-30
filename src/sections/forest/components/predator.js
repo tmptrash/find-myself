@@ -32,7 +32,7 @@ const DRAW_Z = CFG.visual.zIndex.player - 1
 // down, eased at HEAD_PITCH_EASE per second; otherwise it
 // carries the head level. The upper jaw is part of the head and
 // never moves on its own: only the lower jaw — the poison claws — opens
-// (PredatorDraw.JAW_REST, JAW_OPEN).
+// (PredatorDraw.JAW_OPEN).
 //
 // The mouth is open while it attacks (MOUTH_BY_STATE) as it writhes under a stick and as far as its owner has it open to eat (`bite`). It opens at MOUTH_OPEN_EASE and shuts
 // at MOUTH_SHUT_EASE per second.
@@ -120,6 +120,15 @@ const SWIM_SURFACE_SINK = 16
 // Width inside the shore over which the swim line eases down from the ground.
 //
 const SWIM_SHORE_RAMP_PX = 56
+
+/**
+ * Bakes its picture once per live k (before it is first drawn).
+ * @param {Object} k - Kaplay inst
+ * @returns {Promise<boolean>} Whether it is there
+ */
+export function load(k) {
+  return PredatorDraw.load(k)
+}
 
 /**
  * Creates the crawler on the ground line.
@@ -576,7 +585,7 @@ function headPitchTarget(inst) {
   const target = HEAD_AIM_STATES.includes(inst.state) ? inst.aimAt : null
   if (!target) return inst.slopePitch
   const aim = Math.atan2(target.y - head.y, (target.x - head.x) * inst.dir)
-  const gap = PredatorDraw.JAW_REST + inst.mouth * PredatorDraw.JAW_OPEN
+  const gap = inst.mouth * PredatorDraw.JAW_OPEN
   return clamp(aim - gap / 2, -HEAD_PITCH_MAX, HEAD_PITCH_MAX)
 }
 //

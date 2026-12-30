@@ -24,7 +24,7 @@ const ANGER_EASE = 10
 export function initEyes(inst) {
   inst.anger = 0
   inst.eyes = [
-    { ox: 4.2, oy: -3.6, bias: 0.15, hold: 0.12, px: 0.2, py: -0.15 }
+    { ox: 6, oy: -3.77, bias: 0.15, hold: 0.12, px: 0.2, py: -0.15 }
   ]
 }
 

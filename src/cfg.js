@@ -398,25 +398,15 @@ export const CFG = {
         forestShadow: PALETTE.teal0,
         lightGray: PALETTE.gray6,
         //
-        // Predatory crawler, coloured as a scolopendra: a dark teal back of
-        // lit plates over a pale flank, amber legs, a red-brown head (what
-        // is dangerous of it), a pale eye with a dark red pupil.
+        // Predatory crawler: a painting (forest-centipede-picture.js), what it is seen through, and the flat colours of what an
+        // open mouth shows.
         //
-        predatorBack: PALETTE.teal1,
-        predatorBackShade: PALETTE.teal0,    // A plate's rear edge
-        predatorBackLight: PALETTE.teal2,    // The light along a plate's top
-        predatorFlank: PALETTE.sand1,
-        predatorFlankShade: PALETTE.sand0,
-        predatorContour: PALETTE.gray0,
-        predatorLeg: PALETTE.gold1,
-        predatorLegShade: PALETTE.gold0,     // The far side's legs
-        predatorThorn: PALETTE.teal0,        // The thorns on its back
-        predatorThornTip: PALETTE.teal3,
+        predatorLit: '#FFFFFF',              // Its painting as it is
+        predatorFar: '#9C96B0',              // What the far side's legs are seen through
+        predatorSkull: '#2C4D45',            // Its head under the painting as it turns to the viewer
+        predatorContour: '#212B21',          // As the painting's
         predatorTooth: PALETTE.gold5,        // Bared as it hisses
         predatorTongue: PALETTE.pink3,       // Its forked tongue
-        predatorClaw: PALETTE.rose0,         // The tips of its legs, tail and poison claws
-        predatorEye: PALETTE.gold4,
-        predatorPupil: PALETTE.red0,
         predatorMouth: PALETTE.red0,         // Inside the open mouth
         //
         // The bubble with the controls (forest-start-cloud.js): its cream, the

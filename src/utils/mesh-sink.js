@@ -13,7 +13,7 @@ const TRIANGLE = 3
  * @returns {Object} Mesh inst
  */
 export function create(k) {
-  return { k, count: 0, used: 0, spare: { pts: [], uv: [], colors: [] }, pts: [], uv: [], colors: [], opacities: [], indices: [] }
+  return { k, count: 0, used: 0, spare: { pts: [], uv: [], colors: [] }, pts: [], uv: [], colors: [], opacities: [], indices: [], kept: [], ring: [] }
 }
 
 /**
@@ -125,6 +125,31 @@ export function joinRows(inst, rows) {
 }
 
 /**
+ * Cuts off what lies lower than a line over a span of X (a swimmer under the water): a triangle across it is cut in two
+ * there, its picture staying where it was.
+ * @param {Object} inst - Mesh inst
+ * @param {number} maxY - The line (world Y)
+ * @param {number} x1 - Left end of the span
+ * @param {number} x2 - Right end of the span
+ */
+export function cutBelow(inst, maxY, x1, x2) {
+  const { pts, indices, kept, ring } = inst
+  let count = 0
+  for (let n = 0; n < inst.used; n += TRIANGLE) {
+    const isAside = !isWithin(pts[indices[n]], x1, x2) && !isWithin(pts[indices[n + 1]], x1, x2) && !isWithin(pts[indices[n + 2]], x1, x2)
+    const corners = isAside ? takeWhole(indices, n, ring) : takeAbove(inst, n, maxY)
+    for (let c = 2; c < corners; c++) {
+      kept[count++] = ring[0]
+      kept[count++] = ring[c - 1]
+      kept[count++] = ring[c]
+    }
+  }
+  inst.kept = indices
+  inst.indices = kept
+  inst.used = count
+}
+
+/**
  * Draws it (nothing while it is empty).
  * @param {Object} inst - Mesh inst
  * @param {Object} tex - The texture its uvs are on
@@ -139,6 +164,41 @@ export function onDraw(inst, tex, look) {
   cut(opacities, inst.count)
   cut(indices, inst.used)
   k.drawPolygon({ pts, uv, colors, opacities, indices, tex, ...look })
+}
+function isWithin(pt, x1, x2) {
+  return pt.x > x1 && pt.x < x2
+}
+function takeWhole(indices, n, ring) {
+  for (let c = 0; c < TRIANGLE; c++) ring[c] = indices[n + c]
+  return TRIANGLE
+}
+//
+// The corners (in `ring`) of what a triangle has over the line, and how many they are.
+//
+function takeAbove(inst, n, maxY) {
+  const { pts, indices, ring } = inst
+  let count = 0
+  for (let c = 0; c < TRIANGLE; c++) {
+    const a = indices[n + c]
+    const b = indices[n + (c + 1) % TRIANGLE]
+    const isOver = pts[a].y <= maxY
+    isOver && (ring[count++] = a)
+    isOver !== pts[b].y <= maxY && (ring[count++] = addBetween(inst, a, b, (maxY - pts[a].y) / (pts[b].y - pts[a].y)))
+  }
+  return count
+}
+//
+// A new vertex `share` of the way from one to another.
+//
+function addBetween(inst, a, b, share) {
+  const n = addBlank(inst, inst.colors[a], inst.opacities[a])
+  setBetween(inst.pts[n], inst.pts[a], inst.pts[b], share)
+  setBetween(inst.uv[n], inst.uv[a], inst.uv[b], share)
+  return n
+}
+function setBetween(out, a, b, share) {
+  out.x = a.x + (b.x - a.x) * share
+  out.y = a.y + (b.y - a.y) * share
 }
 function put(inst, x, y, uv, r, g, b, opacity) {
   const n = inst.count++

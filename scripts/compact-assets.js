@@ -150,6 +150,7 @@ const PICTURES = [
   { src: 'forest/bombs.png', scale: 0.45 },
   { src: 'forest/bushes.png', scale: 0.95 },
   { src: 'forest/bushes_mid.png', scale: 1 },
+  { src: 'forest/centipede_kit.png', scale: 0.45 },
   { src: 'forest/clouds.png', scale: 1 },
   { src: 'forest/dialog.png', scale: 1 },
   { src: 'forest/elements_ground.png', scale: 0.6 },

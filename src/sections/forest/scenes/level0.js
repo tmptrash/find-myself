@@ -115,6 +115,7 @@ import * as PlantSway from '../utils/forest-plant-sway.js'
 import * as PlantRoots from '../utils/forest-plant-roots.js'
 import * as Layers from '../utils/forest-layers.js'
 import * as GroundRelief from '../utils/forest-ground-relief.js'
+import * as ReturnSpot from '../utils/forest-return-spot.js'
 import * as Hills from '../utils/forest-hills.js'
 import * as Topsoil from '../utils/forest-topsoil.js'
 import * as LakeSlide from '../../../utils/lake-slide.js'
@@ -370,7 +371,7 @@ const FOREST_EAR_TREE_Z = CFG.visual.zIndex.player - 1 - DECOR_UNDER_PREDATOR
 const FOREST_HERO_HITBOX_HALF_W = 15
 const HERO_TOUCH_DEATH_RESPAWN_CLEARANCE = 32
 //
-// After the hero dies and comes back on the stump, he blinks
+// After the hero dies and comes back, he blinks
 // for RESPAWN_GRACE_SEC: nothing can kill him and nothing reacts to him (the
 // centipede does not hunt, the water flower does not grab, landings do not
 // jolt the bomb trees). He blinks only for the first RESPAWN_BLINK_SEC of it.
@@ -394,8 +395,8 @@ const HERO_TRAMPOLINE_SPAWN_CLEARANCE = 20
 // DEATH_FIREFLY_COUNT white fireflies where he was
 // (components/death-fireflies.js, drawn at DEATH_FIREFLY_Z over the
 // world), lining up along his outline first, to their sparkle
-// (playSparkBurst) — then he comes back on the stump, the camera gliding
-// over to it in the last DEATH_CAMERA_GLIDE_SEC before that. Drowned, he just sinks out
+// (playSparkBurst) — then he comes back where he died, or as near to it as is safe (forestDeathSpawnPose), the camera gliding
+// over there in the last DEATH_CAMERA_GLIDE_SEC before that. Drowned, he just sinks out
 // of sight, and the camera glides over DROWN_GONE_SEC later: the level is never started anew, it lives on
 // all the while.
 //
@@ -407,10 +408,17 @@ const DEATH_BITE_LOUD = 0.45
 // Covered with the anthill's ants (ant-swarm.js) he is pressed in a little from both sides, with no bite.
 //
 const DEATH_BY_ANTS = 'ants'
+const DEATH_BY_LAKE = 'lake'
 const ANTS_DENT = 0.12
 const HERO_TOUCH_DEATH_RESPAWN_SIDE_OFFSET = 80
 const FOREST_TOUCH_DEATH_RESPAWN_DELAY = 2.48
 const DEATH_CAMERA_GLIDE_SEC = 1.1
+//
+// How far from the anthill's middle he comes back (px): its ants run after him no farther than 210; and how far past the far edge of the centipede's
+// cave and before the level's end, on the bank there.
+//
+const RETURN_FROM_ANTHILL = 240
+const RETURN_BANK_GAP = 40
 //
 // In-level respawn after a predator kill — past the tail plus a runway so the
 // hero is not inside the body and has time to run before hunt speed closes
@@ -1691,7 +1699,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     const lastSpawnY = get(KEY_LAST_SPAWN_Y, null)
     //
     // Default start: on the ground between the left mushroom and the stump. A saved pose (ground, branch, tree, cave) from
-    // a menu exit or reload is restored as is; after a death it is the stump's (saveForestDeathSpawn).
+    // a menu exit or reload is restored as is; after a death it is where he was to come back (saveForestDeathSpawn).
     //
     let heroSpawnX = forestFirstStartGroundSpawnX
     let heroSpawnY = groundStandY(heroSpawnX)
@@ -1911,6 +1919,8 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       respawnGraceUntil: 0,
       earView: { left: 0, top: 0, right: 0, bottom: 0 },
       touchDeathRespawnWait: null,
+      death: null,
+      returnPose: null,
       forestHeroCreateCfg,
       pitCaveHeroForeground: false,
       trampBundle,
@@ -2468,8 +2478,8 @@ function unbindForestUnloadPersist(inst) {
   inst.unloadPersist = null
 }
 //
-// Last pose where a reload may put the hero back: on solid ground, not on the
-// centipede's stick, not in the lake, not on the flower island and not on a
+// Last pose where a reload may put the hero back, which tells also from which side he came to the anthill: on solid ground, not on the
+// anthill nor with its ants after him, not on the centipede's stick, not in the lake, not on the flower island and not on a
 // stalk-eye's cap (he is grounded there for the one frame before its bounce;
 // put back there he was bounced on it again and again from the level's start).
 //
@@ -2483,7 +2493,7 @@ function trackForestSafeHeroPose(inst, char, heroX, footY, grounded) {
   //
   if (HorizFallTwig.isHeroOnStick(inst.shoreFallTwigs, char)) return
   if (ChainEyeTramp.isHeroOnPad(inst.chainEyeTramp, char)) return
-  if (Anthill.isUpMound(inst.anthill, heroX)) return
+  if (Anthill.isUpMound(inst.anthill, heroX) || AntSwarm.isOut(inst.antSwarm)) return
   if (EyeFlower.isOnIsland(inst.eyeFlower, heroX, footY)) return
   if (inst.predator && Predator.overlapsHeroHitbox(inst.predator, heroX, footY)) return
   inst.safeHeroPose ??= { x: heroX, y: char.pos.y }
@@ -2597,20 +2607,52 @@ function writeForestLastSpawnKeys(inst, heroX, heroY) {
   set(KEY_LAST_SPAWN_MODE, SPAWN_MODE_GROUND)
 }
 //
-// Whatever killed the hero, he comes back on the stump: kept from the moment
+// Where the hero has died, and where he comes back then, kept from the moment
 // he dies, so that leaving for the menu before he is back changes nothing.
 //
-function saveForestDeathSpawn(inst) {
+function saveForestDeathSpawn(inst, cause, { x, y }) {
+  inst.death = { x, y, cause }
   const pose = forestDeathSpawnPose(inst)
   writeForestLastSpawnKeys(inst, pose.x, pose.y)
 }
 //
-// Where he stands on the middle of the stump's cut; on the ground at its place
-// should its picture have failed to load.
+// Where he died, or as near to it as is safe (forest-return-spot.js); over the stump, on the middle of its cut.
 //
-function forestDeathSpawnPose({ stumpSurface: cut }) {
-  const footY = cut ? cut.y : heroFloorYAt(STUMP_X)
-  return { x: cut ? Math.round((cut.x1 + cut.x2) / 2) : STUMP_X, y: footY - SURFACE_DETECT_Y + LOG_SNAP_EMBED }
+function forestDeathSpawnPose(inst) {
+  const { death, stumpSurface: cut } = inst
+  const x = ReturnSpot.find({ x: death.x, runs: forestReturnRuns(inst), shut: forestReturnShut(inst), foe: forestCentipedeSpan(inst) }) ?? inst.forestFirstStartGroundSpawnX
+  if (!cut || x < cut.x1 - FOREST_HERO_HITBOX_HALF_W || x > cut.x2 + FOREST_HERO_HITBOX_HALF_W) return { x, y: groundStandY(x) }
+  return { x: Math.round((cut.x1 + cut.x2) / 2), y: cut.y - SURFACE_DETECT_Y + LOG_SNAP_EMBED }
+}
+//
+// The ground from the lake to the anthill and from there to the centipede's cave, the one he died on first: by the anthill, or
+// by its ants, the one he came to it from, for no death takes him past it. The bank past the cave only for one who died up there.
+//
+function forestReturnRuns({ death, safeHeroPose, lakeX2 }) {
+  const hillX = anthillX()
+  const bankX = ForestCave.rockX(WORLD_W)
+  const left = { x1: lakeX2 + SPOT_SHORE_GAP, x2: hillX - RETURN_FROM_ANTHILL }
+  const right = { x1: hillX + RETURN_FROM_ANTHILL, x2: ForestCave.mouthLeftX(WORLD_W) - DEN_SPAWN_GAP }
+  const isByHill = death.cause === DEATH_BY_ANTS || Math.abs(death.x - hillX) < RETURN_FROM_ANTHILL
+  const cameFrom = isByHill ? safeHeroPose?.x ?? left.x2 : death.x
+  if (death.x > bankX && !isHeroInsideForestPitCave(death.x, death.y + SURFACE_DETECT_Y)) return [{ x1: bankX + RETURN_BANK_GAP, x2: WORLD_W - RIGHT_MARGIN - RETURN_BANK_GAP }, right, left]
+  return cameFrom < hillX ? [left, right] : [right, left]
+}
+//
+// Over the mushrooms he would be flung up at once.
+//
+function forestReturnShut({ trampState, branchTrampState }) {
+  const half = TRAMP_RADIUS + TRAMP_ADJACENT_X + HERO_TRAMPOLINE_SPAWN_CLEARANCE
+  return [trampState, branchTrampState].map(({ x }) => ({ x1: x - half, x2: x + half }))
+}
+//
+// The centipede out on the ground, from end to end.
+//
+function forestCentipedeSpan(inst) {
+  const crawler = forestCentipedeOut(inst)
+  if (!crawler || crawler.obj.hidden) return null
+  const xs = crawler.segments.map(({ x }) => x)
+  return { x1: Math.min(...xs), x2: Math.max(...xs), dir: crawler.dir }
 }
 //
 // HTML5 loop for birds.mp3 — Kaplay k.play().stop() does not reliably restart
@@ -5787,13 +5829,13 @@ function registerDrownLateSink(inst) {
   })
 }
 //
-// Slow sink, then the sad death sound and the way back to the stump.
+// Slow sink, then the sad death sound and the way back to the bank.
 //
 function startDrowning(inst) {
   if (inst.drowning || isForestHeroShielded(inst)) return
   if (inst.deathHandled || inst.touchDeathHandled) return
   inst.drowning = true
-  saveForestDeathSpawn(inst)
+  saveForestDeathSpawn(inst, DEATH_BY_LAKE, inst.heroInst.character.pos)
   inst.forestDrownHeroClipLock = true
   inst.trampBounceAir = false
   inst.branchTrampBounceAir = false
@@ -5849,7 +5891,7 @@ function startDrowning(inst) {
   registerDrownLateSink(inst)
 }
 //
-// He has drowned: he is out of the world, the camera glides over to the stump and he comes back there.
+// He has drowned: he is out of the world, the camera glides over to the bank and he comes back there.
 //
 function finishDrowning(inst) {
   if (inst.deathHandled) return
@@ -5864,7 +5906,7 @@ function finishDrowning(inst) {
   chimeForestDeath(inst)
   inst.dropHint && DropHint.onHeroDeath(inst.dropHint)
   inst.touchDeathRespawnWait?.cancel?.()
-  inst.touchDeathRespawnWait = inst.k.wait(DROWN_GONE_SEC, glideForestCameraToStump.bind(null, inst))
+  inst.touchDeathRespawnWait = inst.k.wait(DROWN_GONE_SEC, glideForestCameraToReturn.bind(null, inst))
 }
 //
 // Any death's gentle chime (drowning and touch death).
@@ -6014,7 +6056,7 @@ function triggerForestTouchDeath(inst, cause, biter = null) {
   inst.touchDeathHandled = true
   const deathX = char.pos.x
   const deathY = char.pos.y
-  saveForestDeathSpawn(inst)
+  saveForestDeathSpawn(inst, cause, char.pos)
   hero.controllable = false
   hero.controlsDisabled = true
   destroyStrayForestHeroBody(inst.k, char)
@@ -6064,7 +6106,7 @@ function drawForestBittenHero(inst) {
   hero && BittenHero.onDraw(inst.bittenHero, `${hero.spritePrefix || hero.type}_closed`)
 }
 //
-// Life-HUD bump, then in-level respawn on the stump; the camera glides over
+// Life-HUD bump, then in-level respawn by where he died; the camera glides over
 // there before it, so that it is on him as he appears.
 //
 function finishForestTouchDeath(inst, cause) {
@@ -6075,10 +6117,11 @@ function finishForestTouchDeath(inst, cause) {
     inst.predatorDeathCount = (inst.predatorDeathCount || 0) + 1
   }
   inst.touchDeathRespawnWait?.cancel?.()
-  inst.touchDeathRespawnWait = inst.k.wait(BittenHero.SEC + FOREST_TOUCH_DEATH_RESPAWN_DELAY - DEATH_CAMERA_GLIDE_SEC, glideForestCameraToStump.bind(null, inst))
+  inst.touchDeathRespawnWait = inst.k.wait(BittenHero.SEC + FOREST_TOUCH_DEATH_RESPAWN_DELAY - DEATH_CAMERA_GLIDE_SEC, glideForestCameraToReturn.bind(null, inst))
 }
-function glideForestCameraToStump(inst) {
-  const { x, y } = forestDeathSpawnPose(inst)
+function glideForestCameraToReturn(inst) {
+  inst.returnPose = forestDeathSpawnPose(inst)
+  const { x, y } = inst.returnPose
   inst.camera && ForestCamera.beginGlide(inst.camera, x, y, DEATH_CAMERA_GLIDE_SEC)
   inst.touchDeathRespawnWait = inst.k.wait(DEATH_CAMERA_GLIDE_SEC, () => {
     inst.touchDeathRespawnWait = null
@@ -6173,7 +6216,10 @@ function respawnForestHeroAfterTouchDeath(inst) {
   const cfg = inst.forestHeroCreateCfg
   if (!cfg) return
   releaseGamePhysicalKeys()
-  const pose = forestDeathSpawnPose(inst)
+  //
+  // The centipede may have come there while the camera was on its way.
+  //
+  const pose = ReturnSpot.isTaken(forestCentipedeSpan(inst), inst.returnPose.x) ? forestDeathSpawnPose(inst) : inst.returnPose
   const prev = inst.heroInst
   const stepSound = prev?.onPlayStepSound
   const turnStepSound = prev?.onPlayTurnStepSound
@@ -6199,6 +6245,7 @@ function respawnForestHeroAfterTouchDeath(inst) {
   inst.flowerGrab && (inst.flowerGrab.heroInst = fresh)
   inst.predator && (inst.predator.hero = fresh)
   forestLevel0LiveHeroChar = fresh.character
+  bearForestFloor(inst)
   inst.deathHandled = false
   inst.touchDeathHandled = false
   inst.drowning = false

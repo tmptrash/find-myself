@@ -7,7 +7,7 @@ import { applyForestFilmGrainToCanvas } from './forest-parallax-grain.js'
 // same at every visit (laid by a seed, in a world of one size), so they are kept in the bake
 // store, and with a strip the stones in it that stand in front of roots, read off it.
 //
-const SCOPE = 'forest0'
+export const SCOPE = 'forest0'
 const FRONTS = '-fronts'
 
 /**

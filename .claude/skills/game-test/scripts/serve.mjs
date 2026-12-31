@@ -20,6 +20,7 @@ import * as LoaderStills from '../../../../scripts/loader-stills.js'
 import { BASE_PORT, WORK_PORT, say } from './kit.mjs'
 const PROJECT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 const PACKAGES = 'node_modules'
+const ENGINE = 'kaplay'
 const MARK = '  ;(window.__bar ??= []).push([Math.round(performance.now()), '
 const HANDLES = [
   { file: '/cave/utils/cave-level.js', at: 'bindLeave(inst)\n', add: '  window.__cave = inst\n' },
@@ -46,24 +47,27 @@ const server = await createServer({
 await server.listen()
 say(`${commit ?? 'the working tree'} on http://localhost:${port} (pid ${process.pid})`)
 //
-// A commit's files in the temp folder, the pictures and the packages linked
-// from the project.
+// A commit's files in the temp folder, its pictures too; the packages are linked from the project, but the engine is a copy
+// of its own, as it is patched now: a change of a picture or of the engine's patch made after this does not reach it.
 //
 function checkOut(ref) {
   const sha = execSync(`git rev-parse --short ${ref}`, { cwd: PROJECT }).toString().trim()
   const dir = path.join(os.tmpdir(), `rootward-${sha}`)
   if (fs.existsSync(dir)) return dir
   fs.mkdirSync(dir)
-  execSync(`git archive ${sha} | tar -x --exclude assets -C "${dir}"`, { cwd: PROJECT })
-  fs.symlinkSync(path.join(PROJECT, 'assets'), path.join(dir, 'assets'))
-  fs.symlinkSync(packages(PROJECT), path.join(dir, PACKAGES))
+  execSync(`git archive ${sha} | tar -x -C "${dir}"`, { cwd: PROJECT })
+  const from = packages(PROJECT)
+  const own = path.join(dir, PACKAGES)
+  fs.mkdirSync(own)
+  fs.readdirSync(from).filter(name => name !== ENGINE).forEach(name => fs.symlinkSync(path.join(from, name), path.join(own, name)))
+  fs.cpSync(path.join(from, ENGINE), path.join(own, ENGINE), { recursive: true })
   return dir
 }
 //
 // Where the packages are: a git worktree has none of its own but its checkout's.
 //
 function packages(dir) {
-  return fs.existsSync(path.join(dir, PACKAGES, 'kaplay')) ? path.join(dir, PACKAGES) : packages(path.dirname(dir))
+  return fs.existsSync(path.join(dir, PACKAGES, ENGINE)) ? path.join(dir, PACKAGES) : packages(path.dirname(dir))
 }
 //
 // A module with its handles in; one whose place in the code is gone is an

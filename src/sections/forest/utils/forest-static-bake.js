@@ -1,3 +1,4 @@
+import * as BakeCache from '../../../utils/bake-cache.js'
 import { applyForestFilmGrainToCanvas } from './forest-parallax-grain.js'
 //
 // Static vector decor (root fans, trunks, cave rocks) baked once into a
@@ -45,9 +46,10 @@ export function staticBakeHolder(k, id) {
  * @param {{x1: number, y1: number, x2: number, y2: number}} bounds - World extent of the drawing
  * @param {(ctx: CanvasRenderingContext2D) => void} paint - Paints in world coordinates
  * @param {number} seedOffset - Film-grain seed so neighbouring bakes do not align
+ * @param {{scope: string, name: string}|null} [kept=null] - Where in the bake store the picture is kept for the next visit (one slow to paint, the same at every visit)
  * @returns {{sprite: string, x: number, y: number, w: number, h: number}|null}
  */
-export function ensureStaticDecorSprite(k, holder, slot, key, bounds, paint, seedOffset) {
+export function ensureStaticDecorSprite(k, holder, slot, key, bounds, paint, seedOffset, kept = null) {
   const caches = holder._staticBakes ?? (holder._staticBakes = {})
   let cache = caches[slot]
   if (!cache || cache.k !== k) {
@@ -56,7 +58,7 @@ export function ensureStaticDecorSprite(k, holder, slot, key, bounds, paint, see
   }
   const hit = cache.variants[key]
   if (hit) return hit
-  const baked = bakeStaticDecor(k, bounds, paint, seedOffset)
+  const baked = bakeStaticDecor(k, bounds, paint, seedOffset, kept)
   baked && (cache.variants[key] = baked)
   return baked
 }
@@ -96,19 +98,15 @@ export function cssRgb(c) {
   return `rgb(${c.r},${c.g},${c.b})`
 }
 
-function bakeStaticDecor(k, bounds, paint, seedOffset) {
+function bakeStaticDecor(k, bounds, paint, seedOffset, kept) {
   const x = Math.floor(bounds.x1) - STATIC_BAKE_PAD
   const y = Math.floor(bounds.y1) - STATIC_BAKE_PAD
   const w = Math.ceil(bounds.x2) + STATIC_BAKE_PAD - x
   const h = Math.ceil(bounds.y2) + STATIC_BAKE_PAD - y
   if (!(w > 0 && h > 0)) return null
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  const ctx = canvas.getContext('2d')
-  ctx.translate(-x, -y)
-  paint(ctx)
-  applyForestFilmGrainToCanvas(canvas, seedOffset)
+  const taken = kept && BakeCache.image(kept.scope, kept.name)
+  const canvas = taken ?? painted({ x, y, w, h }, paint, seedOffset)
+  kept && !taken && BakeCache.keepImage(kept.scope, kept.name, canvas)
   const serial = (spriteSerialByK.get(k) ?? 0) + 1
   spriteSerialByK.set(k, serial)
   const sprite = `${STATIC_BAKE_SPRITE_PREFIX}-${serial}`
@@ -116,4 +114,14 @@ function bakeStaticDecor(k, bounds, paint, seedOffset) {
   canvas.width = 0
   canvas.height = 0
   return { sprite, x, y, w, h }
+}
+function painted({ x, y, w, h }, paint, seedOffset) {
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')
+  ctx.translate(-x, -y)
+  paint(ctx)
+  applyForestFilmGrainToCanvas(canvas, seedOffset)
+  return canvas
 }

@@ -111,6 +111,10 @@ const HERO_FIGURE = [1980, 470, 104, 168]
 //
 const HERO_COPY = 'compact/loader_hero.webp'
 const HERO_LEG = { from: 1980, to: 2014, edge: [[560, 1989.5], [578, 1989.45], [588, 1989.72], [598, 1990.25], [608, 1991.03], [616, 1992.23]], soft: 9, rim: [5, 10] }
+//
+// All the game itself cuts out of that sheet: his run body, his idle one, the one in the air (cutParts in hero-picture.js), with a clear px round each.
+//
+const HERO_BODIES = [[77, 120, 103, 145], [1985, 472, 94, 131], [353, 437, 98, 144]]
 const PICTURES = [
   { src: 'cave0/aphid_light.png', scale: 0.1, erase: [[1144, 540, 1292, 768], [740, 540, 884, 768], [944, 540, 1084, 768], [1156, 804, 1268, 1032], [744, 804, 856, 1032], [948, 804, 1056, 1032]] },
   { src: 'cave0/corners.png', scale: 0.5, quality: NEAR_LOSSLESS },
@@ -178,7 +182,7 @@ const PICTURES = [
   { src: 'forest/trees_mid.png', scale: 1 },
   { src: 'forest/tunnel.png', scale: 0.4 },
   { src: 'forest/water_flower.png', scale: 0.3 },
-  { src: 'hero.png', scale: 1, quality: NEAR_LOSSLESS },
+  { src: 'hero.png', scale: 1, keep: HERO_BODIES, quality: NEAR_LOSSLESS },
   { src: 'hero.png', out: 'loader_hero', scale: 1, keep: [HERO_FIGURE], even: HERO_LEG, quality: NEAR_LOSSLESS },
   { src: 'menu.png', scale: 1, keep: [[368, 4, 342, 1442]] },
   { src: 'menu_closed.png', scale: 1, keep: [[368, 4, 342, 1442]] },

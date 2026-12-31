@@ -168,19 +168,21 @@ export const AIR_EYE_SPOTS = [{
   r: EYE_OUTER_R * PICTURE_SCALE
 }]
 //
-// The sheet is kept only as keyed (keyOutBackground): the picture drawn
-// back to its original's size is given back once its paper is keyed out.
-//
-//
 // How far his eyes go round him (rad) as he turns from facing the player to all the way side on: half their distance
 // apart as he faces the player (EYES_APART), and on to where the run body has its one eye.
 //
 const RUN_MIDDLE_X = RUN_EYE_X + (RUN_BODY.x + RUN_BODY.w / 2 - RUN_BODY.eyeX) * RUN_SCALE
 const EYES_APART = Math.asin((IDLE_EYE_SPOTS[1].x - IDLE_EYE_SPOTS[0].x) / 2 / TURN_EYE_DRUM)
 export const ROUND_SIDE_ON = EYES_APART + Math.asin((RUN_EYE_SPOTS[0].x - RUN_MIDDLE_X) / TURN_EYE_DRUM)
-const sheet = lazyPicture(URL, keyOutBackground, true)
+//
+// Of the sheet only this is kept, on canvases of their own (`parts`, cutParts), its paper keyed out (keyOutBackground): the run body and the idle one as they
+// are on it, then the frames of the run body and the one in the air. These two are drawn smaller off the whole sheet: off a piece of it the browser
+// lays the same outline up to 75 of 255 otherwise. The compact copy holds nothing but these bodies (HERO_BODIES in scripts/compact-assets.js).
+//
+const PART = { RUN: 0, IDLE: 1, RUN_FRAME: 2, AIR_FRAME: 3 }
+const sheet = lazyPicture(URL, cutParts, true)
 const FULL_TURN = Math.PI * 2
-let picture = null
+let parts = null
 let white = null
 
 /**
@@ -188,10 +190,10 @@ let white = null
  * @returns {Promise<void>}
  */
 export async function load() {
-  if (picture) return
-  const keyed = await pictureOf(sheet)
-  if (!keyed) throw new Error('Could not load the hero sheet')
-  picture ??= keyed
+  if (parts) return
+  const cut = await pictureOf(sheet)
+  if (!cut) throw new Error('Could not load the hero sheet')
+  parts ??= cut
 }
 
 /**
@@ -200,8 +202,8 @@ export async function load() {
  * @returns {HTMLCanvasElement|null}
  */
 export function bakeAirBody() {
-  if (!picture) return null
-  const canvas = bakeBox(picture, AIR, AIR_EYE_X - (AIR.eyeX - AIR.x) * PICTURE_SCALE, BODY_BOTTOM_Y - (AIR.bottomY - AIR.y) * PICTURE_SCALE)
+  if (!parts) return null
+  const canvas = copyOf(parts[PART.AIR_FRAME])
   liftBellyShading(canvas)
   return canvas
 }
@@ -211,9 +213,8 @@ export function bakeAirBody() {
  * @returns {HTMLCanvasElement|null}
  */
 export function bakeRunBody() {
-  if (!picture) return null
-  const box = RUN_BODY
-  const canvas = bakeBox(picture, box, RUN_EYE_X - (box.eyeX - box.x) * RUN_SCALE, BODY_BOTTOM_Y - (box.bottomY - box.y) * RUN_SCALE, RUN_SCALE)
+  if (!parts) return null
+  const canvas = copyOf(parts[PART.RUN_FRAME])
   liftBellyShading(canvas)
   return canvas
 }
@@ -228,13 +229,13 @@ export function bakeRunBody() {
  * @returns {HTMLCanvasElement|null}
  */
 export function bakeRunBodyLooking(look) {
-  if (!picture) return null
+  if (!parts) return null
   const box = RUN_BODY
   const work = document.createElement('canvas')
   work.width = box.w
   work.height = box.h
   const ctx = work.getContext('2d')
-  ctx.drawImage(picture, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h)
+  ctx.drawImage(partOf(box), 0, 0)
   ctx.fillStyle = eyeWhite()
   ctx.beginPath()
   ctx.arc(box.eyeX - box.x, box.eyeY - box.y, EYE_INNER_R, 0, FULL_TURN)
@@ -261,7 +262,7 @@ export function bakeRunBodyLooking(look) {
  * @param {function(HTMLCanvasElement, number, number): void} take - Given each frame as it is baked: its picture, its index, its look's index
  */
 export function bakeTurnFrames(count, looks, take) {
-  if (!picture) return
+  if (!parts) return
   const from = placed(IDLE, IDLE_CENTER_X - (IDLE.centerX - IDLE.x) * IDLE_SCALE, IDLE_SCALE)
   const to = placed(RUN_BODY, RUN_EYE_X - (RUN_BODY.eyeX - RUN_BODY.x) * RUN_SCALE, RUN_SCALE)
   const bodies = [bareBody(from), bareBody(to)]
@@ -292,7 +293,7 @@ export function turnEyeSpots(turn) {
  * @returns {HTMLCanvasElement|null}
  */
 export function bakeEyeWhite() {
-  if (!picture) return null
+  if (!parts) return null
   const canvas = document.createElement('canvas')
   canvas.width = Math.ceil(WHITE_SIDE * EYE_DENSITY)
   canvas.height = canvas.width
@@ -327,12 +328,12 @@ export function bakeEyePupil() {
  * @returns {HTMLCanvasElement|null}
  */
 export function bakeIdleFrame(pupils, lid = 0) {
-  if (!picture) return null
+  if (!parts) return null
   const work = document.createElement('canvas')
   work.width = IDLE.w
   work.height = IDLE.h
   const ctx = work.getContext('2d')
-  ctx.drawImage(picture, IDLE.x, IDLE.y, IDLE.w, IDLE.h, 0, 0, IDLE.w, IDLE.h)
+  ctx.drawImage(partOf(IDLE), 0, 0)
   const pupil = newPupil()
   pupils.forEach((look, i) => look && paintEye(ctx, pupil, IDLE_EYES[i].x - IDLE.x, IDLE_EYES[i].y - IDLE.y, look, lid))
   pupil.width = 0
@@ -371,6 +372,31 @@ function keyOutBackground(img) {
   })
   ctx.putImageData(image, 0, 0)
   return canvas
+}
+//
+// What is kept of the sheet once its paper is keyed out (PART).
+//
+function cutParts(img) {
+  const keyed = keyOutBackground(img)
+  const cut = [
+    cutBox(keyed, RUN_BODY),
+    cutBox(keyed, IDLE),
+    bakeBox(keyed, RUN_BODY, RUN_EYE_X - (RUN_BODY.eyeX - RUN_BODY.x) * RUN_SCALE, BODY_BOTTOM_Y - (RUN_BODY.bottomY - RUN_BODY.y) * RUN_SCALE, RUN_SCALE),
+    bakeBox(keyed, AIR, AIR_EYE_X - (AIR.eyeX - AIR.x) * PICTURE_SCALE, BODY_BOTTOM_Y - (AIR.bottomY - AIR.y) * PICTURE_SCALE)
+  ]
+  keyed.width = 0
+  keyed.height = 0
+  return cut
+}
+function cutBox(keyed, { x, y, w, h }) {
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  canvas.getContext('2d', { willReadFrequently: true }).drawImage(keyed, -x, -y)
+  return canvas
+}
+function partOf(box) {
+  return parts[box === IDLE ? PART.IDLE : PART.RUN]
 }
 //
 // Which pixels are paper: those reached from the sheet's border through
@@ -538,7 +564,7 @@ function bareBody(body) {
   canvas.width = box.w
   canvas.height = box.h
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  ctx.drawImage(picture, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h)
+  ctx.drawImage(partOf(box), 0, 0)
   eyesOf(box).forEach(eye => coverEye(ctx, eye, box))
   const px = ctx.getImageData(0, 0, box.w, box.h).data
   const rows = Array.from({ length: box.h }, (_, y) => {
@@ -598,7 +624,7 @@ function coverEye(ctx, eye, box) {
   pctx.fillStyle = soft
   pctx.fillRect(0, 0, patch.width, patch.height)
   pctx.globalCompositeOperation = 'source-in'
-  pctx.drawImage(picture, eye.x - c + TURN_SKIN_DX * (eye.x > box.x + box.w / 2 ? -1 : 1), eye.y - c + TURN_SKIN_DY, patch.width, patch.height, 0, 0, patch.width, patch.height)
+  pctx.drawImage(partOf(box), eye.x - box.x - c + TURN_SKIN_DX * (eye.x > box.x + box.w / 2 ? -1 : 1), eye.y - box.y - c + TURN_SKIN_DY, patch.width, patch.height, 0, 0, patch.width, patch.height)
   ctx.globalCompositeOperation = 'source-atop'
   ctx.drawImage(patch, eye.x - box.x - c, eye.y - box.y - c)
   patch.width = 0
@@ -618,7 +644,7 @@ function stampEye(ctx, look, x, y, narrow) {
   ectx.beginPath()
   ectx.arc(half, half, EYE_OUTER_R, 0, FULL_TURN)
   ectx.clip()
-  ectx.drawImage(picture, IDLE_EYES[0].x - half, IDLE_EYES[0].y - half, size, size, 0, 0, size, size)
+  ectx.drawImage(partOf(IDLE), IDLE_EYES[0].x - IDLE.x - half, IDLE_EYES[0].y - IDLE.y - half, size, size, 0, 0, size, size)
   const pupil = newPupil()
   paintEye(ectx, pupil, half, half, look, 0)
   pupil.width = 0
@@ -632,7 +658,7 @@ function mix(a, b, share) {
   return a + (b - a) * share
 }
 //
-// A sheet box scaled into a fresh FRAME_SIZE canvas with its top-left at (x, y).
+// A box of a picture scaled into a fresh FRAME_SIZE canvas with its top-left at (x, y).
 //
 function bakeBox(source, box, x, y, scale = PICTURE_SCALE) {
   const canvas = document.createElement('canvas')
@@ -677,7 +703,7 @@ function liftBellyColumn(px, x) {
 //
 function eyeWhite() {
   if (white) return white
-  const [r, g, b] = picture.getContext('2d', { willReadFrequently: true }).getImageData(Math.round(IDLE_EYES[0].x), Math.round(IDLE_EYES[0].y), 1, 1).data
+  const [r, g, b] = partOf(IDLE).getContext('2d', { willReadFrequently: true }).getImageData(Math.round(IDLE_EYES[0].x) - IDLE.x, Math.round(IDLE_EYES[0].y) - IDLE.y, 1, 1).data
   white = `rgb(${r}, ${g}, ${b})`
   return white
 }

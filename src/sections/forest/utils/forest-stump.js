@@ -153,6 +153,8 @@ export function cutOnCanvas(look, x, scale) {
  */
 export function undergroundLayers(k, look, x, floorY, shut) {
   const { tree } = LOOKS[look]
+  const made = TreeRoots.madeOn(k, tree)
+  if (made) return [made]
   const bark = barkOf(look)
   const roots = TreeRoots.bake(k, { id: tree, tree, bark, foot: { x, y: floorY }, shut })
   letGoOfBark(look, bark)

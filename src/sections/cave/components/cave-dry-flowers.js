@@ -173,6 +173,7 @@ const CRUMB_UP = 30
 //
 const TOUCH_HALF = 4
 const bakedFor = new WeakMap()
+const ROWS_BAKE = '-rows'
 const laidPixels = new WeakMap()
 
 /**
@@ -482,14 +483,14 @@ function bake(k) {
 //
 function bakePage(k, sprite, plans) {
   const sets = plans.map(cellsOf)
-  const canvas = paintRows(sets.map(set => [set.stalk, set.head, ...set.ground[0], ...set.ground[1]]), GRAIN_SEED)
+  const canvas = paintRows(sets.map(set => [set.stalk, set.head, ...set.ground[0], ...set.ground[1]]), GRAIN_SEED, sprite)
   sets.forEach(({ stalk }) => narrow(canvas, stalk))
   const tops = sets.flatMap(set => [set.stalk, set.head])
   loadCells(k, sprite, sideBySide(canvas, tops), tops)
   const pieces = sets.flatMap(set => set.ground.flat())
   InkAtlas.createSheet(k, `${sprite}-roots`, canvas, pieces.map(({ ax, ay, w, h }) => ({ x: ax * BAKE_OVER, y: ay * BAKE_OVER, w: w * BAKE_OVER, h: h * BAKE_OVER }))).forEach((ink, i) => (pieces[i].ink = ink))
   BakeCache.freeCanvas(canvas)
-  plans.forEach(plan => BakeCache.freeCanvas(plan.laid))
+  plans.forEach(plan => plan.laid && BakeCache.freeCanvas(plan.laid))
   return plans.map((plan, i) => ({
     sprite,
     on: plan.floor.id,
@@ -553,43 +554,49 @@ function sideBySide(canvas, cells) {
 function bakeArches(k) {
   const sheet = Atlas.dryFlowers()
   const plans = ARCHES.map(({ root, side }, i) => ({ level: true, sheet, root, side, seed: ARCH_SEED + i }))
-  plans.forEach(plan => (plan.laid = layGround(plan)))
   const rows = plans.map(plan => Array.from({ length: HUMP_STATES }, (_, state) => ({ w: GROUND_HALF, h: GROUND_UP + ARCH.down, paint: ctx => paintArch(ctx, plan, state) })))
-  loadCells(k, ARCH_SPRITE, paintRows(rows, ARCH_SEED), rows.flat())
-  plans.forEach(plan => BakeCache.freeCanvas(plan.laid))
+  loadCells(k, ARCH_SPRITE, paintRows(rows, ARCH_SEED, ARCH_SPRITE), rows.flat())
+  plans.forEach(plan => plan.laid && BakeCache.freeCanvas(plan.laid))
   return rows
 }
 //
 // Rows of cells painted on one canvas, grained; each cell given its place on
-// it (`ax`, `ay`, not yet BAKE_OVER).
+// it (`ax`, `ay`, not yet BAKE_OVER). The canvas is kept in the bake store under the sprite's name, and the next visit paints nothing.
 //
-function paintRows(cells, seed) {
+function paintRows(cells, seed, sprite) {
   const width = Math.max(...cells.map(row => row.reduce((sum, cell) => sum + cell.w + 1, 0)))
   const rows = cells.map(row => Math.ceil(Math.max(...row.map(cell => cell.h))) + 1)
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.ceil(width * BAKE_OVER)
-  canvas.height = Math.ceil(rows.reduce((sum, h) => sum + h, 0) * BAKE_OVER)
-  const ctx = canvas.getContext('2d')
   let y = 0
   cells.forEach((row, i) => {
     let x = 0
-    for (const cell of row) {
-      ctx.save()
-      ctx.scale(BAKE_OVER, BAKE_OVER)
-      ctx.translate(x, y)
-      ctx.beginPath()
-      ctx.rect(0, 0, cell.w, cell.h)
-      ctx.clip()
-      cell.paint(ctx)
-      ctx.restore()
+    row.forEach(cell => {
       cell.ax = x
       cell.ay = y
       x += cell.w + 1
-    }
+    })
     y += rows[i]
   })
+  const name = sprite + ROWS_BAKE
+  const kept = BakeCache.image(Layout.BAKE_SCOPE, name)
+  if (kept) return kept
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.ceil(width * BAKE_OVER)
+  canvas.height = Math.ceil(y * BAKE_OVER)
+  const ctx = canvas.getContext('2d')
+  cells.flat().forEach(cell => paintCell(ctx, cell))
   applyForestFilmGrainToCanvas(canvas, seed)
+  BakeCache.keepImage(Layout.BAKE_SCOPE, name, canvas)
   return canvas
+}
+function paintCell(ctx, { ax, ay, w, h, paint }) {
+  ctx.save()
+  ctx.scale(BAKE_OVER, BAKE_OVER)
+  ctx.translate(ax, ay)
+  ctx.beginPath()
+  ctx.rect(0, 0, w, h)
+  ctx.clip()
+  paint(ctx)
+  ctx.restore()
 }
 //
 // Such a canvas loaded on this k whole, each of the cells given its `quad`.
@@ -603,8 +610,7 @@ function loadCells(k, sprite, canvas, cells) {
 }
 //
 // What a flower is: where it stands, the soil under its humps, the look it
-// is painted in (`side` -1: mirrored; `scale`: world px a sheet's px), its
-// root piece laid over the soil there.
+// is painted in (`side` -1: mirrored; `scale`: world px a sheet's px).
 //
 function planOf(spot, sheet) {
   const floor = floorOf(spot.on)
@@ -624,7 +630,6 @@ function planOf(spot, sheet) {
     tall: spot.tall,
     humpFeet: SIDES.map(way => Ground.topAt(floor, spot.x + way * HUMP_X))
   }
-  plan.laid = layGround(plan)
   plan.outer = (spot.outer ?? []).map((way, i) => outerHump(plan, way, i))
   return plan
 }
@@ -680,8 +685,12 @@ function groundOff(plan, x) {
 //
 // A flower's root piece on a canvas of its own (BAKE_OVER px a world px),
 // its columns moved down or up by as much as the soil lies lower or
-// higher there than at its foot.
+// higher there than at its foot: laid once it is first painted from (`laid`).
 //
+function laidOf(plan) {
+  plan.laid ??= layGround(plan)
+  return plan.laid
+}
 function layGround(plan) {
   const canvas = document.createElement('canvas')
   canvas.width = GROUND_HALF * 2 * BAKE_OVER
@@ -784,8 +793,8 @@ function paintHead(ctx, { sheet, look, side }, size) {
 //
 function paintGround(ctx, plan, half, state) {
   ctx.translate(half ? GROUND_LAP : GROUND_HALF, GROUND_UP)
-  ctx.drawImage(plan.laid, -GROUND_HALF, -GROUND_UP, GROUND_HALF * 2, GROUND_UP + GROUND_DOWN)
-  state && biteOut(ctx, plan, plan.laid, half, state)
+  ctx.drawImage(laidOf(plan), -GROUND_HALF, -GROUND_UP, GROUND_HALF * 2, GROUND_UP + GROUND_DOWN)
+  state && biteOut(ctx, plan, laidOf(plan), half, state)
   state && paintCrumbs(ctx, plan, half, state)
 }
 //
@@ -799,8 +808,8 @@ function paintArch(ctx, plan, state) {
   ctx.rect(ARCH.archX, -GROUND_UP, GROUND_HALF - ARCH.archX, GROUND_UP + 1)
   ctx.rect(ARCH.rootX, 0, GROUND_HALF - ARCH.rootX, ARCH.down)
   ctx.clip()
-  ctx.drawImage(plan.laid, -GROUND_HALF, -GROUND_UP, GROUND_HALF * 2, GROUND_UP + GROUND_DOWN)
-  state && biteOut(ctx, plan, plan.laid, 1, state)
+  ctx.drawImage(laidOf(plan), -GROUND_HALF, -GROUND_UP, GROUND_HALF * 2, GROUND_UP + GROUND_DOWN)
+  state && biteOut(ctx, plan, laidOf(plan), 1, state)
   ctx.restore()
   state && paintCrumbs(ctx, plan, 1, state)
 }

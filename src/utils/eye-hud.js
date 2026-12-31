@@ -1,4 +1,5 @@
 import { loadPictureImage } from '../sections/forest/utils/forest-picture.js'
+import * as BakeCache from './bake-cache.js'
 import * as DiscMesh from './disc-mesh.js'
 import { drawEyePupil, EYE_BLINK } from './eye-pupil.js'
 import { cutSheet, FRAMES, SHEET_H } from './eye-sheet.js'
@@ -7,7 +8,7 @@ import { unloadSprite } from './sprite-unload.js'
 //
 // The ready screen's big watching eye: one sheet holding its three blink frames
 // side by side (open, half shut, shut), forest/eye_line.png. Its frames and its white are
-// read off the picture itself, once per page (eye-sheet.js).
+// read off the picture itself (eye-sheet.js), once: the cut sheet is kept in the bake store for the next visits.
 // The three cuts are laid on one sheet SHEET_H px tall (kept for every
 // engine booted on the page): a whole picture is over 2048 px wide, more
 // than a texture may be on a phone. The scene loads the eye's sprite
@@ -24,6 +25,9 @@ import { unloadSprite } from './sprite-unload.js'
 const URL = './forest/compact/eye_line.webp'
 const SPRITE = 'eye-line-forest'
 const SHARP = 2
+const BAKE_SCOPE = 'eye-line'
+const SHEET_BAKE = 'sheet'
+const FACTS_BAKE = 'facts'
 const BLINK_EVERY = [10, 20]
 //
 // Where a firefly may rest on it: on the moss, the bark, the leaves' tips and the mushrooms' caps, off the white's middle in
@@ -263,8 +267,36 @@ function loadStalk(k, stalk, i, scale) {
   canvas.height = 0
 }
 async function cutPicture() {
+  await BakeCache.open(BAKE_SCOPE, false)
+  sheet = keptSheet()
+  if (sheet) return
   const img = await loadPictureImage(URL)
-  img && (sheet = cutSheet(img, newCanvas))
+  if (!img) return
+  sheet = cutSheet(img, newCanvas)
+  keepSheet(sheet)
+}
+//
+// The sheet as an earlier visit kept it (null: not kept).
+//
+function keptSheet() {
+  const facts = BakeCache.json(BAKE_SCOPE, FACTS_BAKE)
+  const kept = facts && BakeCache.image(BAKE_SCOPE, SHEET_BAKE)
+  if (!kept) return null
+  const canvas = copyOnto(newCanvas(kept.width, kept.height), kept)
+  BakeCache.freeCanvas(kept)
+  return { ...facts, canvas }
+}
+function keepSheet({ canvas, ...facts }) {
+  const copy = document.createElement('canvas')
+  copy.width = canvas.width
+  copy.height = canvas.height
+  BakeCache.keepImage(BAKE_SCOPE, SHEET_BAKE, copyOnto(copy, canvas), true)
+  BakeCache.keepJson(BAKE_SCOPE, FACTS_BAKE, facts)
+  BakeCache.save(BAKE_SCOPE)
+}
+function copyOnto(canvas, from) {
+  canvas.getContext('2d', { willReadFrequently: true }).drawImage(from, 0, 0)
+  return canvas
 }
 //
 // A canvas off the page where there is one: only such a canvas outlives a

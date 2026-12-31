@@ -776,27 +776,34 @@ function menuWorldToScreenX(width, height) {
 }
 //
 // Copy of the painted pixels of a canvas trimmed to their alpha bounding
-// box — one pixel read per bake. Null canvas when nothing is there.
+// box (looked for from its sides in) — one pixel read per bake. Null canvas when nothing is there.
 //
 function cropToContent(canvas) {
   const data = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, canvas.width, canvas.height).data
-  let minX = canvas.width
-  let minY = canvas.height
-  let maxX = -1
-  let maxY = -1
-  for (let y = 0; y < canvas.height; y++) {
-    for (let x = 0; x < canvas.width; x++) {
-      if (data[(y * canvas.width + x) * RGBA_STRIDE + 3] === 0) continue
-      x < minX && (minX = x)
-      x > maxX && (maxX = x)
-      y < minY && (minY = y)
-      y > maxY && (maxY = y)
-    }
+  const { width, height } = canvas
+  let minY = 0
+  while (minY < height && inkFrom(data, minY * width, width, 1) === width) minY++
+  if (minY === height) return { canvas: null, x: 0, y: 0 }
+  let maxY = height - 1
+  while (inkFrom(data, maxY * width, width, 1) === width) maxY--
+  let minX = width
+  let right = width
+  for (let y = minY; y <= maxY; y++) {
+    minX = inkFrom(data, y * width, minX, 1)
+    right = inkFrom(data, (y + 1) * width - 1, right, -1)
   }
-  if (maxX < 0) return { canvas: null, x: 0, y: 0 }
+  const maxX = width - 1 - right
   const out = newCanvas(maxX - minX + 1, maxY - minY + 1)
   out.getContext('2d').drawImage(canvas, minX, minY, out.width, out.height, 0, 0, out.width, out.height)
   return { canvas: out, x: minX, y: minY }
+}
+//
+// How many clear pixels lie before the first painted one, `most` at the most, from the pixel `at` on by `step`.
+//
+function inkFrom(data, at, most, step) {
+  let n = 0
+  while (n < most && data[(at + n * step) * RGBA_STRIDE + 3] === 0) n++
+  return n
 }
 function newCanvas(width, height) {
   const canvas = document.createElement('canvas')

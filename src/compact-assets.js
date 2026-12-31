@@ -72,7 +72,7 @@ export const COMPACT_ASSETS = {
   'forest/compact/trees_mid.webp': { w: 2048, h: 682, x: 0, y: 20, cw: 2048, ch: 651 },
   'forest/compact/tunnel.webp': { w: 1754, h: 897, x: 0, y: 45, cw: 1739, ch: 772 },
   'forest/compact/water_flower.webp': { w: 1774, h: 887, x: 21, y: 11, cw: 1739, ch: 833 },
-  'compact/hero.webp': { w: 2170, h: 725, x: 73, y: 17, cw: 2079, ch: 708 },
+  'compact/hero.webp': { w: 2170, h: 725, x: 73, y: 116, cw: 2010, ch: 491 },
   'compact/loader_hero.webp': { w: 2170, h: 725, x: 1976, y: 467, cw: 109, ch: 173 },
   'compact/menu.webp': { w: 1087, h: 1447, x: 364, y: 0, cw: 350, ch: 1447 },
   'compact/menu_closed.webp': { w: 1087, h: 1447, x: 423, y: 426, cw: 238, ch: 972 },

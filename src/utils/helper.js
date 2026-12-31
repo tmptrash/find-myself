@@ -1,4 +1,5 @@
 import { CFG } from '../cfg.js'
+import { layClose } from './lay-close.js'
 import * as TouchControls from './touch-controls.js'
 
 // Get color as Kaplay object
@@ -260,7 +261,7 @@ const namedAtlasesByK = new WeakMap()
 /**
  * Collects several small pre-baked canvases (e.g. one per decor instance —
  * a rock, a mushroom, in both its gray and outline colour variants) and
- * packs them side by side into one shared sprite. register() returns a
+ * packs them close into one shared sprite. register() returns a
  * mutable placeholder ({ name, tileW, tileH, quad }) that stays empty until
  * build() runs (once every instance has registered), so it can be drawn
  * later via k.drawSprite({ sprite: placeholder.name, quad: placeholder.quad,
@@ -282,40 +283,27 @@ export function createCanvasAtlasBuilder(name = null, opts = undefined) {
   const build = (k) => {
     if (!entries.length || (name && reuseNamedAtlas(k, name, entries))) return
     const pad = 2
-    const maxRowW = 2048
-    let cursorX = pad
-    let cursorY = pad
-    let rowH = 0
-    let atlasW = 0
-    entries.forEach(e => {
-      const w = e.canvas.width
-      const h = e.canvas.height
-      if (cursorX > pad && cursorX + w + pad > maxRowW) {
-        cursorX = pad
-        cursorY += rowH + pad
-        rowH = 0
-      }
-      e.cellX = cursorX
-      e.cellY = cursorY
-      cursorX += w + pad
-      rowH = Math.max(rowH, h)
-      atlasW = Math.max(atlasW, cursorX)
-    })
-    const atlasH = cursorY + rowH + pad
+    const maxAtlasW = 2048
+    const cells = entries.map(({ canvas }) => ({ w: canvas.width + pad, h: canvas.height + pad }))
+    const taken = layClose(cells, maxAtlasW - pad)
+    const atlasW = taken.w + pad
+    const atlasH = taken.h + pad
     const atlasCanvas = document.createElement('canvas')
     atlasCanvas.width = atlasW
     atlasCanvas.height = atlasH
     const ctx = atlasCanvas.getContext('2d')
     const atlasName = name ?? `canvas-atlas-${canvasAtlasBakeId++}`
-    entries.forEach(e => {
+    entries.forEach((e, i) => {
       const w = e.canvas.width
       const h = e.canvas.height
-      ctx.drawImage(e.canvas, e.cellX, e.cellY)
+      const x = cells[i].x + pad
+      const y = cells[i].y + pad
+      ctx.drawImage(e.canvas, x, y)
       Object.assign(e.placeholder, {
         name: atlasName,
         tileW: w,
         tileH: h,
-        quad: { x: e.cellX / atlasW, y: e.cellY / atlasH, w: w / atlasW, h: h / atlasH }
+        quad: { x: x / atlasW, y: y / atlasH, w: w / atlasW, h: h / atlasH }
       })
     })
     k.loadSprite(atlasName, atlasCanvas, opts)

@@ -1,3 +1,4 @@
+import { layClose } from '../../../utils/lay-close.js'
 import * as MeshSink from '../../../utils/mesh-sink.js'
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 import { FOREST_PAL } from './forest-palette.js'
@@ -10,7 +11,7 @@ import * as Thorn from './forest-thorn.js'
 // with thorns (forest-thorn.js), a rosette of leaves at its foot (forest-stalk-leaves.js). The pieces stand on one small sheet, QUALITY px a world px; the bark is under a dark rim RIM px wide.
 //
 const URL = 'forest/compact/loader_kit.webp'
-const SPRITE = 'forest0-stalk-bark-v5'
+const SPRITE = 'forest0-stalk-bark-v6'
 const SEED = 7219
 const QUALITY = 4
 const RIM = 0.7
@@ -62,7 +63,14 @@ const EDGE = 0.84
 //
 const STEPS = 4
 const LIT = 255
+//
+// Painted, each picture has the room of its whole box (CELLS): four fifths of the sheet are clear. What is kept and drawn is their ink, with
+// SOFT px round it that its smoothed rim reaches into, laid close (packed), each with as much again of its own. What is fainter than FAINT of 255 is no ink.
+//
 const CELLS = layOut()
+const SOFT = 1
+const FAINT = 1
+const RGBA = 4
 const picture = lazyPicture(URL, cutSheet, true)
 const baked = new WeakSet()
 const at = { x: 0, y: 0 }
@@ -77,7 +85,7 @@ let sheet = null
 export function create(k) {
   if (!sheet) return null
   if (!baked.has(k)) {
-    k.loadSprite(SPRITE, sheet, { singular: true, filter: 'linear' })
+    k.loadSprite(SPRITE, sheet.canvas, { singular: true, filter: 'linear' })
     baked.add(k)
   }
   return { k, mesh: MeshSink.create(k) }
@@ -93,7 +101,7 @@ export async function load() {
   if (sheet || !cut) return
   leaves && paintLeaves(cut, leaves)
   applyForestLayerGradeToCanvas(cut, FOREST_LAYER_GRADE.decor, SEED)
-  sheet = cut
+  sheet = packed(cut)
   Leaves.release()
 }
 
@@ -159,7 +167,7 @@ export function lay(inst, pts, wFoot, wTip, kin, thorns, eyeR, anger, joint) {
  * @param {number} [joint] - As in lay()
  */
 export function layBark({ mesh }, pts, wFoot, wTip, kin, joint) {
-  const { bark } = CELLS.cells
+  const { bark } = sheet.cells
   const last = (pts.length - 1) * STEPS
   const long = BARK.long * BARK.scale
   let gone = Math.abs(kin) * long
@@ -180,10 +188,10 @@ export function layBark({ mesh }, pts, wFoot, wTip, kin, joint) {
     fromX = x
     fromY = y
     const round = gone % (long * 2)
-    uv.x = (bark.x + (round < long ? round : long * 2 - round)) / CELLS.w
-    uv.y = bark.y / CELLS.h
+    uv.x = (bark.x + (round < long ? round : long * 2 - round)) / sheet.w
+    uv.y = bark.y / sheet.h
     MeshSink.addPoint(mesh, x + dy / size * half, y - dx / size * half, uv, LIT, 1)
-    uv.y = (bark.y + bark.h) / CELLS.h
+    uv.y = (bark.y + bark.h) / sheet.h
     MeshSink.addPoint(mesh, x - dy / size * half, y + dx / size * half, uv, LIT, 1)
     n && addQuad(mesh)
   }
@@ -201,7 +209,7 @@ export function layBark({ mesh }, pts, wFoot, wTip, kin, joint) {
 export function layLeaves(inst, leaves, foot, time, anger, isFront) {
   for (let i = 0; i < leaves.length; i++) {
     const leaf = leaves[i]
-    leaf.isFront === isFront && layPiece(inst, CELLS.leaves[leaf.cell], foot.x + leaf.x, foot.y, Leaves.turnOf(leaf, time, anger), leaf.size, 1, 0)
+    leaf.isFront === isFront && layPiece(inst, sheet.leaves[leaf.cell], foot.x + leaf.x, foot.y, Leaves.turnOf(leaf, time, anger), leaf.size, 1, 0)
   }
 }
 
@@ -233,7 +241,7 @@ function layStalkThorn(inst, pts, wFoot, wTip, { s, view, kind, size, tilt }, an
   const over = Math.sin(ROUNDS[view])
   const grown = size * (1 + GROWN * anger)
   const root = Thorn.STALK_R * over
-  layPiece(inst, CELLS.cells[thornCell(kind, view)], at.x + Math.cos(across) * half * over, at.y + Math.sin(across) * half * over, across - (TILT.angry * anger + tilt) * over, grown, 1, root)
+  layPiece(inst, sheet.cells[thornCell(kind, view)], at.x + Math.cos(across) * half * over, at.y + Math.sin(across) * half * over, across - (TILT.angry * anger + tilt) * over, grown, 1, root)
 }
 //
 // The thorns at the eye's foot, bent up round it.
@@ -247,7 +255,7 @@ function layCollar(inst, pts, eyeR, anger) {
     const size = COLLAR.size[i] * eyeR / COLLAR_EYE * (1 + GROWN * anger)
     for (let side = -1; side <= 1; side += 2) {
       const angle = down + off * side
-      layPiece(inst, CELLS.cells[collarCell(i, side)], eye.x + Math.cos(angle) * eyeR * COLLAR_IN, eye.y + Math.sin(angle) * eyeR * COLLAR_IN, angle, size, side, 0)
+      layPiece(inst, sheet.cells[collarCell(i, side)], eye.x + Math.cos(angle) * eyeR * COLLAR_IN, eye.y + Math.sin(angle) * eyeR * COLLAR_IN, angle, size, side, 0)
     }
   }
 }
@@ -263,8 +271,8 @@ function layPiece({ mesh }, cell, x, y, angle, size, side, root) {
     const cy = n % 2 ? cell.h : 0
     const out = cx - cell.footX - root
     const over = (cy - cell.footY) * side
-    uv.x = (cell.x + cx) / CELLS.w
-    uv.y = (cell.y + cy) / CELLS.h
+    uv.x = (cell.x + cx) / sheet.w
+    uv.y = (cell.y + cy) / sheet.h
     MeshSink.addPoint(mesh, x + cos * out - sin * over, y + sin * out + cos * over, uv, LIT, 1)
   }
   addQuad(mesh)
@@ -345,6 +353,69 @@ function cutSheet(img) {
   rimAll(ctx, canvas)
   Object.values(thorns).forEach(cell => paintThorn(ctx, cell))
   return canvas
+}
+//
+// The painted sheet's pictures laid close, as wide as the sheet was: its canvas, how large it is and each
+// one's cell on it (world px, as layOut gives them), its foot where it was. The painted one is given back.
+//
+function packed(canvas) {
+  const perX = canvas.width / CELLS.w
+  const perY = canvas.height / CELLS.h
+  const { data } = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, canvas.width, canvas.height)
+  const { bark, ...thorns } = CELLS.cells
+  const names = Object.keys(thorns)
+  const boxes = [wholeBox(bark, perX, perY), ...[...Object.values(thorns), ...CELLS.leaves].map(cell => inkBox(data, canvas, wholeBox(cell, perX, perY)))]
+  const { h } = layClose(boxes, canvas.width)
+  const out = document.createElement('canvas')
+  out.width = canvas.width
+  out.height = h
+  const ctx = out.getContext('2d')
+  boxes.forEach(({ left, top, w, h, x, y }) => ctx.drawImage(canvas, left - SOFT, top - SOFT, w, h, x, y, w, h))
+  const [barkCell, ...rest] = boxes.map(({ cell, left, top, w, h, x, y }) => ({
+    x: (x + SOFT) / perX,
+    y: (y + SOFT) / perY,
+    w: (w - SOFT * 2) / perX,
+    h: (h - SOFT * 2) / perY,
+    footX: cell.footX - (left / perX - cell.x),
+    footY: cell.footY - (top / perY - cell.y)
+  }))
+  canvas.width = 0
+  return {
+    canvas: out,
+    w: out.width / perX,
+    h: out.height / perY,
+    cells: { bark: { ...barkCell, x: barkCell.x + bark.x - boxes[0].left / perX, y: barkCell.y + bark.y - boxes[0].top / perY, w: bark.w, h: bark.h }, ...Object.fromEntries(names.map((name, i) => [name, rest[i]])) },
+    leaves: rest.slice(names.length)
+  }
+}
+//
+// A cell's own box on the sheet, whole px from `left`, `top`; `w`, `h`: with SOFT px more round it.
+//
+function wholeBox(cell, perX, perY) {
+  const left = Math.floor(cell.x * perX)
+  const top = Math.floor(cell.y * perY)
+  return { cell, left, top, w: Math.ceil((cell.x + cell.w) * perX) - left + SOFT * 2, h: Math.ceil((cell.y + cell.h) * perY) - top + SOFT * 2, x: 0, y: 0 }
+}
+//
+// What of a box holds ink, with SOFT px round it.
+//
+function inkBox(data, { width }, box) {
+  const right = box.left + box.w - SOFT * 2
+  const bottom = box.top + box.h - SOFT * 2
+  let x1 = right
+  let y1 = bottom
+  let x2 = box.left
+  let y2 = box.top
+  for (let y = box.top; y < bottom; y++) {
+    for (let x = box.left; x < right; x++) {
+      if (data[(y * width + x) * RGBA + RGBA - 1] < FAINT) continue
+      x1 = Math.min(x1, x)
+      x2 = Math.max(x2, x + 1)
+      y1 = Math.min(y1, y)
+      y2 = Math.max(y2, y + 1)
+    }
+  }
+  return { ...box, left: x1 - SOFT, top: y1 - SOFT, w: x2 - x1 + SOFT * 4, h: y2 - y1 + SOFT * 4 }
 }
 function paintLeaves(canvas, img) {
   const ctx = canvas.getContext('2d')

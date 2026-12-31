@@ -3,6 +3,7 @@ import * as Hero from '../../../components/hero.js'
 import * as AntPlace from '../utils/forest-ant-place.js'
 import * as CavePicture from '../utils/forest-cave-picture.js'
 import * as DenNest from '../utils/forest-den-nest.js'
+import * as EarthBand from '../utils/forest-earth-band.js'
 import * as PlantSway from '../utils/forest-plant-sway.js'
 import { drawStaticDecorSprite, ensureStaticDecorSprite, staticBakeHolder } from '../utils/forest-static-bake.js'
 //
@@ -44,7 +45,7 @@ const NEST_X = 10
 const BAKE_ID = 'forest-cave'
 const BAKE_KEY = 'v15'
 const LAYERS = {
-  back: { paint: CavePicture.paint, seed: 0.71 },
+  back: { paint: CavePicture.paint, seed: 0.71, isKept: true },
   plants: { paint: CavePicture.paintPlants, seed: 0.63 },
   front: { paint: CavePicture.paintFront, seed: 0.57 },
   low: { paint: CavePicture.paintLow, seed: 0.49 }
@@ -346,13 +347,13 @@ function bake(inst) {
   inst.low = addPlants(inst, 'low')
 }
 //
-// One of LAYERS baked.
+// One of LAYERS baked; the slow one (`isKept`) is taken from the bake store at the next visit.
 //
 function bakeLayer(inst, name) {
   const { k, edgeX, floorY } = inst
-  const { paint, seed } = LAYERS[name]
+  const { paint, seed, isKept } = LAYERS[name]
   const box = CavePicture.bounds(EDGE_OVER)
-  return ensureStaticDecorSprite(k, staticBakeHolder(k, BAKE_ID), name, BAKE_KEY, { x1: edgeX + box.x1, x2: edgeX + box.x2, y1: floorY + box.y1, y2: floorY + box.y2 }, ctx => paintAt(ctx, inst, paint), edgeX * seed)
+  return ensureStaticDecorSprite(k, staticBakeHolder(k, BAKE_ID), name, BAKE_KEY, { x1: edgeX + box.x1, x2: edgeX + box.x2, y1: floorY + box.y1, y2: floorY + box.y2 }, ctx => paintAt(ctx, inst, paint), edgeX * seed, isKept ? { scope: EarthBand.SCOPE, name: `${BAKE_ID}-${name}` } : null)
 }
 function paintAt(ctx, inst, paint) {
   ctx.save()

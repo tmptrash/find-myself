@@ -227,6 +227,12 @@ const FRAME_SCALED_NEW =
 const PAGE_HALF_OLD = 'this._w=o;this._h=s;this._pad=i}'
 const PAGE_HALF_NEW = 'this._w=o;this._h=s/2;this._pad=i}'
 //
+// Then 2048 x 512 (4 MB): the ready screen had four small pictures on its 8 MB, and one that found no room on the forest's page
+// took as much again.
+//
+const PAGE_LOW_OLD = 'this._h=s/2;this._pad=i}'
+const PAGE_LOW_NEW = 'this._h=s/4;this._pad=i}'
+//
 // A picture that does not fit on the page being filled is tried on the ones
 // begun before it, and only then takes a new page: Kaplay never came back to
 // a page, however much room (or what an unloaded picture left) was on it.
@@ -476,7 +482,8 @@ const PATCHES = [
     ]
   },
   { markers: ['e.viewport.width*e.pixelDensity'], pairs: [[FRAME_SCALED_OLD, FRAME_SCALED_NEW]] },
-  { markers: ['this._h=s/2'], pairs: [[PAGE_HALF_OLD, PAGE_HALF_NEW]] },
+  { markers: ['this._h=s/2', PAGE_LOW_NEW], pairs: [[PAGE_HALF_OLD, PAGE_HALF_NEW]] },
+  { markers: [PAGE_LOW_NEW], pairs: [[PAGE_LOW_OLD, PAGE_LOW_NEW]] },
   { markers: ['let V=()=>{d=A=a;'], pairs: [[PAGE_BACK_OLD, PAGE_BACK_NEW], [PAGE_BACK_END_OLD, PAGE_BACK_END_NEW]] },
   { markers: ['t.lazyFb='], pairs: [[FRAME_BUFFER_OLD, FRAME_BUFFER_NEW], [FRAME_BUFFER_RESIZE_OLD, FRAME_BUFFER_RESIZE_NEW]] },
   {

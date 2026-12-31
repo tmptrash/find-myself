@@ -136,9 +136,7 @@ const bakedByK = new WeakMap()
  */
 export function bake(k, cfg) {
   const { id, tree, foot } = cfg
-  let byId = bakedByK.get(k)
-  byId || bakedByK.set(k, byId = new Map())
-  const cached = byId.get(id)
+  const cached = madeOn(k, id)
   if (cached) return cached
   const net = grow(tree, foot, cfg, 1)
   const box = RootNet.boxOf([...net.mains, ...net.limbs, ...net.faint], PAD)
@@ -153,8 +151,19 @@ export function bake(k, cfg) {
   const sprite = `${SPRITE_PREFIX}-${id}`
   k.loadSprite(sprite, canvas)
   const out = { sprite, x: Math.round(foot.x + box.x1), y: Math.round(foot.y - TOP_IN), w: canvas.width, h: canvas.height }
-  byId.set(id, out)
+  bakedByK.has(k) || bakedByK.set(k, new Map())
+  bakedByK.get(k).set(id, out)
   return out
+}
+
+/**
+ * The roots this engine has already baked, or none: a level entered again has given back the pictures their bark is cut from.
+ * @param {Object} k - Kaplay instance
+ * @param {string} id - Whose roots they are
+ * @returns {Object|undefined} Result of bake
+ */
+export function madeOn(k, id) {
+  return bakedByK.get(k)?.get(id)
 }
 
 /**

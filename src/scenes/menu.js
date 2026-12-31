@@ -642,8 +642,6 @@ export function loadMenuArt(k) {
  */
 export function releaseMenuAssets(k, forestRuns) {
   releaseForestPieces(k)
-  menuForestBackdropCache.forEach(layers => layers.forEach(layer => freeCanvas(layer.canvas)))
-  menuForestBackdropCache.clear()
   CaveMenuBg.release(k)
   menuPrewarmedSize.delete(k)
   menuArtLoads.delete(k)
@@ -665,14 +663,6 @@ export function releaseMenuAssets(k, forestRuns) {
  */
 export function isMenuPrewarmed(k) {
   return menuPrewarmedSize.get(k) === menuBakeSize(k)
-}
-//
-// Gives a canvas's pixels back at once (not when it is collected: a left
-// menu scene may still hold the layer it was painted for).
-//
-function freeCanvas(canvas) {
-  canvas.width = 0
-  canvas.height = 0
 }
 function menuBakeSize(k) {
   return `${Math.round(k.width())}x${Math.round(k.height())}`
@@ -1685,17 +1675,11 @@ function questionMarkSpriteName(s) {
   return `${MENU_QUESTION_MARK_SPRITE}-v2-${Math.round(MENU_QUESTION_MARK_SIZE * s)}`
 }
 //
-// Forest backdrop layers for the current screen size, painted once and
-// cached, so a new engine only re-uploads them.
+// Forest backdrop layers for the current screen size: as an earlier visit kept them, else painted.
 //
-const menuForestBackdropCache = new Map()
 function forestMenuBackdrop(width, height) {
   const cacheKey = `${width}x${height}`
-  const cached = menuForestBackdropCache.get(cacheKey)
-  if (cached) return cached
-  const layers = keptForestLayers(cacheKey) ?? keepForestLayers(generateForestMenuBackdrop({ width, height }), cacheKey)
-  menuForestBackdropCache.set(cacheKey, layers)
-  return layers
+  return keptForestLayers(cacheKey) ?? keepForestLayers(generateForestMenuBackdrop({ width, height }), cacheKey)
 }
 //
 // The forest's layers as kept (see MENU_BAKE_SCOPE): each one's picture
@@ -1717,7 +1701,8 @@ function keepForestLayers(layers, cacheKey) {
 // change the canvas under the same k: the layers baked for the size before stood with their ground
 // under the screen's bottom edge, the rest of the menu hanging in the sky).
 // Returns the draw list (under the lake). Each has textures of its own, given back
-// whole as the menu is left (releaseMenuAssets): the plants that sway one (SWAYING_PARTS), the others the strips of them that hold anything (`row`).
+// whole as the menu is left (releaseMenuAssets): the plants that sway one (SWAYING_PARTS), the others the strips of them that hold anything
+// no nearer one hides (`row`): so the nearest is taken first. Their canvases are given back at once: 20 MB stood in memory all the menu through.
 //
 const menuForestPiecesByK = new WeakMap()
 function loadMenuForestLayerSprites(k) {
@@ -1725,14 +1710,18 @@ function loadMenuForestLayerSprites(k) {
   const loaded = menuForestPiecesByK.get(k)
   if (loaded?.size === size) return loaded.pieces
   releaseForestPieces(k)
-  const pieces = forestMenuBackdrop(k.width(), k.height()).map((piece, i) => {
-    const sprite = `${MENU_FOREST_LAYER_SPRITE}-v3-${i}`
-    if (!SWAYING_PARTS.includes(piece.part)) return { ...piece, row: RowStrip.create(k, sprite, piece.canvas) }
-    k.loadSprite(sprite, piece.canvas, { singular: true })
-    return { ...piece, sprite }
-  })
+  const cover = RowStrip.newCover(Math.ceil(k.width()), Math.ceil(k.height()))
+  const pieces = forestMenuBackdrop(k.width(), k.height()).reduceRight((nearer, piece, i) => [loadForestPiece(k, piece, i, cover), ...nearer], [])
   menuForestPiecesByK.set(k, { size, pieces })
   return pieces
+}
+function loadForestPiece(k, { canvas, ...piece }, i, cover) {
+  const sprite = `${MENU_FOREST_LAYER_SPRITE}-v3-${i}`
+  const isSwaying = SWAYING_PARTS.includes(piece.part)
+  const row = isSwaying ? null : RowStrip.create(k, sprite, canvas, { cover, x: piece.x, y: piece.y })
+  isSwaying && k.loadSprite(sprite, canvas, { singular: true })
+  BakeCache.freeCanvas(canvas)
+  return isSwaying ? { ...piece, sprite } : { ...piece, row }
 }
 function releaseForestPieces(k) {
   menuForestPiecesByK.get(k)?.pieces.forEach(({ row, sprite }) => (row ? StripPage.release(row) : unloadSprite(k, sprite)))

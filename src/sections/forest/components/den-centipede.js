@@ -9,7 +9,7 @@ import { isRideTurning, isTwigOnPredator } from '../utils/forest-horiz-fall-twig
 import { drawStaticDecorSprite } from '../utils/forest-static-bake.js'
 //
 // The centipede that lives in the forest's cave (forest-cave.js): it lies curled round its eggs
-// (forest-den-nest.js), as the scolopendra mothers do, its head before them to the way out. Whoever comes to the
+// (forest-den-nest.js), as the scolopendra mothers do, its head before them to the way out. Whoever stays at the
 // very mouth makes it run out up the burrow, rear up there, hiss and throw itself at him till he is gone. Then it
 // goes back in and curls up again. An apple means nothing to it: only the one the bird has come for it eats up, come home from
 // the chase, before it lies down, and one that lies by it with nobody coming for it (OWN_MEAL). A bird that only looks in it drives off from the mouth (shoo).
@@ -57,9 +57,12 @@ const WALL = 52
 const OUT = { hiss: 66, leash: 104 }
 const BRAKE_PX = 60
 //
-// Whom it hears: the hero and every other animal within CLOSE of the mouth's middle, no higher over the ground than HIGH
-// (the hero in his leap, one on the ground) and no lower than LOW (the hero down in the cave always). Nearer than LUNGE to its head it throws itself at him.
+// In its cave it hears nobody up on the ground till one of them has been at the very mouth, no farther than EDGE.px to the left of its lip, for EDGE.sec s: time enough
+// to leap over it. From then on, and with its head out, it minds the hero and every other animal within CLOSE of the mouth's middle, no higher over the ground than HIGH
+// (the hero in his leap, one on the ground) and no lower than LOW (the hero down in the cave always, and at once). On the bank past the mouth nobody is any
+// matter to it, whatever it is about. Nearer than LUNGE to its head it throws itself at him.
 //
+const EDGE = { px: 75, sec: 1 }
 const CLOSE = 190
 const HIGH = { hero: 185, other: 60 }
 const LOW = 20
@@ -90,7 +93,7 @@ const APPLE_NEAR = 70
 //
 // It has lain with an apple in its cave for OWN_MEAL.wait s, long enough for the hero to leave and a runner bird to come in for it: it gets up and eats it itself; with a bird on its way for it it waits on, up to OWN_MEAL.most s.
 //
-const OWN_MEAL = { wait: 15, most: 25 }
+const OWN_MEAL = { wait: 40, most: 60 }
 //
 // Getting up to eat an apple of its own accord it goes past it towards the mouth, ROUND_APPLE px to the left of it, no nearer to the lip than ROUND_LIP px if there is room, and turns round there.
 //
@@ -203,8 +206,11 @@ export function create(cfg) {
     heard,
     hear: null,
     aim: { x: 0, y: 0 },
+    rockX,
     warned: { x: (mouthX + rockX) / 2, y: groundY },
     hissLeft: 0,
+    isByEdge: false,
+    edgeFor: 0,
     calmFor: 0,
     lainFor: 0,
     isOwnMeal: false,
@@ -241,6 +247,7 @@ export function create(cfg) {
  */
 export function hearHero(inst, pos, isInside, isUp) {
   const { middleX, body, doing } = inst
+  pos = pos && !isInside && isOnBank(inst, pos.x) ? null : pos
   const groundY = pos ? groundOver(inst, pos.x) : inst.groundY
   const isLoose = doing === DOING.AWAY
   const head = isLoose ? body : inst.head
@@ -256,7 +263,9 @@ export function hearHero(inst, pos, isInside, isUp) {
   }
   const off = pos ? offBody(inst, pos.x) : Infinity
   const isBehind = isTrailedHome(inst, pos) && off < far && pos.y > groundY - SPOTS.high
-  const isNear = Boolean(pos) && (isBehind || (isInside && !isAbroad) || ((isAbroad ? off : Math.abs(pos.x - middleX)) < far && pos.y > groundY - (isAbroad && !isAtHim ? SPOTS.high : HIGH.hero)))
+  const isLow = Boolean(pos) && pos.y > groundY - (isAbroad && !isAtHim ? SPOTS.high : HIGH.hero)
+  isLow && noteEdge(inst, pos.x)
+  const isNear = Boolean(pos) && (isBehind || (isInside && !isAbroad) || ((isAbroad ? off : Math.abs(pos.x - middleX)) < far && isLow && (isAbroad || isRoused(inst))))
   const isTired = inst.tiredLeft > 0 && (isLoose || !isUnderfoot(inst, pos))
   inst.heard.hero = isNear && !isOutOfReach && !mindsNobody(inst) && inst.fedLeft <= 0 && !isTired ? pos : null
 }
@@ -437,6 +446,8 @@ export function onUpdate(inst, dt) {
     forgetOthers(heard)
     return
   }
+  inst.edgeFor = inst.isByEdge ? inst.edgeFor + dt : 0
+  inst.isByEdge = false
   inst.restLeft = Math.max(0, inst.restLeft - dt)
   inst.scaredLeft = inst.doing === DOING.FLEE ? COWER : Math.max(0, inst.scaredLeft - dt)
   LIVES[inst.doing](inst, dt)
@@ -557,11 +568,31 @@ function hearAnimal(inst, x, y) {
   const groundY = groundOver(inst, x)
   if (mindsNobody(inst)) return
   const far = Math.abs(x - middleX)
-  if (far > CLOSE || far > heard.far || y < groundY - HIGH.other || y > groundY + LOW) return
+  if (far > CLOSE || isOnBank(inst, x) || y < groundY - HIGH.other || y > groundY + LOW) return
+  noteEdge(inst, x)
+  if (far > heard.far || !isRoused(inst)) return
   heard.far = far
   heard.other = heard.at
   heard.at.x = x
   heard.at.y = y
+}
+//
+// Somebody is at the mouth's very edge this frame (see EDGE).
+//
+function noteEdge(inst, x) {
+  inst.isByEdge ||= x > inst.mouthX - EDGE.px
+}
+//
+// Out at the mouth, or somebody has been at its edge long enough.
+//
+function isRoused({ doing, head, mouthX, edgeFor }) {
+  return doing === DOING.OUT || head.x < mouthX || edgeFor >= EDGE.sec
+}
+//
+// Up on the ground past the mouth.
+//
+function isOnBank({ rockX }, x) {
+  return x > rockX
 }
 function forgetOthers(heard) {
   heard.other = null

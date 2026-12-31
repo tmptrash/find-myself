@@ -9,7 +9,7 @@ import * as SoilEdge from './forest-soil-edge.js'
 import { forestBareStones } from './forest-stones.js'
 //
 // The cave at the forest's right end, drawn by code: a burrow that goes down from its mouth in the
-// ground, aslant to the right under a big rock, into a hollow with a nest (forest-den-nest.js); its back
+// ground, aslant to the right under the bank past it, into a hollow with a nest (forest-den-nest.js); its back
 // goes off into the dark in uneven steps. Its edge is the edge of the cave
 // level's grounds (forest-soil-edge.js).
 //

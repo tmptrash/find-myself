@@ -15,14 +15,14 @@ import * as Relief from '../utils/forest-ground-relief.js'
 // assets/forest/hill.png, loaded with this module), patches of picture
 // plants (forest-plants.js) mostly behind him and some low ones in front of
 // him, and picture mushrooms (forest-mushrooms.js) on the ground. This
-// module only lays the pieces out. The hill stands nearer to the viewer than the hero: over him, its foot HILL_SINK px down
-// the soil's face, small plants before it; behind it the ground's rim goes on. He can neither get there nor jump over it. Everything is baked once per live Kaplay instance into
+// module only lays the pieces out. The hill stands behind the hero, behind the ground's rim that goes on along its foot: past the cave's mouth lies a
+// bank he can leap over to, with plants of its own behind him and in front of him. Everything is baked once per live Kaplay instance into
 // a few chunk sprites (film grain applied by forest-static-bake), then blitted
 // with one drawSprite per visible chunk — no per-plant objects or draws.
 //
 const LAYOUT_SEED = 40213
 const CHUNK_W = 420
-const BAKE_VARIANT = 'v19'
+const BAKE_VARIANT = 'v21'
 const BAKE_HOLDER_ID = 'forest-floor'
 const SEED_GROUND = 7100
 const SEED_BACK = 7200
@@ -77,19 +77,22 @@ const MUSH_GROUP_HALF_W = 16
 //
 const HILL_URL = 'forest/compact/hill.webp'
 const HILL_RECT = { x: 33, y: 128, w: 1979, h: 555 }
-const HILL_W = 900
-const HILL_SINK = 12
+const HILL_W = 680
+const HILL_SINK = 3
 const HILL_BOUNDS_PAD = 2
+const GROUND_STEP = 2
 //
 // Along the hill's foot: a plant every FOOT_STEP px, most of them small (its height goes by the FOOT_SMALL-th power of the lot), here and there
-// mushrooms (FOOT_MUSH of them); the ground's swells there go on FOOT_PAST px past the level's end.
+// mushrooms (FOOT_MUSH of them), all in front of the hero; behind him bigger ones every FOOT_BACK.step px, FOOT_BACK.fern of them ferns. The ground's swells there go on
+// FOOT_PAST px past the level's end.
 //
 const FOOT_SEED = 40961
 const FOOT_STEP = { least: 16, range: 62 }
-const FOOT_SIZE = { least: 15, range: 36 }
+const FOOT_SIZE = { least: 14, range: 24 }
 const FOOT_SMALL = 1.7
 const FOOT_MUSH = 0.16
 const FOOT_FROM = 20
+const FOOT_BACK = { step: { least: 26, range: 40 }, size: { least: 36, range: 38 }, fern: 0.6 }
 const FOOT_PAST = 60
 const hillPicture = lazyPicture(HILL_URL)
 let hillImage = null
@@ -113,33 +116,34 @@ export function releaseForestFloorHill() {
 
 /**
  * Paints the level's mossy hill onto a canvas (the menu backdrop), its steep side at x1, with the uneven ground
- * behind it and what grows at its foot, as the level has it. Needs loadForestFloorHill first.
+ * before it and what grows at its foot, as the level has it. Needs loadForestFloorHill first.
  * @param {CanvasRenderingContext2D} ctx - Target context
  * @param {number} x1 - X of the hill's left (steep) side
  * @param {number} floorY - Ground line Y
  * @param {number} scale - Size relative to the level's hill
- * @param {{x1: number, edgeX: number}} level - World X of that side and of the level's end in the level
+ * @param {{x1: number, edgeX: number, hills: Object}} level - World X of that side and of the ground's end in the level, its hills (forest-hills.js)
  */
 export function paintForestFloorHill(ctx, x1, floorY, scale, level) {
-  const inst = { floorY: 0, hill: hillAt(level.x1, 0, level.edgeX), foot: footRelief(level.x1, level.edgeX), colors: floorColors() }
+  const inst = { floorY: 0, hill: hillAt(level.x1, 0, level.edgeX), foot: footRelief(level.x1, level.edgeX, level.hills), colors: floorColors() }
   ctx.save()
   ctx.translate(x1 - level.x1 * scale, floorY)
   ctx.scale(scale, scale)
   const foot = buildFootItems(level)
-  foot.filter(isGround).forEach(item => paintItem(ctx, inst, item))
   paintHill(ctx, inst)
-  foot.filter(item => !isGround(item)).forEach(item => paintItem(ctx, inst, item))
+  foot.filter(item => !isGround(item) && !item.front).forEach(item => paintItem(ctx, inst, item))
+  foot.filter(isGround).forEach(item => paintItem(ctx, inst, item))
+  foot.filter(item => item.front).forEach(item => paintItem(ctx, inst, item))
   ctx.restore()
 }
 
 /**
- * How high what grows along the hill's foot, before it, stands.
+ * How high the ground stands along the hill's foot.
  * @param {Object} inst - Forest-floor inst
  * @param {number} x - World X
  * @returns {number} World Y
  */
 export function footY(inst, x) {
-  return inst.floorY + HILL_SINK - Relief.riseAt(inst.foot, x)
+  return inst.floorY - Relief.riseAt(inst.foot, x)
 }
 
 /**
@@ -161,7 +165,7 @@ export function footY(inst, x) {
  * @param {Function} cfg.getOpacity - () => number, 0 outside the colour world
  * @param {number} cfg.backZ - Z of the layer behind the hero
  * @param {number} cfg.groundZ - Z of the ground's top (under the stones lying on it, behind the hero)
- * @param {number} cfg.hillZ - Z of the hill (in front of the hero)
+ * @param {number} cfg.hillZ - Z of the hill (behind all that grows there)
  * @param {number} cfg.frontZ - Z of the layer in front of the hero
  * @param {function(function(): void): void} cfg.drawOverHero - Draws that layer, given what draws it (Hero.drawPlantsOver)
  * @returns {Object} Forest-floor inst
@@ -172,7 +176,7 @@ export function create(cfg) {
     k,
     floorY,
     relief,
-    foot: footRelief(hillX1, edgeX),
+    foot: footRelief(hillX1, edgeX, relief.hills),
     getOpacity,
     isSpotFree,
     isOnStone,
@@ -192,13 +196,12 @@ export function create(cfg) {
   }
   const rng = createSeededRandom(LAYOUT_SEED)
   const patchItems = buildPatchItems(inst, rng, xMin, xMax)
-  const reached = [...buildRimItems(rimSpans, rng), ...buildBackItems(inst, rng, xMin, xMax), ...patchItems]
-  const items = [...reached, ...buildFootItems(inst.hill)]
+  const items = [...buildRimItems(rimSpans, rng), ...buildBackItems(inst, rng, xMin, xMax), ...patchItems, ...buildFootItems(inst.hill)]
   const backItems = items.filter(item => !item.front && item.kind !== KIND.HILL)
   const frontItems = items.filter(item => item.front && !isSmall(item))
   const lowItems = items.filter(item => item.front && isSmall(item))
   const hillItems = items.filter(item => item.kind === KIND.HILL)
-  inst.items = [...backItems, ...frontItems, ...lowItems].filter(item => reached.includes(item))
+  inst.items = [...backItems, ...frontItems, ...lowItems]
   inst.ground = bakeChunks(inst, backItems.filter(isGround), 'ground', SEED_GROUND)
   inst.rock = bakeChunks(inst, hillItems, 'hill', SEED_HILL)
   inst.back = rowsOf(inst, bakeChunks(inst, backItems.filter(item => !isGround(item)), 'back', SEED_BACK), backZ)
@@ -227,12 +230,12 @@ export function addToGroundLine(inst, groundLine) {
 }
 
 /**
- * The ferns and bushes of the floor, for their roots (forest-plant-roots.js).
+ * The ferns and bushes of the floor, for their roots (forest-plant-roots.js): none over the cave's roof.
  * @param {Object} inst - Forest-floor inst
  * @returns {Array<{x: number, size: number}>} Their feet (world X) and heights
  */
 export function rootedPlants(inst) {
-  return inst.items.filter(item => item.kind === KIND.FERN || item.kind === KIND.PLUME)
+  return inst.items.filter(({ kind, x }) => x < inst.hill.x1 && (kind === KIND.FERN || kind === KIND.PLUME))
 }
 
 /**
@@ -288,7 +291,7 @@ function buildRimItems(rimSpans, rng) {
   return items
 }
 //
-// The rim along the hill's foot, laid over the rock, and what grows before it.
+// The rim along the hill's foot, laid over the rock, and what grows there.
 //
 function buildFootItems({ x1, edgeX }) {
   const rng = createSeededRandom(FOOT_SEED)
@@ -298,10 +301,13 @@ function buildFootItems({ x1, edgeX }) {
     const size = FOOT_SIZE.least + rng() ** FOOT_SMALL * FOOT_SIZE.range
     items.push({ kind: isMushroom ? KIND.MUSHROOMS : KIND.PLUME, x, size, seed: nextSeed(rng), front: true })
   }
+  for (let x = x1 + FOOT_FROM; x < edgeX; x += FOOT_BACK.step.least + rng() * FOOT_BACK.step.range) {
+    items.push({ kind: rng() < FOOT_BACK.fern ? KIND.FERN : KIND.PLUME, x, size: FOOT_BACK.size.least + rng() * FOOT_BACK.size.range, seed: nextSeed(rng) })
+  }
   return items
 }
-function footRelief(x1, edgeX) {
-  return Relief.create({ x1, x2: edgeX + FOOT_PAST, flats: [] })
+function footRelief(x1, edgeX, hills) {
+  return Relief.create({ x1, x2: edgeX + FOOT_PAST, flats: [], hills })
 }
 function reliefAt({ relief, foot, hill }, x) {
   return x >= hill.x1 ? foot : relief
@@ -503,25 +509,34 @@ function paintRim(ctx, inst, item, parts) {
   drawGroundRimToCanvas(ctx, { x1, x2, floorY, riseAt: x => Relief.riseAt(relief, x), rng: createSeededRandom(seed), colors: colors.rim, parts })
 }
 //
-// Where what grows at an X stands: the ground's own top, a stone's foot before a stone, before the hill its foot.
+// Where what grows at an X stands: the ground's own top.
 //
 function groundYAt(inst, x) {
-  if (x >= inst.hill.x1) return footY(inst, x)
   return inst.floorY - Relief.riseAt(reliefAt(inst, x), x)
 }
 //
-// The hill picture standing on the ground line (nothing if it failed to load).
+// The hill picture standing on the ground line (nothing if it failed to load), cut off along the ground's top before it.
 //
 function paintHill(ctx, inst) {
   const { hill } = inst
   if (!hillImage) return
   ctx.save()
+  clipOverGround(ctx, inst)
   ctx.imageSmoothingQuality = 'high'
   ctx.translate(hill.x1 + hill.x2, 0)
   ctx.scale(-1, 1)
   ctx.drawImage(hillImage, HILL_RECT.x, HILL_RECT.y, HILL_RECT.w, HILL_RECT.h,
     hill.x1, hill.floorY + HILL_SINK - hill.height, hill.x2 - hill.x1, hill.height)
   ctx.restore()
+}
+function clipOverGround(ctx, inst) {
+  const { hill } = inst
+  const top = hill.floorY - hill.height
+  ctx.beginPath()
+  ctx.moveTo(hill.x1, top)
+  for (let x = hill.x1; x <= hill.edgeX; x += GROUND_STEP) ctx.lineTo(x, footY(inst, x) + HILL_SINK)
+  ctx.lineTo(hill.edgeX, top)
+  ctx.clip()
 }
 //
 // The hill's place in the world.

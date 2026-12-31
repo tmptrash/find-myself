@@ -455,7 +455,9 @@ function paintFrontScene(ctx, rows, width, height, layout, scale) {
   const footOn = x => ({ x: toX(x), y: footAt(toX(x)) })
   paintCave(ctx, width, groundY, toX, scale)
   const mouth = { x1: toX(ForestCave.mouthLeftX(LEVEL_WORLD_W)), x2: toX(ForestCave.rockX(LEVEL_WORLD_W)) }
-  paintForestFloorHill(ctx, mouth.x2, groundY, scale, { x1: ForestCave.rockX(LEVEL_WORLD_W), edgeX: LEVEL_WORLD_W })
+  const originX = toX(0)
+  const levelHills = { from: relief.hills.from - originX / scale, heights: relief.hills.heights }
+  paintForestFloorHill(ctx, mouth.x2, groundY, scale, { x1: ForestCave.rockX(LEVEL_WORLD_W), edgeX: Math.max(LEVEL_WORLD_W, (width - originX) / scale), hills: levelHills })
   const rimColors = forestFloorPainterColors().rim
   ctx.save()
   ctx.translate(0, groundY)
@@ -505,6 +507,7 @@ function layHills(toX, scale, lakeEnd, flowerX) {
     anthill: { x1: anthillX - LEVEL_ANTHILL_CLEAR_HALF, x2: anthillX + LEVEL_ANTHILL_CLEAR_HALF },
     backEyeX: at(LEVEL_BACK_EYE_X),
     mouthX: at(ForestCave.mouthLeftX(LEVEL_WORLD_W)),
+    bank: { x1: at(ForestCave.rockX(LEVEL_WORLD_W)), x2: at(LEVEL_WORLD_W) },
     past: at(LEVEL_LEFT_TREE_X) - LEVEL_LEFT_TREE_X
   }, Hills.ROOM - GroundRelief.MOST)
 }
@@ -581,7 +584,9 @@ function paintSoil(ctx, width, height, { groundY, ground, relief }, scale) {
   ctx.translate(-MENU_WORLD_X0, -LEVEL_FLOOR_Y)
   Soil.paint(ctx, { x1: MENU_WORLD_X0, y1: LEVEL_FLOOR_Y - Hills.ROOM, x2: MENU_WORLD_X0 + width / scale, y2: LEVEL_FLOOR_Y + (height - groundY) / scale })
   ctx.restore()
-  Topsoil.paint(ctx, { x1: ground.x1 / scale, x2: ground.x2 / scale, lineAt: x => -GroundRelief.hillAt(relief, x) })
+  const lineAt = x => -GroundRelief.hillAt(relief, x)
+  Topsoil.paint(ctx, { x1: ground.x1 / scale, x2: ground.x2 / scale, lineAt })
+  Topsoil.paint(ctx, { x1: menuWorldToScreenX(width, height)(ForestCave.rockX(LEVEL_WORLD_W)) / scale, x2: width / scale, lineAt })
   ctx.restore()
   Soil.release()
 }

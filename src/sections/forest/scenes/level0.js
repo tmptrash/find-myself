@@ -867,7 +867,7 @@ const PIT_CAVE_FRONT_STONES_Z = PIT_CAVE_HERO_FOREGROUND_Z + 1
 const DEN_SPAWN_GAP = 260
 //
 // Colour-world forest floor: ground and cream mushrooms behind the hero (under
-// the stones and the decor mushrooms, GROUND_STONE_Z), ferns, plumes and the hill by the cave in front of him.
+// the stones and the decor mushrooms, GROUND_STONE_Z), the hill past the cave behind them all, ferns and plumes in front of him.
 //
 const FOREST_FLOOR_BACK_Z = 6.5
 const FOREST_FLOOR_GROUND_Z = 7.5
@@ -882,7 +882,7 @@ const ANTHILL_MOUND_Z = FOREST_FLOOR_GROUND_Z - 0.6
 const ANT_ON_HERO_Z = CFG.visual.zIndex.player + 0.05
 const FOREST_FLOOR_FRONT_Z = GROUND_FRONT_Z - 1
 const GROUND_STONE_FRONT_Z = FOREST_FLOOR_FRONT_Z - 0.5
-const FOREST_HILL_Z = FOREST_FLOOR_FRONT_Z - 0.2
+const FOREST_HILL_Z = FOREST_FLOOR_BACK_Z - 0.2
 //
 // The leaves at a stalk-eye's foot reach this far to either side: the ground is flat under them, no stone stands before them
 // and no small one hides behind them (whoever walks there would step up on nothing),
@@ -1412,7 +1412,8 @@ function layForestHills() {
     trampX,
     anthill: Anthill.clearSpan(anthillX()),
     backEyeX: anthillX() + FOREST_BACK_EYE_FROM_ANTHILL,
-    mouthX: ForestCave.mouthLeftX(WORLD_W)
+    mouthX: ForestCave.mouthLeftX(WORLD_W),
+    bank: { x1: ForestCave.rockX(WORLD_W), x2: WORLD_W }
   }, Hills.ROOM - GroundRelief.MOST)
 }
 //
@@ -2051,7 +2052,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     inst.zones._sceneRef = inst
     if (await forestBootstrapPause(bootstrap, 91, session)) return
     inst.wade = LakeWade.create({ x1: inst.lakeX1, x2: inst.lakeX2, surfaceY: WATER_SURFACE_Y, bedAt: drownFootingY.bind(null, inst) })
-    inst.pit = ForestCave.create({ k, worldW: WORLD_W, floorY: FLOOR_Y })
+    inst.pit = ForestCave.create({ k, worldW: WORLD_W, floorY: FLOOR_Y, bankAt: heroFloorYAt })
     createForestDen(inst, groundLine)
     inst.footParticles = ForestFootParticles.create({ k })
     inst.deathFlies = DeathFireflies.create({ k, z: DEATH_FIREFLY_Z })
@@ -3295,6 +3296,7 @@ function columnSolidTop(alpha, w, h, x0, x1) {
 //
 function cutEarthToGround(ctx) {
   Topsoil.paint(ctx, { x1: forestLakeOpenEndX(), x2: ForestCave.mouthLeftX(WORLD_W), lineAt: groundYAt })
+  Topsoil.paint(ctx, { x1: ForestCave.rockX(WORLD_W), x2: WORLD_W, lineAt: groundYAt })
   cutEarthOverHills(ctx, LEFT_MARGIN, LEFT_MARGIN + GAME_W)
   cutEarthOverLake(ctx)
 }
@@ -7808,7 +7810,7 @@ function syncForestPitHeroDrawOrder(inst, char, footY) {
     char.z = CFG.visual.zIndex.player + 24
     return
   }
-  const inMouthX = char.pos.x >= ForestCave.mouthLeftX(WORLD_W)
+  const inMouthX = char.pos.x >= ForestCave.mouthLeftX(WORLD_W) && char.pos.x < ForestCave.rockX(WORLD_W)
   const pastLip = footY > pit.floorY + 3
   inMouthX && pastLip && (char.z = CFG.visual.zIndex.player + 8)
 }

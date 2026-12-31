@@ -21,7 +21,7 @@ import * as RunnerBird from '../utils/forest-runner-bird.js'
 // at it as soon as he has left it; as he rolls it on they come after him, a little way behind, and never go far from him (TRAIL). The apple sent over the anthill by him, who has to find his way past it, it does not trust for a while. Valera and the apple bug it does not mind then, all the others it fears as ever; the bug carrying the apple off, both run far away. Into the centipede's cave the
 // nearer one runs in for an apple too, as soon as the hero has gone from there and neither he nor anything else is in its way, and nothing stirs in it; its first bite wakes the centipede, which is after it all the way to the left big tree.
 // Gone after somebody to the left it leaves the apple alone: those right of it run in and go on with it till it is on its way back.
-// With the hero in their way there the centipede eats it up itself; one of them runs up to the mouth then, looks down, and is driven off.
+// The hero on the bank past the cave's mouth is no matter to them. With the hero in their way there the centipede eats it up itself; one of them runs up to the mouth then, looks down, and is driven off.
 //
 // The two are not alike (NATURES): the one is quick and restless and keeps nearer, the other takes its time and stands farther off. Neither
 // does a thing because the other does: each has its own pauses, its own place about the hero, its own whims while it waits.

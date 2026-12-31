@@ -130,7 +130,7 @@ const bakedByK = new WeakMap()
  * @param {function(number): number} cfg.baseY - World Y of the ground under an X
  * @param {number} [cfg.scale=1] - The blades' and clumps' size over the level's
  * @param {number} [cfg.dense=1] - How many times closer its clumps stand than the level's
- * @param {{x1: number, x2: number, baseY: function(number): number}} [cfg.far] - A run nobody ever gets to: grass to look at only
+ * @param {{x1: number, x2: number, baseY: function(number): number}} [cfg.far] - The run past the cave's mouth: the animals never get to it
  * @returns {Object} Grass inst (`tufts`: every tuft's foot, world X, its height and its tallest blade)
  */
 export function create(cfg) {
@@ -291,7 +291,7 @@ export function antPlaces({ atlas, tufts, scale }, z, isShown) {
     }))
 }
 //
-// The run out of reach; its tufts are none of those the animals are told of.
+// The run past the cave's mouth; its tufts are none of those the animals are told of.
 //
 function plantFar(inst, rng, { x1, x2, baseY }, gap) {
   const told = inst.tufts.length

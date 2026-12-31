@@ -7,15 +7,16 @@ import * as PlantSway from '../utils/forest-plant-sway.js'
 import { drawStaticDecorSprite, ensureStaticDecorSprite, staticBakeHolder } from '../utils/forest-static-bake.js'
 //
 // The cave at the forest's right end, the lair of a centipede (den-centipede.js): its picture
-// (forest-cave-picture.js: the shape is there) with the nest in it (forest-den-nest.js), the bodies of the rock over it and
-// of its far wall, and the ground under the hero's feet in it. The rock is
-// a row of slabs as deep as the painted one, which stands up over the ground to the sky as well. The
+// (forest-cave-picture.js: the shape is there) with the nest in it (forest-den-nest.js), the bodies of the earth over it and
+// of its far wall, and the ground under the hero's feet in it. The earth over it is
+// a row of slabs as deep as the painted one, their top the bank he can leap over to; the big rock behind that is only painted. The
 // level goes on ROOM px past the point the cave is laid from (originX).
 //
 const ROOM = CFG.visual.forest.caveRoom
 const EDGE_MARGIN = CFG.visual.forest.sideMargin + ROOM
-const ROCK = [
-  { x1: CavePicture.MOUTH.x2 + 6, x2: -72, y2: 30 },
+const ROCK_OVER = 7
+const BANK = { x1: CavePicture.MOUTH.x2 - ROCK_OVER, h: 28 }
+const ROOF = [
   { x1: -72, x2: -58, y2: 38 },
   { x1: -58, x2: -44, y2: 46 },
   { x1: -44, x2: -24, y2: 53 },
@@ -23,8 +24,7 @@ const ROCK = [
   { x1: 14, x2: 56, y2: 62 },
   { x1: 56, x2: ROOM, y2: 76 }
 ]
-const ROCK_TOP = -900
-const ROCK_OVER = 7
+const ROOF_TOP = 20
 const FAR_WALL = { x1: 78, y1: 76 }
 //
 // The hero walks its uneven floor on a slab kept under him (bear), its top at the floor's line where he is.
@@ -53,16 +53,16 @@ const LAYERS = {
 // The big rock over the ground, for the ants: its edge, from its foot over its top, from
 // the level's edge and the ground's line ([x, y]).
 //
-const ROCK_EDGE = [[-41, -4], [-80, -56], [-75, -95], [-67, -122], [-78, -157], [-74, -184], [-57, -200], [57, -202]]
+const ROCK_EDGE = [[-54, -9], [-84, -48], [-80, -78], [-74, -98], [-82, -125], [-79, -145], [-66, -157], [20, -159]]
 const ROCK_ANTS = { n: 6, step: 9, half: 1 }
 //
 // Where birds sit on it, from the same corner: in the bushes on its top, on its ledge.
 //
-const ROCK_PERCHES = [[-43, -212], [-4, -220], [33, -214], [-51, -115], [2, -111]]
+const ROCK_PERCHES = [[-56, -166], [-26, -172], [2, -168], [-62, -93], [-22, -90]]
 //
 // The bare middle of its top, where Valera sits.
 //
-const ROCK_TOP_AT = { x: 7, y: -198 }
+const ROCK_TOP_AT = { x: -18, y: -156 }
 const EDGE_OVER = ROOM + 24
 const VIEW_SPAN = { x1: -396, x2: 116 }
 const HERO_VIEW_SIDE = 0.06
@@ -88,10 +88,11 @@ const HERO_FEET_DY = 38
  * @param {Object} cfg.k - Kaplay instance
  * @param {number} cfg.worldW - The level's width
  * @param {number} cfg.floorY - Its ground line's Y
+ * @param {(x: number) => number} cfg.bankAt - Y of what bears the hero on the ground past the mouth at a world X
  * @returns {Object} Cave inst
  */
 export function create(cfg) {
-  const { k, worldW, floorY } = cfg
+  const { k, worldW, floorY, bankAt } = cfg
   const edgeX = worldW - EDGE_MARGIN
   const inst = {
     k,
@@ -105,12 +106,16 @@ export function create(cfg) {
     low: null,
     brush: [{ x: 0, reach: 0, vx: 0, share: 0 }],
     slab: null,
+    bank: null,
+    bankAt,
     isBearing: false
   }
   bake(inst)
   inst.slab = addBody(inst, CavePicture.MOUTH.x1 - SLAB.over, CavePicture.DEPTH, ROOM - CavePicture.MOUTH.x1 + SLAB.over, SLAB.h)
   addBody(inst, FAR_WALL.x1, FAR_WALL.y1, ROOM - FAR_WALL.x1, CavePicture.DEPTH - FAR_WALL.y1)
-  ROCK.forEach(({ x1, x2, y2 }) => addBody(inst, x1, ROCK_TOP, x2 - x1, y2 - ROCK_TOP))
+  inst.bank = addBody(inst, BANK.x1, 0, ROOM - BANK.x1, BANK.h)
+  inst.bank.pos.y = bankAt(edgeX + BANK.x1)
+  ROOF.forEach(({ x1, x2, y2 }) => addBody(inst, x1, ROOF_TOP, x2 - x1, y2 - ROOF_TOP))
   return inst
 }
 
@@ -142,7 +147,7 @@ export function mouthX(inst) {
 }
 
 /**
- * World X where the rock over the cave's right side begins.
+ * World X where the ground begins again past the cave's mouth.
  * @param {number} worldW - The level's width
  * @returns {number}
  */
@@ -285,14 +290,16 @@ export function floorPoints(inst, step) {
 }
 
 /**
- * Bears the hero along the cave's floor and lets its plants swing as he brushes past them.
+ * Bears the hero along the cave's floor and the bank past its mouth and lets its plants swing as he brushes past them.
  * @param {Object} inst - Cave inst
  * @param {Object} heroInst - Hero inst
  */
 export function onUpdate(inst, heroInst) {
   const char = heroInst?.character
   isInView(inst) && brushPlants(inst, char)
-  char?.pos && bear(inst, heroInst)
+  if (!char?.pos) return
+  bear(inst, heroInst)
+  bearOnBank(inst, char)
 }
 
 /**
@@ -380,7 +387,7 @@ function brushPlants(inst, char) {
 function bear(inst, heroInst) {
   const char = heroInst.character
   const x = char.pos.x
-  const isIn = x > mouthX(inst)
+  const isIn = x > mouthX(inst) && !isOverBank(inst, char)
   isIn === inst.isBearing || Hero.setCarried(heroInst, !isIn)
   inst.isBearing = isIn
   if (!isIn) {
@@ -397,6 +404,17 @@ function bear(inst, heroInst) {
   if (!stands && feet <= top) return
   Hero.shift(heroInst, 0, top - feet)
   isRising || (char.vel.y = 0)
+}
+//
+// The bank past the mouth is flat, as the forest's floor is: it goes up and down under him with the hill he is over.
+//
+function bearOnBank(inst, char) {
+  if (!isOverBank(inst, char)) return
+  const y = inst.bankAt(char.pos.x)
+  inst.bank.pos.y !== y && (inst.bank.pos.y = y)
+}
+function isOverBank({ edgeX, floorY }, { pos }) {
+  return pos.x > edgeX + CavePicture.MOUTH.x2 && pos.y + HERO_FEET_DY <= floorY + FEET_IN
 }
 //
 // The line the hero stands on at an X (see LIP).

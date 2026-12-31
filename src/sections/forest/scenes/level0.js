@@ -5934,6 +5934,7 @@ function tickForestDen(inst, dt) {
   DenCentipede.hearHero(den, isHunted ? pos : null, isHunted && isHeroInsideForestPitCave(pos.x, pos.y + SURFACE_DETECT_Y), isForestHeroUp(inst))
   const hear = den.hear
   RunnerBirds.tellLoud(runners, hear, groundYAt)
+  Predator.minds(predator, RunnerBirds.placesOf(runners))
   TreeBirds.tellSitting(treeBirds, hear)
   AppleBug.isOnSurface(appleBug) && shows(inst, Layers.LAYER.APPLE_BUG) && hear(appleBug.x, groundYAt(appleBug.x))
   runForestDen(inst, dt)

@@ -3,7 +3,7 @@
 // runs about.
 //
 // The pupil darts between look targets in saccades and locks onto the hero
-// once the creature has noticed him. Its rage (inst.anger, 0..1, by state,
+// once the creature has noticed him, or onto the bird it hisses at (inst.spite). Its rage (inst.anger, 0..1, by state and at least SPITE at a bird,
 // eased at ANGER_EASE per second) makes the back plates bristle; the eye itself
 // stays wide open.
 //
@@ -16,6 +16,7 @@ const SPOTS = [
   { x: 0.9, y: 0.4 }
 ]
 const ANGER_BY_STATE = { stalk: 0.5, hunt: 0.85, lunge: 1 }
+const SPITE = 0.85
 const ANGER_EASE = 10
 
 /**
@@ -31,11 +32,12 @@ export function initEyes(inst) {
 /**
  * @param {Object} inst
  * @param {number} dt
- * @param {{ x: number, y: number }|null} hero
+ * @param {{ x: number, y: number }|null} hero - Whom it looks at: the hero, a bird
  */
 export function tickEyes(inst, dt, hero) {
-  inst.anger += ((ANGER_BY_STATE[inst.state] ?? 0) - inst.anger) * Math.min(1, dt * ANGER_EASE)
-  const lock = inst.state === 'stalk' || inst.state === 'hunt' || inst.state === 'lunge'
+  const anger = Math.max(ANGER_BY_STATE[inst.state] ?? 0, inst.spite ? SPITE : 0)
+  inst.anger += (anger - inst.anger) * Math.min(1, dt * ANGER_EASE)
+  const lock = inst.state === 'stalk' || inst.state === 'hunt' || inst.state === 'lunge' || Boolean(inst.spite)
   inst.eyes.forEach(eye => {
     if (lock && hero) {
       const dx = hero.x - inst.x

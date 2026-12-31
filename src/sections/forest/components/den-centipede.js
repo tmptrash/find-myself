@@ -448,9 +448,10 @@ export function onUpdate(inst, dt) {
   const lies = inst.doing === DOING.REST
   body.isLying = lies
   body.bodyClear += ((lies || inst.doing === DOING.CURL ? CLEAR.lie : CLEAR.up) - body.bodyClear) * Math.min(1, dt * CLEAR_EASE)
-  body.headLift = isHissing(inst) && inst.doing !== DOING.ATTACK ? LIFT.hiss : RUNS.includes(inst.doing) ? LIFT.run : inst.doing === DOING.EAT ? liftAtMeal(inst.meal) : LIFT.rest
+  body.headLift = isHissing(inst) && inst.doing !== DOING.ATTACK ? LIFT.hiss : RUNS.includes(inst.doing) ? LIFT.run : inst.doing === DOING.EAT ? liftAtMeal(inst.meal) : body.spite ? LIFT.hiss : LIFT.rest
   body.bite = AppleMeal.jawsHeld(inst.meal) + (inst.doing === DOING.EAT ? AppleMeal.jawsAt(inst.meal) : 0)
   body.isAfterPrey = inst.doing === DOING.CHASE
+  body.isAtMeal = inst.doing === DOING.EAT
   body.slopePitch = inst.doing === DOING.EAT ? pitchAtMeal(inst, slopeUnder(inst)) : slopeUnder(inst)
   body.aimAt = target(inst)
   body.idleTime = inst.pace < 1 ? body.idleTime + dt : 0

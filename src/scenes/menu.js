@@ -1966,6 +1966,7 @@ function updateMenuBirds(inst, life, dt) {
   const dangers = Dangers.gather(life.dangers, null, inst.crawler, life.bug, life.valera, null, inst.tomatoes, inst.k.time())
   TreeBirds.onUpdate(life.birds, dt, dangers)
   RunnerBirds.onUpdate(life.runners, dt, dangers, null, life.valera, life.dangers.bug)
+  Predator.minds(inst.crawler, RunnerBirds.placesOf(life.runners))
 }
 //
 // Valera between the two branches (see MENU_VALERA_REST), in its own space:

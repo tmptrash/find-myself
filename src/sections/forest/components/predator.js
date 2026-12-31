@@ -96,6 +96,11 @@ const FOOT_NEAR_STEP = 0.02
 // none).
 //
 const ATTACK_STATES = ['hunt', 'lunge']
+//
+// Whatever it is about, it hisses at a runner bird no farther than SPITE.from px from any part of it, till that is SPITE.to px off
+// (inst.spite: where the bird is), its mouth open and its eye on it; SPITE.up px over its feet is what it looks at.
+//
+const SPITE = { from: 230, to: 280, up: 22 }
 const HISS_HEAR = CFG.audio.hear.splash
 const HISS_LINGER = 0.25
 const STROKE_EVERY = 0.8
@@ -206,6 +211,9 @@ export function create(cfg) {
     footHearable: false,
     footNear: 0,
     hissLeft: 0,
+    spite: null,
+    spiteAt: { x: 0, y: 0 },
+    isAtMeal: false,
     strokeIn: 0,
     isLed: false,
     isLying: false,
@@ -256,6 +264,7 @@ export function letGo(inst) {
   inst.isLed = false
   inst.isLying = false
   inst.isAfterPrey = false
+  inst.isAtMeal = false
   inst.aimAt = null
   inst.turnPace = null
   inst.slopePitch = 0
@@ -292,6 +301,27 @@ export function standLegs(inst) {
 }
 
 /**
+ * Tells it where the runner birds are this frame: at one near it, it hisses (see SPITE).
+ * @param {Object} inst - Predator inst
+ * @param {Array<{x: number, y: number}>} birds - World points of their feet
+ */
+export function minds(inst, birds) {
+  const { segments, spite, spiteAt } = inst
+  let near = spite ? SPITE.to : SPITE.from
+  inst.spite = null
+  for (const { x, y } of birds) {
+    for (const seg of segments) {
+      const far = Math.hypot(x - seg.x, y - seg.y)
+      if (far >= near) continue
+      near = far
+      spiteAt.x = x
+      spiteAt.y = y - SPITE.up
+      inst.spite = spiteAt
+    }
+  }
+}
+
+/**
  * Lives a led crawler on.
  * @param {Object} inst - Predator inst (lead)
  * @param {number} dt - Seconds
@@ -302,7 +332,7 @@ export function updateLed(inst, dt, lay) {
   tickHiss(inst, dt)
   lay(inst, dt)
   tickLegs(inst, dt, inst.state === 'lunge')
-  tickEyes(inst, dt, inst.aimAt)
+  tickEyes(inst, dt, inst.aimAt ?? inst.spite)
   tickTail(inst, dt)
   tickMouth(inst, dt)
   tickTongue(inst, dt)
@@ -325,7 +355,7 @@ export function update(inst, dt) {
   tickStrokes(inst, dt)
   tickBody(inst, dt)
   tickLegs(inst, dt, inst.writhe > 0 || inst.state === 'lunge')
-  tickEyes(inst, dt, inst.quarry)
+  tickEyes(inst, dt, inst.quarry ?? inst.spite)
   tickTail(inst, dt)
   tickMouth(inst, dt)
   tickTongue(inst, dt)
@@ -544,12 +574,12 @@ function syncFootstepAudibility(inst) {
   Sound.setForestPredatorFootGain(sfx, near)
 }
 //
-// The hiss of its attack (see ATTACK_STATES), from where its head is, as
+// The hiss of its attack (see ATTACK_STATES) or at a bird by it, from where its head is, as
 // loud as it is heard there.
 //
 function tickHiss(inst, dt) {
   if (!inst.sfx) return
-  const hissing = (ATTACK_STATES.includes(inst.state) || Fright.isHissing(inst)) && !inst.obj.hidden
+  const hissing = (ATTACK_STATES.includes(inst.state) || Fright.isHissing(inst) || inst.spite) && !inst.obj.hidden
   inst.hissLeft = hissing ? HISS_LINGER : Math.max(0, inst.hissLeft - dt)
   Sound.setForestPredatorHiss(inst.sfx, inst.hissLeft > 0 ? Sound.heard(inst.sfx, inst.x, inst.y, HISS_HEAR) : 0, inst.x)
 }
@@ -565,7 +595,8 @@ function tickStrokes(inst, dt) {
   near > 0 && Sound.playWaterStroke(inst.sfx, STROKE_VOLUME * near, inst.x)
 }
 //
-// The mouth: open while it attacks (MOUTH_BY_STATE), hisses at a burst or writhes, shut otherwise.
+// The mouth: open while it attacks (MOUTH_BY_STATE), hisses at a burst or a bird or writhes, shut otherwise. The jaws it
+// eats with are its meal's.
 //
 function tickMouth(inst, dt) {
   const target = mouthTarget(inst)
@@ -574,15 +605,20 @@ function tickMouth(inst, dt) {
   inst.headPitch += (headPitchTarget(inst) - inst.headPitch) * Math.min(1, dt * HEAD_PITCH_EASE)
 }
 function mouthTarget(inst) {
-  return Fright.isHissing(inst) ? 1 : MOUTH_BY_STATE[inst.state] ?? Math.max(inst.writhe, inst.bite)
+  return Fright.isHissing(inst) || isSpitting(inst) ? 1 : MOUTH_BY_STATE[inst.state] ?? Math.max(inst.writhe, inst.bite)
+}
+function isSpitting({ spite, isAtMeal, mouthful, state }) {
+  return Boolean(spite) && !isAtMeal && mouthful <= 0 && state !== 'coast'
 }
 //
 // The angle (rad, down positive) of the line from the head to what it goes
-// for, 0 when it goes for nothing.
+// for or to the bird before it that it hisses at, 0 when there is none.
 //
 function headPitchTarget(inst) {
   const head = inst.segments[0]
-  const target = HEAD_AIM_STATES.includes(inst.state) ? inst.aimAt : null
+  const { spite } = inst
+  const isBefore = isSpitting(inst) && (spite.x - head.x) * inst.dir > 0
+  const target = (HEAD_AIM_STATES.includes(inst.state) ? inst.aimAt : null) ?? (isBefore ? spite : null)
   if (!target) return inst.slopePitch
   const aim = Math.atan2(target.y - head.y, (target.x - head.x) * inst.dir)
   const gap = inst.mouth * PredatorDraw.JAW_OPEN

@@ -27,6 +27,7 @@ import * as RunnerBird from '../utils/forest-runner-bird.js'
 // does a thing because the other does: each has its own pauses, its own place about the hero, its own whims while it waits.
 //
 const BIRDS = 2
+const NOWHERE = []
 const SIZE_STRAY = 0.06
 const TAU = Math.PI * 2
 const STATE = { STAND: 'stand', WALK: 'walk', DASH: 'dash', SEEK: 'seek', PECK: 'peck', GULP: 'gulp', SUN: 'sun', FLEE: 'flee', FETCH: 'fetch', TRAIL: 'trail', BITE: 'bite', CHASED: 'chased', PEEK: 'peek' }
@@ -224,6 +225,7 @@ export function create({ k, x1, x2, gaps, groundAt, ants, food, moundX = null, d
   const tints = CFG.visual.colors.palette.forestBird.tints
   const first = Math.floor(Math.random() * NATURES.length)
   for (let i = 0; i < BIRDS; i++) inst.birds.push(newBird(inst, placeBy((i + 0.15 + Math.random() * 0.7) / BIRDS, inst), getRGB(k, tints[i]), natureOf(first + i)))
+  inst.places = inst.birds.map(({ pose }) => pose)
   return inst
 }
 
@@ -264,6 +266,15 @@ export function onUpdate(inst, dt, dangers, hero, valera, bug, isHeroUp = false)
 export function tellLoud(inst, hear, groundAt) {
   if (!inst || inst.hidden) return
   inst.birds.forEach(bird => bird.isSneaking || bird.state === STATE.CHASED || hear(bird.x, groundAt(bird.x)))
+}
+
+/**
+ * Where they are, creeping or not, for the centipede to hiss at.
+ * @param {Object|null} inst - Runners inst
+ * @returns {Array<{x: number, y: number}>} World points of their feet, kept up to date
+ */
+export function placesOf(inst) {
+  return inst && !inst.hidden ? inst.places : NOWHERE
 }
 
 /**

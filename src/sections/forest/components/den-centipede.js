@@ -88,9 +88,9 @@ const COWER = 6
 const HURRY = 2
 const APPLE_NEAR = 70
 //
-// It has lain with an apple in its cave for OWN_MEAL.wait s: it gets up and eats it itself; with a bird on its way for it it waits on, up to OWN_MEAL.most s.
+// It has lain with an apple in its cave for OWN_MEAL.wait s, long enough for the hero to leave and a runner bird to come in for it: it gets up and eats it itself; with a bird on its way for it it waits on, up to OWN_MEAL.most s.
 //
-const OWN_MEAL = { wait: 5, most: 10 }
+const OWN_MEAL = { wait: 15, most: 25 }
 //
 // Getting up to eat an apple of its own accord it goes past it towards the mouth, ROUND_APPLE px to the left of it, no nearer to the lip than ROUND_LIP px if there is room, and turns round there.
 //

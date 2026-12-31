@@ -2,6 +2,7 @@ import * as CaveEye from '../sections/cave/utils/cave-loader-eye.js'
 import * as ForestEye from '../sections/forest/utils/forest-loader-eye.js'
 import * as Branch from './loader-branch.js'
 import * as LoaderHero from './loader-hero.js'
+import * as Pace from './loader-pace.js'
 import * as Ring from './loader-ring.js'
 import * as StalkEye from './loader-stalk-eye.js'
 //
@@ -17,14 +18,10 @@ import * as StalkEye from './loader-stalk-eye.js'
 // one long task), or on the page itself where that cannot be. So nothing
 // of the page (window, document) is used here or in what this imports.
 //
-// The stalk's length: `reported` is the truth (boot-loader.js's reports),
-// `shown` what is drawn — it never jumps to a report: it catches up at a
-// speed proportional to the gap (CATCHUP.gain, CATCHUP.most % a second at
-// the most), so bursts of progress still read as steady growth. Past the
-// last report it creeps on (`creepPerSec` % a second, slowing as it nears
-// `headroom` % over the report, never past it), so short gaps between
-// reports still show motion (CREEP; BOOST: faster with more headroom,
-// for a bootstrap that reports in bursts). Till the load is done it
+// The stalk's length: `reported` is the last of boot-loader.js's reports,
+// `shown` what is drawn: it grows by the time the load has yet to take, not
+// by the reports themselves (loader-pace.js), so it neither leaps nor stands
+// however unevenly they come. Till the load is done it
 // stops at SHOWN_MOST %. On a finish run it grows to its full length:
 // what is left of it within FINISH.sec, never slower than FINISH.perSec (a
 // load that was quick ended with a long grow: most of the wait).
@@ -38,10 +35,7 @@ export const STYLE = { FOREST: 'forest', CAVE: 'cave' }
 export const PAD = 24
 export const FULL = 100
 const LOOKS = { [STYLE.FOREST]: ForestEye.LOOK, [STYLE.CAVE]: CaveEye.LOOK }
-const CREEP = { perSec: 22, headroom: 12 }
-const BOOST = { perSec: 20, headroom: 16 }
-const CATCHUP = { gain: 1.6, most: 45 }
-const FINISH = { perSec: 140, sec: 0.25 }
+const FINISH = { perSec: 60, sec: 0.25 }
 const SHOWN_MOST = 99
 const FRAME_MOST = 0.05
 //
@@ -66,8 +60,7 @@ export function create(style) {
     reported: 0,
     shown: 0,
     grown: 0,
-    creepPerSec: CREEP.perSec,
-    headroom: CREEP.headroom,
+    pace: Pace.create(),
     finishing: false,
     finishRate: FINISH.perSec
   }
@@ -121,17 +114,26 @@ export function setKit(inst, style, img, crop) {
  */
 export function report(inst, pct) {
   inst.reported = pct
+  Pace.report(inst.pace, pct)
 }
 
 /**
- * Sets how the stalk creeps on between reports (see BOOST).
+ * Tells what is known of the way about to be loaded.
  * @param {Object} inst - Stage instance
- * @param {boolean} boosted - Faster creep with more headroom
+ * @param {Object} habit - Its habit (loader-pace.js)
+ * @param {boolean} goesOn - The load is under way already
  */
-export function setCreepBoost(inst, boosted) {
-  const creep = boosted ? BOOST : CREEP
-  inst.creepPerSec = creep.perSec
-  inst.headroom = creep.headroom
+export function expect(inst, habit, goesOn) {
+  Pace.begin(inst.pace, habit, goesOn)
+}
+
+/**
+ * How long the stalk should be by the last report: where whoever has not drawn it so far takes it up.
+ * @param {Object} inst - Stage instance
+ * @returns {number} %
+ */
+export function dueLength(inst) {
+  return inst.finishing ? FULL : inst.pace.share * SHOWN_MOST
 }
 
 /**
@@ -207,9 +209,9 @@ export function frameSeconds(ms) {
  * @param {number} dt - Frame time (s)
  */
 export function onUpdate(inst, dt) {
-  const ceiling = ceilingPct(inst)
   const from = inst.shown
-  inst.shown < ceiling && (inst.shown = Math.min(ceiling, inst.shown + growthPerSec(inst) * dt))
+  const grown = inst.finishing ? inst.finishRate * dt : Pace.onUpdate(inst.pace, dt, from / FULL) * FULL
+  inst.shown = Math.max(from, Math.min(inst.finishing ? FULL : SHOWN_MOST, from + grown))
   inst.grown = dt > 0 ? (inst.shown - from) / dt : 0
 }
 
@@ -254,23 +256,4 @@ function drawHero(inst, ctx, dt, target) {
   const { x, y } = Ring.CENTER
   LoaderHero.onUpdate(inst.hero, dt, target.x - x, target.y - y)
   inst.figure && LoaderHero.onDraw(inst.hero, ctx, inst.figure, x, y)
-}
-//
-// How far the shown stalk may grow now.
-//
-function ceilingPct(inst) {
-  if (inst.finishing || inst.reported >= FULL) return FULL
-  return Math.min(SHOWN_MOST, inst.reported + inst.headroom)
-}
-//
-// Behind the last report the stalk catches up (bounded speed); past it, it
-// creeps toward the headroom ceiling and slows as it nears it, so it never
-// stops dead. A finish run grows it to the end fast (finishRate).
-//
-function growthPerSec(inst) {
-  if (inst.finishing) return inst.finishRate
-  const gap = inst.reported - inst.shown
-  if (gap > 0) return Math.min(CATCHUP.most, Math.max(inst.creepPerSec, gap * CATCHUP.gain))
-  const room = ceilingPct(inst) - inst.shown
-  return inst.creepPerSec * Math.max(0, room / inst.headroom)
 }

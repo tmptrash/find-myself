@@ -1,42 +1,40 @@
 import { cutPicture, forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
 import { applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 //
-// The centipede's parts, cut from flatline's painting of it (assets/forest/refs/centipede_painted.png) onto one sheet
-// (assets/forest/centipede_kit.png): the round back plates and their thorns, the belly, the head with its brow, eye and
-// pupil apart, a white spot for flat colours. Legs, tail claws, antennae and the fang that is its lower jaw (in the painting's colours) lie on it pulled straight, the way they are laid along their bent
+// The centipede's parts, cut from flatline's painting of it (assets/forest/centipede.png) onto one sheet
+// (assets/forest/centipede_kit.png): the skin of its whole body from the tail to the nape with the thorns, the head faded at the nape (from the side) and whole (turned), its brow and eye
+// apart, a pupil (the painted eye has none), a white spot for flat colours. Legs, tail claws and antennae lie on it pulled straight, the way they are laid along their bent
 // lines (predator-draw.js). The sheet is baked whole, once per live k, as fine as the screen shows it.
 //
 const URL = 'forest/compact/centipede_kit.webp'
-const SPRITE = 'forest0-centipede-v3'
+const SPRITE = 'forest0-centipede-v4'
 const SEED = 8147
 //
 // Seen as small as it is in the game its lit spots and dark rims run together: it is graded a little stronger than painted.
 //
 const GRADE = { contrast: 1.1, saturation: 1.15, grain: 0.12 }
-export const SHEET = { w: 1100, h: 640 }
+export const SHEET = { w: 1704, h: 578 }
 //
 // The sheet's px to a world px, and the bake's: FINER than the screen's, within DENSITY.
 //
-export const UNIT = 10.35
+export const UNIT = 9.25
 const FINER = 1.5
 const DENSITY = { least: 2, most: 4 }
 //
 // Where each part lies on the sheet (px).
 //
 const PARTS = {
-  brow: [6, 6, 380, 252],
-  head: [394, 6, 380, 252],
-  balls: [[786, 11, 164, 151], [11, 272, 161, 141], [192, 271, 135, 128]],
-  thorns: [[342, 266, 130, 92], [573, 266, 104, 80], [685, 266, 106, 71]],
-  belly: [799, 266, 132, 70],
-  tails: [[6, 426, 183, 60], [197, 426, 202, 60]],
-  legs: [[448, 426, 209, 46], [665, 426, 197, 46], [870, 426, 193, 46]],
-  feelers: [[6, 494, 395, 40], [409, 494, 333, 40]],
-  eye: [480, 266, 85, 85],
-  pupil: [407, 426, 33, 49],
-  glint: [750, 494, 36, 24],
-  white: [794, 494, 8, 8],
-  jaw: [6, 540, 284, 92]
+  skin: [6, 6, 1692, 272],
+  head: [6, 286, 346, 220],
+  whole: [360, 286, 346, 220],
+  brow: [714, 286, 182, 120],
+  eye: [904, 286, 85, 85],
+  tails: [[997, 286, 186, 60], [1191, 286, 177, 60]],
+  legs: [[1376, 286, 242, 58], [6, 514, 242, 58], [256, 514, 237, 58]],
+  feelers: [[501, 514, 434, 54], [943, 514, 372, 54]],
+  pupil: [1323, 514, 33, 49],
+  glint: [1364, 514, 28, 20],
+  white: [1400, 514, 8, 8]
 }
 //
 // The parts in shares of the sheet: { x, y, w, h }.

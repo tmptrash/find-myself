@@ -5,6 +5,7 @@ import { RESOLUTION_MODE } from './game-engine.js'
 import { ensurePlayScenes, playCode } from './play-code.js'
 
 const READY_SCENE = 'ready'
+const MENU_SCENE = 'menu'
 const FOREST_LEVEL0_SCENE = 'lesson-forest.0'
 const CAVE_LEVEL0_SCENE = 'lesson-cave.0'
 const FOREST_SCENE_PREFIX = 'lesson-forest'
@@ -102,7 +103,7 @@ export async function prepareSceneAssets(sceneName, opts = {}) {
   try {
     await applyPack(packKey)
     if (nonceAtStart !== prepareCancelNonce) return
-    loaderShown && BootLoader.setLoaderBarPct(LOADER_DONE_BAR_PCT)
+    loaderShown && !retainLoader && BootLoader.setLoaderBarPct(LOADER_DONE_BAR_PCT)
     activePackKey = packKey
   } finally {
     loaderTimer && clearTimeout(loaderTimer)
@@ -269,7 +270,7 @@ async function goToMenu(k) {
   // a loader that ensureEngineForScene's same-mode early return would then
   // never hide, freezing the screen.
   //
-  const modeChanging = resolutionModeForScene('menu') !== getActiveResolutionMode()
+  const modeChanging = resolutionModeForScene(MENU_SCENE) !== getActiveResolutionMode()
   //
   // On the same engine, a menu not baked for the current screen size (the
   // window changed since boot) is baked again under the loader first — else
@@ -277,6 +278,7 @@ async function goToMenu(k) {
   //
   const rebake = !modeChanging && !playCode()?.isMenuPrewarmed(k)
   if (modeChanging || rebake) {
+    BootLoader.setLoaderScene(MENU_SCENE)
     BootLoader.showLoader()
     BootLoader.setLoaderBarPct(0)
   }
@@ -286,12 +288,12 @@ async function goToMenu(k) {
   // canvas is then gone and only the reboot may enter the scene.
   //
   if (rebake) {
-    setActiveSceneName('menu')
+    setActiveSceneName(MENU_SCENE)
     await rebakeMenu(k)
     if (!k.canvas.isConnected) return
     BootLoader.setLoaderBarPct(LOADER_DONE_BAR_PCT)
   }
-  return prepareSceneAssetsThenEnterScene(k, 'menu', rebake ? hideLoaderOnceShown : undefined, {
+  return prepareSceneAssetsThenEnterScene(k, MENU_SCENE, rebake ? hideLoaderOnceShown : undefined, {
     retainLoader: modeChanging
   })
 }

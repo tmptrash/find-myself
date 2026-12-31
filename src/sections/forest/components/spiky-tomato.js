@@ -56,11 +56,12 @@ const TOMATO_GROW_MIN_SCALE = 0.12
  * @param {Object} cfg.particles - Forest foot-particle inst for the burst into leaves
  * @param {Object} cfg.sfx - Sound inst for the explosion
  * @param {function(number): number} cfg.groundAt - The ground's Y at a world X, where a falling bomb bursts
+ * @param {Function} [cfg.onDrop] - () => void as one comes loose and starts to fall
  * @param {Function} [cfg.onExplode] - (x, y) => void after a burst
  * @returns {Object} Bomb inst
  */
 export function create(cfg) {
-  const { k, earTrees, particles, sfx, groundAt, onExplode } = cfg
+  const { k, earTrees, particles, sfx, groundAt, onDrop, onExplode } = cfg
   const tomatoes = earTrees.trees.map((tree, index) => {
     const seat = BombTree.getCrownTop(earTrees, index)
     return {
@@ -84,6 +85,7 @@ export function create(cfg) {
     particles,
     sfx,
     groundAt,
+    onDrop,
     onExplode,
     tomatoes
   }
@@ -215,7 +217,9 @@ function joltTomato(inst, tomato) {
   BombTree.shake(inst.earTrees, tomato.index)
   inst.sfx && Sound.playForestEarTreeShake(inst.sfx, Sound.heard(inst.sfx, tomato.x, tomato.y, SHAKE_HEAR), tomato.x)
   tomato.hits += 1
-  tomato.hits >= TOMATO_HITS_TO_DROP && (tomato.state = STATE_FALL)
+  if (tomato.hits < TOMATO_HITS_TO_DROP) return
+  tomato.state = STATE_FALL
+  inst.onDrop?.()
 }
 function updateTomato(inst, tomato, dt) {
   if (tomato.state === STATE_HANG) {

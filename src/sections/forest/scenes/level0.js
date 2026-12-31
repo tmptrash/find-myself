@@ -8,7 +8,7 @@ import { initTouchInput, isTouchDevice } from '../../../utils/touch-input.js'
 import * as TouchControls from '../../../utils/touch-controls.js'
 import { goToMenuAfterAssets } from '../../../utils/lesson-assets.js'
 import { registerForestNativeTeardown, getActiveEngine } from '../../../utils/engine-switch.js'
-import { yieldForGpu, setLoaderBarPct, setLoaderBarCreepBoost } from '../../../utils/boot-loader.js'
+import { isLoaderVisible, yieldForGpu, setLoaderBarPct } from '../../../utils/boot-loader.js'
 import * as CanvasBackdrop from '../../../utils/canvas-backdrop.js'
 import * as TrampMushroom from '../utils/forest-tramp-mushroom.js'
 import { downloadPicture } from '../utils/forest-picture.js'
@@ -1361,11 +1361,9 @@ export function setForestLevel0BootstrapReporter(reporter, slice = { start: 38, 
   forestLevel0BootstrapReporter = reporter
   forestLevel0BootstrapSlice = slice
   forestLevel0BootstrapLocalMax = 0
-  setLoaderBarCreepBoost(true)
 }
 function clearForestLevel0BootstrapReporter() {
   forestLevel0BootstrapReporter = null
-  setLoaderBarCreepBoost(false)
 }
 export function waitForForestLevel0Bootstrap() {
   return forestLevel0BootstrapPromise || Promise.resolve()
@@ -1467,9 +1465,14 @@ function beginForestLevel0Scene(k) {
 }
 async function runForestLevel0SceneInit(k, session) {
   forestLevel0BootstrapLocalMax = 0
+  //
+  // Opened by its link it has nobody's reporter: it tells the bar of itself, with no pause for it (the loader is drawn off the page's thread).
+  //
+  const isAlone = !forestLevel0BootstrapReporter && isLoaderVisible()
+  isAlone && setForestLevel0BootstrapReporter(setLoaderBarPct)
   const bootstrap = forestLevel0BootstrapReporter ? {
     report: reportForestLevel0Bootstrap,
-    yieldStep: () => yieldForGpu(1)
+    yieldStep: isAlone ? null : () => yieldForGpu(1)
   } : null
   try {
     await initForestLevel0Scene(k, bootstrap, session)
@@ -2134,6 +2137,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       particles: inst.footParticles,
       sfx: sound,
       groundAt: groundYAt,
+      onDrop: () => Valera.startle(inst.valera),
       onExplode: (x, y) => onForestTomatoExplode(inst, x, y)
     })
     inst.heroGaze = createForestHeroGaze(inst)
@@ -7012,7 +7016,6 @@ function onForestTomatoExplode(inst, x, y) {
   inst.dangers && Dangers.onBurst(inst.dangers, x, y, inst.k.time())
   TreeBirds.startle(inst.treeBirds, x, y)
   RunnerBirds.startle(inst.runners, x)
-  Valera.startle(inst.valera)
 }
 //
 // The apple bug only fears the bomb of the tree nearest its burrow (a bomb

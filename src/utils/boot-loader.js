@@ -5,11 +5,12 @@ import { drawFiltered } from './canvas-filter.js'
 import { focusGameCanvas } from './canvas-focus.js'
 import * as LoadProgress from './load-progress.js'
 import { figureOf } from './loader-hero.js'
+import * as Pace from './loader-pace.js'
 import * as Ring from './loader-ring.js'
 import * as Stage from './loader-stage.js'
 import { pause } from './page-yield.js'
 import { pictureUrl } from './picture-format.js'
-import { get, normalizeSceneName } from './progress.js'
+import { get, normalizeSceneName, set } from './progress.js'
 //
 // Shared DOM loader. Fatal errors may replace innerHTML —
 // ensureLoaderStructure() rebuilds the eye before reuse. It has the hero in
@@ -261,6 +262,17 @@ let stalls = 0
 let loadFrom = 0
 let lastLoad = null
 //
+// How each way of loading goes on this device (loader-pace.js: how long it takes and how its reports lie in that time), by
+// its name (wayOf), kept under KEY_LOAD_PACE as the loader goes and told to the stage as it shows; `reports`: this load's so
+// far, each timed from `paceFrom` (null: it tells nothing, the page was out of view meanwhile). The page's first loader is
+// up before this code: its load is timed from here on.
+//
+const KEY_LOAD_PACE = 'loadPace'
+const FIRST_OF_PAGE = 'boot '
+let loaderScene = null
+let reports = []
+let paceFrom = performance.now()
+//
 // The eye the loader shows the next time it comes up: the forest's or the
 // cave's (setLoaderScene).
 //
@@ -273,15 +285,6 @@ let loaderFinishWaiters = []
 let loaderHideToken = 0
 
 /**
- * Forest bootstrap reports truth in bursts — creep keeps the stalk growing
- * between those reports so the screen reads as loading, not frozen.
- * @param {boolean} boosted - Faster creep with more headroom
- */
-export function setLoaderBarCreepBoost(boosted) {
-  orderStage('setCreepBoost', boosted)
-  isLoaderVisible() && startLoaderBarAnimation()
-}
-/**
  * Picks the loader's level for the scene about to be loaded: a level's own,
  * any other scene (ready, menu) the one played last, the forest before any
  * was. Takes effect the next time the loader shows.
@@ -289,6 +292,9 @@ export function setLoaderBarCreepBoost(boosted) {
  */
 export function setLoaderScene(sceneName) {
   loaderSection = sceneName?.match(LESSON_SECTION)?.[1] ?? null
+  const isOther = loaderScene !== sceneName
+  loaderScene = sceneName
+  isOther && isLoaderVisible() && expectWay(true)
   document.documentElement.classList.toggle(READY_LOADER_CLASS, sceneName === READY_SCENE)
   pickStyle()
   loaderSection && loadBackdropStill(loaderSection)
@@ -428,6 +434,7 @@ export function showLoader(opts = {}) {
   watchStalls()
   loaderHideToken++
   orderStage('restart', continuing)
+  continuing || startNotes()
   loaderEl.style.display = 'flex'
   loaderEl.style.background = opaqueBackground()
   loaderEl.style.zIndex = LOADER_Z_DEFAULT
@@ -508,6 +515,7 @@ export function hideLoader() {
     return
   }
   const token = ++loaderHideToken
+  keepPace()
   return growStalkToEnd()
     .then(() => wait(LOADER_FINISH_HOLD_SEC))
     .then(() => token === loaderHideToken && showCanvases(true))
@@ -527,6 +535,7 @@ export function setLoaderBarPct(pct) {
   }
   if (clamped <= stage.reported) return
   orderStage('report', clamped)
+  noteReport(clamped)
   progressAt = performance.now()
   isLoaderVisible() && startLoaderBarAnimation()
 }
@@ -617,9 +626,8 @@ function finishHideLoader() {
   orderStage('complete')
   resolveFinishWaiters()
   unwatchStalls()
-  setLoaderBarCreepBoost(false)
   //
-  // After every order that sets the frames going: a worker left running draws the loader nobody sees all through the game.
+  // A worker left running draws the loader nobody sees all through the game: no order after this one sets the frames going.
   //
   stopLoaderBarAnimation()
   const loaderEl = document.getElementById('loader')
@@ -851,7 +859,7 @@ function dropWorker() {
   workerCanvas = null
   mainCanvas.style.display = 'block'
   centerCanvas.style.display = 'block'
-  stage.shown = Math.max(stage.shown, Math.min(stage.reported, FULL))
+  stage.shown = Math.max(stage.shown, Stage.dueLength(stage))
   updateStill()
   isLoaderVisible() && startLoaderBarAnimation()
 }
@@ -862,6 +870,36 @@ function dropWorker() {
 function orderStage(call, ...args) {
   Stage[call](stage, ...args)
   workerSynced && worker.postMessage({ call, args })
+}
+//
+// The way being loaded: its scene, apart when it is the page's first one (the engine and the code come in with it).
+//
+function wayOf() {
+  return (lastLoad === null ? FIRST_OF_PAGE : '') + (loaderScene ?? '')
+}
+function expectWay(goesOn) {
+  orderStage('expect', Pace.habitFor(wayOf(), get(KEY_LOAD_PACE, {})), goesOn)
+}
+//
+// A load of its own begins.
+//
+function startNotes() {
+  reports = []
+  paceFrom = performance.now()
+  expectWay(false)
+}
+//
+// Notes a report of the load on screen, and at its end what it tells of its way.
+//
+function noteReport(pct) {
+  document.hidden && (reports = null)
+  const last = reports?.[reports.length - 1]
+  isLoaderVisible() && reports && pct > (last?.pct ?? 0) && reports.push({ pct, at: performance.now() - paceFrom })
+}
+function keepPace() {
+  const habit = reports && !document.hidden && Pace.habitOf(reports, performance.now() - paceFrom)
+  reports = null
+  habit && set(KEY_LOAD_PACE, { ...get(KEY_LOAD_PACE, {}), [wayOf()]: habit })
 }
 //
 // The style of the loader's eye: its level's, or the one's played last.

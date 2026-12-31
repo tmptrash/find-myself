@@ -25,8 +25,8 @@ import { FOREST_PAL } from '../utils/forest-palette.js'
 // drawn along behind it (utils/forest-valera-flight.js, forest-valera-rope.js). At the last
 // one it stays for good, only looking at the hero as he comes (a resting
 // one leaves each stop after a random rest instead, from the last one back to
-// the first, and sleeps it out whoever is near, but for its first PARAMS.doze s). A bomb bursting anywhere sends it up over its stop, and it comes down onto the same
-// one (startle). Whoever comes running up to it wakes it (see COMER); from the centipede it flies up before it is there and stays
+// the first, and sleeps it out whoever is near, but for its first PARAMS.doze s). A bomb falling anywhere sends it up: it
+// flies about over its stop for a while (see SCARE) and comes down onto the same one (startle). Whoever comes running up to it wakes it (see COMER); from the centipede it flies up before it is there and stays
 // over its stop till it has gone (see FOE); a stop whose `isTaken` says so it leaves for the air above it too, and stays up there for as long. Come to a new stop, it sleeps there first (PARAMS.nap), whoever was near before; chased on
 // meanwhile, it wakes when it has slept and only then flies on. How it is drawn: utils/forest-valera-body.js.
 //
@@ -36,6 +36,7 @@ const STATES = {
   LET_GO: 'letGo',
   FLY: 'fly',
   HOVER: 'hover',
+  SCARE: 'scare',
   LAND: 'land',
   TAKE_HOLD: 'takeHold'
 }
@@ -186,12 +187,17 @@ const BEAT_SEC = 0.22
 const STAB = { aim: 0.5, thrust: 0.09, stuck: 0.28, rise: -0.32, drop: 9 }
 const QUIVER = { px: 3.2, hz: 17, fade: 0.09 }
 //
-// Hovering over its stop after a bomb that burst: HOVER.up px
+// Hovering over its stop while that is taken: HOVER.up px
 // over it, drifting round a lying eight, HOVER.x and HOVER.y px either way, hz
 // times a second, its body hanging and swinging under it. After HOVER.stay s, or that long
 // after the stop is no longer taken, it comes down.
 //
 const HOVER = { up: 200, x: 38, y: 11, hz: 0.16, stay: 1.2 }
+//
+// Frightened by a falling bomb it is up within SCARE.letGo s (off a branch SCARE.unwind) and flies about for SCARE.min..max s: from
+// one side of its stop to the other, SCARE.near..far px off it and low..high px over it, at SCARE.speed of its usual pace.
+//
+const SCARE = { min: 5, max: 8, near: 90, far: 250, low: 110, high: 230, speed: 0.75, letGo: 0.15, unwind: 0.45 }
 const pictureByK = new WeakMap()
 
 /**
@@ -264,6 +270,8 @@ export function create(cfg) {
     rootsZ: cfg.rootsZ,
     flight: Flight.create(home.x, home.y),
     isStartled: false,
+    scareLeft: 0,
+    scareSide: 1,
     napLeft: 0,
     dozeIn: PARAMS.doze,
     isCalled: false,
@@ -320,11 +328,14 @@ export function stopIndex(inst) {
 }
 
 /**
- * A bomb burst somewhere: it flies up off its stop, hovers a moment and comes down on the same one.
+ * A bomb falls somewhere: it flies up off its stop, flies about over it for a while and comes down on the same one. On its way to
+ * another stop it does not mind; coming down onto one it goes up again.
  * @param {Object|null} inst - Valera inst
  */
 export function startle(inst) {
-  if (inst && inst.state === STATES.SIT) inst.isStartled = true
+  if (!inst || inst.state === STATES.CRY || isTravelling(inst)) return
+  inst.scareLeft = randomIn(SCARE)
+  inst.isStartled = true
 }
 
 /**
@@ -349,7 +360,7 @@ export function isOnTree(inst, wood) {
 
 /**
  * True while it is on its way to another stop: letting go, flying, landing or
- * taking hold there (not while it sits, cries out or hovers over its own stop,
+ * taking hold there (not while it sits, cries out, hovers or flies about over its own stop,
  * going up there and coming down).
  * @param {Object} inst - Valera inst
  * @returns {boolean}
@@ -437,6 +448,7 @@ function tickState(inst, dt, hero) {
     case STATES.LET_GO: return tickLetGo(inst, dt)
     case STATES.FLY: return tickFly(inst, dt)
     case STATES.HOVER: return tickHover(inst, dt, hero)
+    case STATES.SCARE: return tickScare(inst, dt, hero)
     case STATES.LAND: return tickLand(inst, dt)
     case STATES.TAKE_HOLD: return tickTakeHold(inst, dt)
   }
@@ -527,14 +539,19 @@ function hopOf(t) {
   return u < 1 ? CRY.hop * Math.sin(Math.PI * u) : 0
 }
 //
-// A bomb burst, its stop is taken or the centipede comes: up it goes, straight over it.
+// A bomb falls, its stop is taken or the centipede comes: up it goes, straight over it.
 //
 function riseToHover(inst) {
-  inst.isStartled = false
   inst.napLeft = 0
   inst.isHovering = true
   inst.leads = false
   takeOff(inst)
+}
+//
+// Still on its way through the air to another stop, or letting go of the last one for it.
+//
+function isTravelling({ isHovering, state }) {
+  return !isHovering && (state === STATES.LET_GO || state === STATES.FLY)
 }
 //
 // The next stop open to it (the last one, if all on the way are shut).
@@ -586,7 +603,7 @@ function windBehind(inst) {
 // on to nothing, it only crouches for as long.
 //
 function takeOff(inst) {
-  inst.crouchLeft = inst.goal.isRock ? PARAMS.letGo : 0
+  inst.crouchLeft = !inst.goal.isRock ? 0 : inst.isStartled ? SCARE.letGo : PARAMS.letGo
   inst.goal = inst.stops[inst.stop]
   inst.isDrawnOff = Boolean(inst.body.wood) && inst.pose.hold >= 1
   inst.isDrawnOff && Body.letGo(inst.body)
@@ -595,20 +612,58 @@ function takeOff(inst) {
 function tickLetGo(inst, dt) {
   const { pose } = inst
   if (inst.isDrawnOff) {
-    pose.slack = Math.min(1, pose.slack + dt / PARAMS.unwind)
+    pose.slack = Math.min(1, pose.slack + dt / (inst.isStartled ? SCARE.unwind : PARAMS.unwind))
     pose.slack >= 1 && (pose.hold = 0)
-  } else pose.hold = Math.max(0, pose.hold - dt / PARAMS.letGo)
+  } else pose.hold = Math.max(0, pose.hold - dt / (inst.isStartled ? SCARE.letGo : PARAMS.letGo))
   inst.crouchLeft -= dt
   pose.hold <= 0 && inst.crouchLeft <= 0 && startFlight(inst)
 }
 function startFlight(inst) {
   const lift = { x: inst.x, y: inst.y - TAKEOFF_LIFT }
   inst.flight = Flight.create(inst.x, inst.y)
+  if (inst.isStartled) return flyAbout(inst)
   inst.isHovering
     ? Flight.glide(inst.flight, [hoverSpot(inst)], { speed: PARAMS.flySpeed })
     : Flight.glide(inst.flight, [lift, ...buildRoute(inst, lift)], { speed: PARAMS.flySpeed, within: inst.leads ? LEAD_SEC : Infinity })
   Body.setFloor(inst.body, floorOf(inst))
   inst.state = STATES.FLY
+}
+//
+// Off about its stop, over to one side and the other in turn (see SCARE), the side it faces first.
+//
+function flyAbout(inst) {
+  inst.isStartled = false
+  inst.isHovering = true
+  inst.leads = false
+  inst.hoverLeft = 0
+  inst.scareSide = inst.facing
+  Body.setFloor(inst.body, floorOf(inst))
+  nextScareLeg(inst, inst.state === STATES.LET_GO ? [{ x: inst.x, y: inst.y - TAKEOFF_LIFT }] : [])
+  inst.state = STATES.SCARE
+}
+function nextScareLeg(inst, first = []) {
+  const legs = [...first, scarePoint(inst, inst.scareSide), scarePoint(inst, -inst.scareSide)]
+  Flight.glide(inst.flight, legs, { speed: PARAMS.flySpeed * SCARE.speed })
+}
+function scarePoint({ goal, routeMinX, routeMaxX }, side) {
+  const x = goal.x + side * randomIn({ min: SCARE.near, max: SCARE.far })
+  return { x: clampRange(x, routeMinX, routeMaxX), y: goal.y - randomIn({ min: SCARE.low, max: SCARE.high }) }
+}
+//
+// Its fright over, it comes down onto its stop, or stays up over it while that is taken; due to leave for its next stop it goes there straight from the air.
+//
+function tickScare(inst, dt, hero) {
+  inst.isStartled = false
+  inst.scareLeft -= dt
+  if (readyToLeave(inst, dt, hero)) return leaveFromAir(inst)
+  fly(inst, dt)
+  if (inst.scareLeft > 0) return Flight.isThere(inst.flight) && nextScareLeg(inst)
+  isGoalTaken(inst) ? turnUp(inst) : comeDown(inst)
+  inst.state = STATES.FLY
+}
+function comeDown(inst) {
+  inst.hoverLeft = HOVER.stay
+  Flight.glide(inst.flight, [overGoal(inst)], { speed: PARAMS.flySpeed })
 }
 //
 // Points after the lift: a few on the way (now and then back the other way),
@@ -644,6 +699,7 @@ function fly(inst, dt) {
   inst.y = inst.flight.y
 }
 function tickFly(inst, dt) {
+  if (inst.isStartled) return flyAbout(inst)
   fly(inst, dt)
   isGoalTaken(inst) && (!inst.isHovering || inst.hoverLeft > 0) && isOverGoal(inst) && turnUp(inst)
   if (!Flight.isThere(inst.flight)) return
@@ -678,6 +734,7 @@ function startHover(inst) {
 // way down from the way up). Due to leave for its next stop meanwhile, it goes there straight from the air.
 //
 function tickHover(inst, dt, hero) {
+  if (inst.isStartled) return flyAbout(inst)
   if (readyToLeave(inst, dt, hero)) return leaveFromAir(inst)
   const { x, y } = hoverSpot(inst)
   inst.hoverT += dt
@@ -685,8 +742,7 @@ function tickHover(inst, dt, hero) {
   fly(inst, dt)
   inst.hoverLeft = isGoalTaken(inst) ? HOVER.stay : inst.hoverLeft - dt
   if (inst.hoverLeft > 0) return
-  inst.hoverLeft = HOVER.stay
-  Flight.glide(inst.flight, [overGoal(inst)], { speed: PARAMS.flySpeed })
+  comeDown(inst)
   inst.state = STATES.FLY
 }
 function leaveFromAir(inst) {
@@ -739,12 +795,12 @@ function settle(inst, stop) {
   inst.rootObj.z = stop.soil?.z ?? inst.rootsZ
 }
 //
-// The centipede coming meanwhile drives it up at once, to come down and take hold anew: only sat down, with that one
+// The centipede coming or a bomb falling meanwhile drives it up at once, to come down and take hold anew: only sat down, with that one
 // gone the next moment, it stayed there with its tail in nothing.
 //
 function tickTakeHold(inst, dt) {
   const { pose } = inst
-  if (inst.foe.isComing) return riseToHover(inst)
+  if (inst.isStartled || inst.foe.isComing) return riseToHover(inst)
   if (inst.goal.isRock) return sitDown(inst)
   inst.goal.wood && pose.hold <= 0 && windBehind(inst)
   inst.perch === PERCH.GROUND && !inst.goal.wood ? tickStab(inst, dt) : (pose.hold = Math.min(1, pose.hold + dt / PARAMS.takeHold))
@@ -791,11 +847,11 @@ function hitGround(inst) {
 //
 function updateFacing(inst, dt, hero) {
   const { pose, flight } = inst
-  const isOnWay = inst.state === STATES.FLY || inst.state === STATES.LAND
+  const isOnWay = inst.state === STATES.FLY || inst.state === STATES.SCARE || inst.state === STATES.LAND
   const watched = watchedBy(inst, hero)
   if (isOnWay) Math.abs(flight.vx) >= FACE_MIN_V && (inst.facing = Math.sign(flight.vx))
   else if (watched && Math.abs(watched.x - inst.x) > FACE_HERO_DEAD) inst.facing = Math.sign(watched.x - inst.x)
-  const isLoose = inst.state === STATES.FLY || inst.state === STATES.HOVER
+  const isLoose = inst.state === STATES.FLY || inst.state === STATES.HOVER || inst.state === STATES.SCARE
   ;(isLoose || inst.goal.isRock) && (inst.tailFacing = inst.facing)
   pose.turn += clamp(inst.facing - pose.turn, dt * 2 / (isLoose ? AIR_TURN_SEC : TURN_SEC))
   pose.tailTurn += clamp(inst.tailFacing - pose.tailTurn, dt * 2 / (isLoose ? AIR_TURN_SEC : TAIL_TURN_SEC))
@@ -919,7 +975,7 @@ function heroDistance({ body: { head } }, hero) {
   return Math.hypot(hero.x - head.x, hero.y - head.y)
 }
 function isAirborne({ state }) {
-  return state === STATES.FLY || state === STATES.HOVER || state === STATES.LAND
+  return state === STATES.FLY || state === STATES.HOVER || state === STATES.SCARE || state === STATES.LAND
 }
 function isInView(inst) {
   const { k } = inst

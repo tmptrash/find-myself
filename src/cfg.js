@@ -403,7 +403,7 @@ export const CFG = {
         //
         predatorLit: '#FFFFFF',              // Its painting as it is
         predatorFar: '#9C96B0',              // What the far side's legs are seen through
-        predatorSkull: '#2C4D45',            // Its head under the painting as it turns to the viewer
+        predatorSkull: '#4B5530',            // Its head under the painting as it turns to the viewer
         predatorContour: '#212B21',          // As the painting's
         predatorTooth: PALETTE.gold5,        // Bared as it hisses
         predatorTongue: PALETTE.pink3,       // Its forked tongue

@@ -50,7 +50,7 @@ export const COMPACT_ASSETS = {
   'forest/compact/bombs.webp': { w: 1448, h: 1086, x: 0, y: 3, cw: 1436, ch: 1083 },
   'forest/compact/bushes.webp': { w: 1774, h: 887, x: 0, y: 0, cw: 1774, ch: 887 },
   'forest/compact/bushes_mid.webp': { w: 1672, h: 941, x: 0, y: 15, cw: 1670, ch: 926 },
-  'forest/compact/centipede_kit.webp': { w: 1100, h: 640, x: 2, y: 6, cw: 1065, ch: 629 },
+  'forest/compact/centipede_kit.webp': { w: 1704, h: 578, x: 3, y: 2, cw: 1699, ch: 567 },
   'forest/compact/clouds.webp': { w: 2172, h: 724, x: 29, y: 3, cw: 2119, ch: 721 },
   'forest/compact/dialog.webp': { w: 1536, h: 1071, x: 0, y: 0, cw: 1488, ch: 1071 },
   'forest/compact/elements_ground.webp': { w: 1535, h: 1024, x: 0, y: 4, cw: 1528, ch: 1020 },

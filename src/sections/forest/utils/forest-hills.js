@@ -17,17 +17,21 @@ const ROW = 0.5
 //
 // The forest's own hills (ofForest), alike in the level and in the menu's backdrop: they rise up to ROOM px with all that swells on
 // them; what stands on them stands on level ground UP px high, `half` px to either side (HALF), the right tree, the eyes and the right
-// mushroom (the way from mushroom to eye to eye to branch) all at one height. SHORE and MOUTH: how far from the lake and from the cave's
-// mouth they begin and end; past the mouth they begin anew LEDGE px from its far edge. AFTER_TRUNK: how far right of the left tree's middle its level ground reaches.
+// mushroom (the way from mushroom to eye to eye to branch) all at one height. SHORE: how far from the lake
+// they begin; past the cave's mouth they begin anew LEDGE px from its far edge. AFTER_TRUNK: how far right of the left tree's middle its level ground reaches.
+//
+// From the last eye before the anthill to the cave's mouth the ground only goes down (`fall`), with no hollow and no level place, now
+// steeper, now less: an apple sent off there rolls on into the cave by itself. FALL: how high it is at the left and the right end of what stands on
+// it (px); there it is the least steep, so that nothing seems to lean.
 //
 const FOREST_SEED = 110
 const SHORE = 14
-const MOUTH = 46
 const LEDGE = 12
 const HALF = { trunk: 30, stump: 40, rightStump: 44, rightTree: 34, eye: 16, tramp: 20 }
 const AFTER_TRUNK = 24
 export const ROOM = 80
-export const UP = { leftTree: 14, burrow: 22, stump: 46, chain: 40, anthill: 46, backEye: 34, rightStump: 38, bank: 34 }
+export const UP = { leftTree: 14, burrow: 22, stump: 46, chain: 40, bank: 34 }
+const FALL = { anthill: [35, 29.5], backEye: 27, rightStump: [17, 14.5] }
 
 /**
  * Lays the hills of a stretch of ground.
@@ -38,18 +42,22 @@ export const UP = { leftTree: 14, burrow: 22, stump: 46, chain: 40, anthill: 46,
  * @param {number} cfg.most - It never rises higher (px)
  * @param {number} cfg.seed - Which hills
  * @param {number} [cfg.past=0] - How far right of its own place in the level all of it stands (px)
- * @returns {Object} Hills inst
+ * @param {Array<{x: number, up: number}>|null} [cfg.fall=null] - Places of a stretch where it only goes down, left to right, each lower than the one before
+ * @returns {Object} Hills inst (`fall`: {x1, x2} of that stretch, null: none)
  */
-export function create({ x1, x2, marks, most, seed, past = 0 }) {
+export function create({ x1, x2, marks, most, seed, past = 0, fall = null }) {
   const from = Math.floor(x1)
   const line = [{ x1: -Infinity, x2: x1, up: 0 }, ...marks, { x1: x2, x2: Infinity, up: 0 }]
+  const falling = fall && { x1: fall[0].x, x2: fall.at(-1).x }
+  const steeps = fall && steepsOf(fall)
   let next = 1
   const heights = Float32Array.from({ length: Math.ceil(x2) - from + 1 }, (_, i) => {
     const x = Math.min(x2, from + i)
+    if (falling && x >= falling.x1 && x <= falling.x2) return heightOnFall(fall, steeps, x)
     while (next < line.length - 1 && line[next].x2 < x) next++
     return Math.min(most, heightBetween(line[next - 1], line[next], x, seed, past))
   })
-  return { from, heights }
+  return { from, heights, fall: falling }
 }
 
 /**
@@ -94,6 +102,7 @@ export function ofForest(at, most) {
     around(at.trampX, HALF.tramp, UP.chain),
     ...at.eyeXs.map(x => around(x, HALF.eye, UP.chain))
   ].sort((a, b) => a.x1 - b.x1)
+  const lastEye = chain.at(-1)
   return create({
     x1,
     x2: at.bank.x2,
@@ -105,16 +114,43 @@ export function ofForest(at, most) {
       { x1: at.burrow.x1, x2: at.leftTrampX + HALF.tramp, up: UP.burrow },
       around(at.stumpX, HALF.stump, UP.stump),
       ...chain,
-      { ...at.anthill, up: UP.anthill },
-      around(at.backEyeX, HALF.eye, UP.backEye),
-      around(at.rightStumpX, HALF.rightStump, UP.rightStump),
-      { x1: at.mouthX - MOUTH, x2: at.bank.x1 + LEDGE, up: 0 },
+      { x1: at.mouthX, x2: at.bank.x1 + LEDGE, up: 0 },
       { x1: at.bank.x2 - 1, x2: at.bank.x2, up: UP.bank }
+    ],
+    fall: [
+      { x: (lastEye.x1 + lastEye.x2) / 2, up: UP.chain },
+      { x: at.anthill.x1, up: FALL.anthill[0] },
+      { x: at.anthill.x2, up: FALL.anthill[1] },
+      { x: at.backEyeX, up: FALL.backEye },
+      { x: at.rightStumpX - HALF.rightStump, up: FALL.rightStump[0] },
+      { x: at.rightStumpX + HALF.rightStump, up: FALL.rightStump[1] },
+      { x: at.mouthX, up: 0 }
     ]
   })
 }
 function around(x, half, up) {
   return { x1: x - half, x2: x + half, up }
+}
+//
+// How steep the fall is at each of its places (px up a px, under 0): between the steepness of the stretches on either side, their
+// harmonic mean, so that the line through them goes down all the way.
+//
+function steepsOf(fall) {
+  const legs = fall.slice(1).map(({ x, up }, i) => (up - fall[i].up) / (x - fall[i].x))
+  return fall.map((_, i) => {
+    const before = legs[Math.max(0, i - 1)]
+    const after = legs[Math.min(legs.length - 1, i)]
+    return 2 * before * after / (before + after)
+  })
+}
+function heightOnFall(fall, steeps, x) {
+  const n = Math.max(1, fall.findIndex(place => place.x >= x))
+  const from = fall[n - 1]
+  const to = fall[n]
+  const wide = to.x - from.x
+  const t = (x - from.x) / wide
+  const u = 1 - t
+  return from.up * u * u * (1 + 2 * t) + to.up * t * t * (3 - 2 * t) + steeps[n - 1] * wide * t * u * u - steeps[n] * wide * t * t * u
 }
 //
 // On its way from one mark to the next.

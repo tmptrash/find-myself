@@ -248,7 +248,8 @@ const GLINT = { w: 1.5, h: 1.08, x: -1.6, y: 0.5 }
 // forward (`up` rad over the head's axis), bends over on its way
 // (`bend` rad) and sweeps about on its own (FEELER_SWEEP rad at `hz`),
 // its tip later than its root (FEELER_LAG rad); going for something it lays
-// them back by FEELER_RAGE rad and they quiver (FEELER_QUIVER).
+// them back by FEELER_RAGE rad and they quiver (FEELER_QUIVER). Afraid (inst.fear) it presses them to its back: they go back from the crown at
+// FEELER_LAID.root rad and lie down along the back over FEELER_LAID.bend, sweeping about FEELER_LAID.sweep as far.
 //
 const FEELERS = [{ at: { x: 6.3, y: -9.8 }, up: 0.92, bend: 1.75, len: 33, hz: 0.43, phase: 1.7, side: -1 }, { at: { x: 0.9, y: -11 }, up: 1.45, bend: 2.1, len: 38, hz: 0.57, phase: 0, side: 1 }]
 const FEELER_STEPS = 11
@@ -259,6 +260,7 @@ const FEELER_LAG = 1.6
 const FEELER_RAGE = 0.5
 const FEELER_QUIVER = 0.1
 const FEELER_QUIVER_HZ = 9
+const FEELER_LAID = { root: -2.92, bend: -0.5, sweep: 0.15 }
 const TAU = Math.PI * 2
 const HALF = 0.5
 const HEAD_ROWS = rowsOf(HEAD)
@@ -323,8 +325,11 @@ export function onDraw(inst) {
   }
   MeshSink.clear(inst.look.mesh)
   PolyBatch.reset(inst.look.batch)
-  drawRuns(inst)
-  drawHead(inst)
+  if (inst.drawAmid) {
+    drawSide(inst, true)
+    drawAmid(inst)
+    drawSide(inst, false)
+  } else drawSide(inst, null)
   flushMesh(inst)
 }
 
@@ -372,28 +377,32 @@ function isInView(inst) {
   return inst.segments.some(seg => Math.abs(seg.x - x) < half)
 }
 //
-// The body from its tail to its head, run by run: a run is a stretch of
+// The body from its tail to its head, run by run, and the head: a run is a stretch of
 // segments all going the same way, drawn whole — its far
-// legs, its skin, its near legs — before the next one over it. What it lies round (drawAmid) comes
-// under all that goes to the left (its near side) and over the rest.
+// legs, its skin, its near legs — before the next one over it. Of what lies round a thing (drawAmid) only what is behind that
+// (`isBehind`: its owner tells it of every segment) or what is before it; null: all.
 //
-function drawRuns(inst) {
-  const last = inst.segments.length - 1
+function drawSide(inst, isBehind) {
+  const { segments } = inst
+  const last = segments.length - 1
   const links = linksOf(inst)
   let from = last
-  let isAmidDrawn = !inst.drawAmid
   while (from > 0) {
     let to = from
-    while (to > 1 && links[to - 1] === links[from]) to--
-    links[from] < 0 && !isAmidDrawn && drawAmid(inst)
-    isAmidDrawn ||= links[from] < 0
-    from === last && drawTail(inst)
-    drawLegs(inst, to, from, false)
-    for (let i = from; i >= to; i--) drawSkin(inst, i)
-    drawLegs(inst, to, from, true)
+    while (to > 1 && links[to - 1] === links[from] && segments[to - 1].isBehind === segments[from].isBehind) to--
+    isOnSide(segments[from], isBehind) && drawRun(inst, from, to)
     from = to - 1
   }
-  isAmidDrawn || drawAmid(inst)
+  isOnSide(segments[0], isBehind) && drawHead(inst)
+}
+function isOnSide(seg, isBehind) {
+  return isBehind === null || seg.isBehind === isBehind
+}
+function drawRun(inst, from, to) {
+  from === inst.segments.length - 1 && drawTail(inst)
+  drawLegs(inst, to, from, false)
+  for (let i = from; i >= to; i--) drawSkin(inst, i)
+  drawLegs(inst, to, from, true)
 }
 //
 // What it lies round is a picture: the body so far goes to the screen before it.
@@ -946,15 +955,15 @@ function drawFeeler(inst, which) {
   const feeler = FEELERS[which]
   const t = inst.k.time()
   const bit = feeler.len / (FEELER_STEPS - 1)
-  const rage = inst.anger
+  const { anger: rage, fear } = inst
   let { x, y } = feeler.at
   for (let m = 0; m < FEELER_STEPS; m++) {
     const u = m / (FEELER_STEPS - 1)
     headPoint(inst, x, y, pts[m], feeler.side * (FEELER_ASIDE + FEELER_SPREAD * u))
     pts[m].u = u
-    const sweep = FEELER_SWEEP * Math.sin(t * feeler.hz * TAU + feeler.phase - u * FEELER_LAG)
+    const sweep = FEELER_SWEEP * mix(1, FEELER_LAID.sweep, fear) * Math.sin(t * feeler.hz * TAU + feeler.phase - u * FEELER_LAG)
     const quiver = FEELER_QUIVER * rage * u * Math.sin(t * FEELER_QUIVER_HZ * TAU + feeler.phase)
-    const angle = -feeler.up - FEELER_RAGE * rage + feeler.bend * u + sweep + quiver
+    const angle = mix(-feeler.up - FEELER_RAGE * rage + feeler.bend * u, FEELER_LAID.root + FEELER_LAID.bend * u, fear) + sweep + quiver
     x += Math.cos(angle) * bit
     y += Math.sin(angle) * bit
   }

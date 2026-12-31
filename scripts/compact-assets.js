@@ -37,7 +37,7 @@ import { LOADER_STILLS, PART } from './loader-stills.js'
 // squelch) stay MP3: a few KB each, an AAC of them is no smaller.
 //
 // A second copy of one original (HERO_FIGURE: the loader's hero, off his sheet)
-// is named by `out`.
+// is named by `out`; a flaw in its painted contour is evened out in the copy alone (`even`: HERO_LEG).
 //
 // The loader's stills (loader-stills.js) are its hero alone, watching, and
 // each level's eye with no stalk grown yet, drawn by the loader's own code
@@ -105,6 +105,12 @@ const LAKE_STONES = [[345, 25, 141, 86], [883, 23, 183, 130], [324, 125, 113, 78
 // legs): the loader's (loader-hero.js).
 //
 const HERO_FIGURE = [1980, 470, 104, 168]
+//
+// Where his left leg joins his body the painted contour steps in by over a px within six rows. In the copy it is moved over to an even
+// line (`edge`: the row and the contour's X there, straight from one to the next), what is right of it with it, less and less up to `to`.
+//
+const HERO_COPY = 'compact/loader_hero.webp'
+const HERO_LEG = { from: 1980, to: 2014, edge: [[560, 1989.5], [578, 1989.45], [588, 1989.72], [598, 1990.25], [608, 1991.03], [616, 1992.23]], soft: 9, rim: [5, 10] }
 const PICTURES = [
   { src: 'cave0/aphid_light.png', scale: 0.1, erase: [[1144, 540, 1292, 768], [740, 540, 884, 768], [944, 540, 1084, 768], [1156, 804, 1268, 1032], [744, 804, 856, 1032], [948, 804, 1056, 1032]] },
   { src: 'cave0/corners.png', scale: 0.5, quality: NEAR_LOSSLESS },
@@ -173,7 +179,7 @@ const PICTURES = [
   { src: 'forest/tunnel.png', scale: 0.4 },
   { src: 'forest/water_flower.png', scale: 0.3 },
   { src: 'hero.png', scale: 1, quality: NEAR_LOSSLESS },
-  { src: 'hero.png', out: 'loader_hero', scale: 1, keep: [HERO_FIGURE], quality: NEAR_LOSSLESS },
+  { src: 'hero.png', out: 'loader_hero', scale: 1, keep: [HERO_FIGURE], even: HERO_LEG, quality: NEAR_LOSSLESS },
   { src: 'menu.png', scale: 1, keep: [[368, 4, 342, 1442]] },
   { src: 'menu_closed.png', scale: 1, keep: [[368, 4, 342, 1442]] },
   { src: 'title.png', scale: 0.7 }
@@ -182,7 +188,7 @@ const PICTURES = [
 const ONLY = process.argv.slice(2)
 const browser = await puppeteer.launch({ headless: true })
 const page = await browser.newPage()
-await page.addScriptTag({ content: [compactPicture, clearChecker, isChecker, clearBox, keepOnly, inkBox, scaleDown, blobBase64].map(String).join('\n') })
+await page.addScriptTag({ content: [compactPicture, clearChecker, isChecker, clearBox, keepOnly, evenEdge, colorAt, eased, inkBox, scaleDown, blobBase64].map(String).join('\n') })
 const kept = ONLY.length ? (await import(`../${MANIFEST}`)).COMPACT_ASSETS : {}
 const manifest = {}
 const avifs = []
@@ -220,9 +226,10 @@ async function makeStills(list) {
   source.on('request', serveSource)
   await source.goto(SOURCE_ORIGIN)
   for (const still of list) {
-    const job = { style: still.style, scale: STILL_SCALE, quality: STILL_QUALITY, side: SMALL_SIDE, figure: HERO_FIGURE }
-    still.src && (job.dataUrl = `data:image/${still.src.split('.').pop()};base64,${readFileSync(join(ASSETS, still.src)).toString('base64')}`)
-    job.crop = manifest[still.src] ?? kept[still.src]
+    const job = { style: still.style, scale: STILL_SCALE, quality: STILL_QUALITY, side: SMALL_SIDE }
+    const src = still.part === PART.HERO ? HERO_COPY : still.src
+    src && (job.dataUrl = `data:image/${src.split('.').pop()};base64,${readFileSync(join(ASSETS, src)).toString('base64')}`)
+    job.crop = manifest[src] ?? kept[src]
     const data = await source.evaluate(still.part === PART.HERO ? drawHeroStill : drawEyeStill, job)
     process.stdout.write(`${still.url.padEnd(34)} ${String(Math.round(save(still.url, Buffer.from(data, 'base64')) / KB)).padStart(5)}K\n`)
   }
@@ -245,10 +252,9 @@ async function drawHeroStill(job) {
   const Stage = await import('/src/utils/loader-stage.js')
   const { figureOf } = await import('/src/utils/loader-hero.js')
   const newCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height })
-  const sheet = await createImageBitmap(await (await fetch(job.dataUrl)).blob())
-  const [x, y, w, h] = job.figure
+  const picture = await createImageBitmap(await (await fetch(job.dataUrl)).blob())
   const stage = Stage.create(Stage.STYLE.FOREST)
-  Stage.setHero(stage, figureOf(await createImageBitmap(sheet, x, y, w, h), { x, y }, newCanvas))
+  Stage.setHero(stage, figureOf(picture, job.crop, newCanvas))
   const size = Stage.sizeOf(job.scale)
   const hero = newCanvas(size.width, size.height)
   Stage.onDraw(stage, newCanvas(size.width, size.height).getContext('2d'), job.scale, 0, hero.getContext('2d'))
@@ -305,6 +311,7 @@ function jobOf(pic) {
     lossless: NEAR_LOSSLESS,
     erase: pic.erase ?? [],
     keep: pic.keep ?? null,
+    even: pic.even ?? null,
     checker: pic.checker ? CHECKER : null,
     pad: PAD,
     halve: HALVE
@@ -373,6 +380,7 @@ async function compactPicture(job) {
   job.checker && clearChecker(image, job.checker)
   job.erase.forEach(box => clearBox(image, box))
   job.keep && keepOnly(image, job.keep)
+  job.even && evenEdge(image, job.even)
   ctx.putImageData(image, 0, 0)
   const box = inkBox(image, job.pad)
   const out = scaleDown(canvas, box, job.scale, job.halve)
@@ -425,6 +433,69 @@ function keepOnly(image, keep) {
       keep.some(([kx, ky, kw, kh]) => x >= kx && x < kx + kw && y >= ky && y < ky + kh) || (data[(y * w + x) * 4 + 3] = 0)
     }
   }
+}
+//
+// A shape's left contour moved over to an even line (see HERO_LEG): each row's own is where its cover adds up to. The contour is made as
+// thick as in the rows round it (`soft`: that many up and down) as deep as `rim[0]` px, less and less down to `rim[1]`.
+//
+function evenEdge(image, { from, to, edge, soft, rim }) {
+  const { width: w, data } = image
+  const wide = to - from
+  const top = edge[0][0]
+  const rows = []
+  for (let y = top - soft; y < edge.at(-1)[0] + soft; y++) {
+    const start = (y * w + from) * 4
+    const row = Float32Array.from(data.subarray(start, start + wide * 4))
+    let cover = 0
+    for (let i = 0; i < wide; i++) {
+      const share = row[i * 4 + 3] / 255
+      cover += share
+      for (let c = 0; c < 3; c++) row[i * 4 + c] *= share
+    }
+    rows.push({ row, x: wide - cover })
+  }
+  for (let y = top; y < edge.at(-1)[0]; y++) {
+    const n = edge.findIndex(([below]) => below > y)
+    const [y1, x1] = edge[n - 1]
+    const [y2, x2] = edge[n]
+    const own = rows[y - top + soft]
+    const newX = x1 + (x2 - x1) * (y - y1) / (y2 - y1) - from
+    //
+    // Nothing is changed at either end of the line, so that it goes on into the rest of the contour.
+    //
+    const much = eased(Math.min((y - top) / soft, (edge.at(-1)[0] - y) / soft))
+    for (let i = 0; i < wide; i++) {
+      const x = i - (newX - own.x) * (1 - eased((i - newX) / (wide - 1 - newX)))
+      const evened = much * (1 - eased((i - newX - rim[0]) / (rim[1] - rim[0])))
+      const mixed = [0, 0, 0, 0]
+      for (let c = 0; c < 4; c++) {
+        let sum = 0
+        let weight = 0
+        for (let d = -soft; d <= soft; d++) {
+          const share = 1 - Math.abs(d) / (soft + 1)
+          const next = rows[y - top + soft + d]
+          sum += colorAt(next.row, x - own.x + next.x, c) * share
+          weight += share
+        }
+        mixed[c] = colorAt(own.row, x, c) * (1 - evened) + sum / weight * evened
+      }
+      const p = (y * w + from + i) * 4
+      for (let c = 0; c < 3; c++) data[p + c] = mixed[3] ? mixed[c] * 255 / mixed[3] : 0
+      data[p + 3] = mixed[3]
+    }
+  }
+}
+//
+// One channel of a row between two of its pixels.
+//
+function colorAt(row, x, c) {
+  const near = Math.max(0, Math.min(row.length / 4 - 2, Math.floor(x)))
+  const share = Math.max(0, Math.min(1, x - near))
+  return row[near * 4 + c] * (1 - share) + row[near * 4 + 4 + c] * share
+}
+function eased(share) {
+  const u = Math.max(0, Math.min(1, share))
+  return u * u * (3 - 2 * u)
 }
 //
 // The box round everything not transparent, `pad` px more, within the

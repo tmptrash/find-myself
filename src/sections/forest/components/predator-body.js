@@ -158,6 +158,8 @@ export function initBody(inst) {
       link: GAPS[i],
       yaw: headYaw(inst),
       lane: 0,
+      z: 0,
+      isBehind: false,
       vx: 0,
       wx: 0,
       wy: 0
@@ -216,7 +218,7 @@ export function isTurning(inst) {
  * Lays the body on its head's trail (a centipede led along it: Predator.lead), instead of tickBody.
  * @param {Object} inst - Predator inst
  * @param {number} dt - Seconds
- * @param {(gone: number, out: Object) => Object} trailAt - Fills a point `gone` px behind the head: `x`, `yaw`, `lane` (px lower for being nearer to the viewer)
+ * @param {(gone: number, out: Object) => Object} trailAt - Fills a point `gone` px behind the head: `x`, `yaw`, `lane` (px lower for being nearer to the viewer), `z` (how much nearer it is)
  */
 export function layOnTrail(inst, dt, trailAt) {
   const { segments, trailPoint, seam } = inst
@@ -226,12 +228,13 @@ export function layOnTrail(inst, dt, trailAt) {
   tickGait(inst, dt)
   tickRise(inst, dt)
   segments.forEach((seg, i) => {
-    const { x, yaw, lane } = trailAt(OFFSETS[i], trailPoint)
+    const { x, yaw, lane, z } = trailAt(OFFSETS[i], trailPoint)
     const wasX = seg.x
     const wasY = seg.y
     seg.x = x
     seg.yaw = yaw
     seg.lane = lane
+    seg.z = z
     seg.link = GAPS[i]
     seg.y = inst.groundAt(x) - ride(inst, i) - inst.liftNow * (1 - i / segments.length) ** REAR_CURVE - gaitLift(inst, i) + lane
     if (seam) {

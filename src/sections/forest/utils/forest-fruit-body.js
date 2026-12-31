@@ -32,8 +32,8 @@ const ROUND = 0.5
 const GRASS = { drag: 1.6, grip: 7 }
 //
 // Sent off by the hero it rolls on far by its own weight (SENT: the grass's hold on it then), and down any slope: SLOPE px/s² by how
-// steep it is. On BARE earth, trodden hard, next to nothing slows it: once it
-// comes to the anthill it rolls all the way past it, along its foot. One that has been bitten is no ball any more: the grass holds it, and a slope
+// steep it is. On BARE earth, trodden hard, next to nothing slows it: from
+// the last eye before the anthill on it rolls by itself all the way down into the centipede's cave. One that has been bitten is no ball any more: the grass holds it, and a slope
 // moves it by BITTEN of that only. Come to the end of its room slower than ENDS px/s it stays there, whatever the slope.
 //
 const SENT = { drag: 0.6, grip: 2.6 }

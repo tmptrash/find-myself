@@ -220,7 +220,7 @@ export function create(cfg) {
     strokeIn: 0,
     isLed: false,
     isLying: false,
-    trailPoint: { x: 0, yaw: 0, lane: 0 },
+    trailPoint: { x: 0, yaw: 0, lane: 0, z: 0 },
     aimAt: null,
     slopePitch: 0,
     nod: Nod.create(),
@@ -251,7 +251,7 @@ export function create(cfg) {
 /**
  * From now on its owner leads it (den-centipede.js): it goes nowhere of itself, its body is laid on its
  * head's trail. The owner sets its `state` (how it looks and sounds), `vx`, `headLift`, `bodyClear`, `isLying` (it never stands up),
- * `aimAt` (what it looks at, null: nothing) and `slopePitch` (rad its head is bowed by the ground), then calls updateLed.
+ * `isAfraid`, `aimAt` (what it looks at, null: nothing) and `slopePitch` (rad its head is bowed by the ground), then calls updateLed.
  * @param {Object} inst - Predator inst
  */
 export function lead(inst) {
@@ -273,6 +273,7 @@ export function letGo(inst) {
   inst.aimAt = null
   inst.turnPace = null
   inst.slopePitch = 0
+  inst.segments.forEach(seg => (seg.isBehind = false))
   inst.state = 'search'
   inst.stateTime = 0
   inst.burst = 0
@@ -334,6 +335,7 @@ export function minds(inst, birds) {
  */
 export function updateLed(inst, dt, lay) {
   syncFootstepAudibility(inst)
+  Fright.settle(inst, dt)
   tickHiss(inst, dt)
   tickNod(inst, dt)
   lay(inst, dt)
@@ -623,7 +625,7 @@ function isSpitting({ spite, isAtMeal, mouthful, state }) {
 //
 function tickNod(inst, dt) {
   const { nod, nodHow } = inst
-  nodHow.isCalm = inst.state === 'search' && !inst.spite && !inst.isAtMeal && inst.writhe <= 0 && !Fright.isHissing(inst)
+  nodHow.isCalm = inst.state === 'search' && !inst.spite && !inst.isAtMeal && inst.writhe <= 0 && !Fright.isAfraid(inst)
   nodHow.isLying = inst.isLying
   nodHow.isSwimming = inst.swimming
   Nod.onUpdate(nod, dt, nodHow)

@@ -30,6 +30,10 @@ import { drawStaticDecorSprite } from '../utils/forest-static-bake.js'
 // the right, PI to the left, PI / 2 at the viewer) and a place across (`z`, px nearer to the viewer): behind the eggs
 // it goes at z LANES.far, bends round, and comes back before them at LANES.near.
 //
+// What of it is behind the eggs and what before them hangs on that z alone (sortRoundEggs), and it never goes through them: from
+// one side to the other it comes only round their ends (keepRoundEggs). Too near to them to turn round and get behind them it first goes up the burrow as
+// far as TURN_AT.
+//
 const STEP = 2
 const TRAIL_PX = 220
 const TRAIL_COUNT = Math.ceil(TRAIL_PX / STEP) + 1
@@ -50,6 +54,14 @@ const BEHIND = 28
 const HEAD = -31
 const ROUND = -60
 const WALL = 52
+//
+// The eggs, from the nest's middle (px), with as much as the head reaches before itself: from EGGS.x1 to EGGS.x2. Nearer to the viewer than SIDE it is
+// before them. It turns round to go in no nearer than TURN_AT. The last of its meal in its jaws, it moves over behind them at ASIDE_EASE a second.
+//
+const EGGS = { x1: -80, x2: 46 }
+const SIDE = -6
+const TURN_AT = -150
+const ASIDE_EASE = 3.5
 //
 // From the mouth's lip to the left (px): how far out its head goes to hiss, how far at the most after whoever is there, and
 // how near to its place it brakes.
@@ -452,6 +464,7 @@ export function onUpdate(inst, dt) {
   inst.restLeft = Math.max(0, inst.restLeft - dt)
   inst.scaredLeft = inst.doing === DOING.FLEE ? COWER : Math.max(0, inst.scaredLeft - dt)
   LIVES[inst.doing](inst, dt)
+  keepRoundEggs(inst)
   drawBack(inst, dt)
   const isBending = Math.abs(inst.head.yaw - inst.goal.yaw) > TURNED
   const pace = isBending ? Math.max(PACE.bend, paceTo(inst)) : paceTo(inst)
@@ -463,6 +476,7 @@ export function onUpdate(inst, dt) {
   body.headLift = isHissing(inst) && inst.doing !== DOING.ATTACK ? LIFT.hiss : RUNS.includes(inst.doing) ? LIFT.run : inst.doing === DOING.EAT ? liftAtMeal(inst.meal) : body.spite ? LIFT.hiss : LIFT.rest
   body.bite = AppleMeal.jawsHeld(inst.meal) + (inst.doing === DOING.EAT ? AppleMeal.jawsAt(inst.meal) : 0)
   body.isAfterPrey = inst.doing === DOING.CHASE
+  body.isAfraid = mindsNobody(inst)
   body.isAtMeal = inst.doing === DOING.EAT
   body.slopePitch = inst.doing === DOING.EAT ? pitchAtMeal(inst, slopeUnder(inst)) : slopeUnder(inst)
   body.aimAt = target(inst)
@@ -813,7 +827,7 @@ function flee(inst) {
   const { body, goal, head, nest, mouthX, food, isHungry } = inst
   body.state = FACE.run
   goal.x = nest.x + BEHIND + BRAKE_PX
-  goal.z = 0
+  goal.z = head.x < mouthX ? 0 : LANES.far
   goal.yaw = RIGHT
   if (head.x < mouthX) return
   const fruit = isHungry ? food.find() : null
@@ -821,26 +835,50 @@ function flee(inst) {
   if (isAtApple || head.x > nest.x + ROUND) inst.doing = DOING.HOME
 }
 function goHome(inst) {
-  const { head, nest, goal } = inst
-  inst.doing = head.yaw > LEFT / 2 && head.x > nest.x ? DOING.CURL : DOING.HOME
+  const { head, nest, goal, body } = inst
+  const isRound = head.yaw > LEFT / 2 && head.x > nest.x + ROUND && body.segments.at(-1).isBehind
+  inst.doing = isRound ? DOING.CURL : DOING.HOME
   inst.hissLeft = 0
   goal.yaw = inst.doing === DOING.CURL ? LEFT : RIGHT
 }
 //
-// In, down the burrow and on behind its eggs.
+// In, down the burrow and on behind its eggs; before them, too near to get behind, it first goes up again (see TURN_AT).
 //
 function home(inst) {
   const { head, nest, goal, heard, body } = inst
   body.state = FACE.calm
-  goal.x = nest.x + BEHIND + BRAKE_PX
-  goal.z = LANES.far
-  goal.yaw = RIGHT
+  if (head.yaw > LEFT / 2) goal.yaw = head.x > nest.x + TURN_AT ? LEFT : RIGHT
+  else if (head.yaw < TURNED) goal.yaw = isTooNear(inst) ? LEFT : RIGHT
+  goal.x = nest.x + (goal.yaw === LEFT ? TURN_AT - BRAKE_PX : BEHIND + BRAKE_PX)
+  goal.z = goal.yaw === LEFT ? LANES.near : LANES.far
   if (inst.intruder) return goAfterHero(inst)
   if (isTrailedHome(inst, heard.hero) && spots(inst)) return
-  if ((heard.hero || heard.other) && head.x < nest.x + ROUND) return comeOut(inst)
+  if ((heard.hero || heard.other) && (goal.yaw === LEFT || head.x < nest.x + EGGS.x1)) return comeOut(inst)
   if (inst.isHungry && head.x > inst.mouthX) return startMeal(inst)
-  if (head.x < nest.x + BEHIND) return
+  if (goal.yaw === LEFT || head.x < nest.x + BEHIND) return
   inst.doing = DOING.CURL
+}
+//
+// Whether, before the eggs or going to be there, it would not have moved over behind them by the time it comes to them.
+//
+function isTooNear({ head, nest }) {
+  return head.z >= SIDE && head.x + CROSS_PX * Math.log((head.z - LANES.far) / (SIDE - LANES.far)) > nest.x + EGGS.x1
+}
+//
+// By the eggs it keeps to its side of them, whatever it is about: behind them it goes on round their far end before it turns to the left.
+//
+function keepRoundEggs({ head, goal, nest }) {
+  const at = head.x - nest.x
+  if (at < EGGS.x1 || at > EGGS.x2) return
+  if (head.z >= SIDE) {
+    goal.z = Math.max(goal.z, 0)
+    return
+  }
+  if (head.yaw > TURNED) return
+  goal.z = LANES.far
+  if (goal.yaw !== LEFT || at >= BEHIND) return
+  goal.yaw = RIGHT
+  goal.x = nest.x + BEHIND + BRAKE_PX
 }
 //
 // Up from its eggs, past the apple and round, to come at it as it does from the mouth. Once it has begun to turn it turns to the end, its bend carrying it on.
@@ -878,6 +916,7 @@ function eat(inst, dt) {
   goal.z = 0
   if (inst.intruder) return goAfterHero(inst)
   if (heard.hero || heard.other) return comeOut(inst)
+  fruit || (head.z += (LANES.far - head.z) * Math.min(1, dt * ASIDE_EASE))
   if (!fruit && !AppleMeal.isChewing(meal)) return endMeal(inst)
   const jawsX = fruit ? placeToBite(inst, fruit) : head.x
   inst.over = Math.max(0, Math.min(MEAL.back, head.x - jawsX))
@@ -1088,6 +1127,22 @@ function layBody(inst, body, dt) {
   body.x = inst.head.x
   body.vx = Math.cos(inst.head.yaw) * inst.pace
   Body.layOnTrail(body, dt, trailAt.bind(null, inst))
+  sortRoundEggs(inst)
+}
+//
+// Which of its segments are behind the eggs, for drawing it (predator-draw.js). One that is away from them and not behind goes with the next one towards the
+// tail, so that the whole of it is drawn in its own order; with none there, with the next one towards the head.
+//
+function sortRoundEggs({ body: { segments }, nest }) {
+  let isBehind = null
+  for (let i = segments.length - 1; i >= 0; i--) {
+    const seg = segments[i]
+    if (seg.z < SIDE || seg.x > nest.x + ROUND) {
+      if (isBehind === null) for (let n = i + 1; n < segments.length; n++) segments[n].isBehind = seg.z < SIDE
+      isBehind = seg.z < SIDE
+    }
+    seg.isBehind = Boolean(isBehind)
+  }
 }
 //
 // Where its head was `along` px ago, and a bit more with the head drawn back.
@@ -1104,6 +1159,7 @@ function trailAt(inst, along, out) {
   const z = from ? mix(from.z, trail.z[0], u) : mix(trail.z[i], trail.z[i + 1], u)
   const down = Math.max(0, Math.min(1, 1 - (inst.nest.y - inst.body.landAt(out.x)) / TILT.over))
   const lane = z * mix(TILT.out, TILT.nest, down)
+  out.z = z
   out.lane = lane > 0 ? TILT.most * (1 - Math.exp(-lane / TILT.most)) : lane
   return out
 }

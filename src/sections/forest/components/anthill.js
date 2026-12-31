@@ -91,12 +91,12 @@ export function load(k) {
  * @param {number} cfg.groundY - World Y of the ground's line
  * @param {number} cfg.z - Draw z of the nest in the soil
  * @param {number} cfg.moundZ - Draw z of the mound
- * @param {number} [cfg.floorY] - World Y of what the hero stands on by it (none: no hero climbs it)
+ * @param {(x: number) => number} [cfg.floorAt] - World Y of what the hero stands on by it, at a world X (none: no hero climbs it)
  * @returns {Object} Anthill inst
  */
-export function create({ k, x, groundY, z, moundZ, floorY }) {
+export function create({ k, x, groundY, z, moundZ, floorAt = null }) {
   const picture = Picture.get(k)
-  const inst = { k, x, groundY, z, moundZ, floorY, slab: floorY == null ? null : addSlab(k, x, floorY), heroX: x, time: 0, isHidden: false, picture, queenAt: k.vec2(0, 0), queenScale: k.vec2(1, 1), objs: [] }
+  const inst = { k, x, groundY, z, moundZ, floorAt, slab: floorAt && addSlab(k, x, floorAt(x)), heroX: x, time: 0, isHidden: false, picture, queenAt: k.vec2(0, 0), queenScale: k.vec2(1, 1), objs: [] }
   if (!picture) return inst
   inst.objs = [
     k.add([k.z(z), { draw: () => onDrawNest(inst) }]),
@@ -121,13 +121,13 @@ export function onUpdate(inst, dt) {
  */
 export function bear(inst, char) {
   if (!inst?.slab || !char?.pos) return
-  const { slab, floorY } = inst
+  const { slab, floorAt } = inst
   const moved = char.pos.x - inst.heroX
   const isOn = heightUnder(inst, char.pos.x) > 0 && Math.abs(char.pos.y + Hero.HERO_FEET_OFFSET_Y - slab.pos.y) < SLOPE && char.isGrounded?.()
   isOn && moved !== 0 && Math.abs(moved) < LEAP && char.moveBy(moved * (slopeShare(inst, char.pos.x) - 1), 0)
   inst.heroX = char.pos.x
   const high = heightUnder(inst, char.pos.x)
-  const y = floorY - high
+  const y = floorAt(char.pos.x) - high
   slab.pos.y !== y && (slab.pos.y = y)
   //
   // Come down inside the mound (a jump into its side, a comeback in it), he is put up on it.
@@ -146,7 +146,7 @@ export function bear(inst, char) {
  */
 export function raycast(inst, x, fromY, depth) {
   const high = inst ? heightUnder(inst, x) : 0
-  const y = high > 0 ? inst.floorY - high : null
+  const y = high > 0 ? inst.floorAt(x) - high : null
   return y === null || y < fromY || y > fromY + depth ? null : y
 }
 

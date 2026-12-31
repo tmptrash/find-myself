@@ -6,8 +6,8 @@ import * as Soil from './forest-soil.js'
 // which the bodies stand on, never more than MOST px — as much as the hero's
 // legs take on their own — in long low mounds with slighter humps
 // on them (WAVES: how high, how long, px). It lies down flat where
-// something stands on that line (the trunks, the trampolines, the burrow),
-// EASE px round it, and at both ends of the stretch.
+// something stands on that line (the trunks, the trampolines, the burrow)
+// and where the hills only go down (their `fall`), EASE px round it, and at both ends of the stretch.
 //
 export const MOST = 11
 const LIFT = 4
@@ -148,8 +148,9 @@ function swellAt(inst, x) {
 //
 // 0 where the ground keeps flat, 1 well away from it all.
 //
-function freeShare({ x1, x2, flats }, x) {
+function freeShare({ x1, x2, flats, hills }, x) {
   let gap = Math.min(x - x1, x2 - x)
+  if (hills?.fall) gap = Math.min(gap, Math.max(hills.fall.x1 - x, x - hills.fall.x2))
   for (const flat of flats) gap = Math.min(gap, Math.abs(x - flat.x) - flat.half)
   const u = Math.max(0, Math.min(1, gap / EASE))
   return u * u * (3 - 2 * u)

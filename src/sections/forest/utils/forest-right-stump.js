@@ -6,8 +6,8 @@ import * as ShoreTree from './forest-shore-tree.js'
 //
 // The right stump, before the centipede's burrow: the same trunk's foot as the left one's (forest-stump.js), but turned
 // round and of another build (BUILD): taller, narrower at the cut, leaning a little, its foot spread wide; its bark is of a
-// walnut brown, its wood honey yellow, its rings uneven, some close and some wide apart, off to one side. Moss hangs over an edge of the
-// cut.
+// walnut brown, its wood honey yellow. Its cut is sawn as flat and even as the left one's, its fewer rings lie a little off to the
+// other side. Moss hangs down from an edge of the cut.
 //
 // Everything is in the level's px; on the body `t` goes from 0 at the cut to 1 at the foot.
 //
@@ -23,24 +23,26 @@ const LUMA = [0.3, 0.59, 0.11]
 const RGBA = 4
 const SEED = 7861
 //
-// The cut: RY px high either side of its middle line, uneven by JAG; the wood RIM px inside the bark.
+// The cut: an even oval RY px high either side of its middle line, only the bark round it uneven by JAG; the wood RIM px inside the bark.
 //
-const RY = 7.8
-const RIM = 3
-const JAG = 1.3
-const PTS = 40
+const RY = 7.6
+const RIM = 3.2
+const JAG = 0.6
+const PTS = 72
+const JAG_EVERY = 3
 const TAU = Math.PI * 2
 //
 // Its rings as shares of the wood, their middle HEART.x px off the cut's; each goes in and out by WOBBLE of itself.
 //
-const RINGS = [0.87, 0.66, 0.41, 0.2]
-const RING_W = 1.05
-const HEART = { x: 7, y: -0.4, rx: 2.2, ry: 1 }
-const WOBBLE = 0.045
+const RINGS = [0.83, 0.62, 0.38]
+const RING_W = 1.1
+const HEART = { x: 3.5, y: 0, rx: 3, ry: 1.2 }
+const WOBBLE = 0.012
 //
-// The moss: lumps along the cut's near edge from one turn of it to the other (rad, PI / 2: at the viewer), hanging down by `hang` px at the most.
+// The moss: lumps along the cut's near edge from one turn of it to the other (rad, PI / 2: at the viewer), `under` px below it, so that
+// the cut's own edge is seen whole, and hanging down by `hang` px more at the most.
 //
-const MOSS = { from: 1.75, to: 3.35, count: 26, least: 1.6, range: 1.7, hang: 11 }
+const MOSS = { from: 1.8, to: 2.85, count: 20, least: 1.3, range: 1.2, under: 2.4, hang: 9 }
 const LINE_W = 1.4
 
 /**
@@ -148,10 +150,11 @@ function tint(ctx, { width, height }, ramp) {
   ctx.putImageData(image, 0, 0)
 }
 //
-// The cut: the bark's uneven rim, the wood in it, its rings and heart.
+// The cut: the bark's rim, the even wood in it, its rings and heart.
 //
 function paintCut(ctx, rng, cut, colors) {
-  const edge = Array.from({ length: PTS }, () => (rng() - 0.5) * 2 * JAG)
+  const knots = Array.from({ length: PTS / JAG_EVERY }, () => (rng() - 0.5) * 2 * JAG)
+  const edge = Array.from({ length: PTS }, (_, i) => between(knots, i / JAG_EVERY))
   traceOval(ctx, cut.x, cut.y, i => cut.rx + edge[i], i => RY + edge[i] * 0.5)
   ctx.fillStyle = colors.rim
   ctx.fill()
@@ -159,13 +162,14 @@ function paintCut(ctx, rng, cut, colors) {
   ctx.strokeStyle = colors.rimLine
   ctx.stroke()
   const wood = { rx: cut.rx - RIM, ry: RY - RIM * 0.55 }
-  traceOval(ctx, cut.x, cut.y, i => wood.rx + edge[i] * 0.8, i => wood.ry + edge[i] * 0.4)
+  ctx.beginPath()
+  ctx.ellipse(cut.x, cut.y, wood.rx, wood.ry, 0, 0, TAU)
   ctx.fillStyle = colors.wood
   ctx.fill()
   ctx.lineWidth = RING_W
   ctx.strokeStyle = colors.ring
   RINGS.forEach((share, n) => {
-    const swell = i => share * (1 + WOBBLE * Math.sin(i / PTS * TAU * 3 + n * 0.5) + WOBBLE * 0.6 * Math.sin(i / PTS * TAU * 5 + 1))
+    const swell = i => share * (1 + WOBBLE * Math.sin(i / PTS * TAU * 3 + n))
     traceOval(ctx, cut.x + HEART.x * (1 - share), cut.y + HEART.y * (1 - share), i => wood.rx * swell(i), i => wood.ry * swell(i))
     ctx.stroke()
   })
@@ -173,6 +177,14 @@ function paintCut(ctx, rng, cut, colors) {
   ctx.ellipse(cut.x + HEART.x, cut.y + HEART.y, HEART.rx, HEART.ry, 0, 0, TAU)
   ctx.fillStyle = colors.ring
   ctx.fill()
+}
+//
+// A place among values set round a circle, eased from one to the next.
+//
+function between(values, at) {
+  const n = Math.floor(at)
+  const t = (1 - Math.cos((at - n) * Math.PI)) / 2
+  return values[n] * (1 - t) + values[(n + 1) % values.length] * t
 }
 function traceOval(ctx, x, y, rxAt, ryAt) {
   ctx.beginPath()
@@ -188,13 +200,13 @@ function traceOval(ctx, x, y, rxAt, ryAt) {
 // Moss over the cut's edge: lumps in the ground moss's tones, the dark ones under, the lit ones on top.
 //
 function paintMoss(ctx, rng, cut) {
-  const { from, to, count, least, range, hang } = MOSS
+  const { from, to, count, least, range, under, hang } = MOSS
   const tones = CFG.visual.colors.palette.forestFloor.rimMoss
   const lumps = Array.from({ length: count }, (_, i) => {
     const share = i / (count - 1)
     const turn = from + (to - from) * share
     const thick = Math.sin(share * Math.PI)
-    return { x: cut.x + Math.cos(turn) * cut.rx, y: cut.y + Math.sin(turn) * RY + rng() * rng() * hang * thick, r: least + rng() * range * (0.5 + thick / 2) }
+    return { x: cut.x + Math.cos(turn) * cut.rx, y: cut.y + Math.sin(turn) * RY + under + rng() * rng() * hang * thick, r: least + rng() * range * (0.5 + thick / 2) }
   })
   tones.forEach((tone, n) => {
     const up = n * 0.55

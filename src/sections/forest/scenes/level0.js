@@ -295,10 +295,6 @@ const BUG_HOLE_HERO_FRONT_X2 = BUG_HOLE_CLEAR_SPAN.x2 + BUG_HOLE_HERO_HALF_W
 //
 const ANTHILL_FROM_TRAMP = 350
 const ANTHILL_CLEAR_PAD = 26
-//
-// The ants tread the ground bare from this far (px) before the mound's middle to this far past it: an apple rolls by on it by itself.
-//
-const ANTHILL_BARE = { before: 70, past: 112 }
 const ANTHILL_NEST_Z = BUG_TUNNEL_Z
 const LEFT_TREE_CLEAR_SPANS = [WATER_FLOWER_CLEAR_SPAN, BUG_HOLE_CLEAR_SPAN]
 //
@@ -2207,7 +2203,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       far: { x1: ForestCave.rockX(WORLD_W) + GRASS_MOUTH_GAP, x2: WORLD_W, baseY: x => ForestFloor.footY(inst.forestFloor, x) }
     })
     createForestGrassLayer(k, inst)
-    inst.anthill = Anthill.create({ k, x: anthillX(), groundY: groundYAt(anthillX()), z: ANTHILL_NEST_Z, moundZ: ANTHILL_MOUND_Z, floorY: heroFloorYAt(anthillX()) })
+    inst.anthill = Anthill.create({ k, x: anthillX(), groundY: groundYAt(anthillX()), z: ANTHILL_NEST_Z, moundZ: ANTHILL_MOUND_Z, floorAt: heroFloorYAt })
     ChainBuoy.clearRoots(inst.chainBuoys, [...forestTreeRootLayers(inst, leftTree), Anthill.nestLayer(inst.anthill)].filter(Boolean), soilFrontsByK.get(k))
     inst.earth = mergeForestEarth(inst, leftTree)
     inst.ants = createForestAnts(inst)
@@ -5984,7 +5980,7 @@ function createForestDen(inst, groundLine) {
   inst.appleGround = {
     x2: ForestCave.nestSpot(WORLD_W, FLOOR_Y).x - APPLE_BY_NEST,
     keptFrom: mouthX + APPLE_IN_DEN,
-    bare: { x1: anthillX() - ANTHILL_BARE.before, x2: anthillX() + ANTHILL_BARE.past },
+    bare: FOREST_HILLS.fall,
     at: x => (x > mouthX ? ForestCave.floorAt(pit, x) : groundYAt(x))
   }
   inst.denLag = { time: 0, frames: 0 }

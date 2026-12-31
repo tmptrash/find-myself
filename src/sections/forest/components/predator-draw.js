@@ -244,20 +244,18 @@ const PUPIL_SMALL = 0.45
 const GLINT = { w: 1.5, h: 1.08, x: -1.6, y: 0.5 }
 //
 // The antennae grow out of the crown (`at`), `len` px long in FEELER_STEPS
-// bits. They are FEELER_SIZE as thick as painted, pointing at the viewer they thin out over what is past FEELER_END of them. Each points up and
-// forward (`up` rad over the head's axis), bends over on its way
-// (`bend` rad) and sweeps about on its own (FEELER_SWEEP rad at `hz`),
-// its tip later than its root (FEELER_LAG rad); going for something it lays
-// them back by FEELER_RAGE rad and they quiver (FEELER_QUIVER). Afraid (inst.fear) it presses them to its back: they go back from the crown at
-// FEELER_LAID.root rad and lie down along the back over FEELER_LAID.bend, sweeping about FEELER_LAID.sweep as far.
+// bits. They are FEELER_SIZE as thick as painted, pointing at the viewer they thin out over what is past FEELER_END of them. Calm, they hang
+// towards the back: off the crown up and backwards (`hang.root` rad, from the head's axis), over and down on their way (`hang.bend`), each
+// sweeping about on its own (FEELER_SWEEP rad at `hz`), its tip later than its root (FEELER_LAG rad). Going for something (inst.anger) it
+// turns them up and forward (`out`) and they quiver (FEELER_QUIVER). Afraid (inst.fear) it presses them to its back: they lie down along it
+// (FEELER_LAID), sweeping about FEELER_LAID.sweep as far.
 //
-const FEELERS = [{ at: { x: 6.3, y: -9.8 }, up: 0.92, bend: 1.75, len: 33, hz: 0.43, phase: 1.7, side: -1 }, { at: { x: 0.9, y: -11 }, up: 1.45, bend: 2.1, len: 38, hz: 0.57, phase: 0, side: 1 }]
+const FEELERS = [{ at: { x: 6.3, y: -9.8 }, hang: { root: -1.85, bend: -1.9 }, out: { root: -1.42, bend: 1.75 }, len: 33, hz: 0.43, phase: 1.7, side: -1 }, { at: { x: 0.9, y: -11 }, hang: { root: -2.1, bend: -1.75 }, out: { root: -1.95, bend: 2.1 }, len: 38, hz: 0.57, phase: 0, side: 1 }]
 const FEELER_STEPS = 11
 const FEELER_SIZE = 0.78
 const FEELER_END = 0.3
 const FEELER_SWEEP = 0.3
 const FEELER_LAG = 1.6
-const FEELER_RAGE = 0.5
 const FEELER_QUIVER = 0.1
 const FEELER_QUIVER_HZ = 9
 const FEELER_LAID = { root: -2.92, bend: -0.5, sweep: 0.15 }
@@ -956,6 +954,7 @@ function drawFeeler(inst, which) {
   const t = inst.k.time()
   const bit = feeler.len / (FEELER_STEPS - 1)
   const { anger: rage, fear } = inst
+  const { hang, out } = feeler
   let { x, y } = feeler.at
   for (let m = 0; m < FEELER_STEPS; m++) {
     const u = m / (FEELER_STEPS - 1)
@@ -963,7 +962,8 @@ function drawFeeler(inst, which) {
     pts[m].u = u
     const sweep = FEELER_SWEEP * mix(1, FEELER_LAID.sweep, fear) * Math.sin(t * feeler.hz * TAU + feeler.phase - u * FEELER_LAG)
     const quiver = FEELER_QUIVER * rage * u * Math.sin(t * FEELER_QUIVER_HZ * TAU + feeler.phase)
-    const angle = mix(-feeler.up - FEELER_RAGE * rage + feeler.bend * u, FEELER_LAID.root + FEELER_LAID.bend * u, fear) + sweep + quiver
+    const awake = mix(hang.root + hang.bend * u, out.root + out.bend * u, rage)
+    const angle = mix(awake, FEELER_LAID.root + FEELER_LAID.bend * u, fear) + sweep + quiver
     x += Math.cos(angle) * bit
     y += Math.sin(angle) * bit
   }

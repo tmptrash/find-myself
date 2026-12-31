@@ -6,7 +6,7 @@ import * as RootNet from '../../../utils/root-net.js'
 import * as Growth from '../../../utils/root-growth.js'
 import * as Path from '../../../utils/root-path.js'
 //
-// The roots of the forest's trees and its stump, drawn by code as the
+// The roots of the forest's trees and its stumps, drawn by code as the
 // cave's stalk-eyes' are (utils/root-growth.js: how they wander, swell, fork
 // off three orders of side roots) and then clad in the bark of the tree's own
 // picture (utils/root-bark.js). A tree has a few main
@@ -25,7 +25,7 @@ import * as Path from '../../../utils/root-path.js'
 // roots together are a little narrower than its trunk; the wide one's go
 // left and into the lip of the cave it stands by.
 //
-export const TREE = { LEFT: 'left', SHORE: 'shore', STUMP: 'stump', BOMB_SLIM: 'bombSlim', BOMB_WIDE: 'bombWide' }
+export const TREE = { LEFT: 'left', SHORE: 'shore', STUMP: 'stump', RIGHT_STUMP: 'rightStump', BOMB_SLIM: 'bombSlim', BOMB_WIDE: 'bombWide' }
 const TREES = {
   [TREE.LEFT]: {
     seed: 8103,
@@ -59,6 +59,19 @@ const TREES = {
       { at: -24, w: 17, way: [[-62, 44], [-88, 112], [-86, 200], [-132, 276]] },
       { at: 0, w: 27, way: [[8, 70], [-12, 150], [12, 226], [-34, 318]] },
       { at: 23, w: 18, way: [[66, 42], [112, 104], [128, 190], [196, 262]] }
+    ]
+  },
+  [TREE.RIGHT_STUMP]: {
+    seed: 8139,
+    deep: 272,
+    left: -156,
+    right: 96,
+    faint: 3,
+    mains: [
+      { at: -25, w: 14, way: [[-56, 26], [-98, 48], [-148, 84]] },
+      { at: -11, w: 19, way: [[-26, 60], [-70, 106], [-62, 164], [-106, 220]] },
+      { at: 7, w: 21, way: [[8, 56], [-14, 118], [10, 184], [-18, 262]] },
+      { at: 25, w: 13, way: [[42, 20], [60, 28], [68, 44]] }
     ]
   },
   [TREE.BOMB_SLIM]: {
@@ -220,6 +233,7 @@ function paintNet(ctx, net, tree, { img, rect }, x1) {
 //
 function inksOf(tree) {
   const inks = FOREST_PAL.forestTreeRoots
+  if (tree === TREE.RIGHT_STUMP) return { soil: inks.soil, ...inks.walnutBark }
   const pale = tree === TREE.BOMB_SLIM || tree === TREE.BOMB_WIDE
   return { soil: inks.soil, ...(pale ? inks.paleBark : inks.redBark) }
 }

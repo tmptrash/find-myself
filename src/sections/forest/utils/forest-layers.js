@@ -13,7 +13,7 @@ import * as ForestGroundLine from './forest-ground-line.js'
 // kind of plant of the level that is drawn live, the forest behind them, and
 // the ground line the centipede's and the hero's feet are laid on (the red
 // line, drawn column by column every LINE_STEP px over the view, LINE_W px
-// wide), and along the tops of the stump and the big trees' branches. The midges have a field of how many there are. A layer unticked is
+// wide), and along the tops of the stumps and the big trees' branches. The midges have a field of how many there are. A layer unticked is
 // gone for the hero too (the level asks shows()): the centipede does not
 // hunt nor carry him, the mushrooms and stalk eyes do not throw him up, the
 // bombs do not come down, the big trees' branches and the anthill do not carry him, nor do its ants go for him. A tree
@@ -236,13 +236,13 @@ function drawGroundLine(inst) {
   inst.linePts.forEach((p, i) => p.set(x1 + i * LINE_STEP, ForestGroundLine.surfaceY(level.groundLine, x1 + i * LINE_STEP, level.floorY)))
   count > 1 && k.drawLines({ pts: inst.linePts, width: LINE_W, color: inst.joint })
   level.pit && drawCaveLine(inst)
-  drawPerchLine(inst, level.stumpSurface)
+  level.stumps.forEach(({ surface }) => drawPerchLine(inst, surface))
   if (!Panel.shows(inst, LAYER.BIG_TREES)) return
   drawPerchLine(inst, level.branchPlatHome)
   drawPerchLine(inst, level.shoreBranchPlatHome)
 }
 //
-// The flat top of a perch (a branch, the stump) the hero stands on.
+// The flat top of a perch (a branch, a stump) the hero stands on.
 //
 function drawPerchLine({ k, joint }, perch) {
   if (!perch) return

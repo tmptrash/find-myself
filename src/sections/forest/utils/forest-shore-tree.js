@@ -72,10 +72,11 @@ const CULL_PAD = 40
 //
 // The trunk's foot a stump is cut from (forest-stump.js), up from FOOT_Y:
 // STUMP is the part taken, its top row the cut, where the trunk spans
-// STUMP_CUT.
+// STUMP_CUT and at its bottom STUMP_FOOT.
 //
 const STUMP = { x: 318, y: 838, w: 150, h: 168 }
 const STUMP_CUT = { x1: 338, x2: 441 }
+const STUMP_FOOT = { x1: 326, x2: 460 }
 //
 // Greens over the trunk's foot (world px from the foot): ferns on both
 // flanks and over the trunk, a mossy stone on either side, mushrooms and a
@@ -238,9 +239,16 @@ export function cutTrunkFoot(height) {
  * @returns {{x1: number, x2: number}|null} Null before the picture is loaded
  */
 export function cutEnds(height) {
-  if (!sheet) return null
-  const scale = (height + GROUND_TUCK) / (FOOT_Y - STUMP.y)
-  return { x1: (STUMP_CUT.x1 - FOOT_X) * scale, x2: (STUMP_CUT.x2 - FOOT_X) * scale }
+  return sheet && endsFrom(STUMP_CUT, height)
+}
+
+/**
+ * How far the trunk reaches left and right of its middle at the ground, cut at that height.
+ * @param {number} height - World px from the ground line up to the cut
+ * @returns {{x1: number, x2: number}|null} Null before the picture is loaded
+ */
+export function footEnds(height) {
+  return sheet && endsFrom(STUMP_FOOT, height)
 }
 
 /**
@@ -326,6 +334,13 @@ export function onDraw(inst, opacity = 1, view = null) {
   if (!isWorldSpanInView(crown.x - CULL_PAD, crown.x + crown.w + CULL_PAD, view)) return
   k.drawSprite({ sprite: crown.sprite, pos: k.vec2(crown.x, crown.y), opacity })
   inst.greens && PlantSway.drawRow(inst.greens, opacity)
+}
+//
+// A row of the trunk's foot, cut at a height, from its middle (world px).
+//
+function endsFrom({ x1, x2 }, height) {
+  const scale = (height + GROUND_TUCK) / (FOOT_Y - STUMP.y)
+  return { x1: (x1 - FOOT_X) * scale, x2: (x2 - FOOT_X) * scale }
 }
 //
 // The tree's and the roots' sprites with their world top-left and the greens

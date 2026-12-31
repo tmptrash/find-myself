@@ -1096,6 +1096,12 @@ const STUMP_PAST_TRAMP = 140
 const STUMP_X = TREE_X + TRUNK_EXCLUDE_HALF + BRANCH_TRAMP_OFFSET_X + STUMP_PAST_TRAMP
 const STUMP_CLEAR_HALF = 58
 const FOREST_STUMP_Z = FOREST_FLOOR_GROUND_Z - 0.7
+//
+// The right stump stands so far past the anthill, before the right bomb tree. On it neither the centipede nor the runner birds mind the hero.
+// Its roots keep off that tree's: ROOTS_OFF_BOMB_TREE, from the tree's foot.
+//
+const RIGHT_STUMP_FROM_ANTHILL = 375
+const ROOTS_OFF_BOMB_TREE = [{ x1: -74, y1: 0, x2: 80, y2: 60 }, { x1: -114, y1: 40, x2: 80, y2: 150 }]
 const FOREST_CAMERA_SHAKE_AMP = 5
 const FOREST_CAMERA_SHAKE_DURATION = 0.22
 const FOREST_BRANCH_JUMP_SHAKE_AMP = 4.5
@@ -1119,7 +1125,7 @@ const PREDATOR_ROAM_PAST_TREE_PX = 90
 //
 const PREDATOR_BOMB_TREE_CLEAR_PX = 140
 //
-// The centipede minds no hero on the stump: over its cut, STUMP_HIDE_PAD px past its ends (he stands
+// The centipede minds no hero on a stump: over its cut, STUMP_HIDE_PAD px past its ends (he stands
 // with his middle past an end) and that far into it, it does not see him.
 //
 const STUMP_HIDE_PAD = 10
@@ -1420,6 +1426,7 @@ function layForestHills() {
     trampX,
     anthill: Anthill.clearSpan(anthillX()),
     backEyeX: anthillX() + FOREST_BACK_EYE_FROM_ANTHILL,
+    rightStumpX: rightStumpX(),
     mouthX: ForestCave.mouthLeftX(WORLD_W),
     bank: { x1: ForestCave.rockX(WORLD_W), x2: WORLD_W }
   }, Hills.ROOM - GroundRelief.MOST)
@@ -1822,7 +1829,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     const groundLine = ForestGroundLine.create(heroFloorYAt)
     ForestGroundLine.addFoot(groundLine, trampX, TRAMP_FOOT_HALF)
     ForestGroundLine.addFoot(groundLine, branchTrampX, TRAMP_FOOT_HALF)
-    ForestGroundLine.addFoot(groundLine, STUMP_X, STUMP_CLEAR_HALF)
+    stumpXs().forEach(x => ForestGroundLine.addFoot(groundLine, x, STUMP_CLEAR_HALF))
     const relief = createForestRelief(lakeX2, trampX, branchTrampX, earTreeSpots)
     const rockObjs = createForestRocks(k, decorAtlas, computeForestPredatorPatrolBounds(lakeX2), forestAnchorFruitGroundClearSpan(treeFruitAnchorCfg), groundLine, relief)
     const mushObjs = createForestMushrooms(k, lakeX1, lakeX2, trampX, branchTrampX, decorAtlas, groundLine, relief, rockObjs)
@@ -1920,6 +1927,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       earView: { left: 0, top: 0, right: 0, bottom: 0 },
       touchDeathRespawnWait: null,
       death: null,
+      stumps: [],
       returnPose: null,
       forestHeroCreateCfg,
       pitCaveHeroForeground: false,
@@ -2161,7 +2169,8 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     createForestChainBuoyLayer(k, zones)
     createForestEarTreeLayer(k, inst)
     createForestShoreTreeLayer(k, inst)
-    createForestStump(k, inst)
+    createForestStump(inst, Stump.LOOK.LEFT, STUMP_X)
+    createForestStump(inst, Stump.LOOK.RIGHT, rightStumpX())
     gatherMidgesOverThings(inst)
     const forestFloorBlockers = buildForestFloorBlockers(trampX, branchTrampX, chainBuoySpots, shoreTreeLayout, earTreeSpots, treeFruitAnchorCfg)
     await ForestFloor.loadForestFloorHill()
@@ -2616,12 +2625,13 @@ function saveForestDeathSpawn(inst, cause, { x, y }) {
   writeForestLastSpawnKeys(inst, pose.x, pose.y)
 }
 //
-// Where he died, or as near to it as is safe (forest-return-spot.js); over the stump, on the middle of its cut.
+// Where he died, or as near to it as is safe (forest-return-spot.js); over a stump, on the middle of its cut.
 //
 function forestDeathSpawnPose(inst) {
-  const { death, stumpSurface: cut } = inst
+  const { death, stumps } = inst
   const x = ReturnSpot.find({ x: death.x, runs: forestReturnRuns(inst), shut: forestReturnShut(inst), foe: forestCentipedeSpan(inst) }) ?? inst.forestFirstStartGroundSpawnX
-  if (!cut || x < cut.x1 - FOREST_HERO_HITBOX_HALF_W || x > cut.x2 + FOREST_HERO_HITBOX_HALF_W) return { x, y: groundStandY(x) }
+  const cut = stumps.map(({ surface }) => surface).find(({ x1, x2 }) => x > x1 - FOREST_HERO_HITBOX_HALF_W && x < x2 + FOREST_HERO_HITBOX_HALF_W)
+  if (!cut) return { x, y: groundStandY(x) }
   return { x: Math.round((cut.x1 + cut.x2) / 2), y: cut.y - SURFACE_DETECT_Y + LOG_SNAP_EMBED }
 }
 //
@@ -3030,7 +3040,7 @@ function buildForestFloorBlockers(trampX, branchTrampX, buoySpots, shoreTreeLayo
     { x: TREE_X, half: TRUNK_EXCLUDE_HALF },
     { x: trampX, half: TRAMP_MUSHROOM_CLEAR_HALF },
     { x: branchTrampX, half: TRAMP_MUSHROOM_CLEAR_HALF },
-    { x: STUMP_X, half: STUMP_CLEAR_HALF },
+    ...stumpXs().map(x => ({ x, half: STUMP_CLEAR_HALF })),
     ...(buoySpots ?? []).map(s => ({ x: s.x, half: STALK_EYE_LEAVES_HALF })),
     ...(earTreeSpots ?? []).map(s => ({ x: s.x, half: EAR_TREE_TRUNK_CLEAR_HALF }))
   ]
@@ -3048,7 +3058,7 @@ function createForestRelief(lakeX2, trampX, branchTrampX, earTreeSpots) {
     { x: TREE_X, half: TRUNK_EXCLUDE_HALF },
     { x: trampX, half: TRAMP_CAP_HALF },
     { x: branchTrampX, half: TRAMP_CAP_HALF },
-    { x: STUMP_X, half: STUMP_CLEAR_HALF },
+    ...stumpXs().map(x => ({ x, half: STUMP_CLEAR_HALF })),
     ...earTreeSpots.map(spot => ({ x: spot.x, half: EAR_TREE_TRUNK_CLEAR_HALF })),
     ...LEFT_TREE_CLEAR_SPANS.map(spanBlocker),
     ...forestStalkEyeXs(trampX).map(x => ({ x, half: STALK_EYE_LEAVES_HALF })),
@@ -3110,29 +3120,40 @@ function createForestShoreTreeLayer(k, inst) {
   ])
 }
 //
-// The flies' swarms over the tall stalk-eye by the anthill and over the stump (those over the lake: createForestMidges).
+// The flies' swarms over the tall stalk-eye by the anthill and over the left stump (those over the lake: createForestMidges).
 // None by the apple bug's burrow: they hung about the flower with the drop.
 //
-function gatherMidgesOverThings({ midges, chainBuoys, stumpSurface }) {
+function gatherMidgesOverThings({ midges, chainBuoys, stumps }) {
   const tall = chainBuoys.buoys.find(buoy => buoy.prizeEye)
   gatherForestMidges(midges, 'eye', ChainBuoy.getChainBuoyEyePos(tall))
-  gatherForestMidges(midges, 'stump', { x: STUMP_X, y: (stumpSurface?.y ?? groundYAt(STUMP_X)) - STUMP_FLIES_UP })
+  const stump = stumps.find(({ look }) => look === Stump.LOOK.LEFT)
+  gatherForestMidges(midges, 'stump', { x: STUMP_X, y: (stump?.surface.y ?? groundYAt(STUMP_X)) - STUMP_FLIES_UP })
 }
 //
-// The stump by the left mushroom: behind the centipede and the hero, a
+// Where the stumps stand: the one by the left mushroom, and the one before the right bomb tree.
+//
+function stumpXs() {
+  return [STUMP_X, rightStumpX()]
+}
+function rightStumpX() {
+  return anthillX() + RIGHT_STUMP_FROM_ANTHILL
+}
+//
+// A stump: behind the centipede and the hero, a
 // one-way pad on its cut as on the start branch, its knock a wooden one —
 // a wooden perch, its landing heard as a branch's (isHeroOnForestWoodPerch).
 //
-function createForestStump(k, inst) {
-  const cut = Stump.create({ k, x: STUMP_X, floorY: groundYAt(STUMP_X), sway: inst.plantSway, z: FOREST_STUMP_Z })
+function createForestStump(inst, look, x) {
+  const { k } = inst
+  const cut = Stump.create({ k, look, x, floorY: groundYAt(x), sway: inst.plantSway, z: FOREST_STUMP_Z })
   if (!cut) return
-  const bundle = createForestHorizBranchPlatforms(k, { x1: cut.x1, x2: cut.x2, physY: cut.y }, 'stump', BRANCH_PLAT_COLLISION_DROP_Y)
-  bundle.plats.forEach(plat => tagWoodPlatform(plat, inst.sound))
-  inst.stumpPlats = bundle.plats
-  inst.stumpSurface = { x1: cut.x1, x2: cut.x2, y: bundle.homes[0].y, h: HORIZ_PLATFORM_H }
-  inst.appleBug && AppleBug.setStump(inst.appleBug, inst.stumpSurface)
-  inst.woodSurfaces.push(inst.stumpSurface)
-  inst.shoreFallTwigs?.perches.push(inst.stumpSurface)
+  const { plats, homes } = createForestHorizBranchPlatforms(k, { x1: cut.x1, x2: cut.x2, physY: cut.y }, `${look}-stump`, BRANCH_PLAT_COLLISION_DROP_Y)
+  plats.forEach(plat => tagWoodPlatform(plat, inst.sound))
+  const surface = { x1: cut.x1, x2: cut.x2, y: homes[0].y, h: HORIZ_PLATFORM_H }
+  inst.stumps.push({ look, x, plats, surface })
+  look === Stump.LOOK.LEFT && inst.appleBug && AppleBug.setStump(inst.appleBug, surface)
+  inst.woodSurfaces.push(surface)
+  inst.shoreFallTwigs?.perches.push(surface)
 }
 function createForestEarTreeLayer(k, inst) {
   k.add([
@@ -3176,7 +3197,7 @@ function letGoOfHiddenBranches(inst) {
 function rebuildWoodSurfaces(inst) {
   const branch = inst.woodSurfaces[0]
   const list = branch ? [branch] : []
-  inst.stumpSurface && list.push(inst.stumpSurface)
+  inst.stumps.forEach(({ surface }) => list.push(surface))
   inst.woodSurfaces = list
 }
 //
@@ -3858,7 +3879,7 @@ function maybePlayForestEarlyLandSfx(inst, char, hero, footY, grounded) {
 function landsOnWoodSoon(inst, char, vy) {
   const feet = char.pos.y + SURFACE_DETECT_Y - LOG_SNAP_EMBED
   const down = vy * WOOD_HEARD_AFTER
-  return [inst.branchPlatSegs?.plats[0], inst.shoreBranchPlatSegs?.plats[0], inst.stumpPlats?.[0], inst.shoreFallTwigs?.ridePlat]
+  return [inst.branchPlatSegs?.plats[0], inst.shoreBranchPlatSegs?.plats[0], ...inst.stumps.map(({ plats }) => plats[0]), inst.shoreFallTwigs?.ridePlat]
     .some(plat => plat && isUnderFeet(plat, char.pos.x, feet, down))
 }
 //
@@ -3883,7 +3904,7 @@ function playForestWoodLand(inst) {
 }
 //
 // True when the hero is on a wooden perch: a tree's horizontal branch (the
-// start tree's, the shore tree's), the stump's cut or the stick on the
+// start tree's, the shore tree's), a stump's cut or the stick on the
 // centipede's back.
 //
 function isHeroOnForestWoodPerch(inst, char) {
@@ -3894,19 +3915,29 @@ function isHeroOnForestWoodPerch(inst, char) {
     Boolean(twigs) && char.curPlatform?.() === twigs.ridePlat
 }
 //
-// True when the hero stands on the stump's cut.
+// True when the hero stands on a stump's cut.
 //
 function isHeroOnStump(inst, char) {
   const cur = char.curPlatform?.()
-  return Boolean(cur) && Boolean(inst.stumpPlats?.includes(cur))
+  return Boolean(cur) && inst.stumps.some(({ plats }) => plats.includes(cur))
 }
 //
-// True while the hero is on the stump or hopping over it: its cut is out of
+// True while the hero is on a stump or hopping over it: its cut is out of
 // the centipede's sight.
 //
-function isHeroOverStump({ stumpSurface }, heroX, heroFootY) {
-  return Boolean(stumpSurface) && heroX >= stumpSurface.x1 - STUMP_HIDE_PAD && heroX <= stumpSurface.x2 + STUMP_HIDE_PAD &&
-    heroFootY <= stumpSurface.y + STUMP_HIDE_PAD
+function isHeroOverStump({ stumps }, heroX, heroFootY) {
+  return stumps.some(stump => isOverStump(stump, heroX, heroFootY))
+}
+function isOverStump({ surface }, heroX, heroFootY) {
+  return heroX >= surface.x1 - STUMP_HIDE_PAD && heroX <= surface.x2 + STUMP_HIDE_PAD && heroFootY <= surface.y + STUMP_HIDE_PAD
+}
+//
+// The hero as the runner birds see him: not at all while he is on the right stump, so they run past him into the centipede's cave.
+//
+function heroForRunners(inst) {
+  const pos = isForestHeroUnseen(inst) ? null : inst.heroInst?.character?.pos ?? null
+  const right = pos && inst.stumps.find(({ look }) => look === Stump.LOOK.RIGHT)
+  return right && isOverStump(right, pos.x, pos.y + SURFACE_DETECT_Y) ? null : pos
 }
 //
 // A landing on a wooden perch is heard as wood: when he comes down onto
@@ -4204,7 +4235,7 @@ function placeGroundStonePlan(canvas, x, bounds, front, appleSpan, sink) {
   const worldX = Math.max(bounds.minX + half, Math.min(bounds.maxX - half, x))
   const onAppleStrip = worldX + half >= appleSpan.x1 && worldX - half <= appleSpan.x2
   if (onAppleStrip && canvas.width >= GROUND_STONE_SMALL_W) return null
-  if (Math.abs(worldX - STUMP_X) < STUMP_CLEAR_HALF + half && canvas.width >= GROUND_STONE_SMALL_W) return null
+  if (stumpXs().some(stumpX => Math.abs(worldX - stumpX) < STUMP_CLEAR_HALF + half) && canvas.width >= GROUND_STONE_SMALL_W) return null
   if ([...LEFT_TREE_CLEAR_SPANS, anthillClearSpan()].some(span => worldX + half >= span.x1 && worldX - half <= span.x2)) return null
   if ((front || canvas.width < GROUND_STONE_SMALL_W) && forestStalkEyeXs(rightTrampX()).some(eyeX => Math.abs(worldX - eyeX) < STALK_EYE_LEAVES_HALF + half)) return null
   return {
@@ -4338,7 +4369,7 @@ function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, decorA
   const isBadSpot = (x) => (x >= waterX1 && x <= waterX2 + MUSHROOM_SHORE_CLEAR) ||
     Math.abs(x - trampX) <= TRAMP_MUSHROOM_CLEAR_HALF ||
     Math.abs(x - branchTrampX) <= TRAMP_MUSHROOM_CLEAR_HALF ||
-    Math.abs(x - STUMP_X) <= STUMP_CLEAR_HALF ||
+    stumpXs().some(stumpX => Math.abs(x - stumpX) <= STUMP_CLEAR_HALF) ||
     [...LEFT_TREE_CLEAR_SPANS, anthillClearSpan()].some(span => x >= span.x1 - MUSHROOM_FLOWER_CLEAR_PAD && x <= span.x2 + MUSHROOM_FLOWER_CLEAR_PAD) ||
     isCrackDecorExcluded(x, WORLD_W)
   for (let i = 0; i < MUSHROOM_COUNT; i++) {
@@ -4936,7 +4967,7 @@ function enableCanvasLinearFilter(canvas) {
 //
 // Merges the earth band and the static decor under the ground line into one
 // sprite (forest-earth-merge.js), back to front in the order their z drew
-// them: buoy stalks, left tree and stump roots, the bug's tunnel,
+// them: buoy stalks, left tree and stumps' roots, the bug's tunnel,
 // bomb tree roots, shore tree roots. Decor over the open cave stays apart.
 //
 function mergeForestEarth(inst, leftTree) {
@@ -4953,7 +4984,8 @@ function mergeForestEarth(inst, leftTree) {
     layers: [
       ...ChainBuoy.undergroundLayers(inst.chainBuoys),
       ...leftTreeRootLayers(leftTree),
-      ...Stump.undergroundLayers(k, STUMP_X, groundYAt(STUMP_X)),
+      ...Stump.undergroundLayers(k, Stump.LOOK.LEFT, STUMP_X, groundYAt(STUMP_X)),
+      ...Stump.undergroundLayers(k, Stump.LOOK.RIGHT, rightStumpX(), groundYAt(rightStumpX()), bombTreeRootBoxes(inst.earTrees)),
       ...AppleBug.undergroundLayers(inst.appleBug),
       ...bombRoots,
       ...shoreTreeRootLayers(inst)
@@ -4970,12 +5002,18 @@ function mergeForestEarth(inst, leftTree) {
   return earth
 }
 //
+// Where the bomb trees' roots are, for the right stump's to keep off.
+//
+function bombTreeRootBoxes({ trees }) {
+  return trees.flatMap(({ x, groundY }) => ROOTS_OFF_BOMB_TREE.map(box => ({ x1: x + box.x1, y1: groundY + box.y1, x2: x + box.x2, y2: groundY + box.y2 })))
+}
+//
 // The tiny ants on the ground from the lake to the cave, on either side of the
-// burrow, on the trees, the stump, the stones that show, the plants, the grass and the
+// burrow, on the trees, the stumps, the stones that show, the plants, the grass and the
 // anthill.
 //
 function createForestAnts(inst) {
-  const { k, lakeX2, groundLine, shoreTree, stumpSurface, earTrees, rockObjs, chainBuoys, waterFlower, anthill, plantSway, grass } = inst
+  const { k, lakeX2, groundLine, shoreTree, stumps, earTrees, rockObjs, chainBuoys, waterFlower, anthill, plantSway, grass } = inst
   const caveX = ForestCave.mouthLeftX(WORLD_W)
   const stones = z => AntPlace.onStones(rockObjs.filter(stone => stone.z === z && stone._cullX2 < caveX).map(stone => stone._antEdge), z + FOREST_ANT_OVER, () => shows(inst, Layers.LAYER.STONES))
   const isTreeShown = () => shows(inst, Layers.LAYER.BIG_TREES)
@@ -4990,7 +5028,7 @@ function createForestAnts(inst) {
       ...leftTreeAntPlaces(LEFT_TREE_FOOT, CFG.visual.zIndex.platforms - 2 + FOREST_ANT_OVER, 1, isTreeShown),
       ...(shoreTree ? ShoreTree.antPlaces({ x: shoreTree.x, y: shoreTree.groundY }, shoreTree.scale, FOREST_EAR_TREE_TRUNK_OVERLAY_Z + FOREST_ANT_OVER, isTreeShown) : []),
       ...(earTrees ? BombTree.antPlaces(earTrees, FOREST_EAR_TREE_Z + FOREST_ANT_OVER, () => shows(inst, Layers.LAYER.BOMB_TREES)) : []),
-      ...(stumpSurface ? Stump.antPlaces(stumpSurface, groundYAt(STUMP_X), FOREST_STUMP_Z + FOREST_ANT_OVER) : []),
+      ...stumps.flatMap(({ look, x, surface }) => Stump.antPlaces(look, surface, groundYAt(x), FOREST_STUMP_Z + FOREST_ANT_OVER)),
       ...stones(GROUND_STONE_Z),
       ...stones(GROUND_STONE_FRONT_Z),
       ...ChainBuoy.antPlaces(chainBuoys, FOREST_CHAIN_BUOY_Z + FOREST_ANT_OVER, () => shows(inst, Layers.LAYER.STALK_EYES)),
@@ -5066,7 +5104,7 @@ function createForestRunners(inst, groundLine) {
     onStep: (x, y, run) => Sound.playBirdStep(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.step), run, x)
   })
   k.add([k.z(RUNNER_Z), {
-    update: () => RunnerBirds.onUpdate(inst.runners, k.dt(), forestDangers(inst), isForestHeroUnseen(inst) ? null : inst.heroInst?.character?.pos, inst.valera, inst.dangers.bug, isForestHeroUp(inst)),
+    update: () => RunnerBirds.onUpdate(inst.runners, k.dt(), forestDangers(inst), heroForRunners(inst), inst.valera, inst.dangers.bug, isForestHeroUp(inst)),
     draw: () => RunnerBirds.onDraw(inst.runners, forestCameraViewXRange(k, inst, 0))
   }])
 }
@@ -5097,7 +5135,7 @@ function forestDangers(inst) {
   inst.dangers ??= Dangers.create()
   return Dangers.gather(
     inst.dangers,
-    isForestHeroUnseen(inst) ? null : inst.heroInst?.character?.pos,
+    heroForRunners(inst),
     null,
     shows(inst, Layers.LAYER.APPLE_BUG) ? appleBug : null,
     shows(inst, Layers.LAYER.VALERA) ? valera : null,
@@ -5931,7 +5969,7 @@ function checkForestTouchDeath(inst, heroX, heroFootY) {
   if (isForestHeroShielded(inst)) return
   if (inst.shoreFallTwigs?.riderLocked) return
   if (HorizFallTwig.isHeroShieldedByTwig(inst.shoreFallTwigs, inst.heroInst?.character)) return
-  if (isOnForestLakeDryFooting(inst, heroX, heroFootY)) return
+  if (isOnForestLakeDryFooting(inst, heroX, heroFootY) || isHeroOverStump(inst, heroX, heroFootY)) return
   if (!inst.den || !DenCentipede.isTouchingHero(inst.den, heroX, heroFootY)) return
   DenCentipede.onBite(inst.den)
   triggerForestTouchDeath(inst, 'predator', inst.predator)

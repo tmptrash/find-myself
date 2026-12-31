@@ -676,8 +676,9 @@ export const CFG = {
         //
         forestTreeRoots: {
           soil: '#503e36',             // The soil the lesser of the trees' roots pale into
-          redBark: { rootContour: '#281814', root: '#653b28', rootLight: '#8f5a3e' },    // The green trees' and the stump's: between their bark and the stalk-eyes' roots — dark edge, body, lit side
-          paleBark: { rootContour: '#2a1f18', root: '#735947', rootLight: '#9b7d66' }    // The bomb trees'
+          redBark: { rootContour: '#281814', root: '#653b28', rootLight: '#8f5a3e' },    // The green trees' and the left stump's: between their bark and the stalk-eyes' roots — dark edge, body, lit side
+          paleBark: { rootContour: '#2a1f18', root: '#735947', rootLight: '#9b7d66' },    // The bomb trees'
+          walnutBark: { rootContour: '#2a190f', root: '#6d4a2d', rootLight: '#a0743f' }    // The right stump's
         },
         //
         // The forest's broken branch from its end: its cut, and what shades and lights its round post.
@@ -718,11 +719,23 @@ export const CFG = {
         //
         heroDeathFirefly: { glow: '#e4f1ec', core: '#ffffff' },
         //
-        // The stump by the left mushroom: the sawn wood of its cut in the
+        // The left stump, by the left mushroom: the sawn wood of its cut in the
         // bark's warm browns with its rings, the light rim round the cut and
         // its line.
         //
         stumpCut: { wood: '#eec395', ring: '#b06b42', rim: '#c4855a', rimLine: '#965a3c' },
+        //
+        // The right stump, by the centipede's burrow: its walnut bark from the grooves to the lit ridges, the honey wood of
+        // its cut, and the young shoot on it.
+        //
+        rightStump: {
+          bark: ['#341d10', '#8a5b33', '#cf9b5e'],
+          wood: '#f0cf86',
+          ring: '#a8743a',
+          rim: '#a9743f',
+          rimLine: '#5f3a1e',
+          shoot: { line: '#3f5a22', leaf: '#7fa838', light: '#b9d05e' }
+        },
         //
         // The forest's tiny ants: their body, the thin legs and feelers, the
         // glint on the back; what they carry.

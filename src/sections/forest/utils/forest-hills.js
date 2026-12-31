@@ -24,10 +24,10 @@ const FOREST_SEED = 110
 const SHORE = 14
 const MOUTH = 46
 const LEDGE = 12
-const HALF = { trunk: 30, stump: 40, rightTree: 34, eye: 16, tramp: 20 }
+const HALF = { trunk: 30, stump: 40, rightStump: 44, rightTree: 34, eye: 16, tramp: 20 }
 const AFTER_TRUNK = 24
 export const ROOM = 80
-export const UP = { leftTree: 14, burrow: 22, stump: 46, chain: 40, anthill: 46, backEye: 34, bank: 34 }
+export const UP = { leftTree: 14, burrow: 22, stump: 46, chain: 40, anthill: 46, backEye: 34, rightStump: 38, bank: 34 }
 
 /**
  * Lays the hills of a stretch of ground.
@@ -74,12 +74,13 @@ export function heightAt({ from, heights }, x) {
  * @param {number} at.leftTreeX - The left big tree's trunk
  * @param {{x1: number, x2: number}} at.burrow - The apple bug's burrow
  * @param {number} at.leftTrampX - The mushroom by it
- * @param {number} at.stumpX - The stump
+ * @param {number} at.stumpX - The left stump
  * @param {number} at.rightTreeX - The right big tree's trunk
  * @param {Array<number>} at.eyeXs - The stalk-eyes between that tree and the anthill
  * @param {number} at.trampX - The right mushroom
  * @param {{x1: number, x2: number}} at.anthill - The anthill
  * @param {number} at.backEyeX - The stalk-eye past it
+ * @param {number} at.rightStumpX - The right stump, past that
  * @param {number} at.mouthX - The left edge of the cave's mouth
  * @param {{x1: number, x2: number}} at.bank - The ground past it: from the mouth's far edge to the level's end
  * @param {number} [at.past=0] - As create()'s
@@ -106,6 +107,7 @@ export function ofForest(at, most) {
       ...chain,
       { ...at.anthill, up: UP.anthill },
       around(at.backEyeX, HALF.eye, UP.backEye),
+      around(at.rightStumpX, HALF.rightStump, UP.rightStump),
       { x1: at.mouthX - MOUTH, x2: at.bank.x1 + LEDGE, up: 0 },
       { x1: at.bank.x2 - 1, x2: at.bank.x2, up: UP.bank }
     ]

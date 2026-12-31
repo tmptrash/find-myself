@@ -42,7 +42,7 @@ const CROWN_CLEAR = { x: 680, y: 680, w: 368, h: 339 }
 // The loose apple is drawn large on the picture; it is shrunk by this much
 // so it hangs in the crown at the size of a real apple on such a tree.
 //
-const APPLE_SIZE = 0.37
+const APPLE_SIZE = 0.43
 //
 // The young apple's copy: the picture's red (how far red stands above green
 // and blue, in RED_SPAN steps it turns fully green) is redrawn in greens by

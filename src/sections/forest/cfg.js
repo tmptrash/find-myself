@@ -164,10 +164,12 @@ const APPLE_BUG = {
   wanderMax: 10,
   wanderReach: 170,                 // Past the trunk's middle
   //
-  // Apples it notices: falling or lying from this far left of its tree's trunk to this far past the right big tree's.
+  // Apples it notices: falling or lying from this far left of its tree's trunk to the first stone at least so wide
+  // past the stump, no farther from the stump than appleRight.
   //
   appleLeft: 200,
-  appleRight: 40,
+  appleStone: 60,
+  appleRight: 260,
   //
   // The burrow: a shaft from a mouth on the ground down into a cave. After
   // it ran into the mouth with an apple the bug shows up in the cave's left

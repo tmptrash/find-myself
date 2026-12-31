@@ -14,8 +14,8 @@ import * as IslandStones from '../utils/forest-island-stones.js'
 import * as BakeCache from '../../../utils/bake-cache.js'
 
 //
-// Hill island in the left lake carrying a doll's-eyes bush: a thorny stalk of the
-// stalk-eyes' bark (forest-stalk-bark.js) whose top branches into short stems of it, each holding a white eye-berry with a
+// Hill island in the left lake carrying a doll's-eyes bush: a stalk of the
+// thorny bark (forest-stalk-bark.js) whose top branches into short stems of it, each holding a white eye-berry with a
 // dark pupil, over long toothed leaves. The closer the hero comes, the harder
 // the whole bush bends and stretches to him, and every berry watches him.
 //
@@ -1554,7 +1554,7 @@ function isPlantInView(inst) {
 function drawStalk({ bark, thorns, stemPts, berries, open }) {
   StalkBark.clear(bark)
   berries.forEach(({ pts, phase }) => StalkBark.layBark(bark, pts, BERRY_STEM_W_BASE, BERRY_STEM_W_TIP, phase))
-  StalkBark.lay(bark, stemPts, STEM_W_BASE, STEM_W_TIP, STEM_KIN, thorns, 0, open, STEM_JOINT)
+  StalkBark.lay(bark, stemPts, STEM_W_BASE, STEM_W_TIP, STEM_KIN, thorns, open, STEM_JOINT)
   StalkBark.onDraw(bark)
 }
 //

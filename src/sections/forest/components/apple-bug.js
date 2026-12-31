@@ -565,7 +565,8 @@ const pictureByK = new WeakMap()
  * @param {Object} [cfg.flower] - Water flower inst (its falling water scares the bug)
  * @param {Object} [cfg.predator] - Crawler inst
  * @param {() => boolean} [cfg.isCrawlerAsleep] - It lies in its den: the bug has no fear of it then
- * @param {number} cfg.lastTreeX - World X of the right big tree's trunk: it goes for any apple on the ground up to there, no farther
+ * @param {number} cfg.lastTreeX - World X of the right big tree's trunk: it runs no farther than that
+ * @param {number} cfg.appleEndX - World X it goes for an apple on the ground up to, no farther (appleEnd)
  * @param {Object} [cfg.ants] - The forest's ants (ants.js): it eats one now and then (see setAnts)
  * @param {Object} [cfg.sound] - Sound instance (its tongue and its jaws are heard)
  * @param {number} cfg.tunnelZ - Draw layer of the burrow (and the apples in its cave)
@@ -573,7 +574,7 @@ const pictureByK = new WeakMap()
  * @returns {Object|null} Bug inst (null if its pictures are not baked)
  */
 export function create(cfg) {
-  const { k, holeX, groundY, groundLine, lakeX2, treeX, levelInst, midges = null, ants = null, flower = null, predator = null, fieldTrampX = null, sound = null, lastTreeX, isCrawlerAsleep = null } = cfg
+  const { k, holeX, groundY, groundLine, lakeX2, treeX, levelInst, midges = null, ants = null, flower = null, predator = null, fieldTrampX = null, sound = null, lastTreeX, appleEndX, isCrawlerAsleep = null } = cfg
   const baked = pictureByK.get(k)
   if (!baked) return null
   const { bug, tunnel } = baked
@@ -630,7 +631,8 @@ export function create(cfg) {
     lipX2: holeX + tunnel.lip.x2,
     wanderX2: Math.max(treeX + PARAMS.wanderReach, fieldTrampX === null ? -Infinity : fieldTrampX + FIELD_WANDER_PAST),
     appleX1: treeX - PARAMS.appleLeft,
-    appleX2: lastTreeX + PARAMS.appleRight,
+    appleX2: appleEndX,
+    runX2: lastTreeX,
     isCrawlerAsleep,
     levelInst,
     midges,
@@ -815,6 +817,18 @@ export async function load(k) {
 export function holeClearSpan(holeX) {
   const { lip } = TunnelPicture.layout(PARAMS.tunnelWidth, PARAMS.tunnelDepthShare)
   return { x1: holeX + lip.x1 - HOLE_CLEAR_PAD, x2: holeX + lip.x2 + HOLE_CLEAR_PAD }
+}
+
+/**
+ * How far to the right it goes for an apple: up to the first big stone past the stump.
+ * @param {number} stumpX - The stump's middle (world X)
+ * @param {Array<{x1: number, x2: number}>} stones - What the stones on the ground take up of it
+ * @param {number} [scale=1] - The ground's size over the level's
+ * @returns {number} World X
+ */
+export function appleEnd(stumpX, stones, scale = 1) {
+  const isBig = ({ x1, x2 }) => x1 > stumpX && x2 - x1 >= PARAMS.appleStone * scale
+  return stones.reduce((least, stone) => (isBig(stone) ? Math.min(least, stone.x1) : least), stumpX + PARAMS.appleRight * scale)
 }
 
 /**
@@ -1939,10 +1953,10 @@ function strollSpot(inst, x) {
   return besideMouth(inst, Math.max(inst.wanderX1, Math.min(inst.wanderX2, x)))
 }
 //
-// The nearest place to an X it can run to: from the lake's edge on, as far as it goes for apples.
+// The nearest place to an X it can run to: from the lake's edge on, up to the right big tree.
 //
 function groundSpot(inst, x) {
-  return besideMouth(inst, Math.max(inst.lakeX2 + PARAMS.lakeStandMin, Math.min(inst.appleX2, x)))
+  return besideMouth(inst, Math.max(inst.lakeX2 + PARAMS.lakeStandMin, Math.min(inst.runX2, x)))
 }
 //
 // Stands still, its tongue in, pressed to the ground when the crawler is

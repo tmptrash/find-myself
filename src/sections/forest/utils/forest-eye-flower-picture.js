@@ -10,7 +10,7 @@ import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-para
 // code once a live k in the manner of the level's paintings: soft tones laid in
 // strokes along what grows, a thin warm rim, light from the upper left, the
 // level's grain. Straight tiles, bent along the plant's lines as it moves:
-// its vines' bark (BARK; its stalk's and stems' is the stalk-eyes' own, forest-stalk-bark.js) and its toothed leaves, painted ones laid straight (MIDRIBS);
+// its vines' bark (BARK; its stalk's and stems' is forest-stalk-bark.js's) and its toothed leaves, painted ones laid straight (MIDRIBS);
 // and round ones: an eye's ball (BALLS of them), the cup it sits in with the red of its stem
 // running up over it, its pupil, and its lid coming down (LIDS places of it, the last one shut). DENSE px of a tile to a world px.
 //

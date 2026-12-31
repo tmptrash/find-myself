@@ -25,8 +25,10 @@ const BITE_FLESH_W = 2
 // Its stem and leaf stand on its top (all of the picture over its body) and bend: turned over, they lie
 // along the ground beside it, no deeper in it than `deep` px; the stem's tip leans `stemX` of the
 // apple's radius to its left. They are gone once their root is bitten off (`root` of the radius up from its middle).
+// They are drawn over the apple, so that they show all the way round as it rolls; pressed to the ground on one side of it they go over to the
+// other, up across it, while their root is no farther than `under` rad from its lowest point.
 //
-const LEAF = { root: 0.85, deep: 2, stemX: -0.35, tries: 7 }
+const LEAF = { root: 0.85, deep: 2, stemX: -0.35, tries: 7, under: 0.8 }
 const FRUIT_GROUND_FADE_SEC = 0.9
 //
 // A knocked apple that has been bitten and then left alone, neither bitten nor rolled, for `after` s fades away over `fade` s.
@@ -491,13 +493,12 @@ export function drawForestFruitAt(k, fruit, x, y, { zoom = 1, opacity = 1, color
   const sprite = bittenPicture(k, fruit)
   const paint = color ? { opacity, color } : { opacity }
   const share = (-r - pic.dy) / pic.h
-  if (Body.has(fruit, 0, -r * LEAF.root)) {
-    const footX = x + Math.sin(angle) * r * zoom
-    const footY = y - Math.cos(angle) * r * zoom
-    const turn = leafAngle(pic, r, angle, (groundY - footY) / zoom)
-    drawPiece(k, sprite, { x: footX, y: footY, turn, zoom, pic, from: 0, share, top: pic.dy + r, paint })
-  }
   drawPiece(k, sprite, { x, y, turn: angle, zoom, pic, from: share, share: 1 - share, top: -r, paint })
+  if (!Body.has(fruit, 0, -r * LEAF.root)) return
+  const footX = x + Math.sin(angle) * r * zoom
+  const footY = y - Math.cos(angle) * r * zoom
+  const turn = leafAngle(pic, r, angle, (groundY - footY) / zoom)
+  drawPiece(k, sprite, { x: footX, y: footY, turn, zoom, pic, from: 0, share, top: pic.dy + r, paint })
 }
 
 /**
@@ -589,10 +590,22 @@ function drawPiece(k, sprite, { x, y, turn, zoom, pic, from, share, top, paint }
 }
 //
 // How its leaf is turned: with the apple, but bent back as far as the ground, `room` px under its foot,
-// lets it (see LEAF).
+// lets it (see LEAF); near the apple's lowest point on its way from one side to the other.
 //
-function leafAngle({ w, dx, dy }, r, angle, room) {
+function leafAngle(pic, r, angle, room) {
   const turned = Math.atan2(Math.sin(angle), Math.cos(angle))
+  const past = Math.PI - Math.abs(turned)
+  if (past >= LEAF.under) return bentBack(pic, r, turned, room)
+  const edge = Math.PI - LEAF.under
+  const right = bentBack(pic, r, edge, room)
+  if (right === edge) return turned
+  const gone = 0.5 - Math.sign(turned) * past / LEAF.under / 2
+  return right + (bentBack(pic, r, -edge, room) - right) * gone * gone * (3 - 2 * gone)
+}
+//
+// As far of the way round as it does not go into the ground.
+//
+function bentBack({ w, dx, dy }, r, turned, room) {
   const up = dy + r
   const fits = a => Math.max((dx + w) * Math.sin(a) + up * Math.cos(a), LEAF.stemX * r * Math.sin(a) + up * Math.cos(a)) <= room
   if (fits(turned)) return turned

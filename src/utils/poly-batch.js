@@ -151,10 +151,11 @@ export function addQuad(inst, x1, y1, x2, y2, x3, y3, x4, y4, color) {
  * @param {number} y - Centre Y
  * @param {number} radius - Radius in px
  * @param {Object} color - Kaplay colour
+ * @param {number} [segments] - How many sides it has (none: by its radius)
  */
-export function addDisc(inst, x, y, radius, color) {
+export function addDisc(inst, x, y, radius, color, segments = discSegmentCount(radius)) {
   if (radius <= 0) return
-  const unit = discUnit(discSegmentCount(radius))
+  const unit = discUnit(segments)
   const base = inst.count
   const len = unit.length
   for (let i = 0; i < len; i++) {

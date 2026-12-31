@@ -69,7 +69,7 @@ import * as HeroGaze from '../utils/forest-hero-gaze.js'
 import * as ForestLookSpots from '../utils/forest-look-spots.js'
 import * as LookSpots from '../../../utils/look-spots.js'
 import * as Halo from '../../../utils/halo.js'
-import * as StalkBark from '../utils/forest-stalk-bark.js'
+import * as StalkLook from '../utils/forest-stalk-look.js'
 import { loadTreeBird } from '../utils/forest-tree-bird.js'
 import { loadRunnerBird } from '../utils/forest-runner-bird.js'
 import * as RunnerBirds from '../components/runner-birds.js'
@@ -972,8 +972,6 @@ const VALERA_OVER_ISLAND = { from: 420, to: 470, up: 270, under: 50 }
 //
 const VALERA_BOMB_TREE_SOIL = { lean: -0.6 }
 const VALERA_ISLAND_SOIL = { deep: 150, z: EyeFlower.ISLAND_Z - 0.02 }
-const TOMATO_BURST_HERO_SAFE_RADIUS = 100
-const TOMATO_BURST_HERO_SAFE_SEC = 3.2
 const FOREST_EAR_TREE_COUNT = 2
 const EARTH_GRAIN_SEED = 9101
 const SKY_TOP_SAMPLE_INSET = 14
@@ -1556,7 +1554,7 @@ export async function prewarmForestLevel0HeavyAssets(k, onProgress) {
   onProgress?.(5)
   await yieldForGpu(1)
   if (forestPrewarmStale(k, serial)) return false
-  await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Predator.load(k), Valera.load(k), Anthill.load(k), loadTreeBird(), loadRunnerBird(), StalkBark.load(), EyeFlower.load(k)])
+  await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Predator.load(k), Valera.load(k), Anthill.load(k), loadTreeBird(), loadRunnerBird(), StalkLook.load(), EyeFlower.load(k)])
   if (forestPrewarmStale(k, serial)) return false
   await bakeForestLeftTree(k)
   if (forestPrewarmStale(k, serial)) return false
@@ -1638,7 +1636,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     // The left big tree is a picture (forest-left-tree.js); its start branch
     // and the hangs its watered apples grow on sit at fixed places on it.
     //
-    await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Predator.load(k), Valera.load(k), Anthill.load(k), loadTreeBird(), loadRunnerBird(), StalkBark.load(), EyeFlower.load(k)])
+    await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Predator.load(k), Valera.load(k), Anthill.load(k), loadTreeBird(), loadRunnerBird(), StalkLook.load(), EyeFlower.load(k)])
     if (forestInitStale(session)) return
     const leftTree = await bakeForestLeftTree(k)
     if (forestInitStale(session)) return
@@ -2023,6 +2021,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       sound,
       fieldTrampX: branchTrampX,
       lastTreeX: forestShoreTreeTrunkXFromTramp(trampX),
+      appleEndX: AppleBug.appleEnd(stumpXs()[0], rockObjs.map(({ _cullX1, _cullX2 }) => ({ x1: _cullX1, x2: _cullX2 }))),
       isCrawlerAsleep: () => Boolean(inst.den) && DenCentipede.isAsleep(inst.den),
       tunnelZ: BUG_TUNNEL_Z,
       z: BUG_Z
@@ -7090,11 +7089,10 @@ function standingForestHero(inst, hero, char) {
   return hero
 }
 //
-// Tomato burst on the ground — camera jolt, the centipede bolts home and every bird of the forest flies up.
+// Tomato burst on the ground — camera jolt, the centipede bolts from it and every bird of the forest flies up.
 //
 function onForestTomatoExplode(inst, x, y) {
   triggerForestCameraShake(inst)
-  grantForestTomatoBurstHeroSafety(inst, x, y)
   inst.den && !inst.predator.obj.hidden && DenCentipede.startle(inst.den, x)
   isAppleBugBomb(inst, x) && AppleBug.onBombBurst(inst.appleBug)
   inst.dangers && Dangers.onBurst(inst.dangers, x, y, inst.k.time())
@@ -7112,19 +7110,6 @@ function isAppleBugBomb(inst, burstX) {
 }
 function nearestForestTree(trees, x) {
   return trees.reduce((best, tree) => (Math.abs(tree.x - x) < Math.abs(best.x - x) ? tree : best))
-}
-//
-// A burst under the hero used to overlap with flee touch-kill — keep him alive
-// and in place while the centipede bolts away.
-//
-function grantForestTomatoBurstHeroSafety(inst, burstX, burstY) {
-  const char = inst.heroInst?.character
-  if (!char?.pos) return
-  const footY = char.pos.y + SURFACE_DETECT_Y
-  const by = burstY ?? groundYAt(burstX)
-  const d = Math.hypot(char.pos.x - burstX, footY - by)
-  if (d > TOMATO_BURST_HERO_SAFE_RADIUS) return
-  inst.touchDeathGraceUntil = inst.k.time() + TOMATO_BURST_HERO_SAFE_SEC
 }
 //
 // The big trees' branches he is to climb, left to right, for where he looks as

@@ -5,9 +5,9 @@ import * as Path from '../../../utils/root-path.js'
 import * as StalkRoot from '../../../utils/stalk-root.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as AntPlace from './forest-ant-place.js'
-import * as StalkBark from './forest-stalk-bark.js'
+import * as StalkLook from './forest-stalk-look.js'
 import * as StalkLeaves from './forest-stalk-leaves.js'
-import { addLiddedEyeBerry, addTaperedPass } from './forest-eye-berry.js'
+import { addEyeBerry, addLid, addTaperedPass } from './forest-eye-berry.js'
 import { FOREST_PAL } from './forest-palette.js'
 import {
   drawStaticDecorSprite,
@@ -21,9 +21,9 @@ import { CAVE_CFG } from '../../cave/cfg.js'
 import * as Valera from '../components/valera.js'
 import { unloadSprite } from '../../../utils/sprite-unload.js'
 //
-// Segmented stalk-eye creatures, wild ones: a stalk of the forest's red bark
-// all in hooked thorns, a collar of them round the eye (forest-stalk-bark.js), a white eye-berry
-// with a shaded underside, a rosette of toothed leaves at the foot (forest-stalk-leaves.js), each of them swinging by itself when touched. Each stalk sways on its own phase;
+// Segmented stalk-eye creatures, wild ones: a thorny stalk, a big white eye on
+// four sepals, a rosette of leaves at the foot, painted (forest-stalk-look.js), each leaf
+// swinging by itself when touched (forest-stalk-leaves.js). Each stalk sways on its own phase;
 // pupils track the hero.
 //
 const BUOY_SEGMENT_COUNT_DEFAULT = 7
@@ -32,8 +32,8 @@ const BUOY_SEGMENT_WIDTH_DEFAULT = 5
 const BUOY_STALK_TIP_FRAC = 0.6
 //
 // The stalk itself is BUOY_STALK_W times its segment width thick: as thick
-// as the roots it stands on. Its root's neck turns from the bark's inks
-// (forestEyeFlower stalk…) to the root's (ROOT_INKS). While the bark's
+// as the roots it stands on. Its root's neck turns from its bark's inks
+// (forestEyeFlower stalk…) to the root's (ROOT_INKS). While its
 // picture is not there the stalk is drawn plain, in the same inks.
 //
 const BUOY_STALK_W = 1.6
@@ -61,6 +61,11 @@ const BUOY_PUPIL_MARGIN = 0.75
 // heavy-rimmed and others almost rimless).
 //
 const BUOY_EYE_CONTOUR_EXTRA = 1.5
+//
+// A painted eye's own rim is this wide; the lid's is laid over it. The pupil on it is as round as the painting.
+//
+const BUOY_PAINTED_RIM = 1.1
+const BUOY_PUPIL_SIDES = 28
 const BUOY_BLINK_MIN_INTERVAL = 10
 //
 // Where a stalk-eye looks: at the hero once he is within HERO_LOOK_REACH of
@@ -239,6 +244,7 @@ const BUOY_CULL_PAD = 60
  */
 export function create(cfg) {
   const { k, spots, woodPlatformBands, platformXMargin, earthBottomY } = cfg
+  const looks = []
   const buoys = spots.map((spot, i) => {
     const segmentWidth = spot.segmentWidth ?? BUOY_SEGMENT_WIDTH_DEFAULT
     const segmentCount = spot.segmentCount ?? BUOY_SEGMENT_COUNT_DEFAULT
@@ -246,6 +252,9 @@ export function create(cfg) {
     const seed = spot.seed ?? (spot.x * 0.041 + i * 1.7) % (Math.PI * 2)
     const horizScales = Array.from({ length: segmentCount }, (_, s) =>
       swayAmp * Math.pow(BUOY_SWAY_HORIZ_GROWTH, s) * BUOY_SWAY_HORIZ_MULT)
+    const tall = segmentCount * (spot.segmentLen ?? BUOY_SEGMENT_LEN_DEFAULT)
+    const look = StalkLook.lookFor(tall, looks)
+    looks.push(look)
     return {
       x: spot.x,
       groundY: spot.groundY,
@@ -279,8 +288,8 @@ export function create(cfg) {
       give: giveOf(seed, segmentCount * (spot.segmentLen ?? BUOY_SEGMENT_LEN_DEFAULT)),
       anger: 0,
       seesHero: false,
-      thorns: StalkBark.thornsOf(seed, segmentCount, spot.segmentLen ?? BUOY_SEGMENT_LEN_DEFAULT),
-      leaves: StalkLeaves.leavesOf(seed, segmentCount * (spot.segmentLen ?? BUOY_SEGMENT_LEN_DEFAULT))
+      look,
+      leaves: StalkLook.leavesOf(seed, tall)
     }
   })
   const inst = {
@@ -302,7 +311,7 @@ export function create(cfg) {
     prevHeroY: null,
     heroBody: { x: 0, reach: LEAF_HERO.reach, vx: 0, share: 0, fall: 0 },
     bodyBatch: PolyBatch.create(),
-    bark: StalkBark.create(k)
+    painted: StalkLook.create(k)
   }
   return inst
 }
@@ -471,20 +480,17 @@ export function onDraw(inst, colors, view = null) {
   if (!n) return
   const batch = inst.bodyBatch
   PolyBatch.reset(batch)
-  inst.bark ? drawBark(inst.bark, visible, inst.time) : visible.forEach(buoy => addPlainStalk(batch, buoy, colors))
+  inst.painted ? drawPainted(inst.painted, visible, inst.time) : visible.forEach(buoy => addPlainStalk(batch, buoy, colors))
   for (let i = 0; i < n; i++) addBuoyEye(inst, batch, visible[i], visible[i].chainPts, colors, visible[i].lookX, visible[i].lookY)
   PolyBatch.flush(batch, k)
 }
-function drawBark(bark, buoys, time) {
-  StalkBark.clear(bark)
+function drawPainted(painted, buoys, time) {
+  StalkLook.clear(painted)
   for (let i = 0; i < buoys.length; i++) {
-    const { chainPts, segmentWidth, seed, thorns, leaves, eyeRadius, anger } = buoys[i]
-    const w = segmentWidth * BUOY_STALK_W + BUOY_CONTOUR_PAD
-    StalkBark.layLeaves(bark, leaves, chainPts[0], time, anger, false)
-    StalkBark.lay(bark, chainPts, w, w * BUOY_STALK_TIP_FRAC, seed, thorns, eyeRadius ?? BUOY_EYE_RADIUS, anger)
-    StalkBark.layLeaves(bark, leaves, chainPts[0], time, anger, true)
+    const { look, chainPts, leaves, eyeRadius, anger } = buoys[i]
+    StalkLook.lay(painted, look, chainPts, leaves, eyeRadius ?? BUOY_EYE_RADIUS, time, anger)
   }
-  StalkBark.onDraw(bark)
+  StalkLook.onDraw(painted)
 }
 //
 // How a stalk gives to a knock: its own shares of the common spring (see JOLT_TALL).
@@ -920,7 +926,7 @@ function buildBuoyChainPoints(buoy, time) {
   return points
 }
 //
-// The stalk with no bark: its rim, then its body, tapering toward the eye.
+// The stalk with no picture: its rim, then its body, tapering toward the eye.
 //
 function addPlainStalk(batch, { segmentWidth, chainPts }, colors) {
   const w = segmentWidth * BUOY_STALK_W
@@ -932,7 +938,9 @@ function addBuoyEye(inst, batch, buoy, points, colors, heroX, heroY) {
   const scleraR = buoy.eyeRadius ?? BUOY_EYE_RADIUS
   const pupilR = buoy.pupilRadius ?? BUOY_PUPIL_RADIUS
   const pupil = buoyPupilPos(eye.x, eye.y, heroX, heroY, scleraR, pupilR, inst.pupilScratch)
-  addLiddedEyeBerry(batch, eye.x, eye.y, scleraR, pupil.x, pupil.y, pupilR, colors, BUOY_EYE_CONTOUR_EXTRA, buoy.lidClose, true)
+  const rim = inst.painted ? BUOY_PAINTED_RIM : BUOY_EYE_CONTOUR_EXTRA
+  inst.painted ? PolyBatch.addDisc(batch, pupil.x, pupil.y, pupilR, colors.pupil, BUOY_PUPIL_SIDES) : addEyeBerry(batch, eye.x, eye.y, scleraR, pupil.x, pupil.y, pupilR, colors, rim)
+  addLid(batch, eye.x, eye.y, scleraR, colors.stalk, colors.stalkContour, rim, buoy.lidClose)
 }
 //
 // Clamps the pupil inside the sclera so it points at what the eye watches.

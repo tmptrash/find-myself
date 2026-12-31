@@ -57,7 +57,7 @@ import * as MenuFrame from '../components/menu-frame.js'
 import * as SoftLayer from '../utils/soft-layer.js'
 import * as WonderingHero from '../components/wondering-hero.js'
 import { addForestFilmGrainOverlayLayer, applyForestFilmGrainToCanvas } from '../sections/forest/utils/forest-parallax-grain.js'
-import * as StalkBark from '../sections/forest/utils/forest-stalk-bark.js'
+import * as StalkLook from '../sections/forest/utils/forest-stalk-look.js'
 import { isTouchDevice } from '../utils/touch-input.js'
 import { hudRightWorldX } from '../utils/fullscreen.js'
 import { settledWithin, FONT_WAIT_MS } from '../utils/settled-within.js'
@@ -623,7 +623,7 @@ export function prewarmMenuAssets(k) {
  * @returns {Promise<Array>} Resolves once all of them are in
  */
 export function loadMenuArt(k) {
-  const loads = menuArtLoads.get(k) ?? Promise.all([loadForestMenuBackdropArt(), Clouds.loadForestClouds(), ...dialogLooks(getProgress()).map(ConfirmDialog.loadConfirmDialogArt), loadMenuForestLife(k), StalkBark.load(), CaveAtlas.load(), MenuFrame.load(k)])
+  const loads = menuArtLoads.get(k) ?? Promise.all([loadForestMenuBackdropArt(), Clouds.loadForestClouds(), ...dialogLooks(getProgress()).map(ConfirmDialog.loadConfirmDialogArt), loadMenuForestLife(k), StalkLook.load(), CaveAtlas.load(), MenuFrame.load(k)])
   menuArtLoads.set(k, loads)
   return loads
 }
@@ -1748,7 +1748,6 @@ function createMenuGrass(k, { ground, scale, isGrassy, groundAt }) {
 // flower, and in their anthill.
 //
 function createMenuAnts({ k, forestLayout, forestPieces, earTrees, forestEyes, plantSway, grass }, flower, anthill) {
-  const stones = forestPieces.flatMap(piece => piece.stones ?? [])
   const lived = [
     ...AntPlace.onPlants(plantSway, MENU_ANT_OVER),
     ...ForestGrass.antPlaces(grass, MENU_GRASS_Z + MENU_ANT_OVER),
@@ -1756,8 +1755,14 @@ function createMenuAnts({ k, forestLayout, forestPieces, earTrees, forestEyes, p
     ...ChainBuoy.antPlaces(forestEyes, MENU_ANT_Z),
     WaterFlower.antPlace(flower, MENU_WATER_FLOWER_Z + MENU_ANT_OVER)
   ]
-  const ways = forestMenuAntWays(forestLayout, stones, earTrees, { ground: MENU_GROUND_ANT_Z, trees: MENU_ANT_Z }, lived)
+  const ways = forestMenuAntWays(forestLayout, menuStones(forestPieces), earTrees, { ground: MENU_GROUND_ANT_Z, trees: MENU_ANT_Z }, lived)
   return Ants.create({ k, ...ways, groundAt: forestLayout.groundAt, groundZ: MENU_GROUND_ANT_Z, scale: forestLayout.scale, stage: { x1: 0, x2: k.width() } })
+}
+//
+// What the stones on the backdrop's ground take up of it.
+//
+function menuStones(pieces) {
+  return pieces.flatMap(piece => piece.stones ?? [])
 }
 //
 // The level's lake for the menu layout (sprites keyed by window size, since
@@ -1871,6 +1876,7 @@ function createMenuForestLife(inst) {
       lakeX2: lake.x2,
       treeX: appleTreeX,
       lastTreeX: forestLayout.rightTreeX,
+      appleEndX: AppleBug.appleEnd(forestLayout.stumpX, menuStones(inst.forestPieces), forestLayout.scale),
       levelInst: orchard,
       midges,
       ants,

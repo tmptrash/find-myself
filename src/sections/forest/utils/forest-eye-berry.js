@@ -56,24 +56,19 @@ export function addEyeBerry(batch, x, y, r, pupilX, pupilY, pupilR, colors, cont
 }
 
 /**
- * Queues an eye-berry with a stem-coloured lid sliding down over it, like the
- * boot loader eye: the lid's lower edge is an arc bulging downward that sweeps
- * from above the berry to past its bottom (or, from the side, the same lid
- * turned to slide across it from the left); the contour ring stays on top.
+ * Queues the lid of an eye drawn before it: it slides across from the left, its
+ * edge an arc bulging ahead that sweeps from beyond one side of the eye to past
+ * the other; the contour ring stays on top.
  * @param {Object} batch - PolyBatch inst
- * @param {number} x - Berry centre X
- * @param {number} y - Berry centre Y
- * @param {number} r - Berry radius
- * @param {number} pupilX - Pupil centre X
- * @param {number} pupilY - Pupil centre Y
- * @param {number} pupilR - Pupil radius
- * @param {Object} colors - From forestEyeBerryColors()
- * @param {number} contourW - Contour ring width
+ * @param {number} x - Eye centre X
+ * @param {number} y - Eye centre Y
+ * @param {number} r - Radius of its white
+ * @param {Object} color - The lid's Kaplay rgb
+ * @param {Object} contour - Its edge's and the eye's rim's
+ * @param {number} contourW - Rim width
  * @param {number} close - 0 open … 1 fully shut
- * @param {boolean} [fromSide=false] - The lid slides across from the left instead of down from the top
  */
-export function addLiddedEyeBerry(batch, x, y, r, pupilX, pupilY, pupilR, colors, contourW, close, fromSide = false) {
-  addEyeBerry(batch, x, y, r, pupilX, pupilY, pupilR, colors, contourW)
+export function addLid(batch, x, y, r, color, contour, contourW, close) {
   if (close <= 0) return
   const lidR = r + contourW * 0.5
   const bulge = r * BERRY_LID_BULGE_FRAC
@@ -87,19 +82,18 @@ export function addLiddedEyeBerry(batch, x, y, r, pupilX, pupilY, pupilR, colors
     const half = Math.sqrt(Math.max(0, lidR * lidR - lx * lx))
     const curve = edgeY + bulge * 0.5 * (1 - (lx / side) * (lx / side))
     const cap = Math.max(-half, Math.min(half, curve))
-    shape.push(lidPoint(fromSide, lx, -half), lidPoint(fromSide, lx, cap))
-    const at = lidPoint(fromSide, lx, curve)
-    edge.push(curve > -half && curve < half ? { x: x + at[0], y: y + at[1] } : null)
+    shape.push([-half, lx], [cap, lx])
+    edge.push(curve > -half && curve < half ? { x: x + curve, y: y + lx } : null)
     const a = i * 2
     i > 0 && indices.push(a - 2, a - 1, a, a - 1, a + 1, a)
   }
-  PolyBatch.addShape(batch, shape, indices, x, y, 1, 1, 1, 0, colors.stem)
+  PolyBatch.addShape(batch, shape, indices, x, y, 1, 1, 1, 0, color)
   for (let i = 1; i < edge.length; i++) {
     const p = edge[i - 1]
     const q = edge[i]
-    p && q && PolyBatch.addLine(batch, p.x, p.y, q.x, q.y, BERRY_LID_EDGE_W, colors.contour)
+    p && q && PolyBatch.addLine(batch, p.x, p.y, q.x, q.y, BERRY_LID_EDGE_W, contour)
   }
-  addContourRing(batch, x, y, lidR, contourW, colors.contour)
+  addContourRing(batch, x, y, lidR, contourW, contour)
 }
 
 /**
@@ -115,13 +109,6 @@ export function addTaperedPass(batch, pts, wBase, wTip, color) {
   PolyBatch.addTaperedRibbon(batch, pts, wBase, wTip, color, true)
 }
 
-//
-// A point of the lid (along / across its slide): as is for a lid from the
-// top, its axes swapped for one from the left.
-//
-function lidPoint(fromSide, along, across) {
-  return fromSide ? [across, along] : [along, across]
-}
 //
 // Contour ring re-drawn over the lid so the lid edge never eats into it.
 //

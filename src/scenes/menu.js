@@ -216,8 +216,11 @@ const MENU_APPLE_RETRY = 2
 const MENU_BUG_TUNNEL_Z = 1
 const MENU_WATER_FLOWER_Z = 2.5
 //
-// The ants, just over all that is painted into the backdrop.
+// The ants: those on the ground, the trunks and the stones just over all that is painted into the backdrop; over them
+// what stands before these (the tall plants, the bomb trees, the stalk-eyes…), and the ants on that.
 //
+const MENU_GROUND_ANT_Z = 0.1
+const MENU_STANDING_Z = 0.2
 const MENU_ANT_Z = 0.5
 const MENU_ANT_OVER = 0.01
 const MENU_ANTHILL_Z = 0.4
@@ -561,6 +564,7 @@ export function sceneMenu(k) {
     levels[selected].focus = 1
     inst.cellDraws = createCellDraws(inst)
     k.add([k.z(MENU_BG_Z), { draw: () => drawBackdrops(inst) }])
+    k.add([k.z(MENU_STANDING_Z), { draw: () => drawForestStanding(inst) }])
     k.add([k.z(MENU_VEIL_Z), { draw: () => drawBackdropVeil(inst) }])
     k.add([k.z(MENU_CELL_Z), { draw: () => drawCells(inst) }])
     k.add([k.z(MENU_FRAME_Z), { draw: () => drawFrame(inst) }])
@@ -1301,12 +1305,10 @@ function drawBackdropVeil(inst) {
 }
 //
 // The forest goes back to front like the level: baked sky and parallax
-// rows, the trees' birds and the drifting clouds among them, the baked front scene, the lake (bed, algae,
-// water), the bomb trees' roots and trees with their bombs, then the stalk
-// eyes — all of it opaque (the veil fades it).
+// rows, the trees' birds and the drifting clouds among them, the baked front scene
+// — all of it opaque (the veil fades it).
 //
 function drawForestBackdrop(inst) {
-  const { k } = inst
   const birds = inst.forestLife?.birds
   drawForestPieces(inst, PART.FAR)
   TreeBirds.onDraw(birds, BIRD_ROW.FAR, inst.view)
@@ -1318,6 +1320,14 @@ function drawForestBackdrop(inst) {
   TreeBirds.onDraw(birds, BIRD_ROW.NEAR, inst.view)
   Clouds.onDraw(inst.clouds, Clouds.DEPTH.FRONT)
   drawForestPieces(inst, PART.GROUND)
+}
+//
+// What stands before the ground's stones and trunks and the ants on them: the tall plants, the trampolines, the lake (bed,
+// algae, water), the bomb trees' roots and trees with their bombs, then the stalk-eyes.
+//
+function drawForestStanding(inst) {
+  if (!backdropShown(inst) || inst.bgOpacity[BACKDROP_FOREST] <= MENU_FADE_EPS) return
+  const { k } = inst
   inst.plantRows[PART.TALL].forEach(row => PlantSway.drawRow(row))
   inst.menuTramps.forEach(t => drawMenuTramp(k, t, OPAQUE))
   Lake.drawBed(k, inst.lake, OPAQUE)
@@ -1757,8 +1767,8 @@ function createMenuAnts({ k, forestLayout, forestPieces, earTrees, forestEyes, p
     ...ChainBuoy.antPlaces(forestEyes, MENU_ANT_Z),
     WaterFlower.antPlace(flower, MENU_WATER_FLOWER_Z + MENU_ANT_OVER)
   ]
-  const ways = forestMenuAntWays(forestLayout, stones, earTrees, { ground: MENU_ANT_Z, trees: MENU_ANT_Z }, lived)
-  return Ants.create({ k, ...ways, groundAt: forestLayout.groundAt, groundZ: MENU_ANT_Z, scale: forestLayout.scale, stage: { x1: 0, x2: k.width() } })
+  const ways = forestMenuAntWays(forestLayout, stones, earTrees, { ground: MENU_GROUND_ANT_Z, trees: MENU_ANT_Z }, lived)
+  return Ants.create({ k, ...ways, groundAt: forestLayout.groundAt, groundZ: MENU_GROUND_ANT_Z, scale: forestLayout.scale, stage: { x1: 0, x2: k.width() } })
 }
 //
 // The level's lake for the menu layout (sprites keyed by window size, since

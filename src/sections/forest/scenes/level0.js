@@ -1813,7 +1813,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     ForestGroundLine.addFoot(groundLine, STUMP_X, STUMP_CLEAR_HALF)
     const relief = createForestRelief(lakeX2, trampX, branchTrampX, earTreeSpots)
     const rockObjs = createForestRocks(k, decorAtlas, computeForestPredatorPatrolBounds(lakeX2), forestAnchorFruitGroundClearSpan(treeFruitAnchorCfg), groundLine, relief)
-    const mushObjs = createForestMushrooms(k, lakeX1, lakeX2, trampX, branchTrampX, decorAtlas, groundLine, relief)
+    const mushObjs = createForestMushrooms(k, lakeX1, lakeX2, trampX, branchTrampX, decorAtlas, groundLine, relief, rockObjs)
     decorAtlas.build(k)
     if (await forestBootstrapPause(bootstrap, 54, session)) return
     const predatorPatrolBounds = computeForestPredatorPatrolBounds(lakeX2)
@@ -4067,7 +4067,9 @@ function createForestRocks(k, decorAtlas, bounds, appleSpan, groundLine, relief)
     plans = planForestRocks(bounds, appleSpan)
     groundStonePlansByK.set(k, plans)
   }
-  return plans.map(plan => placeGroundStone(k, plan, decorAtlas, groundLine, relief))
+  const stones = []
+  plans.forEach(plan => stones.push(placeGroundStone(k, plan, decorAtlas, groundLine, relief, stones)))
+  return stones
 }
 //
 // Where the stones lie and their baked pictures, chosen and baked once per
@@ -4170,7 +4172,7 @@ function placeGroundStonePlan(canvas, x, bounds, front, appleSpan, sink) {
 // strip opens. The ground line runs along its foot: he walks before it; only over a small one no taller
 // than his leg it goes up. A low one lies behind him even when planned in front.
 //
-function placeGroundStone(k, plan, decorAtlas, groundLine, relief) {
+function placeGroundStone(k, plan, decorAtlas, groundLine, relief, before) {
   const { front } = plan
   const { canvas, x: posX, y: posY } = GroundRelief.lay(relief, plan.canvas, plan.worldX, plan.sink, FLOOR_Y)
   const low = ForestGroundLine.isLowPiece(groundLine, canvas, posX, posY)
@@ -4199,8 +4201,15 @@ function placeGroundStone(k, plan, decorAtlas, groundLine, relief) {
   }
   const lay = low && canvas.width < GROUND_STONE_SMALL_W ? ForestGroundLine.addPiece : ForestGroundLine.addCover
   lay(groundLine, canvas, posX, posY, z, obj)
-  obj._antLine = AntPlace.stoneLine(canvas, posX, posY, groundYAt(plan.worldX))
+  layOverStones(before, z, canvas, posX, posY)
+  obj._antEdge = AntPlace.edgeOf(AntPlace.stoneLine(canvas, posX, posY, groundYAt(plan.worldX)))
   return obj
+}
+//
+// Hides the ants of the stones placed before where this picture, drawn later on the same layer, covers them.
+//
+function layOverStones(stones, z, canvas, left, top) {
+  AntPlace.layOver(stones.filter(stone => stone.z === z).map(stone => stone._antEdge), canvas, left, top)
 }
 //
 // Two batched draw layers (GROUND_STONE_Z behind the hero, GROUND_STONE_FRONT_Z before him) for all
@@ -4266,7 +4275,7 @@ function forestMushroomRandom(k) {
 // bank MUSHROOM_SHORE_CLEAR px on from the water (its lip over the water:
 // a mushroom there stood on the lake's very edge).
 //
-function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, decorAtlas, groundLine, relief) {
+function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, decorAtlas, groundLine, relief, rockObjs) {
   const objs = []
   const rng = forestMushroomRandom(k)
   const left = LEFT_MARGIN + 60
@@ -4335,6 +4344,7 @@ function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, decorA
     // The ground line runs along a mushroom's foot, never up over it
     //
     ForestGroundLine.addCover(groundLine, mushColorCanvas, baseX - totalW / 2, baseY - totalH, MUSHROOM_Z, obj)
+    layOverStones(rockObjs, MUSHROOM_Z, mushColorCanvas, baseX - totalW / 2, baseY - totalH)
     objs.push(obj)
   }
   return objs
@@ -4919,7 +4929,7 @@ function mergeForestEarth(inst, leftTree) {
 function createForestAnts(inst) {
   const { k, lakeX2, groundLine, shoreTree, stumpSurface, earTrees, rockObjs, chainBuoys, waterFlower, anthill, plantSway, grass } = inst
   const caveX = ForestCave.mouthLeftX(WORLD_W)
-  const stones = z => AntPlace.onStones(rockObjs.filter(stone => stone.z === z && stone._cullX2 < caveX).map(stone => stone._antLine), z + FOREST_ANT_OVER, () => shows(inst, Layers.LAYER.STONES))
+  const stones = z => AntPlace.onStones(rockObjs.filter(stone => stone.z === z && stone._cullX2 < caveX).map(stone => stone._antEdge), z + FOREST_ANT_OVER, () => shows(inst, Layers.LAYER.STONES))
   const isTreeShown = () => shows(inst, Layers.LAYER.BIG_TREES)
   return Ants.create({
     k,

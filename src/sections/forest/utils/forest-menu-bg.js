@@ -364,7 +364,7 @@ export function forestMenuBirdTrees({ groundY, footAt, scale, appleTreeX, rightT
  * What the ants crawl over in the backdrop, as in the level: the stretches of the
  * ground either side of the burrow, and its places.
  * @param {Object} layout - forestMenuLayout()
- * @param {Array<{line: Array<Object>|null}>} stones - The stones on its ground
+ * @param {Array<{edge: Object|null}>} stones - The stones on its ground
  * @param {Object} earTrees - Its bomb trees (forest-bomb-tree.js)
  * @param {{ground: number, trees: number}} z - The draw z of the ants on the ground with all painted into it, and of those on the bomb trees
  * @param {Array<Object>} lived - The places of what lives in it: the anthill, the stalk-eyes, the water flower
@@ -380,7 +380,7 @@ export function forestMenuAntWays({ ground, footAt, scale, appleTreeX, rightTree
       ...ShoreTree.antPlaces({ x: rightTreeX, y: footAt(rightTreeX) }, LEVEL_RIGHT_TREE_SCALE * scale, z.ground),
       ...BombTree.antPlaces(earTrees, z.trees),
       ...(cut ? Stump.antPlaces(cut, footAt(stumpX), z.ground, scale) : []),
-      ...AntPlace.onStones(stones.map(({ line }) => line), z.ground),
+      ...AntPlace.onStones(stones.map(({ edge }) => edge), z.ground),
       ...lived
     ]
   }
@@ -444,7 +444,7 @@ export function generateForestMenuBackdrop(cfg) {
 // over it, the ground rim (open over the lake) and the stones on it, the apple
 // tree with its roots over the soil, then the shadows and roots of the
 // ground plants (themselves on `rows`), the stump by the left mushroom with
-// its greens. Returns the spans its stones lie on.
+// its greens. Returns the spans its stones lie on, with where the ants on them show.
 //
 function paintFrontScene(ctx, rows, width, height, layout, scale) {
   const { groundY, footAt, lake, ground, relief } = layout
@@ -465,11 +465,14 @@ function paintFrontScene(ctx, rows, width, height, layout, scale) {
   drawGroundRimToCanvas(ctx, { x1: ground.x1 / scale, x2: ground.x2 / scale, floorY: 0, riseAt: x => GroundRelief.riseAt(relief, x), rng, colors: rimColors })
   ctx.restore()
   const stones = paintGroundStones(ctx, toX, layout, scale)
+  const edges = stones.map(({ edge }) => edge)
+  const bare = AntPlace.paintAt(ctx, edges)
   const room = { shut: [{ x1: lake.x1, y1: groundY, x2: lake.x2, y2: groundY + LAKE_ROOTS_UNDER * scale }] }
   rows.low.plants.push(...paintAtFoot(rows.low, footOn(LEVEL_LEFT_TREE_X), layout, (foot, low) => LeftTree.drawLeftTreeToCanvas(ctx, foot, scale, room, low, [WaterFlower.clearSpan(layout.flowerX), AppleBug.holeClearSpan(layout.bugHoleX)])))
   rows.low.plants.push(...paintAtFoot(rows.low, footOn(LEVEL_RIGHT_TREE_X), layout, (foot, low) => ShoreTree.drawShoreTreeToCanvas(ctx, foot, LEVEL_RIGHT_TREE_SCALE * scale, scale, low)))
   rows.low.plants.push(...paintAtFoot(rows.low, footOn(LEVEL_STUMP_X), layout, (foot, low) => Stump.paintOnCanvas(ctx, foot, scale, low)))
   paintGroundPlants(ctx, rows, rng, width, layout, stones, toX, scale)
+  AntPlace.hidePaintedOver(ctx, edges, bare)
   return stones
 }
 //
@@ -633,10 +636,12 @@ function paintGroundStones(ctx, toX, layout, scale) {
   const x2 = getCrackZone(LEVEL_WORLD_W).x1 - STONE_STRIP_CAVE_PAD
   ctx.save()
   ctx.imageSmoothingQuality = 'high'
-  const spans = scatterStones(forestGroundStones(), x1, x2, GROUND_STONE_STEP, rng)
-    .map(spot => paintGroundStone(ctx, groundStoneSizing(spot, rng), rng, toX, layout, scale))
-  const pebbles = scatterStones(forestBareStones(), x1, x2, PEBBLE_STEP, rng)
-    .map(spot => paintGroundStone(ctx, pebbleSizing(spot, rng), rng, toX, layout, scale))
+  const spans = []
+  const edges = []
+  scatterStones(forestGroundStones(), x1, x2, GROUND_STONE_STEP, rng)
+    .forEach(spot => spans.push(paintGroundStone(ctx, groundStoneSizing(spot, rng), rng, toX, layout, scale, edges)))
+  scatterStones(forestBareStones(), x1, x2, PEBBLE_STEP, rng)
+    .forEach(spot => paintGroundStone(ctx, pebbleSizing(spot, rng), rng, toX, layout, scale, edges))
   ctx.restore()
   return spans
 }
@@ -667,17 +672,19 @@ function scatterStones(stones, x1, x2, step, rng) {
 function shuffledStones(stones, rng) {
   return stones.map(stone => ({ stone, order: rng() })).sort((a, b) => a.order - b.order).map(e => e.stone)
 }
-function paintGroundStone(ctx, spot, rng, toX, { groundY, footAt, relief }, scale) {
+function paintGroundStone(ctx, spot, rng, toX, { groundY, footAt, relief }, scale, edges) {
   const stone = bakeForestGroundStone(spot.stone, rng, STONE_GRAIN_SEED + Math.round(spot.x), spot.sizeMul)
   const { canvas, x: left, y: top } = GroundRelief.lay(relief, stone, toX(spot.x) / scale, spot.sink, 0)
   const w = canvas.width * scale
   const x = left * scale
   const y = groundY + top * scale
   ctx.drawImage(canvas, x, y, w, canvas.height * scale)
-  const line = AntPlace.stoneLine(canvas, x, y, footAt(toX(spot.x)), scale)
+  AntPlace.layOver(edges, canvas, x, y, scale)
+  const edge = AntPlace.edgeOf(AntPlace.stoneLine(canvas, x, y, footAt(toX(spot.x)), scale))
+  edges.push(edge)
   releaseCanvas(stone)
   releaseCanvas(canvas)
-  return { x1: x, x2: x + w, line }
+  return { x1: x, x2: x + w, edge }
 }
 //
 // Plants and mushrooms at their spots, then small plants thickening toward

@@ -30,7 +30,7 @@ export const NEAR_SIDE = 1
 // head's radius: the hit test takes both in.
 //
 export const TAIL_REACH = 18
-export const SNOUT_REACH = 5.6
+export const SNOUT_REACH = 8.1
 export const SNOUT_DROP = 2.2
 //
 // The lower jaw, a fang hinged on the cheek and shut along the painted line of the mouth, swings JAW_OPEN rad down at full open.
@@ -110,7 +110,7 @@ const TAIL_OVER = 0.12
 // The head in its own frame (px forward, px down from its middle): its painted outline without the chin (the jaw is a part of its own), and where its picture's corner lies.
 // It is drawn HEAD_SIZE as big as that frame has it, drawn in to its nape (NAPE), so that it stays on the neck.
 //
-const HEAD_SIZE = 0.87
+const HEAD_SIZE = 0.93
 const NAPE = { x: -8, y: 2 }
 const HEAD = [[-6.2, -11.8], [-8.3, -10.6], [-9.8, -8.7], [-10.6, -5.9], [-10.9, -3.3], [-10.5, -0.9], [-9.6, 1.5], [-7.8, 3.6], [-5.4, 4.8], [-2.8, 5.3], [-0.6, 6.9], [2.3, 7.9], [6, 8.8], [8.1, 4.6], [10, 5.3], [12, 5.9], [15.8, 6.8], [20.7, 7.2], [23.4, 7], [24.3, 6], [24, 4.3], [22.6, 2.6], [20.7, 1.2], [17.8, -0.4], [15.2, -1.9], [13.4, -3.9], [11.2, -6.3], [8.3, -8.8], [5.2, -11.2], [2.5, -12.7], [-0.1, -13.4], [-2.5, -13.4], [-4.6, -12.9]]
 const HEAD_AT = { x: -11.59, y: -14.2 }
@@ -119,7 +119,7 @@ const HEAD_AT = { x: -11.59, y: -14.2 }
 // BROW_LOW are in the painting's px, LIP_LINE and all that moves in the mouth in the drawn ones.
 //
 const SNOUT_FROM = 10
-const SNOUT_LONG = 0.78
+const SNOUT_LONG = 0.84
 const HEAD_MIDDLE = { x: 4, y: -1 }
 //
 // The snout's lower lip line, from the corner of the mouth to its tip.
@@ -133,7 +133,7 @@ const LIP_LINE = LIPS.map(([x, y]) => [drawnX(x), y])
 // head's middle plane, their tips together.
 //
 const HINGE = { x: 1.5, y: 3.8 }
-const JAW_TIP = { x: 21.3, y: 6.7 }
+const JAW_TIP = { x: 22.1, y: 6.7 }
 const JAW_STEPS = 12
 const JAW_ROOT = 4.3
 const JAW_TIP_HALF = 0.2
@@ -198,8 +198,8 @@ const TONGUE_ROOT = 9.5
 const TONGUE_OVER = 1.7
 const TONGUE_STEPS = 10
 const TONGUE_LEN = 28
-const TONGUE_W = 1.65
-const TONGUE_TIP_W = 0.7
+const TONGUE_W = 1.76
+const TONGUE_TIP_W = 0.75
 const TONGUE_WAVE = 0.42
 const TONGUE_RATE = 24
 const TONGUE_CURL = 0.5
@@ -220,8 +220,8 @@ const OPEN_LEAST = 0.02
 // The upper ones stand in the snout, a fang near its tip; the lower ones on
 // the jaw; GUM px of each are behind the lip.
 //
-const UPPER_TEETH = [{ at: 11.3, len: 2.2, w: 1.7 }, { at: 13.2, len: 3, w: 1.8 }, { at: 15.1, len: 2.6, w: 1.7 }, { at: 17.2, len: 5.6, w: 2.4 }, { at: 19.4, len: 3.4, w: 1.8 }]
-const LOWER_TEETH = [{ at: 10, len: 2, w: 1.6 }, { at: 12.4, len: 3, w: 1.8 }, { at: 14.8, len: 2.4, w: 1.7 }]
+const UPPER_TEETH = [{ at: 11.6, len: 2.2, w: 1.7 }, { at: 13.6, len: 3, w: 1.8 }, { at: 15.6, len: 2.6, w: 1.7 }, { at: 17.8, len: 5.6, w: 2.4 }, { at: 20, len: 3.4, w: 1.8 }]
+const LOWER_TEETH = [{ at: 10.4, len: 2, w: 1.6 }, { at: 12.9, len: 3, w: 1.8 }, { at: 15.4, len: 2.4, w: 1.7 }]
 const GUM = 0.6
 const TEETH_BARED = 0.27
 const TOOTH_TIP_W = 0.2

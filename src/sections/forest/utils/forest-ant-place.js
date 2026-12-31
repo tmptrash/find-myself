@@ -20,6 +20,11 @@ import * as PlantVein from './forest-plant-vein.js'
 const STONE = { w: 26, h: 10, inset: 1.6, smooth: 3, sprout: 6, step: 5, ants: 2 }
 const SOLID_ALPHA = 128
 const RGBA = 4
+const RGB = [0, 1, 2]
+//
+// A point of a stone is painted over when one of its colours has changed by more than this (of 255): a shadow laid there changes them less.
+//
+const PAINTED_OVER = 45
 const NEAR_STEPS = 6
 //
 // A bark groove: a point every LANE.step px, swaying LANE.sway px off a straight one over
@@ -49,7 +54,7 @@ const scratch = {}
  * @param {((x: number, y: number) => number)|null} [cfg.shift=null] - How far aside a point of it is bent now (px)
  * @param {() => boolean} [cfg.isShown] - Whether what is painted there shows now
  * @param {number} [cfg.top=1] - The part of it the ants go no farther than
- * @param {Array<number>} [cfg.seen] - How much of an ant shows at each of its points: 0 under leaves … 1 (underLeaves)
+ * @param {Array<number>} [cfg.seen] - How much of an ant shows at each of its points: 0 under leaves or a stone … 1 (underLeaves, edgeOf)
  * @returns {Object} The place
  */
 export function onLine({ line, half, z, ants, from = { x: 0, y: 0 }, isAloft = false, isAcross = false, turn = null, shift = null, top = 1, ...own }) {
@@ -175,14 +180,81 @@ export function stoneLine(canvas, left, top, groundY, scale = 1) {
 }
 
 /**
+ * A stone's edge with how much of an ant shows at each of its points: all of it, till something is laid over it (layOver).
+ * @param {Array<Object>|null} line - stoneLine's
+ * @returns {{line: Array<Object>, seen: Array<number>}|null} The edge; null for a stone too small
+ */
+export function edgeOf(line) {
+  return line && { line, seen: line.map(() => 1) }
+}
+
+/**
+ * Lays a picture over the edges of the stones painted before it, on the same layer: where it covers them no ant shows. Reads the picture, so as it is baked only.
+ * @param {Array<Object|null>} edges - Theirs (edgeOf)
+ * @param {HTMLCanvasElement} canvas - The picture
+ * @param {number} left - World X of its left edge
+ * @param {number} top - World Y of its top edge
+ * @param {number} [scale=1] - World px per picture px
+ */
+export function layOver(edges, canvas, left, top, scale = 1) {
+  const columnOf = x => Math.floor((x - left) / scale)
+  const under = edges.filter(edge => edge?.line.some(({ x }) => columnOf(x) >= 0 && columnOf(x) < canvas.width))
+  if (!under.length) return
+  const { width, height } = canvas
+  const { data } = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, width, height)
+  under.forEach(({ line, seen }) => line.forEach(({ x, y }, i) => {
+    const column = columnOf(x)
+    const row = Math.floor((y - top) / scale)
+    const isOn = column >= 0 && column < width && row >= 0 && row < height
+    isOn && data[(row * width + column) * RGBA + 3] >= SOLID_ALPHA && (seen[i] = 0)
+  }))
+}
+
+/**
+ * What is painted now where the stones' edges run, for hidePaintedOver. Reads the canvas, so as it is baked only.
+ * @param {CanvasRenderingContext2D} ctx - The scene the stones are painted into
+ * @param {Array<Object|null>} edges - Theirs (edgeOf)
+ * @returns {Array<Array<Array<number>|null>>} The colour under every point of every edge there is; null for a point off the canvas
+ */
+export function paintAt(ctx, edges) {
+  const lines = edges.filter(Boolean).map(({ line }) => line)
+  if (!lines.length) return []
+  const { width, height } = ctx.canvas
+  const ys = lines.flat().map(({ y }) => Math.floor(y))
+  const top = Math.max(0, Math.min(...ys))
+  const high = Math.min(height, Math.max(...ys) + 1) - top
+  if (high <= 0) return lines.map(line => line.map(() => null))
+  const { data } = ctx.getImageData(0, top, width, high)
+  return lines.map(line => line.map(({ x, y }) => {
+    const column = Math.floor(x)
+    const row = Math.floor(y) - top
+    if (column < 0 || column >= width || row < 0 || row >= high) return null
+    return RGB.map(part => data[(row * width + column) * RGBA + part])
+  }))
+}
+
+/**
+ * Hides the ants on the stones' edges wherever something has been painted over them since.
+ * @param {CanvasRenderingContext2D} ctx - The scene the stones are painted into
+ * @param {Array<Object|null>} edges - Theirs (edgeOf)
+ * @param {Array<Array<Array<number>|null>>} before - What paintAt told then
+ */
+export function hidePaintedOver(ctx, edges, before) {
+  const now = paintAt(ctx, edges)
+  edges.filter(Boolean).forEach(({ seen }, n) => now[n].forEach((colour, i) => {
+    colour?.some((part, c) => Math.abs(part - before[n][i][c]) > PAINTED_OVER) && (seen[i] = 0)
+  }))
+}
+
+/**
  * The places of the stones that are big enough.
- * @param {Array<Array<Object>|null>} stones - Their edges (stoneLine)
+ * @param {Array<Object|null>} stones - Their edges (edgeOf)
  * @param {number} z - Their draw z
  * @param {() => boolean} [isShown] - Whether they show now
  * @returns {Array<Object>}
  */
 export function onStones(stones, z, isShown) {
-  return stones.filter(Boolean).map(line => onLine({ line, half: [PLANT.half], z, ants: STONE.ants, isAcross: true, isShown }))
+  return stones.filter(Boolean).map(({ line, seen }) => onLine({ line, seen, half: [PLANT.half], z, ants: STONE.ants, isAcross: true, isShown }))
 }
 
 /**
@@ -232,7 +304,7 @@ export function underLeaves(way, step) {
  * How much of an ant shows at a part of a line.
  * @param {Object} place - A place
  * @param {number} at - 0 its foot … 1 its end
- * @returns {number} 0 (leaves lie over it) … 1
+ * @returns {number} 0 (leaves or a stone lie over it) … 1
  */
 export function seenAt({ seen }, at) {
   return seen ? halfAt(seen, at) : 1

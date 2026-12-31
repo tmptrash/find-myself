@@ -1100,7 +1100,7 @@ const FOREST_STUMP_Z = FOREST_FLOOR_GROUND_Z - 0.7
 // The right stump stands so far past the anthill, before the right bomb tree. On it neither the centipede nor the runner birds mind the hero.
 // Its roots keep off that tree's: ROOTS_OFF_BOMB_TREE, from the tree's foot.
 //
-const RIGHT_STUMP_FROM_ANTHILL = 375
+const RIGHT_STUMP_FROM_ANTHILL = 350
 const ROOTS_OFF_BOMB_TREE = [{ x1: -74, y1: 0, x2: 80, y2: 60 }, { x1: -114, y1: 40, x2: 80, y2: 150 }]
 const FOREST_CAMERA_SHAKE_AMP = 5
 const FOREST_CAMERA_SHAKE_DURATION = 0.22

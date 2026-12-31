@@ -106,7 +106,7 @@ const LEVEL_STUMP_CLEAR_HALF = 58
 //
 // The right one past the anthill, its roots off the right bomb tree's, as in the level.
 //
-const LEVEL_RIGHT_STUMP_X = LEVEL_ANTHILL_X + 375
+const LEVEL_RIGHT_STUMP_X = LEVEL_ANTHILL_X + 350
 const ROOTS_OFF_BOMB_TREE = [{ x1: -74, y1: 0, x2: 80, y2: 60 }, { x1: -114, y1: 40, x2: 80, y2: 150 }]
 //
 // The big trees are their pictures at the level's size: the left (apple)

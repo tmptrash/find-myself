@@ -726,15 +726,14 @@ export const CFG = {
         stumpCut: { wood: '#eec395', ring: '#b06b42', rim: '#c4855a', rimLine: '#965a3c' },
         //
         // The right stump, by the centipede's burrow: its walnut bark from the grooves to the lit ridges, the honey wood of
-        // its cut, and the young shoot on it.
+        // its cut.
         //
         rightStump: {
           bark: ['#341d10', '#8a5b33', '#cf9b5e'],
           wood: '#f0cf86',
-          ring: '#a8743a',
+          ring: '#8c5826',
           rim: '#a9743f',
-          rimLine: '#5f3a1e',
-          shoot: { line: '#3f5a22', leaf: '#7fa838', light: '#b9d05e' }
+          rimLine: '#5f3a1e'
         },
         //
         // The forest's tiny ants: their body, the thin legs and feelers, the

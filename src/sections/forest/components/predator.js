@@ -4,6 +4,7 @@ import * as PredatorDraw from './predator-draw.js'
 import { bodyGround, isOverLake, tickLegs } from './predator-ik.js'
 import { initEyes, tickEyes } from './predator-eyes.js'
 import * as Fright from './predator-fright.js'
+import * as Nod from './predator-nod.js'
 import { BEAR_PASSES, RUSH_PACE, secToSpan, tickMove, startFleeMove } from './predator-move.js'
 import * as Sound from '../../../utils/sound.js'
 
@@ -30,7 +31,8 @@ const DRAW_Z = CFG.visual.zIndex.player - 1
 // the opening as the mouth opens. Its target is whom it attacks (aimAt, in
 // HEAD_AIM_STATES), within HEAD_PITCH_MAX rad up or
 // down, eased at HEAD_PITCH_EASE per second; otherwise it
-// carries the head level. The upper jaw is part of the head and
+// carries the head as the ground under it slopes (SLOPE_PX px to either side) and nods, sniffs and looks about
+// (predator-nod.js). The upper jaw is part of the head and
 // never moves on its own: only the lower jaw — the poison claws — opens
 // (PredatorDraw.JAW_OPEN).
 //
@@ -39,6 +41,7 @@ const DRAW_Z = CFG.visual.zIndex.player - 1
 //
 const HEAD_PITCH_MAX = 1
 const HEAD_PITCH_EASE = 14
+const SLOPE_PX = 6
 const HEAD_AIM_STATES = ['hunt', 'lunge', 'stalk']
 const MOUTH_OPEN_EASE = 12
 const MOUTH_SHUT_EASE = 40
@@ -220,6 +223,8 @@ export function create(cfg) {
     trailPoint: { x: 0, yaw: 0, lane: 0 },
     aimAt: null,
     slopePitch: 0,
+    nod: Nod.create(),
+    nodHow: { isCalm: true, isLying: false, isSwimming: false },
     drawAmid: null,
     isAfterPrey: false,
     writhe: 0,
@@ -330,6 +335,7 @@ export function minds(inst, birds) {
 export function updateLed(inst, dt, lay) {
   syncFootstepAudibility(inst)
   tickHiss(inst, dt)
+  tickNod(inst, dt)
   lay(inst, dt)
   tickLegs(inst, dt, inst.state === 'lunge')
   tickEyes(inst, dt, inst.aimAt ?? inst.spite)
@@ -353,7 +359,9 @@ export function update(inst, dt) {
   Fright.settle(inst, dt)
   tickHiss(inst, dt)
   tickStrokes(inst, dt)
+  tickNod(inst, dt)
   tickBody(inst, dt)
+  inst.slopePitch = slopeUnder(inst)
   tickLegs(inst, dt, inst.writhe > 0 || inst.state === 'lunge')
   tickEyes(inst, dt, inst.quarry ?? inst.spite)
   tickTail(inst, dt)
@@ -611,15 +619,33 @@ function isSpitting({ spite, isAtMeal, mouthful, state }) {
   return Boolean(spite) && !isAtMeal && mouthful <= 0 && state !== 'coast'
 }
 //
+// Its head's own moves, while it goes for nobody and has nothing in its jaws' way.
+//
+function tickNod(inst, dt) {
+  const { nod, nodHow } = inst
+  nodHow.isCalm = inst.state === 'search' && !inst.spite && !inst.isAtMeal && inst.writhe <= 0 && !Fright.isHissing(inst)
+  nodHow.isLying = inst.isLying
+  nodHow.isSwimming = inst.swimming
+  Nod.onUpdate(nod, dt, nodHow)
+}
+//
+// How steep the ground goes down before its head (rad), none in the water.
+//
+function slopeUnder({ segments, swimming, landAt }) {
+  if (swimming) return 0
+  const { x, yaw } = segments[0]
+  return Math.atan((landAt(x + SLOPE_PX) - landAt(x - SLOPE_PX)) / (SLOPE_PX * 2)) * Math.cos(yaw)
+}
+//
 // The angle (rad, down positive) of the line from the head to what it goes
-// for or to the bird before it that it hisses at, 0 when there is none.
+// for or to the bird before it that it hisses at, the ground's slope and its nod when there is none.
 //
 function headPitchTarget(inst) {
   const head = inst.segments[0]
   const { spite } = inst
   const isBefore = isSpitting(inst) && (spite.x - head.x) * inst.dir > 0
   const target = (HEAD_AIM_STATES.includes(inst.state) ? inst.aimAt : null) ?? (isBefore ? spite : null)
-  if (!target) return inst.slopePitch
+  if (!target) return clamp(inst.slopePitch + inst.nod.pitch, -HEAD_PITCH_MAX, HEAD_PITCH_MAX)
   const aim = Math.atan2(target.y - head.y, (target.x - head.x) * inst.dir)
   const gap = inst.mouth * PredatorDraw.JAW_OPEN
   return clamp(aim - gap / 2, -HEAD_PITCH_MAX, HEAD_PITCH_MAX)

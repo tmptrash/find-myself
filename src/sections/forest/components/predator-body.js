@@ -222,7 +222,7 @@ export function layOnTrail(inst, dt, trailAt) {
   const { segments, trailPoint, seam } = inst
   const isSeamNew = seam?.left === 1
   const seamShare = seam ? smoothstep(seam.left) : 0
-  inst.liftNow += (inst.headLift - inst.liftNow) * Math.min(1, dt * LED_LIFT_EASE)
+  inst.liftNow += (inst.headLift + inst.nod.lift - inst.liftNow) * Math.min(1, dt * LED_LIFT_EASE)
   tickGait(inst, dt)
   tickRise(inst, dt)
   segments.forEach((seg, i) => {
@@ -293,7 +293,7 @@ export function tickBody(inst, dt) {
   addWrithe(inst, dt)
 }
 function layBody(inst, dt) {
-  inst.liftNow += (inst.headLift - inst.liftNow) * Math.min(1, dt * LIFT_EASE)
+  inst.liftNow += (inst.headLift + inst.nod.lift - inst.liftNow) * Math.min(1, dt * LIFT_EASE)
   if (applyBlendedRideTurn(inst, dt)) return
   tickTurn(inst, dt)
   const turning = inst.turn.left > 0

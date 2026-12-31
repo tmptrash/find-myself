@@ -442,6 +442,7 @@ export function onUpdate(inst, dt) {
   inst.tiredLeft = Math.max(0, inst.tiredLeft - dt)
   if (inst.doing === DOING.AWAY) {
     body.quarry = hasStick ? quarryNow(inst, dt) : null
+    body.aimAt = body.quarry && target(inst)
     Predator.update(body, dt)
     forgetOthers(heard)
     return

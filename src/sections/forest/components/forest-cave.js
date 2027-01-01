@@ -64,6 +64,10 @@ const ROCK_PERCHES = [[-56, -166], [-26, -172], [2, -168], [-62, -93], [-22, -90
 // The bare middle of its top, where Valera sits.
 //
 const ROCK_TOP_AT = { x: -18, y: -156 }
+//
+// How the tail of whoever sits there lies: down to the right over the rock's bare top, through the moss and over its edge (px from that spot).
+//
+const ROCK_LIE = [[5, 1], [18, 12], [34, 19.5], [52, 25], [71, 30.5], [85, 38], [93.5, 50], [97, 66]]
 const EDGE_OVER = ROOM + 24
 const VIEW_SPAN = { x1: -396, x2: 116 }
 const HERO_VIEW_SIDE = 0.06
@@ -183,10 +187,10 @@ export function birdPerches(worldW, floorY) {
  * The top of the big rock, for whoever sits on it.
  * @param {number} worldW - The level's width
  * @param {number} floorY - Its ground line's Y
- * @returns {{x: number, y: number}}
+ * @returns {{x: number, y: number, drape: Array<[number, number]>}} `drape`: the way a tail lies from there over the rock, px from it
  */
 export function rockTop(worldW, floorY) {
-  return { x: worldW - EDGE_MARGIN + ROCK_TOP_AT.x, y: floorY + ROCK_TOP_AT.y }
+  return { x: worldW - EDGE_MARGIN + ROCK_TOP_AT.x, y: floorY + ROCK_TOP_AT.y, drape: ROCK_LIE }
 }
 
 /**

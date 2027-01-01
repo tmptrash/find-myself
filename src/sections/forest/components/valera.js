@@ -17,7 +17,7 @@ import { FOREST_PAL } from '../utils/forest-palette.js'
 // asleep and breathing while the hero is far; near, it wakes and looks at
 // him with its light pupils (else they dart about the black eyes). Down on the
 // ground, it stabs its sharp tail into it like a spear (see STAB), and that grows
-// into a root; on a stone, which it cannot pierce, its tail only hangs down (isRock). Once he
+// into a root; on a stone, which it cannot pierce, its tail only lies along it (drape). Once he
 // gets to its stop (a branch stop: he stands on it; a ground stop: its own
 // check says so), or that stop is shut to it (its isShut), it
 // cries out (chased on by him: see CRY), lets go with its tail and flies on to
@@ -208,7 +208,7 @@ const pictureByK = new WeakMap()
  * is true it hangs in the air `hoverUp` px over it.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
- * @param {Array<{x: number, y: number, perch: string, heroOn?: Function, isShut?: () => boolean, wood?: Object, soil?: Object, isRock?: boolean, isTaken?: () => boolean, hoverUp?: number, drawLip?: (x: number) => void}>} cfg.stops - Its stops in order (perch: PERCH.BRANCH or PERCH.GROUND; y the surface it stands on; wood: the branch there, one of WOOD; soil: the ground there, forest-valera-root.js settle()'s, and the layer of the root in it, `z`, if not rootsZ, behind what it stands on; isRock: it is of stone, its tail only hangs there; drawLip: draws the ground's edge before the tail run into it at X)
+ * @param {Array<{x: number, y: number, perch: string, heroOn?: Function, isShut?: () => boolean, wood?: Object, soil?: Object, drape?: Array<[number, number]>, isTaken?: () => boolean, hoverUp?: number, drawLip?: (x: number) => void}>} cfg.stops - Its stops in order (perch: PERCH.BRANCH or PERCH.GROUND; y the surface it stands on; wood: the branch there, one of WOOD; soil: the ground there, forest-valera-root.js settle()'s, and the layer of the root in it, `z`, if not rootsZ, behind what it stands on; drape: it is of stone, the way its tail lies over it, px from the spot, all of it to one side; drawLip: draws the ground's edge before the tail run into it at X)
  * @param {{min: number, max: number}|null} [cfg.rest=null] - With it, it ignores the hero and leaves every stop after a random rest of min..max seconds, round and round
  * @param {number} [cfg.scale=1] - Drawn size (a scene painted smaller than the level); it lives in its own space, its stops and hero given there (screen / scale)
  * @param {number} [cfg.startStop=0] - Stop it starts at (the first if there is no such stop)
@@ -288,7 +288,7 @@ export function create(cfg) {
     restLeft: 0,
     eye: { open: rest ? 1 : 0, x: 0, y: 0, tx: 0, ty: 0, dartLeft: 0, isOnOne: false, blinkLeft: BLINK.max },
     lids: { open: 0, x: 0, y: 0 },
-    pose: { x: home.x, y: home.y, turn: 1, tailTurn: 1, stand: 1, sleep: rest ? 0 : 1, cry: 0, beat: 0, flick: 0, hold: home.isRock ? 0 : 1, slack: 0, aim: 0, quiver: 0, crouch: 0, pitch: 0, rise: RISE.hang, look: 0, lean: 0, breath: 0, wave: Math.random() * TAU, time: Math.random() * BREATH_SEC }
+    pose: { x: home.x, y: home.y, turn: 1, tailTurn: 1, stand: 1, sleep: rest ? 0 : 1, cry: 0, beat: 0, flick: 0, hold: home.drape ? 0 : 1, slack: 0, aim: 0, quiver: 0, crouch: 0, pitch: 0, rise: RISE.hang, look: 0, lean: 0, breath: 0, wave: Math.random() * TAU, time: Math.random() * BREATH_SEC }
   }
   inst.drawSapInside = () => Sap.onDraw(inst.sap, true)
   inst.restLeft = pickRest(inst)
@@ -612,7 +612,7 @@ function windBehind(inst) {
 // on to nothing, it only crouches for as long.
 //
 function takeOff(inst) {
-  inst.crouchLeft = !inst.goal.isRock ? 0 : inst.isStartled ? SCARE.letGo : PARAMS.letGo
+  inst.crouchLeft = !inst.goal.drape ? 0 : inst.isStartled ? SCARE.letGo : PARAMS.letGo
   inst.goal = inst.stops[inst.stop]
   inst.isDrawnOff = Boolean(inst.body.wood) && inst.pose.hold >= 1
   inst.isDrawnOff && Body.letGo(inst.body)
@@ -798,7 +798,7 @@ function tickLand(inst, dt) {
 function settle(inst, stop) {
   inst.perch = stop.perch
   inst.pose.slack = 0
-  Body.settle(inst.body, stop.wood ? Coil.behind(stop.wood, inst.facing) : null, stop.isRock, stop.soil?.z !== undefined)
+  Body.settle(inst.body, stop.wood ? Coil.behind(stop.wood, inst.facing) : null, stop.drape, stop.soil?.z !== undefined)
   Root.settle(inst.root, stop.soil)
   Sap.settle(inst.sap)
   inst.rootObj.z = stop.soil?.z ?? inst.rootsZ
@@ -810,7 +810,7 @@ function settle(inst, stop) {
 function tickTakeHold(inst, dt) {
   const { pose } = inst
   if (inst.isStartled || inst.foe.isComing) return riseToHover(inst)
-  if (inst.goal.isRock) return sitDown(inst)
+  if (inst.goal.drape) return sitDown(inst)
   inst.goal.wood && pose.hold <= 0 && windBehind(inst)
   inst.perch === PERCH.GROUND && !inst.goal.wood ? tickStab(inst, dt) : (pose.hold = Math.min(1, pose.hold + dt / PARAMS.takeHold))
   pose.hold >= 1 && sitDown(inst)
@@ -852,7 +852,7 @@ function hitGround(inst) {
 }
 //
 // Faces the way it flies (while slow it keeps the last side); hovering or on a
-// perch it turns to whom it looks at (watchedBy). On a perch the tail stays as it lies, but hanging down a stone it goes round too.
+// perch it turns to whom it looks at (watchedBy). On a perch the tail stays as it lies; down on a stone it lies its own way there.
 //
 function updateFacing(inst, dt, hero) {
   const { pose, flight } = inst
@@ -861,7 +861,8 @@ function updateFacing(inst, dt, hero) {
   if (isOnWay) Math.abs(flight.vx) >= FACE_MIN_V && (inst.facing = Math.sign(flight.vx))
   else if (watched && Math.abs(watched.x - inst.x) > FACE_HERO_DEAD) inst.facing = Math.sign(watched.x - inst.x)
   const isLoose = inst.state === STATES.FLY || inst.state === STATES.HOVER || inst.state === STATES.SCARE
-  ;(isLoose || inst.goal.isRock) && (inst.tailFacing = inst.facing)
+  if (isLoose) inst.tailFacing = inst.facing
+  else if (inst.goal.drape) inst.tailFacing = -Math.sign(inst.goal.drape.at(-1)[0])
   pose.turn += clamp(inst.facing - pose.turn, dt * 2 / (isLoose ? AIR_TURN_SEC : TURN_SEC))
   pose.tailTurn += clamp(inst.tailFacing - pose.tailTurn, dt * 2 / (isLoose ? AIR_TURN_SEC : TAIL_TURN_SEC))
 }

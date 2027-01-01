@@ -69,6 +69,7 @@ const LEAVES = [{ name: 'crestBig', x: 586, y: 104, along: -2.5 }, { name: 'cres
 // The lower half of the beak: it opens round its hinge by `open` rad at the most, laid in cuts along the beak (picture X's).
 //
 const JAW = { x: 696, y: 200, open: 0.95, cuts: [684, 704, 723.4, 782] }
+const TIP = { x: 783, y: 184 }
 const jawDepth = JAW.cuts.map(x => [0, 1].map(edge => BirdBody.beakDepth(KIND, x, KIND.pieces.jaw.box[1 + edge * 2])))
 const picture = lazyPicture(URL, img => BirdBody.cutSheet(img, KIND), true)
 const from = { x: 0, y: 0, z: 0 }
@@ -102,6 +103,22 @@ export function create(k) {
  */
 export function height() {
   return (KIND.axis.y - KIND.body[1]) * KIND.scale
+}
+
+/**
+ * Where the tip of a bird's beak is, its head held straight.
+ * @param {Object} pose - As lay()'s
+ * @param {{x: number, y: number}} out - Written
+ */
+export function beakTip({ x, y, size, yaw, pitch, lift }, out) {
+  const { axis, middle, scale } = KIND
+  const px = scale * size
+  const ahead = TIP.x - middle.x
+  const over = TIP.y - middle.y
+  const cos = Math.cos(pitch)
+  const sin = Math.sin(pitch)
+  out.x = x + (middle.x + ahead * cos - over * sin - axis.x) * Math.cos(yaw) * px
+  out.y = y + (middle.y + ahead * sin + over * cos - axis.y) * px - lift
 }
 
 /**

@@ -324,7 +324,7 @@ export function bakeEyePupil() {
  * null keeps that eye shut (its empty ring reads as a closed lid). A lid
  * above 0 closes over both open eyes that far (1: down to the ring's bottom).
  * @param {Array<{x: number, y: number}|null>} pupils - Left eye, right eye
- * @param {number} [lid=0] - How far the lids have closed (0..1)
+ * @param {number|number[]} [lid=0] - How far the lids have closed (0..1), or each eye's own
  * @returns {HTMLCanvasElement|null}
  */
 export function bakeIdleFrame(pupils, lid = 0) {
@@ -335,7 +335,8 @@ export function bakeIdleFrame(pupils, lid = 0) {
   const ctx = work.getContext('2d')
   ctx.drawImage(partOf(IDLE), 0, 0)
   const pupil = newPupil()
-  pupils.forEach((look, i) => look && paintEye(ctx, pupil, IDLE_EYES[i].x - IDLE.x, IDLE_EYES[i].y - IDLE.y, look, lid))
+  const lids = Array.isArray(lid) ? lid : [lid, lid]
+  pupils.forEach((look, i) => look && paintEye(ctx, pupil, IDLE_EYES[i].x - IDLE.x, IDLE_EYES[i].y - IDLE.y, look, lids[i]))
   pupil.width = 0
   pupil.height = 0
   const canvas = bakeBox(work, { x: 0, y: 0, w: IDLE.w, h: IDLE.h }, IDLE_CENTER_X - (IDLE.centerX - IDLE.x) * IDLE_SCALE, BODY_BOTTOM_Y - (IDLE.bottomY - IDLE.y) * IDLE_SCALE, IDLE_SCALE)

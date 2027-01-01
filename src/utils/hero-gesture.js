@@ -24,10 +24,14 @@
 // Something sits on him all over (shudder): he shakes himself as a wet dog does, his body swinging SHUDDER.lean deg to
 // either side on his standing legs SHUDDER.hz times a second for SHUDDER.sec s, up to the most over `rise` s and dying
 // down over the last `fall` s, his eyes narrowed. It goes over a look too: he need not turn back for it.
+// FEAR: something he dreads is near (setFear): turned round to the player first (FEAR.turn times as quick as else), he
+// shuts his eyes over FEAR.shut s and shrinks down by FEAR.squat of a squat over FEAR.down s, shivering. FEAR.hold s after it has gone
+// he opens one eye (over FEAR.lid s) and looks after it for FEAR.peek s, shivering yet; then he opens the other one too, and
+// has risen FEAR.up s later. Should it come back meanwhile, his eyes are shut again.
 //
 // Any of them ends the moment he is told to run or jump: he does it at once.
 //
-const KIND = { LOOK: 'look', DIZZY: 'dizzy', CROUCH: 'crouch', SHAKE: 'shake' }
+const KIND = { LOOK: 'look', DIZZY: 'dizzy', CROUCH: 'crouch', SHAKE: 'shake', FEAR: 'fear' }
 const LEAN = 9
 const TILT_RATE = 5
 const EYES_SEC = 0.3
@@ -72,6 +76,9 @@ const DIZZY = { down: 0.16, sit: 2.9, eyeTurns: 1.15 }
 const DIZZY_SEC = DIZZY.down + DIZZY.sit + CROUCH.up
 const SHAKE = { sec: 0.8, up: 0.13, down: 0.2, kicks: 3 }
 const SHUDDER = { sec: 0.9, lean: 9, hz: 6.5, rise: 0.1, fall: 0.5 }
+const FEAR = { turn: 2, shut: 0.12, down: 0.22, squat: 0.85, hold: 0.5, lid: 0.22, peek: 1.7, up: 0.55 }
+const PEEK_FROM = FEAR.hold
+const WAKE_FROM = PEEK_FROM + FEAR.lid + FEAR.peek
 const TAU = Math.PI * 2
 
 /**
@@ -97,7 +104,8 @@ export function create() {
     hasSatDown: false,
     eyes: { x: 0, y: 0 },
     shaken: { leg: 0, lift: 0, out: 0 },
-    shudderT: null
+    shudderT: null,
+    fear: { isOn: false, side: 1, calmFor: 0, from: 0, eyes: { one: 1, other: 1 } }
   }
 }
 
@@ -122,6 +130,7 @@ export function onUpdate(inst, still, told, dt) {
     reel(inst)
     return
   }
+  dread(inst, dt)
   isShuddering(inst) && (inst.shudderT += dt) >= SHUDDER.sec && (inst.shudderT = null)
   inst.kind === null && !isShuddering(inst) && waitCrouch(inst, dt)
   isCrouching(inst) && inst.t >= CROUCHED_SEC && end(inst)
@@ -135,7 +144,7 @@ export function onUpdate(inst, still, told, dt) {
  * @param {{up?: boolean, ahead?: boolean, pitch?: number}|null} look - `pitch`: how steeply it lies, -1 right over him … 1 right under (none: all the way `up` or down; `ahead`: level). Null: no more
  */
 export function setLook(inst, look) {
-  if (isDizzy(inst) || isCrouching(inst) || inst.kind === KIND.SHAKE) return
+  if (isDizzy(inst) || isCrouching(inst) || isAfraid(inst) || inst.kind === KIND.SHAKE) return
   inst.isAsked = Boolean(look)
   if (!look) return
   const isOn = inst.kind === KIND.LOOK
@@ -145,6 +154,49 @@ export function setLook(inst, look) {
   if (isOn) return
   inst.tilt = inst.pitch * LEAN
   look.ahead && (inst.t = EYES_SEC)
+}
+
+/**
+ * Tells the hero whether something he dreads is near him: if he stands still, he is afraid of it.
+ * @param {Object} inst - Gesture inst
+ * @param {boolean} isBy - Whether it is near now
+ * @param {number} side - Which side of him it is on, -1 left, 1 right
+ */
+export function setFear({ fear }, isBy, side) {
+  fear.isOn = isBy
+  fear.side = side
+}
+
+/**
+ * Whether he is afraid, until he has risen again.
+ * @param {Object} inst - Gesture inst
+ * @returns {boolean}
+ */
+export function isAfraid(inst) {
+  return inst.kind === KIND.FEAR
+}
+
+/**
+ * Whether he shivers for fear: till he opens his second eye.
+ * @param {Object} inst - Gesture inst
+ * @returns {boolean}
+ */
+export function isShivering(inst) {
+  return isAfraid(inst) && inst.fear.calmFor < WAKE_FROM
+}
+
+/**
+ * How far each of his eyes is open as he is afraid.
+ * @param {Object} inst - Gesture inst
+ * @returns {{one: number, other: number}|null} 0 shut … 1 open: the one he looks out with first, the other one; null: he is not afraid
+ */
+export function fearEyes(inst) {
+  if (!isAfraid(inst)) return null
+  const { eyes, calmFor } = inst.fear
+  const shutting = Math.max(0, 1 - inst.t / FEAR.shut)
+  eyes.one = Math.max(shutting, Math.min(1, Math.max(0, calmFor - PEEK_FROM) / FEAR.lid))
+  eyes.other = Math.max(shutting, Math.min(1, Math.max(0, calmFor - WAKE_FROM) / FEAR.lid))
+  return eyes
 }
 
 /**
@@ -288,11 +340,12 @@ export function isCrouching(inst) {
 }
 
 /**
- * How far down he squats, peering about or dizzy.
+ * How far down he squats, peering about, dizzy or afraid.
  * @param {Object} inst - Gesture inst
  * @returns {number} 0 standing … 1 all the way down
  */
 export function crouchShare(inst) {
+  if (isAfraid(inst)) return shrunk(inst)
   if (!isCrouching(inst) && !isDizzy(inst)) return 0
   const [downSec, wholeSec] = isDizzy(inst) ? [DIZZY.down, DIZZY_SEC] : [CROUCH.down, CROUCHED_SEC]
   const down = ease(Math.min(inst.t / downSec, (wholeSec - inst.t) / CROUCH.up))
@@ -360,6 +413,35 @@ export function turnFrame(inst) {
   return Math.ceil(turnShare(inst) * TURN_FRAMES) - 1
 }
 
+//
+// What he dreads is near: he is afraid once he faces the player, and goes on being so till it has been gone for long enough.
+//
+function dread(inst, dt) {
+  const { fear } = inst
+  if (isAfraid(inst)) {
+    fear.calmFor = fear.isOn ? 0 : fear.calmFor + dt
+    fear.calmFor >= WAKE_FROM + FEAR.up && end(inst)
+    return
+  }
+  if (!fear.isOn) return
+  if (inst.kind === KIND.LOOK) {
+    inst.isAsked = false
+    turn(inst, dt * (FEAR.turn - 1))
+    return
+  }
+  const from = crouchShare(inst)
+  inst.shudderT = null
+  begin(inst, KIND.FEAR)
+  fear.calmFor = 0
+  fear.from = from
+}
+//
+// How far down he has shrunk for fear, from wherever he was as it began.
+//
+function shrunk({ t, fear }) {
+  const down = fear.from + (FEAR.squat - fear.from) * ease(t / FEAR.down)
+  return down * (1 - ease((fear.calmFor - WAKE_FROM) / FEAR.up))
+}
 //
 // Round to what he looks at, or back to the player.
 //

@@ -3,7 +3,7 @@ import * as Coil from './forest-valera-coil.js'
 import * as Rope from './forest-valera-rope.js'
 import * as Turn from './forest-valera-turn.js'
 import { DENSE, PLANT, SIZE, TAIL_STATIONS } from './forest-valera-picture.js'
-import { along, measured, mix, pointAt, through } from '../../../utils/measured-way.js'
+import { along, flowing, measured, mix, pointAt, through } from '../../../utils/measured-way.js'
 
 //
 // Valera's body (components/valera.js): a small lizard with a dragonfly's four
@@ -52,12 +52,16 @@ const HEAD_LEVEL = 0.4
 const HEAD_NOD = 0.42
 //
 // The loose tail's slope (degrees down from backward), from the hips to the
-// tip: standing on the ground (it lies along it), on a branch (it hangs), on a stone (it hangs too, its tip curled up
-// before it is under the stone). Round
+// tip: standing on the ground (it lies along it), on a branch (it hangs). Round
 // a branch it is laid by forest-valera-coil.js.
 //
-const TAIL = { ground: [58, 26, 4, -4, -14], wood: [70, 96, 88, 66, 30], rock: [64, 72, 32, -8, -38] }
+const TAIL = { ground: [58, 26, 4, -4, -14], wood: [70, 96, 88, 66, 30] }
 const TAIL_LIFT = 3
+//
+// On a stone, which it cannot pierce, the tail lies along the stone by a way given for it, whichever way the body faces:
+// a smooth line from the hips through its points, worked out in DRAPE.steps of it. Only its end stirs there, by DRAPE.stir px at the tip.
+//
+const DRAPE = { steps: 40, stir: 1.6 }
 //
 // In the air it is a rope drawn along by its neck (forest-valera-rope.js): the
 // neck is NECK px before and over the spot (z: toward the viewer as it turns
@@ -184,6 +188,7 @@ export function create(k, look) {
     wood: null,
     leaving: { isOn: false, x: 0, y: 0, side: 1, freed: 1, last: Array.from({ length: TAIL_STATIONS }, () => ({ x: 0, y: 0 })) },
     hang: null,
+    drape: null,
     sunk: Infinity,
     pose: null,
     yaw: 0,
@@ -205,13 +210,14 @@ export function create(k, look) {
  * It is about to hold on to a place: the wood or the ground its tail takes.
  * @param {Object} inst - Body inst
  * @param {Object|null} wood - The branch under it (the part of it behind it: forest-valera-coil.js behind; null: the ground)
- * @param {boolean} [isRock=false] - It stands on a stone: its tail hangs down before it
+ * @param {Array<[number, number]>|null} [drape=null] - It stands on a stone: the way its tail lies over that, world px from the spot
  * @param {boolean} [isBehind=false] - Its root goes down behind what it stands on
  */
-export function settle(inst, wood, isRock = false, isBehind = false) {
+export function settle(inst, wood, drape = null, isBehind = false) {
   inst.wood = wood
   inst.sunk = isBehind ? SUNK : Infinity
-  inst.hang = wood ? TAIL.wood : isRock ? TAIL.rock : null
+  inst.hang = wood ? TAIL.wood : null
+  inst.drape = drape && drape.map(([x, y]) => ({ x: x / SIZE, y: y / SIZE }))
   Coil.settle(inst.coil, wood, HIPS.stand)
   inst.leaving.isOn = false
   inst.leaving.freed = 1
@@ -509,6 +515,7 @@ function trail({ loose, leaving, torso: [hips] }, dt) {
   leaving.freed = Math.min(1, leaving.freed + dt / FREED_SEC)
 }
 function layLoose(inst) {
+  if (inst.drape) return layDraped(inst)
   const { pose, loose, torso, look, hang, past } = inst
   const step = look.body.tail / (TAIL_STATIONS - 1)
   const row = hang ?? TAIL.ground
@@ -525,6 +532,26 @@ function layLoose(inst) {
     p.yaw = earlier(past, past.tailYaw, u * TURN_LATE)
     x -= Math.cos(slope) * Math.cos(p.yaw) * step
     y += Math.sin(slope) * step
+  })
+}
+//
+// Along the stone (see DRAPE).
+//
+function layDraped(inst) {
+  const { pose, loose, torso, look, drape, past } = inst
+  const step = look.body.tail / (TAIL_STATIONS - 1)
+  const points = [torso[0], ...drape]
+  const way = measured(Array.from({ length: DRAPE.steps }, (_, i) => flowing(points, i / (DRAPE.steps - 1) * (points.length - 1))))
+  loose.forEach((p, i) => {
+    const u = i / (TAIL_STATIONS - 1)
+    const here = pointAt(way, i * step)
+    const next = pointAt(way, (i + 1) * step)
+    const aside = Math.sin(pose.wave - u * TAU * HALF) * DRAPE.stir * u ** 3
+    const long = Math.hypot(next.x - here.x, next.y - here.y) || 1
+    p.yaw = earlier(past, past.tailYaw, u * TURN_LATE)
+    p.slope = Math.atan2(next.y - here.y, (here.x - next.x) * flipOf(p.yaw))
+    p.x = here.x - (next.y - here.y) / long * aside
+    p.y = here.y + (next.x - here.x) / long * aside
   })
 }
 //

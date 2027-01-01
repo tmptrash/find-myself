@@ -2,12 +2,17 @@ import { perlin2 } from '../../../utils/gradient-noise.js'
 import { shuffledCopy } from '../../../utils/helper.js'
 //
 // How the trees of a backdrop row stand: not one like another, one by one, but as a wood does — in groups with clearings
-// between them. A group (GROUPS: how far each stands from its first one, in shares of the row's step, and which kind it is) is an old
-// giant with its young ones, a usual tree with one fallen half over, and so on; every group comes once in a round, in a random order.
+// between them. A group (how far each stands from its first one, in shares of the row's step, and which kind it is) is an old
+// giant with its young ones (GIANT_GROUPS), a usual tree with one fallen half over (GROUPS), and so on; every group comes once in a round, in a
+// random order, but no two giants in a row: there is always another group between them.
 //
 export const KIND = { USUAL: 'usual', LEANING: 'leaning', YOUNG: 'young', GIANT: 'giant', DEAD: 'dead' }
-const GROUPS = [
+const GIANT_GROUPS = [
   [[0, KIND.GIANT], [0.5, KIND.YOUNG], [0.7, KIND.YOUNG]],
+  [[0, KIND.GIANT], [0.66, KIND.USUAL]],
+  [[0, KIND.YOUNG], [0.55, KIND.GIANT]]
+]
+const GROUPS = [
   [[0, KIND.USUAL], [0.42, KIND.LEANING]],
   [[0, KIND.YOUNG], [0.3, KIND.USUAL], [0.76, KIND.DEAD]],
   [[0, KIND.LEANING], [0.36, KIND.YOUNG], [0.78, KIND.USUAL]],
@@ -23,7 +28,7 @@ const SHAPES = {
   [KIND.USUAL]: { tall: [0.86, 1.16], turn: [0, 0.05] },
   [KIND.LEANING]: { tall: [0.78, 1.02], turn: [0.12, 0.21] },
   [KIND.YOUNG]: { tall: [0.42, 0.64], turn: [0.02, 0.09] },
-  [KIND.GIANT]: { tall: [1.18, 1.34], turn: [0, 0.03] },
+  [KIND.GIANT]: { tall: [1.04, 1.4], turn: [0, 0.03] },
   [KIND.DEAD]: { tall: [0.55, 0.85], turn: [0.02, 0.1] }
 }
 //
@@ -45,10 +50,11 @@ const GROUND = { len: 420, fine: 0.28, fineLen: 130 }
  */
 export function plan(x1, x2, every, placeAt = x => x) {
   const trees = []
-  let round = []
+  let round = newRound()
+  round.length -= Math.floor(Math.random() * round.length)
   let x = x1 + Math.random() * every * CLEARING.least
   while (x < x2) {
-    round.length || (round = shuffledCopy(GROUPS))
+    round.length || (round = newRound())
     const group = round.pop()
     const mirror = Math.random() < 0.5
     const wide = group[group.length - 1][0]
@@ -84,6 +90,13 @@ export function saplings(x1, x2, every) {
 export function groundUp(x, up, seed) {
   const share = 0.5 + perlin2(x / GROUND.len, 0.5, seed) * 0.8 + perlin2(x / GROUND.fineLen, 0.5, seed + 1) * GROUND.fine
   return up * Math.max(0, Math.min(1, share))
+}
+//
+// Every group once, a giant's after each other one but the last: two rounds on end keep their giants apart too.
+//
+function newRound() {
+  const giants = shuffledCopy(GIANT_GROUPS)
+  return shuffledCopy(GROUPS).flatMap((group, i) => giants[i] ? [group, giants[i]] : [group])
 }
 function shapeOf({ tall, turn }) {
   return { tall: between(tall), turn: between(turn) * (Math.random() < 0.5 ? -1 : 1) }

@@ -240,7 +240,7 @@ export function updateForestMidges(ctrl, dt, worldLife = 0, hero = null, standin
   noteScare(ctrl.scare, hero, dt)
   HeroSeats.onUpdate(ctrl.seats, standing, dt)
   ctrl.perches && FireflyPerch.onUpdate(ctrl.perches, ctrl.midges, dt)
-  standing && HeroSeats.invite(ctrl.seats, ctrl.midges, SEATS_REACH, isMidgeFree)
+  standing && HeroSeats.invite(ctrl.seats, ctrl.midges, SEATS_REACH, isForestMidgeFree)
   const t = performance.now() * 0.001
   const move = worldLife * ctrl.pace
   const ease = Math.exp(-MIDGE_DRIFT_DECAY * dt)
@@ -282,7 +282,7 @@ export function updateForestMidges(ctrl, dt, worldLife = 0, hero = null, standin
  */
 export function freeForestMidges(ctrl, x, reach) {
   if (!ctrl || ctrl.hidden) return []
-  return ctrl.midges.filter(m => isMidgeFree(m) && Math.abs(m.x - x) < reach)
+  return ctrl.midges.filter(m => isForestMidgeFree(m) && Math.abs(m.x - x) < reach)
 }
 
 /**
@@ -315,6 +315,26 @@ export function forestMidgeColor({ k, areFlies }) {
 export function catchForestMidge(m) {
   m.caught = true
   m.respawnLeft = MIDGE_RESPAWN_MIN_SEC + Math.random() * MIDGE_RESPAWN_RANGE_SEC
+}
+
+/**
+ * Whether one may be hunted: neither caught, nor too small yet, nor on the hero or on its way to him.
+ * @param {Object} m - Midge
+ * @returns {boolean}
+ */
+export function isForestMidgeFree(m) {
+  return !m.caught && m.grow >= 1 && m.seat < 0
+}
+
+/**
+ * A midge darts aside from who snapped at it, and comes back to its own place by and by.
+ * @param {Object} m - Midge
+ * @param {number} vx - How fast (px/s)
+ * @param {number} vy
+ */
+export function flingForestMidge(m, vx, vy) {
+  m.offVx += vx
+  m.offVy += vy
 }
 
 //
@@ -381,12 +401,6 @@ function makeMidge(x, y, role) {
     ...HeroSeats.newSitter(),
     ...FireflyPerch.newPercher()
   }
-}
-//
-// Neither caught, nor too small yet, nor on the hero or on its way to him.
-//
-function isMidgeFree(m) {
-  return !m.caught && m.grow >= 1 && m.seat < 0
 }
 function stepFree(ctrl, m, dt) {
   shyOff(m, ctrl.scare, dt)

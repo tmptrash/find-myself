@@ -5,7 +5,7 @@
 // comes down, flies up again, and shuts, its stalk sinking over in an arc (DROOP) to a side. It sleeps for LASTS s, rocking and snuffling as it
 // breathes, one breath in BREATH.sec s (onBreath: in, and out at `out` of it). Once it is fast asleep a bird may sit down on it (tree-birds.js); after SITS s of that it wakes, and throws it off.
 //
-// FEAR. With any part of the centipede by its foot (`reach` px aside, `tall` px over or under the ground line) it shuts its eye, draws itself up straight, longer by `stretch`,
+// FEAR. With any part of the centipede by its foot (`reach` px aside, `tall` px over or under the ground line) it shuts its eye and shrinks down, straight and shorter by `shrink`,
 // and sways no more but trembles all over (SHIVER: its eye goes so many px to either side, by two waves of so many rad/s, so that it is never even); it stays so for `after` s once that is gone. FEAR.up, FEAR.down: how fast it comes and goes (1/s).
 // So it does before a bomb: one that comes loose within BOMB.drop px of it, and one that bursts within BOMB.burst px. The farther, the later the noise gets to
 // it (BOMB.pace px/s) and the sooner it is over it: BOMB.holds s right by it, BOMB.least s at the end of its reach.
@@ -20,7 +20,7 @@ const DROOP = { bend: 1.05, curl: 2.4, breath: 0.075 }
 const BREATH = { sec: 3.4, out: 0.45 }
 const SITS = { least: 4, range: 4 }
 const STARTLE = 130
-const FEAR = { reach: 75, tall: 90, stretch: 0.13, after: 1.3, up: 9, down: 2.2, least: 0.01 }
+const FEAR = { reach: 75, tall: 90, shrink: 0.26, after: 1.3, up: 9, down: 2.2, least: 0.01 }
 const SHIVER = { px: 1.5, fast: 71, slow: 47 }
 const BOMB = { drop: 330, burst: 750, pace: 3200, holds: 3.2, least: 1.2 }
 const TAU = Math.PI * 2
@@ -152,7 +152,7 @@ export function shutOf(buoy) {
  */
 export function stiffnessOf({ seed, fear: { level } }, time, out) {
   out.sway = 1 - level
-  out.long = 1 + FEAR.stretch * level
+  out.long = 1 - FEAR.shrink * level
   out.shiver = level > 0 ? SHIVER.px * level * (Math.sin(time * SHIVER.fast + seed) + Math.sin(time * SHIVER.slow + seed * 2)) / 2 : 0
   return out
 }

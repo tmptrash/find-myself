@@ -179,7 +179,7 @@ const NO_SHAKE = { x: 0, y: 0 }
 //
 // Trembling for fear (setTrembling) he goes TREMBLE.px to one side and back to the other, every TREMBLE.gap s.
 //
-const TREMBLE = { px: 0.8, gap: 0.035 }
+const TREMBLE = { px: 0.35, gap: 0.045 }
 //
 // Side on, his pupil goes over to the player (drawRunningHero's `glance`, the
 // ready screen) by these pictures of the run body, from nearly ahead of him to
@@ -292,6 +292,13 @@ const SQUINT_LID = 0.42
 const SQUINT_X = 0.95
 const SQUINT_Y = 0.3
 const SQUINT_WAYS = [-1, 0, 1]
+//
+// Afraid, he opens one eye and then the other (HeroGesture.fearEyes), each through frames with its lid so far down (PEEK_LIDS),
+// his pupils at what he fears: to one side or the other.
+//
+const PEEK_LIDS = [0.68, 0.34]
+const PEEK_SIDES = [-1, 1]
+const PEEK = { ONE: 'one', OTHER: 'other' }
 
 //
 // Live Kaplay instances whose hero frames are fully baked. Kaplay's asset
@@ -623,6 +630,26 @@ export function setTrembling(inst, on) {
 }
 
 /**
+ * Tells the hero whether something he dreads is near: standing still he shuts his eyes, shrinks and shivers, and looks
+ * after it with one eye once it has gone (hero-gesture.js, FEAR). Call it every frame.
+ * @param {Object} inst - Hero instance
+ * @param {boolean} isBy - Whether it is near now
+ * @param {number} side - Which side of him it is on, -1 left, 1 right
+ */
+export function setFear(inst, isBy, side) {
+  HeroGesture.setFear(inst.gesture, isBy, side)
+}
+
+/**
+ * Whether he shivers for fear, his eyes shut or only one of them open.
+ * @param {Object} inst - Hero instance
+ * @returns {boolean}
+ */
+export function isShivering(inst) {
+  return HeroGesture.isShivering(inst.gesture)
+}
+
+/**
  * Holds the hero upright in the air, or under water: he hangs there as he
  * stands, his legs down, whatever he was at — a jump's frames stop.
  * @param {Object} inst - Hero instance
@@ -698,12 +725,12 @@ export function setGaze(inst, pos) {
 }
 
 /**
- * Whether he can look at a thing now: his eyes open, not in a panic, nor dizzy, nor asleep under a dream.
+ * Whether he can look at a thing now: his eyes open, not in a panic, nor dizzy, nor afraid, nor asleep under a dream.
  * @param {Object} inst - Hero instance
  * @returns {boolean}
  */
 export function canLook(inst) {
-  return !inst.eyesClosed && !inst.panic && !HeroGesture.isDizzy(inst.gesture) && !isDreaming(inst)
+  return !inst.eyesClosed && !inst.panic && !HeroGesture.isDizzy(inst.gesture) && !HeroGesture.isAfraid(inst.gesture) && !isDreaming(inst)
 }
 
 /**
@@ -1790,6 +1817,11 @@ function updateIdleAnimation(inst) {
     useHeroSprite(inst, turned)
     return
   }
+  const fear = HeroGesture.fearEyes(inst.gesture)
+  if (fear) {
+    showFear(inst, fear)
+    return
+  }
   if (HeroGesture.isDizzy(inst.gesture)) {
     inst.eyeOffsetX = inst.gesture.eyes.x
     inst.eyeOffsetY = inst.gesture.eyes.y
@@ -2647,6 +2679,10 @@ function bakeHeroFrames(k) {
   DOZE_LIDS.forEach((lid, i) => commitHeroFrame(k, dozeSpriteName(i), HeroPicture.bakeIdleFrame([LOOK_AHEAD, LOOK_AHEAD], lid)))
   SQUINT_WAYS.forEach(way => commitHeroFrame(k, squintSpriteName(way), HeroPicture.bakeIdleFrame(Array(2).fill({ x: way * SQUINT_X, y: SQUINT_Y }), SQUINT_LID)))
   WINK_SIDES.forEach(side => commitHeroFrame(k, heroWinkSpriteName(P, side), HeroPicture.bakeIdleFrame([null, { x: side, y: 0 }])))
+  peekFrames().forEach(({ name, eye, lid, side }) => {
+    const look = { x: side, y: 0 }
+    commitHeroFrame(k, name, eye === PEEK.ONE ? HeroPicture.bakeIdleFrame([null, look], lid) : HeroPicture.bakeIdleFrame([look, look], [lid, 0]))
+  })
   commitHeroFrame(k, RUN_BODY_SPRITE, HeroPicture.bakeRunBody(), runBodyGraded)
   turnBodyTonesFor.set(k, new Map())
   const looks = Object.keys(SIDE_LOOKS)
@@ -2772,6 +2808,7 @@ function heroFrameSpriteNames() {
     ...SQUINT_WAYS.map(squintSpriteName),
     ...LOOK_VECTORS.map((_, i) => `${P}_look_${i}`),
     ...WINK_SIDES.map(side => heroWinkSpriteName(P, side)),
+    ...peekFrames().map(({ name }) => name),
     RUN_BODY_SPRITE,
     ...turnFrames().map(({ name }) => name),
     RUN_BLANK_SPRITE,
@@ -3044,7 +3081,7 @@ function isDreaming({ dreams, dozeStill }) {
 //
 function tickDoze(inst) {
   inst.dreams && HeroGesture.putOffCrouch(inst.gesture)
-  const awake = !inst.dozeStill || isGazing(inst) || (!inst.dreams && (HeroGesture.legShake(inst.gesture) !== null || HeroGesture.isShuddering(inst.gesture))) || HeroGesture.isDizzy(inst.gesture) || HeroGesture.isCrouching(inst.gesture) || HeroGesture.isLooking(inst.gesture)
+  const awake = !inst.dozeStill || isGazing(inst) || (!inst.dreams && (HeroGesture.legShake(inst.gesture) !== null || HeroGesture.isShuddering(inst.gesture))) || HeroGesture.isDizzy(inst.gesture) || HeroGesture.isAfraid(inst.gesture) || HeroGesture.isCrouching(inst.gesture) || HeroGesture.isLooking(inst.gesture)
   const isWatching = Boolean(inst.lookAtPos) && !inst.dreams && inst.dozeStill && inst.watchedFor < WATCH_SEC && !(inst.dozeT > DOZE_DELAY_SEC)
   inst.watchedFor = inst.dozeStill ? inst.watchedFor + (isWatching && !awake ? inst.k.dt() : 0) : 0
   inst.dozeT = awake || isWatching ? 0 : Math.max(inst.dozeT, inst.dreams ? DOZE_DELAY_SEC : 0) + inst.k.dt()
@@ -3066,6 +3103,37 @@ function updateDozeEyes(inst) {
   }
   inst.currentEyeSprite !== name && useHeroSprite(inst, name)
   return true
+}
+//
+// His eyes as he is afraid: both going shut, or opening one after the other. Once both are open he looks on the same way.
+//
+function showFear(inst, { one, other }) {
+  const { side } = inst.gesture.fear
+  const way = side * inst.direction < 0 ? -1 : 1
+  inst.eyeOffsetX = inst.targetEyeX = side
+  inst.eyeOffsetY = inst.targetEyeY = 0
+  let name = idleLookSpriteName(inst)
+  if (one === 0) name = `${HERO_SPRITE_PREFIX}_closed`
+  else if (one === other && one < 1) name = dozeSpriteName(Math.round((1 - one) * (DOZE_LIDS.length - 1)))
+  else if (one < 1) name = peekSpriteName(PEEK.ONE, lidAt(one), way)
+  else if (other === 0) name = heroWinkSpriteName(HERO_SPRITE_PREFIX, way)
+  else if (other < 1) name = peekSpriteName(PEEK.OTHER, lidAt(other), way)
+  inst.currentEyeSprite !== name && useHeroSprite(inst, name)
+}
+//
+// Which of PEEK_LIDS an eye open so far (0 … 1) shows.
+//
+function lidAt(open) {
+  return Math.min(PEEK_LIDS.length - 1, Math.floor(open * PEEK_LIDS.length))
+}
+function peekSpriteName(eye, lid, side) {
+  return `${HERO_SPRITE_PREFIX}_peek_${eye}_${lid}_${side}`
+}
+//
+// The frames of his eyes opening one after the other (see PEEK_LIDS).
+//
+function peekFrames() {
+  return Object.values(PEEK).flatMap(eye => PEEK_LIDS.flatMap((lid, i) => PEEK_SIDES.map(side => ({ name: peekSpriteName(eye, i, side), eye, lid, side }))))
 }
 //
 // The baked frame of the i-th DOZE_LIDS lid.

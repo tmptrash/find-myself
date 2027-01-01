@@ -931,6 +931,11 @@ const APPLE_IN_DEN = 40
 // Asleep in its cave over DEN_FAR px off the view the centipede runs on every DEN_EVERY-th frame only, by the time gone since.
 //
 const DEN_FAR = 400
+//
+// The centipede awake with any part of it this near to the hero (px aside, px over or under him) frightens him (Hero.setFear); it
+// is gone for him once all of it is `gone` times as far.
+//
+const HERO_DREAD = { x: 230, y: 150, gone: 1.3 }
 const DEN_EVERY = 3
 //
 // It draws over the big trees' crowns and the fruit, so no foliage hides it.
@@ -5070,6 +5075,7 @@ function createForestTreeBirds(inst) {
   const { near, mid, far } = backdropTreesByK.get(k) ?? {}
   inst.treeBirds = TreeBirds.create({
     k,
+    flies: inst.midges,
     onSing: (song, x, y, loud, dull) => Sound.playBirdSong(inst.sound, song, Sound.heard(inst.sound, x, y, CFG.audio.hear.song) * loud, dull, x),
     onFlap: (x, y, loud) => Sound.playBirdFlap(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.wings) * loud, x),
     onShed: (x, y, vx, vy, tint) => Feathers.shed(inst.feathers, x, y, vx, vy, tint),
@@ -7013,15 +7019,17 @@ function onForestSoilWatered(inst) {
 //
 // What the hero stands turned to and looks at: carried on the centipede's back,
 // the way it goes; else the places by him. Before all he looks up at the bird on his head; what winks at him he looks
-// right at too, an ant on his leg, and the centipede that goes for him: if he stands still for it, he trembles. He turns
+// right at too, an ant on his leg, and the centipede that goes for him from afar: if he stands still for it, he trembles; near him, he is afraid of it (HERO_DREAD). He turns
 // after Valera flying off from him, for as long as he is on the screen the camera leaves him by.
 //
 function updateForestHeroLook(inst, hero, char) {
   const perched = HeadBird.lookAt(inst.headBird)
   const winked = perched ?? Halo.lookAt(inst.halo)
   const attacker = forestAttacker(inst)
-  Hero.setTrembling(hero, Boolean(attacker) && Hero.standsStill(hero))
   const way = HorizFallTwig.rideWay(inst.shoreFallTwigs, char)
+  inst.isHeroDreading = !way && isForestCentipedeBy(inst, char, inst.isHeroDreading ? HERO_DREAD.gone : 1)
+  Hero.setFear(hero, inst.isHeroDreading, inst.predator?.segments?.[0]?.x < char.pos.x ? -1 : 1)
+  Hero.setTrembling(hero, Hero.isShivering(hero) || (Boolean(attacker) && Hero.standsStill(hero)))
   const flown = forestSeenOff(inst, char)
   const side = flown ? { dir: Math.sign(Valera.goalX(inst.valera) - char.pos.x) || hero.direction, pitch: Hero.pitchTo(hero, flown) } : way ? { dir: way, ahead: true } : null
   side ? Hero.setSideLook(hero, side) : LookSpots.onUpdate(inst.lookSpots, hero, inst.k.dt(), !perched && !attacker && !AntTickle.isOn(inst.antTickle), winked)
@@ -7045,6 +7053,16 @@ function forestAttacker(inst) {
   const { left, right } = forestGazeView(inst)
   const head = predator.segments[0]
   return head.x > left && head.x < right ? head : null
+}
+//
+// Whether any of the centipede, awake, is within `share` of HERO_DREAD of the hero, both on the ground or both down in its cave.
+//
+function isForestCentipedeBy(inst, char, share) {
+  const { den, predator } = inst
+  if (!predator?.segments?.length || predator.obj?.hidden || !shows(inst, Layers.LAYER.CENTIPEDE) || isForestHeroUnseen(inst) || (den && DenCentipede.isAsleep(den))) return false
+  const { x, y } = char.pos
+  const isDown = isHeroInsideForestPitCave(x, y)
+  return predator.segments.some(part => Math.abs(part.x - x) < HERO_DREAD.x * share && Math.abs(part.y - y) < HERO_DREAD.y * share && isHeroInsideForestPitCave(part.x, part.y) === isDown)
 }
 //
 // What the hero looks at with nothing else to look at: the nearest animal.
@@ -7124,7 +7142,6 @@ function buildForestValeraStops(inst) {
   stops.push({
     ...ForestCave.rockTop(WORLD_W, FLOOR_Y),
     perch: perch.GROUND,
-    isRock: true,
     heroOn: () => inst.hasAppleBeenInDen,
     isShut
   })
@@ -7168,7 +7185,7 @@ function isHeroByIsland(inst) {
 // big trees' trunks, and the bubble fits the screen.
 //
 function isDreamBubbleAllowed(k, inst, char, heroX) {
-  return !HeadBird.isOn(inst.headBird) && !forestAttacker(inst) && !isHeroOnStartBranch(inst, char) &&
+  return !HeadBird.isOn(inst.headBird) && !forestAttacker(inst) && !inst.isHeroDreading && !isHeroOnStartBranch(inst, char) &&
     !isHeroTouchingBigTreeTrunk(inst, heroX) && isDreamBubbleOnScreen(k, inst, char)
 }
 //

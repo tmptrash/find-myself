@@ -5,7 +5,6 @@ import * as Path from '../../../utils/root-path.js'
 import * as StalkRoot from '../../../utils/stalk-root.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as AntPlace from './forest-ant-place.js'
-import * as FrightMarks from './forest-fright-marks.js'
 import * as StalkLean from './forest-stalk-lean.js'
 import * as StalkMood from './forest-stalk-mood.js'
 import * as StalkLook from './forest-stalk-look.js'
@@ -470,7 +469,7 @@ export function antPlaces(inst, z, isShown) {
 }
 
 /**
- * A bomb comes loose, or bursts: the eyes near enough shut and draw themselves up (forest-stalk-mood.js).
+ * A bomb comes loose, or bursts: the eyes near enough shut and shrink down (forest-stalk-mood.js).
  * @param {Object|null} inst - Eyes inst
  * @param {number} x - World X of the bomb
  * @param {boolean} hasBurst - It bursts, not only falls
@@ -1004,7 +1003,6 @@ function addBuoyEye(inst, batch, buoy, points, colors, heroX, heroY) {
   inst.painted ? PolyBatch.addDisc(batch, pupil.x, pupil.y, pupilR, colors.pupil, BUOY_PUPIL_SIDES) : addEyeBerry(batch, eye.x, eye.y, scleraR, pupil.x, pupil.y, pupilR, colors, rim)
   buoy.squint > SQUINT_LEAST && addSquint(batch, eye.x, eye.y, scleraR, colors.stalk, colors.stalkContour, rim, buoy.squint)
   addLid(batch, eye.x, eye.y, scleraR, colors.stalk, colors.stalkContour, rim, buoy.lidClose)
-  FrightMarks.lay(batch, eye.x, eye.y, scleraR, buoy.fear.level, inst.time, buoy.seed, colors)
 }
 //
 // Clamps the pupil inside the sclera so it points at what the eye watches.

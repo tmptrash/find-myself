@@ -1894,7 +1894,7 @@ function createMenuForestLife(inst) {
       z: MENU_BUG_Z
     }),
     valera: createMenuValera(inst),
-    birds: createMenuBirds(inst),
+    birds: createMenuBirds(inst, midges),
     runners: createMenuRunners(inst, ants, orchard),
     dangers: Dangers.create(),
     flowerWait: nextMenuFlowerWait(),
@@ -1905,13 +1905,14 @@ function createMenuForestLife(inst) {
 // The little green birds on the backdrop's trees and those of the three rows behind them: as many
 // as the level has on so much of its ground.
 //
-function createMenuBirds(inst) {
+function createMenuBirds(inst, midges) {
   const { k, forestLayout, forestPieces, earTrees, tomatoes, forestEyes } = inst
   const trees = forestMenuBirdTrees(forestLayout, k.width(), k.height(), earTrees, index => !SpikyTomato.isThere(tomatoes, index))
   const backRows = [PART.NEAR, PART.MID, PART.FAR].map(row => forestPieces.find(({ part, trees }) => part === row && trees)?.trees)
   const onShake = (x, y) => Sound.playEyeWhistle(inst.sound, menuBirdHeard(inst, x, y, CFG.audio.hear.step), x)
   const birds = TreeBirds.create({
     k,
+    flies: midges,
     share: k.width() / CFG.visual.forest.worldWidth,
     onSing: (song, x, y, loud, dull) => Sound.playBirdSong(inst.sound, song, menuBirdHeard(inst, x, y, CFG.audio.hear.song) * loud, dull, x),
     onFlap: (x, y, loud) => Sound.playBirdFlap(inst.sound, menuBirdHeard(inst, x, y, CFG.audio.hear.wings) * loud, x),

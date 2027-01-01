@@ -8,7 +8,7 @@ const KIN_SEEDS = 1000
 // World px to a px of their sheet on a stalk FULL px tall, a shorter one's are less by the root of its share, SMALLEST of it at
 // the least; each its own size and tilt, give or take STRAY.
 //
-const SCALE = 0.2875
+const SCALE = 0.2156
 const FULL = 286
 const SMALLEST = 0.62
 const STRAY = { size: 0.12, tilt: 0.09 }

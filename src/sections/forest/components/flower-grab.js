@@ -485,7 +485,7 @@ function setBeat(inst, beat) {
       break
     case BEAT.LAND:
       inst.squash.vel -= LAND_SQUASH_KICK
-      inst.footParticles && ForestFootParticles.spawnLanding(inst.footParticles, inst.landX, CavePeek.landingY(inst.peek), inst.dustColor, LAND_DUST_MULT)
+      inst.footParticles && ForestFootParticles.spawnLanding(inst.footParticles, inst.landX, CavePeek.landingY(inst.peek), inst.dustColor, () => CavePeek.landingY(inst.peek), LAND_DUST_MULT)
       break
     case BEAT.FADE:
       inst.fade = addFadeOverlay(inst)

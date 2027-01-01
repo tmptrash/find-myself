@@ -188,6 +188,10 @@ const SUN_LIDS = 0.55
 const GAZE = 0.9
 const BREATH = { hz: 0.6, by: 0.1 }
 const TURN = { calm: 0.24, flee: 0.13 }
+//
+// Where its head is from its feet as it stands (px).
+//
+const HEAD = { ahead: 18, up: 42 }
 const RATE = { body: 14, head: 13, peck: 34, ground: 22, foot: 60, leap: 34, puff: 5, lids: 40, gape: 30 }
 const SLOPE_STEP = 9
 //
@@ -266,6 +270,16 @@ export function onUpdate(inst, dt, dangers, hero, valera, bug, isHeroUp = false)
 export function tellLoud(inst, hear, groundAt) {
   if (!inst || inst.hidden) return
   inst.birds.forEach(bird => bird.isSneaking || bird.state === STATE.CHASED || hear(bird.x, groundAt(bird.x)))
+}
+
+/**
+ * Where the head of each of them is, for whoever looks at them.
+ * @param {Object|null} inst - Runners inst
+ * @param {(bird: Object, x: number, y: number) => void} tell - Told which one's is where
+ */
+export function tellHeads(inst, tell) {
+  if (!inst || inst.hidden) return
+  inst.birds.forEach(bird => tell(bird, bird.pose.x + Math.cos(bird.pose.yaw) * HEAD.ahead, bird.pose.y - HEAD.up))
 }
 
 /**

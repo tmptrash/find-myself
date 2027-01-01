@@ -60,6 +60,11 @@ export const SINK = 5
 // Rolled by the hero it comes up out of the grass, this deep, level with his soles.
 //
 const ROLLED_SINK = 1
+//
+// Jaws take what is left of it at the height of its weight, in a band `band` of its radius to either side of that: `deep` of the radius into it,
+// but no more than `most` of how thick it is there.
+//
+const GRIP = { band: 0.25, deep: 0.45, most: 0.35 }
 
 /**
  * How far what is left of an apple reaches from its picture's middle toward a side (under 0 once the
@@ -83,6 +88,37 @@ export function reach(fruit, angle) {
 export function biteLine(fruit, angle, bitesLeft) {
   const near = reach(fruit, angle)
   return near - (near + reach(fruit, angle + Math.PI)) / Math.max(1, bitesLeft)
+}
+
+/**
+ * How jaws hold what is left of an apple, whole or bitten.
+ * @param {Object} fruit - Tree fruit spot
+ * @param {number} angle - From the apple toward the mouth (rad, 0 right, PI left)
+ * @returns {{ahead: number, drop: number, tall: number}} Where its picture's middle is then: px from the mouth, away from it, and px under it; how
+ *   high what is left of it is (share of a whole one)
+ */
+export function gripOf(fruit, angle) {
+  const { r } = fruit
+  const { points, weight } = left(fruit)
+  const to = wayIn(fruit, angle)
+  const down = wayIn(fruit, Math.PI / 2)
+  const level = weight.x * down.x + weight.y * down.y
+  const band = points.filter(p => Math.abs(p.x * down.x + p.y * down.y - level) <= r * GRIP.band)
+  const held = band.length ? band : points
+  const near = front(held, to.x, to.y, r)
+  const thick = near + front(held, -to.x, -to.y, r)
+  const tall = front(points, down.x, down.y, r) + front(points, -down.x, -down.y, r)
+  return { ahead: near - Math.min(r * GRIP.deep, thick * GRIP.most), drop: -level, tall: Math.min(1, tall / (r * 2 * SQUASH)) }
+}
+
+/**
+ * How far from a whole one's place a bitten one's picture goes for it to lie there: its weight over the same spot, its lowest on the same floor.
+ * @param {Object} fruit - Tree fruit spot
+ * @returns {{x: number, y: number}} Px
+ */
+export function lieOff(fruit) {
+  if (!fruit.biteVersion) return { x: 0, y: 0 }
+  return { x: -stand(fruit).beside, y: fruit.r * SQUASH - reach(fruit, Math.PI / 2) }
 }
 
 /**

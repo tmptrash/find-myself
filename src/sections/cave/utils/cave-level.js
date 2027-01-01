@@ -1,6 +1,7 @@
 import { CFG } from '../../../cfg.js'
 import * as DreamBubble from '../../../components/dream-bubble.js'
 import * as Hero from '../../../components/hero.js'
+import * as WetHero from '../../../components/wet-hero.js'
 import * as Sound from '../../../utils/sound.js'
 import { TURN_LOUD } from '../../../utils/hero-foot-fx.js'
 import * as CanvasBackdrop from '../../../utils/canvas-backdrop.js'
@@ -89,6 +90,7 @@ import * as Aphid from '../components/cave-aphid.js'
 import * as View from './cave-view.js'
 import * as Layers from './cave-layers.js'
 import * as CaveLookSpots from './cave-look-spots.js'
+import * as HeroGaze from './cave-hero-gaze.js'
 import * as LookSpots from '../../../utils/look-spots.js'
 import * as Halo from '../../../utils/halo.js'
 import * as HaloThings from './cave-halo-things.js'
@@ -1035,6 +1037,7 @@ const BUBBLE_WAVE = 0.04
 // instead of his footfall on the earth.
 //
 const DRIP_WAVE = 0.25
+const WET_GROUND = { up: 10, down: 6 }
 const WET_CLAWS_WAVE = 0.5
 const POOL_STEP_WAVE = 0.45
 const POOL_LAND_WAVE = 1
@@ -1309,6 +1312,7 @@ function build(k) {
     guardDrop: false,
     guardPinUntil: 0,
     drip: null,
+    wetHero: null,
     swarmIn: 0,
     platformByBody: new Map(),
     movingLines: [],
@@ -1543,9 +1547,10 @@ function build(k) {
   inst.upperLake = UpperLake.create(k)
   inst.glowPool = GlowPool.create({ k })
   inst.glowBank = () => GlowPool.drawBank(inst.glowPool)
-  inst.drip = Drip.create({ k, holes: [...Layout.CHAMBER_DRIPS.map(spot => dripHole(inst, spot))], onHit: (x, y) => onDripHit(inst, x, y) })
+  inst.wetHero = WetHero.create({ k, groundAt: wetGroundAt })
+  inst.drip = Drip.create({ k, meets: dropMeets(inst), holes: [...Layout.CHAMBER_DRIPS.map(spot => dripHole(inst, spot))], onHit: (x, y) => onDripHit(inst, x, y) })
   inst.seeps = Seeps.create(k)
-  inst.seepDrip = Drip.create({ k, holes: Seeps.holes(), onHit: (x, y) => onSeepHit(inst, x, y), gap: Seeps.DROP_GAP })
+  inst.seepDrip = Drip.create({ k, meets: dropMeets(inst), holes: Seeps.holes(), onHit: (x, y) => onSeepHit(inst, x, y), gap: Seeps.DROP_GAP })
   createPoolDrip(inst)
   inst.bridge = StriderBridge.create({ k, striders: inst.striders, from: Pads.crownLine(pads).span().x2, to: Layout.BANK_TIP_X2, stop: inst.trumpet.x })
   createBodies(inst)
@@ -1556,6 +1561,7 @@ function build(k) {
   BootLoader.setLoaderBarPct(BUILD_BAR.world)
   setMovingLines(inst)
   inst.lookSpots = CaveLookSpots.create(at => Halo.nextTo(inst.halo, at))
+  inst.heroGaze = HeroGaze.create({ level: inst, isClear: clearBetween })
   inst.way = get(KEY_WAY, HaloThings.WAY.START)
   inst.haloThings = HaloThings.create(inst, { runner: Z_RUNNERS, padsUnder: Z_LURKER, pads: Z_LAKE_SURFACE, strider: Z_LAKE_SURFACE, trumpet: Z_LURKER, pool: Z_POOL, slug: Z_SLUG, louse: Z_ECO, burrow: Z_NEWTS_BURROW }, {
     shows: key => shows(inst, key),
@@ -1888,8 +1894,10 @@ function updateHero(inst, char) {
   Lantern.onUpdate(inst.lantern, shows(inst, Layers.LAYER.MUSHROOM) ? inst.heroInst : null) && lanternBounce(inst)
   trackSafeSpot(inst, char)
   watchThings(inst)
-  LookSpots.onUpdate(inst.lookSpots, inst.heroInst, inst.k.dt(), !inst.thrown && !inst.underLake, Halo.lookAt(inst.halo))
-  Hero.setGaze(inst.heroInst, Halo.lookAt(inst.halo) ?? LookSpots.glancedAt(inst.lookSpots))
+  LookSpots.onUpdate(inst.lookSpots, inst.heroInst, inst.k.dt(), !inst.thrown && !inst.underLake && !WetHero.lookAt(inst.wetHero), Halo.lookAt(inst.halo))
+  HeroGaze.onUpdate(inst.heroGaze, inst.heroInst, Hero.standsStill(inst.heroInst), inst.drawView)
+  WetHero.onUpdate(inst.wetHero, inst.underLake || inst.thrown ? null : inst.heroInst, inst.k.dt())
+  Hero.setGaze(inst.heroInst, Halo.lookAt(inst.halo) ?? WetHero.lookAt(inst.wetHero) ?? LookSpots.glancedAt(inst.lookSpots) ?? HeroGaze.seenAhead(inst.heroGaze))
   const { x, y } = char.pos
   const feet = y + Layout.HERO_FEET_DY
   const prevFeet = inst.lastFeet ?? feet
@@ -3356,7 +3364,7 @@ function createPoolDrip(inst) {
   Eco.setPoolSafe(inst.eco, isPoolSafe(inst))
   if (!inst.poolRoot) return
   const tip = inst.poolRoot.tip
-  inst.poolDrip = Drip.create({ k: inst.k, holes: [{ x: tip.x, top: tip.y, floor: Layout.GLOW_POOL.y }], onHit: (x, y) => onDripHit(inst, x, y), colors: CAVE_CFG.colors.redDrip, gap: POOL_DRIP_GAP })
+  inst.poolDrip = Drip.create({ k: inst.k, meets: dropMeets(inst), holes: [{ x: tip.x, top: tip.y, floor: Layout.GLOW_POOL.y }], onHit: (x, y) => onDripHit(inst, x, y), colors: CAVE_CFG.colors.redDrip, gap: POOL_DRIP_GAP })
   inst.pitDry && Drip.stop(inst.poolDrip)
 }
 //
@@ -3367,7 +3375,7 @@ function createMudRoots(inst, getView) {
   const { k, rootNet } = inst
   inst.mudRoots = Layout.MUD_ROOTS.map(spot => PoolRoot.create({ k, spot, buried: StalkRoots.lineNear(rootNet, spot.fork), z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) }))
   const holes = inst.mudRoots.map(({ tip }, i) => ({ x: tip.x, top: tip.y, floor: Layout.MUD_ROOTS[i].level }))
-  inst.mudRootDrip = Drip.create({ k, holes, onHit: (x, y) => onMudDripHit(inst, x, y), colors: CAVE_CFG.pool.drip, gap: POOL_DRIP_GAP })
+  inst.mudRootDrip = Drip.create({ k, meets: dropMeets(inst), holes, onHit: (x, y) => onMudDripHit(inst, x, y), colors: CAVE_CFG.pool.drip, gap: POOL_DRIP_GAP })
 }
 function onMudDripHit(inst, x, y) {
   CaveSound.playSeenDrop(inst.caveSound, heroFocus(inst), x, y)
@@ -3381,7 +3389,7 @@ function createRockRoots(inst, getView) {
   const { k, rootNet } = inst
   inst.rockRoots = Layout.ROCK_ROOTS.map(spot => PoolRoot.create({ k, spot, buried: StalkRoots.lineNear(rootNet, spot.fork), z: Z_STALK_ROOTS, getView, isShown: () => shows(inst, Layers.LAYER.STALK_EYE) }))
   const holes = inst.rockRoots.map(({ tip }, i) => ({ x: tip.x, top: tip.y, floor: Platform.surfaceAt(Layout.PLATFORMS.find(p => p.id === Layout.ROCK_ROOTS[i].rock), tip.x) }))
-  inst.rockDrip = Drip.create({ k, holes, onHit: (x, y) => CaveSound.playSeenDrop(inst.caveSound, heroFocus(inst), x, y), colors: CAVE_CFG.pool.drip, gap: ROCK_DRIP_GAP })
+  inst.rockDrip = Drip.create({ k, meets: dropMeets(inst), holes, onHit: (x, y) => CaveSound.playSeenDrop(inst.caveSound, heroFocus(inst), x, y), colors: CAVE_CFG.pool.drip, gap: ROCK_DRIP_GAP })
 }
 //
 // The red pool clearing this frame (see POOL_CLEAR). Cleared, it harms
@@ -4270,6 +4278,22 @@ function dripHole(inst, spot) {
   return { x, top, floor }
 }
 //
+// What any of the drops may strike on its way down: the hero, who shakes the water off his leg then (wet-hero.js). It is heard as on the floor.
+//
+function dropMeets(inst) {
+  return (x, from, to, colors) => {
+    const y = inst.dead || inst.underLake ? null : WetHero.strike(inst.wetHero, inst.heroInst, x, from, to, colors)
+    y === null || CaveSound.playSeenDrop(inst.caveSound, heroFocus(inst), x, y)
+    return y
+  }
+}
+//
+// The ground a bead off him falls on.
+//
+function wetGroundAt(x, y) {
+  return Ground.walkUnder(x, y - WET_GROUND.up, y + WET_GROUND.down)?.y ?? null
+}
+//
 // A drop has fallen onto the floor or into the pool: heard, and the pool's
 // surface rings where it hit it.
 //
@@ -4879,6 +4903,7 @@ function addDrawLayers(inst) {
   k.add([k.z(Z_FRONT_PLANTS + Z_ON_FLOWER), { draw: () => drawHoppers(inst, HOPPER_PASS.FRONT) }])
   k.add([k.z(Z_ECO + Z_FLIES_OVER_ECO), { draw: () => drawFlies(inst, Fly.OVER.NONE) }])
   k.add([k.z(Z_HERO_FLIES), { draw: () => drawFlies(inst, Fly.OVER.HERO) }])
+  k.add([k.z(Z_HERO_FLIES), { draw: () => inst.dead || WetHero.onDraw(inst.wetHero) }])
   k.add([k.z(Z_FRONT_FLIES), { draw: () => drawFlies(inst, Fly.OVER.FRONT) }])
   k.add([k.z(Z_FISH), { draw: () => drawFish(inst) }])
   k.add([k.z(Z_LURKER), { draw: () => drawPads(inst) }])

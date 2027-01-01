@@ -70,6 +70,29 @@ export function addEyeBerry(batch, x, y, r, pupilX, pupilY, pupilR, colors, cont
  */
 export function addLid(batch, x, y, r, color, contour, contourW, close) {
   if (close <= 0) return
+  addLidFrom(batch, x, y, r, color, contour, contourW, close, 1, 0)
+  addContourRing(batch, x, y, r + contourW * 0.5, contourW, contour)
+}
+
+/**
+ * Queues the lid of an eye that peers: the upper one, let down over it.
+ * @param {Object} batch - PolyBatch inst
+ * @param {number} x - Eye centre X
+ * @param {number} y - Eye centre Y
+ * @param {number} r - Radius of its white
+ * @param {Object} color - The lid's Kaplay rgb
+ * @param {Object} contour - Its edge's and the eye's rim's
+ * @param {number} contourW - Rim width
+ * @param {number} shut - 0 open … 1 fully shut
+ */
+export function addSquint(batch, x, y, r, color, contour, contourW, shut) {
+  addLidFrom(batch, x, y, r, color, contour, contourW, shut, 0, 1)
+  addContourRing(batch, x, y, r + contourW * 0.5, contourW, contour)
+}
+//
+// A lid sliding over the eye the way (ux, uy).
+//
+function addLidFrom(batch, x, y, r, color, contour, contourW, close, ux, uy) {
   const lidR = r + contourW * 0.5
   const bulge = r * BERRY_LID_BULGE_FRAC
   const side = lidR + BERRY_LID_OVERHANG
@@ -82,8 +105,8 @@ export function addLid(batch, x, y, r, color, contour, contourW, close) {
     const half = Math.sqrt(Math.max(0, lidR * lidR - lx * lx))
     const curve = edgeY + bulge * 0.5 * (1 - (lx / side) * (lx / side))
     const cap = Math.max(-half, Math.min(half, curve))
-    shape.push([-half, lx], [cap, lx])
-    edge.push(curve > -half && curve < half ? { x: x + curve, y: y + lx } : null)
+    shape.push([-half * ux - lx * uy, -half * uy + lx * ux], [cap * ux - lx * uy, cap * uy + lx * ux])
+    edge.push(curve > -half && curve < half ? { x: x + curve * ux - lx * uy, y: y + curve * uy + lx * ux } : null)
     const a = i * 2
     i > 0 && indices.push(a - 2, a - 1, a, a - 1, a + 1, a)
   }
@@ -93,7 +116,6 @@ export function addLid(batch, x, y, r, color, contour, contourW, close) {
     const q = edge[i]
     p && q && PolyBatch.addLine(batch, p.x, p.y, q.x, q.y, BERRY_LID_EDGE_W, contour)
   }
-  addContourRing(batch, x, y, lidR, contourW, contour)
 }
 
 /**

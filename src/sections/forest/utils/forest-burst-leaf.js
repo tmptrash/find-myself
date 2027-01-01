@@ -41,12 +41,13 @@ const bakedByK = new WeakMap()
 export function bake(k) {
   if (bakedByK.has(k)) return
   const atlas = createCanvasAtlasBuilder(null, { filter: 'linear', singular: true })
-  const looks = KINDS.flatMap(({ shape, tones, share }, i) => {
-    const look = atlas.register(paintLook(shape, CFG.visual.forest.burstLeaf[tones], GRAIN_SEED + i))
-    return Array(share).fill(look)
+  const byTones = {}
+  const lots = KINDS.flatMap(({ shape, tones, share }, i) => {
+    byTones[tones] = atlas.register(paintLook(shape, CFG.visual.forest.burstLeaf[tones], GRAIN_SEED + i))
+    return Array(share).fill(byTones[tones])
   })
   atlas.build(k)
-  bakedByK.set(k, looks)
+  bakedByK.set(k, { lots, byTones })
 }
 
 /**
@@ -56,8 +57,19 @@ export function bake(k) {
  */
 export function pick(k) {
   bake(k)
-  const looks = bakedByK.get(k)
-  return looks[Math.floor(Math.random() * looks.length)]
+  const { lots } = bakedByK.get(k)
+  return lots[Math.floor(Math.random() * lots.length)]
+}
+
+/**
+ * The one of given tones.
+ * @param {Object} k - Kaplay instance
+ * @param {string} tones - Their name (cfg burstLeaf)
+ * @returns {{name: string, quad: Object}} Its sprite and its place on it
+ */
+export function pickOf(k, tones) {
+  bake(k)
+  return bakedByK.get(k).byTones[tones]
 }
 //
 // One on a square of its own, painted in units of half its size, its tip up.

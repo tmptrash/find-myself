@@ -698,6 +698,8 @@ export const CFG = {
           glint: '#fff8e8',            // Its glint
           maw: '#7a2f33',              // The inside of a singing one's mouth
           hazes: ['#316161', '#316161', '#60817a', '#8eaca4'],    // What they pale into in each row of trees (the first: the level's own, with none): those trees' own branches as they show on the screen
+          feather: '#a5b06a',          // A feather that came off a tree's bird, seen through its green
+          quill: '#e6e2bf',            // That feather's shaft
           tints: ['#ffffff', '#fff0cf'],   // What each of the runners is seen through
           greens: ['#ffffff', '#e2ff9c', '#b4f59a', '#8fe8a8', '#9adfcf', '#c3d99a', '#a9b878', '#cfe27c', '#8fc07c', '#d9f2b8']    // The green birds, each seen through a mix of two next to each other: as painted, lime, grass, emerald, sea green, sage, olive, yellow green, moss, pale
         },
@@ -848,6 +850,7 @@ export const CFG = {
       wink: MASTER_VOLUME,             // What is heard as a thing winks at the hero (wink-sound.js), as recorded
       birdSong: MASTER_VOLUME * 0.1,   // A bird of the forest's trees singing right by the hero (bird-song.js)
       birdStep: MASTER_VOLUME * 0.3,    // A runner bird's foot on the ground
+      bugStep: MASTER_VOLUME * 0.26,    // The apple bug's foot on the soil, at full run
       birdFlap: MASTER_VOLUME * 0.145,  // One wingbeat of a bird of the trees
       eyeWhistle: MASTER_VOLUME * 0.22, // A stalk-eye throwing a bird off with a jerk
       step: MASTER_VOLUME * 0.75,

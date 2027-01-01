@@ -1883,6 +1883,7 @@ function createMenuForestLife(inst) {
       flower,
       predator: inst.crawler,
       fieldTrampX: branchTrampX,
+      onStep: (x, y, run) => Sound.playBugStep(inst.sound, menuBirdHeard(inst, x, y, CFG.audio.hear.step), run, x),
       tunnelZ: MENU_BUG_TUNNEL_Z,
       z: MENU_BUG_Z
     }),
@@ -1952,7 +1953,7 @@ function forestEarOnStump({ stumpX, footAt, scale }) {
   return { x: stumpX, y: footAt(stumpX) - (Stump.STUMP_H + MENU_EAR_OVER_STUMP) * scale }
 }
 //
-// The birds are heard with the forest only.
+// The birds and the apple bug are heard with the forest only.
 //
 function menuBirdHeard(inst, x, y, reach) {
   return Sound.heard(inst.sound, x, y, reach) * inst.bgOpacity[BACKDROP_FOREST]

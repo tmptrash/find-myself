@@ -49,6 +49,15 @@ const EYE = { odds: 1.6, least: 0.5, range: 0.7, shaken: 0.07, open: 0.8, hz: 8 
 const BURST = { pace: 3200, stray: 0.16 }
 const FRIGHT_WAIT = 0.3
 //
+// A perch of its own (newPerch: the hero's head) no bird flies to unless it is asked (invite); it sits there PERCH_SIT s, and
+// does not mind whose perch it is (`friend`). One on the wing turns off its way there over VEER s, if it has not gone more
+// than VEER_TILL of it, and its new way is no more than VEER_LONG times as long. Startled on its way there it does likewise; nearer, it breaks off.
+//
+const PERCH_SIT = { least: 11, range: 12 }
+const VEER = 0.7
+const VEER_TILL = 0.5
+const VEER_LONG = 1.5
+//
 // A flight: PACE px/s and OVER s for its start and its landing, speeding up over the first UP of its time and slowing
 // down over the last DOWN; it goes in a bow ARC.share of the way high, no higher than ARC.most. It would rather go
 // NEAR px than farther.
@@ -110,6 +119,11 @@ const SING = { least: 5, range: 15, together: 2, call: 0.35, nod: -0.34, pitch: 
 //
 const RATE = { head: 13, body: 9, wing: 14, legs: 11, tail: 16, crest: 8, beat: 9, beak: 45 }
 //
+// One of the level's own sheds a feather at SHED.odds on a flight, one in a fright SHED.fright of them, each somewhere
+// between SHED.from and SHED.to of its time.
+//
+const SHED = { odds: 0.35, fright: 2, from: 0.06, to: 0.6 }
+//
 // Between rows it changes over to be drawn with the other one where no crown of the nearer row is within CLEAR px of it,
 // from CHANGE.from of its way on, at the latest at CHANGE.to.
 //
@@ -138,16 +152,17 @@ const spot = { x: 0, y: 0 }
  * @param {number} [cfg.share=1] - How much of the level is there: so many of its birds (at least one a row)
  * @param {(song: Object, x: number, y: number, loud: number, dull: number) => ({hush: () => void, move: (x: number) => void}|null)} [cfg.onSing] - Without it none ever sings. One sings (BirdSong.create's song) at a world point, so loud and dull for its row; gives what breaks the song off and what tells where the bird is now; gives back what breaks the song off
  * @param {(x: number, y: number, loud: number) => void} [cfg.onFlap] - One beats its wings at a world point, so loud for its row
+ * @param {(x: number, y: number, vx: number, vy: number, tint: Object) => void} [cfg.onShed] - A feather comes off one on the wing at a world point, the bird going so fast (px/s), seen through that colour
  * @returns {Object|null} Birds inst, null if their picture is not there
  */
-export function create({ k, rows, greens: shades = CFG.visual.colors.palette.forestBird.greens, share = 1, isSharp = false, onSing, onFlap }) {
+export function create({ k, rows, greens: shades = CFG.visual.colors.palette.forestBird.greens, share = 1, isSharp = false, onSing, onFlap, onShed }) {
   const body = TreeBird.create(k)
   if (!body) return null
   const greens = shades.map(green => getRGB(k, green))
   const first = Math.floor(Math.random() * greens.length)
   const voices = Math.random()
   const hazes = CFG.visual.colors.palette.forestBird.hazes.map((haze, i) => getRGB(k, rows[i]?.look?.haze ?? haze))
-  const inst = { k, onSing, onFlap, hazes, rows: rows.map((row, i) => newRow(row, i)), body, blur: isSharp ? null : BirdBlur.create(k), birds: [], shift: k.vec2(0, 0), far: [], farPoses: [], view: null, hidden: false }
+  const inst = { k, onSing, onFlap, onShed, hazes, rows: rows.map((row, i) => newRow(row, i)), body, blur: isSharp ? null : BirdBlur.create(k), birds: [], shift: k.vec2(0, 0), far: [], farPoses: [], view: null, hidden: false }
   inst.rows.forEach((row, i) => {
     const count = Math.max(1, Math.round(row.look.birds * share))
     for (let n = 0; n < count; n++) {
@@ -188,6 +203,96 @@ export function onUpdate(inst, dt, dangers) {
 export function tellSitting(inst, tell) {
   if (!inst || inst.hidden) return
   inst.birds.forEach(bird => bird.layer === 0 && bird.state === STATE.SIT && tell(bird.x, bird.y))
+}
+
+/**
+ * A perch that moves, for invite().
+ * @param {(out: {x: number, y: number}) => void} at - Writes where it is now
+ * @returns {Object} Perch: `bird`, who sits there or is on its way; `friend`, which of the dangers it does not mind there
+ */
+export function newPerch(at) {
+  return { x: 0, y: 0, at, row: 0, tree: -1, bird: null, isPerch: true, friend: null }
+}
+
+/**
+ * Asks one of the level's own birds over to a perch: one that flies by, or the nearest that sits about doing nothing.
+ * @param {Object|null} inst - Birds inst
+ * @param {Object} perch - A free perch (newPerch)
+ * @param {number} flying - From how far one on the wing comes (px)
+ * @param {number} sitting - From how far one that sits comes (0: none)
+ * @param {Array<{x: number, y: number}>} dangers - What they are afraid of
+ * @returns {boolean} Whether one comes
+ */
+export function invite(inst, perch, flying, sitting, dangers) {
+  if (!inst || inst.hidden) return false
+  seatOf(perch, spot)
+  const { x, y } = spot
+  if (!isCalm(x, y, dangers, perch.friend)) return false
+  let best = null
+  let least = Infinity
+  inst.birds.forEach(bird => {
+    const far = Math.hypot(bird.pose.x - x, bird.pose.y - y)
+    const mayCome = bird.state === STATE.FLY ? far < flying && canVeer(bird, x, y) : far < sitting && isIdle(bird)
+    if (!mayCome || far >= least) return
+    best = bird
+    least = far
+  })
+  if (!best) return false
+  if (best.state === STATE.FLY) veer(best, perch)
+  else {
+    best.goal = perch
+    perch.bird = best
+    makeReady(best, false)
+  }
+  return true
+}
+
+/**
+ * Whether a bird sits on a perch now.
+ * @param {Object} perch - Perch (newPerch)
+ * @returns {boolean}
+ */
+export function sitsOn({ bird }) {
+  return Boolean(bird) && bird.place.isPerch === true && bird.state !== STATE.FLY
+}
+
+/**
+ * Frightens away who sits on a perch or is on its way there.
+ * @param {Object} inst - Birds inst
+ * @param {Object} perch - Perch (newPerch)
+ * @param {Array<{x: number, y: number}>} dangers - What they are afraid of
+ */
+export function startleOff(inst, perch, dangers) {
+  const { bird } = perch
+  if (bird.place.isPerch && bird.state !== STATE.FLY) {
+    bird.left = 0
+    bird.isFrightened = true
+    return
+  }
+  if (bird.state === STATE.READY) {
+    bird.state = STATE.SIT
+    bird.goal = null
+    perch.bird = null
+    return
+  }
+  const goal = nextPlace(inst, bird, dangers, perch.row) ?? farthestPlace(inst, bird, dangers)
+  if (!goal) return
+  bird.haste = START.haste
+  if (canVeer(bird, goal.x, goal.y)) return veer(bird, goal)
+  bird.goal.bird = null
+  bird.goal = goal
+  goal.bird = bird
+  flyFrom(inst, bird, bird.x, bird.y)
+}
+
+/**
+ * The level's own birds, sitting or in flight, for whoever looks at them (none of the rows behind).
+ * @param {Object|null} inst - Birds inst
+ * @param {(bird: Object, x: number, y: number) => void} tell - Told which one is where
+ */
+export function tellSeen(inst, tell) {
+  if (!inst || inst.hidden) return
+  inst.birds.forEach(bird => bird.layer === 0 && tell(bird, bird.pose.x, bird.pose.y))
 }
 
 /**
@@ -289,7 +394,7 @@ function newBird({ index: row, look }, place, tint, haze, voice) {
   const isLeft = Math.random() < 0.5
   const yaw = isLeft ? Math.PI : 0
   const bird = {
-    state: STATE.SIT, layer: row, place, goal: null, haste: 1, isFrightened: false, isShaken: false, voice, song: null, songT: 0, heard: null, songIn: Math.random() * (SING.least + SING.range), x: place.x, y: place.y, left: Math.random() * (look.sit.least + look.sit.range), t: 0, lasts: 1, arc: 0, from: { x: 0, y: 0, row: 0 },
+    state: STATE.SIT, layer: row, place, goal: null, haste: 1, isFrightened: false, isShaken: false, voice, song: null, songT: 0, heard: null, songIn: Math.random() * (SING.least + SING.range), x: place.x, y: place.y, left: Math.random() * (look.sit.least + look.sit.range), t: 0, lasts: 1, arc: 0, from: { x: 0, y: 0, row: 0 }, veerFrom: { x: 0, y: 0 }, veerT: 1, sheds: [],
     fromRow: row, gone: 1, way: isLeft ? -1 : 1, turnT: 1, yawFrom: yaw, phase: Math.random() * TAU, isFlapping: true, flapLeft: 0, power: 0, size: 1 + (Math.random() - 0.5) * 2 * SIZE_STRAY,
     aim: { gape: 0, headYaw: 0, nod: 0, open: 0, beat: 0, tuck: 0, tail: 0, crest: 0, pitch: 0, lift: 0, puff: 0, shut: 0 },
     clocks: { look: Math.random(), blink: laterOf(BLINK), round: laterOf(ROUND), flick: laterOf(FLICK), shake: laterOf(SHAKE), ruffle: laterOf(RUFFLE) }, age: Math.random() * TAU, hop: 0, bob: 0, slope: 0, own: { skin: null, still: BirdStill.create(STIRS, GAZE_STIRS), x: 0, y: 0 },
@@ -317,7 +422,7 @@ function pick(list) {
 //
 function sit(inst, bird, dt, dangers) {
   const { aim, clocks, place } = bird
-  const near = nearestTo(bird, dangers)
+  const near = nearestTo(bird, dangers, place.friend)
   const isWatching = Boolean(near) && Math.hypot(near.x - bird.pose.x, near.y - bird.pose.y) < WATCH
   const isScared = Boolean(near) && Math.abs(near.x - bird.pose.x) < SCARE.x && Math.abs(near.y - bird.pose.y) < SCARE.y
   bird.left -= dt
@@ -344,7 +449,7 @@ function sit(inst, bird, dt, dangers) {
   sing(inst, bird, dt, isWatching)
   place.shake && holdOn(bird, dt)
   if (!isScared && isShown(place) && (bird.left > 0 || (bird.song && !bird.isFrightened))) return
-  bird.goal = nextPlace(inst, bird, dangers) ?? (isScared || bird.isShaken ? farthestPlace(inst, bird, dangers) : null)
+  bird.goal = nextPlace(inst, bird, dangers) ?? (isScared || bird.isShaken || place.isPerch ? farthestPlace(inst, bird, dangers) : null)
   if (!bird.goal) {
     bird.left = bird.isFrightened ? FRIGHT_WAIT : NO_PLACE_WAIT
     return
@@ -352,6 +457,12 @@ function sit(inst, bird, dt, dangers) {
   bird.goal.bird = bird
   const isStarted = isScared || bird.isFrightened
   isStarted ? hush(bird) : inst.onSing && Math.random() < SING.call && startSong(inst, bird, true)
+  makeReady(bird, isStarted)
+}
+//
+// About to leave for its goal, in a fright or not.
+//
+function makeReady(bird, isStarted) {
   bird.isFrightened = false
   bird.state = STATE.READY
   bird.left = isStarted ? START.duck : DUCK_SEC
@@ -423,10 +534,11 @@ function look({ aim, clocks, pose }, isWatching) {
   pose.gaze.x = (Math.random() - 0.3) * 0.9
   pose.gaze.y = (Math.random() - 0.5) * 0.9
 }
-function nearestTo(bird, dangers) {
+function nearestTo(bird, dangers, friend = null) {
   let best = null
   let least = Infinity
   dangers.forEach(danger => {
+    if (danger === friend) return
     const far = Math.hypot(danger.x - bird.pose.x, danger.y - bird.pose.y)
     if (far >= least) return
     least = far
@@ -440,8 +552,7 @@ function isShown({ isShown: shown }) {
 //
 // Where to go: a free place on another tree of its row, or of the row next to it; the nearer the likelier.
 //
-function nextPlace(inst, { place, layer }, dangers) {
-  const over = Math.random() < OTHER_ROW ? layer + (Math.random() < 0.5 ? -1 : 1) : layer
+function nextPlace(inst, { place, layer }, dangers, over = rowNear(layer)) {
   const row = inst.rows[over]?.places.length ? inst.rows[over] : inst.rows[layer]
   const at = place.x + inst.rows[layer].off
   const free = row.places.filter(goal => !goal.bird && (goal.row !== place.row || goal.tree !== place.tree) && !(place.shake && goal.shake) && isShown(goal) && isCalm(goal.x + row.off, goal.y, dangers))
@@ -449,11 +560,14 @@ function nextPlace(inst, { place, layer }, dangers) {
   let left = Math.random() * weights.reduce((sum, weight) => sum + weight, 0)
   return free.find((_, i) => (left -= weights[i]) < 0) ?? null
 }
-function isCalm(x, y, dangers) {
-  return quietAt(x, y, dangers) > SAFE
+function rowNear(layer) {
+  return Math.random() < OTHER_ROW ? layer + (Math.random() < 0.5 ? -1 : 1) : layer
 }
-function quietAt(x, y, dangers) {
-  return dangers.reduce((least, danger) => Math.min(least, Math.hypot(danger.x - x, danger.y - y)), Infinity)
+function isCalm(x, y, dangers, friend = null) {
+  return quietAt(x, y, dangers, friend) > SAFE
+}
+function quietAt(x, y, dangers, friend = null) {
+  return dangers.reduce((least, danger) => (danger === friend ? least : Math.min(least, Math.hypot(danger.x - x, danger.y - y))), Infinity)
 }
 //
 // No calm place left for a frightened one: the free place of its row farthest from all it is afraid of, if that is any better
@@ -492,10 +606,13 @@ function getReady(inst, bird, dt) {
   bird.left <= 0 && leave(inst, bird)
 }
 function leave(inst, bird) {
+  seatOf(bird.place, spot)
+  flyFrom(inst, bird, spot.x, spot.y)
+}
+function flyFrom(inst, bird, x, y) {
   const { goal, place, from } = bird
-  seatOf(place, spot)
-  from.x = spot.x
-  from.y = spot.y
+  from.x = x
+  from.y = y
   from.row = place.row
   seatOf(goal, spot)
   const far = Math.hypot(spot.x + inst.rows[goal.row].off - from.x - inst.rows[from.row].off, spot.y - from.y)
@@ -507,8 +624,32 @@ function leave(inst, bird) {
   bird.isFlapping = true
   bird.flapLeft = laterOf(FLAP)
   bird.state = STATE.FLY
+  bird.veerT = 1
+  setSheds(inst, bird)
   place.bird = null
+  goal.bird = bird
   bird.place = goal
+}
+//
+// Another goal on its way: it bears over from where the old one is, so its flight has no corner in it.
+//
+function canVeer({ state, place, from, t, layer }, x, y) {
+  if (state !== STATE.FLY || layer || place.row || from.row || shareGone(t) > VEER_TILL) return false
+  return Math.hypot(x - from.x, y - from.y) < Math.hypot(place.x - from.x, place.y - from.y) * VEER_LONG
+}
+function veer(bird, goal) {
+  const { from, place } = bird
+  seatOf(place, bird.veerFrom)
+  place.bird = null
+  goal.bird = bird
+  bird.goal = goal
+  bird.place = goal
+  bird.veerT = 0
+  seatOf(goal, spot)
+  bird.lasts = (Math.hypot(spot.x - from.x, spot.y - from.y) / PACE + OVER) / bird.haste
+}
+function isIdle({ state, layer, song, place, isFrightened }) {
+  return state === STATE.SIT && !layer && !song && !place.shake && !isFrightened
 }
 //
 // On its way, a little of it every frame; what it lands on may rock.
@@ -520,6 +661,7 @@ function fly(inst, bird, dt) {
   bird.t = Math.min(1, bird.t + dt / bird.lasts)
   const gone = shareGone(bird.t)
   seatOf(goal, spot)
+  bird.veerT < 1 && bearOver(bird, dt)
   bird.x = from.x + (spot.x - from.x) * gone
   bird.y = from.y + (spot.y - from.y) * gone - bird.arc * 4 * gone * (1 - gone)
   beat(inst, bird, dt)
@@ -532,13 +674,34 @@ function fly(inst, bird, dt) {
   aim.crest = CREST.back * (1 - landing)
   aim.tail = -bird.slope * SLOPE + landing * -REAR
   changeRow(inst, bird, gone)
+  bird.t >= bird.sheds[0] && shed(inst, bird, (bird.x - wasX) / dt, (bird.y - wasY) / dt)
   bird.t >= 1 && land(inst, bird)
+}
+//
+// When on its way it loses its feathers (shares of its time, the first one first).
+//
+function setSheds({ onShed }, bird) {
+  const count = bird.haste > 1 ? SHED.fright : Number(Math.random() < SHED.odds)
+  bird.sheds.length = 0
+  for (let i = 0; onShed && !bird.layer && i < count; i++) bird.sheds.push(SHED.from + Math.random() * (SHED.to - SHED.from))
+  bird.sheds.sort((a, b) => a - b)
+}
+function shed({ onShed }, bird, vx, vy) {
+  bird.sheds.shift()
+  bird.layer || onShed(bird.pose.x, bird.pose.y, vx, vy, bird.pose.tint)
+}
+function bearOver(bird, dt) {
+  const { veerFrom } = bird
+  bird.veerT = Math.min(1, bird.veerT + dt / VEER)
+  const over = bird.veerT * bird.veerT * (3 - 2 * bird.veerT)
+  spot.x = veerFrom.x + (spot.x - veerFrom.x) * over
+  spot.y = veerFrom.y + (spot.y - veerFrom.y) * over
 }
 function land({ rows }, bird) {
   bird.state = STATE.SIT
   bird.layer = bird.goal.row
   bird.goal = null
-  bird.left = bird.place.shake ? laterOf(EYE) + EYE.shaken : laterOf(rows[bird.layer].look.sit)
+  bird.left = bird.place.shake ? laterOf(EYE) + EYE.shaken : laterOf(bird.place.isPerch ? PERCH_SIT : rows[bird.layer].look.sit)
   bird.isShaken = false
   bird.clocks.look = LOOK.least
   bird.clocks.round = laterOf(ROUND)

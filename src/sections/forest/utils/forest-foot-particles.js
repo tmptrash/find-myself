@@ -5,12 +5,20 @@ import { forestRgb } from './forest-palette.js'
 //
 const LANDING_COUNT = 10
 //
-// The leaves are drawn over the ground's front; the dust over nothing that hides the hero who kicks it up (spawnLanding's z).
+// The leaves are drawn over the ground's front; the crumbs of soil over nothing that hides the hero who kicks them up (spawnLanding's z), a layer for each such z.
 //
 const PARTICLE_Z = 19
 const GRAVITY = 540
 const LANDING_SPEED_MIN = 90
 const LANDING_SPEED_RANGE = 140
+//
+// A crumb of soil is a small body: it comes down on the ground wherever that is under it, hops off it again (`hop` of its speed, `slip` of it along
+// the ground, a little by chance), slower than `least` px/s no more, slides on, held by the ground (`hold` px/s²) and drawn down a slope, and lies there, `deep` px in it,
+// for `lies` s, then is gone in `fades` s. Where there is no ground (over the lake) it falls on, and is gone in the water `sinks` s after it was kicked up.
+// It is `flat` of its width high, its corners rounded by `round` of that.
+//
+const CRUMB = { hop: 0.32, slip: 0.55, stray: 0.3, least: 34, hold: 420, deep: 1, lies: { least: 1.6, range: 1.8 }, fades: 0.7, sinks: 0.8, flat: { least: 0.6, range: 0.3 }, round: 0.4 }
+const SLOPE_PX = 3
 //
 // What is fainter than LEAST_SEEN is not drawn, nor what is farther than SHOWN_PAD px off the view.
 //
@@ -62,18 +70,18 @@ const LEAF_GROUND_LINGER = 1.4
 const LEAF_GROUND_FADE = 0.55
 const LEAF_GROUND_SPIN_DECAY = 6.3
 //
-// Creates the foot-particle pool and its two draw passes for the level scene: the dust, the leaves over it
+// Creates the foot-particle pool and its draw passes for the level scene: the crumbs of soil, the leaves over them
 //
 export function create(cfg) {
   const { k } = cfg
   const inst = {
     k,
     particles: [],
+    crumbLayers: new Map(),
     posScratch: k.vec2(0, 0),
     colorCache: new Map(),
     span: { x1: 0, x2: 0 }
   }
-  inst.dustLayer = k.add([k.z(PARTICLE_Z), { draw: () => drawDust(inst) }])
   k.add([k.z(PARTICLE_Z), { draw: () => drawLeaves(inst) }])
   return inst
 }
@@ -90,7 +98,7 @@ export function onUpdate(inst, dt) {
     if (p.shape === 'leaf') {
       updateLeafParticle(p, dt)
     } else {
-      updateDustParticle(p, dt)
+      updateCrumb(p, dt)
     }
     if (p.age < p.life) list[write++] = p
   }
@@ -102,16 +110,23 @@ export function onUpdate(inst, dt) {
 export function clear(inst) {
   inst && (inst.particles = [])
 }
-//
-// Splash on landing: `color` one colour or several, each crumb one of them;
-// countMult scales density (crack stomps use a higher mult); z: the layer the dust is drawn on from now on
-//
-export function spawnLanding(inst, footX, footY, color, countMult = 1, z = PARTICLE_Z) {
+
+/**
+ * Crumbs of soil kicked up by a landing or a start: they fall on the ground, lie there a while and are gone.
+ * @param {Object} inst - Particles inst
+ * @param {number} footX - World X of the feet
+ * @param {number} footY - World Y of the feet
+ * @param {Object|Object[]} color - One colour or several, each crumb one of them
+ * @param {(x: number) => number|null} groundAt - The ground's world Y there (null: none)
+ * @param {number} [countMult=1] - How many, over the usual
+ * @param {number} [z] - The layer they are drawn on
+ */
+export function spawnLanding(inst, footX, footY, color, groundAt, countMult = 1, z = PARTICLE_Z) {
   if (!inst) return
-  inst.dustLayer.z !== z && (inst.dustLayer.z = z)
+  inst.crumbLayers.has(z) || inst.crumbLayers.set(z, inst.k.add([inst.k.z(z), { draw: () => drawCrumbs(inst, z) }]))
   const count = Math.round(LANDING_COUNT * countMult)
   for (let i = 0; i < count; i++) {
-    pushParticle(inst, footX, footY, color, LANDING_SPEED_MIN, LANDING_SPEED_RANGE, true)
+    pushCrumb(inst, footX, footY, color, groundAt, z)
   }
 }
 /**
@@ -137,19 +152,25 @@ export function spawnLeafBurst(inst, x, y, count, groundY = null) {
 //
 // Private helpers
 //
-function pushParticle(inst, footX, footY, color, speedMin, speedRange, splash) {
-  const side = splash ? (Math.random() < 0.5 ? -1 : 1) : (Math.random() < 0.5 ? -1 : 1)
+function pushCrumb(inst, footX, footY, color, groundAt, z) {
+  const side = Math.random() < 0.5 ? -1 : 1
   const angle = (5 + Math.random() * 28) * (Math.PI / 180)
-  const speed = speedMin + Math.random() * speedRange
+  const speed = LANDING_SPEED_MIN + Math.random() * LANDING_SPEED_RANGE
+  const size = 2 + Math.random() * 4
   const c = (Array.isArray(color) ? color[Math.floor(Math.random() * color.length)] : color) || forestRgb('void')
   inst.particles.push({
     x: footX + side * (4 + Math.random() * 14),
     y: footY - 2 + Math.random() * 4,
-    vx: Math.cos(angle) * speed * side * (splash ? 1 : 0.65),
-    vy: -Math.sin(angle) * speed * (splash ? 1 : 1.15),
-    life: 0.35 + Math.random() * 0.45,
+    vx: Math.cos(angle) * speed * side,
+    vy: -Math.sin(angle) * speed,
+    life: CRUMB.sinks,
     age: 0,
-    size: 2 + Math.random() * 4,
+    fadeFrom: null,
+    size,
+    tall: size * (CRUMB.flat.least + Math.random() * CRUMB.flat.range),
+    groundAt,
+    z,
+    isDown: false,
     r: c.r,
     g: c.g,
     b: c.b
@@ -180,12 +201,46 @@ function pushLeafBurstParticle(inst, x, y, groundY) {
   })
 }
 //
-// Plain dust/spark particle — unmodified ballistic arc under full gravity.
+// A crumb of soil in the air, sliding on the ground or lying on it (see CRUMB).
 //
-function updateDustParticle(p, dt) {
+function updateCrumb(p, dt) {
+  if (p.fadeFrom !== null) return
+  if (p.isDown) return slide(p, dt)
   p.vy += GRAVITY * dt
   p.x += p.vx * dt
   p.y += p.vy * dt
+  const ground = p.groundAt(p.x)
+  p.life = ground === null ? CRUMB.sinks : Infinity
+  if (ground === null || p.vy < 0 || p.y < lyingY(p, ground)) return
+  p.y = lyingY(p, ground)
+  p.vx *= CRUMB.slip * (1 - Math.random() * CRUMB.stray)
+  p.vy *= -CRUMB.hop * (1 - Math.random() * CRUMB.stray)
+  p.isDown = -p.vy < CRUMB.least
+}
+function slide(p, dt) {
+  const left = p.groundAt(p.x - SLOPE_PX)
+  const right = p.groundAt(p.x + SLOPE_PX)
+  const fall = left === null || right === null ? 0 : (right - left) / (SLOPE_PX * 2)
+  p.vx += GRAVITY * fall * dt
+  p.vx -= Math.sign(p.vx) * Math.min(Math.abs(p.vx), CRUMB.hold * dt)
+  p.x += p.vx * dt
+  const ground = p.groundAt(p.x)
+  if (ground === null) {
+    p.isDown = false
+    p.vy = 0
+    return
+  }
+  p.y = lyingY(p, ground)
+  if (p.vx !== 0) return
+  p.fadeFrom = p.age + CRUMB.lies.least + Math.random() * CRUMB.lies.range
+  p.life = p.fadeFrom + CRUMB.fades
+}
+function lyingY({ tall }, ground) {
+  return ground + CRUMB.deep - tall
+}
+function crumbOpacity({ age, life, fadeFrom }) {
+  if (fadeFrom !== null) return Math.min(1, (life - age) / CRUMB.fades)
+  return life === Infinity ? 1 : Math.max(0, 1 - age / life)
 }
 //
 // Leaf particle — bursts outward same as dust, but once the outward
@@ -226,18 +281,18 @@ function particleColor(inst, r, g, b) {
   }
   return c
 }
-function drawDust(inst) {
+function drawCrumbs(inst, z) {
   const { k, particles, posScratch: pos } = inst
   if (!particles.length) return
   const { x1, x2 } = shownSpan(inst)
   for (let i = 0; i < particles.length; i++) {
     const p = particles[i]
-    if (p.shape === 'leaf' || p.x < x1 || p.x > x2) continue
-    const opacity = Math.max(0, 1 - p.age / p.life)
+    if (p.shape === 'leaf' || p.z !== z || p.x < x1 || p.x > x2) continue
+    const opacity = crumbOpacity(p)
     if (opacity <= LEAST_SEEN) continue
     pos.x = p.x
     pos.y = p.y
-    k.drawRect({ pos, width: p.size, height: p.size, color: particleColor(inst, p.r, p.g, p.b), opacity })
+    k.drawRect({ pos, width: p.size, height: p.tall, radius: p.tall * CRUMB.round, color: particleColor(inst, p.r, p.g, p.b), opacity })
   }
 }
 function drawLeaves(inst) {
@@ -274,7 +329,7 @@ function startLeafFade(p) {
 }
 //
 // Leaves stay fully opaque all the way down and only dissolve once resting
-// on the ground, unlike dust which fades across its whole lifespan.
+// on the ground.
 //
 function leafOpacity(p) {
   if (p.fadeFrom == null) return 1

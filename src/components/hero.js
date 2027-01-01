@@ -177,6 +177,10 @@ const PANIC_SHAKE = 1
 const PANIC_SHAKE_GAP = 0.04
 const NO_SHAKE = { x: 0, y: 0 }
 //
+// Trembling for fear (setTrembling) he goes TREMBLE.px to one side and back to the other, every TREMBLE.gap s.
+//
+const TREMBLE = { px: 0.8, gap: 0.035 }
+//
 // Side on, his pupil goes over to the player (drawRunningHero's `glance`, the
 // ready screen) by these pictures of the run body, from nearly ahead of him to
 // the middle of his eye.
@@ -233,6 +237,10 @@ const NO_EYES = []
 // opens his eyes.
 //
 const DOZE_DELAY_SEC = 0.8
+//
+// With something to look at of his own accord (setLookAtPos) he first does so for WATCH_SEC.
+//
+const WATCH_SEC = 4
 const DOZE_LOOK_SEC = 0.25
 export const DOZE_CLOSE_SEC = 0.75
 const DOZE_LIDS = [0.25, 0.33, 0.41, 0.49, 0.57, 0.65, 0.73, 0.82]
@@ -434,6 +442,8 @@ export function create(config) {
     eyeTimer: 0,
     eyeWait: EYE_ANIM_MIN_DELAY + Math.random() * (EYE_ANIM_MAX_DELAY - EYE_ANIM_MIN_DELAY), // Seconds till the next idle look
     panic: false,
+    isTrembling: false,
+    watchedFor: 0,    // How long he has looked at something of his own accord since he stood still (WATCH_SEC)
     panicIn: 0,
     panicDir: -1,
     panicLook: null,
@@ -601,6 +611,15 @@ export function heroWinkSpriteName(prefix, side) {
  */
 export function setPanic(inst, on) {
   inst.panic = Boolean(on)
+}
+
+/**
+ * Has the hero tremble a little for fear, from side to side, as he stands.
+ * @param {Object} inst - Hero instance
+ * @param {boolean} on - Whether he does now
+ */
+export function setTrembling(inst, on) {
+  inst.isTrembling = on
 }
 
 /**
@@ -793,7 +812,7 @@ export function newShape() {
  */
 export function shapeNow(inst, out) {
   const { character: { pos, flipX }, airPoseOn, runPoseOn, direction } = inst
-  const shake = inst.panic ? inst.shake : NO_SHAKE
+  const shake = inst.panic || inst.isTrembling ? inst.shake : NO_SHAKE
   const isStanding = !airPoseOn && !runPoseOn
   const facing = isStanding ? (flipX ? -1 : 1) : direction
   const legs = airPoseOn ? inst.airLegs : runPoseOn ? inst.legs : inst.standLegs
@@ -885,6 +904,15 @@ export function shakeLeg(inst, leg) {
  */
 export function shakeOff(inst) {
   return inst.standLegsOn && HeroGesture.shudder(inst.gesture)
+}
+
+/**
+ * Whether he shakes himself or a leg now, to be rid of what sits on him.
+ * @param {Object} inst - Hero instance
+ * @returns {boolean}
+ */
+export function isShaking({ gesture }) {
+  return HeroGesture.isShuddering(gesture) || HeroGesture.legShake(gesture) !== null
 }
 
 /**
@@ -1237,6 +1265,7 @@ function onUpdate(inst) {
   //
   TouchControls.processVirtualJump()
   inst.panic && panicShake(inst, inst.k.dt())
+  inst.isTrembling && !inst.panic && tremble(inst, inst.k.dt())
   //
   // Lake drowning in forest — position/opacity are driven by the scene sink tween.
   //
@@ -2377,7 +2406,7 @@ function pushDrawScale(inst) {
 // The hero as he is, trembling in a panic (see PANIC_SHAKE).
 //
 function drawShaken(inst) {
-  const shake = inst.panic ? inst.shake : NO_SHAKE
+  const shake = inst.panic || inst.isTrembling ? inst.shake : NO_SHAKE
   if (!shake.x && !shake.y) {
     drawHero(inst)
     return
@@ -2993,6 +3022,16 @@ function tickGesture(inst, isMoving, isGrounded) {
   inst.dozeStill = still
 }
 //
+// To the other side once its time is up.
+//
+function tremble(inst, dt) {
+  inst.shakeIn -= dt
+  if (inst.shakeIn > 0) return
+  inst.shakeIn = TREMBLE.gap
+  inst.shake.x = inst.shake.x > 0 ? -TREMBLE.px : TREMBLE.px
+  inst.shake.y = 0
+}
+//
 // Whether he stands still under a dream's bubble: asleep, or about to be.
 //
 function isDreaming({ dreams, dozeStill }) {
@@ -3000,13 +3039,15 @@ function isDreaming({ dreams, dozeStill }) {
 }
 //
 // Counts how long he has stood still so; anything else wakes him, and
-// neither a look at something, a squat nor a shaken leg or body lets him doze off. Under
+// neither a look at something (one of his own accord for WATCH_SEC only), a squat nor a shaken leg or body lets him doze off. Under
 // a dream he does not wait to doze off again, nor squats, nor wakes as he shakes.
 //
 function tickDoze(inst) {
   inst.dreams && HeroGesture.putOffCrouch(inst.gesture)
   const awake = !inst.dozeStill || isGazing(inst) || (!inst.dreams && (HeroGesture.legShake(inst.gesture) !== null || HeroGesture.isShuddering(inst.gesture))) || HeroGesture.isDizzy(inst.gesture) || HeroGesture.isCrouching(inst.gesture) || HeroGesture.isLooking(inst.gesture)
-  inst.dozeT = awake ? 0 : Math.max(inst.dozeT, inst.dreams ? DOZE_DELAY_SEC : 0) + inst.k.dt()
+  const isWatching = Boolean(inst.lookAtPos) && !inst.dreams && inst.dozeStill && inst.watchedFor < WATCH_SEC && !(inst.dozeT > DOZE_DELAY_SEC)
+  inst.watchedFor = inst.dozeStill ? inst.watchedFor + (isWatching && !awake ? inst.k.dt() : 0) : 0
+  inst.dozeT = awake || isWatching ? 0 : Math.max(inst.dozeT, inst.dreams ? DOZE_DELAY_SEC : 0) + inst.k.dt()
 }
 //
 // A dozing hero's eyes: first they ease to straight ahead, then the lids

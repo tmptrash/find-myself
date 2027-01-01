@@ -264,6 +264,11 @@ const BEND_KEPT = 0.3
 const STEP_TRIGGER = 6
 const SETTLE_TRIGGER = 1.8
 const LAG_MOST = 15
+//
+// Every step is heard (cfg.onStep); two feet coming down within STEP_APART s
+// of each other, as a trot's pair does, are one footfall.
+//
+const STEP_APART = 0.03
 const TOE_DROOP = 0.11
 const FOOT_MIN_NARROW = 0.55
 const IK_SLACK = 0.01
@@ -391,13 +396,14 @@ const FLICK_WAIT_MIN = 1
 const FLICK_WAIT_MAX = 2.4
 const FLICK_LOUD = 0.35
 //
-// Apple: it is held this share of its radius in front of the mouth and a
-// little lower; the bug grabs it over GRAB_DURATION. Inside, it comes out
+// Apple: its jaws are in the near side of what is left of it (FruitBody.gripOf),
+// APPLE_HOLD_DROP of its radius over the middle of that, open by how high it is,
+// by HOLD_LEAST at the least; the bug grabs it over GRAB_DURATION. Inside, it comes out
 // for an apple after APPLE_NOTICE_DELAY (unless it hides scared). The apple
 // comes off the ground into its mouth over TAKE_SEC, once its jaws have no more than GRAB_NEAR px to go to it.
 //
-const APPLE_HOLD_AHEAD = 0.55
 const APPLE_HOLD_DROP = 0.15
+const HOLD_LEAST = 0.4
 const GRAB_DURATION = 0.12
 const APPLE_NOTICE_DELAY = 0.5
 const TAKE_SEC = 0.14
@@ -569,12 +575,13 @@ const pictureByK = new WeakMap()
  * @param {number} cfg.appleEndX - World X it goes for an apple on the ground up to, no farther (appleEnd)
  * @param {Object} [cfg.ants] - The forest's ants (ants.js): it eats one now and then (see setAnts)
  * @param {Object} [cfg.sound] - Sound instance (its tongue and its jaws are heard)
+ * @param {(x: number, y: number, run: number) => void} [cfg.onStep] - A foot comes down by a world point; run: 0 creeping … 1 at full run
  * @param {number} cfg.tunnelZ - Draw layer of the burrow (and the apples in its cave)
  * @param {number} cfg.z - Draw layer of the bug
  * @returns {Object|null} Bug inst (null if its pictures are not baked)
  */
 export function create(cfg) {
-  const { k, holeX, groundY, groundLine, lakeX2, treeX, levelInst, midges = null, ants = null, flower = null, predator = null, fieldTrampX = null, sound = null, lastTreeX, appleEndX, isCrawlerAsleep = null } = cfg
+  const { k, holeX, groundY, groundLine, lakeX2, treeX, levelInst, midges = null, ants = null, flower = null, predator = null, fieldTrampX = null, sound = null, lastTreeX, appleEndX, isCrawlerAsleep = null, onStep = null } = cfg
   const baked = pictureByK.get(k)
   if (!baked) return null
   const { bug, tunnel } = baked
@@ -584,6 +591,8 @@ export function create(cfg) {
   const inst = {
     k,
     sound,
+    onStep,
+    steppedAt: 0,
     bug,
     tunnel,
     holeX,
@@ -612,6 +621,7 @@ export function create(cfg) {
     slopeCos: 1,
     pile: [],
     put: null,
+    grips: null,
     meal: null,
     eating: null,
     eatX: 0,
@@ -806,6 +816,15 @@ export async function load(k) {
   const out = { bug, tunnel }
   pictureByK.set(k, out)
   return out
+}
+
+/**
+ * Where its mouth is.
+ * @param {Object} inst - Bug inst
+ * @returns {{x: number, y: number}} World point
+ */
+export function headPos(inst) {
+  return mouthWorld(inst)
 }
 
 /**
@@ -1333,8 +1352,7 @@ function tickTunnel(inst, dt) {
 // it) over the spot the apple goes to.
 //
 function tunnelStopX(inst) {
-  const hold = inst.fruit.r * inst.zoom * APPLE_HOLD_AHEAD
-  return tunnelSpot(inst).x - inst.bug.reach.low * inst.zoom - hold
+  return tunnelSpot(inst).x - (inst.bug.reach.low + inst.grips.right.ahead) * inst.zoom
 }
 //
 // The pile's next place for the apple it brings; before the pile for one it
@@ -1342,22 +1360,25 @@ function tunnelStopX(inst) {
 //
 function tunnelSpot(inst) {
   const count = inst.pile.length
-  return count < PILE_SIZE ? pileSpot(inst, count, inst.fruit.r) : eatSpot(inst, inst.fruit.r)
+  return count < PILE_SIZE ? pileSpot(inst, count, inst.fruit) : eatSpot(inst, inst.fruit)
 }
-function pileSpot(inst, i, r) {
+function pileSpot(inst, i, fruit) {
+  const { r } = fruit
   const slot = PILE_SLOTS[i]
   const x = inst.pileX + slot.dx * r
-  return { x, y: floorY(inst.tunnelFloor, x) - r * (1 + slot.up) + APPLE_FLOOR_SINK }
+  const off = FruitBody.lieOff(fruit)
+  return { x: x + off.x, y: floorY(inst.tunnelFloor, x) - r * (1 + slot.up) + APPLE_FLOOR_SINK + off.y }
 }
-function eatSpot(inst, r) {
-  const x = inst.pileX + EAT_DX * r
-  return { x, y: floorY(inst.tunnelFloor, x) - r + APPLE_FLOOR_SINK }
+function eatSpot(inst, fruit) {
+  const x = inst.pileX + EAT_DX * fruit.r
+  const off = FruitBody.lieOff(fruit)
+  return { x: x + off.x, y: floorY(inst.tunnelFloor, x) - fruit.r + APPLE_FLOOR_SINK + off.y }
 }
 //
 // Lowers its head and sets the apple down from its mouth to its spot.
 //
 function startPut(inst, eat) {
-  const spot = eat ? eatSpot(inst, inst.fruit.r) : pileSpot(inst, inst.pile.length, inst.fruit.r)
+  const spot = eat ? eatSpot(inst, inst.fruit) : pileSpot(inst, inst.pile.length, inst.fruit)
   inst.put = { ...spot, eat }
   inst.stateLeft = PUT_DURATION
   inst.headTarget = HEAD_GRAB_DIP
@@ -1566,8 +1587,8 @@ function finishPut(inst) {
 }
 function dropInTunnel(inst) {
   const { fruit } = inst
-  const { x, y } = mouthWorld(inst)
-  inst.loose.push(lieInCave(inst, fruit, x + inst.f * fruit.r * APPLE_HOLD_AHEAD, y, inst.vx * KNOCK_ON))
+  const { x, y } = letApple(inst)
+  inst.loose.push(lieInCave(inst, fruit, x, y, inst.vx * KNOCK_ON))
   inst.carrying = false
   inst.fruit = null
 }
@@ -1583,7 +1604,7 @@ function tickApple(inst, dt) {
     return startOuting(inst)
   }
   const dir = Math.sign(fruit.x - inst.x) || inst.facing
-  inst.goalX = fruit.x - dir * (inst.bug.reach.low + fruit.r * APPLE_HOLD_AHEAD)
+  inst.goalX = fruit.x - dir * (inst.bug.reach.low + FruitBody.gripOf(fruit, dir > 0 ? Math.PI : 0).ahead)
   if ((inst.goalX - inst.x) * dir > GRAB_NEAR) {
     walk(inst, dt, PARAMS.snatch)
     return
@@ -1606,6 +1627,7 @@ function tickGrab(inst, dt) {
   FruitBody.halt(inst.fruit)
   if (inst.stateLeft > 0) return
   inst.taken = { x: inst.fruit.x, y: inst.fruit.y, at: inst.time }
+  inst.grips = { right: FruitBody.gripOf(inst.fruit, Math.PI), left: FruitBody.gripOf(inst.fruit, 0) }
   TreeFruit.carryForestFruit(inst.fruit)
   inst.carrying = true
   restHead(inst)
@@ -1827,16 +1849,28 @@ function checkWater(inst) {
 // The apple out of its mouth, down onto the ground.
 //
 function throwApple(inst) {
-  const { x, y } = applePlace(inst)
+  const { x, y } = letApple(inst)
   TreeFruit.dropForestCarriedFruit(inst.fruit, x, y)
   inst.carrying = false
 }
 //
-// Where the apple in its mouth is.
+// Where the apple is as its jaws let go of it, turned as they held it.
 //
-function applePlace(inst) {
-  const mouth = mouthWorld(inst)
-  return { x: mouth.x + inst.f * inst.fruit.r * APPLE_HOLD_AHEAD, y: mouth.y }
+function letApple(inst) {
+  const head = headFrame(inst)
+  inst.fruit.angle = (inst.fruit.angle ?? 0) + head.a
+  return heldAt(inst, head)
+}
+//
+// Where the apple in its mouth is: what is left of it on the side it faces is between its jaws.
+//
+function heldAt(inst, head) {
+  const lips = headPoint(inst, inst.bug.lips)
+  const { ahead, drop } = gripNow(inst)
+  return framePoint(inst, head, { x: lips.x + ahead, y: lips.y + drop + inst.fruit.r * APPLE_HOLD_DROP })
+}
+function gripNow(inst) {
+  return sideOf(inst) > 0 ? inst.grips.right : inst.grips.left
 }
 //
 // It hops where it stands; facing away from the burrow it whips round to it
@@ -2530,7 +2564,7 @@ function jawTarget(inst) {
   if (inst.state === STATES.BITE) return inst.dropBitten ? JAW.SHUT : JAW.WIDE
   if (inst.state === STATES.EAT) return Math.min(JAW.WIDE, AppleMeal.jawsHeld(inst.eating) + AppleMeal.jawsAt(inst.eating))
   if (inst.chewLeft > 0) return CHEW_OPEN * (1 - Math.cos((CHEW_TIME - inst.chewLeft) * CHEW_HZ * Math.PI * 2)) / 2
-  return inst.carrying ? JAW.HOLD : AppleMeal.jawsHeld(inst.eating)
+  return inst.carrying ? JAW.HOLD * Math.max(HOLD_LEAST, gripNow(inst).tall) : AppleMeal.jawsHeld(inst.eating)
 }
 //
 // The way its pupil looks, on its head (each axis -1 … 1).
@@ -2641,7 +2675,19 @@ function stepLeg(inst, leg, share, lead) {
   !inst.floor && (leg.toU = Math.max(inst.lakeX2 + SHORE_FOOT, leg.toU))
   leg.footU = leg.fromU + (leg.toU - leg.fromU) * leg.stepT * leg.stepT * (3 - 2 * leg.stepT)
   leg.footLift = Math.sin(Math.PI * leg.stepT) * PARAMS.stepLift
-  leg.stepT >= 1 && (leg.stepping = false, leg.footLift = 0)
+  if (leg.stepT < 1) return
+  leg.stepping = false
+  leg.footLift = 0
+  soundStep(inst)
+}
+//
+// A foot has come down on the soil.
+//
+function soundStep(inst) {
+  if (inst.time - inst.steppedAt < STEP_APART) return
+  inst.steppedAt = inst.time
+  const { x, y } = mouthWorld(inst)
+  inst.onStep?.(x, y, inst.gait.on ? Math.min(1, inst.gait.pace / GAIT.lostAt) : 0)
 }
 //
 // Tongue: it takes aim at its prey, shoots out to it (following it), the
@@ -3164,19 +3210,18 @@ function drawLegPieces(inst, leg, pieces, { frame, spot, joints, footA }, color)
   drawPart(inst, frame, pieces[FOOT], joints[FOOT], flat + leg.footLift * TOE_DROOP, color, Math.max(FOOT_MIN_NARROW, Math.abs(spot.c)))
 }
 //
-// The apple in front of its mouth; while it puts one down, on its way from
+// The apple in its mouth, turned with its head; while it puts one down, on its way from
 // there to its spot.
 //
 function drawCarried(inst, head) {
   const { put, taken } = inst
   const u = put ? 1 - Math.max(0, inst.stateLeft) / PUT_DURATION : 0
-  const lips = headPoint(inst, inst.bug.lips)
-  const hold = framePoint(inst, head, { x: lips.x + inst.fruit.r * APPLE_HOLD_AHEAD, y: lips.y + inst.fruit.r * APPLE_HOLD_DROP })
+  const hold = heldAt(inst, head)
   const to = put ?? taken
   const share = put ? u : Math.max(0, 1 - (inst.time - taken.at) / TAKE_SEC)
   const x = hold.x + (to.x - hold.x) * share
   const y = hold.y + (to.y - hold.y) * share
-  TreeFruit.drawForestFruitAt(inst.k, inst.fruit, x, y, { zoom: inst.zoom, color: inst.tint })
+  TreeFruit.drawForestFruitAt(inst.k, inst.fruit, x, y, { zoom: inst.zoom, turned: head.a * (1 - share), color: inst.tint })
 }
 function showsTongue(inst) {
   return inst.tongue.phase === TONGUE.OUT || inst.tongue.phase === TONGUE.BACK

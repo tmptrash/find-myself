@@ -339,6 +339,15 @@ export function startle(inst) {
 }
 
 /**
+ * Where the stop it sits at or flies to is.
+ * @param {Object} inst - Valera inst
+ * @returns {number} World X
+ */
+export function goalX({ goal, scale }) {
+  return goal.x * scale
+}
+
+/**
  * Whether the animals round it mind it: asleep on its perch it does not stir, so
  * none of them does.
  * @param {Object} inst - Valera inst

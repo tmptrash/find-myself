@@ -104,6 +104,15 @@ export function isHeroUnseen(inst) {
 }
 
 /**
+ * The flown Valera's head while the camera goes off with it or is on it (for the hero to look after it).
+ * @param {Object|null} inst - Film inst
+ * @returns {{x: number, y: number}|null}
+ */
+export function flownAt(inst) {
+  return inst && (inst.phase === PHASE.LEAVE || inst.phase === PHASE.HOLD) ? inst.head : null
+}
+
+/**
  * True while the camera is away from the hero (on its way to Valera, on it,
  * or on its way back).
  * @param {Object|null} inst - Film inst

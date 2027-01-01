@@ -5,9 +5,10 @@ import * as Path from '../../../utils/root-path.js'
 import * as StalkRoot from '../../../utils/stalk-root.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as AntPlace from './forest-ant-place.js'
+import * as StalkLean from './forest-stalk-lean.js'
 import * as StalkLook from './forest-stalk-look.js'
 import * as StalkLeaves from './forest-stalk-leaves.js'
-import { addEyeBerry, addLid, addTaperedPass } from './forest-eye-berry.js'
+import { addEyeBerry, addLid, addSquint, addTaperedPass } from './forest-eye-berry.js'
 import { FOREST_PAL } from './forest-palette.js'
 import {
   drawStaticDecorSprite,
@@ -141,7 +142,7 @@ const JOLT_MAX_DT = 0.05
 // The hero among a stalk's leaves (his feet no higher than LEAF_HERO.tall px over its ground) brushes them: `reach` px to either side, with all his
 // strength at `run` px/s across and at `fall` px/s up or down.
 //
-const LEAF_HERO = { tall: 46, reach: 15, run: 420, fall: 620 }
+const LEAF_HERO = { tall: 35, reach: 15, run: 420, fall: 620 }
 const GIVE_SEED_MULT = 1000
 //
 // A segment is a bone of one length: swayed or knocked aside it leans, its
@@ -227,9 +228,14 @@ const CLEAR_KEY = '|clear-cave'
 const RGBA = 4
 const ALPHA_AT = 3
 //
-// Sway, side arms and the eye ring reach past the anchor X (culling pad).
+// Sway, a lean, side arms and the eye ring reach past the anchor X (culling pad).
 //
-const BUOY_CULL_PAD = 60
+const BUOY_CULL_PAD = 150
+//
+// A lean to the hero (forest-stalk-lean.js) bends the stalk little at its foot and the more the higher up: by this power of the height.
+//
+const LEAN_BEND = 1.6
+const SQUINT_LEAST = 0.02
 /**
  * Creates the chain-buoy decor inst for a set of ground-anchored spots.
  * @param {Object} cfg - Configuration
@@ -240,6 +246,7 @@ const BUOY_CULL_PAD = 60
  * @param {number} [cfg.platformXMargin] - Px past a platform's ends still under it
  * @param {{x1: number, x2: number}|null} [cfg.rootSpan] - World X span the roots keep inside (none: any)
  * @param {Array<{x1: number, y1: number, x2: number, y2: number}>} [cfg.shut] - World boxes no root comes into (the open cave)
+ * @param {(x: number, y: number) => void} [cfg.onCall] - An eye whistles to another one (forest-stalk-lean.js)
  * @returns {Object} Chain-buoy inst
  */
 export function create(cfg) {
@@ -284,9 +291,11 @@ export function create(cfg) {
       wanderLeft: 0,
       wanderAngle: Math.random() * Math.PI * 2,
       horizScales,
+      bends: horizScales.map((_, s) => ((s + 1) / segmentCount) ** LEAN_BEND),
       chainPts: Array.from({ length: segmentCount + 1 }, () => ({ x: spot.x, y: spot.groundY })),
       give: giveOf(seed, segmentCount * (spot.segmentLen ?? BUOY_SEGMENT_LEN_DEFAULT)),
       anger: 0,
+      ...StalkLean.newLean(),
       seesHero: false,
       look,
       leaves: StalkLook.leavesOf(seed, tall)
@@ -311,8 +320,14 @@ export function create(cfg) {
     prevHeroY: null,
     heroBody: { x: 0, reach: LEAF_HERO.reach, vx: 0, share: 0, fall: 0 },
     bodyBatch: PolyBatch.create(),
-    painted: StalkLook.create(k)
+    painted: StalkLook.create(k),
+    lean: null
   }
+  inst.lean = StalkLean.create({
+    eyeOf: buoy => getChainBuoyEyePos(buoy, inst.time),
+    isShown: buoy => !inst.hidden && isBuoyShown(inst, buoy),
+    onCall: (buoy, push) => callOut(inst, buoy, push, cfg.onCall)
+  })
   return inst
 }
 
@@ -340,13 +355,15 @@ export function clearRoots(inst, layers, buried = null) {
  * @param {Array<{x: number, y: number}>} [sights=[]] - Other things worth watching (world points)
  * @param {boolean} [seesHero=true] - False: the eyes do not look at the hero (he is unseen)
  * @param {Object|null} [predator=null] - Centipede inst whose head knocks the stalks too
+ * @param {{x: number, y: number, footY: number, isGrounded: boolean, isStill: boolean}|null} [stance=null] - How the hero is there for them to lean to (none: they do not)
  */
-export function onUpdate(inst, heroX, heroY, dt, sights = [], seesHero = true, predator = null) {
+export function onUpdate(inst, heroX, heroY, dt, sights = [], seesHero = true, predator = null, stance = null) {
   inst.time += dt
   const prevHeroX = inst.prevHeroX ?? heroX
   const hero = heroThrough(inst, heroX, heroY, dt)
   const crawler = crawlerHead(predator)
   const prevCrawlerX = inst.prevCrawlerX ?? crawler?.x
+  StalkLean.onUpdate(inst.lean, inst.buoys, seesHero ? stance : null, dt)
   inst.buoys.forEach(buoy => {
     updateBuoyBlink(buoy, dt)
     updateBuoyGaze(inst, buoy, seesHero ? heroX : null, heroY, sights, dt)
@@ -785,7 +802,12 @@ function updateBuoyAnger(buoy, dt) {
 }
 function pickBuoyTarget(buoy, eyeX, eyeY, heroX, heroY, sights, dt) {
   const target = buoy.target
-  buoy.seesHero = heroX != null && Math.hypot(heroX - eyeX, heroY - eyeY) < HERO_LOOK_REACH
+  buoy.seesHero = heroX != null && (buoy.isCalled || Math.hypot(heroX - eyeX, heroY - eyeY) < HERO_LOOK_REACH)
+  if (buoy.watches) {
+    target.x = buoy.watches.x
+    target.y = buoy.watches.y
+    return target
+  }
   if (buoy.seesHero) {
     target.x = heroX
     target.y = heroY
@@ -839,6 +861,14 @@ function throwOff(inst, buoy, onShake) {
   buoy.anger = 1
   const eye = getChainBuoyEyePos(buoy, inst.time)
   onShake(eye.x, eye.y)
+}
+//
+// A nod of its upper joints to a side, and a whistle.
+//
+function callOut(inst, buoy, push, onCall) {
+  buoy.joltV[buoy.joltV.length - 1] += push / buoy.give.dense
+  const eye = getChainBuoyEyePos(buoy, inst.time)
+  onCall?.(eye.x, eye.y)
 }
 function eyeTop(inst, buoy, out) {
   const eye = getChainBuoyEyePos(buoy, inst.time)
@@ -909,7 +939,7 @@ function buildBuoyChainPoints(buoy, time) {
   const points = buoy.chainPts
   points[0].x = x
   points[0].y = y
-  const scales = buoy.horizScales
+  const { horizScales: scales, bends } = buoy
   const basePhase = time * buoy.swaySpeed + buoy.seed
   const lag = buoy.swayLag
   const segLen = buoy.segmentLen
@@ -917,7 +947,7 @@ function buildBuoyChainPoints(buoy, time) {
   for (let i = 0; i < buoy.segmentCount; i++) {
     x += Math.sin(basePhase - i * lag) * scales[i]
     const pt = points[i + 1]
-    const wanted = x + buoy.joltD[i] * (JOLT_GAIN_FOOT + (JOLT_GAIN_TIP - JOLT_GAIN_FOOT) * (i + 1) / buoy.segmentCount)
+    const wanted = x + buoy.joltD[i] * (JOLT_GAIN_FOOT + (JOLT_GAIN_TIP - JOLT_GAIN_FOOT) * (i + 1) / buoy.segmentCount) + buoy.lean * bends[i]
     const across = Math.max(-maxAcross, Math.min(maxAcross, wanted - points[i].x))
     y -= Math.sqrt(segLen * segLen - across * across)
     pt.x = points[i].x + across
@@ -940,6 +970,7 @@ function addBuoyEye(inst, batch, buoy, points, colors, heroX, heroY) {
   const pupil = buoyPupilPos(eye.x, eye.y, heroX, heroY, scleraR, pupilR, inst.pupilScratch)
   const rim = inst.painted ? BUOY_PAINTED_RIM : BUOY_EYE_CONTOUR_EXTRA
   inst.painted ? PolyBatch.addDisc(batch, pupil.x, pupil.y, pupilR, colors.pupil, BUOY_PUPIL_SIDES) : addEyeBerry(batch, eye.x, eye.y, scleraR, pupil.x, pupil.y, pupilR, colors, rim)
+  buoy.squint > SQUINT_LEAST && addSquint(batch, eye.x, eye.y, scleraR, colors.stalk, colors.stalkContour, rim, buoy.squint)
   addLid(batch, eye.x, eye.y, scleraR, colors.stalk, colors.stalkContour, rim, buoy.lidClose)
 }
 //

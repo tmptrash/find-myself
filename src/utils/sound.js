@@ -179,13 +179,14 @@ const TAP_FROM = 0.001
 const footNoiseBy = new WeakMap()
 //
 // The birds of the forest, on kept chains of their own in the same way (BIRD_VOICES, each with its own side): a runner's foot
-// on the soil — a soft low pat, duller and rounder than the hero's step, the faster it runs the shorter (`run`: shares) — and a small
+// on the soil — a soft low pat, duller and rounder than the hero's step, the faster it runs the shorter (`run`: shares) —, the apple bug's, lower, softer the slower it goes (`creep`: share of it creeping) — and a small
 // bird's wingbeat, a breath of air through a band that sinks as the wing comes down. A song holds its side BIRD_SONG_TAIL s past its end.
 //
 const BIRD_VOICES = 6
 const BIRD_SONG_TAIL = 0.1
 const BIRD_LEAST = 0.002
 const BIRD_STEP = { time: 0.075, attack: 0.014, from: 420, to: 150, q: 0.3, fade: 0.2, run: 0.35 }
+const BUG_STEP = { time: 0.09, attack: 0.012, from: 340, to: 110, q: 0.4, fade: 0.2, run: 0.3, creep: 0.6 }
 const BIRD_FLAP = { time: 0.078, attack: 0.03, from: 950, to: 400, q: 0.75, fade: 0.2, stray: 0.12 }
 //
 // Forest spiky tomato burst: noise blast, sub thump and a short shard rattle.
@@ -827,6 +828,18 @@ export function playWink(instance, near, x) {
  */
 export function playBirdStep(instance, near, run, x) {
   playBirdPuff(instance, BIRD_STEP, 'lowpass', CFG.audio.sfx.birdStep * near, BIRD_STEP.time * (1 - BIRD_STEP.run * run), x)
+}
+
+/**
+ * The apple bug's foot on the soil.
+ * @param {Object} instance - Sound instance from create()
+ * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)
+ * @param {number} run - 0 (creeping) … 1 (running flat out)
+ * @param {number} x - World X it sounds from
+ */
+export function playBugStep(instance, near, run, x) {
+  const loud = BUG_STEP.creep + (1 - BUG_STEP.creep) * run
+  playBirdPuff(instance, BUG_STEP, 'lowpass', CFG.audio.sfx.bugStep * near * loud, BUG_STEP.time * (1 - BUG_STEP.run * run), x)
 }
 
 /**

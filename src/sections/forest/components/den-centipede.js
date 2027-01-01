@@ -16,8 +16,8 @@ import { drawStaticDecorSprite } from '../utils/forest-static-bake.js'
 // Once a bird is down in its cave it is after that one, whatever else it was about there, the hero bouncing on a stalk-eye by the mouth too.
 //
 // A bird that comes right in to peck at an apple (runner-birds.js) wakes it, and so does the hero down in its cave: it starts up and
-// is after him, out of the burrow and all the way to the left big tree. The hero in its way as it is after a bird it throws itself at. There it gives up, hisses, and walks home by and by, stopping to
-// taste the air. Under the right big tree it stops with its back below the stick, goes on, turns round, stops there once more on its way back and only
+// is after him, out of the burrow and all the way to the left big tree. The hero in its way as it is after a bird it throws itself at. There it gives up, hisses, and trots home, stopping to
+// taste the air. Under the right big tree it walks: it stops with its back below the stick, goes on, turns round, stops there once more on its way back and only
 // then goes home (TOUR); the hero in its way on the ground it throws itself at. That is when a stick can be dropped onto its back:
 // with it it goes by itself (predator.js): to and fro under the tree a few times, then home, at the hero if he comes near, and shakes the stick off before the
 // burrow; calmed down it goes in.
@@ -90,7 +90,7 @@ const REST = 4
 const FED = 2.5
 //
 // Woken by a bird it rears up for WAKE.bird s, by the hero for WAKE.hero s, then runs after it till its head is CHASE_SHORE px from the lake, or till the bird
-// has got past it. There it stands for LOST s, hissing till LOST_HISS of them are left. Walking home it goes and stops in turn (WALK, HALT: s; STROLL: px/s).
+// has got past it. There it stands for LOST s, hissing till LOST_HISS of them are left. Trotting home it goes and stops in turn (WALK, HALT: s; TROT: px/s).
 // The hero within SPOTS.far px of any of its body on the way (it feels him run up behind it), no higher than SPOTS.high over the ground, it runs at, for SPOTS.sec s at the
 // most, then has no mind to for SPOTS.tired s; nearer than SPOTS.close px it is at him for as long as he is there on the ground (his middle no higher than SPOTS.low).
 //
@@ -115,14 +115,16 @@ const ROUND_LIP = 25
 const CHASE_SHORE = 110
 const LOST = 2.4
 const LOST_HISS = 0.5
-const WALK = { least: 1.4, range: 2.2 }
-const HALT = { least: 0.5, range: 1.1 }
-const STROLL = { least: 62, range: 48 }
+const WALK = { least: 2.4, range: 2.4 }
+const HALT = { least: 0.3, range: 0.5 }
+const TROT = { least: 230, range: 50 }
 const SPOTS = { far: 150, close: 70, low: 60, high: 100, sec: 1.8, tired: 2.5 }
 //
 // Its walk under the right big tree: where its head goes in turn, px to the right of where the hanging stick comes down, and how long it stands there (s).
-// Its head HALF its length past that place, its middle is under the stick.
+// Its head HALF its length past that place, its middle is under the stick. It walks there (STROLL: px/s) till its head is UNDER.by px off that place, and is at its trot again UNDER.ease px farther.
 //
+const STROLL = { least: 62, range: 48 }
+const UNDER = { by: 210, ease: 130 }
 const HALF = 70
 const TOUR = [{ at: HALF, sec: 3 }, { at: 200, sec: 0 }, { at: -HALF, sec: 3 }, { at: -200, sec: 0.3 }]
 //
@@ -204,7 +206,7 @@ export function create(cfg) {
     nest,
     food,
     stickX,
-    tour: { at: TOUR.length, left: 0 },
+    tour: { at: TOUR.length, left: 0, pace: 0 },
     isHungry: false,
     meal: AppleMeal.create({ k, piece: food.piece, groundAt: floorAt, way: MEAL_WAY }),
     over: 0,
@@ -355,6 +357,17 @@ export function wantsApple(inst) {
  */
 export function chaserOf(inst) {
   return inst && !inst.isAfterHero && (inst.doing === DOING.WAKE || inst.doing === DOING.CHASE || isAmidChase(inst)) ? inst.head : null
+}
+
+/**
+ * Whether it goes for the hero now.
+ * @param {Object|null} inst - Den centipede inst
+ * @returns {boolean}
+ */
+export function goesForHero(inst) {
+  if (!inst) return false
+  const { doing, heard, isAfterHero } = inst
+  return doing === DOING.ATTACK || doing === DOING.OUT ? Boolean(heard.hero) : isAfterHero && (doing === DOING.WAKE || doing === DOING.CHASE)
 }
 
 /**
@@ -721,12 +734,18 @@ function chase(inst) {
   giveUp(inst)
 }
 function giveUp(inst) {
+  inst.prey = null
+  inst.goal.x = inst.head.x
+  stopAbroad(inst)
+}
+//
+// It has run far enough: left of the right big tree it has its walk under it before it on its way home.
+//
+function stopAbroad(inst) {
   const under = inst.stickX()
   under !== null && inst.head.x < under - HALF && startLeg(inst, 0)
   inst.doing = DOING.LOST
-  inst.prey = null
   inst.doingLeft = LOST
-  inst.goal.x = inst.head.x
 }
 //
 // He has got away: it hisses after it, then looks round.
@@ -739,12 +758,12 @@ function lose(inst, dt) {
   startBack(inst)
 }
 //
-// Home along the ground, walking and stopping in turn.
+// Home along the ground, trotting and stopping in turn.
 //
 function startBack(inst) {
   inst.doing = DOING.BACK
   inst.prey = null
-  inst.strollPace = laterOf(STROLL)
+  inst.strollPace = laterOf(TROT)
   inst.strollLeft = laterOf(WALK)
 }
 function walkBack(inst, dt) {
@@ -757,7 +776,7 @@ function walkBack(inst, dt) {
   inst.strollLeft -= dt
   if (inst.strollLeft <= 0) {
     const isHalt = inst.strollPace > 0
-    inst.strollPace = isHalt ? 0 : laterOf(STROLL)
+    inst.strollPace = isHalt ? 0 : laterOf(TROT)
     inst.strollLeft = laterOf(isHalt ? HALT : WALK)
   }
   if (head.x > mouthX - OUT.leash) inst.doing = DOING.HOME
@@ -771,6 +790,7 @@ function isOnTour(inst, dt) {
   if (tour.at >= TOUR.length || under === null) return false
   goal.x = under + TOUR[tour.at].at
   goal.yaw = goal.x > head.x + NEAR ? RIGHT : goal.x < head.x - NEAR ? LEFT : head.yaw
+  inst.strollPace = tour.pace + (TROT.least - tour.pace) * Math.max(0, Math.min(1, (Math.abs(head.x - under) - UNDER.by) / UNDER.ease))
   if (Math.abs(goal.x - head.x) > NEAR) return true
   tour.left -= dt
   if (tour.left <= 0) startLeg(inst, tour.at + 1)
@@ -779,7 +799,8 @@ function isOnTour(inst, dt) {
 function startLeg(inst, at) {
   inst.tour.at = at
   inst.tour.left = TOUR[at]?.sec ?? 0
-  inst.strollPace = laterOf(STROLL)
+  inst.tour.pace = laterOf(STROLL)
+  at >= TOUR.length && (inst.strollPace = laterOf(TROT))
 }
 //
 // The hero on the ground by it: at him.
@@ -853,8 +874,7 @@ function fleeOff(inst) {
   goal.yaw = LEFT
   if (head.x - escapeX > NEAR) return
   inst.escapeX = null
-  inst.doing = DOING.LOST
-  inst.doingLeft = LOST
+  stopAbroad(inst)
 }
 function goHome(inst) {
   const { head, nest, goal, body } = inst

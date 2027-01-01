@@ -482,14 +482,16 @@ export function forgetForestFruitBites(k, fruit) {
  * @param {number} y - World Y of its body's centre
  * @param {Object} [look] - How the carrier shows it
  * @param {number} [look.zoom=1] - Size factor round its centre
+ * @param {number} [look.turned=0] - Turned with the carrier (radians), over its own turn
  * @param {number} [look.opacity=1] - Opacity
  * @param {Object} [look.color] - Tint (Kaplay color), none by default
  * @param {number} [look.groundY] - World Y its leaf does not hang under (its own lowest by default)
  */
-export function drawForestFruitAt(k, fruit, x, y, { zoom = 1, opacity = 1, color = null, groundY = y + fruit.r * zoom } = {}) {
+export function drawForestFruitAt(k, fruit, x, y, { zoom = 1, turned = 0, opacity = 1, color = null, groundY = y + fruit.r * zoom } = {}) {
   const pic = fruit.picture
   if (!pic) return
-  const { r, angle = 0 } = fruit
+  const { r } = fruit
+  const angle = (fruit.angle ?? 0) + turned
   const sprite = bittenPicture(k, fruit)
   const paint = color ? { opacity, color } : { opacity }
   const share = (-r - pic.dy) / pic.h

@@ -3,6 +3,7 @@ import { getRGB } from '../../../utils/helper.js'
 import * as BirdBody from '../utils/forest-bird-body.js'
 import * as BirdStill from '../utils/forest-bird-still.js'
 import * as TreeBird from '../utils/forest-tree-bird.js'
+import * as BirdApple from '../utils/forest-bird-apple.js'
 import * as BirdHunt from '../utils/forest-bird-hunt.js'
 import * as BirdBlur from '../utils/forest-bird-blur.js'
 import { forestDepthBlurRadiusPx } from '../utils/forest-focus-depth.js'
@@ -13,7 +14,7 @@ import * as BirdSong from '../../../utils/bird-song.js'
 // the trees of the forest behind the level, each row of those with birds of its own. Now and then one flies over from a row to
 // the next: as it goes it gets smaller and paler, nearer to the colour of that row's trees, or bigger and brighter. An animal or the hero coming close scares it away,
 // a bomb's burst all of them (startle). They sing (bird-song.js): the farther back the row, the quieter and duller. Nobody sits by a hanging bomb.
-// Now and then one goes over to a swarm of flies and snaps a couple of them up in the air (forest-bird-hunt.js).
+// Now and then one goes over to a swarm of flies and snaps a couple of them up in the air (forest-bird-hunt.js), or to a ripe apple on the tree and pecks it (forest-bird-apple.js).
 //
 // A row (0: the level itself, then the near, the middle and the far one of the backdrop's) moves at its own pace behind the
 // camera: a bird's place is told in its row, and `shift` says how far that row is now off the world. ROWS: how big and how
@@ -71,6 +72,10 @@ const VEER_LONG = 1.5
 // Chasing a fly it turns round HUNTS.turn times as quick as else, its body goes along with its speed at HUNTS.bend a second, and it pecks with its head HUNTS.peck rad down.
 //
 const HUNTS = { calm: 170, scare: 115, least: 7, range: 11, first: 4, together: 2, reach: 1300, rear: -0.24, turn: 2.4, bend: 20, peck: 0.85 }
+//
+// To an apple one goes every PECKS.least..+range s (the first PECKS.first s on), as long as there is a ripe one in sight.
+//
+const PECKS = { least: 14, range: 16, first: 9 }
 //
 // A flight: PACE px/s and OVER s for its start and its landing, speeding up over the first UP of its time and slowing
 // down over the last DOWN; it goes in a bow ARC.share of the way high, no higher than ARC.most. It would rather go
@@ -176,18 +181,19 @@ const spot = { x: 0, y: 0 }
  * @param {number} [cfg.share=1] - How much of the level is there: so many of its birds (at least one a row)
  * @param {(song: Object, x: number, y: number, loud: number, dull: number) => ({hush: () => void, move: (x: number) => void}|null)} [cfg.onSing] - Without it none ever sings. One sings (BirdSong.create's song) at a world point, so loud and dull for its row; gives what breaks the song off and what tells where the bird is now; gives back what breaks the song off
  * @param {Object|null} [cfg.flies=null] - The flies they hunt (midges controller)
+ * @param {{ripe: () => Array<Object>, onPeck: (apple: Object, x: number, y: number, side: number) => void}|null} [cfg.apples=null] - The apples they peck: the ripe ones on the tree now; told of every peck
  * @param {(x: number, y: number, loud: number) => void} [cfg.onFlap] - One beats its wings at a world point, so loud for its row
  * @param {(x: number, y: number, vx: number, vy: number, tint: Object) => void} [cfg.onShed] - A feather comes off one on the wing at a world point, the bird going so fast (px/s), seen through that colour
  * @returns {Object|null} Birds inst, null if their picture is not there
  */
-export function create({ k, rows, greens: shades = CFG.visual.colors.palette.forestBird.greens, share = 1, isSharp = false, flies = null, onSing, onFlap, onShed }) {
+export function create({ k, rows, greens: shades = CFG.visual.colors.palette.forestBird.greens, share = 1, isSharp = false, flies = null, apples = null, onSing, onFlap, onShed }) {
   const body = TreeBird.create(k)
   if (!body) return null
   const greens = shades.map(green => getRGB(k, green))
   const first = Math.floor(Math.random() * greens.length)
   const voices = Math.random()
   const hazes = CFG.visual.colors.palette.forestBird.hazes.map((haze, i) => getRGB(k, rows[i]?.look?.haze ?? haze))
-  const inst = { k, flies, huntIn: HUNTS.first, onSing, onFlap, onShed, hazes, rows: rows.map((row, i) => newRow(row, i)), body, blur: isSharp ? null : BirdBlur.create(k), birds: [], shift: k.vec2(0, 0), far: [], farPoses: [], view: null, hidden: false }
+  const inst = { k, flies, apples, huntIn: HUNTS.first, peckIn: PECKS.first, onSing, onFlap, onShed, hazes, rows: rows.map((row, i) => newRow(row, i)), body, blur: isSharp ? null : BirdBlur.create(k), birds: [], shift: k.vec2(0, 0), far: [], farPoses: [], view: null, hidden: false }
   inst.rows.forEach((row, i) => {
     const count = Math.max(1, Math.round(row.look.birds * share))
     for (let n = 0; n < count; n++) {
@@ -220,6 +226,7 @@ export function onUpdate(inst, dt, dangers) {
   })
   callToSleepers(inst, dt, dangers)
   sendHunting(inst, dt, dangers)
+  sendPecking(inst, dt, dangers)
   takeFar(inst)
 }
 
@@ -703,7 +710,7 @@ function getReady(inst, bird, dt) {
   bird.left <= 0 && leave(inst, bird)
 }
 function leave(inst, bird) {
-  if (bird.goal.prey) return takeOffHunting(bird)
+  if (bird.goal.begin) return takeOffHunting(bird)
   seatOf(bird.place, spot)
   flyFrom(inst, bird, spot.x, spot.y)
 }
@@ -769,18 +776,35 @@ function turnOff(inst, bird, dangers, vx, vy) {
 // Now and then one that sits about doing nothing, the nearest to a swarm, goes to hunt there.
 //
 function sendHunting(inst, dt, dangers) {
-  const { flies, birds, view } = inst
+  const { flies, view } = inst
   if (!flies) return
   inst.huntIn -= dt
   if (inst.huntIn > 0) return
   inst.huntIn = laterOf(HUNTS)
-  if (birds.filter(({ state, goal }) => state === STATE.HUNT || goal?.prey).length >= HUNTS.together) return
   const prey = BirdHunt.pickPrey(flies, view, (x, y) => quietAt(x, y, dangers) > HUNTS.calm)
-  if (!prey) return
-  const farOf = ({ pose }) => Math.hypot(pose.x - prey.x, pose.y - prey.y)
+  prey && sendAfter(inst, prey, () => BirdHunt.create(prey))
+}
+//
+// Now and then one goes to peck an apple.
+//
+function sendPecking(inst, dt, dangers) {
+  const { apples, view } = inst
+  if (!apples) return
+  inst.peckIn -= dt
+  if (inst.peckIn > 0) return
+  inst.peckIn = laterOf(PECKS)
+  const picked = BirdApple.pick(apples.ripe(), view, (x, y) => quietAt(x, y, dangers) > HUNTS.calm)
+  picked && sendAfter(inst, picked.apple, () => BirdApple.create(picked))
+}
+//
+// Sends the nearest idle one after something off the branches, if not too many are about it already; `begin` makes what it does there.
+//
+function sendAfter({ birds }, { x, y }, begin) {
+  if (birds.filter(({ state, goal }) => state === STATE.HUNT || goal?.begin).length >= HUNTS.together) return
+  const farOf = ({ pose }) => Math.hypot(pose.x - x, pose.y - y)
   const bird = birds.filter(one => isIdle(one) && farOf(one) < HUNTS.reach).sort((a, b) => farOf(a) - farOf(b))[0]
   if (!bird) return
-  bird.goal = { x: prey.x, y: prey.y, row: 0, tree: -1, bird, prey }
+  bird.goal = { x, y, row: 0, tree: -1, bird, begin }
   makeReady(bird, false)
 }
 //
@@ -788,7 +812,7 @@ function sendHunting(inst, dt, dangers) {
 //
 function takeOffHunting(bird) {
   const { goal, place, from } = bird
-  bird.hunt = BirdHunt.create(goal.prey)
+  bird.hunt = goal.begin()
   place.bird = null
   bird.place = goal
   bird.goal = null
@@ -804,11 +828,12 @@ function takeOffHunting(bird) {
 //
 function hunt(inst, bird, dt, dangers) {
   const { aim, pose, place } = bird
-  const goesOn = BirdHunt.onUpdate(bird.hunt, inst.flies, bird, dt)
+  const [Way, food] = bird.hunt.apple ? [BirdApple, inst.apples] : [BirdHunt, inst.flies]
+  const goesOn = Way.onUpdate(bird.hunt, food, bird, dt)
   const { vx, vy } = bird.hunt
   place.x = bird.x
   place.y = bird.y
-  bird.turnT >= 1 && BirdHunt.isToTurn(bird.hunt, bird.way) && turnTo(bird, -bird.way)
+  bird.turnT >= 1 && Way.isToTurn(bird.hunt, bird.way) && turnTo(bird, -bird.way)
   beat(inst, bird, dt)
   bird.slope += (Math.atan2(vy, Math.abs(vx) + PACE * HALF) - bird.slope) * follow(HUNTS.bend, dt)
   const quick = Math.min(1, Math.abs(vx) / PACE)

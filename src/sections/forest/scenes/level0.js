@@ -48,6 +48,8 @@ import {
   onDrawFreshAppleLight,
   stirFreshApple,
   releaseForestAnchorFruit,
+  ripeForestTreeApples,
+  peckForestTreeApple,
   swingForestAnchorFruit,
   getFallenAnchorFruits,
   restoreFallenAnchorFruit,
@@ -89,6 +91,7 @@ import * as ForestFootParticles from '../utils/forest-foot-particles.js'
 import * as ChainBuoy from '../utils/forest-chain-buoy.js'
 import { forestEyeBerryColors } from '../utils/forest-eye-berry.js'
 import * as ChainEyeTramp from '../utils/forest-chain-eye-trampoline.js'
+import * as AppleCrumb from '../utils/forest-apple-crumb.js'
 import * as AppleRoll from '../utils/forest-apple-roll.js'
 import * as BombTree from '../utils/forest-bomb-tree.js'
 import * as EyeFlower from '../components/eye-flower.js'
@@ -927,6 +930,10 @@ const FOREST_EAR_TREE_TRUNK_OVERLAY_Z = GROUND_FRONT_Z + 2
 const FOREST_FALL_TWIG_FRONT_Z = FOREST_EAR_TREE_TRUNK_OVERLAY_Z - 0.5
 const FOREST_EAR_TREE_BRANCHES_Z = GROUND_FRONT_Z + 3
 const FOREST_SPIKY_TOMATO_Z = FOREST_EAR_TREE_BRANCHES_Z + 0.5
+//
+// A bird pecking an apple on the tree: how loud (of a runner's peck), crumbs at the most.
+//
+const APPLE_PECK = { loud: 0.6, crumbs: 2 }
 //
 // The knocked apple falls and lies in front of everything on the ground.
 //
@@ -2997,6 +3004,7 @@ function tickForestGrass(inst, dt) {
   ForestGrass.onUpdate(grass, dt, view)
   PlantSway.onUpdate(inst.plantSway, grass.movers, grass.moverCount, dt, view)
   inst.chainBuoys && ChainBuoy.brushLeaves(inst.chainBuoys, grass.movers, 1, grass.moverCount, dt)
+  inst.chainBuoys && ChainBuoy.onBirdsPassing(inst.chainBuoys, inst.runners, dt)
   WaterFlower.onHeroPassing(inst.waterFlower, char?.pos ? { x: char.pos.x, footY } : null, dt)
   for (let i = 1; i < grass.moverCount; i++) WaterFlower.onBrushed(inst.waterFlower, grass.movers[i], dt)
   WaterFlower.onCentipede(inst.waterFlower, forestCentipedeOut(inst)?.segments[0] ?? null, dt)
@@ -5119,6 +5127,10 @@ function createForestTreeBirds(inst) {
   inst.treeBirds = TreeBirds.create({
     k,
     flies: inst.midges,
+    apples: inst.treeApples && {
+      ripe: () => (showsApples(inst) ? ripeForestTreeApples(inst) : []),
+      onPeck: (apple, x, y, side) => onForestApplePeck(inst, apple, x, y, side)
+    },
     onSing: (song, x, y, loud, dull) => Sound.playBirdSong(inst.sound, song, Sound.heard(inst.sound, x, y, CFG.audio.hear.song) * loud, dull, x),
     onFlap: (x, y, loud) => Sound.playBirdFlap(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.wings) * loud, x),
     onShed: (x, y, vx, vy, tint) => Feathers.shed(inst.feathers, x, y, vx, vy, tint),
@@ -5132,6 +5144,7 @@ function createForestTreeBirds(inst) {
   inst.headBird = inst.treeBirds && HeadBird.create(inst.treeBirds)
   const groundAt = x => dustGroundAt(inst, x) ?? lakeSurfaceWorldYAt(inst, x)
   inst.feathers = Feathers.create({ k, groundAt })
+  inst.peckCrumbs = inst.treeApples && AppleCrumb.create({ k, piece: forestFruitPiece(k, inst.treeApples.picture), groundAt })
   inst.fallingLeaves = FallingLeaves.create({
     k,
     groundAt,
@@ -5153,6 +5166,15 @@ function updateForestTreeBirds(inst, dt) {
   TreeBirds.onUpdate(inst.treeBirds, dt, dangers)
   Feathers.isAny(inst.feathers) && tellForestFeathers(inst)
   Feathers.onUpdate(inst.feathers, dt)
+  inst.peckCrumbs && AppleCrumb.onUpdate(inst.peckCrumbs, dt)
+}
+//
+// A bird of the trees pecks an apple: a crumb or two of it fall, and by and by the apple itself.
+//
+function onForestApplePeck(inst, apple, x, y, side) {
+  Sound.playBugChew(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.step) * APPLE_PECK.loud, x)
+  AppleCrumb.spill(inst.peckCrumbs, x, y, 0, APPLE_PECK.crumbs)
+  peckForestTreeApple(inst, apple, side)
 }
 //
 // Who goes by the feathers that come down: the hero, the birds of the trees and on the ground, the apple bug, Valera, the centipede.
@@ -5172,6 +5194,7 @@ function tellFeathersOf(feathers, { rx, ry, up }, x, y, isThere) {
   Feathers.addBody(feathers, isThere ? x : 0, isThere ? y - up : 0, isThere ? rx : 0, ry)
 }
 function drawForestTreeBirds(inst, view) {
+  inst.peckCrumbs && AppleCrumb.onDraw(inst.peckCrumbs)
   Feathers.onDraw(inst.feathers, false, view)
   TreeBirds.onDraw(inst.treeBirds, BIRD_ROW.LEVEL, view)
 }

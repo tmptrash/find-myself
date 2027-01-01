@@ -83,6 +83,14 @@ const APPLE_SWING_KICK = 0.8
 const APPLE_SWING_STIFFNESS = 30
 const APPLE_SWING_DAMPING = 2.2
 const APPLE_SWING_REST = 0.002
+//
+// A bird's pecks (forest-bird-apple.js): each swings the apple by `kick` rad/s and leaves a little nick in its skin, `size` px in half its length, `thin` of that
+// across, aslant, its upper edge in the shade by `rim` px (a round pale one with a dark rim all round looked like an eye); `out` of
+// the apple's radius from its middle, up or down by up to `stray` of it. It holds `holds` of them; from then on every one may
+// bring it down, each the likelier by `falls`.
+// A nick is not a bite: the apple still rolls.
+//
+const PECKED = { kick: 0.7, size: { least: 1.4, range: 1.1 }, thin: 0.5, rim: 0.6, out: { least: 0.5, range: 0.32 }, stray: 0.45, holds: 7, falls: 0.3 }
 const RAD_TO_DEG = 180 / Math.PI
 //
 // The knocked apple's ground strip: this far from the trunk and from the
@@ -246,13 +254,42 @@ export function hasForestAnchorFruitDropInWorld(levelInst) {
 export function releaseForestAnchorFruit(levelInst) {
   const fruit = nextAnchorFruit(levelInst)
   if (!fruit) return false
-  fruit.attached = false
-  fruit.fromAnchorDrop = true
-  fruit.fallen = ++applesFallen
-  fruit.vy = 0
-  fruit.vx = 0
-  fruit.rollDir = hasToClear(levelInst, fruit) ? 1 : pickFruitLandRollDir(fruit.x, fruit.y)
+  comeLoose(levelInst, fruit)
   return true
+}
+
+/**
+ * The ripe apples that hang on the tree.
+ * @param {Object} levelInst - Forest level inst
+ * @returns {Array<Object>} Tree fruit spots
+ */
+export function ripeForestTreeApples(levelInst) {
+  return levelInst.treeFruitSpots?.filter(isRipeTreeApple) ?? []
+}
+
+/**
+ * Where the middle of an apple on the tree is now, swinging on its stem.
+ * @param {Object} fruit - Tree fruit spot
+ * @param {{x: number, y: number}} out - Written
+ */
+export function forestTreeAppleAt({ x, y, picture, swingAngle = 0 }, out) {
+  out.x = x + Math.sin(swingAngle) * picture.dy
+  out.y = y + (1 - Math.cos(swingAngle)) * picture.dy
+}
+
+/**
+ * A bird pecks an apple on the tree: it swings, a dent is left in it, and pecked often enough it comes down like one the hero knocks off.
+ * @param {Object} levelInst - Forest level inst
+ * @param {Object} fruit - Tree fruit spot, on the tree
+ * @param {number} side - The bird's side of it: -1 or 1
+ */
+export function peckForestTreeApple(levelInst, fruit, side) {
+  const { kick, size, out, stray, holds, falls } = PECKED
+  fruit.swingVel = (fruit.swingVel ?? 0) + kick * side
+  fruit.swingAngle ??= 0
+  const dent = { x: side * (out.least + Math.random() * out.range) * fruit.r, y: (Math.random() - 0.5) * 2 * stray * fruit.r, r: size.least + Math.random() * size.range, turn: Math.random() * Math.PI }
+  fruit.dents = [...(fruit.dents ?? []), dent]
+  Math.random() < (fruit.dents.length + 1 - holds) * falls && comeLoose(levelInst, fruit)
 }
 
 /**
@@ -478,7 +515,7 @@ export function removeForestCarriedFruit(levelInst, fruit) {
 export function forgetForestFruitBites(k, fruit) {
   if (fruit._bitten?.k === k) {
     unloadSprite(k, fruit._bitten.sprite)
-    unloadSprite(k, fruit._bitten.glow)
+    fruit._bitten.glow && unloadSprite(k, fruit._bitten.glow)
   }
   fruit._bitten = null
 }
@@ -644,10 +681,11 @@ function drawTreeApple(k, fruit, op, paint = null) {
   const width = pic.w * s
   const height = pic.h * s
   const swing = (fruit.swingAngle ?? 0) + (fruit.stir?.turn ?? 0)
+  const sprite = bittenPicture(k, fruit)
   if (swing === 0) {
     const pos = k.vec2(fruit.x + pic.dx * s, fruit.y + pic.dy)
     ripe < 1 && k.drawSprite({ sprite: pic.unripe, pos, width, height, ...paint, opacity: fade })
-    ripe > 0 && k.drawSprite({ sprite: pic.sprite, pos, width, height, ...paint, opacity: fade * ripe })
+    ripe > 0 && k.drawSprite({ sprite, pos, width, height, ...paint, opacity: fade * ripe })
     return
   }
   //
@@ -657,7 +695,7 @@ function drawTreeApple(k, fruit, op, paint = null) {
   const anchor = k.vec2(-2 * pic.dx / pic.w - 1, -1)
   const angle = swing * RAD_TO_DEG
   ripe < 1 && k.drawSprite({ sprite: pic.unripe, pos, anchor, angle, width, height, ...paint, opacity: fade })
-  ripe > 0 && k.drawSprite({ sprite: pic.sprite, pos, anchor, angle, width, height, ...paint, opacity: fade * ripe })
+  ripe > 0 && k.drawSprite({ sprite, pos, anchor, angle, width, height, ...paint, opacity: fade * ripe })
 }
 //
 // Size share of a growing apple: an ease-out that goes a little past full
@@ -712,6 +750,19 @@ function nextAnchorFruit(levelInst) {
   return levelInst.treeFruitSpots?.find(isRipeTreeApple) ?? null
 }
 //
+// Off the tree, from where it has swung to.
+//
+function comeLoose(levelInst, fruit) {
+  forestTreeAppleAt(fruit, fruit)
+  fruit.angle = fruit.swingAngle ?? 0
+  fruit.attached = false
+  fruit.fromAnchorDrop = true
+  fruit.fallen = ++applesFallen
+  fruit.vy = 0
+  fruit.vx = 0
+  fruit.rollDir = hasToClear(levelInst, fruit) ? 1 : pickFruitLandRollDir(fruit.x, fruit.y)
+}
+//
 // A new apple on the first free hang, already this old.
 //
 function sproutTreeApple(levelInst, age) {
@@ -729,11 +780,12 @@ function clamp01(v) {
   return Math.max(0, Math.min(1, v))
 }
 //
-// The fruit's picture with its bites cut out, re-baked only when a new bite
-// is taken (a handful of times per apple).
+// The fruit's picture with its bites cut out and the dents birds have pecked in it, re-baked only when a new one
+// is made (a handful of times per apple).
 //
 function bittenPicture(k, fruit) {
-  const version = fruit.biteVersion ?? 0
+  const { biteVersion = 0, biteLines = [], biteMarks = [], dents = [] } = fruit
+  const version = biteVersion + dents.length
   if (!version) return fruit.picture.sprite
   if (fruit._bitten?.k === k && fruit._bitten.version === version) return fruit._bitten.sprite
   const src = fruit.picture.canvas
@@ -745,15 +797,16 @@ function bittenPicture(k, fruit) {
   const scale = src.width / fruit.picture.w
   const cx = -fruit.picture.dx * scale
   const cy = -fruit.picture.dy * scale
-  fruit.biteLines.forEach(line => cutPastLine(ctx, cx, cy, line, line.at * scale))
-  fruit.biteMarks.forEach(mark => cutBite(ctx, cx + mark.x * scale, cy + mark.y * scale, mark.r * scale))
+  dents.forEach(dent => paintDent(ctx, cx + dent.x * scale, cy + dent.y * scale, dent.r * scale, dent.turn, PECKED.rim * scale))
+  biteLines.forEach(line => cutPastLine(ctx, cx, cy, line, line.at * scale))
+  biteMarks.forEach(mark => cutBite(ctx, cx + mark.x * scale, cy + mark.y * scale, mark.r * scale))
   const serial = (bittenSerialByK.get(k) ?? 0) + 1
   bittenSerialByK.set(k, serial)
   const sprite = `${fruit.picture.sprite}-bitten-${serial}`
   forgetForestFruitBites(k, fruit)
   k.loadSprite(sprite, canvas)
-  const glow = `${sprite}-glow`
-  k.loadSprite(glow, paintCutGlow(fruit, canvas, scale))
+  const glow = biteVersion ? `${sprite}-glow` : null
+  glow && k.loadSprite(glow, paintCutGlow(fruit, canvas, scale))
   fruit._bitten = { k, version, sprite, glow }
   return sprite
 }
@@ -826,6 +879,21 @@ function cutBite(ctx, x, y, r) {
   ctx.beginPath()
   ctx.arc(x, y, r, 0, Math.PI * 2)
   ctx.stroke()
+  ctx.restore()
+}
+//
+// A nick pecked in the skin: the flesh, its upper edge in the apple's shade.
+//
+function paintDent(ctx, x, y, r, turn, rim) {
+  const { dent, dentRim } = FOREST_PAL.forestTreeFruit
+  ctx.save()
+  ctx.globalCompositeOperation = 'source-atop'
+  ;[[dentRim, y - rim], [dent, y]].forEach(([color, top]) => {
+    ctx.fillStyle = color
+    ctx.beginPath()
+    ctx.ellipse(x, top, r, r * PECKED.thin, turn, 0, Math.PI * 2)
+    ctx.fill()
+  })
   ctx.restore()
 }
 //

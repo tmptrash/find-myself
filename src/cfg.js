@@ -552,6 +552,8 @@ export const CFG = {
         //
         forestTreeFruit: {
           light: PALETTE.gold5,        // The flesh of a bitten apple
+          dent: PALETTE.gold4,         // The flesh in a nick a bird has pecked in its skin
+          dentRim: PALETTE.rose1,      // The shaded edge of that nick
           cutGlow: '#FFCF4C',          // The gold light on its cut, as of what winks (halo.glow)
           unripeShade: PALETTE.green0, // Young apple: its red shadows turned green
           unripe: PALETTE.green2,      // Young apple: its red body turned green
@@ -698,8 +700,8 @@ export const CFG = {
           glint: '#fff8e8',            // Its glint
           maw: '#7a2f33',              // The inside of a singing one's mouth
           hazes: ['#316161', '#316161', '#60817a', '#8eaca4'],    // What they pale into in each row of trees (the first: the level's own, with none): those trees' own branches as they show on the screen
-          feather: '#a5b06a',          // A feather that came off a tree's bird, seen through its green
-          quill: '#e6e2bf',            // That feather's shaft
+          feather: '#97852e',          // A feather that came off a tree's bird, seen through its green: the middle tone of its painted wing
+          quill: '#c7af38',            // That feather's shaft: the light tone of that wing
           tints: ['#ffffff', '#fff0cf'],   // What each of the runners is seen through
           greens: ['#ffffff', '#e2ff9c', '#b4f59a', '#8fe8a8', '#9adfcf', '#c3d99a', '#a9b878', '#cfe27c', '#8fc07c', '#d9f2b8']    // The green birds, each seen through a mix of two next to each other: as painted, lime, grass, emerald, sea green, sage, olive, yellow green, moss, pale
         },

@@ -135,6 +135,11 @@ const JOLT_SUBSTEPS = 2
 const JOLT_HERO_BAND = 46
 const JOLT_HERO_FACE = 23
 const JOLT_CRAWLER_FACE = 16
+//
+// A runner bird knocks it with its breast, `face` px ahead of its middle, from `least` of the hero's knock as it walks to `most` of it at `run` px/s;
+// one leaping higher than `high` px goes over its foot.
+//
+const JOLT_BIRD = { face: 17, least: 0.5, most: 1, run: 330, high: 40 }
 const JOLT_HERO_FOOT_DROP = 38
 const JOLT_CRAWLER_BAND = 90
 const JOLT_MAX_STEP = 80
@@ -316,6 +321,7 @@ export function create(cfg) {
     visibleScratch: [],
     pupilScratch: { x: 0, y: 0 },
     sights: [],
+    passed: [],
     valeraSight: { x: 0, y: 0 },
     woodPlatformBands: woodPlatformBands ?? [],
     platformXMargin: platformXMargin ?? 36,
@@ -400,6 +406,25 @@ export function brushLeaves(inst, movers, from, count, dt) {
   for (const { x, leaves } of inst.buoys) {
     for (let i = from; i < count; i++) StalkLeaves.brush(leaves, x, movers[i], dt)
   }
+}
+
+/**
+ * Lets the runner birds knock the stalks they pass, the faster the harder.
+ * @param {Object} inst - Chain-buoy inst
+ * @param {Object|null} runners - Runner birds inst
+ * @param {number} dt - Frame delta
+ */
+export function onBirdsPassing(inst, runners, dt) {
+  if (!runners || runners.hidden || dt <= 0) return
+  const { passed } = inst
+  const { face, least, most, run, high } = JOLT_BIRD
+  runners.birds.forEach((bird, i) => {
+    const { x } = bird
+    const prevX = passed[i] ?? x
+    const force = least + (most - least) * Math.min(1, Math.abs(x - prevX) / dt / run)
+    bird.high < high && inst.buoys.forEach(buoy => knockBuoy(buoy, prevX, x, face, true, force))
+    passed[i] = x
+  })
 }
 
 /**
@@ -908,13 +933,13 @@ function eyeTop(inst, buoy, out) {
 // The knock: the hero (or the centipede's head) coming to the stalk's foot
 // at ground level kicks the spring along its way — his leading edge
 // (`face` px ahead of his middle the way he goes, this frame and the
-// last) crossing it.
+// last) crossing it; `force`: how hard, a share of the hero's knock.
 //
-function knockBuoy(buoy, prevX, x, face, onGround) {
+function knockBuoy(buoy, prevX, x, face, onGround, force = 1) {
   if (!onGround || buoy.joltCool > 0 || prevX === x || Math.abs(x - prevX) > JOLT_MAX_STEP) return
   const lead = Math.sign(x - prevX) * face
   if ((prevX + lead - buoy.x) * (x + lead - buoy.x) > 0) return
-  buoy.joltV[0] += Math.sign(x - prevX) * JOLT_IMPULSE / buoy.give.dense
+  buoy.joltV[0] += Math.sign(x - prevX) * JOLT_IMPULSE * force / buoy.give.dense
   buoy.joltCool = JOLT_COOLDOWN
 }
 //

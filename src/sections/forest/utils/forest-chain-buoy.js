@@ -469,6 +469,16 @@ export function antPlaces(inst, z, isShown) {
 }
 
 /**
+ * A bomb comes loose, or bursts: the eyes near enough shut and draw themselves up (forest-stalk-mood.js).
+ * @param {Object|null} inst - Eyes inst
+ * @param {number} x - World X of the bomb
+ * @param {boolean} hasBurst - It bursts, not only falls
+ */
+export function onBomb(inst, x, hasBurst) {
+  inst?.buoys.forEach(buoy => StalkMood.onBomb(buoy, x, hasBurst))
+}
+
+/**
  * Where birds sit down on them: on top of each eye, wherever it sways — till it shakes them off.
  * @param {Object} inst - Chain-buoy inst
  * @param {() => boolean} isShown - Whether they show now

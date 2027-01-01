@@ -2171,7 +2171,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       particles: inst.footParticles,
       sfx: sound,
       groundAt: groundYAt,
-      onDrop: () => Valera.startle(inst.valera),
+      onDrop: x => onForestBombDrop(inst, x),
       onExplode: (x, y) => onForestTomatoExplode(inst, x, y)
     })
     inst.heroGaze = createForestHeroGaze(inst)
@@ -7232,7 +7232,15 @@ function onForestTomatoExplode(inst, x, y) {
   inst.dangers && Dangers.onBurst(inst.dangers, x, y, inst.k.time())
   TreeBirds.startle(inst.treeBirds, x, y)
   RunnerBirds.startle(inst.runners, x)
+  ChainBuoy.onBomb(inst.chainBuoys, x, true)
   kickForestHero(inst, x)
+}
+//
+// One comes loose: Valera flies up, the stalk-eyes by its tree shut.
+//
+function onForestBombDrop(inst, x) {
+  Valera.startle(inst.valera)
+  ChainBuoy.onBomb(inst.chainBuoys, x, false)
 }
 //
 // The bomb's kick under the hero's feet, the harder the nearer it burst: not on a branch, in the water, under the

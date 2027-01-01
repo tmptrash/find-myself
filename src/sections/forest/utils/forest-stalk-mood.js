@@ -1,5 +1,5 @@
 //
-// What a stalk-eye (forest-chain-buoy.js) is up to on its own: it dozes off now and then, and is afraid of the centipede.
+// What a stalk-eye (forest-chain-buoy.js) is up to on its own: it dozes off now and then, and is afraid of the centipede and of bombs.
 //
 // SLEEP. Left alone for WAIT s (nobody under it: the hero within ALONE px wakes it, or a knock on its stalk) its lid grows heavy: by DOZE (s, how far it is down) it
 // comes down, flies up again, and shuts, its stalk sinking over in an arc (DROOP) to a side. It sleeps for LASTS s, rocking and snuffling as it
@@ -7,6 +7,8 @@
 //
 // FEAR. With any part of the centipede by its foot (`reach` px aside, `tall` px over or under the ground line) it shuts its eye, draws itself up straight, longer by `stretch`,
 // and does not stir; it stays so for `after` s once that is gone. FEAR.up, FEAR.down: how fast it comes and goes (1/s).
+// So it does before a bomb: one that comes loose within BOMB.drop px of it, and one that bursts within BOMB.burst px. The farther, the later the noise gets to
+// it (BOMB.pace px/s) and the sooner it is over it: BOMB.holds s right by it, BOMB.least s at the end of its reach.
 //
 const WAIT = { least: 14, range: 28 }
 const AGAIN = 5
@@ -19,6 +21,7 @@ const BREATH = { sec: 3.4, out: 0.45 }
 const SITS = { least: 4, range: 4 }
 const STARTLE = 130
 const FEAR = { reach: 75, tall: 90, stretch: 0.13, after: 1.3, up: 9, down: 2.2, least: 0.01 }
+const BOMB = { drop: 330, burst: 750, pace: 3200, holds: 3.2, least: 1.2 }
 const TAU = Math.PI * 2
 
 /**
@@ -28,7 +31,7 @@ const TAU = Math.PI * 2
 export function newMood() {
   return {
     sleep: { isOn: false, t: 0, wait: pick(WAIT), lasts: 0, side: 1, breath: 0, hasBird: false, sat: 0, sits: 0 },
-    fear: { level: 0, left: 0 }
+    fear: { level: 0, left: 0, comesIn: 0, holds: 0 }
   }
 }
 
@@ -55,6 +58,20 @@ export function onUpdate(buoy, hero, foe, onBreath, dt) {
   sleep.sat = sleep.hasBird ? sleep.sat + dt : 0
   if (sleep.hasBird ? sleep.sat > sleep.sits : sleep.t > sleep.lasts) wake(buoy)
   sleep.hasBird = false
+}
+
+/**
+ * A bomb comes loose, or bursts: whoever is near enough is frightened.
+ * @param {Object} buoy - The eye
+ * @param {number} x - World X of the bomb
+ * @param {boolean} hasBurst - It bursts, not only falls
+ */
+export function onBomb({ x: eyeX, fear }, x, hasBurst) {
+  const far = Math.abs(x - eyeX)
+  const reach = hasBurst ? BOMB.burst : BOMB.drop
+  if (far > reach) return
+  fear.comesIn = far / BOMB.pace
+  fear.holds = BOMB.holds + (BOMB.least - BOMB.holds) * far / reach
 }
 
 /**
@@ -142,7 +159,12 @@ function pick({ least, range }) {
 function fearOn(buoy, foe, dt) {
   const { fear } = buoy
   const isBy = foe !== null && foe.some(({ x, y }) => Math.abs(x - buoy.x) < FEAR.reach && Math.abs(y - buoy.groundY) < FEAR.tall)
-  fear.left = isBy ? FEAR.after : Math.max(0, fear.left - dt)
+  fear.left = isBy ? Math.max(FEAR.after, fear.left) : Math.max(0, fear.left - dt)
+  fear.comesIn -= dt
+  if (fear.holds > 0 && fear.comesIn <= 0) {
+    fear.left = Math.max(fear.left, fear.holds)
+    fear.holds = 0
+  }
   const wanted = Number(fear.left > 0)
   fear.level += (wanted - fear.level) * Math.min(1, dt * (wanted ? FEAR.up : FEAR.down))
   if (!wanted && fear.level < FEAR.least) fear.level = 0

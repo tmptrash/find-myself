@@ -186,7 +186,7 @@ const KICK = { hz: 2.2, up: 7, out: 4.5, in: 1.5, knee: 0.7 }
 // own. A foot that would come out over an edge stays where it stood.
 // The foot up a slope is not set out into it, nor its knee: that leg stuck out of him sideways as a
 // stump. The steeper the ground rises to its side (over UPHILL.look px; UPHILL.full px up a px: all of it) the
-// more it stands straight under its hip, short, at least UPHILL.long px of it.
+// more it stands straight under its hip, short, at least UPHILL.long px of it; so it does by how much higher than the other foot it stands.
 //
 const CROUCH_OVER = 4
 const CROUCH_AT = [-9, 0, 9]
@@ -194,6 +194,11 @@ const CROUCH_FLAT = HeroPicture.FEET_Y - HeroPicture.BODY_BOTTOM_Y
 const CROUCH_MOST = 16
 const CROUCH_SPREAD = 3
 const CROUCH_KNEE = 1
+//
+// His knee comes out no farther than its foot has (KNEE_PAST px over it at the most): over an edge or down a slope the foot stays right under
+// its hip, and a knee bent out of that leg stood off it as a hook.
+//
+const KNEE_PAST = 0.3
 const UPHILL = { look: 8, full: 0.6, long: 5 }
 //
 // Gait, one cycle per RUN_CYCLE_SEC, the legs half a cycle apart: a foot
@@ -496,11 +501,12 @@ export function poseStand(inst, cfg) {
     const footY = ground === null ? leg.hy + REACH : Math.max(leg.hy, ground - legR(inst, i) - lift)
     const out = side * splayOf(footY + lift - leg.hy)
     if (crouch > 0) {
-      const free = 1 - uphillOf(groundAt, leg.fx, side, y + hip.y - HALF) * crouch
+      const free = 1 - uphillOf(inst, i, groundAt, leg.fx, side, y + hip.y - HALF) * crouch
       const spot = seatOf(groundAt, leg.fx, (out + side * CROUCH_SPREAD * crouch) * free, y + hip.y - HALF, leg.hy + REACH + legR(inst, i))
       leg.fx = spot.x
       const seatY = spot.ground === null ? footY : Math.max(leg.hy, spot.ground - legR(inst, i) - lift)
       solveKnee(leg, leg.fx, seatY, side, STAND_KNEE_SHARE + (CROUCH_KNEE - STAND_KNEE_SHARE) * crouch * free)
+      holdKnee(leg, side)
     } else {
       leg.fx += out + side * (shake?.out ?? 0) * SHAKEN.out
       const way = cfg.turn ? side + (cfg.turn.facing - side) * cfg.turn.share : side
@@ -736,17 +742,26 @@ function crouchSink(inst, x, y, groundAt) {
 function foldOf(inst, i, hip, y, groundAt) {
   const side = Math.sign(hip.x - HALF) || 1
   const hipY = y + hip.y - HALF
-  const uphill = uphillOf(groundAt, inst.legs[i].fx, side, hipY)
+  const uphill = uphillOf(inst, i, groundAt, inst.legs[i].fx, side, hipY)
   const { ground } = seatOf(groundAt, inst.legs[i].fx, side * (STAND_SPLAY + CROUCH_SPREAD) * (1 - uphill), hipY, Infinity)
   return ground === null ? Infinity : ground - legR(inst, i) - UPHILL.long * uphill - (hipY - HIP_TUCK + inst.shift)
 }
 //
-// How steep the ground rises to a foot's own side (0 … 1, see UPHILL).
+// How steep the ground rises to a foot's own side, by it or up to it from the other foot (0 … 1, see UPHILL).
 //
-function uphillOf(groundAt, x, side, hipY) {
+function uphillOf(inst, i, groundAt, x, side, hipY) {
   const here = slopeAt(groundAt, x, hipY)
   const there = slopeAt(groundAt, x + side * UPHILL.look, hipY)
-  return here === null || there === null ? 0 : Math.max(0, Math.min(1, (here - there) / UPHILL.look / UPHILL.full))
+  const aside = here === null || there === null ? 0 : (here - there) / UPHILL.look
+  return Math.max(0, Math.min(1, Math.max(aside, riseBetween(inst, i)) / UPHILL.full))
+}
+//
+// How steep it is up to a foot from the other one (one that hangs over an edge: as steep as can be).
+//
+function riseBetween({ ground, hips }, i) {
+  const other = ground[1 - i]
+  if (ground[i] === null) return 0
+  return other === null ? UPHILL.full : (other - ground[i]) / Math.abs(hips[1 - i].x - hips[i].x)
 }
 //
 // The ground by a foot up a slope, looked for from still higher where the soil reaches over that too.
@@ -790,6 +805,21 @@ function solveKnee(leg, footX, footY, facing, bendShare = 1) {
   const bend = kneeBend(reach, rise, midY, minKneeY) * bendShare
   leg.kx = leg.hx + ux * reach / 2 - uy * bend * side
   leg.ky = midY + rise * bend
+}
+//
+// A squatting leg's knee brought back towards the line from its hip to its foot till it is no farther out than the foot (see KNEE_PAST).
+//
+function holdKnee(leg, side) {
+  const footOut = side * (leg.fx - leg.hx)
+  const kneeOut = side * (leg.kx - leg.hx)
+  const most = Math.max(0, footOut) + KNEE_PAST
+  if (kneeOut <= most) return
+  const midX = (leg.hx + leg.fx) / 2
+  const midY = (leg.hy + leg.fy) / 2
+  const midOut = footOut / 2
+  const share = (most - midOut) / (kneeOut - midOut)
+  leg.kx = midX + (leg.kx - midX) * share
+  leg.ky = midY + (leg.ky - midY) * share
 }
 //
 // How far the knee sits off the hip–foot line: the bones' full bend, eased

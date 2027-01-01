@@ -56,7 +56,7 @@ const TOMATO_GROW_MIN_SCALE = 0.12
  * @param {Object} cfg.particles - Forest foot-particle inst for the burst into leaves
  * @param {Object} cfg.sfx - Sound inst for the explosion
  * @param {function(number): number} cfg.groundAt - The ground's Y at a world X, where a falling bomb bursts
- * @param {Function} [cfg.onDrop] - () => void as one comes loose and starts to fall
+ * @param {Function} [cfg.onDrop] - (x) => void as one comes loose and starts to fall
  * @param {Function} [cfg.onExplode] - (x, y) => void after a burst
  * @returns {Object} Bomb inst
  */
@@ -219,7 +219,7 @@ function joltTomato(inst, tomato) {
   tomato.hits += 1
   if (tomato.hits < TOMATO_HITS_TO_DROP) return
   tomato.state = STATE_FALL
-  inst.onDrop?.()
+  inst.onDrop?.(tomato.x)
 }
 function updateTomato(inst, tomato, dt) {
   if (tomato.state === STATE_HANG) {

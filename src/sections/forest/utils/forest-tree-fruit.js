@@ -3,6 +3,7 @@ import * as Sound from '../../../utils/sound.js'
 import * as Body from './forest-fruit-body.js'
 import { FOREST_PAL, forestRgb } from './forest-palette.js'
 import { applyForestFilmGrainToCanvas } from './forest-parallax-grain.js'
+import * as BakeCache from '../../../utils/bake-cache.js'
 import { unloadSprite } from '../../../utils/sprite-unload.js'
 
 //
@@ -779,7 +780,8 @@ function clamp01(v) {
 }
 //
 // The fruit's picture with its bites cut out and the dents birds have pecked in it, re-baked only when a new one
-// is made (a handful of times per apple).
+// is made (a handful of times per apple). Each has a texture of its own: room given back on a page of many is never
+// filled again, so the bites took a new page of 4 MB every few minutes.
 //
 function bittenPicture(k, fruit) {
   const { biteVersion = 0, biteLines = [], biteMarks = [], dents = [] } = fruit
@@ -802,7 +804,8 @@ function bittenPicture(k, fruit) {
   bittenSerialByK.set(k, serial)
   const sprite = `${fruit.picture.sprite}-bitten-${serial}`
   forgetForestFruitBites(k, fruit)
-  k.loadSprite(sprite, canvas)
+  k.loadSprite(sprite, canvas, { singular: true })
+  BakeCache.freeCanvas(canvas)
   fruit._bitten = { k, version, sprite }
   return sprite
 }

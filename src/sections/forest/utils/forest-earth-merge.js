@@ -1,8 +1,11 @@
+import * as BakeCache from '../../../utils/bake-cache.js'
+import * as RowStrip from './forest-row-strip.js'
 //
 // Bakes the static earth band and the static sprites drawn over it under the
 // ground line (tree roots, the bug's burrow, buoy stalks) into
-// one sprite, once per live Kaplay instance. Each of those sprites otherwise
-// covers its rect of the screen again every frame on top of the band.
+// one picture, once per live Kaplay instance. Each of those sprites otherwise
+// covers its rect of the screen again every frame on top of the band. The picture is wider than a
+// texture may be on a phone (2048 px): it goes to the GPU in strips (forest-row-strip.js).
 //
 const MERGED_SPRITE = 'forest-earth-merged'
 const RGBA = 4
@@ -11,7 +14,7 @@ const mergedByK = new WeakMap()
 
 /**
  * Merges the band and the given layers (back to front, in the order the game
- * drew them) into one sprite. The sprite starts at the highest layer top, so
+ * drew them) into one picture. It starts at the highest layer top, so
  * rows of a layer tucked above the band's top edge survive. Pixels are read
  * back from the layers' textures, so callers keep their usual bakes. A layer
  * whose texture cannot be read stays out of the merge and keeps being drawn
@@ -20,47 +23,27 @@ const mergedByK = new WeakMap()
  * engine (the menu) draw the same sprites on their own.
  * @param {Object} cfg - Merge configuration
  * @param {Object} cfg.k - Kaplay instance
- * @param {string} cfg.band - Earth band sprite name
+ * @param {HTMLCanvasElement} cfg.band - The earth band's picture: painted on and given back here
  * @param {number} cfg.bandY - World Y of the band's top edge (its left edge is world x 0)
  * @param {Array<{sprite: string, x: number, y: number, opacity?: number}>} cfg.layers - Static layers over the band
  * @param {Array<{x1: number, x2: number}>} [cfg.excludeSpans=[]] - World X spans where something live draws between the band and the layers
- * @returns {{sprite: string, y: number, h: number, merged: Set<string>}|null} Merged sprite, its world top and height
+ * @returns {{strips: Object, y: number, merged: Set<string>}} The picture's strips (strip-page.js), its world top and the sprites it holds
  */
 export function create(cfg) {
   const { k, band, bandY, layers, excludeSpans = [] } = cfg
   const cached = mergedByK.get(k)
   if (cached) return cached
-  const bandCanvas = readSpriteCanvas(k, band)
-  if (!bandCanvas) return null
-  const parts = layers
-    .map(layer => ({ layer, canvas: readSpriteCanvas(k, layer.sprite) }))
-    .filter(part => part.canvas && !excludeSpans.some(span => overlapsSpan(part, span)))
-  const topY = Math.min(bandY, ...parts.map(part => Math.round(part.layer.y)))
-  const canvas = document.createElement('canvas')
-  canvas.width = bandCanvas.width
-  canvas.height = bandCanvas.height + bandY - topY
-  const ctx = canvas.getContext('2d')
-  ctx.drawImage(bandCanvas, 0, bandY - topY)
-  parts.forEach(part => {
-    ctx.globalAlpha = part.layer.opacity ?? 1
-    ctx.drawImage(part.canvas, Math.round(part.layer.x), Math.round(part.layer.y) - topY)
-  })
-  k.loadSprite(MERGED_SPRITE, canvas)
-  const inst = {
-    sprite: MERGED_SPRITE,
-    y: topY,
-    h: canvas.height,
-    merged: new Set(parts.map(part => part.layer.sprite))
-  }
-  parts.forEach(part => { part.canvas.width = 0 })
-  bandCanvas.width = 0
-  canvas.width = 0
+  const topY = Math.min(bandY, ...layers.map(layer => Math.round(layer.y)))
+  const canvas = topY === bandY ? band : raised(band, bandY - topY)
+  const merged = layInto(canvas.getContext('2d'), k, layers, topY, excludeSpans)
+  const inst = { strips: RowStrip.create(k, MERGED_SPRITE, canvas), y: topY, merged }
+  BakeCache.freeCanvas(canvas)
   mergedByK.set(k, inst)
   return inst
 }
 
 /**
- * The merged sprite this engine has already (an entry made it), or none.
+ * The merged picture this engine has already (an entry made it), or none.
  * @param {Object} k - Kaplay instance
  * @returns {Object|undefined} Result of create
  */
@@ -70,16 +53,16 @@ export function madeOn(k) {
 
 /**
  * Tells the level's decor owners which of their sprites the merged earth
- * sprite already holds.
+ * already holds.
  * @param {Array<Object|null>} owners - Component insts whose layers were passed to create
- * @param {{merged: Set<string>}|null} earth - Result of create
+ * @param {{merged: Set<string>}} earth - Result of create
  */
 export function markMerged(owners, earth) {
-  owners.forEach(owner => { owner && (owner.earthMerged = earth?.merged ?? null) })
+  owners.forEach(owner => { owner && (owner.earthMerged = earth.merged) })
 }
 
 /**
- * Whether the merged earth sprite already holds this owner's sprite (the
+ * Whether the merged earth already holds this owner's sprite (the
  * owner then skips drawing it).
  * @param {Object} owner - Component inst marked by markMerged
  * @param {string} sprite - Sprite name
@@ -139,8 +122,38 @@ function readTexturePixels(gl, glTex, x, y, w, h) {
   gl.deleteFramebuffer(fb)
   return pixels
 }
-function overlapsSpan(part, span) {
-  return part.layer.x < span.x2 && part.layer.x + part.canvas.width > span.x1
+//
+// The band with so many empty rows over it, itself given back.
+//
+function raised(band, rows) {
+  const canvas = document.createElement('canvas')
+  canvas.width = band.width
+  canvas.height = band.height + rows
+  canvas.getContext('2d').drawImage(band, 0, rows)
+  BakeCache.freeCanvas(band)
+  return canvas
+}
+//
+// Paints the layers, each read back and given back in its turn (all of them at once were 20 MB more
+// for a phone to hold), and tells which were. The context comes as its painter left it.
+//
+function layInto(ctx, k, layers, topY, excludeSpans) {
+  const merged = new Set()
+  ctx.save()
+  ctx.resetTransform()
+  ctx.globalCompositeOperation = 'source-over'
+  layers.forEach(({ sprite, x, y, opacity = 1 }) => {
+    const part = readSpriteCanvas(k, sprite)
+    if (!part) return
+    if (!excludeSpans.some(span => x < span.x2 && x + part.width > span.x1)) {
+      ctx.globalAlpha = opacity
+      ctx.drawImage(part, Math.round(x), Math.round(y) - topY)
+      merged.add(sprite)
+    }
+    BakeCache.freeCanvas(part)
+  })
+  ctx.restore()
+  return merged
 }
 function unpremultiply(pixels) {
   for (let i = 0; i < pixels.length; i += RGBA) {

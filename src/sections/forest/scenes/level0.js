@@ -27,7 +27,7 @@ import {
   forestDepthBlurRadiusPx
 } from '../utils/forest-focus-depth.js'
 import * as StartBubble from '../components/start-bubble.js'
-import { unloadSprite } from '../../../utils/sprite-unload.js'
+import * as BakeCache from '../../../utils/bake-cache.js'
 import * as CavePeek from '../../cave/components/cave-peek.js'
 import { releaseForestArt } from '../utils/forest-menu-bg.js'
 import * as CaveAtlas from '../../cave/utils/cave-atlas.js'
@@ -483,10 +483,6 @@ const PAR_SKY_WORLD_Y = TOP_MARGIN
 const PAR_SKY_WORLD_H = FLOOR_Y - TOP_MARGIN
 const PAR_STATIC_WORLD_Y = FLOOR_Y - Hills.ROOM
 const PAR_STATIC_WORLD_H = CAVE_BAND_H + Hills.ROOM
-//
-// The plain earth band, drawn until (or if) the merged earth sprite exists.
-//
-const FOREST_PLAIN_EARTH = { sprite: BG_STATIC_COLOR, y: PAR_STATIC_WORLD_Y, h: PAR_STATIC_WORLD_H }
 //
 // Layer follow speeds — fraction of camera scroll (1.0 = locked to the world).
 // One speed per depth row, shared by that row's trees and bushes (they sit on
@@ -1584,7 +1580,7 @@ export function releaseForestBackdrop(k) {
   const rows = parallaxRowsByK.get(k)
   if (!rows) return
   rows.forEach(StripPage.release)
-  unloadSprite(k, BG_STATIC_COLOR)
+  letGoOfEarthBand(k)
   parallaxRowsByK.delete(k)
   CavePeek.release(k)
 }
@@ -2283,7 +2279,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       onCovered: () => triggerForestTouchDeath(inst, DEATH_BY_ANTS)
     })
     createForestPlantRootsLayer(k, inst)
-    leftTree && !inst.earth?.merged.has(leftTree.roots.sprite) && k.add([
+    leftTree && !inst.earth.merged.has(leftTree.roots.sprite) && k.add([
       k.sprite(leftTree.roots.sprite),
       k.pos(leftTree.roots.x, leftTree.roots.y),
       k.z(CFG.visual.zIndex.platforms - 2)
@@ -3301,14 +3297,15 @@ async function buildParallaxSprites(k, onStep, isStale = null) {
   }, { blurRadius: forestDepthBlurRadiusPx('nearground'), grade: FOREST_LAYER_GRADE.near })
   onStep && await onStep(3, 4)
   if (isStale?.()) return
-  soilFrontsByK.set(k, EarthBand.create({
-    k,
+  const { canvas, fronts } = EarthBand.picture({
     sprite: BG_STATIC_COLOR,
     box: { x1: LEFT_MARGIN, y1: PAR_STATIC_WORLD_Y, x2: LEFT_MARGIN + GAME_W, y2: PLAYFIELD_EARTH_BOTTOM_Y },
     room: { x: 0, y: PAR_STATIC_WORLD_Y, w: WORLD_W, h: PAR_STATIC_WORLD_H },
     seed: EARTH_GRAIN_SEED,
     trim: cutEarthToGround
-  }))
+  })
+  soilFrontsByK.set(k, fronts)
+  earthBandByK.set(k, canvas)
   bakeEdgeEarth(k)
   Soil.release()
   onStep && await onStep(4, 4)
@@ -3485,6 +3482,10 @@ function forestLakeWaterX2() {
 // found as the band is painted, once per live Kaplay instance.
 //
 const soilFrontsByK = new WeakMap()
+//
+// The earth band painted for this k, till it is merged with what lies in it (mergeForestEarth).
+//
+const earthBandByK = new WeakMap()
 //
 // Chain-buoy decor spots — spread across the level, skipping the band around
 // the big tree (which gets the ear-trees instead, see buildForestEarTreeSpots).
@@ -4834,30 +4835,15 @@ function visibleWorldXRange(inst, extraPad = PARALLAX_DRAW_CULL_PAD) {
   return { left: camX - half, right: camX + half }
 }
 //
-// Draws only the on-screen slice of a world-anchored sprite (0..WORLD_W).
+// Draws what is in sight of the level's earth ({strips, y}: its picture's strips, its world top).
 //
-function drawWorldSpriteClipped(k, inst, earth, opacity = 1) {
-  const { left: visLeft, right: visRight } = visibleWorldXRange(inst)
-  const clipLeft = Math.max(0, visLeft)
-  const clipRight = Math.min(WORLD_W, visRight)
-  if (clipRight <= clipLeft + 1) return
-  drawWorldSpriteSlice(k, clipLeft, clipRight, earth, opacity)
-}
-//
-// One horizontal slice of the earth sprite ({sprite, y, h}: world top, height).
-//
-function drawWorldSpriteSlice(k, x1, x2, earth, opacity = 1) {
-  const w = x2 - x1
-  const opts = {
-    sprite: earth.sprite,
-    pos: k.vec2(x1, earth.y),
-    width: w,
-    height: earth.h,
-    quad: { x: x1 / WORLD_W, y: 0, w: w / WORLD_W, h: 1 },
-    anchor: 'topleft'
-  }
-  opacity < 0.999 && (opts.opacity = opacity)
-  k.drawSprite(opts)
+function drawForestEarth(inst, earth) {
+  if (!earth) return
+  const { left, right } = visibleWorldXRange(inst)
+  const view = inst._earthView ??= { left: 0, top: -Infinity, right: 0, bottom: Infinity }
+  view.left = left
+  view.right = right
+  StripPage.onDraw(earth.strips, view, 0, earth.y)
 }
 //
 // World Y from which the opaque near row hides everything behind it across
@@ -5037,7 +5023,7 @@ function enableCanvasLinearFilter(canvas) {
 }
 //
 // Merges the earth band and the static decor under the ground line into one
-// sprite (forest-earth-merge.js), back to front in the order their z drew
+// picture (forest-earth-merge.js), back to front in the order their z drew
 // them: buoy stalks, left tree and stumps' roots, the bug's tunnel,
 // bomb tree roots, shore tree roots. Decor over the open cave stays apart.
 //
@@ -5050,7 +5036,7 @@ function mergeForestEarth(inst, leftTree) {
   const bombRoots = BombTree.undergroundLayers(inst.earTrees)
   const earth = EarthMerge.create({
     k,
-    band: BG_STATIC_COLOR,
+    band: earthBandByK.get(k),
     bandY: PAR_STATIC_WORLD_Y,
     layers: [
       ...ChainBuoy.undergroundLayers(inst.chainBuoys),
@@ -5065,12 +5051,17 @@ function mergeForestEarth(inst, leftTree) {
   })
   EarthMerge.markMerged([inst.chainBuoys, inst.appleBug, inst.earTrees, inst.shoreTree], earth)
   //
-  // What only the merged sprite was made of goes off the GPU: the plain
+  // What only the merged picture was made of is let go of: the plain
   // band and the stalk-eyes' roots are never drawn again.
   //
-  earth && unloadSprite(k, BG_STATIC_COLOR)
-  earth && ChainBuoy.releaseRoots(inst.chainBuoys)
+  letGoOfEarthBand(k)
+  ChainBuoy.releaseRoots(inst.chainBuoys)
   return earth
+}
+function letGoOfEarthBand(k) {
+  const band = earthBandByK.get(k)
+  band && BakeCache.freeCanvas(band)
+  earthBandByK.delete(k)
 }
 //
 // Where the bomb trees' roots are, for the right stump's to keep off.
@@ -5367,10 +5358,10 @@ function onDrawWorld(inst) {
   // Back-to-front: everything behind the near forest row goes through one
   // half-resolution offscreen pass, then the near row (its bushes are baked
   // onto its trees). Parallax tree sprites extend below the ground line, so
-  // the baked static earth+underground sprite covers that bleed in one draw.
+  // the baked static earth+underground picture covers that bleed in one draw.
   //
   shows(inst, Layers.LAYER.BACKDROP) && drawForestParallaxRows(inst)
-  drawWorldSpriteClipped(k, inst, inst.earth ?? EarthMerge.madeOn(k) ?? FOREST_PLAIN_EARTH, 1)
+  drawForestEarth(inst, inst.earth ?? EarthMerge.madeOn(k))
   drawEdgeEarth(inst)
   inst.pit && ForestCave.onDraw(inst.pit)
 }
@@ -7569,7 +7560,7 @@ function onBranchTrampolineBounce(inst) {
 // True when parallax static layer exists from prewarm.
 //
 function forestParallaxSpritesPrewarmed(k) {
-  return Boolean((k.getSprite(BG_STATIC_COLOR) || EarthMerge.madeOn(k)) && parallaxRowsByK.get(k)?.has(BG_PAR_TREE1_COLOR))
+  return Boolean((earthBandByK.has(k) || EarthMerge.madeOn(k)) && parallaxRowsByK.get(k)?.has(BG_PAR_TREE1_COLOR))
 }
 //
 // Layout for anchor-fruit placement on the main tree canopy.

@@ -32,16 +32,26 @@ export function open() {
  */
 export function create(cfg) {
   const { k, sprite, singular = false } = cfg
+  const { canvas, fronts } = picture(cfg)
+  k.loadSprite(sprite, canvas, { singular })
+  BakeCache.freeCanvas(canvas)
+  return fronts
+}
+
+/**
+ * The same strip as a picture in memory, for one that is only painted on or too wide for a texture.
+ * @param {Object} cfg - As create's (`k` and `singular` are not asked for)
+ * @returns {{canvas: HTMLCanvasElement, fronts: Array<Object>}} The picture (its owner gives it back) and the stones in front of roots
+ */
+export function picture(cfg) {
+  const { sprite } = cfg
   const fronts = BakeCache.json(SCOPE, sprite + FRONTS)
   const kept = fronts && BakeCache.image(SCOPE, sprite)
-  const strip = kept ? { canvas: kept, fronts } : paint(cfg)
-  k.loadSprite(sprite, strip.canvas, { singular })
-  if (!kept) {
-    BakeCache.keepImage(SCOPE, sprite, strip.canvas)
-    BakeCache.keepJson(SCOPE, sprite + FRONTS, strip.fronts)
-  }
-  BakeCache.freeCanvas(strip.canvas)
-  return strip.fronts
+  if (kept) return { canvas: kept, fronts }
+  const strip = paint(cfg)
+  BakeCache.keepImage(SCOPE, sprite, strip.canvas)
+  BakeCache.keepJson(SCOPE, sprite + FRONTS, strip.fronts)
+  return strip
 }
 
 /**

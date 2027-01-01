@@ -75,8 +75,8 @@ const LAKE_EASE = 2
 // has gone over to them: from PAIR_OUT px outside either all the way within
 // PAIR_RAMP px of his way, eased at PAIR_EASE per s, there and back. A view
 // narrower than the two are apart (a screen held upright) is left as it is.
-// Held (`heldFor` > 0: they die) they are kept in view wherever he goes — he
-// himself PAIR_HERO px inside it —, and a narrow view goes over to one of
+// Held (`heldFor` > 0: they die) they are kept in view wherever he goes, however
+// fast — he himself PAIR_HERO px inside it —, and a narrow view goes over to one of
 // them (`lookX`).
 //
 const PAIR_MARGIN = 90
@@ -116,6 +116,7 @@ export function create(k) {
     aimRate: AIR_RATE,
     lake: 0,
     pairDx: 0,
+    ledX: 0,
     lead: Lead.create(k),
     frameRgb: getRGB(k, CAVE_CFG.colors.frame)
   }
@@ -179,6 +180,8 @@ export function follow(inst, x, y, vy, grounded = false, pair = null) {
   const ledX = clampX(inst, x + Lead.update(inst.lead, inst.k, x, inst.winW))
   const leads = Lead.leads(inst.lead)
   leads && Lead.settle(inst.lead, x, ledX)
+  if (pair?.heldFor > 0) inst.pairDx -= ledX - inst.ledX
+  inst.ledX = ledX
   inst.pairDx += (toPair(inst, x, ledX, pair) - inst.pairDx) * (1 - Math.exp(-PAIR_EASE * dt))
   const aimX = clampX(inst, ledX + inst.pairDx)
   inst.camX = leads ? aimX : approach(inst.camX, aimX, t, dt)

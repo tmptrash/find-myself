@@ -10,8 +10,8 @@ import * as Valera from '../components/valera.js'
 // him (see isHeroUnseen): he is not on the screen.
 //
 // The player running or jumping calls it back: from wherever it is it comes over to the hero in CALLED_SEC and does
-// not go after that flight again. A key held since before it left counts only once it has been held for HELD_SEC more: he
-// mostly runs or jumps as Valera takes off, and would never see it fly.
+// not go after that flight again. But for the first SEE_OFF_SEC of a flight it stays with Valera whatever he does: he mostly
+// runs or jumps as Valera takes off, and would never see it fly. Only a hero on the move after that calls it back, be it that the key is held since before.
 //
 // The camera flies like one held in hands: over TRAVEL_SEC it eases from the
 // hero to the flying Valera (a smoothstep), its aim trailing Valera softly
@@ -27,7 +27,7 @@ const HOLD_SEC = 1.7
 const TRAVEL_SEC = 1.3
 const RETURN_SEC = 1.5
 const CALLED_SEC = 0.55
-const HELD_SEC = 0.7
+const SEE_OFF_SEC = 2.4
 const AIM_RATE = 7
 const SWING_PX = 28
 const SWING_IN_SEC = 1
@@ -65,9 +65,9 @@ export function create(cfg) {
     u: 0,
     from: 0,
     returnSec: RETURN_SEC,
-    // The player has called the camera back from this flight; how long a key held since before it still does not
+    // The player has called the camera back from this flight; how long he cannot yet (s)
     isCalledBack: false,
-    heldLeft: 0,
+    seeOffLeft: 0,
     time: 0,
     swingT: Infinity,
     head: { x: 0, y: 0 },
@@ -206,16 +206,16 @@ function tickPhase(inst, dt) {
   inst.phase === PHASE.RETURN && tickReturn(inst, dt)
 }
 //
-// The keys let go of once, the next press counts at once.
+// Run or jump calls the camera back, once Valera has been seen off.
 //
 function heedPlayer(inst, dt, isSteered) {
-  inst.heldLeft = isSteered ? inst.heldLeft - dt : 0
-  if (!isSteered || inst.heldLeft > 0 || inst.phase === PHASE.IDLE || inst.returnSec === CALLED_SEC) return
+  inst.seeOffLeft = Math.max(0, inst.seeOffLeft - dt)
+  if (!isSteered || inst.seeOffLeft > 0 || inst.phase === PHASE.IDLE || inst.returnSec === CALLED_SEC) return
   inst.isCalledBack = true
   startReturn(inst, CALLED_SEC)
 }
 function startLeave(inst) {
-  inst.heldLeft = HELD_SEC
+  inst.seeOffLeft = SEE_OFF_SEC
   inst.returnSec = RETURN_SEC
   inst.phase = PHASE.LEAVE
   inst.u = 0

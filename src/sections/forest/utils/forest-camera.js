@@ -202,11 +202,11 @@ export function followHero(inst, heroX, heroY, pixelAlignX = true, freeY = false
   //
   // A film (Valera's flight) aims the camera at something else than the hero:
   // as far as it has taken over (filmShare 0..1) the camera centres on that
-  // point — no upright look-ahead, and free to rise above the playfield's top
-  // (its sky band shows there) instead of keeping the hero's framing.
+  // point — no upright look-ahead, and no hero's framing, but never above the
+  // playfield's top: the trees of the rows behind end there.
   //
   const clamped = clampCamY(inst, keepGround(inst, followY(inst, heroY, freeY) - inst.raise, heroY, freeY))
-  const targetY = filmShare > 0 ? clamped + (Math.min(inst.maxCamY, heroY) - clamped) * filmShare : clamped
+  const targetY = filmShare > 0 ? clamped + (clampCamY(inst, heroY) - clamped) * filmShare : clamped
   inst.camY += (targetY - inst.camY) * Math.min(1, inst.k.dt() * (filmShare > 0 ? FILM_FOLLOW_Y_RATE : FOLLOW_Y_RATE))
   placeCamera(inst, heroX, pixelAlignX, filmShare)
 }

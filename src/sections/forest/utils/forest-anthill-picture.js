@@ -1,7 +1,8 @@
 import { CFG } from '../../../cfg.js'
 import * as Plan from './forest-anthill-plan.js'
+import * as QueenTurn from './forest-anthill-queen-turn.js'
 import { FOREST_LAYER_GRADE, FOREST_GRAIN_BLOCK_PX, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
-import { cutPicture, forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
+import { cutPicture, cutsOf } from './forest-picture.js'
 //
 // The pictures of the anthill, cut from assets/forest/anthill.png once per live k: the nest cut open in the
 // soil with what is kept in it, its mound and the queen, no ants (these live: components/ants.js).
@@ -28,6 +29,11 @@ const QUEEN_SCALE = 0.72
 //
 const WIPED = [[41, 58], [52, 53.5], [59, 48.5], [65, 45], [72, 42.4], [90, 42.4], [97, 44], [108, 46.5], [113, 45], [122, 44], [122, 70], [41, 70]]
 const STEPS = 12
+//
+// Her turn is TURNS pictures (forest-anthill-queen-turn.js), painted for each of STANDS: how her legs stand as she stops, after an even or an odd step.
+//
+const TURNS = 22
+const STANDS = 2
 const LEGS = {
   near: [{ hip: 69, foot: 54, turn: 0 }, { hip: 79, foot: 73, turn: 1 }, { hip: 90, foot: 103, turn: 0 }],
   far: [{ hip: 73, foot: 62, turn: 1 }, { hip: 83, foot: 86, turn: 0 }, { hip: 93, foot: 112, turn: 1 }],
@@ -37,9 +43,8 @@ const LEGS = {
 // How far she goes with one step (world px).
 //
 export const STEP = LEGS.stride * Plan.SCALE * QUEEN_SCALE
-const SPRITE = { nest: 'forest0-anthill-nest-v3', mound: 'forest0-anthill-mound-v3', queen: 'forest0-anthill-queen-v3' }
+const SPRITE = { nest: 'forest0-anthill-nest-v3', mound: 'forest0-anthill-mound-v3', queen: 'forest0-anthill-queen-v3', queenTurn: 'forest0-anthill-queen-turn' }
 const GRAIN_SEED = 8311
-const image = lazyPicture(URL)
 const bakedFor = new WeakMap()
 
 /**
@@ -50,30 +55,29 @@ const bakedFor = new WeakMap()
  */
 export async function load(k) {
   if (bakedFor.has(k)) return bakedFor.get(k)
-  const img = await pictureOf(image)
+  const pieces = await cutsOf(URL, cutPieces)
   if (bakedFor.has(k)) return bakedFor.get(k)
-  if (!img) return null
-  const pieces = cutPieces(img)
+  if (!pieces) return null
+  const [nest, mound, queen, queenTurn] = pieces
   bakedFor.set(k, {
-    nest: finish(k, pieces.nest, SPRITE.nest, NEST, GRAIN_SEED),
-    mound: finish(k, pieces.mound, SPRITE.mound, MOUND, GRAIN_SEED + 1),
-    queen: finishQueen(k, pieces.queen)
+    nest: finish(k, nest, SPRITE.nest, NEST, GRAIN_SEED),
+    mound: finish(k, mound, SPRITE.mound, MOUND, GRAIN_SEED + 1),
+    queen: { ...finishQueen(k, queen), turn: finishTurn(k, queenTurn) }
   })
-  forgetPicture(image)
   return bakedFor.get(k)
 }
 
 /**
  * The pictures baked for a k.
  * @param {Object} k - Kaplay instance
- * @returns {{nest: Object, mound: Object, queen: Object}|null} Each { sprite, x, y, w, h }: world px from the mound's middle on the ground's line; the queen's `w` and `h` only, one of her `frames` of two steps; null: not baked
+ * @returns {{nest: Object, mound: Object, queen: Object}|null} Each { sprite, x, y, w, h }: world px from the mound's middle on the ground's line; the queen's `w` and `h` only, one of her `frames` of two steps, and her `turn` alike, from right to left, a row of `frames` for each of the two ways her legs stand; null: not baked
  */
 export function get(k) {
   return bakedFor.get(k) ?? null
 }
 function cutPieces(img) {
   const scale = Plan.SCALE * DENSITY
-  return { nest: cutPicture(img, NEST.rect, scale), mound: cutPicture(img, MOUND.rect, scale), queen: cutPicture(img, QUEEN.rect, scale * QUEEN_SCALE) }
+  return [cutPicture(img, NEST.rect, scale), cutPicture(img, MOUND.rect, scale), cutPicture(img, QUEEN.rect, scale * QUEEN_SCALE), cutTurn(img)]
 }
 function finish(k, canvas, sprite, { at }, seed) {
   const [w, h] = [canvas.width / DENSITY, canvas.height / DENSITY]
@@ -107,6 +111,33 @@ function finishQueen(k, canvas) {
   k.loadSprite(SPRITE.queen, sheet, { sliceY: STEPS, singular: true, filter: 'linear' })
   canvas.width = step.width = sheet.width = 0
   return { sprite: SPRITE.queen, w: width / DENSITY, h: height / DENSITY, frames: STEPS }
+}
+//
+// Her turn on one sheet, a column for each of the two ways she stands, graded and grained as her steps are.
+//
+function cutTurn(img) {
+  const painting = cutPicture(img, QUEEN.rect, 1)
+  wipeLegs(painting.getContext('2d', { willReadFrequently: true }), 1)
+  const scale = Plan.SCALE * DENSITY * QUEEN_SCALE
+  const views = QueenTurn.paint({ painting, legs: LEGS, footAt, colors: CFG.visual.colors.palette.antQueen, scale, count: TURNS, stands: STANDS })
+  const [{ width, height }] = views
+  const sheet = document.createElement('canvas')
+  sheet.width = width * STANDS
+  sheet.height = height * TURNS
+  const ctx = sheet.getContext('2d')
+  views.forEach((view, i) => {
+    applyForestLayerGradeToCanvas(view, { ...FOREST_LAYER_GRADE.material, grainBlockSize: FOREST_GRAIN_BLOCK_PX }, GRAIN_SEED + 2)
+    ctx.drawImage(view, i % STANDS * width, Math.floor(i / STANDS) * height)
+    view.width = 0
+  })
+  painting.width = 0
+  return sheet
+}
+function finishTurn(k, sheet) {
+  const [w, h] = [sheet.width / STANDS / DENSITY, sheet.height / TURNS / DENSITY]
+  k.loadSprite(SPRITE.queenTurn, sheet, { sliceX: STANDS, sliceY: TURNS, singular: true, filter: 'linear' })
+  sheet.width = 0
+  return { sprite: SPRITE.queenTurn, w, h, frames: TURNS, stands: STANDS }
 }
 function wipeLegs(ctx, scale) {
   ctx.save()

@@ -16,17 +16,16 @@ const RAD_TO_DEG = 180 / Math.PI
 const REST = { least: 1.8, range: 4.2, short: 0.25, again: 0.35 }
 const CRAWL = { pace: 8.5, ease: 3, least: 2.5, near: 4, back: 0.35 }
 //
-// She turns round in TURN s, seen from her front halfway: THIN of her length then.
+// She turns round in TURN s by way of the viewer, treading round: pictures of their own (forest-anthill-queen-turn.js).
 //
-const TURN = 0.7
-const THIN = 0.34
+const TURN = 1.3
 const HALF = 0.5
 
 /**
  * Puts her in her chamber.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay instance
- * @param {{sprite: string, w: number, h: number, frames: number}} cfg.picture - Her steps (forest-anthill-picture.js)
+ * @param {{sprite: string, w: number, h: number, frames: number, turn: Object}} cfg.picture - Her steps and her turn (forest-anthill-picture.js)
  * @param {number} cfg.x - World X of the chamber's middle
  * @param {number} cfg.y - World Y of her middle
  * @param {number} cfg.room - How far from the chamber's middle hers may be (px)
@@ -34,7 +33,7 @@ const HALF = 0.5
  * @returns {Object} Queen inst
  */
 export function create({ k, picture, x, y, room, at }) {
-  return { k, picture, x, room, at, goal: at, way: 1, pace: 0, steps: 0, turnT: 1, rest: laterOf(REST), time: 0, pos: k.vec2(x + at, y) }
+  return { k, picture, x, room, at, goal: at, way: 1, pace: 0, steps: 0, turnT: 1, rest: laterOf(REST), time: 0, pos: k.vec2(x + at, y), turnPos: k.vec2(x + at, y + (picture.turn.h - picture.h) * HALF) }
 }
 
 /**
@@ -56,18 +55,18 @@ export function onUpdate(inst, dt) {
  * Draws her.
  * @param {Object} inst - Queen inst
  */
-export function onDraw({ k, picture, pos, time, way, turnT, steps }) {
-  const facing = way * -Math.cos(turnT * Math.PI)
-  const isMirrored = facing < 0
-  const long = Math.max(THIN, Math.abs(facing)) * (1 + Math.sin(time * BREATH.pace) * BREATH.by)
+export function onDraw({ k, picture, pos, turnPos, time, way, turnT, steps }) {
+  const isTurning = turnT < 1
+  const { turn } = picture
+  const { sprite, w, h } = isTurning ? turn : picture
   k.drawSprite({
-    sprite: picture.sprite,
-    frame: Math.floor((steps * HALF % 1) * picture.frames),
-    pos,
-    width: picture.w * long,
-    height: picture.h,
+    sprite,
+    frame: isTurning ? Math.floor(turnT * turn.frames) * turn.stands + steps : Math.floor((steps * HALF % 1) * picture.frames),
+    pos: isTurning ? turnPos : pos,
+    width: w * (1 + Math.sin(time * BREATH.pace) * BREATH.by),
+    height: h,
     anchor: 'center',
-    flipX: isMirrored,
+    flipX: isTurning ? way > 0 : way < 0,
     angle: Math.sin(time * STIR.pace) * STIR.by * RAD_TO_DEG
   })
 }
@@ -103,7 +102,7 @@ function crawl(inst, dt) {
     inst.pace = 0
     inst.steps = Math.round(inst.steps) % 2
   }
-  inst.pos.x = inst.x + inst.at
+  inst.pos.x = inst.turnPos.x = inst.x + inst.at
 }
 function laterOf({ least, range }) {
   return least + Math.random() * range

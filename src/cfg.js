@@ -702,7 +702,7 @@ export const CFG = {
           feather: '#97852e',          // A feather that came off a tree's bird, seen through its green: the middle tone of its painted wing
           quill: '#c7af38',            // That feather's shaft: the light tone of that wing
           tints: ['#ffffff', '#fff0cf'],   // What each of the runners is seen through
-          runnerSpots: '#86cdbb',          // The spots on the back of one of the two runners; the other's are cream, as painted
+          runnerSpots: '#f7c92e',          // The spots on the back of one of the two runners; the other's are cream, as painted
           greens: ['#ffffff', '#e2ff9c', '#b4f59a', '#8fe8a8', '#9adfcf', '#c3d99a', '#a9b878', '#cfe27c', '#8fc07c', '#d9f2b8']    // The green birds, each seen through a mix of two next to each other: as painted, lime, grass, emerald, sea green, sage, olive, yellow green, moss, pale
         },
         forestGrass: {

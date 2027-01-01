@@ -31,7 +31,7 @@ const DRAW_Z = CFG.visual.zIndex.player - 1
 // the sector's bisector points at the target, so the head tilts up by half
 // the opening as the mouth opens. Its target is whom it attacks (aimAt, in
 // HEAD_AIM_STATES), within HEAD_PITCH_MAX rad up or
-// down, eased at HEAD_PITCH_EASE per second; otherwise it
+// down (GAZE_PITCH_MAX at whom it only looks up at), eased at HEAD_PITCH_EASE per second; otherwise it
 // carries the head as the ground under it slopes (SLOPE_PX px to either side) and nods, sniffs and looks about
 // (predator-nod.js). The upper jaw is part of the head and
 // never moves on its own: only the lower jaw — the poison claws — opens
@@ -41,6 +41,7 @@ const DRAW_Z = CFG.visual.zIndex.player - 1
 // at MOUTH_SHUT_EASE per second.
 //
 const HEAD_PITCH_MAX = 1
+const GAZE_PITCH_MAX = 1.5
 const HEAD_PITCH_EASE = 14
 const SLOPE_PX = 6
 const HEAD_AIM_STATES = ['hunt', 'lunge', 'stalk']
@@ -117,11 +118,6 @@ const STROKE_HEAR = CFG.audio.hear.splash
 //
 const FLEE_TRIGGER_RADIUS = 460
 //
-// It runs away from a burst, but not into a corner: with less than this much
-// ground (px) before it that way, it runs the other way, past the burst.
-//
-const FLEE_LEAST_ROOM = 200
-//
 // Swimming body rides half under the water line.
 //
 const SWIM_SURFACE_SINK = 16
@@ -185,6 +181,7 @@ export function create(cfg) {
     overLake: false,
     swimming: false,
     fleePath: null,
+    fleeDir: 0,
     hero: cfg.hero,
     zones: cfg.zones,
     state: 'search',
@@ -223,9 +220,10 @@ export function create(cfg) {
     isLying: false,
     trailPoint: { x: 0, yaw: 0, lane: 0, z: 0 },
     aimAt: null,
+    gazeAt: null,
     slopePitch: 0,
     nod: Nod.create(),
-    nodHow: { isCalm: true, isLying: false, isSwimming: false },
+    nodHow: { isCalm: true, isLying: false, isSwimming: false, isGazing: false },
     drawAmid: null,
     isAfterPrey: false,
     writhe: 0,
@@ -253,7 +251,7 @@ export function create(cfg) {
 /**
  * From now on its owner leads it (den-centipede.js): it goes nowhere of itself, its body is laid on its
  * head's trail. The owner sets its `state` (how it looks and sounds), `vx`, `headLift`, `bodyClear`, `isLying` (it never stands up),
- * `isAfraid`, `aimAt` (what it looks at, null: nothing) and `slopePitch` (rad its head is bowed by the ground), then calls updateLed.
+ * `isAfraid`, `aimAt` (what it looks at, null: nothing), `gazeAt` (whom it raises its head to look up at while it is calm, led or not) and `slopePitch` (rad its head is bowed by the ground), then calls updateLed.
  * @param {Object} inst - Predator inst
  */
 export function lead(inst) {
@@ -344,7 +342,7 @@ export function updateLed(inst, dt, lay) {
   lay(inst, dt)
   Toss.onUpdate(inst, dt)
   tickLegs(inst, dt, inst.state === 'lunge')
-  tickEyes(inst, dt, inst.aimAt ?? inst.spite)
+  tickEyes(inst, dt, inst.aimAt ?? inst.spite ?? inst.gazeAt)
   tickTail(inst, dt)
   tickMouth(inst, dt)
   tickTongue(inst, dt)
@@ -371,7 +369,7 @@ export function update(inst, dt) {
   Toss.onUpdate(inst, dt)
   inst.slopePitch = slopeUnder(inst)
   tickLegs(inst, dt, inst.writhe > 0 || inst.state === 'lunge')
-  tickEyes(inst, dt, inst.quarry ?? inst.spite)
+  tickEyes(inst, dt, inst.quarry ?? inst.spite ?? inst.gazeAt)
   tickTail(inst, dt)
   tickMouth(inst, dt)
   tickTongue(inst, dt)
@@ -470,7 +468,7 @@ export function startFlee(inst, fromX) {
   const centerX = predatorBodyCenterX(inst)
   if (Math.abs(centerX - fromX) > FLEE_TRIGGER_RADIUS) return
   !inst.swimming && inst.state !== 'flee' && Fright.start(inst)
-  startFleeMove(inst, roomyWay(inst, centerX >= fromX ? 1 : -1))
+  startFleeMove(inst, centerX >= fromX ? 1 : -1)
 }
 
 /**
@@ -528,13 +526,6 @@ export function secTo(inst, x1, x2, atWorst) {
   return inst?.segments?.length && !inst.obj?.hidden ? secToSpan(inst, x1, x2, atWorst) : Infinity
 }
 
-//
-// The way it runs: `away`, or the other one where there is no room that way
-// (to the left there is always the lake to swim across).
-//
-function roomyWay(inst, away) {
-  return away > 0 && inst.maxX - inst.x < FLEE_LEAST_ROOM ? -1 : away
-}
 function initLegs(inst) {
   inst.legs = []
   for (let i = 0; i < LEG_PAIRS; i++) {
@@ -656,6 +647,7 @@ function tickNod(inst, dt) {
   nodHow.isCalm = inst.state === 'search' && !inst.spite && !inst.isAtMeal && inst.writhe <= 0 && !Fright.isAfraid(inst)
   nodHow.isLying = inst.isLying
   nodHow.isSwimming = inst.swimming
+  nodHow.isGazing = nodHow.isCalm && !inst.swimming && inst.gazeAt !== null
   Nod.onUpdate(nod, dt, nodHow)
 }
 //
@@ -668,17 +660,21 @@ function slopeUnder({ segments, swimming, landAt }) {
 }
 //
 // The angle (rad, down positive) of the line from the head to what it goes
-// for or to the bird before it that it hisses at, the ground's slope and its nod when there is none.
+// for, to the bird before it that it hisses at or to whom it looks up at, the ground's slope and its nod when there is none.
 //
 function headPitchTarget(inst) {
   const head = inst.segments[0]
   const { spite } = inst
   const isBefore = isSpitting(inst) && (spite.x - head.x) * inst.dir > 0
   const target = (HEAD_AIM_STATES.includes(inst.state) ? inst.aimAt : null) ?? (isBefore ? spite : null)
+  if (!target && inst.nodHow.isGazing) return Math.max(-GAZE_PITCH_MAX, pitchTo(head, inst.gazeAt, inst.dir))
   if (!target) return clamp(inst.slopePitch + inst.nod.pitch, -HEAD_PITCH_MAX, HEAD_PITCH_MAX)
-  const aim = Math.atan2(target.y - head.y, (target.x - head.x) * inst.dir)
+  const aim = pitchTo(head, target, inst.dir)
   const gap = inst.mouth * PredatorDraw.JAW_OPEN
   return clamp(aim - gap / 2, -HEAD_PITCH_MAX, HEAD_PITCH_MAX)
+}
+function pitchTo(head, { x, y }, dir) {
+  return Math.atan2(y - head.y, (x - head.x) * dir)
 }
 //
 // Counts down to the tail's next snap and runs it.

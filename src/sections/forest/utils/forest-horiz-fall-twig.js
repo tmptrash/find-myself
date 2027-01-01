@@ -957,6 +957,7 @@ function tickRideTurn(inst, dt) {
     clearRideTurnPose(inst, pred)
     return
   }
+  isPredatorScared(pred) && scareTurn(inst, pred)
   inst.rideTurnElapsed = (inst.rideTurnElapsed ?? 0) + dt
   const blend = rideTurnProgress(inst)
   pred.rideTurnBlend = blend
@@ -968,6 +969,19 @@ function tickRideTurn(inst, dt) {
   if (!mountedTwig(inst)) clearRideTurnPose(inst, pred)
 }
 
+//
+// A burst has come upon it amid a turn: one that leads away from the burst it is through with in a hurry, out of one
+// towards it it turns back at once, from as far round as it is by now.
+//
+function scareTurn(inst, pred) {
+  if (pred.fleeDir !== inst.rideTurnTargetDir) {
+    inst.rideTurnDurationSec = TWIG_SCARED_TURN_DURATION
+    return beginTurn(inst, pred, pred.fleeDir)
+  }
+  if (inst.rideTurnDurationSec === TWIG_SCARED_TURN_DURATION) return
+  inst.rideTurnElapsed = rideTurnProgress(inst) * TWIG_SCARED_TURN_DURATION
+  inst.rideTurnDurationSec = TWIG_SCARED_TURN_DURATION
+}
 //
 // How far on it runs in this frame of the turn: from a burst its head comes
 // round no further than its ground goes; any other turn it walks (walkRound).

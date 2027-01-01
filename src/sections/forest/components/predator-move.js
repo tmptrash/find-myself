@@ -256,6 +256,7 @@ export function secToSpan(inst, x1, x2, atWorst) {
  */
 export function startFleeMove(inst, dir) {
   inst.fleePath = fleeWay(inst, dir < 0)
+  inst.fleeDir = dir
   inst.dir = dir
   inst.islandRiderWait = 0
   inst.vx = dir * FLEE_JERK_SPEED

@@ -18,7 +18,7 @@ import { drawStaticDecorSprite } from '../utils/forest-static-bake.js'
 // A bird that comes right in to peck at an apple (runner-birds.js) wakes it, and so does the hero down in its cave: it starts up and
 // is after him, out of the burrow and all the way to the left big tree. The hero in its way as it is after a bird it throws itself at. There it gives up, hisses, and trots home, stopping to
 // taste the air. Under the right big tree it walks: it stops with its back below the stick, goes on, and with the hero up on that tree's branch turns round, stops there once more on its way back and only
-// then goes home (TOUR); the hero in its way on the ground it throws itself at. That is when a stick can be dropped onto its back:
+// then goes home (TOUR), raising its head now and then to look up at him (GAZE); the hero in its way on the ground it throws itself at. That is when a stick can be dropped onto its back:
 // with it it goes by itself (predator.js): to and fro under the tree a few times, then home, at the hero if he comes near, and shakes the stick off before the
 // burrow; calmed down it goes in.
 //
@@ -134,6 +134,11 @@ const UNDER = { by: 210, ease: 130 }
 const HALF = 70
 const TOUR = [{ at: HALF, sec: 3 }, { at: 200, sec: 0, isLastAlone: true }, { at: -HALF, sec: 3 }, { at: -200, sec: 0.3 }]
 //
+// Walking under that tree with the hero up on its branch, no more than GAZE.reach px before its head or GAZE.behind px behind it, it raises its head and looks up at him for GAZE.look s, then minds
+// its way for GAZE.rest s, and so on by turns, whether it goes or stands.
+//
+const GAZE = { reach: 300, behind: 130, look: { least: 2.6, range: 1.6 }, rest: { least: 0.9, range: 1 } }
+//
 // Running after a bird it goes for the hero this near before it (px); at him, it does not lose him any nearer, nor in his leap. Once he is up
 // on wood or bouncing, or it has had enough of him, it is after the bird again, all the way (isAmidChase).
 //
@@ -169,6 +174,7 @@ const PULL_EASE = 12
 //
 const DOING = { REST: 'rest', OUT: 'out', HOME: 'home', CURL: 'curl', WAKE: 'wake', CHASE: 'chase', LOST: 'lost', BACK: 'back', ATTACK: 'attack', FLEE: 'flee', ROUND: 'round', EAT: 'eat', AWAY: 'away' }
 const ABROAD = [DOING.LOST, DOING.BACK, DOING.ATTACK]
+const GAZES = [DOING.BACK, DOING.AWAY]
 const HURRIES = [DOING.HOME, DOING.CURL]
 const AT_HOME = [DOING.OUT, DOING.HOME, DOING.CURL, DOING.ROUND, DOING.EAT]
 const FACE = { calm: 'search', run: 'stalk', hiss: 'hunt', lunge: 'lunge' }
@@ -193,10 +199,11 @@ const RIGHT = 0
  * @param {{find: () => Object|null, finish: (fruit: Object, isOwn: boolean) => void, onBite: (x: number) => void, isAwaited: () => boolean, piece: {sprite: string, size: number}}} cfg.food - The apple down in its cave (a tree fruit spot), its end (`isOwn`: no bird had come for it),
  *   a bite of it heard, whether a bird is on its way for it, what a piece of it looks like
  * @param {() => number|null} cfg.stickX - World X where the stick hanging on the right big tree comes down (null: there is none)
+ * @param {() => {x: number, y: number}|null} cfg.heroOverhead - The hero's middle while he is up on that tree's branch, or null
  * @returns {Object} Den centipede inst (`hear(x, y)`: tells it of an animal by the cave this frame, before onUpdate — it minds the nearest of them)
  */
 export function create(cfg) {
-  const { k, body, lakeX, mouthX, rockX, groundY, nest, floorAt, surfaceRay, food, stickX, isHeroOverhead } = cfg
+  const { k, body, lakeX, mouthX, rockX, groundY, nest, floorAt, surfaceRay, food, stickX, heroOverhead } = cfg
   const x = nest.x + ROUND
   const heard = { hero: null, other: null, far: Infinity, at: { x: 0, y: 0 } }
   body.landAt = floorAt
@@ -212,7 +219,8 @@ export function create(cfg) {
     nest,
     food,
     stickX,
-    isHeroOverhead,
+    heroOverhead,
+    gaze: { isUp: false, left: 0 },
     tour: { at: TOUR.length, left: 0, pace: 0 },
     isHungry: false,
     meal: AppleMeal.create({ k, piece: food.piece, groundAt: floorAt, way: MEAL_WAY }),
@@ -496,6 +504,7 @@ export function onUpdate(inst, dt) {
   inst.flinch.gone += dt
   inst.fedLeft = Math.max(0, inst.fedLeft - dt)
   inst.tiredLeft = Math.max(0, inst.tiredLeft - dt)
+  tickGaze(inst, dt)
   if (inst.doing === DOING.AWAY) {
     body.quarry = hasStick ? quarryNow(inst, dt) : null
     body.aimAt = body.quarry && target(inst)
@@ -820,7 +829,7 @@ function isOnTour(inst, dt) {
   inst.strollPace = tour.pace + (TROT.least - tour.pace) * Math.max(0, Math.min(1, (Math.abs(head.x - under) - UNDER.by) / UNDER.ease))
   if (Math.abs(goal.x - head.x) > NEAR) return true
   tour.left -= dt
-  if (tour.left <= 0) startLeg(inst, TOUR[tour.at].isLastAlone && !inst.isHeroOverhead() ? TOUR.length : tour.at + 1)
+  if (tour.left <= 0) startLeg(inst, TOUR[tour.at].isLastAlone && !inst.heroOverhead() ? TOUR.length : tour.at + 1)
   return true
 }
 function startLeg(inst, at) {
@@ -828,6 +837,21 @@ function startLeg(inst, at) {
   inst.tour.left = TOUR[at]?.sec ?? 0
   inst.tour.pace = laterOf(STROLL)
   at >= TOUR.length && (inst.strollPace = laterOf(TROT))
+}
+//
+// Up at the hero on the branch over it and back at its way, by turns (see GAZE).
+//
+function tickGaze({ gaze, body, doing, heroOverhead }, dt) {
+  const hero = GAZES.includes(doing) ? heroOverhead() : null
+  const ahead = hero === null ? Infinity : (hero.x - body.segments[0].x) * body.dir
+  const isNear = ahead < GAZE.reach && ahead > -GAZE.behind
+  gaze.left = isNear ? gaze.left - dt : 0
+  if (isNear && gaze.left <= 0) {
+    gaze.isUp = !gaze.isUp
+    gaze.left = laterOf(gaze.isUp ? GAZE.look : GAZE.rest)
+  }
+  gaze.isUp = isNear && gaze.isUp
+  body.gazeAt = gaze.isUp ? hero : null
 }
 //
 // The hero on the ground by it: at him.

@@ -6145,7 +6145,7 @@ function createForestDen(inst, groundLine) {
       onBite: x => Sound.playBugChew(inst.sound, Sound.heard(inst.sound, x, FLOOR_Y, CFG.audio.hear.step), x)
     },
     stickX: () => HorizFallTwig.fallX(inst.shoreFallTwigs),
-    isHeroOverhead: () => isHeroOnRightTree(inst)
+    heroOverhead: () => (isHeroOnRightTree(inst) ? inst.heroInst.character.pos : null)
   })
   predator.onFall = onForestPredatorFall.bind(null, inst)
 }

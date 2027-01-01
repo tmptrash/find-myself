@@ -5,6 +5,7 @@
 //
 // A pose: `pitch` rad down (up is negative), `lift` px up; it is taken between SIZE.least and SIZE.least + SIZE.more of its size, for HOLD.least..+more s.
 // Lying, it takes LYING.share of it and holds it LYING.hold times as long. In the water the head never goes under.
+// Looking up at somebody it holds its head GAZE_LIFT px up, the pitch is not its own then (predator.js).
 //
 const POSES = [
   { pitch: 0, lift: 0 },
@@ -16,6 +17,7 @@ const POSES = [
 const SIZE = { least: 0.75, more: 0.4 }
 const HOLD = { least: 0.6, more: 1.3 }
 const LYING = { share: 0.7, hold: 1.7 }
+const GAZE_LIFT = 30
 //
 // How fast it goes over to the next pose, and back to none once it has something to do (a second).
 //
@@ -34,14 +36,14 @@ export function create() {
  * Moves the head on.
  * @param {Object} nod - What create gave
  * @param {number} dt - Seconds
- * @param {{isCalm: boolean, isLying: boolean, isSwimming: boolean}} how - Whether it has nothing to do with its head, lies, swims
+ * @param {{isCalm: boolean, isLying: boolean, isSwimming: boolean, isGazing: boolean}} how - Whether it has nothing to do with its head, lies, swims, looks up at somebody
  */
-export function onUpdate(nod, dt, { isCalm, isLying, isSwimming }) {
+export function onUpdate(nod, dt, { isCalm, isLying, isSwimming, isGazing }) {
   nod.left -= dt
   isCalm && nod.left <= 0 && takeNext(nod, isLying)
   const share = isCalm ? nod.size * (isLying ? LYING.share : 1) : 0
   const pitch = nod.pose.pitch * share
-  const lift = nod.pose.lift * share
+  const lift = isGazing ? GAZE_LIFT : nod.pose.lift * share
   const ease = Math.min(1, dt * (isCalm ? EASE : EASE_BACK))
   nod.pitch += ((isSwimming ? Math.min(0, pitch) : pitch) - nod.pitch) * ease
   nod.lift += ((isSwimming ? Math.max(0, lift) : lift) - nod.lift) * ease

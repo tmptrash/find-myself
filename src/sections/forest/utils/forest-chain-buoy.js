@@ -5,6 +5,7 @@ import * as Path from '../../../utils/root-path.js'
 import * as StalkRoot from '../../../utils/stalk-root.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as AntPlace from './forest-ant-place.js'
+import * as FrightMarks from './forest-fright-marks.js'
 import * as StalkLean from './forest-stalk-lean.js'
 import * as StalkMood from './forest-stalk-mood.js'
 import * as StalkLook from './forest-stalk-look.js'
@@ -238,7 +239,7 @@ const BUOY_CULL_PAD = 200
 const SQUINT_LEAST = 0.02
 const BEND_LEAST = 0.001
 const NOBODY = []
-const stiffness = { sway: 1, long: 1 }
+const stiffness = { sway: 1, long: 1, shiver: 0 }
 /**
  * Creates the chain-buoy decor inst for a set of ground-anchored spots.
  * @param {Object} cfg - Configuration
@@ -965,7 +966,7 @@ function buildBuoyChainPoints(buoy, time) {
   points[0].x = x
   points[0].y = buoy.groundY
   const { horizScales: scales, bend, curl, segmentCount } = buoy
-  const { sway, long } = StalkMood.stiffnessOf(buoy, stiffness)
+  const { sway, long, shiver } = StalkMood.stiffnessOf(buoy, time, stiffness)
   const basePhase = time * buoy.swaySpeed + buoy.seed
   const lag = buoy.swayLag
   const segLen = buoy.segmentLen * long
@@ -974,7 +975,7 @@ function buildBuoyChainPoints(buoy, time) {
     x += Math.sin(basePhase - i * lag) * scales[i] * sway
     const from = points[i]
     const pt = points[i + 1]
-    const wanted = x + sway * buoy.joltD[i] * (JOLT_GAIN_FOOT + (JOLT_GAIN_TIP - JOLT_GAIN_FOOT) * (i + 1) / segmentCount)
+    const wanted = x + shiver * ((i + 1) / segmentCount) + sway * buoy.joltD[i] * (JOLT_GAIN_FOOT + (JOLT_GAIN_TIP - JOLT_GAIN_FOOT) * (i + 1) / segmentCount)
     const across = Math.max(-maxAcross, Math.min(maxAcross, wanted - straightX))
     const up = Math.sqrt(segLen * segLen - across * across)
     const over = Math.abs(bend) > BEND_LEAST ? bend * ((i + 0.5) / segmentCount) ** curl : 0
@@ -1003,6 +1004,7 @@ function addBuoyEye(inst, batch, buoy, points, colors, heroX, heroY) {
   inst.painted ? PolyBatch.addDisc(batch, pupil.x, pupil.y, pupilR, colors.pupil, BUOY_PUPIL_SIDES) : addEyeBerry(batch, eye.x, eye.y, scleraR, pupil.x, pupil.y, pupilR, colors, rim)
   buoy.squint > SQUINT_LEAST && addSquint(batch, eye.x, eye.y, scleraR, colors.stalk, colors.stalkContour, rim, buoy.squint)
   addLid(batch, eye.x, eye.y, scleraR, colors.stalk, colors.stalkContour, rim, buoy.lidClose)
+  FrightMarks.lay(batch, eye.x, eye.y, scleraR, buoy.fear.level, inst.time, buoy.seed, colors)
 }
 //
 // Clamps the pupil inside the sclera so it points at what the eye watches.

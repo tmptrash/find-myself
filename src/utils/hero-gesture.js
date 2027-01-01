@@ -11,6 +11,8 @@
 // Asked to look the other way up
 // meanwhile, he leans over to it at TILT_RATE. Asked to look ahead (carried along on
 // something) he turns so at once and does not lean.
+// ASIDE: come to a stop after a run or a jump to a side, he stands on side on to that side, looking ahead, for ASIDE s (standAside), and then turns to the player as from
+// any look; meanwhile he may look up or down at something on that side from there.
 // DIZZY: fallen from high, he drops into the same squat over DIZZY.down s, his
 // eyes going round (DIZZY.eyeTurns a second) and white fireflies circling over
 // his head, stays in it for DIZZY.sit s and stands up as he does from any.
@@ -37,6 +39,7 @@ const TILT_RATE = 5
 const EYES_SEC = 0.3
 const TURN_SEC = 0.8
 export const TURN_FRAMES = 24
+const ASIDE = { least: 3, range: 1.5 }
 const WAIT = { least: 6, range: 7 }
 const PUT_OFF = 1.5
 //
@@ -95,6 +98,7 @@ export function create() {
     isUp: false,
     pitch: 0,
     isAsked: false,
+    asideLeft: 0,
     turn: 0,
     tilt: 0,
     lean: 0,
@@ -135,6 +139,10 @@ export function onUpdate(inst, still, told, dt) {
   inst.kind === null && !isShuddering(inst) && waitCrouch(inst, dt)
   isCrouching(inst) && inst.t >= CROUCHED_SEC && end(inst)
   inst.kind === KIND.SHAKE && inst.t >= SHAKE.sec && end(inst)
+  if (isAside(inst)) {
+    inst.asideLeft = Math.max(0, inst.asideLeft - dt)
+    inst.isAsked = inst.asideLeft > 0
+  }
   inst.kind === KIND.LOOK && turn(inst, dt)
 }
 
@@ -145,8 +153,9 @@ export function onUpdate(inst, still, told, dt) {
  */
 export function setLook(inst, look) {
   if (isDizzy(inst) || isCrouching(inst) || isAfraid(inst) || inst.kind === KIND.SHAKE) return
-  inst.isAsked = Boolean(look)
+  inst.isAsked = Boolean(look) || isAside(inst)
   if (!look) return
+  inst.asideLeft = 0
   const isOn = inst.kind === KIND.LOOK
   isOn || begin(inst, KIND.LOOK)
   inst.pitch = look.pitch ?? (look.ahead ? 0 : look.up ? -1 : 1)
@@ -211,6 +220,38 @@ export function turnBack(inst) {
   inst.tilt = 0
   inst.turn = 1
   turn(inst, 0)
+}
+
+/**
+ * Has the hero, come to a stop, stand on side on for a while (see ASIDE), if he does nothing else.
+ * @param {Object} inst - Gesture inst
+ */
+export function standAside(inst) {
+  if (inst.kind !== null || isShuddering(inst)) return
+  turnBack(inst)
+  inst.isUp = false
+  inst.isAsked = true
+  inst.pitch = 0
+  inst.t = EYES_SEC
+  inst.asideLeft = ASIDE.least + Math.random() * ASIDE.range
+}
+
+/**
+ * Whether he stands side on after a run.
+ * @param {Object} inst - Gesture inst
+ * @returns {boolean}
+ */
+export function isAside(inst) {
+  return inst.kind === KIND.LOOK && inst.asideLeft > 0
+}
+
+/**
+ * Has him turn to the player from standing side on, its time up or not.
+ * @param {Object} inst - Gesture inst
+ */
+export function leaveAside(inst) {
+  isAside(inst) && (inst.isAsked = false)
+  inst.asideLeft = 0
 }
 
 /**
@@ -426,6 +467,7 @@ function dread(inst, dt) {
   if (!fear.isOn) return
   if (inst.kind === KIND.LOOK) {
     inst.isAsked = false
+    inst.asideLeft = 0
     turn(inst, dt * (FEAR.turn - 1))
     return
   }
@@ -480,6 +522,7 @@ function begin(inst, kind) {
   inst.t = 0
   inst.lean = 0
   inst.turn = 0
+  inst.asideLeft = 0
   inst.side = Math.random() < 0.5 ? -1 : 1
 }
 function end(inst) {
@@ -487,6 +530,7 @@ function end(inst) {
   inst.t = 0
   inst.lean = 0
   inst.turn = 0
+  inst.asideLeft = 0
   inst.crouchIn = crouchWait()
 }
 function crouchWait() {

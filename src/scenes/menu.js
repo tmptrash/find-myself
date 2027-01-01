@@ -22,6 +22,7 @@ import * as ChainBuoy from '../sections/forest/utils/forest-chain-buoy.js'
 import { forestEyeBerryColors } from '../sections/forest/utils/forest-eye-berry.js'
 import { FOREST_PAL } from '../sections/forest/utils/forest-palette.js'
 import * as Lake from '../components/lake.js'
+import * as PlantRoots from '../sections/forest/utils/forest-plant-roots.js'
 import * as PlantSway from '../sections/forest/utils/forest-plant-sway.js'
 import * as ForestGrass from '../sections/forest/utils/forest-grass.js'
 import * as AntPlace from '../sections/forest/utils/forest-ant-place.js'
@@ -220,6 +221,11 @@ const MENU_WATER_FLOWER_Z = 2.5
 // what stands before these (the tall plants, the bomb trees, the stalk-eyes…), and the ants on that.
 //
 const MENU_GROUND_ANT_Z = 0.1
+//
+// The small roots of the live grass and of the greens by the bomb trees, over the painted ground (those of the painted plants are in it).
+//
+const MENU_PLANT_ROOTS_Z = 0.05
+const MENU_PLANT_ROOTS_OF = 'menu'
 const MENU_STANDING_Z = 0.2
 const MENU_ANT_Z = 0.5
 const MENU_ANT_OVER = 0.01
@@ -558,6 +564,7 @@ export function sceneMenu(k) {
     })
     inst.crawler = createMenuCrawler(inst)
     inst.menuTramps = createMenuTramps(k, forestLayout)
+    createMenuPlantRoots(inst)
     inst.grassLayer = k.add([k.z(MENU_GRASS_Z), { draw: () => drawMenuGrass(inst) }])
     startMenuForestLife(inst)
     inst.bgOpacity[levels[selected].backdrop] = 1
@@ -1155,7 +1162,7 @@ function updateMenuForestLife(inst, dt) {
   // An apple falls with the level's soft thud, heard with the forest only.
   //
   life.orchard.sound = life.fruitLayers[0].hidden ? null : inst.sound
-  TreeFruit.tickForestTreeFruits(life.orchard, dt, inst.forestLayout.footAt)
+  TreeFruit.tickForestTreeFruits(life.orchard, dt, inst.forestLayout.groundAt)
   updateMenuWaterCycle(life, dt)
 }
 //
@@ -1748,6 +1755,19 @@ function createMenuPlantRows(sway, pieces, { groundAt }) {
 //
 function createMenuGrass(k, { ground, scale, isGrassy, groundAt }) {
   return ForestGrass.create({ k, x1: ground.x1, x2: ground.x2, isSpotFree: isGrassy, footAt: x => (isGrassy(x) ? x : null), baseY: groundAt, scale, dense: MENU_GRASS_DENSE })
+}
+//
+// The roots of what grows live on the backdrop's ground.
+//
+function createMenuPlantRoots(inst) {
+  const { k, grass, plantSway, forestLayout } = inst
+  const rooted = [...plantSway.rooted, ...grass.tufts]
+  const strips = PlantRoots.strips(k, MENU_PLANT_ROOTS_OF, rooted, forestLayout.groundAt, forestLayout.scale)
+  k.add([k.z(MENU_PLANT_ROOTS_Z), { draw: () => drawMenuPlantRoots(inst, strips) }])
+}
+function drawMenuPlantRoots(inst, strips) {
+  if (!backdropShown(inst) || inst.bgOpacity[BACKDROP_FOREST] <= MENU_FADE_EPS) return
+  strips.forEach(({ sprite, x, y }) => inst.k.drawSprite({ sprite, pos: inst.k.vec2(x, y) }))
 }
 //
 // The level's tiny ants on the backdrop's ground, trees, stump, stones, plants, grass, stalk-eyes and

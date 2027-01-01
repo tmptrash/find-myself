@@ -26,6 +26,10 @@ const ROOF = [
   { x1: 56, x2: ROOM, y2: 76 }
 ]
 const ROOF_TOP = 20
+//
+// Its underside is torn: so many px higher than the slabs here and there.
+//
+const ROOF_TORN = 10
 const FAR_WALL = { x1: 78, y1: 76 }
 //
 // The hero walks its uneven floor on a slab kept under him (bear), its top at the floor's line where he is.
@@ -280,6 +284,27 @@ export function raycast(inst, x, fromY, depth) {
   if (x < mouthX(inst)) return null
   const y = floorAt(inst, x)
   return y >= fromY && y <= fromY + depth ? y : null
+}
+
+/**
+ * What grows on its floor in front of the hero, for its roots (forest-plant-roots.js).
+ * @param {Object} inst - Cave inst
+ * @returns {Array<{x: number, y: number, size: number}>} Feet (world) and heights
+ */
+export function rootedPlants(inst) {
+  return [...inst.plants.plants, ...inst.low.plants].map(({ x, size }) => ({ x, y: floorAt(inst, x), size }))
+}
+
+/**
+ * How deep the earth of the bank past its mouth is over its roof.
+ * @param {Object} inst - Cave inst
+ * @param {number} x - World X
+ * @param {number} groundY - The bank's top there
+ * @returns {number} Px, 0 by the mouth
+ */
+export function roofRoom(inst, x, groundY) {
+  const slab = ROOF.find(({ x1, x2 }) => x >= inst.edgeX + x1 && x < inst.edgeX + x2)
+  return slab ? Math.max(0, inst.floorY + slab.y2 - ROOF_TORN - groundY) : 0
 }
 
 /**

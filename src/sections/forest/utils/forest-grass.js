@@ -131,7 +131,7 @@ const bakedByK = new WeakMap()
  * @param {number} [cfg.scale=1] - The blades' and clumps' size over the level's
  * @param {number} [cfg.dense=1] - How many times closer its clumps stand than the level's
  * @param {{x1: number, x2: number, baseY: function(number): number}} [cfg.far] - The run past the cave's mouth: the animals never get to it
- * @returns {Object} Grass inst (`tufts`: every tuft's foot, world X, its height and its tallest blade)
+ * @returns {Object} Grass inst (`tufts`: every tuft's foot, world X, its height and its tallest blade; `farTufts`: those of the far run)
  */
 export function create(cfg) {
   const { k, x1, x2, isSpotFree, footAt, baseY, scale = 1, dense = 1, far = null } = cfg
@@ -143,6 +143,7 @@ export function create(cfg) {
     scale,
     blades: [],
     tufts: [],
+    farTufts: [],
     movers: [],
     moverCount: 0,
     prevX: [],
@@ -296,7 +297,7 @@ export function antPlaces({ atlas, tufts, scale }, z, isShown) {
 function plantFar(inst, rng, { x1, x2, baseY }, gap) {
   const told = inst.tufts.length
   for (let x = x1 + rng() * CLUMP_GAP_MIN * gap; x < x2; x += (CLUMP_GAP_MIN + rng() * CLUMP_GAP_RANGE) * gap) plantClump(inst, rng, x, at => at, baseY, inst.scale)
-  inst.tufts.length = told
+  inst.farTufts = inst.tufts.splice(told)
 }
 //
 // One clump: a few tufts of blades round x, on the ground under each.

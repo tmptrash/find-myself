@@ -16,7 +16,12 @@ import * as Hero from '../components/hero.js'
 // has his pose of that very frame. Turned round behind him it is out of sight (`seen` 0), gone over his outline
 // within the last RIM of the way; none sets off for such a seat, one on its way there takes another, and one flung from there comes into sight in COME_OUT s.
 //
-const SEATS = [{ up: 1, round: 0 }, { up: 0.94, round: -0.95 }, { up: 0.94, round: 0.95 }, { up: 0.62, round: -0.8 }, { up: 0.56, round: 0.8 }, { up: 0.48, round: -0.1 }]
+// Now and then (at BROW.odds each time they begin to come), where the level has him look at it (allowBrow), the one that comes after BROW.after..+range others takes the
+// last seat, between his eyes, once he faces the player (turned no more than BROW.round rad).
+//
+const SEATS = [{ up: 1, round: 0 }, { up: 0.94, round: -0.95 }, { up: 0.94, round: 0.95 }, { up: 0.62, round: -0.8 }, { up: 0.56, round: 0.8 }, { up: 0.48, round: -0.1 }, { up: 0.775, round: 0 }]
+const BROW_SEAT = SEATS.length - 1
+const BROW = { odds: 0.35, after: 1, range: 2, round: 0.1 }
 const RIM = 0.2
 const COME_OUT = 0.15
 const STANDS_FOR = 0.8
@@ -35,7 +40,33 @@ const HALF = 0.5
  * @returns {Object} Seats inst
  */
 export function create() {
-  return { hero: null, shape: Hero.newShape(), spot: { x: 0, y: 0 }, stood: 0, nextIn: 0, sitting: 0, isShaking: false, isShaken: false, taken: SEATS.map(() => false) }
+  return { hero: null, shape: Hero.newShape(), spot: { x: 0, y: 0 }, stood: 0, nextIn: 0, sitting: 0, isShaking: false, isShaken: false, hasBrow: false, browIn: Infinity, brow: null, taken: SEATS.map(() => false) }
+}
+
+/**
+ * Has one of them sit between his eyes now and then.
+ * @param {Object} inst - Seats inst
+ */
+export function allowBrow(inst) {
+  inst.hasBrow = true
+}
+
+/**
+ * The one between his eyes, or on its way there, while he faces the player.
+ * @param {Object} inst - Seats inst
+ * @returns {Object|null} Flyer (`sits`: it is there)
+ */
+export function onBrow({ brow, hero, shape }) {
+  return brow && hero && Math.abs(shape.round) < BROW.round ? brow : null
+}
+
+/**
+ * Whether the next one to come is to sit between his eyes: he had better face the player.
+ * @param {Object} inst - Seats inst
+ * @returns {boolean}
+ */
+export function isBrowDue({ browIn, sitting }) {
+  return browIn <= 0 && sitting > 0
 }
 
 /**
@@ -57,6 +88,7 @@ export function onUpdate(inst, hero, dt) {
   inst.isShaking = false
   inst.hero = hero
   inst.stood = hero ? inst.stood + dt : 0
+  inst.stood < STANDS_FOR && (inst.browIn = browTurn(inst))
   inst.nextIn = inst.stood < STANDS_FOR ? 0 : inst.nextIn - dt
   hero && Hero.shapeNow(hero, inst.shape)
 }
@@ -94,6 +126,7 @@ export function isSatOn({ sitting }) {
 export function flingAll(inst, calm) {
   inst.isShaking = true
   inst.nextIn = calm
+  inst.browIn = browTurn(inst)
 }
 
 /**
@@ -116,7 +149,7 @@ export function invite(inst, flyers, reach, isFree) {
     best = flyer
     bestFar = far
   }
-  const seat = best ? freeSeat(inst, best) : -1
+  const seat = best ? seatFor(inst, best) : -1
   if (seat < 0) return null
   best.sits = false
   best.sitsFor = STAY.least + Math.random() * STAY.range
@@ -179,8 +212,20 @@ export function flyTo(flyer, x, y, pace, dt) {
 export function release(inst, flyer) {
   flyer.seat >= 0 && (inst.taken[flyer.seat] = false)
   flyer.seat >= 0 && flyer.sits && inst.sitting--
+  inst.brow === flyer && (inst.brow = null)
   flyer.seat = -1
   flyer.sits = false
+}
+//
+// Which one of those to come takes the seat between his eyes: the so many-th from now, Infinity: none.
+//
+function browTurn({ hasBrow }) {
+  return hasBrow && Math.random() < BROW.odds ? BROW.after + Math.floor(Math.random() * (BROW.range + 1)) : Infinity
+}
+function seatFor(inst, flyer) {
+  const isBrow = inst.browIn <= 0 && !inst.taken[BROW_SEAT] && Math.abs(inst.shape.round) < BROW.round
+  inst.browIn = isBrow ? Infinity : Math.max(0, inst.browIn - 1)
+  return isBrow ? BROW_SEAT : freeSeat(inst, flyer)
 }
 //
 // The nearest to one of the seats free and in sight, so that it does not fly all over him; -1: there is none.
@@ -189,7 +234,7 @@ function freeSeat(inst, { x, y }) {
   const { spot } = inst
   let best = -1
   let bestFar = Infinity
-  for (let i = 0; i < SEATS.length; i++) {
+  for (let i = 0; i < BROW_SEAT; i++) {
     if (!isFreeSeat(inst, i)) continue
     const far = (spot.x - x) ** 2 + (spot.y - y) ** 2
     if (far >= bestFar) continue
@@ -211,6 +256,8 @@ function seenAt({ shape, spot }, i) {
 function takeSeat(inst, flyer, seat) {
   inst.taken[seat] = true
   flyer.seat = seat
+  if (seat === BROW_SEAT) inst.brow = flyer
+  else if (inst.brow === flyer) inst.brow = null
   seenAt(inst, seat)
   noteSeat(inst, flyer)
 }

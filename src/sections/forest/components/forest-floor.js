@@ -230,12 +230,12 @@ export function addToGroundLine(inst, groundLine) {
 }
 
 /**
- * The ferns and bushes of the floor, for their roots (forest-plant-roots.js): none over the cave's roof.
+ * The ferns and bushes of the floor, for their roots (forest-plant-roots.js).
  * @param {Object} inst - Forest-floor inst
  * @returns {Array<{x: number, size: number}>} Their feet (world X) and heights
  */
 export function rootedPlants(inst) {
-  return inst.items.filter(({ kind, x }) => x < inst.hill.x1 && (kind === KIND.FERN || kind === KIND.PLUME))
+  return inst.items.filter(({ kind }) => kind === KIND.FERN || kind === KIND.PLUME)
 }
 
 /**

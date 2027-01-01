@@ -172,27 +172,18 @@ export function undergroundLayers(k, look, x, floorY, shut) {
  * @param {number} scale - Size over the level's
  * @param {CanvasRenderingContext2D} low - The layer of the small plants that sway, at the level's size, 0 on the ground line
  * @param {Array<{x1: number, y1: number, x2: number, y2: number}>} [shut] - Boxes no root comes into (canvas px)
- * @returns {Array<Object>} Its greens on that layer (forest-plant-sway.js's plants, X in the level's px from the layer's left)
+ * @returns {{low: Array<Object>, rooted: Array<Object>}} Its greens, for their sway and their roots (paintForestFootPlants)
  */
 export function paintOnCanvas(ctx, look, foot, scale, low, shut) {
   const { tree, plants, paint } = LOOKS[look]
   const body = paint()
-  if (!body) return []
+  if (!body) return { low: [], rooted: [] }
   const bark = barkOf(look)
   TreeRoots.paint(ctx, tree, bark, foot, scale, { shut })
   letGoOfBark(look, bark)
   ctx.drawImage(body.canvas, foot.x + body.dx * scale, foot.y + body.dy * scale, body.canvas.width * scale, body.canvas.height * scale)
   freeCanvas(body.canvas)
   return paintForestFootPlants(ctx, foot, scale, low, plants)
-}
-
-/**
- * The ferns at a stump's foot, for their roots (the menu's backdrop).
- * @param {string} look - Which one (LOOK)
- * @returns {Array<{x: number, size: number}>} Their feet from the trunk's middle and heights (the level's px)
- */
-export function rootedPlants(look) {
-  return LOOKS[look].plants.ferns
 }
 //
 // The bark its roots are clad in: the shore tree's own, for the right one's in its tones.

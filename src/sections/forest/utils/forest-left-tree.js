@@ -164,10 +164,10 @@ export function releaseForestLeftTreePicture() {
  * @param {Object} room - Where its roots may grow (TreeRoots.paint)
  * @param {CanvasRenderingContext2D} low - Where the greens at its foot go, at the level's size with 0 on its ground
  * @param {Array<{x1: number, x2: number}>} clear - The spans of the ground they leave bare
- * @returns {Array<Object>} Those greens, for their sway
+ * @returns {{low: Array<Object>, rooted: Array<Object>}} Those greens, for their sway and their roots (paintForestFootPlants)
  */
 export function drawLeftTreeToCanvas(ctx, foot, scale, room, low, clear) {
-  if (!picture) return []
+  if (!picture) return { low: [], rooted: [] }
   const s = SCALE * scale
   const crown = document.createElement('canvas')
   crown.width = Math.ceil(CROWN.w * s)

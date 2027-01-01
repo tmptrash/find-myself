@@ -20,9 +20,10 @@ const ROW = 0.5
 // mushroom (the way from mushroom to eye to eye to branch) all at one height. SHORE: how far from the lake
 // they begin; past the cave's mouth they begin anew LEDGE px from its far edge. AFTER_TRUNK: how far right of the left tree's middle its level ground reaches.
 //
-// From the last eye before the anthill to the cave's mouth the ground only goes down (`fall`), with no hollow and no level place, now
-// steeper, now less: an apple sent off there rolls on into the cave by itself. FALL: how high it is at the left and the right end of what stands on
-// it (px); there it is the least steep, so that nothing seems to lean.
+// From the last eye before the anthill to the cave's mouth the ground goes down (`fall`), as a hillside does: shelves, steps, low humps and shallow
+// dips on the way (ROUGH: how high, how long, px), each slighter than what has been gone down before it, so that an apple sent off there
+// rolls on into the cave by itself. FALL: how high it is at the left and the right end of what stands on
+// it (px); there it is the least steep, so that nothing seems to lean. ROUGH_EASE: how far from those places the roughness is in full.
 //
 const FOREST_SEED = 110
 const SHORE = 14
@@ -30,8 +31,11 @@ const LEDGE = 12
 const HALF = { trunk: 30, stump: 40, rightStump: 44, rightTree: 34, eye: 16, tramp: 20 }
 const AFTER_TRUNK = 24
 export const ROOM = 80
-export const UP = { leftTree: 14, burrow: 22, stump: 46, chain: 40, bank: 34 }
-const FALL = { anthill: [35, 29.5], backEye: 27, rightStump: [17, 14.5] }
+export const UP = { leftTree: 14, burrow: 22, stump: 46, chain: 54, bank: 34 }
+const ROUGH = [{ up: 22, len: 210 }, { up: 8, len: 74 }]
+const ROUGH_SEED = 60
+const ROUGH_EASE = 90
+const FALL = { anthill: [49, 43.5], backEye: 41, rightStump: [27.5, 25] }
 
 /**
  * Lays the hills of a stretch of ground.
@@ -42,7 +46,7 @@ const FALL = { anthill: [35, 29.5], backEye: 27, rightStump: [17, 14.5] }
  * @param {number} cfg.most - It never rises higher (px)
  * @param {number} cfg.seed - Which hills
  * @param {number} [cfg.past=0] - How far right of its own place in the level all of it stands (px)
- * @param {Array<{x: number, up: number}>|null} [cfg.fall=null] - Places of a stretch where it only goes down, left to right, each lower than the one before
+ * @param {Array<{x: number, up: number}>|null} [cfg.fall=null] - Places of a stretch where it goes down, left to right, each lower than the one before
  * @returns {Object} Hills inst (`fall`: {x1, x2} of that stretch, null: none)
  */
 export function create({ x1, x2, marks, most, seed, past = 0, fall = null }) {
@@ -53,7 +57,7 @@ export function create({ x1, x2, marks, most, seed, past = 0, fall = null }) {
   let next = 1
   const heights = Float32Array.from({ length: Math.ceil(x2) - from + 1 }, (_, i) => {
     const x = Math.min(x2, from + i)
-    if (falling && x >= falling.x1 && x <= falling.x2) return heightOnFall(fall, steeps, x)
+    if (falling && x >= falling.x1 && x <= falling.x2) return heightOnFall(fall, steeps, x, seed, past)
     while (next < line.length - 1 && line[next].x2 < x) next++
     return Math.min(most, heightBetween(line[next - 1], line[next], x, seed, past))
   })
@@ -143,14 +147,16 @@ function steepsOf(fall) {
     return 2 * before * after / (before + after)
   })
 }
-function heightOnFall(fall, steeps, x) {
+function heightOnFall(fall, steeps, x, seed, past) {
   const n = Math.max(1, fall.findIndex(place => place.x >= x))
   const from = fall[n - 1]
   const to = fall[n]
   const wide = to.x - from.x
   const t = (x - from.x) / wide
   const u = 1 - t
-  return from.up * u * u * (1 + 2 * t) + to.up * t * t * (3 - 2 * t) + steeps[n - 1] * wide * t * u * u - steeps[n] * wide * t * t * u
+  const even = from.up * u * u * (1 + 2 * t) + to.up * t * t * (3 - 2 * t) + steeps[n - 1] * wide * t * u * u - steeps[n] * wide * t * t * u
+  const full = eased(Math.min(x - from.x, to.x - x) / ROUGH_EASE) * Math.min(1, wide / WIDE)
+  return Math.max(0, even + full * ROUGH.reduce((sum, { up, len }, i) => sum + perlin2((x - past) / len, ROW, seed + ROUGH_SEED + i) * up, 0))
 }
 //
 // On its way from one mark to the next.

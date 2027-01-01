@@ -165,7 +165,8 @@ const SLEEP_FADE_SEC = 1.2
 const COMER = { near: 230, gone: 320, stay: 2.5 }
 //
 // The centipede it flies up from: once it would be there within FOE.sec s at the pace it comes at (no farther than FOE.far px yet),
-// or is FOE.close px off, until it is FOE.clear px off and not coming. One farther than FOE.high px under or over its stop it does not mind.
+// or is FOE.close px off, until it is FOE.clear px off and not coming; off after someone, still down in its cave, as soon as it starts up (no farther than FOE.far px). Up from it
+// it is as quick as from a bomb (SCARE.letGo, unwind). One farther than FOE.high px under or over its stop it does not mind.
 // Its pace is taken smoothed, at FOE.ease a second.
 //
 const FOE = { sec: 2.2, far: 900, close: 170, clear: 300, high: 290, ease: 8 }
@@ -216,6 +217,7 @@ const pictureByK = new WeakMap()
  * @param {Function} [cfg.getEarPos] - () => {x, y} its wings are heard from (defaults to getHeroPos): a hero it must not notice is still the one who hears it
  * @param {() => Array<{x: number, y: number}>} [cfg.getComers] - The animals about that may run up to it, as places in the scene
  * @param {() => Array<{x: number, y: number}>|null} [cfg.getFoe] - The centipede's joints in the scene, null while it is not about
+ * @param {() => boolean} [cfg.isFoeChasing] - Whether it is off after someone
  * @param {Function} [cfg.isVisible] - () => boolean; hidden and still while false
  * @param {Object} [cfg.sound] - Sound instance for its wings
  * @param {(x: number) => void} [cfg.onStab] - It has run its tail into the ground at world X
@@ -240,6 +242,7 @@ export function create(cfg) {
     getEarPos: cfg.getEarPos ?? getHeroPos,
     getComers: cfg.getComers ?? null,
     getFoe: cfg.getFoe ?? null,
+    isFoeChasing: cfg.isFoeChasing ?? null,
     comer: { x: 0, y: 0, dist: Infinity },
     isBy: false,
     alertLeft: 0,
@@ -477,7 +480,8 @@ function watchFoe(inst, dt) {
   foe.pace += (pace - foe.pace) * Math.min(1, dt * FOE.ease)
   foe.gap = gap
   const isSoon = gap < FOE.far && gap < foe.pace * FOE.sec
-  foe.isComing = isSoon || gap < (foe.isComing ? FOE.clear : FOE.close)
+  const isOnItsWay = gap < FOE.far && Boolean(inst.isFoeChasing?.())
+  foe.isComing = isSoon || isOnItsWay || gap < (foe.isComing ? FOE.clear : FOE.close)
 }
 //
 // The nearest of the hero and the animals by it; one just come ends its nap.
@@ -612,7 +616,7 @@ function windBehind(inst) {
 // on to nothing, it only crouches for as long.
 //
 function takeOff(inst) {
-  inst.crouchLeft = !inst.goal.drape ? 0 : inst.isStartled ? SCARE.letGo : PARAMS.letGo
+  inst.crouchLeft = !inst.goal.drape ? 0 : isInHurry(inst) ? SCARE.letGo : PARAMS.letGo
   inst.goal = inst.stops[inst.stop]
   inst.isDrawnOff = Boolean(inst.body.wood) && inst.pose.hold >= 1
   inst.isDrawnOff && Body.letGo(inst.body)
@@ -621,11 +625,14 @@ function takeOff(inst) {
 function tickLetGo(inst, dt) {
   const { pose } = inst
   if (inst.isDrawnOff) {
-    pose.slack = Math.min(1, pose.slack + dt / (inst.isStartled ? SCARE.unwind : PARAMS.unwind))
+    pose.slack = Math.min(1, pose.slack + dt / (isInHurry(inst) ? SCARE.unwind : PARAMS.unwind))
     pose.slack >= 1 && (pose.hold = 0)
-  } else pose.hold = Math.max(0, pose.hold - dt / (inst.isStartled ? SCARE.letGo : PARAMS.letGo))
+  } else pose.hold = Math.max(0, pose.hold - dt / (isInHurry(inst) ? SCARE.letGo : PARAMS.letGo))
   inst.crouchLeft -= dt
   pose.hold <= 0 && inst.crouchLeft <= 0 && startFlight(inst)
+}
+function isInHurry({ isStartled, foe }) {
+  return isStartled || foe.isComing
 }
 function startFlight(inst) {
   const lift = { x: inst.x, y: inst.y - TAKEOFF_LIFT }

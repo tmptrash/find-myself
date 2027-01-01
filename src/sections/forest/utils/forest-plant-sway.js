@@ -44,7 +44,7 @@ const SCATTER_MULT = 43758.5453
  * Creates the level's swaying plants, none yet.
  * @param {Object} k - Kaplay instance
  * @param {number|null} [frontZ=null] - The draw z drawFront is called at
- * @returns {Object} Sway inst (`hidden`: none of its plants drawn; `front`: the rows of small plants round the trunks' feet, drawn by drawFront; `rooted`: those plants' feet, world X, and heights)
+ * @returns {Object} Sway inst (`hidden`: none of its plants drawn; `front`: the rows of small plants round the trunks' feet, drawn by drawFront; `rooted`: those plants' feet, world X, their heights and how much lower than the ground's line they stand)
  */
 export function create(k, frontZ = null) {
   return { k, frontZ, rows: [], front: [], rooted: [], hidden: false }
@@ -83,7 +83,7 @@ export function addFootPlants(inst, plants, x, groundY, z = null) {
   const stones = plants.stones.map(s => ({ x1: x + s.x1 - COLUMN_W, x2: x + s.x2 + COLUMN_W, y: groundY - s.up }))
   const at = { x: Math.round(x + plants.dx), y: groundY + plants.dy }
   inst.front.push(addRow(inst, { ...at, sprite: plants.small, baseAt: px => groundY - plants.riseAt(px - x), plants: plantsAt(plants.low, x), z: inst.frontZ }))
-  inst.rooted.push(...plants.rooted.map(plant => ({ x: x + plant.x, size: plant.size })))
+  inst.rooted.push(...plants.rooted.map(plant => ({ ...plant, x: x + plant.x })))
   return addRow(inst, {
     ...at,
     sprite: plants.sprite,

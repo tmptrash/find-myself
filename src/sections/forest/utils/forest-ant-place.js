@@ -50,7 +50,7 @@ const scratch = {}
  * @param {{x: number, y: number}} [cfg.from] - Where the points are counted from
  * @param {boolean} [cfg.isAloft=false] - Its foot does not stand on the ground: no door
  * @param {boolean} [cfg.isAcross=false] - Its end stands on the ground as well as its foot
- * @param {{at: {x: number, y: number}, angle: () => number}|null} [cfg.turn=null] - What it rocks round, and how far it is turned now
+ * @param {{at: {x: number, y: number}, angle: () => number}|{bend: (point: Object) => number}|null} [cfg.turn=null] - What it rocks round, and how far it is turned now; or what moves a point of it to where it is now and tells how far it is turned there
  * @param {((x: number, y: number) => number)|null} [cfg.shift=null] - How far aside a point of it is bent now (px)
  * @param {() => boolean} [cfg.isShown] - Whether what is painted there shows now
  * @param {number} [cfg.top=1] - The part of it the ants go no farther than

@@ -162,7 +162,10 @@ export function initBody(inst) {
       isBehind: false,
       vx: 0,
       wx: 0,
-      wy: 0
+      wy: 0,
+      up: 0,
+      upSpeed: 0,
+      upPull: 0
     })
   }
 }
@@ -199,7 +202,7 @@ export function samplePredatorSpineHitPoints(inst) {
   const pts = []
   for (let i = 0; i < n; i++) {
     const x = inst.x - dir * stretch * OFFSETS[i]
-    const y = inst.groundAt(x) - ride(inst, i) - inst.liftNow * (1 - i / (n - 1))
+    const y = inst.groundAt(x) - ride(inst, i) - inst.liftNow * (1 - i / (n - 1)) - inst.segments[i].up
     pts.push({ x, y, radius: inst.segments[i].radius, link: GAPS[i] * stretch })
   }
   return pts

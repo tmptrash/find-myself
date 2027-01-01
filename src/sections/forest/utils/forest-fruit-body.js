@@ -152,6 +152,18 @@ export function bite(fruit, angle, bitesLeft, rng) {
 }
 
 /**
+ * Where it is bitten, all of its bites together.
+ * @param {Object} fruit - Bitten tree fruit spot
+ * @returns {{x: number, y: number}} Px from its picture's middle, turned as it lies
+ */
+export function biteMiddle({ biteMarks, angle = 0 }) {
+  const count = Math.max(1, biteMarks.length)
+  const x = biteMarks.reduce((sum, mark) => sum + mark.x, 0) / count
+  const y = biteMarks.reduce((sum, mark) => sum + mark.y, 0) / count
+  return { x: x * Math.cos(angle) - y * Math.sin(angle), y: x * Math.sin(angle) + y * Math.cos(angle) }
+}
+
+/**
  * Pushes it along the ground.
  * @param {Object} fruit - Tree fruit spot, on the ground
  * @param {number} pace - How fast it is to go then (px/s, right over 0)
@@ -178,13 +190,14 @@ export function pace(fruit) {
  * @param {{x1: number, x2: number}} span - Where its middle may be: it rolls back off either end
  * @param {(x: number) => number} [groundAt] - The uneven ground under it (world Y), when it is not flat
  * @param {{x1: number, x2: number}|null} [bare=null] - Where the ground is bare, for one rolled by the hero
+ * @param {(x: number) => number} [slopeAt=groundAt] - The line whose slope moves it, when small swellings of the ground are not to
  */
-export function roll(fruit, dt, span, groundAt, bare = null) {
+export function roll(fruit, dt, span, groundAt, bare = null, slopeAt = groundAt) {
   if (!fruit.isLoose) return
   const steps = Math.max(1, Math.ceil(dt / STEP))
   for (let i = 0; i < steps && fruit.isLoose; i++) {
     const isOnBare = bare && fruit.x > bare.x1 && fruit.x < bare.x2
-    turnOn(fruit, dt / steps, isOnBare ? BARE : SENT, groundAt ? groundAt(fruit.x + SLOPE_PX) - groundAt(fruit.x - SLOPE_PX) : 0)
+    turnOn(fruit, dt / steps, isOnBare ? BARE : SENT, slopeAt ? slopeAt(fruit.x + SLOPE_PX) - slopeAt(fruit.x - SLOPE_PX) : 0)
     groundAt && carryOver(fruit, groundAt(fruit.x))
   }
   if (fruit.x < span.x1 || fruit.x > span.x2) {

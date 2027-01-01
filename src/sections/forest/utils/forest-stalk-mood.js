@@ -76,16 +76,6 @@ export function onBomb({ x: eyeX, fear }, x, hasBurst) {
 }
 
 /**
- * Ends its sleep.
- * @param {Object} buoy - The eye
- */
-export function wake({ sleep }) {
-  if (!sleep.isOn) return
-  sleep.isOn = false
-  sleep.wait = pick(WAIT)
-}
-
-/**
  * Whether it is fast asleep: a bird may sit down on it.
  * @param {Object} buoy - The eye
  * @returns {boolean}
@@ -180,6 +170,11 @@ function fallAsleep(sleep) {
   sleep.sat = 0
   sleep.breath = 0
   sleep.side = Math.random() < 0.5 ? -1 : 1
+}
+function wake({ sleep }) {
+  if (!sleep.isOn) return
+  sleep.isOn = false
+  sleep.wait = pick(WAIT)
 }
 //
 // Woken by somebody it starts up.

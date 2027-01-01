@@ -134,11 +134,11 @@ export function landingY(inst) {
 
 /**
  * Forest Y of the hollow's bottom edge (for the camera).
- * @param {Object} inst - Peek instance
+ * @param {number} y - Forest Y of the cave's hole
  * @returns {number}
  */
-export function bottomY(inst) {
-  return Layout.ENTRY_Y + CAMERA_BOTTOM + inst.oy
+export function bottomY(y) {
+  return y + CAMERA_BOTTOM
 }
 
 /**

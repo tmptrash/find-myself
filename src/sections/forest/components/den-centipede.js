@@ -356,7 +356,16 @@ export function wantsApple(inst) {
  * @returns {{x: number}|null}
  */
 export function chaserOf(inst) {
-  return inst && !inst.isAfterHero && (inst.doing === DOING.WAKE || inst.doing === DOING.CHASE || isAmidChase(inst)) ? inst.head : null
+  return isChasing(inst) && !inst.isAfterHero ? inst.head : null
+}
+
+/**
+ * Whether it is off after someone, from the moment it starts up in its cave.
+ * @param {Object|null} inst - Den centipede inst
+ * @returns {boolean}
+ */
+export function isChasing(inst) {
+  return Boolean(inst) && (inst.doing === DOING.WAKE || inst.doing === DOING.CHASE || isAmidChase(inst))
 }
 
 /**
@@ -400,11 +409,12 @@ export function isOut({ doing, head, mouthX }) {
 }
 
 /**
- * A bomb has burst: any of it out of its cave, it runs away from it, into its cave if that is not where it burst; at home it is safe from it.
+ * A bomb has burst: any of it out of its cave, it is thrown up and runs away from it, into its cave if that is not where it burst; at home it is safe from it.
  * @param {Object} inst - Den centipede inst
  * @param {number} x - World X of the burst
  */
 export function startle(inst, x) {
+  isOut(inst) && Predator.throwUp(inst.body, x, inst.mouthX, isLoaded(inst))
   if (isLoaded(inst)) {
     letGo(inst)
     Predator.startFlee(inst.body, x)

@@ -3,14 +3,17 @@ import { forestRgb } from './forest-palette.js'
 //
 // Foot burst particles for forest level landings
 //
-const LANDING_COUNT = 8
 //
 // The leaves are drawn over the ground's front; the crumbs of soil over nothing that hides the hero who kicks them up (spawnLanding's z), a layer for each such z.
 //
 const PARTICLE_Z = 19
 const GRAVITY = 540
-const LANDING_SPEED_MIN = 70
-const LANDING_SPEED_RANGE = 110
+//
+// How crumbs of soil are thrown: `count` of them, from `from`..+`spread` px to either side, at `least`..+`range` px/s, `low`..+`arc` degrees up from the ground,
+// `size` times as big. LANDING: by feet; BLAST: by a bomb, to all sides and higher.
+//
+const LANDING = { count: 8, from: 4, spread: 14, least: 70, range: 110, low: 5, arc: 28, size: 1 }
+const BLAST = { count: 60, from: 1, spread: 20, least: 110, range: 290, low: 12, arc: 74, size: 1.5 }
 //
 // A crumb of soil is a small body: it comes down on the ground wherever that is under it, hops off it again (`hop` of its speed, `slip` of it along
 // the ground, a little by chance), slower than `least` px/s no more, slides on, held by the ground (`hold` px/s²) and drawn down a slope, and lies there
@@ -34,12 +37,13 @@ const BURST_SPEED_RANGE = 220
 const BURST_ANGLE_MIN_DEG = 15
 const BURST_ANGLE_RANGE_DEG = 150
 //
-// A burst into leaves and petals (forest-burst-leaf.js; a bomb): tumbling outward with their own spin and falling slowly
-// (reduced gravity), big enough to read at a glance. LEAF_SIZE: a leaf's square on the screen; in the air it turns about its length
+// A burst into the bomb tree's red leaves (BURST_TONES, forest-burst-leaf.js; a bomb): tumbling outward with their own spin and falling slowly
+// (reduced gravity), as big as those on the tree. LEAF_SIZE: a leaf's square on the screen; in the air it turns about its length
 // too, seen no narrower than LEAF_EDGE_ON of its width.
 //
-const LEAF_SIZE_MIN = 16
-const LEAF_SIZE_RANGE = 11
+const BURST_TONES = 'red'
+const LEAF_SIZE_MIN = 8
+const LEAF_SIZE_RANGE = 4
 const LEAF_EDGE_ON = 0.4
 const LEAF_ROT_SPEED_RANGE = 420
 const LEAF_GRAVITY_SCALE = 0.55
@@ -122,13 +126,22 @@ export function clear(inst) {
  * @param {number} [z] - The layer they are drawn on
  */
 export function spawnLanding(inst, footX, footY, color, groundAt, countMult = 1, z = PARTICLE_Z) {
-  if (!inst) return
-  inst.crumbLayers.has(z) || inst.crumbLayers.set(z, inst.k.add([inst.k.z(z), { draw: () => drawCrumbs(inst, z) }]))
-  const count = Math.round(LANDING_COUNT * countMult)
-  for (let i = 0; i < count; i++) {
-    pushCrumb(inst, footX, footY, color, groundAt, z)
-  }
+  inst && throwCrumbs(inst, LANDING, countMult, footX, footY, color, groundAt, z)
 }
+
+/**
+ * Crumbs of soil a bomb tears out of the ground: thrown to all sides, they fall and lie as those from under feet.
+ * @param {Object} inst - Particles inst
+ * @param {number} x - World X of the burst
+ * @param {number} y - World Y of the ground there
+ * @param {Object|Object[]} color - One colour or several, each crumb one of them
+ * @param {(x: number) => number|null} groundAt - The ground's world Y there (null: none)
+ * @param {number} [z] - The layer they are drawn on
+ */
+export function spawnBlast(inst, x, y, color, groundAt, z = PARTICLE_Z) {
+  inst && throwCrumbs(inst, BLAST, 1, x, y, color, groundAt, z)
+}
+
 /**
  * Bakes now (at level load) all that a burst into leaves is drawn with, so that the burst itself never bakes mid-game.
  * @param {Object} inst - Particles inst
@@ -138,7 +151,7 @@ export function prewarmLeafBurst(inst) {
 }
 
 /**
- * Scatters leaves and petals from a point, each fluttering down to the ground.
+ * Scatters the bomb tree's red leaves from a point, each fluttering down to the ground.
  * @param {Object} inst - Particles inst
  * @param {number} x - World X
  * @param {number} y - World Y
@@ -152,13 +165,18 @@ export function spawnLeafBurst(inst, x, y, count, groundY = null) {
 //
 // Private helpers
 //
-function pushCrumb(inst, footX, footY, color, groundAt, z) {
+function throwCrumbs(inst, kick, countMult, x, y, color, groundAt, z) {
+  inst.crumbLayers.has(z) || inst.crumbLayers.set(z, inst.k.add([inst.k.z(z), { draw: () => drawCrumbs(inst, z) }]))
+  const count = Math.round(kick.count * countMult)
+  for (let i = 0; i < count; i++) pushCrumb(inst, kick, x, y, color, groundAt, z)
+}
+function pushCrumb(inst, kick, footX, footY, color, groundAt, z) {
   const side = Math.random() < 0.5 ? -1 : 1
-  const angle = (5 + Math.random() * 28) * (Math.PI / 180)
-  const speed = LANDING_SPEED_MIN + Math.random() * LANDING_SPEED_RANGE
-  const size = CRUMB.size.least + Math.random() * CRUMB.size.range
+  const angle = (kick.low + Math.random() * kick.arc) * (Math.PI / 180)
+  const speed = kick.least + Math.random() * kick.range
+  const size = (CRUMB.size.least + Math.random() * CRUMB.size.range) * kick.size
   const tall = size * (CRUMB.flat.least + Math.random() * CRUMB.flat.range)
-  const x = footX + side * (4 + Math.random() * 14)
+  const x = footX + side * (kick.from + Math.random() * kick.spread)
   const c = (Array.isArray(color) ? color[Math.floor(Math.random() * color.length)] : color) || forestRgb('void')
   const y = Math.min(footY, edgeAt(groundAt, x, size) ?? footY) - tall
   inst.particles.push({
@@ -194,7 +212,7 @@ function pushLeafBurstParticle(inst, x, y, groundY) {
     fadeFrom: null,
     size: LEAF_SIZE_MIN + Math.random() * LEAF_SIZE_RANGE,
     shape: 'leaf',
-    look: BurstLeaf.pick(inst.k),
+    look: BurstLeaf.pickOf(inst.k, BURST_TONES),
     angle: Math.random() * 360,
     rotSpeed: (Math.random() - 0.5) * LEAF_ROT_SPEED_RANGE,
     gravityScale: LEAF_GRAVITY_SCALE,

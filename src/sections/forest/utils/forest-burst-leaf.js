@@ -2,8 +2,8 @@ import { CFG } from '../../../cfg.js'
 import { createCanvasAtlasBuilder } from '../../../utils/helper.js'
 import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 //
-// What a bomb of the forest bursts into, painted as the level's trees are: the big trees' leaves (notched leaflets round one middle), the
-// bomb trees' olive ones with their veins and their red petals, and the bomb's own pale petals; each has a dark contour, a lit side and
+// The leaves that come down in the forest, painted as the level's trees are: the big trees' (notched leaflets round one middle), the
+// bomb trees' olive ones with their veins and their red ones, the only kind a bomb bursts into; each has a dark contour, a lit side and
 // tones of its own (cfg burstLeaf). All on one picture, baked once per live k.
 //
 const HALF = 14
@@ -12,14 +12,13 @@ const LINE = 0.1
 const GRAIN_SEED = 7500
 const SHAPE = { CLOVER: 'clover', LEAF: 'leaf', PETAL: 'petal' }
 //
-// The kinds: the tones they are painted in and how many of ten are of that kind.
+// The kinds and the tones they are painted in.
 //
 const KINDS = [
-  { shape: SHAPE.PETAL, tones: 'red', share: 3 },
-  { shape: SHAPE.PETAL, tones: 'pale', share: 2 },
-  { shape: SHAPE.CLOVER, tones: 'light', share: 2 },
-  { shape: SHAPE.CLOVER, tones: 'deep', share: 1 },
-  { shape: SHAPE.LEAF, tones: 'olive', share: 2 }
+  { shape: SHAPE.PETAL, tones: 'red' },
+  { shape: SHAPE.CLOVER, tones: 'light' },
+  { shape: SHAPE.CLOVER, tones: 'deep' },
+  { shape: SHAPE.LEAF, tones: 'olive' }
 ]
 //
 // A clover's leaflets: how many, and from where to where out of the middle they grow lighter.
@@ -42,34 +41,20 @@ export function bake(k) {
   if (bakedByK.has(k)) return
   const atlas = createCanvasAtlasBuilder(null, { filter: 'linear', singular: true })
   const byTones = {}
-  const lots = KINDS.flatMap(({ shape, tones, share }, i) => {
-    byTones[tones] = atlas.register(paintLook(shape, CFG.visual.forest.burstLeaf[tones], GRAIN_SEED + i))
-    return Array(share).fill(byTones[tones])
-  })
+  KINDS.forEach(({ shape, tones }, i) => (byTones[tones] = atlas.register(paintLook(shape, CFG.visual.forest.burstLeaf[tones], GRAIN_SEED + i))))
   atlas.build(k)
-  bakedByK.set(k, { lots, byTones })
-}
-
-/**
- * One of them by chance.
- * @param {Object} k - Kaplay instance
- * @returns {{name: string, quad: Object}} Its sprite and its place on it (a square, the leaf in its middle)
- */
-export function pick(k) {
-  bake(k)
-  const { lots } = bakedByK.get(k)
-  return lots[Math.floor(Math.random() * lots.length)]
+  bakedByK.set(k, byTones)
 }
 
 /**
  * The one of given tones.
  * @param {Object} k - Kaplay instance
  * @param {string} tones - Their name (cfg burstLeaf)
- * @returns {{name: string, quad: Object}} Its sprite and its place on it
+ * @returns {{name: string, quad: Object}} Its sprite and its place on it (a square, the leaf in its middle)
  */
 export function pickOf(k, tones) {
   bake(k)
-  return bakedByK.get(k).byTones[tones]
+  return bakedByK.get(k)[tones]
 }
 //
 // One on a square of its own, painted in units of half its size, its tip up.

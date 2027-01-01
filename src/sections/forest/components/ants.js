@@ -114,6 +114,13 @@ const DAZED = 0.9
 const REBORN = { least: 4, range: 6 }
 const HURRY = 62
 //
+// A bomb bursting no farther than BURST.reach px from it throws it away from there, the harder the nearer (`least` … `most` px/s, each by up
+// to `mixed` of it harder or softer), up at least by `up` of it, each up to `fan` rad off the straight way. Down again it
+// does not lie long (BURST.dazed of DAZED) but runs on the same way for RUN.sec s, RUN.pace times as fast as it walks.
+//
+const BURST = { reach: 190, least: 150, most: 380, mixed: 0.3, up: 0.75, fan: 0.5, dazed: 0.35 }
+const RUN = { sec: 1.6, pace: 4, far: 400 }
+//
 // A place goes by a point when its line comes this near to it (px).
 //
 const BY = 9
@@ -311,6 +318,24 @@ export function fling(ant, vx, vy) {
 }
 
 /**
+ * A bomb has burst: all the ants about it fly apart and run away from there.
+ * @param {Object} inst - Ants inst
+ * @param {number} x - Where, world
+ * @param {number} y
+ */
+export function onBurst(inst, x, y) {
+  inst.ants.forEach(ant => {
+    const far = Math.hypot(ant.x - x, ant.y - y)
+    if (far > BURST.reach || !isFree(ant) || ant.home.isNest || !isShown(ant)) return
+    const hard = (BURST.least + (BURST.most - BURST.least) * (1 - far / BURST.reach)) * (1 + (Math.random() * 2 - 1) * BURST.mixed)
+    const way = Math.atan2(Math.min(ant.y - y, 0) - far * BURST.up, ant.x - x) + (Math.random() * 2 - 1) * BURST.fan
+    fling(ant, Math.cos(way) * hard, Math.sin(way) * hard)
+    ant.shown = 1
+    ant.isScared = true
+  })
+}
+
+/**
  * Lets a taken ant go its own way again.
  * @param {Object} ant - Ant
  */
@@ -352,7 +377,7 @@ function newAnt(inst, home, isDweller) {
   const ant = {
     home, x: 0, y: 0, to: null, toX: 0, at: 0, side: 0, toAt: 0, toSide: 0, onAt: 0, offX: 0, offY: 0, from: null, outAt: null, shown: 1,
     wait: Math.random() * STOP.range, goneFor: 0, heading: Math.random() * Math.PI * 2, steps: Math.random() * FRAMES,
-    pace: SPEED.least + Math.random() * SPEED.range, load: LOAD.NONE, isDweller, isLeaving: false, isCaught: false, rebornLeft: 0, isTaken: false, isCarried: false, isFlying: false, vx: 0, vy: 0
+    pace: SPEED.least + Math.random() * SPEED.range, load: LOAD.NONE, isDweller, isLeaving: false, isCaught: false, rebornLeft: 0, isTaken: false, isCarried: false, isFlying: false, vx: 0, vy: 0, isScared: false, runLeft: 0
   }
   countIn(home, 1)
   pickSpot(ant, home, Infinity)
@@ -395,10 +420,9 @@ function onDraw(inst, z) {
     if ((ant.isCarried ? carriedZ : ant.home.z) !== z || ant.isCaught || (view && (ant.x < view.x1 - VIEW_PAD || ant.x > view.x2 + VIEW_PAD))) continue
     const { turn, showsUnder } = ant.home
     if (!isShown(ant) || ant.y < showsUnder) continue
-    const angle = turn ? turn.angle() : 0
     v.x = ant.x
     v.y = ant.y
-    angle && rockAbout(v, turn.at, angle)
+    const angle = turn ? turnedBy(turn, v) : 0
     const fidget = ant.wait > 0 ? Math.sin(ant.wait * FIDGET.pace) * FIDGET.turn : 0
     drawAnt(inst, ant, ant.heading + fidget + angle)
   }
@@ -414,6 +438,15 @@ function drawAnt(inst, ant, angle) {
   look.angle = angle * 180 / Math.PI
   look.opacity = ant.shown
   k.drawSprite(look)
+}
+//
+// Takes a point along with what it is on, and tells how far that is turned there: bent by its own way, or rocking round its foot.
+//
+function turnedBy({ at, angle: angleNow, bend }, v) {
+  if (bend) return bend(v)
+  const angle = angleNow()
+  angle && rockAbout(v, at, angle)
+  return angle
 }
 function rockAbout(v, at, angle) {
   const dx = v.x - at.x
@@ -447,7 +480,8 @@ function crawl(inst, ant, dt) {
     arrive(inst, ant)
     return
   }
-  const pace = ant.pace * (ant.load === LOAD.NONE ? 1 : CARRY_PACE) * inst.scale * dt
+  const pace = ant.pace * (ant.load === LOAD.NONE ? 1 : CARRY_PACE) * (ant.runLeft > 0 ? RUN.pace : 1) * inst.scale * dt
+  ant.runLeft = Math.max(0, ant.runLeft - dt)
   ant.steps += pace / inst.scale * STEPS_PER_PX
   walk(inst, ant, pace, dt)
 }
@@ -528,7 +562,7 @@ function fly(inst, ant, dt) {
   ant.x += ant.vx * dt
   ant.y += ant.vy * dt
   ant.heading += Math.sign(ant.vx) * TUMBLE * dt
-  const ground = home.isGround ? home : groundUnder(inst, ant.x)
+  const ground = home.isGround ? home : groundUnder(inst, ant.x) ?? home.ground
   if (ground) ant.x = Math.max(ground.x1, Math.min(ground.x2, ant.x))
   const floor = overGround(inst, ant.x)
   if (ant.y < floor || ant.vy < 0) return
@@ -537,6 +571,17 @@ function fly(inst, ant, dt) {
   ground && ground !== home && moveTo(ant, ground)
   letGo(ant)
   ant.wait = DAZED
+  ant.isScared && runOn(ant)
+}
+//
+// Thrown by a burst, on away from it.
+//
+function runOn(ant) {
+  const { home, vx } = ant
+  ant.isScared = false
+  ant.wait = DAZED * BURST.dazed * (1 + Math.random())
+  ant.runLeft = RUN.sec
+  if (home.isGround) ant.toX = Math.max(home.x1, Math.min(home.x2, ant.x + Math.sign(vx) * RUN.far))
 }
 //
 // Another one in place of the eaten: out of the nest, or anywhere where there is none.

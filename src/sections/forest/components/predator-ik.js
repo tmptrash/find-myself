@@ -6,6 +6,7 @@
 //
 import * as Sound from '../../../utils/sound.js'
 import { solveTwoBone } from '../../../utils/two-bone-ik.js'
+import * as Toss from './predator-toss.js'
 
 const STEP_LIFT = 4
 //
@@ -106,6 +107,8 @@ export function tickLegs(inst, dt, hurry) {
     const speed = Math.abs(seg.vx)
     leg.hipX = hip.x
     leg.hipY = hip.y
+    if (Toss.isAloft(inst, leg)) return hang(inst, leg, hip)
+    leg.isHanging && comeDown(inst, leg)
     if (leg.swing > 0) {
       const rate = swingRate(leg, hurry, speed)
       leg.swing += dt * rate
@@ -142,6 +145,21 @@ export function tickLegs(inst, dt, hurry) {
     }
   })
   inst.orientKick = false
+}
+
+//
+// Thrown up, its foot hangs under the hip, no step begun; come down, it stands there and taps.
+//
+function hang(inst, leg, hip) {
+  leg.isHanging = true
+  leg.swing = 0
+  leg.footX = hip.x + Toss.paddle(inst, leg).x
+  leg.plantX = leg.footX
+}
+function comeDown(inst, leg) {
+  leg.isHanging = false
+  leg.footY = footGround(inst, leg.footX)
+  onFootPlant(inst, leg.footX)
 }
 
 // How fast a swing advances (1 = a whole step per second)
@@ -181,13 +199,14 @@ function hipOf(seg, leg) {
 
 /**
  * Foot position this frame, lifted in an arc while swinging and never below
- * the surface under that x.
+ * the surface under that x; hanging, it is as high as its segment.
  * @param {Object} inst
  * @param {Object} leg
  * @returns {{ x: number, y: number }}
  */
 export function footNow(inst, leg) {
-  const { lane } = inst.segments[leg.seg]
+  const { lane, up } = inst.segments[leg.seg]
+  if (leg.isHanging) return { x: leg.footX, y: footGround(inst, leg.footX) + lane - Math.max(0, up - Toss.HANG) + Toss.paddle(inst, leg).y }
   if (leg.swing <= 0) {
     const y = footGround(inst, leg.footX) + lane
     return { x: leg.footX, y }

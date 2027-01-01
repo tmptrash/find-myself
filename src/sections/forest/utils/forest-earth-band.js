@@ -45,6 +45,22 @@ export function create(cfg) {
 }
 
 /**
+ * Makes another sprite of this level's own earth the same way: of the kept picture, else painted and kept; on an
+ * engine that has it already nothing is done.
+ * @param {Object} k - Kaplay inst
+ * @param {string} sprite - The sprite's name (and the kept picture's)
+ * @param {() => HTMLCanvasElement} make - Paints it
+ */
+export function keepPicture(k, sprite, make) {
+  if (k.getSprite(sprite)) return
+  const kept = BakeCache.image(SCOPE, sprite)
+  const canvas = kept ?? make()
+  k.loadSprite(sprite, canvas)
+  kept || BakeCache.keepImage(SCOPE, sprite, canvas)
+  BakeCache.freeCanvas(canvas)
+}
+
+/**
  * Writes what was painted anew for the next visit and lets go of the rest:
  * once the level shows.
  */

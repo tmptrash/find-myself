@@ -291,10 +291,10 @@ export function trunkBark() {
  * @param {number} scale - Canvas px per picture px
  * @param {number} rootScale - Size of its roots and its greens over the level's
  * @param {CanvasRenderingContext2D} low - Where the greens at its foot go, at the level's size with 0 on its ground
- * @returns {Array<Object>} Those greens, for their sway
+ * @returns {{low: Array<Object>, rooted: Array<Object>}} Those greens, for their sway and their roots (paintForestFootPlants)
  */
 export function drawShoreTreeToCanvas(ctx, foot, scale, rootScale, low) {
-  if (!sheet) return []
+  if (!sheet) return { low: [], rooted: [] }
   const crown = cutPicture(sheet, CROWN, scale)
   TreeRoots.paint(ctx, TreeRoots.TREE.SHORE, trunkBark(), foot, rootScale)
   ctx.drawImage(crown, foot.x - (FOOT_X - CROWN.x) * scale, foot.y + GROUND_TUCK - (FOOT_Y - CROWN.y) * scale)

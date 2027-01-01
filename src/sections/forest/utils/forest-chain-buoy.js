@@ -71,23 +71,24 @@ const BUOY_PUPIL_SIDES = 28
 const BUOY_BLINK_MIN_INTERVAL = 10
 //
 // Where a stalk-eye looks: at the hero once he is within HERO_LOOK_REACH of
-// it (the same reach in which he looks at it, forest-hero-gaze.js), else at
+// it (the same reach in which he looks at it, forest-hero-gaze.js) and has his back to it — else, with him that near, anywhere but at him (forest-stalk-lean.js) —, at
 // the nearest of the things worth watching (the centipede,
 // Valera) within SIGHT_REACH, else about — a new random way every
 // WANDER_MIN_SEC..+WANDER_RANGE_SEC, WANDER_DIST px off the eye. Its pupil
-// glides to the new spot at LOOK_EASE_RATE per second.
+// glides to the new spot at LOOK_EASE_RATE per second, caught looking at him at LOOK_CAUGHT_RATE.
 //
 export const HERO_LOOK_REACH = 360
 //
-// With the hero that near it is angry: its anger comes up at ANGER.up a second and dies down at ANGER.down; the thorns
+// With the hero that near and his back to it, it is angry: its anger comes up at ANGER.up a second and dies down at ANGER.down, caught at it at ANGER.hide; the thorns
 // rise with it.
 //
-const ANGER = { up: 6, down: 0.8 }
+const ANGER = { up: 6, down: 0.8, hide: 9 }
 const SIGHT_REACH = 420
 const WANDER_MIN_SEC = 1.5
 const WANDER_RANGE_SEC = 3
 const WANDER_DIST = 80
 const LOOK_EASE_RATE = 5
+const LOOK_CAUGHT_RATE = 16
 const BUOY_BLINK_MAX_INTERVAL = 20
 //
 // The hero running past a stalk knocks its foot: the stalk is soft, so the
@@ -249,7 +250,6 @@ const stiffness = { sway: 1, long: 1, shiver: 0 }
  * @param {number} [cfg.platformXMargin] - Px past a platform's ends still under it
  * @param {{x1: number, x2: number}|null} [cfg.rootSpan] - World X span the roots keep inside (none: any)
  * @param {Array<{x1: number, y1: number, x2: number, y2: number}>} [cfg.shut] - World boxes no root comes into (the open cave)
- * @param {(x: number, y: number) => void} [cfg.onCall] - An eye whistles to another one (forest-stalk-lean.js)
  * @param {(x: number, y: number, isOut: boolean) => void} [cfg.onBreath] - An eye asleep breathes in, or out (forest-stalk-mood.js)
  * @returns {Object} Chain-buoy inst
  */
@@ -328,11 +328,10 @@ export function create(cfg) {
     lean: null,
     onBreath: null
   }
-  inst.lean = StalkLean.create({
+  inst.lean = {
     eyeOf: buoy => getChainBuoyEyePos(buoy, inst.time),
-    isShown: buoy => !inst.hidden && isBuoyShown(inst, buoy),
-    onCall: (buoy, push) => callOut(inst, buoy, push, cfg.onCall)
-  })
+    isShown: buoy => !inst.hidden && isBuoyShown(inst, buoy)
+  }
   inst.onBreath = (buoy, isOut) => breatheOut(inst, buoy, isOut, cfg.onBreath)
   return inst
 }
@@ -361,7 +360,7 @@ export function clearRoots(inst, layers, buried = null) {
  * @param {Array<{x: number, y: number}>} [sights=[]] - Other things worth watching (world points)
  * @param {boolean} [seesHero=true] - False: the eyes do not look at the hero (he is unseen)
  * @param {Object|null} [predator=null] - Centipede inst whose head knocks the stalks too
- * @param {{x: number, y: number, footY: number, isGrounded: boolean, isStill: boolean}|null} [stance=null] - How the hero is there for them to bow to (none: they do not)
+ * @param {{x: number, y: number, footY: number, isGrounded: boolean, side: number}|null} [stance=null] - How the hero is there for them to bow to, and which way he is turned (0: to the player; none: they do not)
  * @param {Array<{who: Object, x: number, y: number}>} [guests=[]] - Who else is there for them to bow to (the birds)
  */
 export function onUpdate(inst, heroX, heroY, dt, sights = [], seesHero = true, predator = null, stance = null, guests = NOBODY) {
@@ -373,9 +372,9 @@ export function onUpdate(inst, heroX, heroY, dt, sights = [], seesHero = true, p
   const foe = crawler ? predator.segments : null
   inst.buoys.forEach(buoy => StalkMood.onUpdate(buoy, seesHero ? stance : null, foe, inst.onBreath, dt))
   StalkLean.onUpdate(inst.lean, inst.buoys, seesHero ? stance : null, guests, dt)
-  inst.buoys.forEach(buoy => {
+  inst.buoys.forEach((buoy, i) => {
     updateBuoyBlink(buoy, dt)
-    updateBuoyGaze(inst, buoy, seesHero ? heroX : null, heroY, sights, dt)
+    updateBuoyGaze(inst, i, seesHero ? stance : null, sights, dt)
     updateBuoyAnger(buoy, dt)
     buoy.joltCool = Math.max(0, buoy.joltCool - dt)
     knockBuoy(buoy, prevHeroX, heroX, JOLT_HERO_FACE, Math.abs(heroY + JOLT_HERO_FOOT_DROP - buoy.groundY) <= JOLT_HERO_BAND)
@@ -804,35 +803,40 @@ function updateBuoyBlink(buoy, dt) {
 //
 // Eases one stalk-eye's look towards what it watches this frame.
 //
-function updateBuoyGaze(inst, buoy, heroX, heroY, sights, dt) {
+function updateBuoyGaze(inst, index, hero, sights, dt) {
+  const buoy = inst.buoys[index]
   const eye = getChainBuoyEyePos(buoy, inst.time)
-  const target = pickBuoyTarget(buoy, eye.x, eye.y, heroX, heroY, sights, dt)
+  const target = pickBuoyTarget(inst, index, eye.x, eye.y, hero, sights, dt)
   if (buoy.lookX === null) {
     buoy.lookX = target.x
     buoy.lookY = target.y
     return
   }
-  const t = Math.min(1, dt * LOOK_EASE_RATE)
+  const t = Math.min(1, dt * (StalkLean.isPosing(buoy) ? LOOK_CAUGHT_RATE : LOOK_EASE_RATE))
   buoy.lookX += (target.x - buoy.lookX) * t
   buoy.lookY += (target.y - buoy.lookY) * t
 }
 function updateBuoyAnger(buoy, dt) {
   const wanted = Number(buoy.seesHero)
-  buoy.anger += (wanted - buoy.anger) * Math.min(1, dt * (wanted > buoy.anger ? ANGER.up : ANGER.down))
+  buoy.anger += (wanted - buoy.anger) * Math.min(1, dt * (wanted > buoy.anger ? ANGER.up : StalkLean.isPosing(buoy) ? ANGER.hide : ANGER.down))
 }
-function pickBuoyTarget(buoy, eyeX, eyeY, heroX, heroY, sights, dt) {
+function pickBuoyTarget(inst, index, eyeX, eyeY, hero, sights, dt) {
+  const buoy = inst.buoys[index]
   const target = buoy.target
-  buoy.seesHero = heroX != null && StalkMood.isCalm(buoy) && (buoy.isCalled || Math.hypot(heroX - eyeX, heroY - eyeY) < HERO_LOOK_REACH)
+  const isBy = hero !== null && (buoy.isNear || Math.hypot(hero.x - eyeX, hero.y - eyeY) < HERO_LOOK_REACH)
+  const isUnseen = isBy && hero.side !== 0 && (hero.x - buoy.x) * hero.side > 0
+  buoy.seesHero = isUnseen && StalkMood.isCalm(buoy)
   if (buoy.watches) {
     target.x = buoy.watches.x
     target.y = buoy.watches.y
     return target
   }
   if (buoy.seesHero) {
-    target.x = heroX
-    target.y = heroY
+    target.x = hero.x
+    target.y = hero.y
     return target
   }
+  if (StalkLean.isPosing(buoy)) return lookAside(inst, index, eyeX, eyeY, hero, dt)
   let best = SIGHT_REACH
   let sight = null
   for (const s of sights) {
@@ -846,6 +850,7 @@ function pickBuoyTarget(buoy, eyeX, eyeY, heroX, heroY, sights, dt) {
     target.y = sight.y
     return target
   }
+  if (isBy) return lookAside(inst, index, eyeX, eyeY, hero, dt)
   buoy.wanderLeft -= dt
   if (buoy.wanderLeft <= 0) {
     buoy.wanderAngle = Math.random() * Math.PI * 2
@@ -853,6 +858,13 @@ function pickBuoyTarget(buoy, eyeX, eyeY, heroX, heroY, sights, dt) {
   }
   target.x = eyeX + Math.cos(buoy.wanderAngle) * WANDER_DIST
   target.y = eyeY + Math.sin(buoy.wanderAngle) * WANDER_DIST
+  return target
+}
+function lookAside(inst, index, eyeX, eyeY, hero, dt) {
+  const { target } = inst.buoys[index]
+  const way = StalkLean.lookAside(inst.buoys, index, Math.atan2(hero.y - eyeY, hero.x - eyeX), dt)
+  target.x = eyeX + Math.cos(way) * WANDER_DIST
+  target.y = eyeY + Math.sin(way) * WANDER_DIST
   return target
 }
 function randomBuoyBlinkGap() {
@@ -881,14 +893,6 @@ function throwOff(inst, buoy, onShake) {
   buoy.anger = 1
   const eye = getChainBuoyEyePos(buoy, inst.time)
   onShake(eye.x, eye.y)
-}
-//
-// A nod of its upper joints to a side, and a whistle.
-//
-function callOut(inst, buoy, push, onCall) {
-  buoy.joltV[buoy.joltV.length - 1] += push / buoy.give.dense
-  const eye = getChainBuoyEyePos(buoy, inst.time)
-  onCall?.(eye.x, eye.y)
 }
 function breatheOut(inst, buoy, isOut, onBreath) {
   if (inst.hidden || !isBuoyShown(inst, buoy)) return

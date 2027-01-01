@@ -17,7 +17,7 @@ import { FOREST_PAL } from '../utils/forest-palette.js'
 // swells and draws out longer as it fills, until it is full size. Whoever goes
 // against the stem or the bell bends it right there, and that runs along it as a wave
 // (forest-water-flower-stem.js). A hero landing by the stem shakes the whole
-// plant from its foot up; a full-size drop tears off once the shake has died
+// plant from its foot up, and so does the centipede running past; a full-size drop tears off once the shake has died
 // down, falls faster and faster, splashes on the ground and spreads into a
 // puddle that soaks into the soil. After a while a new drop starts growing.
 //
@@ -62,7 +62,7 @@ const LEAF_SEED = 41.7
 // LEAVES_HIGH px high. The hero pushes as hard as can be at HERO_FULL_SPEED px/s, spread
 // over STEM_SHARE places of the stem. The hero reaches HERO_REACH px either way
 // and HERO_TALL px up from his feet; a longer step than HERO_JUMP_STEP px is no
-// run but another place. A bite off the bell is a push PIERCE_SEC s long.
+// run but another place. The centipede runs from RUN_FROM px/s on (trotting home it does up to 280). A bite off the bell is a push PIERCE_SEC s long.
 //
 const BRUSH_REACH_MORE = 6
 //
@@ -78,6 +78,7 @@ const HERO_TALL = 78
 const HERO_JUMP_STEP = 60
 const BELL_LONG = 48
 const LEAVES_HIGH = 40
+const RUN_FROM = 310
 const STEM_SHARE = 5
 const PIERCE_SEC = 0.04
 const MAX_FRAME_DT = 0.1
@@ -184,6 +185,7 @@ export function create(cfg) {
     heartX: x + picture.heart.x,
     heartY: y + picture.heart.y,
     hero: { x: null, reach: HERO_REACH, vx: 0, share: 0, force: 1, low: 0, tall: 0 },
+    runnerX: null,
     sighWait: SIGH_GAP_MIN + Math.random() * SIGH_GAP_RANGE,
     sighT: null,
     dropLeft: 0,
@@ -418,8 +420,29 @@ export function antPlace(inst, z) {
 export function onHeroLanded(inst, heroX) {
   if (!inst || Math.abs(heroX - inst.x) > PARAMS.landingRadius) return false
   Stem.kick(inst.stem, Math.sign(inst.x - heroX) || 1)
+  return shakeDrop(inst, heroX)
+}
+
+/**
+ * The centipede goes by: at a run under the full-size drop it shakes it loose, as a landing does; at a walk (under RUN_FROM) it does not.
+ * @param {Object|null} inst - Flower inst
+ * @param {{x: number}|null} head - Its head (null: it is not about)
+ * @param {number} dt - Frame delta (s)
+ */
+export function onCentipede(inst, head, dt) {
+  if (!inst || dt <= 0) return
+  const moved = head && inst.runnerX !== null ? Math.abs(head.x - inst.runnerX) : 0
+  inst.runnerX = head ? head.x : null
+  const isRunning = moved / dt > RUN_FROM && moved < HERO_JUMP_STEP
+  isRunning && isRipe(inst) && Math.abs(head.x - inst.heartX) < PARAMS.landingRadius && shakeDrop(inst, head.x)
+}
+
+//
+// The hanging drop is jolted away from `fromX`: a full-size one tears off in a moment.
+//
+function shakeDrop(inst, fromX) {
   if (inst.state !== STATES.GROWING && inst.state !== STATES.RIPE) return false
-  inst.sway.velocity += PARAMS.landingSwayKick * Math.sign(inst.heartX - heroX || 1)
+  inst.sway.velocity += PARAMS.landingSwayKick * Math.sign(inst.heartX - fromX || 1)
   inst.wobble.velocity += PARAMS.landingWobbleKick
   if (inst.state !== STATES.RIPE || inst.dropLeft > 0) return false
   inst.dropLeft = PARAMS.shakeDropDelay

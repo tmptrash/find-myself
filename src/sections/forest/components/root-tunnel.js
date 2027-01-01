@@ -5,6 +5,7 @@ import { FOREST_PAL } from '../utils/forest-palette.js'
 import * as Soil from '../utils/forest-soil.js'
 import * as SoilEdge from '../utils/forest-soil-edge.js'
 import { applyForestFilmGrainToCanvas } from '../utils/forest-parallax-grain.js'
+import * as EarthBand from '../utils/forest-earth-band.js'
 //
 // Tunnel the eye-flower's vines tear through the island while they drag the
 // hero under. Nothing of it exists before the pull: a narrow ragged crack
@@ -13,6 +14,7 @@ import { applyForestFilmGrainToCanvas } from '../utils/forest-parallax-grain.js'
 // The walls are the edge of the cave level's grounds (forest-soil-edge.js):
 // torn soil with moss on it and ledges. No roots in it: the flower's vines alone hold
 // the hero and go down with him (eye-flower.js drawPulled).
+// Its pictures are made as the level loads and kept in the bake store: made as he landed, they held that frame up by 0.1 s, on a tablet by half a second.
 //
 // Layer sits above the lake fill (12) and the island (11.8) so the cut also
 // shows through the soil under the waterline.
@@ -134,7 +136,6 @@ const LIP_CRUMB_SPREAD = 8
 //
 // Deep earth under the playfield floor, baked across the view once.
 //
-const DEEP_MARGIN = 40
 const DEEP_STONE_SPACING = 70
 const DEEP_GRAIN_SEED = 7121
 //
@@ -163,8 +164,8 @@ const CRUMB_MAX = 60
 const OPEN_ENOUGH = 0.4
 
 /**
- * Bakes the tunnel for one grab and adds its draw layers (hidden until
- * open() is called). Bakes are tied to this live Kaplay inst.
+ * Makes one tunnel and its draw layer (hidden until setOpen() is called). Called in the level's loading, before the
+ * bake store is settled: nothing is painted later.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay inst
  * @param {number} cfg.x - Crack centre X (world)
@@ -175,7 +176,7 @@ const OPEN_ENOUGH = 0.4
  * @param {number} cfg.earthBottomY - World Y where the playfield earth band ends
  * @param {number} cfg.leanDir - -1 leans left with depth, 1 right
  * @param {number} [cfg.leanPx] - How far the cut leans over its depth (default LEAN_PX)
- * @param {number} [cfg.deepBottomY] - Earth under the playfield floor is baked down to here (default bottomY)
+ * @param {Object|null} cfg.deep - The earth under the playfield's floor (bakeDeepEarth)
  * @param {function(): void} [cfg.drawUnder] - Draws what the cut breaks into (under the cut, over the deep earth)
  * @param {number} cfg.seed - Bake seed
  * @param {function(): void} cfg.drawPrey - Draws the hero in the cut, his vines with him
@@ -195,7 +196,6 @@ export function create(cfg) {
     earthBottomY: cfg.earthBottomY,
     leanDir: cfg.leanDir,
     leanPx: cfg.leanPx ?? LEAN_PX,
-    deepBottomY: cfg.deepBottomY ?? cfg.bottomY,
     drawUnder: cfg.drawUnder ?? null,
     seed: cfg.seed,
     surfaceAt: cfg.surfaceAt,
@@ -205,7 +205,7 @@ export function create(cfg) {
     spine: [],
     probeOut: { x: 0, l: 0, r: 0 },
     bake: null,
-    deep: null,
+    deep: cfg.deep,
     open: 0,
     revealY: surfaceY,
     tearing: false,
@@ -233,14 +233,36 @@ export function create(cfg) {
 }
 
 /**
+ * Makes the earth below the playfield's floor, as wide as the view at the island: the level's
+ * own soil carried on down (no other layer begins under the playfield), a
+ * few stones in it, film grain once. One for all the tunnels; made in the level's loading too.
+ * @param {Object} cfg
+ * @param {Object} cfg.k - Kaplay inst
+ * @param {number} cfg.x1 - World X of its left side
+ * @param {number} cfg.y1 - World Y where the playfield's earth ends
+ * @param {number} cfg.w - Its width
+ * @param {number} cfg.h - How far down it goes
+ * @param {number} cfg.seed - Bake seed
+ * @returns {{name: string, ox: number, oy: number, w: number, h: number}}
+ */
+export function bakeDeepEarth({ k, x1, y1, w, h, seed }) {
+  const box = { x1, y1, x2: x1 + w, y2: y1 + h, w, h }
+  const name = `forest-root-tunnel-deep-${x1}-${y1}-${w}x${h}`
+  EarthBand.keepPicture(k, name, () => {
+    const canvas = toCanvas({ width: w, height: h }, ctx => paintDeepEarth(ctx, createSeededRandom(seed), box))
+    applyForestFilmGrainToCanvas(canvas, seed + DEEP_GRAIN_SEED)
+    return canvas
+  })
+  return { name, ox: x1, oy: y1, w, h }
+}
+
+/**
  * Splits the crack open (0 closed … 1 open). Fully open, the vines start
- * tearing the cut downward. The deep earth under the playfield is baked on
- * the first call, once the camera has settled on the island.
+ * tearing the cut downward.
  * @param {Object} inst - Root-tunnel inst
  * @param {number} u - Opening progress
  */
 export function setOpen(inst, u) {
-  inst.deep === null && (inst.deep = bakeDeepEarth(inst, createSeededRandom(inst.seed + DEEP_GRAIN_SEED)))
   inst.open = Math.max(inst.open, Math.min(1, u))
   inst.revealY = Math.max(inst.revealY, inst.groundY + MOUTH_REVEAL * inst.open)
   inst.open >= 1 && (inst.tearing = true)
@@ -396,10 +418,12 @@ function clamp01(v) {
 //
 function bakeTunnel(inst, rng) {
   const box = tunnelBox(inst)
-  const canvas = toCanvas({ width: box.w, height: box.h }, ctx => paintTunnel(inst, ctx, rng, box))
-  applyForestFilmGrainToCanvas(canvas, inst.seed)
   const name = `forest-root-tunnel-${inst.seed}`
-  inst.k.loadSprite(name, canvas)
+  EarthBand.keepPicture(inst.k, name, () => {
+    const canvas = toCanvas({ width: box.w, height: box.h }, ctx => paintTunnel(inst, ctx, rng, box))
+    applyForestFilmGrainToCanvas(canvas, inst.seed)
+    return canvas
+  })
   return { name, ox: box.x1, oy: box.y1, w: box.w, h: box.h }
 }
 function tunnelBox(inst) {
@@ -638,27 +662,8 @@ function sampleAt(inst, y) {
   const i = Math.max(0, Math.min(inst.spine.length - 1, Math.round((y - inst.topY) / SPINE_STEP)))
   return inst.spine[i]
 }
-//
-// Earth below the playfield floor across the current view: the level's
-// own soil carried on down (no other layer begins under the playfield), a
-// few stones in it, film grain once.
-//
-function bakeDeepEarth(inst, rng) {
-  const k = inst.k
-  const x1 = Math.floor(k.getCamPos().x - k.width() * 0.5 - DEEP_MARGIN)
-  const y1 = Math.floor(inst.earthBottomY)
-  const w = Math.ceil(k.width() + DEEP_MARGIN * 2)
-  const h = Math.ceil(inst.deepBottomY - y1)
-  if (h <= 0) return false
-  const box = { x1, y1, x2: x1 + w, y2: y1 + h, w, h }
-  const canvas = toCanvas({ width: w, height: h }, ctx => paintDeepEarth(inst, ctx, rng, box))
-  applyForestFilmGrainToCanvas(canvas, DEEP_GRAIN_SEED + inst.seed)
-  const name = `forest-root-tunnel-deep-${inst.seed}`
-  k.loadSprite(name, canvas)
-  return { name, ox: x1, oy: y1, w, h }
-}
-function paintDeepEarth(inst, ctx, rng, box) {
-  const pal = inst.pal
+function paintDeepEarth(ctx, rng, box) {
+  const pal = FOREST_PAL.forestRootTunnel
   ctx.translate(-box.x1, -box.y1)
   Soil.paintBare(ctx, box)
   const stones = Math.floor(box.w / DEEP_STONE_SPACING)
@@ -680,9 +685,8 @@ function onDraw(inst) {
   inst.drawPrey?.()
 }
 //
-// The deep earth was baked across the view as the tunnel opened; the
-// camera may yet move on sideways (easing after the hero, held at the
-// world's edge): past either end of the bake its mirror image goes on
+// The deep earth was made across the view the camera has of the island; it
+// may stand a little aside of that: past either end of the bake its mirror image goes on
 // (the same at the seam), never the void.
 //
 function drawDeepEarth(inst) {

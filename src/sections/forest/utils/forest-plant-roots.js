@@ -10,7 +10,8 @@ import * as RootNet from '../../../utils/root-net.js'
 // fanned out (FAN rad either way), each wandering a little (BEND of its
 // length aside) and thinning to a hair, with a few hairs of its own (HAIRS).
 // Painted in the inks of FOREST_PAL.forestPlantRoots as the other roots are.
-// Baked in strips STRIP px wide, once per live k, drawn over the ground's
+// One with `room` under it only (px: the roof of a hollow) has them no longer than that; one with a `y` stands there, not on the ground, one that is `sunk` so many px lower than it.
+// Baked in strips STRIP px wide, once per live k and place, drawn over the ground's
 // uneven top, which each root starts from.
 //
 const SPRITE = 'forest-plant-roots'
@@ -33,23 +34,26 @@ const LOOK = { ...RootNet.THICK.look, contour: 0.5, least: 0 }
 const bakedByK = new WeakMap()
 
 /**
- * Bakes the roots of the level's plants (once per live k).
+ * Bakes the roots of a scene's plants (once per live k).
  * @param {Object} k - Kaplay instance
- * @param {Array<{x: number, size: number}>} plants - Every plant's foot (world X) and height
+ * @param {string} scene - Whose they are: each scene has strips of its own
+ * @param {Array<{x: number, size: number, y?: number, sunk?: number, room?: number}>} plants - Every plant's foot (world X) and height
  * @param {function(number): number} groundAt - The ground's Y at a world X
+ * @param {number} [scale=1] - Size over the level's
  * @returns {Array<{sprite: string, x: number, y: number, w: number}>} The strips
  */
-export function strips(k, plants, groundAt) {
-  const cached = bakedByK.get(k)
-  if (cached) return cached
+export function strips(k, scene, plants, groundAt, scale = 1) {
+  const scenes = bakedByK.get(k) ?? {}
+  bakedByK.set(k, scenes)
+  if (scenes[scene]) return scenes[scene]
   const rows = new Map()
-  growAll(plants, groundAt, 1).forEach(root => {
+  growAll(plants, groundAt, scale).forEach(root => {
     const at = Math.floor(root[0][0].x / STRIP)
     rows.has(at) || rows.set(at, [])
     rows.get(at).push(...root)
   })
-  const baked = [...rows].map(([at, lines]) => bakeStrip(k, `${SPRITE}-${at}`, lines, GRAIN_SEED + at))
-  bakedByK.set(k, baked)
+  const baked = [...rows].map(([at, lines]) => bakeStrip(k, `${SPRITE}-${scene}-${at}`, lines, GRAIN_SEED + at))
+  scenes[scene] = baked
   return baked
 }
 
@@ -57,7 +61,7 @@ export function strips(k, plants, groundAt) {
  * Paints plants' roots on a canvas as they are, not graded (the menu's
  * backdrop grains its whole picture at once).
  * @param {CanvasRenderingContext2D} ctx - Target context
- * @param {Array<{x: number, size: number}>} plants - Every plant's foot X and height (canvas px)
+ * @param {Array<{x: number, size: number, sunk?: number}>} plants - Every plant's foot X and height (canvas px)
  * @param {function(number): number} groundAt - The ground's top at a canvas X
  * @param {number} scale - Size over the level's
  */
@@ -70,14 +74,14 @@ export function paint(ctx, plants, groundAt, scale) {
 // seeded by their order.
 //
 function growAll(plants, groundAt, scale) {
-  return plants.flatMap((plant, i) => growPlant(createSeededRandom(SEED + i), plant, groundAt(plant.x), scale))
+  return plants.flatMap((plant, i) => growPlant(createSeededRandom(SEED + i), plant, (plant.y ?? groundAt(plant.x)) + (plant.sunk ?? 0), scale))
 }
-function growPlant(rng, { x, size }, groundY, scale) {
+function growPlant(rng, { x, size, room = Infinity }, groundY, scale) {
   const tall = size / scale
   const count = Math.round(within(tall, COUNT))
   return Array.from({ length: count }, (_, i) => {
     const turn = ((i + rng()) / count * 2 - 1) * FAN
-    const long = within(tall, LONG) * (LONG_LEAST_SHARE + rng() * (1 - LONG_LEAST_SHARE)) * scale
+    const long = Math.min(room, within(tall, LONG)) * (LONG_LEAST_SHARE + rng() * (1 - LONG_LEAST_SHARE)) * scale
     return growRoot(rng, { x: x + turn / FAN * FOOT_HALF * scale, y: groundY }, turn, long, within(tall, WIDE) * scale)
   })
 }

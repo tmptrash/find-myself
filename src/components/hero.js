@@ -2,12 +2,14 @@ import { CFG } from '../cfg.js'
 import { getRGB, isAnyKeyDown } from '../utils/helper.js'
 import * as TouchControls from '../utils/touch-controls.js'
 import * as HeroPicture from '../utils/hero-picture.js'
+import * as WaistedSprite from '../utils/waisted-sprite.js'
 import * as HeroLegs from '../utils/hero-legs.js'
 import * as HeroAir from '../utils/hero-air.js'
 import * as HeroSkin from '../utils/hero-skin.js'
 import * as HeroGesture from '../utils/hero-gesture.js'
 import * as Sound from '../utils/sound.js'
 import * as FadeLayer from '../utils/fade-layer.js'
+import { perlin2 } from '../utils/gradient-noise.js'
 import { applyForestGameplaySharpBake } from '../sections/forest/utils/forest-focus-depth.js'
 import { bindDefaultHeroFootFx, playHeroRunStepFx, playHeroTurnStepFx, playHeroLandFx } from '../utils/hero-foot-fx.js'
 //
@@ -177,9 +179,12 @@ const PANIC_SHAKE = 1
 const PANIC_SHAKE_GAP = 0.04
 const NO_SHAKE = { x: 0, y: 0 }
 //
-// Trembling for fear (setTrembling) he goes TREMBLE.px to one side and back to the other, every TREMBLE.gap s.
+// Trembling for fear (setTrembling) he goes to and fro as the noise has it, never twice alike: less than TREMBLE.px aside (`up` of that up and
+// down), `hz` strokes a second or so, in bouts (`bouts` a second) round `mid` of it that swell and all but die away (to `least`).
 //
-const TREMBLE = { px: 0.35, gap: 0.045 }
+const TREMBLE = { px: 0.8, up: 0.3, hz: 13, bouts: 1.7, mid: 0.5, least: 0.12 }
+const TREMBLE_SEED = { x: 31, y: 32, bout: 33 }
+const NOISE_ROW = 0.5
 //
 // Side on, his pupil goes over to the player (drawRunningHero's `glance`, the
 // ready screen) by these pictures of the run body, from nearly ahead of him to
@@ -199,6 +204,10 @@ const GLANCE_LOOKS = [0.66, 0.33, 0].map(x => ({ x, y: 0 }))
 //
 const EYE_SPRITES = { white: `${HERO_SPRITE_PREFIX}-eye-white`, pupil: `${HERO_SPRITE_PREFIX}-eye-pupil` }
 const AHEAD = { x: 0.95, y: 0.05 }
+//
+// Squinting at what sits between his eyes (`isOnNose`), his pupils are this far down.
+//
+const NOSE_DOWN = 0.35
 const GAZE_RATE = 12
 const GAZE_NEAR = 0.12
 const GAZE_NARROW = 0.35
@@ -450,12 +459,14 @@ export function create(config) {
     eyeWait: EYE_ANIM_MIN_DELAY + Math.random() * (EYE_ANIM_MAX_DELAY - EYE_ANIM_MIN_DELAY), // Seconds till the next idle look
     panic: false,
     isTrembling: false,
+    hasGone: false,
     watchedFor: 0,    // How long he has looked at something of his own accord since he stood still (WATCH_SEC)
     panicIn: 0,
     panicDir: -1,
     panicLook: null,
     shake: { x: 0, y: 0 },
     shakeIn: 0,
+    trembleT: 0,
     currentEyeSprite: null,
     eyesClosed: false,  // When true, idle uses the closed-eyes sprite (calm)
     //
@@ -463,7 +474,7 @@ export function create(config) {
     // running still uses the normal run cycle (celebration / calm idle look)
     //
     lookAtPos: null,
-    gaze: { at: null, last: null, isOn: false, x: 0, y: 0 }, // What he looks right at (setGaze), his pupils on their way there
+    gaze: { at: null, last: null, isOn: false, x: 0, y: 0, isOnNose: false, squint: 0 }, // What he looks right at (setGaze), his pupils on their way there
     isUpright: false, // Hangs upright, no jump frames (setUpright)
     isKicking: false, // Treads water as he drowns (setKicking)
     gesture: HeroGesture.create(), // What he does of his own accord standing still, or dizzy
@@ -718,9 +729,11 @@ export function setLookAtPos(inst, pos) {
  * air); told so, he does not doze. With his eyes shut, in a panic or dizzy he does not.
  * @param {Object} inst - Hero instance
  * @param {{x: number, y: number}|null} pos - World position; null: no more
+ * @param {boolean} [isOnNose=false] - It is right between his eyes: his pupils draw together to it
  */
-export function setGaze(inst, pos) {
+export function setGaze(inst, pos, isOnNose = false) {
   inst.gaze.at = pos
+  inst.gaze.isOnNose = isOnNose
   pos && (inst.gaze.last = pos)
 }
 
@@ -774,8 +787,36 @@ export function standsStill(inst) {
 export function setSideLook(inst, look) {
   const isOtherWay = look && look.dir !== inst.direction && HeroGesture.turnShare(inst.gesture) > 0
   const asked = isOtherWay || isDreaming(inst) ? null : look
+  isOtherWay && HeroGesture.leaveAside(inst.gesture)
   HeroGesture.setLook(inst.gesture, asked)
   asked && HeroGesture.isLooking(inst.gesture) && (inst.direction = asked.dir)
+}
+
+/**
+ * Which way he is turned.
+ * @param {Object} inst - Hero instance
+ * @returns {number} -1 to the left, 1 to the right, 0 to the player (and while he turns round)
+ */
+export function turnedTo(inst) {
+  if (HeroGesture.isLooking(inst.gesture)) return HeroGesture.isTurnedAside(inst.gesture) ? inst.direction : 0
+  return inst.hasGone || inst.jumpPhase !== 'none' ? inst.direction : 0
+}
+
+/**
+ * Whether he stands side on after a run or a jump to a side.
+ * @param {Object} inst - Hero instance
+ * @returns {boolean}
+ */
+export function isAside(inst) {
+  return HeroGesture.isAside(inst.gesture)
+}
+
+/**
+ * Has him, standing side on after a run, turn to the player now.
+ * @param {Object} inst - Hero instance
+ */
+export function facePlayer(inst) {
+  HeroGesture.leaveAside(inst.gesture)
 }
 
 /**
@@ -801,7 +842,7 @@ export function isAtEase(inst) {
  * @returns {boolean}
  */
 export function isLookingAbout(inst) {
-  return inst.standLegsOn && HeroGesture.isLooking(inst.gesture)
+  return inst.standLegsOn && HeroGesture.isLooking(inst.gesture) && !HeroGesture.isAside(inst.gesture)
 }
 
 /**
@@ -1160,12 +1201,13 @@ export function createStandLegs(k) {
  * @param {number|null} [cfg.groundY=null] - Ground line Y under the feet, null to let them dangle
  * @param {(x: number) => number} [cfg.groundAt] - The ground's Y under each foot (over groundY)
  * @param {Object|null} [cfg.gesture=null] - HeroGesture inst: his turn side on (left with flipX), step by step, shown over `sprite`
+ * @param {(y: number) => number} [cfg.widthAt] - How wide his body is (1: as it is) so many px under his picture's middle: something squeezes him
  */
 export function drawStandingHero(k, legs, cfg) {
   const { x, y, flipX = false, gesture = null } = cfg
   const sprite = (gesture && turnedSpriteName(gesture)) ?? cfg.sprite
   poseStandingLegs(legs, x, y, cfg.groundY ?? null, cfg.groundAt, flipX, gesture && turnOf(k, gesture, flipX ? -1 : 1, sprite), gesture?.lean)
-  drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, 1)
+  drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, 1, null, cfg.widthAt)
 }
 
 /**
@@ -2164,11 +2206,13 @@ function isGazing(inst) {
   return Boolean(gazedAt(inst)) && canLook(inst)
 }
 //
-// What he looks right at: what he is told to; told no more, he still does while
+// What he looks right at: what he is told to, or ahead of him as he stands side on after a run; told no more, he still does while
 // he turns back from it, else his eyes fell to the ground on the way.
 //
-function gazedAt({ gaze, gesture }) {
-  return gaze.at ?? (HeroGesture.isTurningBack(gesture) ? gaze.last : null)
+function gazedAt(inst) {
+  const { gaze, gesture } = inst
+  if (!gaze.at && HeroGesture.isAside(gesture)) gaze.last = aheadOf(inst, inst.direction)
+  return gaze.at ?? (HeroGesture.isLooking(gesture) && (HeroGesture.isAside(gesture) || HeroGesture.isTurningBack(gesture)) ? gaze.last : null)
 }
 //
 // His pupils on their way to what he looks at, or back to where his picture
@@ -2189,11 +2233,12 @@ function turnGaze(inst) {
   const share = 1 - Math.exp(-GAZE_RATE * inst.k.dt())
   gaze.x += (to.x - gaze.x) * share
   gaze.y += (to.y - gaze.y) * share
+  gaze.squint += (Number(isOn && gaze.isOnNose) - gaze.squint) * share
   if (isOn) {
     inst.eyeOffsetX = gaze.x
     inst.eyeOffsetY = gaze.y
   }
-  if (!isOn) gaze.isOn = Math.hypot(to.x - gaze.x, to.y - gaze.y) > GAZE_NEAR
+  if (!isOn) gaze.isOn = Math.hypot(to.x - gaze.x, to.y - gaze.y) > GAZE_NEAR || gaze.squint > GAZE_NEAR
 }
 function wayTo(at, from) {
   const long = Math.max(1, Math.hypot(at.x - from.x, at.y - from.y))
@@ -2205,6 +2250,7 @@ function wayTo(at, from) {
 function ownLook(inst) {
   const facing = inst.direction
   if (inst.runPoseOn || !inst.standLegsOn) return { x: AHEAD.x * facing, y: AHEAD.y }
+  if (HeroGesture.isAside(inst.gesture)) return { x: AHEAD.x * facing, y: AHEAD.y }
   if (HeroGesture.turnFrame(inst.gesture) < 0) return { x: inst.eyeOffsetX, y: inst.eyeOffsetY }
   const look = SIDE_LOOKS[inst.gesture.isUp ? 'up' : 'down']
   return { x: look.x * facing, y: look.y }
@@ -2253,7 +2299,8 @@ function drawGaze(inst) {
   const seen = picture.spots.filter(({ narrow = 1 }) => narrow >= GAZE_NARROW)
   const eyes = seen.map(spot => ({ ...onPicture(picture, spot), r: spot.r, narrow: spot.narrow ?? 1 }))
   eyes.forEach(({ x, y, r, narrow }) => drawEyePart(inst, EYE_SPRITES.white, x, y, r * white, narrow))
-  eyes.forEach(({ x, y, r, narrow }) => drawEyePart(inst, EYE_SPRITES.pupil, x + gaze.x * travel * r * narrow, y + gaze.y * travel * r, r * pupil, narrow, character.flipX))
+  const wide = 1 - gaze.squint
+  eyes.forEach(({ x, y, r, narrow }) => drawEyePart(inst, EYE_SPRITES.pupil, x + (gaze.x * wide + Math.sign(picture.x - x) * gaze.squint) * travel * r * narrow, y + (gaze.y * wide + NOSE_DOWN * gaze.squint) * travel * r, r * pupil, narrow, character.flipX))
 }
 function drawEyePart({ k, character }, sprite, x, y, half, narrow, flipX = false) {
   k.drawSprite({ sprite, pos: k.vec2(x, y), anchor: 'center', width: half * 2 * narrow, height: half * 2, flipX, opacity: character.opacity ?? 1 })
@@ -2489,12 +2536,12 @@ function drawIdlePose(inst) {
 //
 // The idle body (moved with its legs' surface shift) down to where its
 // bottom and the legs are drawn as one (hero-skin.js), then that — a look
-// laid over all of it (setLook), if any.
+// laid over all of it (setLook), if any, or upright and squeezed in places (`widthAt`).
 //
-function drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, opacity, look = null) {
+function drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, opacity, look = null, widthAt = null) {
   const cut = HeroLegs.setSkinned(legs, true) ? HeroSkin.CUT_ROW : SPRITE_SIZE
   HeroLegs.drawBehind(legs, opacity, legsLook(look, legs))
-  k.drawSprite({
+  widthAt ? drawSqueezedBody(k, legs, { sprite, x, y: y + legs.bodyDy, size: SPRITE_SIZE, cut, flipX, opacity, widthAt }) : k.drawSprite({
     sprite,
     pos: leaned(k, x, y + legs.bodyDy, legs.lean, (SPRITE_SIZE - cut) / 2),
     angle: legs.lean,
@@ -2508,6 +2555,10 @@ function drawBodyOverStandLegs(k, legs, sprite, x, y, flipX, opacity, look = nul
     uniform: framedUniform(k, look, sprite)
   })
   HeroLegs.drawFront(legs, opacity, legsLook(look, legs))
+}
+function drawSqueezedBody(k, legs, cfg) {
+  legs.squeezed ??= WaistedSprite.create(k)
+  WaistedSprite.onDraw(legs.squeezed, cfg)
 }
 //
 // A standing pair posed at once on a flat ground line (or dangling), under a
@@ -3048,25 +3099,32 @@ function trackFall(inst, isGrounded) {
 //
 // Runs his gestures on: he stands still while he is on the ground (spawned,
 // not jumping, eyes not shut by something else) and does nothing. Told to run
-// or jump, he drops what he was at, dizzy too. Carried along, he only turns side on.
+// or jump, he drops what he was at, dizzy too. Carried along, he only turns side on. Come to a stop after he has gone to a side (`hasGone`) he stands
+// side on for a while, but not under a dream.
 // Squatting down of his own accord he breathes out.
 //
 function tickGesture(inst, isMoving, isGrounded) {
   const still = inst.isSpawned && !isMoving && isGrounded && inst.jumpPhase === 'none' && !inst.isSquashing && !inst.eyesClosed
+  isMoving && (inst.hasGone = true)
+  if (still && inst.hasGone) {
+    inst.hasGone = false
+    inst.panic || inst.dreams || inst.carrierPinned || HeroGesture.standAside(inst.gesture)
+  }
   HeroGesture.onUpdate(inst.gesture, still && !inst.panic && !inst.controlsDisabled && (!inst.carrierPinned || HeroGesture.isLooking(inst.gesture)), isMoving || inst.isSquashing, inst.k.dt())
   HeroGesture.hasStepped(inst.gesture) && playHeroTurnStepFx(inst)
   HeroGesture.hasSatDown(inst.gesture) && inst.sfx && Sound.playHeroExhale(inst.sfx)
   inst.dozeStill = still
 }
 //
-// To the other side once its time is up.
+// Where his trembling has him now (see TREMBLE).
 //
 function tremble(inst, dt) {
-  inst.shakeIn -= dt
-  if (inst.shakeIn > 0) return
-  inst.shakeIn = TREMBLE.gap
-  inst.shake.x = inst.shake.x > 0 ? -TREMBLE.px : TREMBLE.px
-  inst.shake.y = 0
+  const { shake } = inst
+  const t = inst.trembleT += dt
+  const swell = Math.max(0, Math.min(1, perlin2(t * TREMBLE.bouts, NOISE_ROW, TREMBLE_SEED.bout) + TREMBLE.mid))
+  const far = TREMBLE.px * (TREMBLE.least + (1 - TREMBLE.least) * swell)
+  shake.x = far * perlin2(t * TREMBLE.hz, NOISE_ROW, TREMBLE_SEED.x)
+  shake.y = far * TREMBLE.up * perlin2(t * TREMBLE.hz, NOISE_ROW, TREMBLE_SEED.y)
 }
 //
 // Whether he stands still under a dream's bubble: asleep, or about to be.

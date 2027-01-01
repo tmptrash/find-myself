@@ -5,6 +5,7 @@ import { bodyGround, isOverLake, tickLegs } from './predator-ik.js'
 import { initEyes, tickEyes } from './predator-eyes.js'
 import * as Fright from './predator-fright.js'
 import * as Nod from './predator-nod.js'
+import * as Toss from './predator-toss.js'
 import { BEAR_PASSES, RUSH_PACE, secToSpan, tickMove, startFleeMove } from './predator-move.js'
 import * as Sound from '../../../utils/sound.js'
 
@@ -234,6 +235,7 @@ export function create(cfg) {
   }
   inst.groundAt = x => predatorSurfaceAt(inst, x)
   Fright.init(inst)
+  Toss.init(inst)
   initBody(inst)
   initLegs(inst)
   initEyes(inst)
@@ -338,7 +340,9 @@ export function updateLed(inst, dt, lay) {
   Fright.settle(inst, dt)
   tickHiss(inst, dt)
   tickNod(inst, dt)
+  Toss.drop(inst)
   lay(inst, dt)
+  Toss.onUpdate(inst, dt)
   tickLegs(inst, dt, inst.state === 'lunge')
   tickEyes(inst, dt, inst.aimAt ?? inst.spite)
   tickTail(inst, dt)
@@ -362,7 +366,9 @@ export function update(inst, dt) {
   tickHiss(inst, dt)
   tickStrokes(inst, dt)
   tickNod(inst, dt)
+  Toss.drop(inst)
   tickBody(inst, dt)
+  Toss.onUpdate(inst, dt)
   inst.slopePitch = slopeUnder(inst)
   tickLegs(inst, dt, inst.writhe > 0 || inst.state === 'lunge')
   tickEyes(inst, dt, inst.quarry ?? inst.spite)
@@ -468,6 +474,18 @@ export function startFlee(inst, fromX) {
 }
 
 /**
+ * A burst by it throws up what of it stands on the ground (predator-toss.js).
+ * @param {Object} inst - Predator inst
+ * @param {number} fromX - Burst world X
+ * @param {number} toX - World X its cave begins at: in there it is safe
+ * @param {boolean} isLoaded - A stick lies on its back
+ */
+export function throwUp(inst, fromX, toX, isLoaded) {
+  if (inst.obj.hidden || inst.swimming) return
+  Toss.start(inst, fromX, { x1: inst.water?.x2 ?? -Infinity, x2: toX }, isLoaded)
+}
+
+/**
  * Whether a burst has it on the run now: fleeing or swimming back from the
  * island.
  * @param {Object|null} inst - Predator inst
@@ -525,6 +543,7 @@ function initLegs(inst) {
         jitter: Math.random() * 4,
         lead: 0,
         swing: 0,
+        isHanging: false,
         swingFromX: footX,
         swingFromY: inst.groundAt(footX),
         footX,

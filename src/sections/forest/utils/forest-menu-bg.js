@@ -106,7 +106,7 @@ const LEVEL_STUMP_CLEAR_HALF = 58
 //
 // The right one past the anthill, its roots off the right bomb tree's, as in the level.
 //
-const LEVEL_RIGHT_STUMP_X = LEVEL_ANTHILL_X + 350
+const LEVEL_RIGHT_STUMP_X = LEVEL_ANTHILL_X + 520
 const ROOTS_OFF_BOMB_TREE = [{ x1: -74, y1: 0, x2: 80, y2: 60 }, { x1: -114, y1: 40, x2: 80, y2: 150 }]
 //
 // The big trees are their pictures at the level's size: the left (apple)
@@ -120,8 +120,8 @@ const LEVEL_RIGHT_TREE_SCALE = 0.531
 // close as the level lets its trunk to the cap).
 //
 const LEVEL_BOMB_TREE_TRAMP_CLEAR = 100
-const LEVEL_BOMB_TREE_XS = [LEVEL_RIGHT_TRAMP_X - LEVEL_BOMB_TREE_TRAMP_CLEAR, 3180]
-const LEVEL_CRAWLER_MAX_X = 3214
+const LEVEL_BOMB_TREE_XS = [LEVEL_RIGHT_TRAMP_X - LEVEL_BOMB_TREE_TRAMP_CLEAR, 3550]
+const LEVEL_CRAWLER_MAX_X = 3654
 //
 // The level's right end: its mossy hill climbs to the world's right edge and
 // the open cave lies under it. The cave keeps the level's size, like the
@@ -210,13 +210,13 @@ const STONE_CLEAR = [
 // one meant for a stone goes to the nearest free foot of one, STONE_GAP px
 // clear of it and no farther than STONE_STEP px, as in the level.
 //
-const FERN_SPOTS = [905, 935, 990, 1020, 1230, 1420, 1600, 1705, 1720, 1770, 1990, 2120, 2380, 2540, 2580, 2890, 2930, 3060, 3240]
+const FERN_SPOTS = [905, 935, 990, 1020, 1230, 1420, 1600, 1705, 1720, 1770, 1990, 2120, 2380, 2540, 2580, 2890, 2930, 3060, 3240, 3350, 3420, 3600, 3680]
 const FERN_SIZE_MIN = 42
 const FERN_SIZE_RANGE = 26
 const TUFT_COUNT = 34
 const TUFT_ROOTS_SIZE = 22
 const TUFT_EDGE_BIAS = 1.6
-const MUSHROOM_SPOTS = [1060, 1080, 1660, 1790, 2230, 2510, 2990, 3300]
+const MUSHROOM_SPOTS = [1060, 1080, 1660, 1790, 2230, 2510, 2990, 3390, 3720]
 const STONE_GAP = 5
 const STONE_STEP = 130
 //
@@ -477,25 +477,27 @@ function paintFrontScene(ctx, rows, width, height, layout, scale) {
   const edges = stones.map(({ edge }) => edge)
   const bare = AntPlace.paintAt(ctx, edges)
   const room = { shut: [{ x1: lake.x1, y1: groundY, x2: lake.x2, y2: groundY + LAKE_ROOTS_UNDER * scale }] }
-  rows.low.plants.push(...paintAtFoot(rows.low, footOn(LEVEL_LEFT_TREE_X), layout, (foot, low) => LeftTree.drawLeftTreeToCanvas(ctx, foot, scale, room, low, [WaterFlower.clearSpan(layout.flowerX), AppleBug.holeClearSpan(layout.bugHoleX)])))
-  rows.low.plants.push(...paintAtFoot(rows.low, footOn(LEVEL_RIGHT_TREE_X), layout, (foot, low) => ShoreTree.drawShoreTreeToCanvas(ctx, foot, LEVEL_RIGHT_TREE_SCALE * scale, scale, low)))
-  rows.low.plants.push(...paintAtFoot(rows.low, footOn(LEVEL_STUMP_X), layout, (foot, low) => Stump.paintOnCanvas(ctx, Stump.LOOK.LEFT, foot, scale, low)))
+  const rooted = []
+  paintAtFoot(rows.low, rooted, footOn(LEVEL_LEFT_TREE_X), layout, (foot, low) => LeftTree.drawLeftTreeToCanvas(ctx, foot, scale, room, low, [WaterFlower.clearSpan(layout.flowerX), AppleBug.holeClearSpan(layout.bugHoleX)]))
+  paintAtFoot(rows.low, rooted, footOn(LEVEL_RIGHT_TREE_X), layout, (foot, low) => ShoreTree.drawShoreTreeToCanvas(ctx, foot, LEVEL_RIGHT_TREE_SCALE * scale, scale, low))
+  paintAtFoot(rows.low, rooted, footOn(LEVEL_STUMP_X), layout, (foot, low) => Stump.paintOnCanvas(ctx, Stump.LOOK.LEFT, foot, scale, low))
   const bombTree = footOn(Math.max(...LEVEL_BOMB_TREE_XS))
   const shut = ROOTS_OFF_BOMB_TREE.map(box => ({ x1: bombTree.x + box.x1 * scale, y1: bombTree.y + box.y1 * scale, x2: bombTree.x + box.x2 * scale, y2: bombTree.y + box.y2 * scale }))
-  rows.low.plants.push(...paintAtFoot(rows.low, footOn(LEVEL_RIGHT_STUMP_X), layout, (foot, low) => Stump.paintOnCanvas(ctx, Stump.LOOK.RIGHT, foot, scale, low, shut)))
-  paintGroundPlants(ctx, rows, rng, width, layout, stones, toX, scale)
+  paintAtFoot(rows.low, rooted, footOn(LEVEL_RIGHT_STUMP_X), layout, (foot, low) => Stump.paintOnCanvas(ctx, Stump.LOOK.RIGHT, foot, scale, low, shut))
+  paintGroundPlants(ctx, rows, rooted, rng, width, layout, stones, toX, scale)
   AntPlace.hidePaintedOver(ctx, edges, bare)
   return stones
 }
 //
-// Paints what stands on the hills with greens at its foot, those on the plants' layer brought to its height.
+// Paints what stands on the hills with greens at its foot, those on the plants' layer brought to its height; `rooted`: those to be given roots (canvas px).
 //
-function paintAtFoot({ ctx }, foot, { groundY, scale }, paint) {
+function paintAtFoot({ ctx, plants }, rooted, foot, { groundY, scale }, paint) {
   ctx.save()
   ctx.translate(0, (foot.y - groundY) / scale)
-  const plants = paint(foot, ctx)
+  const greens = paint(foot, ctx)
   ctx.restore()
-  return plants
+  plants.push(...greens.low)
+  rooted.push(...greens.rooted.map(({ x, size, sunk }) => ({ x: x * scale, size: size * scale, sunk: sunk * scale })))
 }
 //
 // The level's hills, where the backdrop has what stands on them.
@@ -709,11 +711,9 @@ function paintGroundStone(ctx, spot, rng, toX, { groundY, footAt, relief }, scal
 // on the ground itself); nothing grows on the lake, in the cave or where the
 // layout is not free, nothing small on a stone.
 //
-function paintGroundPlants(ctx, rows, rng, width, layout, stones, toX, scale) {
+function paintGroundPlants(ctx, rows, rooted, rng, width, layout, stones, toX, scale) {
   const { groundY, footAt, groundAt, ground, isFree } = layout
   const shadow = forestContactShadowRgb()
-  const rooted = [[Stump.LOOK.LEFT, LEVEL_STUMP_X], [Stump.LOOK.RIGHT, LEVEL_RIGHT_STUMP_X]]
-    .flatMap(([look, x]) => Stump.rootedPlants(look).map(plant => ({ x: toX(x) + plant.x * scale, size: plant.size * scale })))
   const isOpen = x => x < ground.x2 && (x < layout.lake.x1 || x > layout.lake.x2) && isFree(x)
   const footOf = x => (isOpen(x) ? forestMenuFoot(layout, stones, x) : null)
   const spotOf = x => ({ x: x / scale, baseY: (groundAt(x) - groundY) / scale, rng })

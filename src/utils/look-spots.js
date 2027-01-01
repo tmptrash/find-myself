@@ -41,14 +41,19 @@ export function onUpdate(inst, hero, dt, isFree = true, winked = null) {
   const pos = hero.character?.pos
   inst.stillFor = pos && isFree && Hero.standsStill(hero) ? inst.stillFor + dt : 0
   const isIdle = inst.stillFor > WAIT_SEC
-  const place = isIdle && inst.stillFor < WAIT_SEC + LOOK_SEC ? lookedAt(inst, pos.x, pos.y + Hero.HERO_FEET_OFFSET_Y) : null
+  //
+  // Just come to a stop he stands side on for a while (Hero.isAside): what lies behind him has to wait.
+  //
+  const isAside = Hero.isAside(hero)
+  const found = isIdle && inst.stillFor < WAIT_SEC + LOOK_SEC ? lookedAt(inst, pos.x, pos.y + Hero.HERO_FEET_OFFSET_Y) : null
+  const place = found && isAside && sideOf(hero, found.at) !== hero.direction ? null : found
   if (isIdle && winked) {
     inst.stillFor = WAIT_SEC + LOOK_SEC
     Hero.setSideLook(hero, { dir: sideOf(hero, winked.x), pitch: Hero.pitchTo(hero, winked) })
     inst.glanced = null
     return
   }
-  inst.glanced = pos && isFree && !winked ? glance(inst, hero, dt, isIdle) : null
+  inst.glanced = pos && isFree && !winked ? glance(inst, hero, dt, isIdle && !isAside) : null
   if (isIdle && inst.glanced) {
     Hero.setSideLook(hero, { dir: sideOf(hero, inst.glanced.x), pitch: Hero.pitchTo(hero, inst.glanced) })
     return

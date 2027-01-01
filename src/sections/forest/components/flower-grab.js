@@ -26,7 +26,7 @@ import { FOREST_PAL, forestRgb } from '../utils/forest-palette.js'
 // level fades out; the caller moves on to the cave.
 //
 // Beats in order (seconds). The strike lasts until every tentacle holds
-// (or its timeout), the rest are fixed.
+// (or its timeout), the rest are fixed. It notices him for no longer than its vines take to stir: he must not stand there waiting.
 //
 const BEAT = {
   AWARE: 'aware',
@@ -42,7 +42,7 @@ const BEAT = {
   FADE: 'fade',
   DONE: 'done'
 }
-const AWARE_SEC = 0.55
+const AWARE_SEC = 0.06
 const STRIKE_MAX_SEC = 0.9
 const SQUEEZE_SEC = 0.22
 const LIFT_SEC = 0.95
@@ -60,22 +60,21 @@ const MAX_DT = 1 / 20
 const HERO_CENTER_DY = 12
 const HERO_FOOT_DY = 38
 //
-// Hero squash: the coils squeeze him thin, the pull stretches him tall,
-// the vines keep him squeezed all the way down.
+// The vines pinch him right where they are wound round him (EyeFlower.gripWidth), the harder the harder they pull:
+// PINCH of his width. He is never drawn out longer. Landed, he is squashed down
+// for a moment (`squash`: wider by it, lower by SQUASH_Y_GAIN of it).
 //
-const SQUEEZE_SQUASH = 0.08
-const PULL_SQUASH = 0.14
-const DESCEND_SQUASH = 0.2
+const PINCH = { [BEAT.SQUEEZE]: 0.2, [BEAT.LIFT]: 0.22, [BEAT.HOLD]: 0.26, [BEAT.PULL]: 0.34, [BEAT.DESCEND]: 0.34, [BEAT.BREAK]: 0.3 }
 const SQUASH_Y_GAIN = 1.3
 const SQUASH_SPRING = { k: 260, c: 14 }
 const SQUEEZE_KICK = 1.6
 //
 // Lift: the body is hoisted on a soft spring (slow start, slight overshoot,
-// late settle) a little toward the plant; it dangles like a pendulum and
+// late settle) over the hole, a little nearer the plant; it dangles like a pendulum and
 // kicks now and then while held.
 //
 const LIFT_H = 74
-const LIFT_TOWARD_PLANT = 22
+const LIFT_TOWARD_PLANT = 12
 const LIFT_SPRING = { k: 40, c: 9 }
 const HOLD_RISE = 8
 const SWING_SPRING = { k: 60, c: 4 }
@@ -86,11 +85,9 @@ const STRUGGLE_KICK = 2.2
 const HOLD_TREMBLE_PX = 1.6
 const PULL_ANGLE_DAMP = 18
 //
-// Pull: cubic ease-in toward the crack (slow first frames, violent end), a
-// bit closer to the plant, until his sprite centre is half a body below the
+// Pull: cubic ease-in toward the crack (slow first frames, violent end), until his sprite centre is half a body below the
 // soil line.
 //
-const PULL_TOWARD_PLANT = 10
 const PULL_SINK_FRAC = 0.5
 //
 // Descent: the vines drag him down the winding tunnel in DESCEND_JERKS tugs
@@ -111,14 +108,17 @@ const HERO_END_ABOVE_BOTTOM = 30
 // (the playfield's left edge is close to the island). Its left clear keeps
 // it 30 px further from that edge than it first did, with the island grown
 // and the bush moved right (eye-flower.js), out from under a phone's
-// camera cut-out held sideways.
+// camera cut-out held sideways. The ground may tear at HOLES places evenly between the two, each with a tunnel made
+// beforehand (root-tunnel.js): the one nearest to where he lands opens.
 //
 const TUNNEL_EDGE_CLEAR = 120
 const TUNNEL_SHORE_CLEAR = 45
+const HOLES = 3
 const TUNNEL_DEPTH = 190
 const TUNNEL_LEAN_PX = 80
 const TUNNEL_LEAN_DIR = 1
 const DEEP_EARTH_PAD = 80
+const DEEP_EARTH_ASIDE = 100
 //
 // Break-through: his struggle hangs him at the end while the floor gives
 // way. He then falls freely onto the ledge, drifting over to the cave's start
@@ -218,7 +218,7 @@ export function create(cfg) {
     started: false,
     beat: null,
     beatTime: 0,
-    prey: { x: 0, y: 0, bodyY: 0, scale: 1, angle: 0, squash: 0, tall: 1 },
+    prey: { x: 0, y: 0, bodyY: 0, scale: 1, angle: 0, pinch: 0 },
     groundY: 0,
     side: 1,
     startX: 0,
@@ -226,6 +226,8 @@ export function create(cfg) {
     lift: { x: 0, y: 0, vx: 0, vy: 0 },
     swing: { v: 0, vel: 0 },
     squash: { v: 0, vel: 0 },
+    pinch: { v: 0, vel: 0 },
+    widthAt: null,
     camDrop: { v: 0, vel: 0 },
     camAside: 0,
     camAsideX: 0,
@@ -239,6 +241,7 @@ export function create(cfg) {
     heroY: 0,
     inTunnel: false,
     tunnel: null,
+    holes: null,
     peek: null,
     fallVy: 0,
     fallFromX: 0,
@@ -268,6 +271,8 @@ export function create(cfg) {
     waterColor: forestRgb(FOREST_PAL.waterPaint.depthDark),
     dropColor: forestRgb(pal.splash)
   })
+  inst.holes = makeHoles(inst)
+  inst.widthAt = y => EyeFlower.gripWidth(inst.prey.pinch, y)
   k.add([
     k.z(HERO_Z),
     {
@@ -290,8 +295,8 @@ export function throwEarth(inst, x) {
 
 /**
  * Starts the grab on the hero who just landed on the island: takes him out of
- * physics and input, wakes the flower and bakes the (still hidden) tunnel
- * under the pull spot. Does nothing after the first call.
+ * physics and input, wakes the flower and picks the (still hidden) tunnel
+ * nearest to him. Does nothing after the first call.
  * @param {Object} inst - Flower-grab inst
  */
 export function start(inst) {
@@ -306,9 +311,11 @@ export function start(inst) {
   inst.heroX = char.pos.x
   inst.heroY = char.pos.y
   inst.side = char.pos.x >= flower.baseX ? 1 : -1
-  inst.holeX = Math.max(flower.x1 + TUNNEL_EDGE_CLEAR, Math.min(inst.startX - inst.side * PULL_TOWARD_PLANT, flower.shoreX - TUNNEL_SHORE_CLEAR))
+  const hole = inst.holes.reduce((best, one) => (Math.abs(one.x - inst.startX) < Math.abs(best.x - inst.startX) ? one : best))
+  inst.holeX = hole.x
   inst.camAsideX = inst.holeX
-  inst.groundY = Math.min(EyeFlower.soilLineY(flower, inst.holeX), flower.waterY - GROUND_BELOW_WATER)
+  inst.groundY = hole.groundY
+  inst.tunnel = hole.tunnel
   inst.flipX = char.flipX
   inst.prey.scale = char.scale?.x ?? 1
   inst.sprites = heroSprites(inst, hero)
@@ -316,21 +323,6 @@ export function start(inst) {
   const bottomY = inst.groundY + TUNNEL_DEPTH
   inst.descendToY = bottomY - HERO_END_ABOVE_BOTTOM
   inst.peek = CavePeek.create({ k: inst.k, x: inst.holeX + TUNNEL_LEAN_DIR * TUNNEL_LEAN_PX, y: bottomY })
-  inst.tunnel = RootTunnel.create({
-    k: inst.k,
-    x: inst.holeX,
-    groundY: inst.groundY,
-    surfaceAt: EyeFlower.surfaceY,
-    surfaceTarget: flower,
-    bottomY,
-    earthBottomY: inst.earthBottomY,
-    leanDir: TUNNEL_LEAN_DIR,
-    leanPx: TUNNEL_LEAN_PX,
-    deepBottomY: Math.max(CavePeek.bottomY(inst.peek), inst.earthBottomY + CAM_DROP_MAX + hiddenHeight(inst.k)) + DEEP_EARTH_PAD,
-    drawUnder: () => CavePeek.onDraw(inst.peek),
-    seed: TUNNEL_SEED + Math.round(inst.holeX),
-    drawPrey: () => drawDragged(inst)
-  })
   captureHero(hero, char)
   syncPrey(inst)
   EyeFlower.startGrab(flower, inst.prey, inst.groundY, { xAt: RootTunnel.spineX.bind(null, inst.tunnel), halfAt: RootTunnel.halfWidth.bind(null, inst.tunnel) })
@@ -362,7 +354,8 @@ export function onUpdate(inst, dt) {
   if (!isActive(inst) || inst.beat === BEAT.DONE) return
   inst.beatTime += step
   updateBeat(inst, step)
-  stepSpring(inst.squash, squashTarget(inst), SQUASH_SPRING, step)
+  stepSpring(inst.squash, 0, SQUASH_SPRING, step)
+  stepSpring(inst.pinch, PINCH[inst.beat] ?? 0, SQUASH_SPRING, step)
   stepSpring(inst.camDrop, camDropTarget(inst), CAM_SPRING, step)
   stepCamAside(inst, step)
   inst.holeOpen = inst.holeOpening ? Math.min(1, inst.holeOpen + step / TUNNEL_OPEN_SEC) : 0
@@ -391,6 +384,58 @@ export function turnCamera(inst) {
   if (!inst?.camAside || !inst.camera) return
   const u = inst.camAside
   ForestCamera.turnAside(inst.camera, inst.camAsideX + inst.k.width() * (0.5 - CAM_ASIDE_AT), u * u * (3 - 2 * u))
+}
+
+//
+// The places the ground may tear at, each with its tunnel, and the earth under them all.
+//
+function makeHoles(inst) {
+  const { k, flower, earthBottomY } = inst
+  const left = flower.x1 + TUNNEL_EDGE_CLEAR
+  const right = flower.shoreX - TUNNEL_SHORE_CLEAR
+  const places = Array.from({ length: HOLES }, (_, i) => {
+    const x = Math.round(left + (right - left) * i / (HOLES - 1))
+    return { x, groundY: Math.min(EyeFlower.soilLineY(flower, x), flower.waterY - GROUND_BELOW_WATER) }
+  })
+  const lowest = Math.max(...places.map(({ groundY }) => groundY)) + TUNNEL_DEPTH
+  const y1 = Math.floor(earthBottomY)
+  const deep = RootTunnel.bakeDeepEarth({
+    k,
+    x1: Math.floor(viewLeftAt(inst, (left + right) / 2) - DEEP_EARTH_ASIDE),
+    y1,
+    w: Math.ceil(k.width() + DEEP_EARTH_ASIDE * 2),
+    h: Math.ceil(Math.max(CavePeek.bottomY(lowest), earthBottomY + CAM_DROP_MAX + hiddenHeight(k)) + DEEP_EARTH_PAD - y1),
+    seed: TUNNEL_SEED
+  })
+  return places.map(({ x, groundY }) => ({
+    x,
+    groundY,
+    tunnel: RootTunnel.create({
+      k,
+      x,
+      groundY,
+      surfaceAt: EyeFlower.surfaceY,
+      surfaceTarget: flower,
+      bottomY: groundY + TUNNEL_DEPTH,
+      earthBottomY,
+      leanDir: TUNNEL_LEAN_DIR,
+      leanPx: TUNNEL_LEAN_PX,
+      deep,
+      drawUnder: () => CavePeek.onDraw(inst.peek),
+      seed: TUNNEL_SEED + x,
+      drawPrey: () => drawDragged(inst)
+    })
+  }))
+}
+//
+// The world X at the view's left side once the camera stands at the island (turnCamera on a touch device).
+//
+function viewLeftAt({ k, camera }, holeX) {
+  const half = k.width() * 0.5
+  if (!camera) return holeX - half
+  const isTurned = isTouchDevice()
+  const aim = isTurned ? holeX + k.width() * (0.5 - CAM_ASIDE_AT) : holeX
+  return Math.max(camera.minCamX - (isTurned ? camera.filmPassLeft : 0), Math.min(camera.maxCamX, aim)) - half
 }
 
 //
@@ -446,7 +491,7 @@ function setBeat(inst, beat) {
       EyeFlower.setGrabPhase(flower, EyeFlower.GRAB_PHASE.STRIKE)
       break
     case BEAT.SQUEEZE:
-      inst.squash.vel += SQUEEZE_KICK
+      inst.pinch.vel += SQUEEZE_KICK
       inst.camera && ForestCamera.triggerShake(inst.camera, SQUEEZE_SHAKE, SQUEEZE_SHAKE_SEC)
       inst.sound && Sound.playFlowerSqueeze(inst.sound)
       break
@@ -503,7 +548,7 @@ function setBeat(inst, beat) {
 //
 function updateLift(inst, step, rise) {
   const lift = inst.lift
-  const tx = -inst.side * LIFT_TOWARD_PLANT
+  const tx = inst.holeX - inst.startX - inst.side * LIFT_TOWARD_PLANT
   const ty = -LIFT_H - rise
   lift.vx += ((tx - lift.x) * LIFT_SPRING.k - lift.vx * LIFT_SPRING.c) * step
   lift.vy += ((ty - lift.y) * LIFT_SPRING.k - lift.vy * LIFT_SPRING.c) * step
@@ -597,12 +642,6 @@ function updateFade(inst) {
   u >= 1 && setBeat(inst, BEAT.DONE)
 }
 
-function squashTarget(inst) {
-  if (inst.beat === BEAT.PULL) return PULL_SQUASH
-  if (inst.beat === BEAT.DESCEND || inst.beat === BEAT.BREAK) return DESCEND_SQUASH
-  const held = inst.beat === BEAT.SQUEEZE || inst.beat === BEAT.LIFT || inst.beat === BEAT.HOLD
-  return held ? SQUEEZE_SQUASH : 0
-}
 //
 // The camera only starts following once he is being dragged down; it then
 // keeps him above CAM_FOLLOW_FRAC of the view and, once the cave has opened,
@@ -709,8 +748,7 @@ function syncPrey(inst) {
   prey.y = inst.heroY + HERO_CENTER_DY * prey.scale
   prey.bodyY = inst.heroY
   prey.angle = inst.swing.v
-  prey.squash = inst.squash.v
-  prey.tall = 1 + inst.squash.v * SQUASH_Y_GAIN
+  prey.pinch = Math.max(0, inst.pinch.v)
 }
 
 //
@@ -740,7 +778,7 @@ function drawDragged(inst) {
   EyeFlower.drawPulled(inst.flower, true)
 }
 //
-// Grabbed hero: rotated with the dangle and squashed by the coils, his live
+// Grabbed hero: rotated with the dangle and pinched by the coils, his live
 // legs hanging free.
 //
 function drawHero(inst) {
@@ -756,7 +794,8 @@ function drawHero(inst) {
     x: 0,
     y: 0,
     sprite: free ? inst.sprites.open : inst.sprites.closed,
-    flipX: inst.flipX
+    flipX: inst.flipX,
+    widthAt: inst.widthAt
   })
   k.popTransform()
 }

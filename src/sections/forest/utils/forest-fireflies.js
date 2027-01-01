@@ -327,14 +327,14 @@ export function isForestMidgeFree(m) {
 }
 
 /**
- * A midge darts aside from who snapped at it, and comes back to its own place by and by.
+ * A midge flees who is after it: it goes on from there (and keeps to its swarm's room).
  * @param {Object} m - Midge
- * @param {number} vx - How fast (px/s)
- * @param {number} vy
+ * @param {number} dx - How far this frame (px)
+ * @param {number} dy
  */
-export function flingForestMidge(m, vx, vy) {
-  m.offVx += vx
-  m.offVy += vy
+export function moveForestMidge(m, dx, dy) {
+  m.ownX += dx
+  m.ownY += dy
 }
 
 //

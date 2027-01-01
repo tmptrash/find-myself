@@ -14,6 +14,7 @@ import * as TrampMushroom from '../utils/forest-tramp-mushroom.js'
 import { downloadPicture } from '../utils/forest-picture.js'
 import * as Predator from '../components/predator.js'
 import * as DenCentipede from '../components/den-centipede.js'
+import * as EndStone from '../components/end-stone.js'
 import { toCanvas, createCanvasAtlasBuilder, shuffledCopy, bindBackToMenuKeys, bindStartGameKeys, isAnyKeyDown, releaseGamePhysicalKeys } from '../../../utils/helper.js'
 import {
   FOREST_PAL,
@@ -176,6 +177,10 @@ let SCREEN_W = DESIGN_SCREEN_W
 let SCREEN_H = DESIGN_SCREEN_H
 const WORLD_W = CFG.visual.forest.worldWidth
 const GAME_W = WORLD_W - LEFT_MARGIN - RIGHT_MARGIN
+//
+// Out of sight past the level's right end, where a bird frightened by a bomb flies when there is no tree farther off: one bird each.
+//
+const BIRD_REFUGES = [[90, 470], [130, 540], [170, 430], [210, 510], [250, 580], [290, 460]].map(([out, y]) => [{ x: WORLD_W + out, y, isRefuge: true }])
 const GAME_H = CFG.visual.forest.playfieldHeight
 const WORLD_H = TOP_MARGIN + GAME_H + BOTTOM_MARGIN
 //
@@ -359,11 +364,13 @@ const EAST_GROUND_TRAMP_GAP = 42
 // (and the bomb's burst shards), and just behind the centipede's layer
 // (DECOR_UNDER_PREDATOR under it): the centipede, the stick on its back and
 // the hero riding it pass in front of them as one group (on the same layer
-// as the centipede they covered it and the stick but not the rider).
+// as the centipede they covered it and the stick but not the rider). The eyes
+// stand in front of the trees (EYES_OVER_TREE).
 //
 const DECOR_UNDER_PREDATOR = 0.05
-const FOREST_CHAIN_BUOY_Z = CFG.visual.zIndex.player - 1 - DECOR_UNDER_PREDATOR
+const EYES_OVER_TREE = 0.02
 const FOREST_EAR_TREE_Z = CFG.visual.zIndex.player - 1 - DECOR_UNDER_PREDATOR
+const FOREST_CHAIN_BUOY_Z = FOREST_EAR_TREE_Z + EYES_OVER_TREE
 //
 // Respawn uses a wider gap than bootstrap spawn — hero body half-width matches hero.js COLLISION_WIDTH.
 //
@@ -731,15 +738,15 @@ const KEY_LAST_SPAWN_MODE = 'forest.lastSpawnMode'
 const KEY_LAST_SPAWN_X = 'forest.lastSpawnX'
 const KEY_LAST_SPAWN_Y = 'forest.lastSpawnY'
 //
-// The world's width the place was saved in, less what lies past the cave (caveRoom): the ground
-// past FORMER_OPEN_X moved right with the cave as the level grew, and a place saved there (the cave's
-// hollow) in a world FORMER_WORLD_W wide moves with it.
+// The world's width the place was saved in, less what lies past the cave (caveRoom): each time the level grew, the ground
+// past the place it grew from moved right with the cave, and a place saved there in the narrower world moves with it. GROWTHS: from
+// where (`openX`) in the worlds no wider than `upTo`, the narrowest first; the oldest saves tell no width: FORMER_WORLD_W.
 //
 const KEY_LAST_SPAWN_WORLD_W = 'forest.lastSpawnWorldW'
 const CAVE_VIEW_SPAN = ForestCave.viewSpan(WORLD_W)
 const WORLD_W_TO_CAVE = WORLD_W - CFG.visual.forest.caveRoom
 const FORMER_WORLD_W = 3000
-const FORMER_OPEN_X = 2500
+const GROWTHS = [{ upTo: 3000, openX: 2500 }, { upTo: 3600, openX: 2850 }]
 //
 // The pictures the level works on one after another, long after its first
 // ones: all of them are downloaded from its start on (a slow line stood
@@ -905,9 +912,14 @@ const STALK_EYE_LEAVES_HALF = 38
 const GRASS_MOUTH_GAP = 12
 const GRASS_HERO_REACH = 20
 //
-// The small roots of plants nearer the open cave than this are left out.
+// The small roots of plants nearer the open cave's mouth than this are left out.
 //
-const PLANT_ROOTS_PIT_GAP = 60
+const PLANT_ROOTS_PIT_GAP = 36
+const PLANT_ROOTS_OF = 'level'
+//
+// Over the cave's roof: none where the earth is thinner than this (px).
+//
+const PLANT_ROOTS_LEAST_ROOM = 8
 const GRASS_FOOT_TOL = 14
 const FOREST_FLOOR_SHORE_TRUNK_CLEAR_HALF = 30
 const FOREST_EAR_TREE_ROOTS_Z = GROUND_FRONT_Z + 1
@@ -927,6 +939,11 @@ const FOREST_FRUIT_Z = FOREST_SPIKY_TOMATO_Z + 0.5
 const APPLE_BY_NEST = 62
 const APPLE_BY_EGGS = 30
 const APPLE_IN_DEN = 40
+//
+// Behind a stone in front of it it lies `up` px higher, coming there over `ease` px by the stone: the stones end at the soil's very edge, and its
+// foot, a little in the soil, would show under them.
+//
+const APPLE_BEHIND_STONE = { up: 3, ease: 14 }
 //
 // Asleep in its cave over DEN_FAR px off the view the centipede runs on every DEN_EVERY-th frame only, by the time gone since.
 //
@@ -973,6 +990,18 @@ const FALLING_LEAF_Z = FOREST_EAR_TREE_TRUNK_OVERLAY_Z + 0.05
 const BIG_TREE_LEAVES = ['light', 'light', 'deep']
 const BOMB_TREE_LEAVES = ['olive', 'olive', 'red']
 const FEATHER_LIES_Z = CFG.visual.zIndex.player - 0.6
+//
+// How big those are who go by a feather (feathers.js addBody): half their width and height, and how far their middle is over
+// the point they are told of by (their feet; a bird's of the trees, a centipede's segment: nearly itself), px.
+//
+const FEATHER_BODY = {
+  hero: { rx: 18, ry: 36, up: 36 },
+  bird: { rx: 13, ry: 10, up: 8 },
+  runner: { rx: 17, ry: 14, up: 15 },
+  bug: { rx: 42, ry: 20, up: 20 },
+  valera: { rx: 20, ry: 32, up: 30 },
+  segment: { rx: 15, ry: 11, up: 4 }
+}
 const RUNNER_Z = CFG.visual.zIndex.player - 0.5
 const FALLEN_FRUIT_Z = RUNNER_Z - 0.01
 const RUNNER_LAKE_GAP = 45
@@ -1115,7 +1144,7 @@ const FOREST_STUMP_Z = FOREST_FLOOR_GROUND_Z - 0.7
 // The right stump stands so far past the anthill, before the right bomb tree. On it neither the centipede nor the runner birds mind the hero.
 // Its roots keep off that tree's: ROOTS_OFF_BOMB_TREE, from the tree's foot.
 //
-const RIGHT_STUMP_FROM_ANTHILL = 350
+const RIGHT_STUMP_FROM_ANTHILL = 520
 const ROOTS_OFF_BOMB_TREE = [{ x1: -74, y1: 0, x2: 80, y2: 60 }, { x1: -114, y1: 40, x2: 80, y2: 150 }]
 const FOREST_CAMERA_SHAKE_AMP = 5
 const FOREST_CAMERA_SHAKE_DURATION = 0.22
@@ -2089,6 +2118,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     if (await forestBootstrapPause(bootstrap, 91, session)) return
     inst.wade = LakeWade.create({ x1: inst.lakeX1, x2: inst.lakeX2, surfaceY: WATER_SURFACE_Y, bedAt: drownFootingY.bind(null, inst) })
     inst.pit = ForestCave.create({ k, worldW: WORLD_W, floorY: FLOOR_Y, bankAt: heroFloorYAt })
+    inst.endStone = EndStone.create({ k, worldW: WORLD_W, z: GROUND_STONE_FRONT_Z, groundAt: groundYAt, viewOf: visibleWorldXRange.bind(null, inst) })
     createForestDen(inst, groundLine)
     inst.footParticles = ForestFootParticles.create({ k })
     inst.deathFlies = DeathFireflies.create({ k, z: DEATH_FIREFLY_Z })
@@ -2126,7 +2156,6 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       earthBottomY: PLAYFIELD_EARTH_BOTTOM_Y,
       rootSpan: forestChainBuoyRootSpan(inst.lakeX2),
       shut: ForestCave.rootBoxes(WORLD_W, FLOOR_Y),
-      onCall: (x, y) => Sound.playEyeWhistle(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.step), x),
       onBreath: (x, y, isOut) => Sound.playEyeSnore(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.hop), isOut, x)
     })
     const shoreTreeLayout = ShoreTree.buildForestShoreTreeLayout(chainBuoySpots, groundYAt)
@@ -2457,7 +2486,7 @@ function persistForestOnLeave(inst) {
 }
 //
 // World state that survives a reload: branch / bomb-tree landing counts, the
-// apples grown on the left tree, the knocked apples on the ground (older saves have one, `fallenApple`), the
+// apples grown on the left tree, the knocked apples on the ground (older saves have one, `fallenApple`) and the world's width they lie in, the
 // stick on the centipede's back, Valera's stop (read back
 // when it is made) and whether an apple has ever been in the centipede's cave.
 //
@@ -2468,6 +2497,7 @@ function persistForestLevelState(inst) {
     tomatoHits: inst.spikyTomatoes ? SpikyTomato.getHits(inst.spikyTomatoes) : [],
     treeApples: getForestTreeAppleCount(inst),
     fallenApples: getFallenAnchorFruits(inst),
+    worldW: WORLD_W_TO_CAVE,
     twigOnPredator: HorizFallTwig.isTwigOnPredator(inst.shoreFallTwigs),
     propellerBudStop: inst.valera ? Valera.stopIndex(inst.valera) : inst.valeraSavedStop ?? 0,
     appleInDen: inst.hasAppleBeenInDen
@@ -2484,7 +2514,11 @@ function restoreForestLevelState(inst) {
   inst.spikyTomatoes && SpikyTomato.restoreHits(inst.spikyTomatoes, state.tomatoHits)
   restoreForestTreeApples(inst, state.treeApples ?? 0)
   const fallen = state.fallenApples ?? (state.fallenApple ? [state.fallenApple] : [])
-  fallen.forEach(({ x }) => restoreFallenAnchorFruit(inst, x, inst.appleGround.at(x)))
+  const worldW = state.worldW ?? get(KEY_LAST_SPAWN_WORLD_W, FORMER_WORLD_W)
+  fallen.forEach(({ x: savedX }) => {
+    const x = savedX + movedBy(savedX, worldW)
+    restoreFallenAnchorFruit(inst, x, inst.appleGround.at(x))
+  })
   if (!state.twigOnPredator || !inst.den) return
   DenCentipede.putOut(inst.den, inst.predator.homeX)
   HorizFallTwig.restoreTwigOnPredator(inst.shoreFallTwigs, inst.predator)
@@ -2613,12 +2647,20 @@ function airborneSpawnY(inst, char) {
   return airborne && overGround ? groundStandY(char.pos.x) : char.pos.y
 }
 //
-// Where he was last left, in this world's width (see KEY_LAST_SPAWN_WORLD_W).
+// Where he was last left, in this world's width (see KEY_LAST_SPAWN_WORLD_W), but not where the end stone lies now.
 //
 function savedForestSpawnX() {
   const x = get(KEY_LAST_SPAWN_X, null)
-  if (!(x > FORMER_OPEN_X)) return x
-  return Math.min(x + WORLD_W_TO_CAVE - get(KEY_LAST_SPAWN_WORLD_W, FORMER_WORLD_W), ForestCave.mouthLeftX(WORLD_W) - DEN_SPAWN_GAP)
+  const moved = movedBy(x, get(KEY_LAST_SPAWN_WORLD_W, FORMER_WORLD_W))
+  if (moved) return Math.min(x + moved, ForestCave.mouthLeftX(WORLD_W) - DEN_SPAWN_GAP)
+  return x === null ? null : Math.min(x, EndStone.wallX(WORLD_W) - RETURN_BANK_GAP)
+}
+//
+// How far right a place saved in a world so wide has moved since.
+//
+function movedBy(x, worldW) {
+  const grown = GROWTHS.find(({ upTo }) => worldW <= upTo)
+  return grown && x > grown.openX ? WORLD_W_TO_CAVE - worldW : 0
 }
 //
 // Stores spawn pose for the next reload (menu exit, death, or scene leave).
@@ -2665,7 +2707,7 @@ function forestReturnRuns({ death, safeHeroPose, lakeX2 }) {
   const right = { x1: hillX + RETURN_FROM_ANTHILL, x2: ForestCave.mouthLeftX(WORLD_W) - DEN_SPAWN_GAP }
   const isByHill = death.cause === DEATH_BY_ANTS || Math.abs(death.x - hillX) < RETURN_FROM_ANTHILL
   const cameFrom = isByHill ? safeHeroPose?.x ?? left.x2 : death.x
-  if (death.x > bankX && !isHeroInsideForestPitCave(death.x, death.y + SURFACE_DETECT_Y)) return [{ x1: bankX + RETURN_BANK_GAP, x2: WORLD_W - RIGHT_MARGIN - RETURN_BANK_GAP }, right, left]
+  if (death.x > bankX && !isHeroInsideForestPitCave(death.x, death.y + SURFACE_DETECT_Y)) return [{ x1: bankX + RETURN_BANK_GAP, x2: EndStone.wallX(WORLD_W) - RETURN_BANK_GAP }, right, left]
   return cameFrom < hillX ? [left, right] : [right, left]
 }
 //
@@ -2957,6 +2999,7 @@ function tickForestGrass(inst, dt) {
   inst.chainBuoys && ChainBuoy.brushLeaves(inst.chainBuoys, grass.movers, 1, grass.moverCount, dt)
   WaterFlower.onHeroPassing(inst.waterFlower, char?.pos ? { x: char.pos.x, footY } : null, dt)
   for (let i = 1; i < grass.moverCount; i++) WaterFlower.onBrushed(inst.waterFlower, grass.movers[i], dt)
+  WaterFlower.onCentipede(inst.waterFlower, forestCentipedeOut(inst)?.segments[0] ?? null, dt)
 }
 //
 // The lake's algae bend where the hero wades or sinks through them and where
@@ -3458,7 +3501,7 @@ const FOREST_CHAIN_BUOY_PLATFORM_SIDE_MIN = 88
 const FOREST_CHAIN_BUOY_PLATFORM_SIDE_JITTER = 56
 const FOREST_EAR_TREE_RIGHT_COUNT = 2
 const FOREST_EAR_TREE_EAST_GAP = 56
-const FOREST_EAR_TREE_RIGHT_CAVE_MARGIN = 0
+const FOREST_EAR_TREE_RIGHT_CAVE_MARGIN = 70
 const FOREST_EAR_TREE_RIGHT_SPREAD = 60
 const FOREST_EAR_TREE_MIN_GAP = 240
 const FOREST_EAR_TREE_SCAN_STEP = 4
@@ -5080,7 +5123,7 @@ function createForestTreeBirds(inst) {
     onFlap: (x, y, loud) => Sound.playBirdFlap(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.wings) * loud, x),
     onShed: (x, y, vx, vy, tint) => Feathers.shed(inst.feathers, x, y, vx, vy, tint),
     rows: [
-      { trees: [...trees, ...eyes], crowns: TreeBirds.crownsOver(trees), shift: () => 0 },
+      { trees: [...trees, ...eyes, ...BIRD_REFUGES], crowns: TreeBirds.crownsOver(trees), shift: () => 0 },
       backdropBirdRow(camera, PAR_LAYER_NEAR, near),
       backdropBirdRow(camera, PAR_LAYER_MID, mid),
       backdropBirdRow(camera, PAR_LAYER_FAR, far)
@@ -5108,7 +5151,25 @@ function updateForestTreeBirds(inst, dt) {
   const dangers = forestDangers(inst)
   inst.headBird && HeadBird.onUpdate(inst.headBird, heroForHeadBird(inst), dt, dangers, inst.heroInst?.character?.pos ?? null)
   TreeBirds.onUpdate(inst.treeBirds, dt, dangers)
+  Feathers.isAny(inst.feathers) && tellForestFeathers(inst)
   Feathers.onUpdate(inst.feathers, dt)
+}
+//
+// Who goes by the feathers that come down: the hero, the birds of the trees and on the ground, the apple bug, Valera, the centipede.
+//
+function tellForestFeathers(inst) {
+  const { feathers, treeBirds, runners, appleBug, valera, predator, heroInst } = inst
+  const pos = isForestHeroUnseen(inst) ? null : heroInst?.character?.pos
+  tellFeathersOf(feathers, FEATHER_BODY.hero, pos?.x, pos?.y + SURFACE_DETECT_Y, Boolean(pos))
+  TreeBirds.tellSeen(treeBirds, (_, x, y) => tellFeathersOf(feathers, FEATHER_BODY.bird, x, y, true))
+  runners?.birds.forEach(({ pose }) => tellFeathersOf(feathers, FEATHER_BODY.runner, pose.x, pose.y, !runners.hidden))
+  tellFeathersOf(feathers, FEATHER_BODY.bug, appleBug?.x, groundYAt(appleBug?.x ?? 0), AppleBug.isOnSurface(appleBug) && shows(inst, Layers.LAYER.APPLE_BUG))
+  const isValera = Boolean(valera?.isVisible())
+  tellFeathersOf(feathers, FEATHER_BODY.valera, valera?.pose.x * valera?.scale, valera?.pose.y * valera?.scale, isValera)
+  predator?.segments.forEach(seg => tellFeathersOf(feathers, FEATHER_BODY.segment, seg.x, seg.y, !predator.obj.hidden))
+}
+function tellFeathersOf(feathers, { rx, ry, up }, x, y, isThere) {
+  Feathers.addBody(feathers, isThere ? x : 0, isThere ? y - up : 0, isThere ? rx : 0, ry)
 }
 function drawForestTreeBirds(inst, view) {
   Feathers.onDraw(inst.feathers, false, view)
@@ -5230,7 +5291,7 @@ function bakeForestLeftTree(k) {
 // The small roots of the ground's plants, over its uneven top.
 //
 function createForestPlantRootsLayer(k, inst) {
-  const strips = PlantRoots.strips(k, rootedForestPlants(inst), x => FLOOR_Y - GroundRelief.riseAt(inst.relief, x))
+  const strips = PlantRoots.strips(k, PLANT_ROOTS_OF, rootedForestPlants(inst), x => FLOOR_Y - GroundRelief.riseAt(inst.relief, x))
   const items = strips.map(strip => ({ x1: strip.x, x2: strip.x + strip.w, opts: { sprite: strip.sprite, pos: k.vec2(strip.x, strip.y) } }))
   k.add([k.z(FOREST_PLANT_ROOTS_Z), { draw() { drawForestPlantRoots(inst, items) } }])
 }
@@ -5240,12 +5301,18 @@ function drawForestPlantRoots(inst, items) {
 }
 //
 // Every plant of the ground with small roots of its own, clear of the open
-// cave (what reaches into that is never merged into the earth).
+// cave (what reaches into that is never merged into the earth); on the bank past it no longer than the earth over its roof
+// is deep; and those on the cave's own floor.
 //
 function rootedForestPlants(inst) {
-  const pitSpan = ForestCave.hollowSpan(WORLD_W)
-  const plants = [...ForestFloor.rootedPlants(inst.forestFloor), ...inst.plantSway.rooted, ...inst.grass.tufts]
-  return plants.filter(plant => plant.x < pitSpan.x1 - PLANT_ROOTS_PIT_GAP)
+  const mouthX = ForestCave.mouthLeftX(WORLD_W)
+  const bankX = ForestCave.rockX(WORLD_W)
+  const plants = [...ForestFloor.rootedPlants(inst.forestFloor), ...inst.plantSway.rooted, ...inst.grass.tufts, ...inst.grass.farTufts]
+  const onBank = plants.filter(({ x }) => x > bankX).map(({ x, size }) => {
+    const y = ForestFloor.footY(inst.forestFloor, x)
+    return { x, y, size, room: ForestCave.roofRoom(inst.pit, x, y) }
+  })
+  return [...plants.filter(({ x }) => x < mouthX - PLANT_ROOTS_PIT_GAP), ...onBank.filter(({ room }) => room > PLANT_ROOTS_LEAST_ROOM), ...ForestCave.rootedPlants(inst.pit)]
 }
 //
 // The trees' roots under the ground (the left tree's, the bomb trees',
@@ -6035,11 +6102,13 @@ function checkForestTouchDeath(inst, heroX, heroFootY) {
 function createForestDen(inst, groundLine) {
   const { k, pit, predator } = inst
   const mouthX = ForestCave.mouthLeftX(WORLD_W)
+  const fronts = inst.rockObjs.filter(({ z }) => z === GROUND_STONE_FRONT_Z).map(({ _cullX1, _cullX2 }) => ({ x1: _cullX1, x2: _cullX2 }))
   inst.appleGround = {
     x2: ForestCave.nestSpot(WORLD_W, FLOOR_Y).x - APPLE_BY_NEST,
     keptFrom: mouthX + APPLE_IN_DEN,
     bare: FOREST_HILLS.fall,
-    at: x => (x > mouthX ? ForestCave.floorAt(pit, x) : groundYAt(x))
+    at: x => (x > mouthX ? ForestCave.floorAt(pit, x) : appleGroundY(inst.relief, fronts, x)),
+    slopeAt: x => (x > mouthX ? ForestCave.floorAt(pit, x) : groundYAt(x))
   }
   inst.dustGround = new Map()
   inst.denLag = { time: 0, frames: 0 }
@@ -6062,6 +6131,22 @@ function createForestDen(inst, groundLine) {
     },
     stickX: () => HorizFallTwig.fallX(inst.shoreFallTwigs)
   })
+  predator.onFall = onForestPredatorFall.bind(null, inst)
+}
+//
+// Thrown up by a bomb it comes down on the ground there, part after part.
+//
+function onForestPredatorFall(inst, x, y, hard) {
+  Sound.playForestAppleSoftFall(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.splash) * hard, x)
+  ForestFootParticles.spawnLanding(inst.footParticles, x, y, SOIL_DUST, at => dustGroundAt(inst, at), hard, forestGroundHeroZ(x) + FOOT_DUST_OVER_HERO)
+}
+//
+// What an apple lies on: the soil as it is painted, swellings and all, a little over it behind a stone in front.
+//
+function appleGroundY(relief, fronts, x) {
+  const { up, ease } = APPLE_BEHIND_STONE
+  const near = fronts.reduce((most, { x1, x2 }) => Math.max(most, 1 - Math.max(x1 - x, x - x2, 0) / ease), 0)
+  return FLOOR_Y - GroundRelief.riseAt(relief, x) - up * near * near * (3 - 2 * near)
 }
 function tickForestDen(inst, dt) {
   const { den, predator, appleBug, runners, treeBirds } = inst
@@ -6571,7 +6656,7 @@ function onUpdate(inst) {
   }
   if (!inst.deathHandled && !inst.drowning && tryStartForestFlowerGrab(inst)) return
   syncForestPredatorPatrolBounds(inst)
-  tickForestTreeFruits(inst, k.dt(), groundYAt)
+  tickForestTreeFruits(inst, k.dt(), inst.appleGround.at)
   inst.spikyTomatoes && SpikyTomato.onUpdate(inst.spikyTomatoes, k.dt())
   inst.shoreFallTwigs && HorizFallTwig.tickTwigPredatorRide(inst.shoreFallTwigs, k.dt())
   inst.predator && (inst.predator.homeX = predatorHomeX(inst.trampState?.x ?? inst.predator.homeX, inst.bombTreeXs))
@@ -7019,21 +7104,24 @@ function onForestSoilWatered(inst) {
 //
 // What the hero stands turned to and looks at: carried on the centipede's back,
 // the way it goes; else the places by him. Before all he looks up at the bird on his head; what winks at him he looks
-// right at too, an ant on his leg, and the centipede that goes for him from afar: if he stands still for it, he trembles; near him, he is afraid of it (HERO_DREAD). He turns
+// right at too, an ant on his leg, a fly between his eyes, the bitten place of an apple that did not roll for him, and the centipede that goes for him from afar: if he stands still for it, he trembles; near him, he is afraid of it (HERO_DREAD). He turns
 // after Valera flying off from him, for as long as he is on the screen the camera leaves him by.
 //
 function updateForestHeroLook(inst, hero, char) {
   const perched = HeadBird.lookAt(inst.headBird)
   const winked = perched ?? Halo.lookAt(inst.halo)
   const attacker = forestAttacker(inst)
+  const fly = FlyShake.lookAt(inst.flyShake, char.pos)
   const way = HorizFallTwig.rideWay(inst.shoreFallTwigs, char)
   inst.isHeroDreading = !way && isForestCentipedeBy(inst, char, inst.isHeroDreading ? HERO_DREAD.gone : 1)
   Hero.setFear(hero, inst.isHeroDreading, inst.predator?.segments?.[0]?.x < char.pos.x ? -1 : 1)
   Hero.setTrembling(hero, Hero.isShivering(hero) || (Boolean(attacker) && Hero.standsStill(hero)))
   const flown = forestSeenOff(inst, char)
-  const side = flown ? { dir: Math.sign(Valera.goalX(inst.valera) - char.pos.x) || hero.direction, pitch: Hero.pitchTo(hero, flown) } : way ? { dir: way, ahead: true } : null
-  side ? Hero.setSideLook(hero, side) : LookSpots.onUpdate(inst.lookSpots, hero, inst.k.dt(), !perched && !attacker && !AntTickle.isOn(inst.antTickle), winked)
-  Hero.setGaze(hero, flown ?? winked ?? AntTickle.lookAt(inst.antTickle) ?? attacker ?? (way ? Hero.aheadOf(hero, way) : LookSpots.glancedAt(inst.lookSpots) ?? (inst.heroGaze ? HeroGaze.seenAhead(inst.heroGaze) : null)))
+  const bitten = Hero.canLook(hero) ? AppleRoll.lookAt(inst.appleRoll) : null
+  const side = flown ? { dir: Math.sign(Valera.goalX(inst.valera) - char.pos.x) || hero.direction, pitch: Hero.pitchTo(hero, flown) } : way ? { dir: way, ahead: true } : bitten && !attacker ? { dir: Math.sign(bitten.x - char.pos.x) || hero.direction, pitch: Hero.pitchTo(hero, bitten) } : null
+  side ? Hero.setSideLook(hero, side) : LookSpots.onUpdate(inst.lookSpots, hero, inst.k.dt(), !perched && !attacker && !FlyShake.isFaceWanted(inst.flyShake) && !AntTickle.isOn(inst.antTickle), winked)
+  const first = flown ?? winked ?? (fly?.sits ? fly : null) ?? AntTickle.lookAt(inst.antTickle) ?? attacker ?? bitten
+  Hero.setGaze(hero, first ?? fly ?? (way ? Hero.aheadOf(hero, way) : LookSpots.glancedAt(inst.lookSpots) ?? (inst.heroGaze ? HeroGaze.seenAhead(inst.heroGaze) : null)), Boolean(fly?.sits) && first === fly)
 }
 //
 // Valera's head as it flies off and the camera goes after it, while the hero shows yet.
@@ -7113,7 +7201,8 @@ function createForestValera(inst) {
     getHeroPos: () => isForestHeroUnseen(inst) ? null : inst.heroInst?.character?.pos ?? null,
     getEarPos: () => inst.heroInst?.character?.pos ?? null,
     getComers: () => forestComers(inst),
-    getFoe: () => shows(inst, Layers.LAYER.CENTIPEDE) ? forestCentipedeOut(inst)?.segments : null,
+    getFoe: () => shows(inst, Layers.LAYER.CENTIPEDE) && (forestCentipedeOut(inst) || DenCentipede.isChasing(inst.den)) ? inst.predator.segments : null,
+    isFoeChasing: () => DenCentipede.isChasing(inst.den),
     isVisible: () => shows(inst, Layers.LAYER.VALERA),
     onStab: x => inst.flowerGrab && FlowerGrab.throwEarth(inst.flowerGrab, x),
     sound: inst.sound,
@@ -7223,12 +7312,12 @@ function forestEyeGuests(inst) {
 // How the hero is there for the stalk-eyes to lean to: carried by the centipede he is no more on the ground than in the air.
 //
 function forestStance(inst, hero, char, footY) {
-  const stance = inst.stance ??= { x: 0, y: 0, footY: 0, isGrounded: false, isStill: false }
+  const stance = inst.stance ??= { x: 0, y: 0, footY: 0, isGrounded: false, side: 0 }
   stance.x = char.pos.x
   stance.y = char.pos.y
   stance.footY = footY
   stance.isGrounded = Boolean(char.isGrounded?.()) && !HorizFallTwig.isHeroRidingPredator(inst.shoreFallTwigs, char)
-  stance.isStill = Hero.standsStill(hero)
+  stance.side = Hero.turnedTo(hero)
   return stance
 }
 //
@@ -7240,7 +7329,7 @@ function standingForestHero(inst, hero, char) {
   return hero
 }
 //
-// Tomato burst on the ground — camera jolt, the hero by it is thrown up a little, the centipede bolts from it and every bird of the forest flies up.
+// Tomato burst on the ground — camera jolt, the hero by it is thrown up a little, the centipede is too and bolts from it, the ants fly apart and every bird of the forest flies up.
 //
 function onForestTomatoExplode(inst, x, y) {
   triggerForestCameraShake(inst)
@@ -7250,6 +7339,8 @@ function onForestTomatoExplode(inst, x, y) {
   TreeBirds.startle(inst.treeBirds, x, y)
   RunnerBirds.startle(inst.runners, x)
   ChainBuoy.onBomb(inst.chainBuoys, x, true)
+  inst.ants && Ants.onBurst(inst.ants, x, y)
+  ForestFootParticles.spawnBlast(inst.footParticles, x, dustGroundAt(inst, x) ?? y, SOIL_DUST, at => dustGroundAt(inst, at), forestGroundHeroZ(x) + FOOT_DUST_OVER_HERO)
   kickForestHero(inst, x)
 }
 //

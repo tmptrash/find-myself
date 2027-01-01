@@ -13,7 +13,7 @@ import * as AntPlace from './forest-ant-place.js'
 // stray backdrop fringe wiped): two pale-trunked trees with red blossoms,
 // each with its bomb flower and its roots, drawn by code
 // (forest-tree-roots.js). A tree stands on the ground line
-// (its roots under it) and rocks round its foot when the hero lands near it;
+// (its roots under it) and bends and swings when the hero lands near it (forest-tree-jolt.js);
 // its bomb sits in the fork of its trunk (components/spiky-tomato.js).
 // Ferns, grass and sometimes a mossy stone stand over the seam between the
 // trunk and its roots.
@@ -80,15 +80,13 @@ const TREE_SCALE = 0.38
 const BOMB_SCALE = 0.22
 const GROUND_TUCK = 2
 //
-// Landing jolt (utils/forest-tree-jolt.js): the tree swings round its foot
-// by up to SHAKE_MAX_RAD with a trunk SHAKE_TRUNK_HALF_W picture px thick to
+// Landing jolt (utils/forest-tree-jolt.js): as far and as fast as told there with a trunk SHAKE_TRUNK_HALF_W picture px thick to
 // either side; a thicker one less and faster, each by a share of its own
-// (SHAKE_OWN).
+// (SHAKE_OWN). While it swings its picture is drawn as a mesh of MESH cells.
 //
-const SHAKE_MAX_RAD = 0.07
 const SHAKE_TRUNK_HALF_W = 55
 const SHAKE_OWN = { min: 0.85, range: 0.3 }
-const RAD_TO_DEG = 180 / Math.PI
+const MESH = { columns: 12, rows: 14 }
 const VIEW_PAD = 20
 //
 // Greens over each trunk's foot (world px from the foot; footHalfW: half the
@@ -147,7 +145,7 @@ export function releaseForestBombTrees() {
  */
 export function create(cfg) {
   const { k, spots, sway, groundAt, shut = [], z = null } = cfg
-  const trees = spots.map((spot, i) => ({ x: spot.x, groundY: spot.groundY, look: TREES[i % TREES.length], lookIndex: i % TREES.length, sprites: null, roots: null, ...swingOf(spot, TREES[i % TREES.length]) }))
+  const trees = spots.map((spot, i) => ({ x: spot.x, groundY: spot.groundY, look: TREES[i % TREES.length], lookIndex: i % TREES.length, sprites: null, roots: null, mesh: null, ...swingOf(spot, TREES[i % TREES.length]) }))
   const inst = { k, trees, sway, groundAt, shut, z }
   ensureSprites(inst)
   return inst
@@ -163,7 +161,7 @@ export function create(cfg) {
 export function antPlaces(inst, z, isShown) {
   return inst.trees.flatMap(tree => {
     const at = { x: tree.x, y: tree.groundY + GROUND_TUCK }
-    const turn = { at, angle: () => shakeAngle(tree) }
+    const turn = { bend: point => bendAt(tree, point) }
     const [stem, ...branches] = tree.look.wood.map(({ line, half }, i) => AntPlace.onLine({
       line: line.map(([x, y]) => ({ x: (x - tree.look.footX) * TREE_SCALE, y: (y - CROWN_BOTTOM) * TREE_SCALE })),
       half: half.map(px => px * TREE_SCALE),
@@ -183,13 +181,13 @@ export function antPlaces(inst, z, isShown) {
  * Where birds sit on them, tree by tree.
  * @param {Object} inst - Bomb tree inst
  * @param {(index: number) => boolean} isFree - Whether birds may sit on a tree (its index) now
- * @returns {Array<Array<{x: number, y: number, isShown: Function, turn: Object}>>} A perch rocks with its tree (turn: round what, how far now)
+ * @returns {Array<Array<{x: number, y: number, isShown: Function, turn: Object}>>} A perch goes with its tree (`turn.bend`: moves a world point to where it is now)
  */
 export function birdPerches(inst, isFree) {
   return inst.trees.map((tree, index) => {
     const isShown = () => isFree(index)
     const at = { x: tree.x, y: tree.groundY + GROUND_TUCK }
-    const turn = { at, angle: () => shakeAngle(tree) }
+    const turn = { bend: point => bendAt(tree, point) }
     return tree.look.perches.map(([x, y]) => ({ x: at.x + (x - tree.look.footX) * TREE_SCALE, y: at.y + (y - CROWN_BOTTOM) * TREE_SCALE, isShown, turn }))
   })
 }
@@ -217,13 +215,15 @@ export function onUpdate(inst, dt) {
 }
 
 /**
- * Starts the landing jolt on one tree (restarts it if already rocking).
+ * A blow at one tree's foot: it bends and swings.
  * @param {Object} inst - Bomb tree inst
  * @param {number} index - Tree index
+ * @param {number} x - World X where it falls
+ * @param {number} force - 0 … 1
  */
-export function shake(inst, index) {
+export function shake(inst, index, x, force) {
   const tree = inst.trees[index]
-  tree && TreeJolt.start(tree.jolt)
+  tree && TreeJolt.start(tree.jolt, x - tree.x, force)
 }
 
 /**
@@ -237,11 +237,9 @@ export function getCrownTop(inst, index) {
   if (!tree) return null
   const dx = (tree.look.seat.x - tree.look.footX) * TREE_SCALE
   const dy = (tree.look.seat.y - (tree.look.crown.y + tree.look.crown.h)) * TREE_SCALE
-  const a = shakeAngle(tree)
-  return {
-    x: tree.x + dx * Math.cos(a) - dy * Math.sin(a),
-    y: tree.groundY + GROUND_TUCK + dx * Math.sin(a) + dy * Math.cos(a)
-  }
+  const top = { x: tree.x + dx, y: tree.groundY + GROUND_TUCK + dy }
+  bendAt(tree, top)
+  return top
 }
 
 /**
@@ -256,7 +254,7 @@ export function getBombLook(inst, index) {
 }
 
 /**
- * Draws every tree above the ground line, rocking round its foot.
+ * Draws every tree above the ground line, bent as it swings.
  * @param {Object} inst - Bomb tree inst
  * @param {number} [opacity=1] - Reveal fade
  * @param {{x1: number, x2: number}|null} [view=null] - Visible world X range for culling
@@ -267,11 +265,10 @@ export function onDrawTrees(inst, opacity = 1, view = null) {
   inst.trees.forEach(tree => {
     const s = tree.sprites?.crown
     if (!s || !inView(tree.x - s.w, tree.x + s.w, view)) return
-    k.drawSprite({
+    tree.jolt.isMoving ? drawBent(k, tree, opacity) : k.drawSprite({
       sprite: s.sprite,
       pos: k.vec2(tree.x, tree.groundY + GROUND_TUCK),
       anchor: k.vec2(s.anchorX, 1),
-      angle: shakeAngle(tree) * RAD_TO_DEG,
       opacity
     })
     tree.greens && PlantSway.drawRow(tree.greens, opacity)
@@ -384,17 +381,54 @@ function bakePart(k, rect, scale, id) {
   return { sprite, w: canvas.width, h: canvas.height }
 }
 //
-// Current jolt swing of a tree (radians).
+// Moves a world point of a tree that stands still to where it is now, and tells how far it is turned there (rad).
 //
-function shakeAngle(tree) {
-  return TreeJolt.angle(tree.jolt, tree.shakeMax)
+function bendAt({ x, groundY, jolt, size }, point) {
+  point.x -= x
+  point.y -= groundY + GROUND_TUCK
+  const turn = TreeJolt.bend(jolt, size, point)
+  point.x += x
+  point.y += groundY + GROUND_TUCK
+  return turn
+}
+//
+// A swinging tree: its picture laid on a mesh, every point of it where the tree has it now.
+//
+function drawBent(k, tree, opacity) {
+  const frame = k.getSprite(tree.sprites.crown.sprite)?.data?.frames[0]
+  if (!frame) return
+  const { pts, uv, indices, rest } = tree.mesh ??= layMesh(k, tree, frame.q)
+  rest.forEach(({ x, y }, i) => {
+    pts[i].x = x
+    pts[i].y = y
+    bendAt(tree, pts[i])
+  })
+  k.drawPolygon({ pts, uv, indices, tex: frame.tex, opacity })
+}
+function layMesh(k, { x, groundY, sprites }, q) {
+  const { w, h, anchorX } = sprites.crown
+  const { columns, rows } = MESH
+  const left = x - w * (anchorX + 1) / 2
+  const top = groundY + GROUND_TUCK - h
+  const mesh = { pts: [], uv: [], indices: [], rest: [] }
+  for (let i = 0; i <= rows; i++) {
+    for (let j = 0; j <= columns; j++) {
+      const n = mesh.pts.length
+      mesh.rest.push({ x: left + w * j / columns, y: top + h * i / rows })
+      mesh.pts.push(k.vec2(0, 0))
+      mesh.uv.push(k.vec2(q.x + q.w * j / columns, q.y + q.h * i / rows))
+      i < rows && j < columns && mesh.indices.push(n, n + 1, n + columns + 1, n + 1, n + columns + 2, n + columns + 1)
+    }
+  }
+  return mesh
 }
 //
 // How a tree swings: by its trunk's thickness and a share of its own.
 //
-function swingOf({ x }, { footHalfW }) {
+function swingOf({ x }, { footHalfW, footX, crown }) {
   const quick = footHalfW / SHAKE_TRUNK_HALF_W * (SHAKE_OWN.min + createSeededRandom(Math.round(x))() * SHAKE_OWN.range)
-  return { jolt: TreeJolt.create(quick), shakeMax: SHAKE_MAX_RAD / quick }
+  const wide = Math.max(footX - crown.x, crown.x + crown.w - footX) * TREE_SCALE
+  return { jolt: TreeJolt.create(quick), size: { high: crown.h * TREE_SCALE, wide } }
 }
 //
 // True when a world X span is (near) the visible range.

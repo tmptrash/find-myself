@@ -116,7 +116,7 @@ export const CFG = {
     // part of the fixed playfield round the hero (see forest-camera.js).
     //
     forest: {
-      worldWidth: 3820,
+      worldWidth: 4260,
       caveRoom: 220,                // How far the level goes on to the right past the point the open cave is laid from, so that its hollow shows whole
       sideMargin: 100,              // The world's walls, left and right of the playfield
       playfieldHeight: 1117,        // Playfield height inside the world's walls: fills a 1728x1117 screen
@@ -137,7 +137,6 @@ export const CFG = {
       //
       burstLeaf: {
         red: { edge: '#4a1a1c', base: '#a82f38', lit: '#e8685c' },
-        pale: { edge: '#4b3226', base: '#c9a987', lit: '#f0dfc2' },
         light: { edge: '#2f5a33', base: '#648a38', lit: '#aebd55' },
         deep: { edge: '#1c4038', base: '#33704a', lit: '#5f9a4c' },
         olive: { edge: '#33331a', base: '#5f6a2a', lit: '#858f3c' }
@@ -552,7 +551,8 @@ export const CFG = {
         // (same ball stack as forestEyeFlower berries).
         //
         forestTreeFruit: {
-          light: PALETTE.red3,         // The flesh of a bitten apple
+          light: PALETTE.gold5,        // The flesh of a bitten apple
+          cutGlow: '#FFCF4C',          // The gold light on its cut, as of what winks (halo.glow)
           unripeShade: PALETTE.green0, // Young apple: its red shadows turned green
           unripe: PALETTE.green2,      // Young apple: its red body turned green
           unripeLight: PALETTE.green4  // Young apple: its lit red turned green

@@ -5,8 +5,8 @@ import { CFG } from '../../../cfg.js'
 //
 // Slowly turning bomb flower sitting in the fork of each bomb tree (its picture
 // comes with the tree, utils/forest-bomb-tree.js). Landing near a tree jolts
-// it; enough jolts drop the bomb, which spins down and bursts into leaves
-// and petals on the ground (forest-burst-leaf.js).
+// it; enough jolts drop the bomb, which spins down and bursts into the tree's red
+// leaves on the ground (forest-burst-leaf.js).
 //
 // Each hanging bomb turns at its own rate (TURN_MIN..TURN_MIN + TURN_RANGE
 // rad/s, every other one the opposite way), a little faster after every jolt.
@@ -19,6 +19,7 @@ const TOMATO_TURN_SEED_STEP = 0.618
 // Landing radius around the trunk and how many jolts shake the bomb loose.
 //
 const TOMATO_LAND_RADIUS = 120
+const TOMATO_LAND_FADE = 0.6
 const TOMATO_HITS_TO_DROP = 2
 //
 // The centipede carrying the hero brushes a tree when it crosses this far
@@ -133,15 +134,16 @@ export function onUpdate(inst, dt) {
 }
 
 /**
- * Hero landed on the ground at heroX — jolts the nearest bomb tree in range
+ * Hero landed on the ground at heroX — jolts the bomb tree in range, the harder the nearer he is to its foot,
  * and drops its bomb after enough jolts.
  * @param {Object} inst - Bomb inst
  * @param {number} heroX - Hero world X at landing
  */
 export function onHeroLanded(inst, heroX) {
-  const tomato = inst.tomatoes.find(t =>
-    t.state === STATE_HANG && Math.abs(inst.earTrees.trees[t.index].x - heroX) <= TOMATO_LAND_RADIUS)
-  tomato && joltTomato(inst, tomato)
+  const tomato = inst.tomatoes.find(t => Math.abs(inst.earTrees.trees[t.index].x - heroX) <= TOMATO_LAND_RADIUS)
+  if (!tomato) return
+  const far = Math.abs(inst.earTrees.trees[tomato.index].x - heroX) / TOMATO_LAND_RADIUS
+  joltTomato(inst, tomato, heroX, 1 - far * TOMATO_LAND_FADE)
 }
 
 /**
@@ -158,7 +160,7 @@ export function onPredatorPass(inst, predX, ridden) {
     const inside = Math.abs(inst.earTrees.trees[tomato.index].x - predX) <= TOMATO_PREDATOR_TOUCH_RADIUS
     const entered = inside && !tomato.predatorInside
     tomato.predatorInside = inside
-    entered && ridden && tomato.state === STATE_HANG && joltTomato(inst, tomato)
+    entered && ridden && tomato.state === STATE_HANG && joltTomato(inst, tomato, predX, 1)
   })
 }
 
@@ -211,11 +213,13 @@ export function onDraw(inst, opacity = 1) {
   inst.tomatoes.forEach(tomato => tomato.state !== STATE_GONE && drawTomato(inst, tomato, { opacity }))
 }
 //
-// One jolt: the tree rocks, and enough of them shake the bomb loose.
+// One jolt: the tree swings, its bomb in it or not, and enough of them shake the bomb loose.
 //
-function joltTomato(inst, tomato) {
-  BombTree.shake(inst.earTrees, tomato.index)
-  inst.sfx && Sound.playForestEarTreeShake(inst.sfx, Sound.heard(inst.sfx, tomato.x, tomato.y, SHAKE_HEAR), tomato.x)
+function joltTomato(inst, tomato, x, force) {
+  BombTree.shake(inst.earTrees, tomato.index, x, force)
+  const { x: soundX } = inst.earTrees.trees[tomato.index]
+  inst.sfx && Sound.playForestEarTreeShake(inst.sfx, Sound.heard(inst.sfx, soundX, tomato.y, SHAKE_HEAR), soundX)
+  if (tomato.state !== STATE_HANG) return
   tomato.hits += 1
   if (tomato.hits < TOMATO_HITS_TO_DROP) return
   tomato.state = STATE_FALL

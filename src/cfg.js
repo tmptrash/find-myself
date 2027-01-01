@@ -515,10 +515,10 @@ export const CFG = {
           rootTones: [['#33401f', '#6c7537', '#a9a957'], ['#4a3b23', '#93824b', '#cbb779'], ['#54382a', '#a07a55', '#d8b78c'], ['#5e4131', '#ad8a66', '#e2c9a4']]
         },
         //
-        // Earth thrown up from under the hero's feet: the soil as it is seen on
-        // the screen, its lit edge to its shade.
+        // Earth thrown up from under the hero's feet: the soil right as it is seen on
+        // the screen, its lighter grains and its darker ones.
         //
-        soilDust: ['#5b4a3e', '#4a3a31', '#3b2d26'],
+        soilDust: ['#4b3a33', '#473730', '#40302a'],
         gold: PALETTE.gold4,
         //
         // The cave at the forest's right end (forest-cave-picture.js): the
@@ -853,6 +853,7 @@ export const CFG = {
       bugStep: MASTER_VOLUME * 0.26,    // The apple bug's foot on the soil, at full run
       birdFlap: MASTER_VOLUME * 0.145,  // One wingbeat of a bird of the trees
       eyeWhistle: MASTER_VOLUME * 0.22, // A stalk-eye throwing a bird off with a jerk
+      eyeSnore: MASTER_VOLUME * 0.12,   // A stalk-eye snuffling in its sleep
       step: MASTER_VOLUME * 0.75,
       stepFade: MASTER_VOLUME * 0.075,
       stepDuration: 0.05,

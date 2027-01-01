@@ -75,7 +75,6 @@ const C = CAVE_CFG.colors.drip
  * @param {Object} cfg.k - Kaplay instance
  * @param {Array<{x: number, top: number, floor: number}>} cfg.holes - Each hole: its world X, the world Y of its mouth, the world Y its drops fall to
  * @param {(x: number, y: number) => void} cfg.onHit - A drop has hit there
- * @param {(x: number, from: number, to: number, colors: Object) => number|null} [cfg.meets] - Whether a drop falling from one Y to another strikes something on its way (the hero): the Y it bursts at
  * @param {{drop: string, shine: string, glow: string}} [cfg.colors] - Colours of its own (else CAVE_CFG.colors.drip)
  * @param {[number, number]} [cfg.gap] - Seconds between a hole's drops: the least and how much more at random (else GAP, GAP_RANGE)
  * @returns {Object} Drip inst
@@ -87,7 +86,6 @@ export function create(cfg) {
   return {
     k,
     onHit: cfg.onHit,
-    meets: cfg.meets ?? null,
     gap,
     stopped: false,
     drops: cfg.holes.map(hole => newDrop(hole, gap)),
@@ -198,12 +196,9 @@ function stepDrop(inst, drop, dt) {
   if (drop.stage === STAGE.WAIT) return !inst.stopped && drop.t >= drop.wait && setStage(drop, STAGE.GATHER)
   if (drop.stage === STAGE.GATHER) return drop.t >= GATHER && setStage(drop, STAGE.STRETCH)
   if (drop.stage === STAGE.STRETCH) return drop.t >= STRETCH_TIME && letGo(drop)
-  const from = drop.y
   drop.vy += FALL_G * dt
   drop.y += drop.vy * dt
-  const struck = inst.meets?.(drop.x, from, Math.min(drop.y, drop.floor), inst.colors) ?? null
-  if (struck !== null) burst(inst, drop, struck)
-  else if (drop.y >= drop.floor) land(inst, drop)
+  drop.y >= drop.floor && land(inst, drop)
 }
 //
 // A drop not fallen yet hangs where its hole is now.
@@ -283,17 +278,14 @@ function letGo(drop) {
 // A drop hits what lies under it: its splash flies, the level hears it.
 //
 function land(inst, drop) {
-  burst(inst, drop, drop.floor)
-  inst.onHit(drop.x, drop.floor)
-}
-function burst(inst, drop, y) {
   drop.splash.forEach(bit => {
     bit.on = true
     bit.x = drop.x
-    bit.y = y
+    bit.y = drop.floor
     bit.vx = (Math.random() * 2 - 1) * SPLASH_OUT
     bit.vy = -(SPLASH_UP + Math.random() * SPLASH_UP_RANGE)
   })
+  inst.onHit(drop.x, drop.floor)
   setStage(drop, STAGE.WAIT, inst.gap)
 }
 function stepSplash(drop, bit, dt) {

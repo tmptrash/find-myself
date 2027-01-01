@@ -62,6 +62,17 @@
     }
   }
   /*
+   * A window taller than the forest (1117 px: a big screen, or the page zoomed
+   * out) has the whole game drawn larger (game-engine.js nativeWorldScale), and
+   * the loader with it: 465.4 / 1117 of the height. In px alone it shrank to a dot
+   * as the page was zoomed out.
+   */
+  @media (min-height: 1118px) and (hover: hover) {
+    :root {
+      --loader-side: min(56.76vw, 41.67vh);
+    }
+  }
+  /*
    * The loader before the ready screen: lifted so that its middle is where that
    * screen's eye will be (scenes/ready.js: the middle of its white 212.5 px
    * over the ground line, 0.66 of the height down; with a mouse raised by 4 %

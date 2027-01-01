@@ -187,6 +187,14 @@ const BIRD_SONG_TAIL = 0.1
 const BIRD_LEAST = 0.002
 const BIRD_STEP = { time: 0.075, attack: 0.014, from: 420, to: 150, q: 0.3, fade: 0.2, run: 0.35 }
 const BUG_STEP = { time: 0.09, attack: 0.012, from: 340, to: 110, q: 0.4, fade: 0.2, run: 0.3, creep: 0.6 }
+//
+// A stalk-eye's snuffle in its sleep: for how long, its pitch from … to, how soon it is the loudest (`top`), how loud.
+//
+const EYE_SNORE = {
+  in: { time: 0.85, from: 520, to: 980, q: 2.2, top: 0.6, loud: 0.8 },
+  out: { time: 1.25, from: 620, to: 300, q: 1.6, top: 0.25, loud: 1 }
+}
+const SNORE_VOICES = 4
 const BIRD_FLAP = { time: 0.078, attack: 0.03, from: 950, to: 400, q: 0.75, fade: 0.2, stray: 0.12 }
 //
 // Forest spiky tomato burst: noise blast, sub thump and a short shard rattle.
@@ -861,6 +869,41 @@ export function playBirdFlap(instance, near, x) {
 export function playEyeWhistle(instance, near, x) {
   if (!instance?.audioContext || near <= 0 || globalMuteProceduralSounds) return
   EyeWhistle.play(instance.audioContext, footNoise(instance.audioContext), Side.at(instance.sides, x).out, CFG.audio.sfx.eyeWhistle * near, 1)
+}
+
+/**
+ * A stalk-eye asleep: a soft snuffle as it breathes in, a longer one as it breathes out.
+ * @param {Object} instance - Sound instance from create()
+ * @param {number} near - How loud it is heard: 0 (far) … 1 (right by the hero)
+ * @param {boolean} isOut - Out, not in
+ * @param {number} x - World X it sounds from
+ */
+export function playEyeSnore(instance, near, isOut, x) {
+  const peak = CFG.audio.sfx.eyeSnore * near
+  if (!instance?.audioContext || peak < BIRD_LEAST || globalMuteProceduralSounds) return
+  const ctx = instance.audioContext
+  const { time, from, to, q, top, loud } = isOut ? EYE_SNORE.out : EYE_SNORE.in
+  const now = ctx.currentTime
+  instance.snoreVoices ??= Array.from({ length: SNORE_VOICES }, () => createBirdVoice(instance))
+  instance.snoreNext = ((instance.snoreNext ?? 0) + 1) % SNORE_VOICES
+  const { filter, envelope, side } = instance.snoreVoices[instance.snoreNext]
+  Side.put(instance.sides, side, x)
+  filter.type = 'bandpass'
+  filter.Q.setValueAtTime(q, now)
+  filter.frequency.cancelScheduledValues(now)
+  filter.frequency.setValueAtTime(from, now)
+  filter.frequency.exponentialRampToValueAtTime(to, now + time)
+  envelope.gain.cancelScheduledValues(now)
+  envelope.gain.setValueAtTime(0, now)
+  envelope.gain.linearRampToValueAtTime(peak * loud, now + time * top)
+  envelope.gain.linearRampToValueAtTime(0, now + time)
+  const noise = ctx.createBufferSource()
+  noise.buffer = footNoise(ctx)
+  noise.loop = true
+  noise.connect(filter)
+  freeOnEnd(noise)
+  noise.start(now)
+  noise.stop(now + time)
 }
 
 /**

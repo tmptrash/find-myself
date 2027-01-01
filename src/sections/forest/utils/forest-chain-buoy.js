@@ -6,6 +6,7 @@ import * as StalkRoot from '../../../utils/stalk-root.js'
 import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as AntPlace from './forest-ant-place.js'
 import * as StalkLean from './forest-stalk-lean.js'
+import * as StalkMood from './forest-stalk-mood.js'
 import * as StalkLook from './forest-stalk-look.js'
 import * as StalkLeaves from './forest-stalk-leaves.js'
 import { addEyeBerry, addLid, addSquint, addTaperedPass } from './forest-eye-berry.js'
@@ -230,12 +231,14 @@ const ALPHA_AT = 3
 //
 // Sway, a lean, side arms and the eye ring reach past the anchor X (culling pad).
 //
-const BUOY_CULL_PAD = 150
+const BUOY_CULL_PAD = 200
 //
-// A lean to the hero (forest-stalk-lean.js) bends the stalk little at its foot and the more the higher up: by this power of the height.
+// Under these a lid (its share down) and a bow (rad) are nothing.
 //
-const LEAN_BEND = 1.6
 const SQUINT_LEAST = 0.02
+const BEND_LEAST = 0.001
+const NOBODY = []
+const stiffness = { sway: 1, long: 1 }
 /**
  * Creates the chain-buoy decor inst for a set of ground-anchored spots.
  * @param {Object} cfg - Configuration
@@ -247,6 +250,7 @@ const SQUINT_LEAST = 0.02
  * @param {{x1: number, x2: number}|null} [cfg.rootSpan] - World X span the roots keep inside (none: any)
  * @param {Array<{x1: number, y1: number, x2: number, y2: number}>} [cfg.shut] - World boxes no root comes into (the open cave)
  * @param {(x: number, y: number) => void} [cfg.onCall] - An eye whistles to another one (forest-stalk-lean.js)
+ * @param {(x: number, y: number, isOut: boolean) => void} [cfg.onBreath] - An eye asleep breathes in, or out (forest-stalk-mood.js)
  * @returns {Object} Chain-buoy inst
  */
 export function create(cfg) {
@@ -291,11 +295,11 @@ export function create(cfg) {
       wanderLeft: 0,
       wanderAngle: Math.random() * Math.PI * 2,
       horizScales,
-      bends: horizScales.map((_, s) => ((s + 1) / segmentCount) ** LEAN_BEND),
       chainPts: Array.from({ length: segmentCount + 1 }, () => ({ x: spot.x, y: spot.groundY })),
       give: giveOf(seed, segmentCount * (spot.segmentLen ?? BUOY_SEGMENT_LEN_DEFAULT)),
       anger: 0,
       ...StalkLean.newLean(),
+      ...StalkMood.newMood(),
       seesHero: false,
       look,
       leaves: StalkLook.leavesOf(seed, tall)
@@ -321,13 +325,15 @@ export function create(cfg) {
     heroBody: { x: 0, reach: LEAF_HERO.reach, vx: 0, share: 0, fall: 0 },
     bodyBatch: PolyBatch.create(),
     painted: StalkLook.create(k),
-    lean: null
+    lean: null,
+    onBreath: null
   }
   inst.lean = StalkLean.create({
     eyeOf: buoy => getChainBuoyEyePos(buoy, inst.time),
     isShown: buoy => !inst.hidden && isBuoyShown(inst, buoy),
     onCall: (buoy, push) => callOut(inst, buoy, push, cfg.onCall)
   })
+  inst.onBreath = (buoy, isOut) => breatheOut(inst, buoy, isOut, cfg.onBreath)
   return inst
 }
 
@@ -355,15 +361,18 @@ export function clearRoots(inst, layers, buried = null) {
  * @param {Array<{x: number, y: number}>} [sights=[]] - Other things worth watching (world points)
  * @param {boolean} [seesHero=true] - False: the eyes do not look at the hero (he is unseen)
  * @param {Object|null} [predator=null] - Centipede inst whose head knocks the stalks too
- * @param {{x: number, y: number, footY: number, isGrounded: boolean, isStill: boolean}|null} [stance=null] - How the hero is there for them to lean to (none: they do not)
+ * @param {{x: number, y: number, footY: number, isGrounded: boolean, isStill: boolean}|null} [stance=null] - How the hero is there for them to bow to (none: they do not)
+ * @param {Array<{who: Object, x: number, y: number}>} [guests=[]] - Who else is there for them to bow to (the birds)
  */
-export function onUpdate(inst, heroX, heroY, dt, sights = [], seesHero = true, predator = null, stance = null) {
+export function onUpdate(inst, heroX, heroY, dt, sights = [], seesHero = true, predator = null, stance = null, guests = NOBODY) {
   inst.time += dt
   const prevHeroX = inst.prevHeroX ?? heroX
   const hero = heroThrough(inst, heroX, heroY, dt)
   const crawler = crawlerHead(predator)
   const prevCrawlerX = inst.prevCrawlerX ?? crawler?.x
-  StalkLean.onUpdate(inst.lean, inst.buoys, seesHero ? stance : null, dt)
+  const foe = crawler ? predator.segments : null
+  inst.buoys.forEach(buoy => StalkMood.onUpdate(buoy, seesHero ? stance : null, foe, inst.onBreath, dt))
+  StalkLean.onUpdate(inst.lean, inst.buoys, seesHero ? stance : null, guests, dt)
   inst.buoys.forEach(buoy => {
     updateBuoyBlink(buoy, dt)
     updateBuoyGaze(inst, buoy, seesHero ? heroX : null, heroY, sights, dt)
@@ -464,11 +473,11 @@ export function antPlaces(inst, z, isShown) {
  * @param {Object} inst - Chain-buoy inst
  * @param {() => boolean} isShown - Whether they show now
  * @param {(x: number, y: number) => void} onShake - An eye there jerks its bird off
- * @returns {Array<Array<{x: number, y: number, isShown: Function, at: Function, shake: Function}>>} One place an eye
+ * @returns {Array<Array<{x: number, y: number, isShown: Function, at: Function, shake: Function, isAsleep: Function, onSat: Function}>>} One place an eye
  */
 export function birdPerches(inst, isShown, onShake) {
   return inst.buoys.map(buoy => {
-    const place = { x: 0, y: 0, isShown, at: out => eyeTop(inst, buoy, out), shake: () => throwOff(inst, buoy, onShake) }
+    const place = { x: 0, y: 0, isShown, at: out => eyeTop(inst, buoy, out), shake: () => throwOff(inst, buoy, onShake), isAsleep: () => StalkMood.isFastAsleep(buoy), onSat: () => StalkMood.bear(buoy) }
     eyeTop(inst, buoy, place)
     return [place]
   })
@@ -776,6 +785,7 @@ function updateBuoyBlink(buoy, dt) {
     return
   }
   buoy.lidClose = 0
+  if (!StalkMood.isCalm(buoy)) return
   buoy.blinkGap -= dt
   if (buoy.blinkGap > 0) return
   buoy.blinkLeft = BUOY_BLINK_SEC
@@ -802,7 +812,7 @@ function updateBuoyAnger(buoy, dt) {
 }
 function pickBuoyTarget(buoy, eyeX, eyeY, heroX, heroY, sights, dt) {
   const target = buoy.target
-  buoy.seesHero = heroX != null && (buoy.isCalled || Math.hypot(heroX - eyeX, heroY - eyeY) < HERO_LOOK_REACH)
+  buoy.seesHero = heroX != null && StalkMood.isCalm(buoy) && (buoy.isCalled || Math.hypot(heroX - eyeX, heroY - eyeY) < HERO_LOOK_REACH)
   if (buoy.watches) {
     target.x = buoy.watches.x
     target.y = buoy.watches.y
@@ -840,7 +850,7 @@ function randomBuoyBlinkGap() {
 }
 //
 // Vertical chain with a gentle horizontal sine wave — segments stay mostly
-// upright instead of rotating like a pendulum.
+// upright instead of rotating like a pendulum —, the whole of it laid over in an arc as it bows (forest-stalk-lean.js).
 //
 /**
  * World position of the stalk-eye cap (top segment).
@@ -869,6 +879,11 @@ function callOut(inst, buoy, push, onCall) {
   buoy.joltV[buoy.joltV.length - 1] += push / buoy.give.dense
   const eye = getChainBuoyEyePos(buoy, inst.time)
   onCall?.(eye.x, eye.y)
+}
+function breatheOut(inst, buoy, isOut, onBreath) {
+  if (inst.hidden || !isBuoyShown(inst, buoy)) return
+  const eye = getChainBuoyEyePos(buoy, inst.time)
+  onBreath?.(eye.x, eye.y, isOut)
 }
 function eyeTop(inst, buoy, out) {
   const eye = getChainBuoyEyePos(buoy, inst.time)
@@ -935,23 +950,29 @@ function stepBuoyJolt(buoy, dt) {
 }
 function buildBuoyChainPoints(buoy, time) {
   let x = buoy.x
-  let y = buoy.groundY
+  let straightX = buoy.x
   const points = buoy.chainPts
   points[0].x = x
-  points[0].y = y
-  const { horizScales: scales, bends } = buoy
+  points[0].y = buoy.groundY
+  const { horizScales: scales, bend, curl, segmentCount } = buoy
+  const { sway, long } = StalkMood.stiffnessOf(buoy, stiffness)
   const basePhase = time * buoy.swaySpeed + buoy.seed
   const lag = buoy.swayLag
-  const segLen = buoy.segmentLen
+  const segLen = buoy.segmentLen * long
   const maxAcross = segLen * SEGMENT_MAX_LEAN
-  for (let i = 0; i < buoy.segmentCount; i++) {
-    x += Math.sin(basePhase - i * lag) * scales[i]
+  for (let i = 0; i < segmentCount; i++) {
+    x += Math.sin(basePhase - i * lag) * scales[i] * sway
+    const from = points[i]
     const pt = points[i + 1]
-    const wanted = x + buoy.joltD[i] * (JOLT_GAIN_FOOT + (JOLT_GAIN_TIP - JOLT_GAIN_FOOT) * (i + 1) / buoy.segmentCount) + buoy.lean * bends[i]
-    const across = Math.max(-maxAcross, Math.min(maxAcross, wanted - points[i].x))
-    y -= Math.sqrt(segLen * segLen - across * across)
-    pt.x = points[i].x + across
-    pt.y = y
+    const wanted = x + sway * buoy.joltD[i] * (JOLT_GAIN_FOOT + (JOLT_GAIN_TIP - JOLT_GAIN_FOOT) * (i + 1) / segmentCount)
+    const across = Math.max(-maxAcross, Math.min(maxAcross, wanted - straightX))
+    const up = Math.sqrt(segLen * segLen - across * across)
+    const over = Math.abs(bend) > BEND_LEAST ? bend * ((i + 0.5) / segmentCount) ** curl : 0
+    const cos = Math.cos(over)
+    const sin = Math.sin(over)
+    straightX += across
+    pt.x = from.x + across * cos + up * sin
+    pt.y = from.y + across * sin - up * cos
   }
   return points
 }

@@ -1,3 +1,4 @@
+import { CFG } from '../../../cfg.js'
 import { freeCanvas } from '../../../utils/bake-cache.js'
 import { createCanvasAtlasBuilder, shuffledCopy } from '../../../utils/helper.js'
 import { FOREST_LAYER_GRADE, applyForestFilmGrainToCanvas, applyParallaxPostFxToContext } from './forest-parallax-grain.js'
@@ -64,6 +65,10 @@ const CLOUD_SPEED_JITTER = 0.06
 //
 const BLUR_ROOM = 3
 const VIEW_PAD = 20
+//
+// A view that shows less of the forest's height than this (a phone on its side) has no sky at its top: hung there the clouds would float before the trunks.
+//
+const LOW_VIEW = CFG.visual.forest.playfieldHeight * 0.56
 const picture = lazyPicture(URL, cutSpeckle, true)
 const bakedByK = new WeakMap()
 let sheet = null
@@ -83,6 +88,15 @@ export async function loadForestClouds() {
 export function releaseForestClouds() {
   forgetPicture(picture)
   sheet = null
+}
+
+/**
+ * Whether a view is too low for the clouds to hang from its top: they stay up in the sky then, out of sight.
+ * @param {number} viewH - Its height (world px)
+ * @returns {boolean}
+ */
+export function isLowView(viewH) {
+  return viewH < LOW_VIEW
 }
 
 /**

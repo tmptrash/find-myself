@@ -41,8 +41,9 @@ const NO_PLACE_WAIT = 2
 //
 // A stalk-eye (a place with `shake`) is somewhere to sit down on too, EYE.odds times as likely as any other place; but it is let sit
 // for EYE.least..+range s only: then the eye jerks, and EYE.shaken s later the bird, its wings thrown out, is off as from a fright.
+// One asleep (isAsleep) lets it sit, and is asked for a bird EYE.calls s after it fell asleep, from no farther than EYE.reach px; awake again, it gives the bird EYE.wakes s yet.
 //
-const EYE = { odds: 1.6, least: 0.5, range: 0.7, shaken: 0.07, open: 0.8, hz: 8 }
+const EYE = { odds: 1.6, least: 0.5, range: 0.7, shaken: 0.07, open: 0.8, hz: 8, calls: 3, reach: 900, wakes: 1.1 }
 //
 // A burst is heard all over the forest; the bird starts up as the noise gets to it (BURST.pace px/s), give or take BURST.stray s.
 //
@@ -192,6 +193,7 @@ export function onUpdate(inst, dt, dangers) {
     singOn(bird, dt)
     settlePose(inst, bird, dt)
   })
+  callToSleepers(inst, dt, dangers)
   takeFar(inst)
 }
 
@@ -513,10 +515,24 @@ function hush(bird) {
   bird.heard = null
 }
 //
+// Now and then a bird goes over to a stalk-eye fast asleep.
+//
+function callToSleepers(inst, dt, dangers) {
+  inst.rows[0].places.forEach(place => {
+    if (!place.isAsleep) return
+    place.calls = place.isAsleep() && !place.bird ? (place.calls ?? EYE.calls) - dt : EYE.calls
+    if (place.calls > 0) return
+    place.calls = EYE.calls
+    isShown(place) && invite(inst, place, EYE.reach, EYE.reach, dangers)
+  })
+}
+//
 // On a stalk-eye: it jerks, and the bird is off.
 //
 function holdOn(bird, dt) {
   const { place, aim } = bird
+  place.onSat?.()
+  if (place.isAsleep?.() && !bird.isShaken) bird.left = Math.max(bird.left, EYE.shaken + EYE.wakes)
   if (bird.left > EYE.shaken) return
   bird.isShaken || place.shake()
   bird.isShaken = true

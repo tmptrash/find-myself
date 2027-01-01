@@ -537,7 +537,7 @@ export function sceneMenu(k) {
         spots: forestLayout.earTreeSpots,
         groundAt: forestLayout.groundAt
       }),
-      clouds: Clouds.create({ k, x1: 0, x2: k.width(), topY: MENU_CLOUD_TOP }),
+      clouds: Clouds.create({ k, x1: 0, x2: k.width(), topY: menuCloudTop(k.height()) }),
       ants: null,
       view: { x1: 0, x2: k.width() },
       crawlerT: 0,
@@ -1292,6 +1292,12 @@ function drawBackdropVeil(inst) {
     color: getRGB(k, CFG.visual.colors.ready.background),
     opacity: OPAQUE - shown
   })
+}
+//
+// The clouds' top: the screen's, but in a low view that of the sky over the trees, past it (Clouds.isLowView).
+//
+function menuCloudTop(height) {
+  return Clouds.isLowView(height) ? MENU_CLOUD_TOP + height - CFG.visual.forest.playfieldHeight : MENU_CLOUD_TOP
 }
 //
 // The forest goes back to front like the level: baked sky and parallax

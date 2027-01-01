@@ -3,21 +3,21 @@ import { forestRgb } from './forest-palette.js'
 //
 // Foot burst particles for forest level landings
 //
-const LANDING_COUNT = 10
+const LANDING_COUNT = 8
 //
 // The leaves are drawn over the ground's front; the crumbs of soil over nothing that hides the hero who kicks them up (spawnLanding's z), a layer for each such z.
 //
 const PARTICLE_Z = 19
 const GRAVITY = 540
-const LANDING_SPEED_MIN = 90
-const LANDING_SPEED_RANGE = 140
+const LANDING_SPEED_MIN = 70
+const LANDING_SPEED_RANGE = 110
 //
 // A crumb of soil is a small body: it comes down on the ground wherever that is under it, hops off it again (`hop` of its speed, `slip` of it along
-// the ground, a little by chance), slower than `least` px/s no more, slides on, held by the ground (`hold` px/s²) and drawn down a slope, and lies there, `deep` px in it,
-// for `lies` s, then is gone in `fades` s. Where there is no ground (over the lake) it falls on, and is gone in the water `sinks` s after it was kicked up.
-// It is `flat` of its width high, its corners rounded by `round` of that.
+// the ground, a little by chance), slower than `least` px/s no more, slides on, held by the ground (`hold` px/s²) and drawn down a slope, and lies there
+// for `lies` s, then is gone in `fades` s. No part of it is ever under the ground's edge. Where there is no ground (over the lake) it is gone as it comes
+// back down to the height it was kicked up from. It is `size` px wide, `flat` of that high, its corners rounded by `round` of its height, a little see-through (`shows`).
 //
-const CRUMB = { hop: 0.32, slip: 0.55, stray: 0.3, least: 34, hold: 420, deep: 1, lies: { least: 1.6, range: 1.8 }, fades: 0.7, sinks: 0.8, flat: { least: 0.6, range: 0.3 }, round: 0.4 }
+const CRUMB = { hop: 0.32, slip: 0.55, stray: 0.3, least: 34, hold: 420, lies: { least: 1.2, range: 1.4 }, fades: 0.7, size: { least: 1.5, range: 2.5 }, flat: { least: 0.6, range: 0.3 }, round: 0.4, shows: 0.85 }
 const SLOPE_PX = 3
 //
 // What is fainter than LEAST_SEEN is not drawn, nor what is farther than SHOWN_PAD px off the view.
@@ -156,18 +156,22 @@ function pushCrumb(inst, footX, footY, color, groundAt, z) {
   const side = Math.random() < 0.5 ? -1 : 1
   const angle = (5 + Math.random() * 28) * (Math.PI / 180)
   const speed = LANDING_SPEED_MIN + Math.random() * LANDING_SPEED_RANGE
-  const size = 2 + Math.random() * 4
+  const size = CRUMB.size.least + Math.random() * CRUMB.size.range
+  const tall = size * (CRUMB.flat.least + Math.random() * CRUMB.flat.range)
+  const x = footX + side * (4 + Math.random() * 14)
   const c = (Array.isArray(color) ? color[Math.floor(Math.random() * color.length)] : color) || forestRgb('void')
+  const y = Math.min(footY, edgeAt(groundAt, x, size) ?? footY) - tall
   inst.particles.push({
-    x: footX + side * (4 + Math.random() * 14),
-    y: footY - 2 + Math.random() * 4,
+    x,
+    y,
+    from: y,
     vx: Math.cos(angle) * speed * side,
     vy: -Math.sin(angle) * speed,
-    life: CRUMB.sinks,
+    life: Infinity,
     age: 0,
     fadeFrom: null,
     size,
-    tall: size * (CRUMB.flat.least + Math.random() * CRUMB.flat.range),
+    tall,
     groundAt,
     z,
     isDown: false,
@@ -209,10 +213,14 @@ function updateCrumb(p, dt) {
   p.vy += GRAVITY * dt
   p.x += p.vx * dt
   p.y += p.vy * dt
-  const ground = p.groundAt(p.x)
-  p.life = ground === null ? CRUMB.sinks : Infinity
-  if (ground === null || p.vy < 0 || p.y < lyingY(p, ground)) return
-  p.y = lyingY(p, ground)
+  const ground = edgeAt(p.groundAt, p.x, p.size)
+  if (ground === null) {
+    if (p.y > p.from) p.life = p.age
+    return
+  }
+  if (p.y < ground - p.tall) return
+  p.y = ground - p.tall
+  if (p.vy < 0) return
   p.vx *= CRUMB.slip * (1 - Math.random() * CRUMB.stray)
   p.vy *= -CRUMB.hop * (1 - Math.random() * CRUMB.stray)
   p.isDown = -p.vy < CRUMB.least
@@ -224,23 +232,26 @@ function slide(p, dt) {
   p.vx += GRAVITY * fall * dt
   p.vx -= Math.sign(p.vx) * Math.min(Math.abs(p.vx), CRUMB.hold * dt)
   p.x += p.vx * dt
-  const ground = p.groundAt(p.x)
+  const ground = edgeAt(p.groundAt, p.x, p.size)
   if (ground === null) {
-    p.isDown = false
-    p.vy = 0
+    p.life = p.age
     return
   }
-  p.y = lyingY(p, ground)
+  p.y = ground - p.tall
   if (p.vx !== 0) return
   p.fadeFrom = p.age + CRUMB.lies.least + Math.random() * CRUMB.lies.range
   p.life = p.fadeFrom + CRUMB.fades
 }
-function lyingY({ tall }, ground) {
-  return ground + CRUMB.deep - tall
+//
+// The highest of the ground under a crumb's width: lying on it, no corner of it is in the soil.
+//
+function edgeAt(groundAt, x, size) {
+  const left = groundAt(x)
+  const right = groundAt(x + size)
+  return left === null || right === null ? null : Math.min(left, right)
 }
 function crumbOpacity({ age, life, fadeFrom }) {
-  if (fadeFrom !== null) return Math.min(1, (life - age) / CRUMB.fades)
-  return life === Infinity ? 1 : Math.max(0, 1 - age / life)
+  return fadeFrom === null ? CRUMB.shows : CRUMB.shows * Math.min(1, (life - age) / CRUMB.fades)
 }
 //
 // Leaf particle — bursts outward same as dust, but once the outward

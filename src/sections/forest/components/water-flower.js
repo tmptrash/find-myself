@@ -158,11 +158,10 @@ const pictureByK = new WeakMap()
  * @param {Object} [cfg.sfx] - Sound inst
  * @param {{x1: number, x2: number}} [cfg.rootArea] - Ground span that counts as the tree's roots
  * @param {Function} [cfg.onSoilWatered] - (position, amount) when a burst waters the roots
- * @param {(x: number, reach: number) => void} [cfg.onBurst] - The water has burst on the ground there, so far either way
  * @returns {Object|null} Flower inst (null if the picture is not baked)
  */
 export function create(cfg) {
-  const { k, x, y, lakeX2, z, waterZ = z, rootZ = z, sfx = null, rootArea = null, onSoilWatered = null, onBurst = null, startDelay = PARAMS.startDelay } = cfg
+  const { k, x, y, lakeX2, z, waterZ = z, rootZ = z, sfx = null, rootArea = null, onSoilWatered = null, startDelay = PARAMS.startDelay } = cfg
   const picture = pictureByK.get(k)
   if (!picture) return null
   const root = FlowerPicture.rootTo(k, x - lakeX2)
@@ -179,7 +178,6 @@ export function create(cfg) {
     sfx,
     rootArea,
     onSoilWatered,
-    onBurst,
     picture,
     spotPos: k.vec2(x, y + picture.spot.dy),
     rootPos: k.vec2(x + root.dx, y + root.dy),
@@ -666,7 +664,6 @@ function burst(inst) {
   GroundWater.slap(inst.ground, fall.x, fall.r)
   GroundWater.splash(inst.ground, fall.x, PARAMS.burstSplashDrops, halfW, PARAMS.burstSplashPower)
   waterRoots(inst, fall.x)
-  inst.onBurst?.(fall.x, halfW)
   playSfx(inst, Sound.playSplashSound, BURST_SPLASH_VOLUME, SPLASH_HEAR)
   inst.wobble.value = 0
   inst.wobble.velocity = 0

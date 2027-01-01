@@ -554,7 +554,6 @@ export const CFG = {
           light: PALETTE.gold5,        // The flesh of a bitten apple
           dent: PALETTE.gold4,         // The flesh in a nick a bird has pecked in its skin
           dentRim: PALETTE.rose1,      // The shaded edge of that nick
-          cutGlow: '#FFCF4C',          // The gold light on its cut, as of what winks (halo.glow)
           unripeShade: PALETTE.green0, // Young apple: its red shadows turned green
           unripe: PALETTE.green2,      // Young apple: its red body turned green
           unripeLight: PALETTE.green4  // Young apple: its lit red turned green
@@ -703,6 +702,7 @@ export const CFG = {
           feather: '#97852e',          // A feather that came off a tree's bird, seen through its green: the middle tone of its painted wing
           quill: '#c7af38',            // That feather's shaft: the light tone of that wing
           tints: ['#ffffff', '#fff0cf'],   // What each of the runners is seen through
+          runnerSpots: '#86cdbb',          // The spots on the back of one of the two runners; the other's are cream, as painted
           greens: ['#ffffff', '#e2ff9c', '#b4f59a', '#8fe8a8', '#9adfcf', '#c3d99a', '#a9b878', '#cfe27c', '#8fc07c', '#d9f2b8']    // The green birds, each seen through a mix of two next to each other: as painted, lime, grass, emerald, sea green, sage, olive, yellow green, moss, pale
         },
         forestGrass: {
@@ -744,6 +744,10 @@ export const CFG = {
         // glint on the back; what they carry.
         //
         ant: { body: '#5a2f1c', leg: '#4a2a1c', shine: '#b57a50', egg: '#efe3c6', seed: '#c99a52', needle: '#c08a4a', leaf: '#a4d24c', crumb: '#fffaf0', contour: '#2c2415' },
+        //
+        // The queen's legs: those on this side, those beyond her, their rim.
+        //
+        antQueen: { leg: '#7c422c', far: '#55301f', rim: '#2b1611' },
         //
         // The forest's fireflies: the glow round the lamp, the lamp lit and dark, the body,
         // the shield behind its head, the wings: near the haze, so that the light is seen and not the beetle.

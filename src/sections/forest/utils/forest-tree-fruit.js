@@ -1,10 +1,8 @@
 import { CFG } from '../../../cfg.js'
 import * as Sound from '../../../utils/sound.js'
-import * as AppleCut from './forest-apple-cut.js'
 import * as Body from './forest-fruit-body.js'
 import { FOREST_PAL, forestRgb } from './forest-palette.js'
 import { applyForestFilmGrainToCanvas } from './forest-parallax-grain.js'
-import * as BakeCache from '../../../utils/bake-cache.js'
 import { unloadSprite } from '../../../utils/sprite-unload.js'
 
 //
@@ -24,11 +22,6 @@ const FALL_HEAR = CFG.audio.hear.splash
 //
 const BITE_FLESH_W = 2
 //
-// Its light, as the hero is shown why the apple rolls no more (forest-apple-cut.js): the cut's edge lit in gold, `wide` px of the picture, with a soft
-// glow round it, `soft` px far, laid `layers` times; the picture of it reaches `pad` px past the apple's.
-//
-const CUT_GLOW = { wide: 2.4, soft: 9, layers: 3, pad: 12 }
-//
 // Its stem and leaf stand on its top (all of the picture over its body) and bend: turned over, they lie
 // along the ground beside it, no deeper in it than `deep` px; the stem's tip leans `stemX` of the
 // apple's radius to its left. They are gone once their root is bitten off (`root` of the radius up from its middle).
@@ -43,9 +36,11 @@ const FRUIT_GROUND_FADE_SEC = 0.9
 //
 const LEFT = { after: 14, fade: 3 }
 //
-// Two of them on the ground do not lie in one place: nearer to each other than `near` of their radii they roll apart at `pace` px/s.
+// Two of them on the ground do not lie in one place: nearer to each other than `near` of their radii they are moved clear of each other, the one that came up giving way, two at
+// rest by `pace` px/s. One that comes up slower than `soft` px/s stops there, or goes on with it, a faster one hands the other `gives` of its pace and keeps `keeps` of it. Nobody is
+// ever kicked: kept apart by pushes, two in the dip down in the centipede's cave trembled against each other and the cave's end for as long as the hero was after them.
 //
-const APART = { near: 0.95, pace: 34 }
+const APART = { near: 0.95, pace: 70, soft: 60, gives: 0.62, keeps: 0.38 }
 //
 // Bouncing no higher than this many of its radii over the ground it can be grasped there.
 //
@@ -386,19 +381,26 @@ export function tickForestTreeFruits(levelInst, dt, groundAt) {
       fruit.fadeOutT >= FRUIT_GROUND_FADE_SEC && (fruit.removed = true, prune = true)
     }
   })
-  keepApart(spots)
+  keepApart(spots, dt, levelInst)
   prune && (levelInst.treeFruitSpots = spots.filter(f => !f.removed))
   left.forEach(fruit => finishForestFruit(levelInst, fruit))
 }
 
 /**
- * The apple that lies or rolls on the ground past a place.
+ * The apple that lies or rolls on the ground past a place: of several the one nearest to it, one that has been bitten before the others.
  * @param {Object} levelInst - Forest level inst
  * @param {number} fromX - World X it is right of
  * @returns {Object|null} Tree fruit spot, null when none does
  */
 export function forestFruitOnGround(levelInst, fromX) {
-  return levelInst.treeFruitSpots?.find(f => !f.attached && !f.removed && !f.carried && f.settled && f.x > fromX && !isForestFruitFading(f)) ?? null
+  let best = null
+  levelInst.treeFruitSpots?.forEach(f => {
+    if (f.attached || f.removed || f.carried || !f.settled || f.x <= fromX || isForestFruitFading(f)) return
+    const isBitten = Boolean(f.biteVersion)
+    const isBetter = !best || (isBitten === Boolean(best.biteVersion) ? f.x < best.x : isBitten)
+    isBetter && (best = f)
+  })
+  return best
 }
 
 /**
@@ -513,10 +515,7 @@ export function removeForestCarriedFruit(levelInst, fruit) {
  * @param {Object} fruit - Tree fruit spot
  */
 export function forgetForestFruitBites(k, fruit) {
-  if (fruit._bitten?.k === k) {
-    unloadSprite(k, fruit._bitten.sprite)
-    fruit._bitten.glow && unloadSprite(k, fruit._bitten.glow)
-  }
+  fruit._bitten?.k === k && unloadSprite(k, fruit._bitten.sprite)
   fruit._bitten = null
 }
 
@@ -543,7 +542,6 @@ export function drawForestFruitAt(k, fruit, x, y, { zoom = 1, turned = 0, opacit
   const paint = color ? { opacity, color } : { opacity }
   const share = (-r - pic.dy) / pic.h
   drawPiece(k, sprite, { x, y, turn: angle, zoom, pic, from: share, share: 1 - share, top: -r, paint })
-  drawCutGlow(k, fruit, x, y, angle, zoom, opacity)
   if (!Body.has(fruit, 0, -r * LEAF.root)) return
   const footX = x + Math.sin(angle) * r * zoom
   const footY = y - Math.cos(angle) * r * zoom
@@ -805,50 +803,8 @@ function bittenPicture(k, fruit) {
   const sprite = `${fruit.picture.sprite}-bitten-${serial}`
   forgetForestFruitBites(k, fruit)
   k.loadSprite(sprite, canvas)
-  const glow = biteVersion ? `${sprite}-glow` : null
-  glow && k.loadSprite(glow, paintCutGlow(fruit, canvas, scale))
-  fruit._bitten = { k, version, sprite, glow }
+  fruit._bitten = { k, version, sprite }
   return sprite
-}
-//
-// The gold light on its cut.
-//
-function drawCutGlow(k, fruit, x, y, turn, zoom, opacity) {
-  const lit = fruit.biteVersion ? AppleCut.litShare(fruit) * opacity : 0
-  if (lit <= 0) return
-  const { w, h, dx, dy } = fruit.picture
-  const { pad } = CUT_GLOW
-  const pic = { w: w + pad * 2, h: h + pad * 2, dx: dx - pad, dy: dy - pad }
-  drawPiece(k, fruit._bitten.glow, { x, y, turn, zoom, pic, from: 0, share: 1, top: pic.dy, paint: { opacity: lit } })
-}
-//
-// The light's picture: the edges of the bites, only where the apple is left to show them, and a glow round them all.
-//
-function paintCutGlow(fruit, bitten, scale) {
-  const { pad, wide, soft, layers } = CUT_GLOW
-  const off = pad * scale
-  const edge = document.createElement('canvas')
-  edge.width = bitten.width
-  edge.height = bitten.height
-  const ink = edge.getContext('2d')
-  ink.strokeStyle = FOREST_PAL.forestTreeFruit.cutGlow
-  ink.lineWidth = wide * scale * 2
-  fruit.biteMarks.forEach(mark => {
-    ink.beginPath()
-    ink.arc((mark.x - fruit.picture.dx) * scale, (mark.y - fruit.picture.dy) * scale, mark.r * scale, 0, Math.PI * 2)
-    ink.stroke()
-  })
-  ink.globalCompositeOperation = 'destination-in'
-  ink.drawImage(bitten, 0, 0)
-  const canvas = document.createElement('canvas')
-  canvas.width = bitten.width + Math.ceil(off * 2)
-  canvas.height = bitten.height + Math.ceil(off * 2)
-  const ctx = canvas.getContext('2d')
-  ctx.shadowColor = FOREST_PAL.forestTreeFruit.cutGlow
-  ctx.shadowBlur = soft * scale
-  for (let i = 0; i < layers; i++) ctx.drawImage(edge, off, off)
-  BakeCache.freeCanvas(edge)
-  return canvas
 }
 //
 // Everything of the picture past a line across it: `at` px from its body's middle along the line's way.
@@ -924,19 +880,49 @@ function paintPiece({ canvas: src, w, dx, dy }, scale) {
   return canvas
 }
 //
-// Those that have come to lie in one place roll apart (see APART).
+// None of them lies in another (see APART).
 //
-function keepApart(spots) {
+function keepApart(spots, dt, levelInst) {
   for (let i = 0; i < spots.length; i++) {
     if (!isLying(spots[i])) continue
-    for (let j = i + 1; j < spots.length; j++) isLying(spots[j]) && partTwo(spots[i], spots[j])
+    for (let j = i + 1; j < spots.length; j++) isLying(spots[j]) && partTwo(spots[i], spots[j], dt, levelInst)
   }
 }
-function partTwo(one, other) {
-  if (Math.abs(one.x - other.x) >= (one.r + other.r) * APART.near) return
+function partTwo(one, other, dt, levelInst) {
   const [left, right] = one.x < other.x ? [one, other] : [other, one]
-  Body.pace(left) > -APART.pace && Body.push(left, -APART.pace)
-  Body.pace(right) < APART.pace && Body.push(right, APART.pace)
+  const deep = (left.r + right.r) * APART.near - (right.x - left.x)
+  if (deep <= 0) return
+  const wasAtRest = !Body.isRolling(left) && !Body.isRolling(right)
+  const isLeftMoving = Math.abs(Body.pace(left)) > Math.abs(Body.pace(right))
+  meet(left, right)
+  const way = wasAtRest ? Math.min(deep, APART.pace * dt) : deep
+  const { x2 } = rollSpanOf(right, levelInst)
+  const { x1 } = rollSpanOf(left, levelInst)
+  const roomRight = Math.max(0, x2 - right.x)
+  const roomLeft = Math.max(0, left.x - x1)
+  const toRight = Math.min(roomRight, Math.max(way - roomLeft, wasAtRest ? way / 2 : isLeftMoving ? 0 : way))
+  Body.shift(right, toRight, groundOf(right, levelInst))
+  Body.shift(left, -Math.min(roomLeft, way - toRight), groundOf(left, levelInst))
+}
+//
+// One coming up to the other: softly, and it stops by that if it lies still, or goes on with it; else it hands its pace on.
+//
+function meet(left, right) {
+  const [a, b] = [Body.pace(left), Body.pace(right)]
+  const closing = a - b
+  const mean = (a + b) / 2
+  if (closing <= 0) return
+  if (closing < APART.soft) {
+    if (!Body.isRolling(right)) return Body.halt(left)
+    if (!Body.isRolling(left)) return Body.halt(right)
+    Body.push(left, mean)
+    Body.push(right, mean)
+    return
+  }
+  const { gives, keeps } = APART
+  const after = closing / 2 * (gives - keeps)
+  Body.push(left, mean - after)
+  Body.push(right, mean + after)
 }
 function isLying({ settled, attached, removed, carried }) {
   return Boolean(settled) && !attached && !removed && !carried
@@ -994,17 +980,24 @@ function rollClear(fruit) {
 // Rolling on the ground, within its room there (see ROLL_ROOM).
 //
 function rollFruit(fruit, dt, levelInst) {
+  const span = rollSpanOf(fruit, levelInst)
+  if (!fruit.isRolledFar) return Body.roll(fruit, dt, span)
+  const { at, slopeAt, bare } = levelInst?.appleGround ?? {}
+  Body.roll(fruit, dt, span, at, bare, slopeAt)
+}
+function rollSpanOf(fruit, levelInst) {
   fruit.landX ??= fruit.x
   const { span } = rollScratch
   if (fruit.isRolledFar) {
     forestFruitRollSpan(levelInst, span)
-    const { at, slopeAt, bare } = levelInst?.appleGround ?? {}
-    Body.roll(fruit, dt, span, at, bare, slopeAt)
-    return
+    return span
   }
   span.x1 = Math.max(fruit.landX - ROLL_ROOM, (levelInst?.lakeX2 ?? -Infinity) + SHORE_ROOM)
   span.x2 = Math.max(fruit.landX, Math.min(fruit.landX + ROLL_ROOM, (levelInst?.branchTrampState?.x ?? Infinity) - STEM_ROOM))
-  Body.roll(fruit, dt, span)
+  return span
+}
+function groundOf({ isRolledFar }, levelInst) {
+  return isRolledFar ? levelInst?.appleGround?.at : undefined
 }
 
 function applyFruitGroundImpact(fruit, impactVy) {

@@ -1,5 +1,7 @@
+import { CFG } from '../../../cfg.js'
+import { parseHex } from '../../../utils/helper.js'
 import * as BirdBody from './forest-bird-body.js'
-import { lazyPicture, pictureOf } from './forest-picture.js'
+import { cutsOf } from './forest-picture.js'
 //
 // The spotted bird that runs about the forest's ground, put together from the pieces of assets/forest/runner.png: the
 // body with the head, the lower half of the beak, which opens, and two legs, each cut at the ankle into a shin and a foot. The
@@ -60,28 +62,39 @@ const MOST_ASIDE = 0.86
 //
 const JAW = { x: 1074, y: 311, open: 0.62 }
 const GRIP = { x: 1158, y: 301, drop: 24 }
-const picture = lazyPicture(URL, img => BirdBody.cutSheet(img, KIND), true)
+//
+// The two runners are told apart by the spots on their backs: one has them as painted, the other in a colour of its own (SPOTTED). SPOTS: where they are in the picture ([x, y, half its length,
+// half its height, turned by rad], px), a little more than each of them; of that only what is pale is coloured, as far as its green is over `from` .. `to` of its red, its own light and shade kept:
+// BRIGHT is the painted spots' own brightness.
+//
+const SPOTS = [[580, 70, 74, 30, -0.4], [764, 87, 104, 50, -0.05], [957, 122, 48, 26, 0.5], [558, 147, 32, 20, -0.35], [428, 197, 68, 34, -0.75], [639, 237, 108, 68, -0.25], [884, 191, 50, 34, -0.15], [407, 355, 86, 60, -0.6], [567, 377, 42, 28, -0.35]]
+const PALE = { from: 0.58, to: 0.74 }
+const BRIGHT = 212
+const SPOTTED = { ...KIND, sprite: 'forest0-runner-bird-spotted-v1' }
+const KINDS = [KIND, SPOTTED]
+const RGBA = 4
 const from = { x: 0, y: 0, z: 0 }
 const right = { x: 0, y: 0, z: 0 }
 const down = { x: 0, y: 0, z: 0 }
 const step = { x: 0, up: 0, turn: 0 }
-let sheet = null
+let sheets = null
 
 /**
- * Waits for the runner's sheet (once per page: it is small, and kept).
+ * Waits for the runners' sheets (once per page: they are small, and kept).
  * @returns {Promise<void>}
  */
 export async function loadRunnerBird() {
-  sheet ??= await pictureOf(picture)
+  sheets ??= await cutsOf(URL, cutSheets)
 }
 
 /**
- * What the runners are drawn with.
+ * What a runner is drawn with.
  * @param {Object} k - Kaplay inst
+ * @param {number} i - Which of the two it is
  * @returns {Object|null} Body inst (forest-bird-body.js), null if the picture is not there
  */
-export function create(k) {
-  return sheet && BirdBody.create(k, KIND, sheet)
+export function create(k, i) {
+  return sheets && BirdBody.create(k, KINDS[i], sheets[i])
 }
 
 /**
@@ -197,4 +210,38 @@ function set(v, x, y, z) {
   v.x = x
   v.y = y
   v.z = z
+}
+function cutSheets(img) {
+  return [BirdBody.cutSheet(img, KIND), BirdBody.cutSheet(colourSpots(img), SPOTTED)]
+}
+//
+// The painting with the spots in the other colour.
+//
+function colourSpots(img) {
+  const { width, height } = img
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  ctx.drawImage(img, 0, 0)
+  const colour = parseHex(CFG.visual.colors.palette.forestBird.runnerSpots)
+  SPOTS.forEach(spot => colourSpot(ctx, spot, colour))
+  return canvas
+}
+function colourSpot(ctx, [cx, cy, long, high, turn], colour) {
+  const half = Math.max(long, high)
+  const data = ctx.getImageData(cx - half, cy - half, half * 2, half * 2)
+  const pixels = data.data
+  const cos = Math.cos(turn)
+  const sin = Math.sin(turn)
+  for (let i = 0; i < pixels.length; i += RGBA) {
+    const n = i / RGBA
+    const x = n % data.width - half
+    const y = Math.floor(n / data.width) - half
+    if (((x * cos + y * sin) / long) ** 2 + ((y * cos - x * sin) / high) ** 2 > 1) continue
+    const share = Math.max(0, Math.min(1, (pixels[i + 1] / Math.max(1, pixels[i]) - PALE.from) / (PALE.to - PALE.from)))
+    const light = (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3 / BRIGHT
+    for (let c = 0; c < colour.length; c++) pixels[i + c] += (Math.min(255, colour[c] * light) - pixels[i + c]) * share
+  }
+  ctx.putImageData(data, cx - half, cy - half)
 }

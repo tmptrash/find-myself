@@ -9,6 +9,10 @@ const REACH = 300
 const MOST = 520
 const LEAST = 150
 const LOADED = 0.5
+//
+// Starting at a bang it is safe from every segment leaps by a speed of its own, TWITCH.least..+range px/s: a few px.
+//
+const TWITCH = { least: 170, range: 170 }
 const GRAVITY = 1900
 const PULL = 700
 const DRAG = 9
@@ -53,6 +57,16 @@ export function start(inst, burstX, ground, isLoaded) {
     seg.upSpeed = Math.max(seg.upSpeed, (LEAST + (MOST - LEAST) * near * near) * share)
     inst.isTossed = true
   })
+}
+
+/**
+ * It starts at a bang: a little leap of every part of it.
+ * @param {Object} inst - Predator inst
+ * @param {number} hard - How hard: 0 … 1
+ */
+export function twitch(inst, hard) {
+  inst.segments.forEach(seg => (seg.upSpeed = Math.max(seg.upSpeed, (TWITCH.least + Math.random() * TWITCH.range) * hard)))
+  inst.isTossed = true
 }
 
 /**

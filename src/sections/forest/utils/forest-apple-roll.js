@@ -6,12 +6,13 @@ import { forestFruitRollSpan, letForestFruitRollFar } from './forest-tree-fruit.
 //
 // The hero rolls a fallen apple before him: his feet, FOOT_HALF px either side of his middle, meet it
 // as he runs and send it off AHEAD times as fast as he goes, so it rolls well away from him, slows down in the
-// grass and is met again. Slower than WALK px/s he pushes nothing. One that has been bitten rolls no more for him: he steps over it,
-// and its cut shows him why (forest-apple-cut.js).
+// grass and is met again. Slower than WALK px/s he pushes nothing. One with too little of it left (FruitBody.rolls) rolls no more for him: he steps over it
+// and looks at where it is bitten (forest-apple-cut.js). Another apple before it takes BEHIND of both their radii of its room.
 //
 const FOOT_HALF = 11
 const AHEAD = 1.6
 const WALK = 30
+const BEHIND = 0.95
 //
 // Come down on it out of the air with no run, he squeezes it out to the side it lies on at this pace (px/s).
 //
@@ -55,7 +56,7 @@ export function onUpdate(inst, levelInst, { x, footY, grounded }, floorY, dt) {
   inst.wasInAir = !grounded
   const spots = levelInst.treeFruitSpots
   if (!spots?.length) return
-  AppleCut.onUpdate(inst.cut, spots, x, footY, dt)
+  AppleCut.onUpdate(inst.cut, x, dt)
   const groundAt = levelInst.appleGround?.at
   for (let i = 0; i < spots.length; i++) {
     const fruit = spots[i]
@@ -84,9 +85,9 @@ function sendOff(inst, levelInst, fruit, heroX, pace, hasLanded) {
   const side = Math.sign(fruit.x - heroX) || 1
   const way = isRun ? Math.sign(pace) : side
   if (way !== side) return
-  if (fruit.biteVersion) return AppleCut.onStuck(inst.cut, fruit)
+  if (!FruitBody.rolls(fruit)) return AppleCut.onStuck(inst.cut, fruit)
   forestFruitRollSpan(levelInst, roomScratch)
-  const left = way > 0 ? roomScratch.x2 - fruit.x : fruit.x - roomScratch.x1
+  const left = (way > 0 ? roomScratch.x2 - fruit.x : fruit.x - roomScratch.x1) - roomOfOthers(levelInst.treeFruitSpots, fruit, way)
   const wanted = Math.min(isRun ? Math.abs(pace) * AHEAD : SQUEEZE, Math.max(0, left) * END_SLOW)
   const now = FruitBody.pace(fruit) * way
   if (now >= wanted) return
@@ -94,4 +95,18 @@ function sendOff(inst, levelInst, fruit, heroX, pace, hasLanded) {
   FruitBody.push(fruit, wanted * way)
   const { sound } = levelInst
   now < wanted * REST && wanted > WALK && sound && Sound.playForestAppleSoftFall(sound, TAP_VOLUME, fruit.x)
+}
+//
+// What the apples lying before it take of the way to the end of its room.
+//
+function roomOfOthers(spots, fruit, way) {
+  let room = 0
+  let r = fruit.r
+  for (let i = 0; i < spots.length; i++) {
+    const other = spots[i]
+    if (other === fruit || !isLoose(other) || (other.x - fruit.x) * way <= 0) continue
+    room += (r + other.r) * BEHIND
+    r = other.r
+  }
+  return room
 }

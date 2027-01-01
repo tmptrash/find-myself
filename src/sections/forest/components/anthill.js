@@ -1,5 +1,6 @@
 import { CFG } from '../../../cfg.js'
 import * as Hero from '../../../components/hero.js'
+import * as AnthillQueen from './anthill-queen.js'
 import * as Ants from './ants.js'
 import * as AntPlace from '../utils/forest-ant-place.js'
 import * as Picture from '../utils/forest-anthill-picture.js'
@@ -8,8 +9,8 @@ import * as Plan from '../utils/forest-anthill-plan.js'
 // The ants' home: a mound of earth on the ground and the nest under it, cut open in the
 // soil (utils/forest-anthill-plan.js: its passages and chambers, -picture.js: its look). The ants go in
 // and out by the mound's holes, down its passages and about its chambers (antPlaces, for
-// components/ants.js), some of them never leaving it. The queen lies in the deepest chamber,
-// breathing, moving a little now and then.
+// components/ants.js), some of them never leaving it. The queen lies and crawls
+// about in the deepest chamber (anthill-queen.js).
 //
 const HELD_CLEAR = 6
 //
@@ -55,13 +56,9 @@ const BIRTH_AT = 0.06
 //
 const TRAIL = { step: 7, inset: 4, half: 1.6 }
 //
-// Where the queen lies (px from her chamber's middle on its floor); she breathes by so much of
-// her length and stirs by so much (rad).
+// Where the queen lies at first (px from her chamber's middle on its floor), and how far from that middle she may crawl.
 //
-const QUEEN_AT = { x: -16, y: -6 }
-const BREATH = { by: 0.025, pace: 1.7 }
-const STIR = { by: 0.045, pace: 0.43 }
-const RAD_TO_DEG = 180 / Math.PI
+const QUEEN_AT = { x: -16, y: -6, room: 28 }
 //
 // The hero climbs the mound. What he stands on is one unseen flat slab as wide as the mound, kept as high as the
 // mound is under his middle, SINK px into its crumbs; its feet's own places are on the slope (raycast).
@@ -96,8 +93,9 @@ export function load(k) {
  */
 export function create({ k, x, groundY, z, moundZ, floorAt = null }) {
   const picture = Picture.get(k)
-  const inst = { k, x, groundY, z, moundZ, floorAt, slab: floorAt && addSlab(k, x, floorAt(x)), heroX: x, time: 0, isHidden: false, picture, queenAt: k.vec2(0, 0), queenScale: k.vec2(1, 1), objs: [] }
+  const inst = { k, x, groundY, z, moundZ, floorAt, slab: floorAt && addSlab(k, x, floorAt(x)), heroX: x, isHidden: false, picture, queen: null, objs: [] }
   if (!picture) return inst
+  inst.queen = putQueen(inst)
   inst.objs = [
     k.add([k.z(z), { draw: () => onDrawNest(inst) }]),
     k.add([k.z(moundZ), { draw: () => drawPicture(inst, inst.picture.mound) }])
@@ -106,12 +104,12 @@ export function create({ k, x, groundY, z, moundZ, floorAt = null }) {
 }
 
 /**
- * Runs the queen's breath on.
+ * Runs the queen on.
  * @param {Object} inst - Anthill inst
  * @param {number} dt - Frame delta
  */
 export function onUpdate(inst, dt) {
-  inst.time += dt
+  inst.queen && AnthillQueen.onUpdate(inst.queen, dt)
 }
 
 /**
@@ -259,15 +257,12 @@ function chamberPlace({ x, groundY, z }, { holds, x: cx, y, w, h }, over) {
 }
 function onDrawNest(inst) {
   drawPicture(inst, inst.picture.nest)
-  drawQueen(inst)
+  AnthillQueen.onDraw(inst.queen)
 }
 function drawPicture({ k, x, groundY }, { sprite, x: dx, y: dy, w, h }) {
   k.drawSprite({ sprite, pos: k.vec2(x + dx, groundY + dy), width: w, height: h })
 }
-function drawQueen({ k, x, groundY, time, picture: { queen }, queenAt, queenScale }) {
+function putQueen({ k, x, groundY, picture: { queen } }) {
   const chamber = Plan.CHAMBERS.find(({ holds }) => holds === Plan.HOLDS.QUEEN)
-  queenAt.x = x + chamber.x + QUEEN_AT.x
-  queenAt.y = groundY + chamber.y + QUEEN_AT.y
-  queenScale.x = queen.w * (1 + Math.sin(time * BREATH.pace) * BREATH.by)
-  k.drawSprite({ sprite: queen.sprite, pos: queenAt, width: queenScale.x, height: queen.h, anchor: 'center', angle: Math.sin(time * STIR.pace) * STIR.by * RAD_TO_DEG })
+  return AnthillQueen.create({ k, picture: queen, x: x + chamber.x, y: groundY + chamber.y + QUEEN_AT.y, room: QUEEN_AT.room, at: QUEEN_AT.x })
 }

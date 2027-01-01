@@ -17,13 +17,13 @@ import { drawStaticDecorSprite } from '../utils/forest-static-bake.js'
 //
 // A bird that comes right in to peck at an apple (runner-birds.js) wakes it, and so does the hero down in its cave: it starts up and
 // is after him, out of the burrow and all the way to the left big tree. The hero in its way as it is after a bird it throws itself at. There it gives up, hisses, and trots home, stopping to
-// taste the air. Under the right big tree it walks: it stops with its back below the stick, goes on, turns round, stops there once more on its way back and only
+// taste the air. Under the right big tree it walks: it stops with its back below the stick, goes on, and with the hero up on that tree's branch turns round, stops there once more on its way back and only
 // then goes home (TOUR); the hero in its way on the ground it throws itself at. That is when a stick can be dropped onto its back:
 // with it it goes by itself (predator.js): to and fro under the tree a few times, then home, at the hero if he comes near, and shakes the stick off before the
 // burrow; calmed down it goes in.
 //
 // It is afraid of the bombs: one bursts while it is out, and it runs away from it, minding nobody: home, or, the burst on that side of it, the other
-// way, to come back later. It does not come out for a while then. The hero it runs into on its way it bites all the same. With the stick on its back it runs from the burst by itself, and into the lake.
+// way, to come back later. It does not come out for a while then. Down in its cave it is safe and stays at what it is about, lying there or eating, but it starts at the bang: FLINCH. The hero it runs into on its way it bites all the same. With the stick on its back it runs from the burst by itself, and into the lake.
 //
 // It is the forest's centipede (predator.js), led here by its head's trail: every part of
 // it goes just where the head went, round the eggs, up the burrow and round its bends. The head keeps a heading (`yaw`: 0 to
@@ -100,6 +100,11 @@ const WAKE = { bird: 0.5, hero: 0.25 }
 // yet it stops running at from APPLE_NEAR px off.
 //
 const COWER = 6
+//
+// Starting at a burst in its cave: its head jerks back along its body by up to `pull` px, `jerks` times one after another, each the weaker (`fades` a second), for `sec` s; the body
+// is thrown up by TWITCH there, all along it. As hard as it is near: in full by the mouth, by `least` of that `far` px from it and farther. It looks frightened for `stares` s.
+//
+const FLINCH = { pull: 34, jerks: 4, sec: 0.9, fades: 2.2, least: 0.6, far: 1500, stares: 1.6 }
 const ESCAPE = 750
 const HURRY = 2
 const APPLE_NEAR = 70
@@ -121,12 +126,13 @@ const TROT = { least: 230, range: 50 }
 const SPOTS = { far: 150, close: 70, low: 60, high: 100, sec: 1.8, tired: 2.5 }
 //
 // Its walk under the right big tree: where its head goes in turn, px to the right of where the hanging stick comes down, and how long it stands there (s).
+// From `isLastAlone` on it goes only for the hero on the branch over it.
 // Its head HALF its length past that place, its middle is under the stick. It walks there (STROLL: px/s) till its head is UNDER.by px off that place, and is at its trot again UNDER.ease px farther.
 //
 const STROLL = { least: 62, range: 48 }
 const UNDER = { by: 210, ease: 130 }
 const HALF = 70
-const TOUR = [{ at: HALF, sec: 3 }, { at: 200, sec: 0 }, { at: -HALF, sec: 3 }, { at: -200, sec: 0.3 }]
+const TOUR = [{ at: HALF, sec: 3 }, { at: 200, sec: 0, isLastAlone: true }, { at: -HALF, sec: 3 }, { at: -200, sec: 0.3 }]
 //
 // Running after a bird it goes for the hero this near before it (px); at him, it does not lose him any nearer, nor in his leap. Once he is up
 // on wood or bouncing, or it has had enough of him, it is after the bird again, all the way (isAmidChase).
@@ -190,7 +196,7 @@ const RIGHT = 0
  * @returns {Object} Den centipede inst (`hear(x, y)`: tells it of an animal by the cave this frame, before onUpdate — it minds the nearest of them)
  */
 export function create(cfg) {
-  const { k, body, lakeX, mouthX, rockX, groundY, nest, floorAt, surfaceRay, food, stickX } = cfg
+  const { k, body, lakeX, mouthX, rockX, groundY, nest, floorAt, surfaceRay, food, stickX, isHeroOverhead } = cfg
   const x = nest.x + ROUND
   const heard = { hero: null, other: null, far: Infinity, at: { x: 0, y: 0 } }
   body.landAt = floorAt
@@ -206,6 +212,7 @@ export function create(cfg) {
     nest,
     food,
     stickX,
+    isHeroOverhead,
     tour: { at: TOUR.length, left: 0, pace: 0 },
     isHungry: false,
     meal: AppleMeal.create({ k, piece: food.piece, groundAt: floorAt, way: MEAL_WAY }),
@@ -234,6 +241,7 @@ export function create(cfg) {
     tiredLeft: 0,
     scaredLeft: 0,
     isScared: false,
+    flinch: { gone: Infinity, hard: 0 },
     burstX: 0,
     escapeX: null,
     chaseEndX: lakeX + CHASE_SHORE,
@@ -409,7 +417,7 @@ export function isOut({ doing, head, mouthX }) {
 }
 
 /**
- * A bomb has burst: any of it out of its cave, it is thrown up and runs away from it, into its cave if that is not where it burst; at home it is safe from it.
+ * A bomb has burst: any of it out of its cave, it is thrown up and runs away from it, into its cave if that is not where it burst; at home it only starts at it.
  * @param {Object} inst - Den centipede inst
  * @param {number} x - World X of the burst
  */
@@ -420,7 +428,7 @@ export function startle(inst, x) {
     Predator.startFlee(inst.body, x)
     return
   }
-  if (!isOut(inst)) return
+  if (!isOut(inst)) return startAt(inst, x)
   inst.burstX = x
   //
   // Going by itself it is led again first (onUpdate)
@@ -439,6 +447,14 @@ export function putOut(inst, x) {
   inst.body.bodyClear = CLEAR.up
   Predator.letGo(inst.body)
   Predator.placeAt(inst.body, x, -1)
+}
+//
+// The bang of a bomb over its cave (see FLINCH).
+//
+function startAt({ flinch, mouthX, body }, x) {
+  flinch.gone = 0
+  flinch.hard = Math.max(FLINCH.least, 1 - Math.abs(x - mouthX) / FLINCH.far)
+  Predator.twitch(body, flinch.hard)
 }
 //
 // It goes by itself from now on (predator.js update): a stick lies on its back.
@@ -477,6 +493,7 @@ export function onUpdate(inst, dt) {
   inst.doing === DOING.AWAY && !hasStick && isFreeAway(body) && (inst.isScared || body.state === FACE.calm) && takeBack(inst)
   chew(inst, dt)
   AppleCrumb.onUpdate(inst.meal.crumbs, dt)
+  inst.flinch.gone += dt
   inst.fedLeft = Math.max(0, inst.fedLeft - dt)
   inst.tiredLeft = Math.max(0, inst.tiredLeft - dt)
   if (inst.doing === DOING.AWAY) {
@@ -503,7 +520,7 @@ export function onUpdate(inst, dt) {
   body.headLift = isHissing(inst) && inst.doing !== DOING.ATTACK ? LIFT.hiss : RUNS.includes(inst.doing) ? LIFT.run : inst.doing === DOING.EAT ? liftAtMeal(inst.meal) : body.spite ? LIFT.hiss : LIFT.rest
   body.bite = AppleMeal.jawsHeld(inst.meal) + (inst.doing === DOING.EAT ? AppleMeal.jawsAt(inst.meal) : 0)
   body.isAfterPrey = inst.doing === DOING.CHASE || (inst.doing === DOING.FLEE && inst.escapeX !== null)
-  body.isAfraid = mindsNobody(inst)
+  body.isAfraid = mindsNobody(inst) || inst.flinch.gone < FLINCH.stares
   body.isAtMeal = inst.doing === DOING.EAT
   body.slopePitch = inst.doing === DOING.EAT ? pitchAtMeal(inst, slopeUnder(inst)) : slopeUnder(inst)
   body.aimAt = target(inst)
@@ -803,7 +820,7 @@ function isOnTour(inst, dt) {
   inst.strollPace = tour.pace + (TROT.least - tour.pace) * Math.max(0, Math.min(1, (Math.abs(head.x - under) - UNDER.by) / UNDER.ease))
   if (Math.abs(goal.x - head.x) > NEAR) return true
   tour.left -= dt
-  if (tour.left <= 0) startLeg(inst, tour.at + 1)
+  if (tour.left <= 0) startLeg(inst, TOUR[tour.at].isLastAlone && !inst.isHeroOverhead() ? TOUR.length : tour.at + 1)
   return true
 }
 function startLeg(inst, at) {
@@ -1201,7 +1218,7 @@ function sortRoundEggs({ body: { segments }, nest }) {
 //
 function trailAt(inst, along, out) {
   const { trail, head } = inst
-  const gone = along + inst.pull * Math.exp(-along / MEAL.soft)
+  const gone = along + (inst.pull + jerkNow(inst.flinch)) * Math.exp(-along / MEAL.soft)
   const at = (gone - trail.rest) / STEP
   const i = Math.min(TRAIL_COUNT - 2, Math.floor(at))
   const u = at < 0 ? gone / Math.max(trail.rest, 1e-6) : Math.min(1, at - i)
@@ -1214,6 +1231,14 @@ function trailAt(inst, along, out) {
   out.z = z
   out.lane = lane > 0 ? TILT.most * (1 - Math.exp(-lane / TILT.most)) : lane
   return out
+}
+//
+// How far back its head has jerked at a burst.
+//
+function jerkNow({ gone, hard }) {
+  if (gone >= FLINCH.sec) return 0
+  const beat = Math.sin(gone / FLINCH.sec * FLINCH.jerks * Math.PI)
+  return FLINCH.pull * hard * beat * beat * Math.exp(-gone * FLINCH.fades)
 }
 function mix(a, b, u) {
   return a + (b - a) * u

@@ -33,12 +33,13 @@ const GRASS = { drag: 1.6, grip: 7 }
 //
 // Sent off by the hero it rolls on far by its own weight (SENT: the grass's hold on it then), and down any slope: SLOPE px/s² by how
 // steep it is. On BARE earth, trodden hard, next to nothing slows it: from
-// the last eye before the anthill on it rolls by itself all the way down into the centipede's cave. One that has been bitten is no ball any more: the grass holds it, and a slope
+// the last eye before the anthill on it rolls by itself all the way down into the centipede's cave. With less than ROLLS of it left it is no ball any more: the grass holds it, and a slope
 // moves it by BITTEN of that only. Come to the end of its room slower than ENDS px/s it stays there, whatever the slope.
 //
 const SENT = { drag: 0.6, grip: 2.6 }
 const BARE = { drag: 0.05, grip: 0 }
 const SLOPE = 520
+const ROLLS = 0.7
 const BITTEN = 0.1
 const ENDS = 60
 const SLOPE_PX = 4
@@ -164,6 +165,28 @@ export function biteMiddle({ biteMarks, angle = 0 }) {
 }
 
 /**
+ * Whether enough of it is left for it to roll as a ball (see ROLLS).
+ * @param {Object} fruit - Tree fruit spot
+ * @returns {boolean}
+ */
+export function rolls(fruit) {
+  return !fruit.biteVersion || left(fruit).share >= ROLLS
+}
+
+/**
+ * Moves it along the ground, turning as it goes, its pace left as it is.
+ * @param {Object} fruit - Tree fruit spot, on the ground (written: x, y, angle)
+ * @param {number} way - Px, right over 0
+ * @param {(x: number) => number} [groundAt] - As roll()'s
+ */
+export function shift(fruit, way, groundAt) {
+  if (!way) return
+  fruit.x += way
+  fruit.biteVersion || (fruit.angle = (fruit.angle ?? 0) + way / fruit.r)
+  groundAt && carryOver(fruit, groundAt(fruit.x))
+}
+
+/**
  * Pushes it along the ground.
  * @param {Object} fruit - Tree fruit spot, on the ground
  * @param {number} pace - How fast it is to go then (px/s, right over 0)
@@ -258,9 +281,9 @@ function carryOver(fruit, groundY) {
 function turnOn(fruit, dt, sent, fall) {
   const was = stand(fruit)
   const heavy = fruit.r * fruit.r * ROUND + was.high * was.high
-  const isBitten = Boolean(fruit.biteVersion)
-  const { drag, grip } = fruit.isRolledFar && !isBitten ? sent : GRASS
-  const down = SLOPE * (isBitten ? BITTEN : 1) * fall / (SLOPE_PX * 2) / was.high
+  const isBall = rolls(fruit)
+  const { drag, grip } = fruit.isRolledFar && isBall ? sent : GRASS
+  const down = SLOPE * (isBall ? 1 : BITTEN) * fall / (SLOPE_PX * 2) / was.high
   fruit.spin = held((fruit.spin ?? 0) - PULL * was.off / heavy * dt + down * dt)
   fruit.spin *= Math.exp(-drag * dt)
   fruit.spin -= Math.sign(fruit.spin) * Math.min(Math.abs(fruit.spin), grip * dt)
@@ -304,26 +327,29 @@ function stand(fruit) {
 }
 //
 // What the bites have left of it: its points in its own frame and the middle of them, worked out once a
-// bite (one point at its middle once nothing is left).
+// bite (one point at its middle once nothing is left), and how much of the whole one that is (`share`).
 //
 function left(fruit) {
   const version = fruit.biteVersion ?? 0
   if (fruit._left?.version === version) return fruit._left
   const { r } = fruit
   const points = []
+  let whole = 0
   for (let i = 0; i <= GRID; i++) {
     for (let j = 0; j <= GRID; j++) {
       const u = i / GRID * 2 - 1
       const v = j / GRID * 2 - 1
       const x = u * r
       const y = v * r * SQUASH
-      if (u * u + v * v > 1 || !has(fruit, x, y)) continue
-      points.push({ x, y })
+      if (u * u + v * v > 1) continue
+      whole++
+      has(fruit, x, y) && points.push({ x, y })
     }
   }
+  const share = points.length / whole
   points.length || points.push({ x: 0, y: 0 })
   const weight = { x: points.reduce((sum, p) => sum + p.x, 0) / points.length, y: points.reduce((sum, p) => sum + p.y, 0) / points.length }
-  fruit._left = { version, points, weight }
+  fruit._left = { version, points, weight, share }
   return fruit._left
 }
 //

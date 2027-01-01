@@ -486,6 +486,15 @@ export function throwUp(inst, fromX, toX, isLoaded) {
 }
 
 /**
+ * The bang of a burst it is safe from: it starts at it where it is, all along its body (predator-toss.js).
+ * @param {Object} inst - Predator inst
+ * @param {number} hard - How hard: 0 … 1
+ */
+export function twitch(inst, hard) {
+  inst.obj.hidden || Toss.twitch(inst, hard)
+}
+
+/**
  * Whether a burst has it on the run now: fleeing or swimming back from the
  * island.
  * @param {Object|null} inst - Predator inst

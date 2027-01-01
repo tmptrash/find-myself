@@ -1,3 +1,4 @@
+import { CFG } from '../../../cfg.js'
 import * as Plan from './forest-anthill-plan.js'
 import { FOREST_LAYER_GRADE, FOREST_GRAIN_BLOCK_PX, applyForestLayerGradeToCanvas } from './forest-parallax-grain.js'
 import { cutPicture, forgetPicture, lazyPicture, pictureOf } from './forest-picture.js'
@@ -20,7 +21,23 @@ const QUEEN = { rect: { x: 500, y: 819, w: 148, h: 72 }, at: { x: 0, y: 0 } }
 // The queen is drawn a little smaller than painted: a worker here is smaller beside her.
 //
 const QUEEN_SCALE = 0.72
-const SPRITE = { nest: 'forest0-anthill-nest-v3', mound: 'forest0-anthill-mound-v3', queen: 'forest0-anthill-queen-v2' }
+//
+// Her legs do not move in the painting: they are wiped off it (WIPED: the outline of where they are, px of her rect) and painted anew, in the painted ones' colours, for each of
+// STEPS pictures of two steps. Each leg is a `hip`, where its `foot` is in the middle of its stride, and how far up its knee bends; an ant goes by threes (`turn`: which three), a foot
+// on the floor going back by `stride` under her, then up by `lift` and forward. The three beyond her are `deep` px higher on the floor, painted first.
+//
+const WIPED = [[41, 58], [52, 53.5], [59, 48.5], [65, 45], [72, 42.4], [90, 42.4], [97, 44], [108, 46.5], [113, 45], [122, 44], [122, 70], [41, 70]]
+const STEPS = 12
+const LEGS = {
+  near: [{ hip: 69, foot: 54, turn: 0 }, { hip: 79, foot: 73, turn: 1 }, { hip: 90, foot: 103, turn: 0 }],
+  far: [{ hip: 73, foot: 62, turn: 1 }, { hip: 83, foot: 86, turn: 0 }, { hip: 93, foot: 112, turn: 1 }],
+  top: 41, floor: 65.5, knee: { at: 0.45, up: 5, out: 0.16 }, stride: 13, lift: 4, deep: 4, wide: 2.6, rim: 1.1
+}
+//
+// How far she goes with one step (world px).
+//
+export const STEP = LEGS.stride * Plan.SCALE * QUEEN_SCALE
+const SPRITE = { nest: 'forest0-anthill-nest-v3', mound: 'forest0-anthill-mound-v3', queen: 'forest0-anthill-queen-v3' }
 const GRAIN_SEED = 8311
 const image = lazyPicture(URL)
 const bakedFor = new WeakMap()
@@ -40,7 +57,7 @@ export async function load(k) {
   bakedFor.set(k, {
     nest: finish(k, pieces.nest, SPRITE.nest, NEST, GRAIN_SEED),
     mound: finish(k, pieces.mound, SPRITE.mound, MOUND, GRAIN_SEED + 1),
-    queen: finish(k, pieces.queen, SPRITE.queen, QUEEN, GRAIN_SEED + 2)
+    queen: finishQueen(k, pieces.queen)
   })
   forgetPicture(image)
   return bakedFor.get(k)
@@ -49,7 +66,7 @@ export async function load(k) {
 /**
  * The pictures baked for a k.
  * @param {Object} k - Kaplay instance
- * @returns {{nest: Object, mound: Object, queen: Object}|null} Each { sprite, x, y, w, h }: world px from the mound's middle on the ground's line (the queen's x and y mean nothing), null: not baked
+ * @returns {{nest: Object, mound: Object, queen: Object}|null} Each { sprite, x, y, w, h }: world px from the mound's middle on the ground's line; the queen's `w` and `h` only, one of her `frames` of two steps; null: not baked
  */
 export function get(k) {
   return bakedFor.get(k) ?? null
@@ -64,4 +81,73 @@ function finish(k, canvas, sprite, { at }, seed) {
   k.loadSprite(sprite, canvas, { singular: true, filter: 'linear' })
   canvas.width = 0
   return { sprite, x: (at.x - Plan.MIDDLE.x) * Plan.SCALE, y: (at.y - Plan.MIDDLE.y) * Plan.SCALE, w, h }
+}
+//
+// The queen's steps, one under another; each is graded and grained by itself and alike, so that her body keeps still.
+//
+function finishQueen(k, canvas) {
+  const scale = Plan.SCALE * DENSITY * QUEEN_SCALE
+  const { width, height } = canvas
+  wipeLegs(canvas.getContext('2d'), scale)
+  const sheet = document.createElement('canvas')
+  sheet.width = width
+  sheet.height = height * STEPS
+  const step = document.createElement('canvas')
+  step.width = width
+  step.height = height
+  const ctx = step.getContext('2d', { willReadFrequently: true })
+  for (let i = 0; i < STEPS; i++) {
+    ctx.clearRect(0, 0, width, height)
+    paintLegs(ctx, scale, LEGS.far, i / STEPS, true)
+    ctx.drawImage(canvas, 0, 0)
+    paintLegs(ctx, scale, LEGS.near, i / STEPS, false)
+    applyForestLayerGradeToCanvas(step, { ...FOREST_LAYER_GRADE.material, grainBlockSize: FOREST_GRAIN_BLOCK_PX }, GRAIN_SEED + 2)
+    sheet.getContext('2d').drawImage(step, 0, height * i)
+  }
+  k.loadSprite(SPRITE.queen, sheet, { sliceY: STEPS, singular: true, filter: 'linear' })
+  canvas.width = step.width = sheet.width = 0
+  return { sprite: SPRITE.queen, w: width / DENSITY, h: height / DENSITY, frames: STEPS }
+}
+function wipeLegs(ctx, scale) {
+  ctx.save()
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.beginPath()
+  WIPED.forEach(([x, y]) => ctx.lineTo(x * scale, y * scale))
+  ctx.fill()
+  ctx.restore()
+}
+//
+// Three legs at a share of the two steps: first the rim of them all, then their own colour.
+//
+function paintLegs(ctx, scale, legs, share, isFar) {
+  const { leg, far, rim } = CFG.visual.colors.palette.antQueen
+  const { top, floor, deep, wide } = LEGS
+  ctx.save()
+  ctx.scale(scale, scale)
+  ctx.lineCap = ctx.lineJoin = 'round'
+  ;[[rim, wide + LEGS.rim * 2], [isFar ? far : leg, wide]].forEach(([color, width]) => {
+    ctx.strokeStyle = color
+    ctx.lineWidth = width
+    legs.forEach(({ hip, foot, turn }) => {
+      const at = footAt(share + turn / 2)
+      traceLeg(ctx, hip, top, foot + at.x, floor - (isFar ? deep : 0) - at.up)
+    })
+  })
+  ctx.restore()
+}
+//
+// Where a foot is in its stride, `x` from the middle of it: half of the time on the floor, half in the air.
+//
+function footAt(share) {
+  const { stride, lift } = LEGS
+  const t = share % 1 * 2
+  return t < 1 ? { x: stride * (0.5 - t), up: 0 } : { x: stride * (t - 1.5), up: Math.sin((t - 1) * Math.PI) * lift }
+}
+function traceLeg(ctx, hip, top, x, y) {
+  const { at, up, out } = LEGS.knee
+  ctx.beginPath()
+  ctx.moveTo(hip, top)
+  ctx.lineTo(hip + (x - hip) * (at + out), top + (y - top) * at - up)
+  ctx.lineTo(x, y)
+  ctx.stroke()
 }

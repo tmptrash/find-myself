@@ -22,20 +22,21 @@ const ROW = 0.5
 //
 // From the last eye before the anthill to the cave's mouth the ground goes down (`fall`), as a hillside does: shelves, steps, low humps and shallow
 // dips on the way (ROUGH: how high, how long, px), each slighter than what has been gone down before it, so that an apple sent off there
-// rolls on into the cave by itself. FALL: how high it is at the left and the right end of what stands on
-// it (px); there it is the least steep, so that nothing seems to lean. ROUGH_EASE: how far from those places the roughness is in full.
+// rolls on past the anthill (`bare`). Right of that it is all but even, an easy slope with GENTLE of the roughness, no steeper anywhere than the grass holds an apple on: into the cave it
+// comes only if it is rolled there. FALL: how high it is at the left and the right end of the anthill (px). ROUGH_EASE: how far from the places on the way the roughness is in full.
 //
 const FOREST_SEED = 110
 const SHORE = 14
 const LEDGE = 12
-const HALF = { trunk: 30, stump: 40, rightStump: 44, rightTree: 34, eye: 16, tramp: 20 }
+const HALF = { trunk: 30, stump: 40, rightTree: 34, eye: 16, tramp: 20 }
 const AFTER_TRUNK = 24
 export const ROOM = 80
 export const UP = { leftTree: 14, burrow: 22, stump: 46, chain: 54, bank: 34 }
 const ROUGH = [{ up: 22, len: 210 }, { up: 8, len: 74 }]
 const ROUGH_SEED = 60
 const ROUGH_EASE = 90
-const FALL = { anthill: [49, 43.5], backEye: 41, rightStump: [27.5, 25] }
+const GENTLE = 0.07
+const FALL = { anthill: [49, 43.5] }
 
 /**
  * Lays the hills of a stretch of ground.
@@ -46,8 +47,9 @@ const FALL = { anthill: [49, 43.5], backEye: 41, rightStump: [27.5, 25] }
  * @param {number} cfg.most - It never rises higher (px)
  * @param {number} cfg.seed - Which hills
  * @param {number} [cfg.past=0] - How far right of its own place in the level all of it stands (px)
- * @param {Array<{x: number, up: number}>|null} [cfg.fall=null] - Places of a stretch where it goes down, left to right, each lower than the one before
- * @returns {Object} Hills inst (`fall`: {x1, x2} of that stretch, null: none)
+ * @param {Array<{x: number, up: number, rough: number}>|null} [cfg.fall=null] - Places of a stretch where it goes down, left to right, each lower than the one before; `rough`: how
+ *   uneven the way to it is (1: in full)
+ * @returns {Object} Hills inst
  */
 export function create({ x1, x2, marks, most, seed, past = 0, fall = null }) {
   const from = Math.floor(x1)
@@ -61,7 +63,7 @@ export function create({ x1, x2, marks, most, seed, past = 0, fall = null }) {
     while (next < line.length - 1 && line[next].x2 < x) next++
     return Math.min(most, heightBetween(line[next - 1], line[next], x, seed, past))
   })
-  return { from, heights, fall: falling }
+  return { from, heights }
 }
 
 /**
@@ -97,7 +99,7 @@ export function heightAt({ from, heights }, x) {
  * @param {{x1: number, x2: number}} at.bank - The ground past it: from the mouth's far edge to the level's end
  * @param {number} [at.past=0] - As create()'s
  * @param {number} most - They never rise higher (px)
- * @returns {Object} Hills inst
+ * @returns {Object} Hills inst; `bare`: {x1, x2} of where an apple rolls down by itself
  */
 export function ofForest(at, most) {
   const x1 = at.lakeX2 + SHORE
@@ -107,7 +109,10 @@ export function ofForest(at, most) {
     ...at.eyeXs.map(x => around(x, HALF.eye, UP.chain))
   ].sort((a, b) => a.x1 - b.x1)
   const lastEye = chain.at(-1)
-  return create({
+  const top = (lastEye.x1 + lastEye.x2) / 2
+  const { x1: moundX1, x2: moundX2 } = at.anthill
+  const easy = [at.backEyeX, at.rightStumpX, at.mouthX].map(x => ({ x, up: FALL.anthill[1] * (at.mouthX - x) / (at.mouthX - moundX2), rough: GENTLE }))
+  const hills = create({
     x1,
     x2: at.bank.x2,
     most,
@@ -122,15 +127,13 @@ export function ofForest(at, most) {
       { x1: at.bank.x2 - 1, x2: at.bank.x2, up: UP.bank }
     ],
     fall: [
-      { x: (lastEye.x1 + lastEye.x2) / 2, up: UP.chain },
-      { x: at.anthill.x1, up: FALL.anthill[0] },
-      { x: at.anthill.x2, up: FALL.anthill[1] },
-      { x: at.backEyeX, up: FALL.backEye },
-      { x: at.rightStumpX - HALF.rightStump, up: FALL.rightStump[0] },
-      { x: at.rightStumpX + HALF.rightStump, up: FALL.rightStump[1] },
-      { x: at.mouthX, up: 0 }
+      { x: top, up: UP.chain, rough: 1 },
+      { x: moundX1, up: FALL.anthill[0], rough: 1 },
+      { x: moundX2, up: FALL.anthill[1], rough: 1 },
+      ...easy
     ]
   })
+  return { ...hills, bare: { x1: top, x2: moundX2 } }
 }
 function around(x, half, up) {
   return { x1: x - half, x2: x + half, up }
@@ -155,7 +158,7 @@ function heightOnFall(fall, steeps, x, seed, past) {
   const t = (x - from.x) / wide
   const u = 1 - t
   const even = from.up * u * u * (1 + 2 * t) + to.up * t * t * (3 - 2 * t) + steeps[n - 1] * wide * t * u * u - steeps[n] * wide * t * t * u
-  const full = eased(Math.min(x - from.x, to.x - x) / ROUGH_EASE) * Math.min(1, wide / WIDE)
+  const full = eased(Math.min(x - from.x, to.x - x) / ROUGH_EASE) * Math.min(1, wide / WIDE) * to.rough
   return Math.max(0, even + full * ROUGH.reduce((sum, { up, len }, i) => sum + perlin2((x - past) / len, ROW, seed + ROUGH_SEED + i) * up, 0))
 }
 //

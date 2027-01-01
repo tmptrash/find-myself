@@ -5224,6 +5224,7 @@ function createForestRunners(inst, groundLine) {
     ants,
     food: {
       find: () => (showsApples(inst) ? forestFruitDown(inst) : null),
+      findInDen: () => (showsApples(inst) ? forestAppleInDen(inst) : null),
       finish: fruit => finishForestFruit(inst, fruit),
       onPeck: x => Sound.playBugChew(inst.sound, Sound.heard(inst.sound, x, FLOOR_Y, CFG.audio.hear.step), x),
       piece: forestFruitPiece(k, inst.treeApples.picture)
@@ -6129,7 +6130,7 @@ function createForestDen(inst, groundLine) {
   inst.appleGround = {
     x2: ForestCave.nestSpot(WORLD_W, FLOOR_Y).x - APPLE_BY_NEST,
     keptFrom: mouthX + APPLE_IN_DEN,
-    bare: FOREST_HILLS.fall,
+    bare: FOREST_HILLS.bare,
     at: x => (x > mouthX ? ForestCave.floorAt(pit, x) : appleGroundY(inst.relief, fronts, x)),
     slopeAt: x => (x > mouthX ? ForestCave.floorAt(pit, x) : groundYAt(x))
   }
@@ -6152,9 +6153,19 @@ function createForestDen(inst, groundLine) {
       piece: forestFruitPiece(k, inst.treeApples.picture),
       onBite: x => Sound.playBugChew(inst.sound, Sound.heard(inst.sound, x, FLOOR_Y, CFG.audio.hear.step), x)
     },
-    stickX: () => HorizFallTwig.fallX(inst.shoreFallTwigs)
+    stickX: () => HorizFallTwig.fallX(inst.shoreFallTwigs),
+    isHeroOverhead: () => isHeroOnRightTree(inst)
   })
   predator.onFall = onForestPredatorFall.bind(null, inst)
+}
+//
+// The hero is up on the right big tree's branch, be it that he leaps on it just now.
+//
+function isHeroOnRightTree(inst) {
+  const { heroInst, shoreBranchPlatHome: home } = inst
+  if (!home || !isForestHeroUp(inst)) return false
+  const { x, y } = heroInst.character.pos
+  return x > home.x && x < home.x2 && y + SURFACE_DETECT_Y < home.y + LOG_SNAP_STANDING_MAX
 }
 //
 // Thrown up by a bomb it comes down on the ground there, part after part.

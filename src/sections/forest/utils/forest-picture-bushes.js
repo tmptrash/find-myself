@@ -84,8 +84,9 @@ export function releaseForestPictureBushes() {
  * @param {number} x2 - Hedge right X
  * @param {(x: number) => number} baseAt - Ground line Y by X
  * @param {number} scale - World px per sheet px
+ * @param {() => number} rng - Random in [0, 1)
  */
-export function drawForestPictureBushes(ctx, sheetId, x1, x2, baseAt, scale) {
+export function drawForestPictureBushes(ctx, sheetId, x1, x2, baseAt, scale, rng) {
   const sheet = ready[sheetId]
   if (!sheet) return
   const bushes = SHEETS[sheetId].bushes
@@ -94,18 +95,18 @@ export function drawForestPictureBushes(ctx, sheetId, x1, x2, baseAt, scale) {
   ctx.save()
   ctx.imageSmoothingQuality = 'high'
   while (x < x2) {
-    round.length || (round = shuffledCopy(bushes))
+    round.length || (round = shuffledCopy(bushes, rng))
     const bush = round.pop()
-    const s = scale * (1 + (Math.random() * 2 - 1) * SCALE_JITTER)
+    const s = scale * (1 + (rng() * 2 - 1) * SCALE_JITTER)
     const w = bush.w * s
     const h = bush.h * s
-    const mirror = Math.random() < MIRROR_SHARE ? -1 : 1
+    const mirror = rng() < MIRROR_SHARE ? -1 : 1
     ctx.save()
     ctx.translate(x + w / 2, baseAt(x + w / 2) + h * SINK_SHARE)
     ctx.scale(mirror, 1)
     ctx.drawImage(sheet, bush.x, bush.y, bush.w, bush.h, -w / 2, -h, w, h)
     ctx.restore()
-    x += w * (STEP_MIN + Math.random() * STEP_RANGE)
+    x += w * (STEP_MIN + rng() * STEP_RANGE)
   }
   ctx.restore()
 }

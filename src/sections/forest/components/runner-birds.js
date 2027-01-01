@@ -5,6 +5,8 @@ import * as BirdBody from '../utils/forest-bird-body.js'
 import * as FruitBody from '../utils/forest-fruit-body.js'
 import * as AppleCrumb from '../utils/forest-apple-crumb.js'
 import * as RunnerBird from '../utils/forest-runner-bird.js'
+import * as Leap from '../utils/forest-runner-leap.js'
+import * as StonePerch from '../utils/forest-stone-perch.js'
 //
 // The spotted birds that run about the forest's ground and never fly (drawn by forest-runner-bird.js). They live as the
 // greater roadrunner does (Geococcyx californianus): walk about briskly, stop dead with the head up and look round, walk on; an
@@ -23,6 +25,8 @@ import * as RunnerBird from '../utils/forest-runner-bird.js'
 // Gone after somebody to the left it leaves the apple alone: those right of it run in and go on with it till it is on its way back.
 // The hero on the bank past the cave's mouth is no matter to them. With the hero in their way there the centipede eats it up itself; one of them runs up to the mouth then, looks down, and is driven off.
 //
+// Now and then one hops up on a stone, looks about from there and hops down again; scared it leaps right off it.
+//
 // The two are not alike (NATURES), nor do they look so (the spots on their backs): the one is quick and restless and keeps nearer, the other takes its time and stands farther off. Neither
 // does a thing because the other does: each has its own pauses, its own place about the hero, its own whims while it waits.
 //
@@ -30,7 +34,7 @@ const BIRDS = 2
 const NOWHERE = []
 const SIZE_STRAY = 0.06
 const TAU = Math.PI * 2
-const STATE = { STAND: 'stand', WALK: 'walk', DASH: 'dash', SEEK: 'seek', PECK: 'peck', GULP: 'gulp', SUN: 'sun', FLEE: 'flee', FETCH: 'fetch', TRAIL: 'trail', BITE: 'bite', CHASED: 'chased', PEEK: 'peek' }
+const STATE = { STAND: 'stand', WALK: 'walk', DASH: 'dash', SEEK: 'seek', PECK: 'peck', GULP: 'gulp', SUN: 'sun', FLEE: 'flee', FETCH: 'fetch', TRAIL: 'trail', BITE: 'bite', CHASED: 'chased', PEEK: 'peek', CLIMB: 'climb', PERCH: 'perch' }
 //
 // Px/s: walking, dashing at an ant, running away (the centipede at its fastest makes 640). How fast it gets
 // to its pace (a second).
@@ -59,17 +63,25 @@ const BURST_RUN = 420
 //
 // At a burst it springs up into the air, FRIGHT.high px, and comes down FRIGHT.far px farther from it, never on less than FRIGHT.least px of room.
 //
-const FRIGHT = { high: 150, far: 270, least: 120 }
+const FRIGHT = { high: 130, far: 250, least: 120 }
 const THERE = 8
 //
-// A leap over the burrow's mouth: from FROM px before it to as far behind, HIGH px up. Over a low animal in its way (a middle up to LOW px over the ground) OVER.high px up, all along the animal,
-// whatever its length (points of it no farther apart than OVER.link px): it is up there `rise` px before the near end of it and comes down as far past the other, the sooner off the ground the faster that comes at it, up to `soonest` times;
-// it looks for one OVER.look px ahead. Behind one that goes its own way nearly as fast (slower up to it than OVER.slow px/s) it stays back, OVER.back px. It never leaps but at a run: it takes off at LEAP.least px/s or faster, so before a hole it speeds up
-// to LEAP.pace over the last LEAP.runUp px; with too little room left for that it first runs back for more. In the air it neither slows down
-// nor turns. It comes to rest no nearer to a hole than that run-up.
+// A leap (forest-runner-leap.js). Over the burrow's mouth: from FROM px before it to as far behind. Over low animals in its way (a middle up to LOW px over the ground, points of them no farther apart
+// than OVER.link px): over all of them, OVER.side px before the first and behind the last of them still higher than they are (`tall` of how high their middles are, and OVER.clear px more); it looks for one OVER.look px ahead. Behind one that
+// goes its own way nearly as fast (slower up to it than OVER.slow px/s) it stays back, OVER.back px. It never leaps but at a run: it takes off at LEAP.least px/s or faster, so before a hole it speeds up
+// to LEAP.pace over the last LEAP.runUp px; with too little room left for that it first runs back for more. It goes down on its legs for LEAP.crouch s before (FRIGHT: LEAP.start). In the air it hardly changes its pace (`steer` a second),
+// and only to come down clear of something; it does not turn. It lands with `kept` of its pace. It comes to rest no nearer to a hole than that run-up.
 //
-const LEAP = { from: 34, high: 30, low: 74, pace: 430, least: 330, runUp: 50 }
-const OVER = { high: 88, rise: 104, least: 30, soonest: 2.5, link: 70, look: 420, slow: 220, back: 60, ease: 8 }
+const LEAP = { from: 34, low: 74, pace: 430, least: 330, runUp: 50, crouch: 0.09, start: 0.07, steer: 5, steerMost: 900, kept: 0.82 }
+const OVER = { side: 42, tall: 2.2, clear: 9, link: 70, look: 480, slow: 220, back: 60, near: 210, ease: 8 }
+//
+// On a stone (forest-stone-perch.js): `share` of the times it has stood long enough it goes to one within `reach` px, stops `side` px beside it, no nearer to its place on it than `off`
+// px, goes down on its legs for `crouch` s and hops up, `high` px over it. It stays there STAY.least..+range s, turning round now and then (`turn` a second), and hops down as far beside it; scared, or
+// called off by something, it is down in a longer leap (`far` px on, crouching for `start` s).
+//
+const STONE = { share: 0.3, reach: 380, side: 12, off: 34, crouch: 0.2, high: 17, turn: 0.35, far: 60, start: 0.05 }
+const STAY = { least: 2.5, range: 5 }
+const STAYS = [STATE.PERCH, STATE.STAND, STATE.SUN]
 const REST = LEAP.from + LEAP.runUp
 //
 // Standing (s), a walk (px), the sun bath (s).
@@ -199,7 +211,7 @@ const TURN = { calm: 0.24, flee: 0.13 }
 // Where its head is from its feet as it stands (px).
 //
 const HEAD = { ahead: 18, up: 42 }
-const RATE = { body: 14, head: 13, peck: 34, ground: 22, foot: 60, leap: 34, puff: 5, lids: 40, gape: 30 }
+const RATE = { body: 14, head: 13, peck: 34, ground: 22, foot: 60, leap: 30, puff: 5, lids: 40, gape: 30 }
 const SLOPE_STEP = 9
 //
 // How far under the body's own ground a foot can reach (px).
@@ -225,14 +237,16 @@ const VIEW_PAD = 60
  * @param {number} [cfg.moundX] - The middle of the anthill the hero cannot walk over
  * @param {{mouthX: number, isClear: () => boolean, goneTo: () => number|null, isQuiet: () => boolean, isAstir: () => boolean, wake: (place: {x: number, y: number}) => boolean, shoo: () => boolean, chaser: () => ({x: number}|null)}} [cfg.den] - The centipede's cave: where it begins, whether the
  *   centipede is neither out of it nor at the apple, how far it has gone from it (its X; null: it has not), whether it lies still there or is gone, whether it is up and about there, sets the centipede on a bird down there, has it run out to the mouth, its head while it is after a bird
+ * @param {Array<{edge: Object, isShown: () => boolean}>} [cfg.stones] - The stones they may hop up on: each one's edge (forest-ant-place.js), and whether it is there to be seen
  * @param {(x: number, y: number, run: number) => void} [cfg.onStep] - A foot of one comes down at a world point; run: 0 walking … 1 at full run
+ * @param {(x: number, y: number, share: number) => void} [cfg.onKick] - One pushes off the soil at a world point, or lands on it, this hard (0 … 1)
  * @returns {Object|null} Runners inst, null if their picture is not there
  */
-export function create({ k, x1, x2, gaps, groundAt, ants, food, moundX = null, den = null, onStep }) {
+export function create({ k, x1, x2, gaps, groundAt, ants, food, moundX = null, den = null, stones = [], onStep, onKick }) {
   const bodies = Array.from({ length: BIRDS }, (_, i) => RunnerBird.create(k, i))
   if (bodies.includes(null)) return null
   const ground = roomyGround(x1, x2, gaps)
-  const inst = { k, ...ground, ownX2: den ? Math.min(ground.x2, den.mouthX - DEN.off) : ground.x2, gaps, groundAt, ants, food, moundX, den, onStep, crumbs: AppleCrumb.create({ k, piece: food.piece, groundAt }), hidden: false, birds: [], fruit: null, eaters: [], noticeLeft: 0, isShy: false, lowLeft: 0, feared: null, heroX: null, leftFor: 0, rolledLeft: 0, covetLeft: 0, rollWay: 1, otherWayFor: 0, isHeroUp: false, isRobbed: false, peekIn: 0, goneTo: null, rival: null, others: [], butHero: [] }
+  const inst = { k, ...ground, ownX2: den ? Math.min(ground.x2, den.mouthX - DEN.off) : ground.x2, gaps, groundAt, ants, food, moundX, den, perches: perchesOn(stones, groundAt), onStep, onKick, crumbs: AppleCrumb.create({ k, piece: food.piece, groundAt }), hidden: false, birds: [], fruit: null, eaters: [], noticeLeft: 0, isShy: false, lowLeft: 0, feared: null, heroX: null, leftFor: 0, rolledLeft: 0, covetLeft: 0, rollWay: 1, otherWayFor: 0, isHeroUp: false, isRobbed: false, peekIn: 0, goneTo: null, rival: null, others: [], butHero: [] }
   const tints = CFG.visual.colors.palette.forestBird.tints
   const first = Math.floor(Math.random() * NATURES.length)
   for (let i = 0; i < BIRDS; i++) inst.birds.push(newBird(inst, placeBy((i + 0.15 + Math.random() * 0.7) / BIRDS, inst), bodies[i], getRGB(k, tints[i]), natureOf(first + i)))
@@ -363,7 +377,9 @@ const LIVES = {
   [STATE.TRAIL]: trail,
   [STATE.BITE]: biteApple,
   [STATE.CHASED]: runForLife,
-  [STATE.PEEK]: peek
+  [STATE.PEEK]: peek,
+  [STATE.CLIMB]: climb,
+  [STATE.PERCH]: perch
 }
 const RUNS = [STATE.FLEE, STATE.CHASED]
 const FEEDS = [STATE.FETCH, STATE.BITE]
@@ -374,9 +390,9 @@ function newBird(inst, x, body, tint, nature) {
   const way = Math.random() < 0.5 ? -1 : 1
   const yaw = way > 0 ? 0 : Math.PI
   return {
-    body, nature, keep: TRAIL.spread * nature.off, whimLeft: 0, tapLeft: 0, isLookingOff: false, heedLeft: laterOf(HEED), state: STATE.STAND, x, vx: 0, pace: 0, haste: HASTE.stop, goalX: x, way, left: laterOf(STAND), hungry: laterOf(HUNGRY), prey: null, watched: null, preyX: 0, mealLeft: 0, hasEaten: false, restFor: 0, think: 0, mouthful: 0, chewed: 0, swallow: 0, wantGape: 0, isAlert: false, staredFor: 0, isSidling: false, isTrailing: false, passTo: 0, isBacking: false, lowAt: 0, lowWas: Infinity, isSneaking: false, high: 0, nod: 0,
-    turnT: 1, turnSec: TURN.calm, yawFrom: yaw, leap: null, ground: inst.groundAt(x), feet: [inst.groundAt(x), inst.groundAt(x)], aim: { ...POSE.stand }, lookLeft: 0, blinkLeft: laterOf(BLINK), age: Math.random() * TAU,
-    pose: { x, y: inst.groundAt(x), size: 1 + (Math.random() - 0.5) * 2 * SIZE_STRAY, yaw, feet: [0, 0], tilts: [0, 0], pitch: POSE.stand.pitch, lift: 0, headYaw: 0, nod: 0, gaze: { x: 0, y: 0 }, shut: 0, puff: 0, tint, pale: 0, phase: Math.random(), going: 0, rush: 0, leap: 0, gape: 0 },
+    body, nature, keep: TRAIL.spread * nature.off, whimLeft: 0, tapLeft: 0, isLookingOff: false, heedLeft: laterOf(HEED), state: STATE.STAND, x, vx: 0, pace: 0, haste: HASTE.stop, goalX: x, way, left: laterOf(STAND), hungry: laterOf(HUNGRY), prey: null, watched: null, preyX: 0, mealLeft: 0, hasEaten: false, restFor: 0, think: 0, mouthful: 0, chewed: 0, swallow: 0, wantGape: 0, isAlert: false, staredFor: 0, isSidling: false, isTrailing: false, passTo: 0, isBacking: false, lowAt: 0, lowWas: Infinity, isSneaking: false, nod: 0,
+    turnT: 1, turnSec: TURN.calm, yawFrom: yaw, leap: null, stone: null, climbTo: null, give: Leap.createGive(), ground: inst.groundAt(x), feet: [inst.groundAt(x), inst.groundAt(x)], aim: { ...POSE.stand }, lookLeft: 0, blinkLeft: laterOf(BLINK), age: Math.random() * TAU,
+    pose: { x, y: inst.groundAt(x), size: 1 + (Math.random() - 0.5) * 2 * SIZE_STRAY, yaw, feet: [0, 0], tilts: [0, 0], pitch: POSE.stand.pitch, lift: 0, headYaw: 0, nod: 0, gaze: { x: 0, y: 0 }, shut: 0, puff: 0, tint, pale: 0, phase: Math.random(), going: 0, rush: 0, leap: 0, legs: [{ x: 0, up: 0, turn: 0 }, { x: 0, up: 0, turn: 0 }], gape: 0 },
     wantYaw: 0, wantNod: 0, down: 0
   }
 }
@@ -1030,14 +1046,15 @@ function startFlight(bird) {
 //
 // Off the ground at once, the way it is to run.
 //
-function springUp({ x1, x2 }, bird) {
+function springUp(inst, bird) {
+  const { x1, x2 } = inst
   const { x } = bird
   const away = Math.sign(bird.goalX - x) || bird.way
   const room = away > 0 ? x2 - x : x - x1
   const way = room < FRIGHT.least ? -away : away
   turnTo(bird, way)
-  bird.vx = way * LEAP.least
-  bird.leap = { x1: way > 0 ? x : Math.max(x1, x - FRIGHT.far), x2: way > 0 ? Math.min(x2, x + FRIGHT.far) : x, high: FRIGHT.high, isGap: false }
+  const to = way > 0 ? Math.min(x2, x + FRIGHT.far) : Math.max(x1, x - FRIGHT.far)
+  startLeap(bird, LEAP.start, () => throwTo(bird, to, inst.groundAt(to), FRIGHT.high))
 }
 function isOnLevel(danger, y) {
   return Math.abs(danger.y - y) < FEAR_HIGH
@@ -1093,6 +1110,7 @@ function stand(inst, bird, dt, dangers) {
     stopFor(bird, STATE.SUN, laterOf(SUN))
     return
   }
+  if (!isAstray && !bird.stone && Math.random() < STONE.share && goToStone(inst, bird)) return
   startWalk(inst, bird)
 }
 function isCrowded({ birds }, bird) {
@@ -1263,7 +1281,12 @@ function setAim({ aim }, { pitch, nod, down }) {
 //
 function move(inst, bird, dt, dangers) {
   if (bird.leap) {
-    flyOn(inst, bird, dt, dangers)
+    bird.leap.isUp ? flyOn(inst, bird, dt, dangers) : crouch(inst, bird, dt, dangers)
+    return
+  }
+  if (bird.stone) {
+    bird.vx = 0
+    if (bird.pace > 0 || !STAYS.includes(bird.state)) leapOff(inst, bird)
     return
   }
   const gap = bird.pace > 0 ? gapOnWay(inst.gaps, bird) : null
@@ -1320,51 +1343,224 @@ function turnTo(bird, way) {
   bird.turnSec = isRunning(bird) ? TURN.flee : TURN.calm
 }
 //
-// Off over a hole; over a low animal in its way while it runs from them: at a run only.
+// Off over a hole; over a low animal in its way while it runs from them: at a run only, and where that takes more than its legs have, a little later, with more of a run.
 //
 function takeOff(inst, bird, gap, low) {
   const { x, vx, way } = bird
   if (vx * way < LEAP.least) return
-  if (gap && (x - edgeOf(gap, way)) * way >= 0) {
-    bird.leap = { x1: gap.x1 - LEAP.from, x2: gap.x2 + LEAP.from, high: LEAP.high, isGap: true }
+  if (gap && (x + vx * LEAP.crouch - edgeOf(gap, way)) * way >= 0) {
+    startLeap(bird, LEAP.crouch, () => throwOverGap(inst, bird, gap))
     return
   }
-  if (!low || low.isGoingOn || low.ahead > OVER.rise * low.sooner) return
-  const rise = Math.max(OVER.least, Math.min(OVER.rise, low.ahead / low.sooner))
-  const far = low.far + way * OVER.rise
-  bird.leap = { x1: way > 0 ? x : Math.max(inst.x1, far), x2: way > 0 ? Math.min(inst.x2, far) : x, high: OVER.high, isGap: false, rise }
+  if (!low || low.isGoingOn || !Leap.isTimeFor(low.ahead - OVER.side, low.end + OVER.side, low.high, low.closing, LEAP.crouch)) return
+  const isLastMoment = low.ahead - OVER.side <= Math.abs(vx) * LEAP.crouch * 2
+  if (!isLastMoment && !throwOf(bird, low).isEnough) return
+  startLeap(bird, LEAP.crouch, () => throwOverLow(bird))
+  bird.leap.low = low
 }
 //
-// In the air: on the way it took off, as fast, whatever it is after now; on over an animal that has come under it, and over a hole beside one.
+// Down on its legs for `sec` s, then off as `push` throws it.
 //
-function flyOn({ x1, x2, gaps }, bird, dt, dangers) {
+function startLeap(bird, sec, push) {
+  bird.leap = { isUp: false, crouchLeft: sec, push, low: null, onto: null, overGap: null, y: 0, vy: 0, gone: 0, left: 0 }
+}
+function crouch(inst, bird, dt, dangers) {
   const { leap, way } = bird
-  bird.vx = way * Math.max(LEAP.least, Math.abs(bird.vx))
+  bird.x = Math.max(inst.x1, Math.min(Math.max(inst.x2, bird.x), bird.x + bird.vx * dt))
+  if (leap.low) leap.low = lowAhead(bird, way, dangers, dt) ?? leap.low
+  leap.crouchLeft -= dt
+  if (leap.crouchLeft > 0) return
+  leap.y = bird.pose.y
+  leap.isUp = true
+  leap.push()
+  leap.left = landsIn(inst, bird).sec
+  bird.stone || kick(inst, bird, leap.vy)
+  bird.stone = null
+  Leap.pushOff(bird.give)
+}
+//
+// The hardest it lands or pushes off is 1.
+//
+function kick(inst, { x, leap }, vy) {
+  inst.onKick?.(x, leap.y, Math.min(1, Math.abs(vy) / Math.sqrt(2 * Leap.GRAVITY * FRIGHT.high)))
+}
+//
+// To a place, `high` px over the higher one of it and where it is.
+//
+function throwTo(bird, toX, toY, high) {
+  const { vy, sec } = Leap.throwUpTo(bird.leap.y - toY, high)
+  throwBird(bird, (toX - bird.x) / sec, vy)
+}
+function throwBird(bird, vx, vy) {
+  bird.vx = vx
+  bird.leap.vy = vy
+}
+//
+// As fast as it runs, just high enough to be over the hole by then.
+//
+function throwOverGap(inst, bird, gap) {
+  const { x, way, vx, leap } = bird
+  const to = way > 0 ? gap.x2 + LEAP.from : gap.x1 - LEAP.from
+  const pace = Math.max(LEAP.least, Math.abs(vx))
+  leap.overGap = gap
+  throwBird(bird, way * pace, -Leap.throwFor(leap.y - inst.groundAt(to), Math.abs(to - x) / pace))
+}
+function throwOverLow(bird) {
+  const { vx: pace, vy } = throwOf(bird, bird.leap.low)
+  throwBird(bird, bird.way * pace, vy)
+}
+function throwOf({ vx }, { ahead, end, high, closing }) {
+  return Leap.throwOver(ahead - OVER.side, end + OVER.side, high, closing, Math.max(LEAP.least, Math.abs(vx)))
+}
+//
+// In the air: on the way it took off, whatever it is after now, its weight drawing it down. One that is going to come down on an animal or in a hole's mouth goes a little farther.
+//
+function flyOn(inst, bird, dt, dangers) {
+  const { x1, x2, gaps } = inst
+  const { leap, way } = bird
+  leap.onto || steerClear(inst, bird, dt, dangers)
   bird.x = Math.max(x1, Math.min(x2, bird.x + bird.vx * dt))
-  leap.isGap || reachOver(bird, dangers, x1, x2)
-  const isDown = way > 0 ? bird.x >= leap.x2 : bird.x <= leap.x1
-  if (!isDown) return
-  const gap = leap.isGap ? null : gaps.find(hole => (bird.x - edgeOf(hole, way)) * way >= 0 && (way > 0 ? bird.x < hole.x2 : bird.x > hole.x1))
-  bird.leap = gap ? { x1: gap.x1 - LEAP.from, x2: gap.x2 + LEAP.from, high: LEAP.high, isGap: true } : null
-  if (!bird.leap && (bird.goalX - bird.x) * way < 0) bird.goalX = clearOfGaps(bird.x, gaps)
+  leap.y += leap.vy * dt + Leap.GRAVITY * dt * dt / 2
+  leap.vy += Leap.GRAVITY * dt
+  leap.gone += dt
+  leap.left = landsIn(inst, bird).sec
+  if (leap.vy < 0 || leap.y < landingY(inst, bird, bird.x)) return
+  if (leap.onto) return landOnStone(inst, bird)
+  const gap = gaps.find(hole => bird.x > hole.x1 && bird.x < hole.x2)
+  land(inst, bird)
+  if (gap) {
+    startLeap(bird, 0, () => throwOverGap(inst, bird, gap))
+    return
+  }
+  if ((bird.goalX - bird.x) * way < 0) bird.goalX = clearOfGaps(bird.x, gaps)
+}
+function landingY(inst, { leap }, x) {
+  return leap.onto ? leap.onto.y : groundUnder(inst, leap, x)
 }
 //
-// Lands past whatever is under it, or where it is to come down.
+// Where and how soon it comes down.
 //
-function reachOver({ x, way, ground, leap }, dangers, x1, x2) {
-  const lands = way > 0 ? leap.x2 : leap.x1
-  const from = Math.min(x, lands)
-  const to = Math.max(x, lands)
-  const isUnder = danger => isLow(danger, ground) && danger.x > from - OVER.back && danger.x < to + OVER.back
-  const under = dangers.filter(isUnder)
-  if (!under.length) return
-  const far = farEnd(under.reduce((most, danger) => (danger.x - most) * way > 0 ? danger.x : most, x), way, ground, dangers) + way * OVER.rise
-  if ((far - lands) * way <= 0) return
-  way > 0 ? leap.x2 = Math.min(x2, far) : leap.x1 = Math.max(x1, far)
+function landsIn(inst, bird) {
+  const { x, vx, leap } = bird
+  let sec = Leap.secTo(landingY(inst, bird, x) - leap.y, leap.vy)
+  sec = Leap.secTo(landingY(inst, bird, x + vx * sec) - leap.y, leap.vy)
+  return { x: x + vx * sec, sec }
+}
+function steerClear(inst, bird, dt, dangers) {
+  const { x, way, ground } = bird
+  const { x: lands, sec } = landsIn(inst, bird)
+  if (sec <= dt) return
+  const isUnder = danger => isLow(danger, ground) && Math.abs(danger.x - lands) < OVER.side
+  const under = dangers.find(isUnder)
+  const gap = inst.gaps.find(hole => lands > hole.x1 - THERE && lands < hole.x2 + THERE)
+  if (!under && !gap) return
+  const to = under ? farEnd(under.x, way, ground, dangers) + way * (OVER.side + THERE) : (way > 0 ? gap.x2 : gap.x1) + way * THERE * 2
+  const pace = Math.min(LEAP.steerMost, Math.abs(to - x) / sec)
+  bird.vx += (way * Math.max(Math.abs(bird.vx), pace) - bird.vx) * follow(LEAP.steer, dt)
 }
 //
-// The nearest low animal on its way: how far ahead it begins, where it ends (`far`), whether the bird hardly comes nearer to it (`isGoingOn`), and how much sooner it is to
-// take off as it comes at the bird.
+// Down on the ground: its legs give, a part of its pace is gone, and it runs on with the foot it put out first.
+//
+function land(inst, bird) {
+  const { leap, pose, feet } = bird
+  Leap.takeUp(bird.give, leap.vy)
+  kick(inst, bird, leap.vy)
+  inst.onStep?.(bird.x, leap.y, 1)
+  bird.vx *= LEAP.kept
+  bird.ground = landingY(inst, bird, bird.x)
+  feet.fill(bird.ground)
+  pose.phase = 0
+  bird.leap = null
+}
+//
+// Hopping up on stones, and down.
+//
+function perchesOn(stones, groundAt) {
+  return stones.map(({ edge, isShown }) => ({ ...StonePerch.find(edge, groundAt), isShown })).filter(({ line }) => line)
+}
+function goToStone(inst, bird) {
+  const isNear = ({ x, isShown }) => Math.abs(x - bird.x) < STONE.reach && isShown() && isFreeAt(inst, bird, x) &&
+    !inst.gaps.some(gap => gap.x2 + REST > Math.min(x, bird.x) && gap.x1 - REST < Math.max(x, bird.x))
+  const near = inst.perches.filter(isNear)
+  if (!near.length) return false
+  const stone = near[Math.floor(Math.random() * near.length)]
+  bird.climbTo = stone
+  bird.goalX = besideStone(stone, Math.sign(bird.x - stone.x) || 1)
+  bird.state = STATE.CLIMB
+  bird.left = STONE.reach / PACE.walk * 2
+  return true
+}
+function besideStone({ x, x1, x2 }, side) {
+  return side > 0 ? Math.max(x + STONE.off, x2 + STONE.side) : Math.min(x - STONE.off, x1 - STONE.side)
+}
+//
+// Up to the stone at a walk, round to it, and up.
+//
+function climb(inst, bird, dt) {
+  if (bird.leap) return
+  const { climbTo: stone } = bird
+  bird.left -= dt
+  if (bird.isAlert || bird.left <= 0 || !stone.isShown()) {
+    stopFor(bird, STATE.STAND, laterOf(STAND) * bird.nature.still)
+    return
+  }
+  setAim(bird, POSE.walk)
+  bird.pace = isThere(bird) ? 0 : PACE.walk * bird.nature.pace
+  bird.haste = bird.pace > 0 ? HASTE.walk : HASTE.stop
+  if (bird.pace > 0 || Math.abs(bird.vx) > STEP_FROM) return
+  turnTo(bird, Math.sign(stone.x - bird.x) || bird.way)
+  if (bird.turnT < 1) return
+  bird.vx = 0
+  setAim(bird, POSE.back)
+  startLeap(bird, STONE.crouch, () => {
+    throwTo(bird, stone.x, stone.y, STONE.high)
+    bird.leap.onto = stone
+  })
+}
+function landOnStone(inst, bird) {
+  const { leap } = bird
+  const { onto } = leap
+  Leap.takeUp(bird.give, leap.vy)
+  inst.onStep?.(bird.x, onto.y, 1)
+  bird.x = onto.x
+  bird.vx = 0
+  bird.stone = onto
+  bird.ground = onto.y
+  bird.feet.fill(onto.y)
+  bird.leap = null
+  stopFor(bird, STATE.PERCH, laterOf(STAY) * bird.nature.still)
+}
+//
+// Up there: its head up, looking about, round to the other side now and then; then down again.
+//
+function perch(inst, bird, dt) {
+  bird.pace = 0
+  bird.haste = HASTE.stop
+  setAim(bird, bird.isAlert ? POSE.alert : POSE.stand)
+  bird.hungry -= dt
+  if (bird.isAlert) return
+  bird.left -= dt
+  if (Math.random() < STONE.turn * dt) turnTo(bird, -bird.way)
+  if (bird.left > 0) return
+  const way = Math.random() < 0.5 ? 1 : -1
+  const isRoom = side => besideStone(bird.stone, side) > inst.x1 && besideStone(bird.stone, side) < inst.ownX2
+  bird.goalX = clearOfGaps(besideStone(bird.stone, isRoom(way) ? way : -way), inst.gaps)
+  bird.state = STATE.WALK
+}
+//
+// Off the stone, towards where it is to go: a hop beside it at a walk, a leap at a run.
+//
+function leapOff(inst, bird) {
+  const { stone } = bird
+  const way = Math.sign(bird.goalX - bird.x) || bird.way
+  turnTo(bird, way)
+  const isCalm = bird.pace <= PACE.walk * 2
+  if (isCalm && bird.turnT < 1) return
+  const to = Math.max(inst.x1, Math.min(inst.x2, besideStone(stone, way) + (isCalm ? 0 : way * STONE.far)))
+  startLeap(bird, isCalm ? STONE.crouch / 2 : STONE.start, () => throwTo(bird, to, inst.groundAt(to), STONE.high / 2))
+}
+//
+// The nearest low animal on its way: how far ahead it begins and ends (`end`), how high it is, how fast the bird comes at it (`closing`), and whether it hardly does (`isGoingOn`).
 //
 function lowAhead(bird, way, dangers, dt) {
   const { x, ground, goalX, lowAt, lowWas } = bird
@@ -1380,7 +1576,15 @@ function lowAhead(bird, way, dangers, dt) {
   const isSame = Math.abs(lowWas - near) < OVER.link && bird.age - lowAt < dt * 2
   const pace = Math.max(1, Math.abs(bird.vx))
   const closing = isSame ? (lowWas - near) / dt : pace
-  return { ahead: near, far: farEnd(x + way * near, way, ground, dangers), isGoingOn: isSame && closing < OVER.slow && pace > LEAP.least && near < OVER.rise * 2, sooner: Math.max(1, Math.min(OVER.soonest, closing / pace)) }
+  const end = (farEnd(x + way * near, way, ground, dangers) - x) * way
+  return { ahead: near, end, high: highOf(bird, way, near, end, dangers), closing: Math.max(OVER.slow, closing), isGoingOn: isSame && closing < OVER.slow && pace > LEAP.least && near < OVER.near }
+}
+//
+// How high over its own ground the tallest of them is, and some more.
+//
+function highOf({ x, ground }, way, near, end, dangers) {
+  const isOne = danger => isLow(danger, ground) && (danger.x - x) * way >= near && (danger.x - x) * way <= end
+  return dangers.reduce((most, danger) => (isOne(danger) ? Math.max(most, (ground - danger.y) * OVER.tall) : most), 0) + OVER.clear
 }
 function farEnd(x, way, ground, dangers) {
   const next = dangers.reduce((far, danger) => (isLow(danger, ground) && (danger.x - far) * way > 0 && (danger.x - far) * way < OVER.link ? danger.x : far), x)
@@ -1390,39 +1594,39 @@ function isLow({ y }, ground) {
   return Math.abs(ground - y) < LEAP.low
 }
 //
-// How high in its leap it is now: 0 … 1.
-//
-function leapShare({ leap, x }) {
-  if (!leap) return 0
-  const rise = leap.rise ?? (leap.x2 - leap.x1) / 2
-  const up = Math.max(0, Math.min(1, (x - leap.x1) / rise, (leap.x2 - x) / rise))
-  return up * (2 - up)
-}
-//
 // The ground under it; over a hole, a line from the one edge to the other.
 //
-function groundUnder({ groundAt }, { leap, x }) {
-  if (!leap?.isGap) return groundAt(x)
-  const gone = (x - leap.x1) / (leap.x2 - leap.x1)
-  return groundAt(leap.x1) * (1 - gone) + groundAt(leap.x2) * gone
+function groundUnder({ gaps, groundAt }, leap, x) {
+  const gap = leap.overGap ?? gaps.find(({ x1, x2 }) => x > x1 && x < x2)
+  if (!gap || x <= gap.x1 || x >= gap.x2) return groundAt(x)
+  const gone = (x - gap.x1) / (gap.x2 - gap.x1)
+  return groundAt(gap.x1) * (1 - gone) + groundAt(gap.x2) * gone
+}
+//
+// What a foot of it stands on: the soil, or the stone it is up on.
+//
+function standsOn({ groundAt }, { stone }, x) {
+  return stone ? StonePerch.topAt(stone, x) : groundAt(x)
 }
 //
 // Every part of it goes over to where it is meant to be by and by: nothing of it ever jumps.
 //
 function settlePose(inst, bird, dt) {
-  const { pose, aim } = bird
+  const { pose, give } = bird
+  const isUp = Boolean(bird.leap?.isUp)
+  const aim = isUp ? Leap.poseOf(bird.vx, bird.leap.vy) : bird.aim
   const pace = Math.abs(bird.vx)
-  const isIdle = bird.state === STATE.STAND || bird.state === STATE.SUN || (bird.state === STATE.TRAIL && !bird.isTrailing && bird.tapLeft <= 0)
+  const isIdle = bird.state === STATE.STAND || bird.state === STATE.PERCH || bird.state === STATE.SUN || (bird.state === STATE.TRAIL && !bird.isTrailing && bird.tapLeft <= 0)
   pose.rush = Math.max(0, Math.min(1, (pace - PACE.walk) / (FULL_RUN - PACE.walk)))
   pose.going = Math.min(1, pace / GOING_FULL)
   const wasPhase = pose.phase
-  pose.phase = (pose.phase + dt * Math.max(pace, pace && GOING_FULL) / (RunnerBird.strideOf(pose.rush) * pose.size)) % 1
+  isUp || (pose.phase = (pose.phase + dt * Math.max(pace, pace && GOING_FULL) / (RunnerBird.strideOf(pose.rush) * pose.size)) % 1)
   Math.floor(wasPhase * 2) !== Math.floor(pose.phase * 2) && pace > STEP_FROM && !bird.leap && inst.onStep?.(bird.x, bird.ground, pose.rush)
   look(bird, isIdle, dt)
-  const step = Math.cos(pose.phase * 2 * TAU) * pose.going
-  const share = leapShare(bird)
-  bird.high += (share * (bird.leap?.high ?? 0) - bird.high) * follow(RATE.leap, dt)
-  pose.leap += (Math.min(1, share * 2) - pose.leap) * follow(RATE.leap, dt)
+  const step = isUp ? 0 : Math.cos(pose.phase * 2 * TAU) * pose.going
+  isUp && Leap.setLegs(pose.legs, bird.leap.gone, bird.leap.left)
+  pose.leap += ((isUp ? 1 : 0) - pose.leap) * follow(RATE.leap, dt)
+  Leap.updateGive(give, Boolean(bird.leap) && !isUp, dt)
   const isPecking = bird.state === STATE.PECK || (bird.state === STATE.TRAIL && bird.tapLeft > 0) || (bird.state === STATE.BITE && bird.left > 0)
   pose.gape += (bird.wantGape - pose.gape) * follow(RATE.gape, dt)
   const quick = follow(isPecking ? RATE.peck : RATE.body, dt)
@@ -1431,7 +1635,7 @@ function settlePose(inst, bird, dt) {
   pose.pitch += (aim.pitch - pose.pitch) * quick
   pose.headYaw += (bird.wantYaw - pose.headYaw) * follow(RATE.head, dt)
   pose.nod = bird.nod + step * BOB.walk * (1 - pose.rush) + (bird.mouthful > 0 ? Math.sin(bird.chewed * TAU) * CHEW.nod : 0)
-  pose.lift = step * BOB.run * pose.rush - bird.down
+  pose.lift = step * BOB.run * pose.rush - bird.down - give.at
   bird.age += dt
   const puff = (bird.state === STATE.SUN ? 1 : 0) + BREATH.by * (1 + Math.sin(bird.age * BREATH.hz * TAU))
   pose.puff += (puff - pose.puff) * follow(RATE.puff, dt)
@@ -1445,20 +1649,26 @@ function settlePose(inst, bird, dt) {
 // Each foot stands on the ground right under itself, the body midway between them; it squats when one is far below the other.
 //
 function setFeet(inst, bird, dt) {
-  const { pose, feet } = bird
-  const under = groundUnder(inst, bird)
+  const { pose, feet, leap } = bird
+  if (leap?.isUp) {
+    bird.ground = groundUnder(inst, leap, bird.x)
+    pose.y = leap.y
+    pose.feet.fill(0)
+    for (let i = 0; i < feet.length; i++) pose.tilts[i] -= pose.tilts[i] * follow(RATE.foot, dt)
+    return
+  }
   for (let i = 0; i < feet.length; i++) {
     const x = RunnerBird.footX(pose, i)
-    const toes = bird.leap ? under : inst.groundAt(x + bird.way * SOLE.toes)
-    const heel = bird.leap ? under : inst.groundAt(x - bird.way * SOLE.heel)
+    const toes = standsOn(inst, bird, x + bird.way * SOLE.toes)
+    const heel = standsOn(inst, bird, x - bird.way * SOLE.heel)
     const ground = (heel * SOLE.toes + toes * SOLE.heel) / (SOLE.toes + SOLE.heel)
     const tilt = Math.max(-SOLE.most, Math.min(SOLE.most, Math.atan2(toes - heel, SOLE.toes + SOLE.heel)))
     feet[i] += (ground - feet[i]) * follow(RATE.foot, dt)
     pose.tilts[i] += (tilt - pose.tilts[i]) * follow(RATE.foot, dt)
   }
-  bird.ground += ((bird.leap ? under : (feet[0] + feet[1]) / 2) - bird.ground) * follow(RATE.ground, dt)
+  bird.ground += ((feet[0] + feet[1]) / 2 - bird.ground) * follow(RATE.ground, dt)
   const stand = Math.max(bird.ground, feet[0] - LEG_GIVE, feet[1] - LEG_GIVE)
-  pose.y = stand - bird.high
+  pose.y = stand
   for (let i = 0; i < feet.length; i++) pose.feet[i] = feet[i] - stand
 }
 //

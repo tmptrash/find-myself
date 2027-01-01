@@ -45,24 +45,25 @@ const GROUND = { len: 420, fine: 0.28, fineLen: 130 }
  * @param {number} x1 - Left end
  * @param {number} x2 - Right end
  * @param {number} every - The row's step (px): about as far apart its groups' trees stand
+ * @param {() => number} rng - Random in [0, 1)
  * @param {(x: number) => number} [placeAt] - Where what is planned for an X really stands
  * @returns {Array<{x: number, kind: string, tall: number, turn: number}>} The trees, each with its height (of the usual one) and its turn (rad, over 0: to the right)
  */
-export function plan(x1, x2, every, placeAt = x => x) {
+export function plan(x1, x2, every, rng, placeAt = x => x) {
   const trees = []
-  let round = newRound()
-  round.length -= Math.floor(Math.random() * round.length)
-  let x = x1 + Math.random() * every * CLEARING.least
+  let round = newRound(rng)
+  round.length -= Math.floor(rng() * round.length)
+  let x = x1 + rng() * every * CLEARING.least
   while (x < x2) {
-    round.length || (round = newRound())
+    round.length || (round = newRound(rng))
     const group = round.pop()
-    const mirror = Math.random() < 0.5
+    const mirror = rng() < 0.5
     const wide = group[group.length - 1][0]
     group.forEach(([at, kind]) => {
-      const off = (mirror ? wide - at : at) + (Math.random() - 0.5) * 2 * STRAY
-      trees.push({ x: placeAt(x + off * every), kind, ...shapeOf(SHAPES[kind]) })
+      const off = (mirror ? wide - at : at) + (rng() - 0.5) * 2 * STRAY
+      trees.push({ x: placeAt(x + off * every), kind, ...shapeOf(SHAPES[kind], rng) })
     })
-    x += (wide + CLEARING.least + Math.random() * CLEARING.range) * every
+    x += (wide + CLEARING.least + rng() * CLEARING.range) * every
   }
   return trees.sort((a, b) => b.tall - a.tall)
 }
@@ -72,11 +73,12 @@ export function plan(x1, x2, every, placeAt = x => x) {
  * @param {number} x1 - Left end
  * @param {number} x2 - Right end
  * @param {number} every - How far apart they stand (px)
+ * @param {() => number} rng - Random in [0, 1)
  * @returns {Array<Object>} The trees, as plan()'s
  */
-export function saplings(x1, x2, every) {
+export function saplings(x1, x2, every, rng) {
   const trees = []
-  for (let x = x1; x < x2; x += every) trees.push({ x: x + (Math.random() - 0.5) * 2 * SAPLING.stray * every, kind: KIND.YOUNG, ...shapeOf(SAPLING) })
+  for (let x = x1; x < x2; x += every) trees.push({ x: x + (rng() - 0.5) * 2 * SAPLING.stray * every, kind: KIND.YOUNG, ...shapeOf(SAPLING, rng) })
   return trees
 }
 
@@ -94,13 +96,13 @@ export function groundUp(x, up, seed) {
 //
 // Every group once, a giant's after each other one but the last: two rounds on end keep their giants apart too.
 //
-function newRound() {
-  const giants = shuffledCopy(GIANT_GROUPS)
-  return shuffledCopy(GROUPS).flatMap((group, i) => giants[i] ? [group, giants[i]] : [group])
+function newRound(rng) {
+  const giants = shuffledCopy(GIANT_GROUPS, rng)
+  return shuffledCopy(GROUPS, rng).flatMap((group, i) => giants[i] ? [group, giants[i]] : [group])
 }
-function shapeOf({ tall, turn }) {
-  return { tall: between(tall), turn: between(turn) * (Math.random() < 0.5 ? -1 : 1) }
+function shapeOf({ tall, turn }, rng) {
+  return { tall: between(tall, rng), turn: between(turn, rng) * (rng() < 0.5 ? -1 : 1) }
 }
-function between([least, most]) {
-  return least + Math.random() * (most - least)
+function between([least, most], rng) {
+  return least + rng() * (most - least)
 }

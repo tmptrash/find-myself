@@ -232,13 +232,14 @@ export function releaseForestPictureTrees() {
  * @param {number} at.scale - World px per picture px
  * @param {number} at.step - About how far apart they stand (px)
  * @param {number} at.top - Y over which nothing is seen: what is higher is not drawn
+ * @param {() => number} at.rng - Random in [0, 1)
  * @returns {{perches: Array<Array<{x: number, y: number}>>, crowns: Array<{x1: number, y1: number, x2: number, y2: number}>, seats: Array<{x: number, y: number}>}} Tree by tree where birds may sit, the boxes of the crowns, and where the dead branches on the trunks are
  */
-export function drawForestPictureTrees(ctx, sheetId, trees, { baseAt, scale, step, top }) {
+export function drawForestPictureTrees(ctx, sheetId, trees, { baseAt, scale, step, top, rng }) {
   if (!Object.keys(SHEETS).every(id => ready[id])) return { perches: [], crowns: [], seats: [] }
   const rounds = {}
   const brush = document.createElement('canvas')
-  const planned = trees.map(shape => standing(shape, sheetId, rounds, Math.round(shape.x), baseAt, scale))
+  const planned = trees.map(shape => standing(shape, sheetId, rounds, Math.round(shape.x), baseAt, scale, rng))
   const placed = planned.filter(({ kind }) => kind !== KIND.DEAD)
   planned.forEach(own => own.kind === KIND.DEAD && findRoom(own, placed, step, baseAt) && placed.push(own))
   const stood = planned.filter(own => placed.includes(own))
@@ -257,21 +258,21 @@ export function drawForestPictureTrees(ctx, sheetId, trees, { baseAt, scale, ste
 // at its height among the row's (`usual`: the row's trees'). `s`: px a picture px, `sx`: the same, under 0 when mirrored;
 // `sink`: how deep its foot goes for its lifted end to be in the ground.
 //
-function standing(shape, rowSheetId, rounds, x, baseAt, scale) {
+function standing(shape, rowSheetId, rounds, x, baseAt, scale, rng) {
   const sheetId = OWN_SHEETS[shape.kind] ?? rowSheetId
   const sheet = SHEETS[sheetId]
   const rowSheet = SHEETS[rowSheetId]
   const fits = FITS[shape.kind] ?? sheet.trees.map((_, i) => i)
-  rounds[shape.kind]?.length || (rounds[shape.kind] = shuffledCopy(fits))
+  rounds[shape.kind]?.length || (rounds[shape.kind] = shuffledCopy(fits, rng))
   const index = rounds[shape.kind].pop()
   const h = sheet.foot - sheet.top
   const usual = (rowSheet.foot - rowSheet.top) * rowSheet.scale * scale
   const s = usual / h * shape.tall
-  const sx = s * (Math.random() < MIRROR_SHARE ? -1 : 1)
+  const sx = s * (rng() < MIRROR_SHARE ? -1 : 1)
   const cos = Math.cos(shape.turn)
   const sin = Math.sin(shape.turn)
   const half = sheet.footHalf * s
-  return { ...shape, sheetId, index, tree: sheet.trees[index], picture: ready[sheetId][index], x, y: footY(baseAt, x, half), half, s, sx, cos, sin, sink: half * Math.abs(sin), h, height: usual * shape.tall, seats: [] }
+  return { ...shape, rng, sheetId, index, tree: sheet.trees[index], picture: ready[sheetId][index], x, y: footY(baseAt, x, half), half, s, sx, cos, sin, sink: half * Math.abs(sin), h, height: usual * shape.tall, seats: [] }
 }
 //
 // A broad foot stands as low as the lowest ground under it.
@@ -352,9 +353,9 @@ function paintTree(ctx, brush, own, sheetId, top, wood) {
     own2d.fillStyle = veil
     own2d.fillRect(0, 0, brush.width, brush.height)
   }
-  own2d.globalAlpha = between(TINT)
+  own2d.globalAlpha = between(TINT, own.rng)
   const tints = CFG.visual.forest.backTrees.tints
-  own2d.fillStyle = tints[Math.floor(Math.random() * tints.length)]
+  own2d.fillStyle = tints[Math.floor(own.rng() * tints.length)]
   own2d.fillRect(0, 0, brush.width, brush.height)
   ctx.drawImage(brush, x - reach, y - seen)
 }
@@ -368,7 +369,7 @@ function paintPicture(ctx, own, wood) {
   ctx.drawImage(picture, tree.x - tree.footX, -h)
   ctx.restore()
   const isDry = kind === KIND.USUAL || kind === KIND.LEANING
-  isDry && Math.random() < DRY.share && paintDryBranches(ctx, own, wood)
+  isDry && own.rng() < DRY.share && paintDryBranches(ctx, own, wood)
 }
 //
 // Dead branches low on a trunk, each noted in the row's `branches` (points in the row), a bird's place on it in the tree's `seats`.
@@ -376,7 +377,7 @@ function paintPicture(ctx, own, wood) {
 function paintDryBranches(ctx, own, { trees, branches }) {
   const { wood, woodEdge } = CFG.visual.forest.backTrees
   const colors = { wood: wood[own.sheetId], edge: woodEdge[own.sheetId] }
-  let left = 1 + Math.floor(Math.random() * DRY.most)
+  let left = 1 + Math.floor(own.rng() * DRY.most)
   for (let i = 0; i < DRY.tries && left; i++) {
     const branch = DryBranch.layOut(planBranch(own))
     if (!branch) continue
@@ -389,12 +390,12 @@ function paintDryBranches(ctx, own, { trees, branches }) {
   }
 }
 function planBranch(own) {
-  const side = Math.random() < 0.5 ? -1 : 1
+  const side = own.rng() < 0.5 ? -1 : 1
   return {
     edgeAt: y => trunkEdgeAt(own, -y, side),
-    y: -(DRY.from + Math.random() * DRY.range) * own.height,
-    angle: side * (DRY.out + (Math.random() - 0.5) * DRY.sway),
-    len: between(DRY.len) * own.height,
+    y: -(DRY.from + own.rng() * DRY.range) * own.height,
+    angle: side * (DRY.out + (own.rng() - 0.5) * DRY.sway),
+    len: between(DRY.len, own.rng) * own.height,
     thick: own.height * DRY.thick,
     line: DRY.line * own.s
   }
@@ -422,8 +423,8 @@ function trunkEdgeAt(own, up, side) {
   while (off <= most && solid[(foot + off * step) * RGBA + 3] >= TRUNK_SOLID_ALPHA) off++
   return off && off <= most ? off * step * sx : null
 }
-function between([least, most]) {
-  return least + Math.random() * (most - least)
+function between([least, most], rng) {
+  return least + rng() * (most - least)
 }
 //
 // A standing tree's perches, those on its dead branches too, which no later tree of its row hides.

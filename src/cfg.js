@@ -491,6 +491,8 @@ export const CFG = {
         appleBug: {
           pupil: '#211C1B',
           glint: '#F6F1EA',
+          lid: '#9A9044',              // Its eyelid, of the head's skin round the eye
+          lidEdge: '#4B4420',          // Its edge, as it sleeps
           farTint: '#D2D2D2',          // Its far legs, darker than the near ones
           mouth: '#7A3A3C',            // The inside of its open mouth
           throat: '#3E1C1E',           // The same deep in it

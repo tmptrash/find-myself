@@ -164,6 +164,24 @@ const APPLE_BUG = {
   wanderMax: 10,
   wanderReach: 170,                 // Past the trunk's middle
   //
+  // Sleep on the stump: `share` of its outings, once waitMin..waitMax s have gone since it was up there, with no hero, runner bird
+  // or centipede within calmReach of it. It looks round up there, sleeps sleepMin..sleepMax s, and wakes as soon as one of them is within
+  // wakeReach. downSec: what it may need to get down again, kept to spare for its way home before the centipede.
+  //
+  nap: {
+    share: 0.4,
+    waitMin: 10,
+    waitMax: 22,
+    calmReach: 300,
+    wakeReach: 210,
+    lookMin: 1,
+    lookMax: 2,
+    sleepMin: 14,
+    sleepMax: 28,
+    downSec: 0.9,
+    climb: { speed: 120, dashMin: 0.5, dashMax: 0.9, pauseMin: 0.04, pauseMax: 0.14 }
+  },
+  //
   // Apples it notices: falling or lying from this far left of its tree's trunk to the first stone at least so wide
   // past the stump, no farther from the stump than appleRight.
   //
@@ -242,8 +260,17 @@ const LAYERS = {
   marker: '#ffd166',
   joint: '#ff5a5a'
 }
+//
+// The start number of the forest's luck (utils/forest-layout-random.js): where the bomb trees, the stalk-eyes, the stones, the mushrooms,
+// the clouds and the trees behind stand. The same whole number: the same forest at every load, another number: another
+// forest, null: another one at every load.
+//
+const LAYOUT = {
+  seed: 1
+}
 
 export const FOREST_CFG = {
+  layout: LAYOUT,
   layers: LAYERS,
   lakeWater: LAKE_WATER,
   waterFlower: WATER_FLOWER,

@@ -4,6 +4,7 @@ import * as StripMesh from '../../../utils/strip-mesh.js'
 import * as TubeMesh from '../../../utils/tube-mesh.js'
 import * as TunnelPicture from '../utils/forest-bug-tunnel-picture.js'
 import * as Way from '../utils/forest-bug-way.js'
+import * as StumpWay from '../utils/forest-bug-stump.js'
 import * as Hunt from '../utils/forest-bug-hunt.js'
 import * as WalkLine from '../utils/forest-walk-line.js'
 import * as Ants from './ants.js'
@@ -65,6 +66,10 @@ import { getRGB } from '../../../utils/helper.js'
 // waits there till it has been quiet for a while — whatever falls up there.
 // The hero just standing there keeps it in the same way till he has gone.
 //
+// Now and then, with nobody near the stump, it climbs up on it, looks round, lies down with its tail over the
+// edge and sleeps (see NAP). The hero, a runner bird or the centipede coming up to it wakes it, and it is down
+// again and off, away from them.
+//
 const STATES = {
   REST: 'rest',
   DESCEND: 'descend',
@@ -85,7 +90,9 @@ const STATES = {
   TO_DROP: 'toDrop',
   BITE: 'bite',
   DODGE: 'dodge',
-  PEEK: 'peek'
+  PEEK: 'peek',
+  TO_STUMP: 'toStump',
+  NAP: 'nap'
 }
 const UNDERGROUND = new Set([STATES.REST, STATES.DESCEND, STATES.ASCEND, STATES.TUNNEL,
   STATES.STORE, STATES.EAT, STATES.OUT, STATES.DEEPER, STATES.PEEK])
@@ -113,7 +120,8 @@ const PLANS = {
   LAKE: 'lake',
   FIELD: 'field',
   WANDER: 'wander',
-  APPLE: 'apple'
+  APPLE: 'apple',
+  NAP: 'nap'
 }
 //
 // With a trampoline mushroom east of the tree its grounds reach on past it:
@@ -179,7 +187,7 @@ const HOMEWARD = new Set([STATES.FLEE, STATES.CARRY, STATES.SINK, STATES.DESCEND
 // makes it freeze, crouch or run), and the stages of that wariness.
 //
 const WATCHFUL = new Set([STATES.HUNT, STATES.WANDER, STATES.APPLE, STATES.GRAB,
-  STATES.TO_DROP, STATES.BITE, STATES.DODGE])
+  STATES.TO_DROP, STATES.BITE, STATES.DODGE, STATES.TO_STUMP])
 const WARY = { FREEZE: 'freeze', CROUCH: 'crouch' }
 //
 // Peeking out of the burrow after a scare: it rises to the lip, looks, and
@@ -384,6 +392,20 @@ const ANT_R = 1.8
 //
 const REAR = { sec: 0.45, down: 0.25, before: 160, tall: 120, lean: 0.12, ease: 58, feet: 5, grip: 19, raise: 0.25 }
 //
+// Its sleep on the stump (PARAMS.nap; its way up there: forest-bug-stump.js). It goes over from the ground to that way and back in
+// `ease` s. Its eyes shut at `shut` and open at `open` (`openHurried` with somebody by it), shares a second; only with them open by
+// `awake` does it stir. Asleep it lies `drop` px lower, its belly on the wood, and breathes slower (`breath`: shares of
+// its waking pace and depth), its tail still. Looking round up there it holds its neck up by `raise`. One that
+// comes so high over the cut at the most is by it (`high`, px).
+//
+const NAP = { ease: 0.14, shut: 1.1, open: 2, openHurried: 7, awake: 0.35, drop: 5, breath: { pace: 0.5, deep: 2.1 }, raise: 0.7, high: 200 }
+//
+// Its eyelid: as far beyond the eye's white as LID_OVER of it, in LID_PARTS pieces across, its edge LID_EDGE px thick.
+//
+const LID_OVER = 1.06
+const LID_PARTS = 10
+const LID_EDGE = 1.1
+//
 // No foot steps nearer to the lake's edge than this: the ground ends there.
 //
 const SHORE_FOOT = 3
@@ -571,6 +593,8 @@ const pictureByK = new WeakMap()
  * @param {Object} [cfg.flower] - Water flower inst (its falling water scares the bug)
  * @param {Object} [cfg.predator] - Crawler inst
  * @param {() => boolean} [cfg.isCrawlerAsleep] - It lies in its den: the bug has no fear of it then
+ * @param {() => ({x: number, y: number}|null)} [cfg.heroAt] - Where the hero is, null while he is not to be seen: it never sleeps near him
+ * @param {() => Array<{x: number, y: number}>} [cfg.runnersAt] - Where the runner birds are: nor near them
  * @param {number} cfg.lastTreeX - World X of the right big tree's trunk: it runs no farther than that
  * @param {number} cfg.appleEndX - World X it goes for an apple on the ground up to, no farther (appleEnd)
  * @param {Object} [cfg.ants] - The forest's ants (ants.js): it eats one now and then (see setAnts)
@@ -581,7 +605,7 @@ const pictureByK = new WeakMap()
  * @returns {Object|null} Bug inst (null if its pictures are not baked)
  */
 export function create(cfg) {
-  const { k, holeX, groundY, groundLine, lakeX2, treeX, levelInst, midges = null, ants = null, flower = null, predator = null, fieldTrampX = null, sound = null, lastTreeX, appleEndX, isCrawlerAsleep = null, onStep = null } = cfg
+  const { k, holeX, groundY, groundLine, lakeX2, treeX, levelInst, midges = null, ants = null, flower = null, predator = null, fieldTrampX = null, sound = null, lastTreeX, appleEndX, isCrawlerAsleep = null, heroAt = null, runnersAt = null, onStep = null } = cfg
   const baked = pictureByK.get(k)
   if (!baked) return null
   const { bug, tunnel } = baked
@@ -612,6 +636,10 @@ export function create(cfg) {
     way: null,
     onWay: 1,
     stump: null,
+    perch: { laid: null, isOn: false, u: 0, shift: 0, share: 0, side: 0 },
+    nap: { wait: randomIn(PARAMS.nap.waitMin, PARAMS.nap.waitMax), lookLeft: 0, left: 0, lids: 0 },
+    heroAt,
+    runnersAt,
     stalk: null,
     rear: { share: 0, way: null, ways: null },
     ground: null,
@@ -651,6 +679,8 @@ export function create(cfg) {
     farTint: getRGB(k, COLORS.farTint),
     pupilColor: getRGB(k, COLORS.pupil),
     glintColor: getRGB(k, COLORS.glint),
+    lidColor: getRGB(k, COLORS.lid),
+    lidEdgeColor: getRGB(k, COLORS.lidEdge),
     deepColor: getRGB(k, COLORS.deep),
     tint: k.rgb(TINT_FULL, TINT_FULL, TINT_FULL),
     farShade: k.rgb(TINT_FULL, TINT_FULL, TINT_FULL),
@@ -678,6 +708,7 @@ export function create(cfg) {
     rise: 0,
     rush: { t: 0, dur: RUN_IN_DURATION, fromX: 0, toX: 0 },
     time: 0,
+    breathAt: 0,
     x: 0,
     goalX: 0,
     facing: 1,
@@ -860,12 +891,13 @@ export function setAnts(inst, ants) {
 }
 
 /**
- * Gives it the stump, made after it, to put its front feet up on after the fireflies over it.
+ * Gives it the stump, made after it, to put its front feet up on after the fireflies over it, and to sleep on.
  * @param {Object} inst - Apple bug inst
- * @param {{x1: number, x2: number}} stump - The stump's sides (world X)
+ * @param {{x1: number, x2: number, y: number}} stump - The stump's cut (world px)
  */
 export function setStump(inst, stump) {
   inst.stump = stump
+  inst.perch.laid = StumpWay.create({ stump, standAt: inst.standAt, zoom: inst.zoom, high: Pose.middleHigh(inst.bug.unit) * inst.zoom, front: inst.bug.reach.low * inst.zoom })
   inst.rear.ways = { left: rearWay(inst, 1), right: rearWay(inst, -1) }
 }
 
@@ -971,6 +1003,8 @@ function onUpdate(inst) {
   //
   if (dt <= 0) return
   inst.time += dt
+  inst.breathAt += dt * BREATH_SPEED * (1 - (1 - NAP.breath.pace) * inst.nap.lids)
+  updateNap(inst, dt)
   IN_CAVE.has(inst.state) && (inst.hideLeft -= dt)
   inst.hushLeft = Math.max(0, inst.hushLeft - dt)
   updateBehaviour(inst, dt)
@@ -993,6 +1027,7 @@ function updateBehaviour(inst, dt) {
   if ((inst.wary || inst.bombCowerLeft > 0) && WATCHFUL.has(inst.state)) return tickWary(inst, dt)
   updatePanic(inst)
   UNDERGROUND.has(inst.state) && (crawlerRunsOver(inst) || comesOutLate(inst)) && hideFromRun(inst)
+  if (inst.perch.isOn && inst.state !== STATES.NAP) return tickGetDown(inst, dt)
   TUNNEL_ALERT.has(inst.state) && inst.hushLeft <= 0 && !inst.rushingOut && !inst.scared && findApple(inst) && rushOutOfTunnel(inst)
   switch (inst.state) {
     case STATES.REST: return tickRest(inst)
@@ -1015,6 +1050,8 @@ function updateBehaviour(inst, dt) {
     case STATES.BITE: return tickBite(inst, dt)
     case STATES.DODGE: return tickDodge(inst, dt)
     case STATES.PEEK: return tickPeek(inst, dt)
+    case STATES.TO_STUMP: return tickToStump(inst, dt)
+    case STATES.NAP: return tickNap(inst, dt)
   }
 }
 function isAtMouth(inst, x, footY, reach, high) {
@@ -1057,13 +1094,7 @@ function tickRest(inst) {
 function tickEmerge(inst, dt) {
   if (tickRush(inst, dt) < 1) return
   if (inst.plan === PLANS.APPLE && claimApple(inst)) return
-  if (inst.plan === PLANS.LAKE || inst.plan === PLANS.FIELD) {
-    startHunt(inst)
-    return
-  }
-  inst.stateLeft = randomIn(PARAMS.wanderMin, PARAMS.wanderMax)
-  inst.goalX = wanderGoal(inst)
-  inst.state = STATES.WANDER
+  setOut(inst)
 }
 //
 // Walks to its hunting spot (on the shore facing the lake, or past the
@@ -1688,13 +1719,17 @@ function biteDrop(inst) {
   inst.dropBiteWanted = false
 }
 //
-// Done with what it was doing out there: on to the next outing (lake or
-// stroll) instead of going in.
+// Done with what it was doing out there: on to the next outing (lake,
+// stroll or the stump) instead of going in.
 //
 function startOuting(inst) {
   inst.plan = pickOutingPlan(inst)
-  if (inst.plan !== PLANS.WANDER) {
-    startHunt(inst)
+  setOut(inst)
+}
+function setOut(inst) {
+  if (inst.plan === PLANS.LAKE || inst.plan === PLANS.FIELD) return startHunt(inst)
+  if (inst.plan === PLANS.NAP) {
+    inst.state = STATES.TO_STUMP
     return
   }
   inst.stateLeft = randomIn(PARAMS.wanderMin, PARAMS.wanderMax)
@@ -1702,10 +1737,11 @@ function startOuting(inst) {
   inst.state = STATES.WANDER
 }
 //
-// An outing without an apple: past the trampoline (FIELD_SHARE, when there
+// An outing without an apple: to the stump to sleep (PARAMS.nap.share, when it may), past the trampoline (FIELD_SHARE, when there
 // is one), over the lake (lakeShare of the rest) or a stroll.
 //
 function pickOutingPlan(inst) {
+  if (inst.nap.wait <= 0 && isStumpCalm(inst) && Math.random() < PARAMS.nap.share) return PLANS.NAP
   if (isFieldSafe(inst) && Math.random() < FIELD_SHARE) return PLANS.FIELD
   return Math.random() < PARAMS.lakeShare ? PLANS.LAKE : PLANS.WANDER
 }
@@ -1720,6 +1756,161 @@ function startHunt(inst) {
   inst.standLeft = randomIn(PARAMS.standMin, PARAMS.standMax)
   inst.stateLeft = randomIn(PARAMS.huntMin, PARAMS.huntMax)
   inst.state = STATES.HUNT
+}
+//
+// To the side of the stump it is on, and up it; somebody coming near meanwhile, it finds something else to do.
+//
+function tickToStump(inst, dt) {
+  if (claimApple(inst) || startToDrop(inst)) return
+  if (!isStumpCalm(inst)) return startOuting(inst)
+  const { perch, rear, x } = inst
+  const side = x < stumpMiddle(inst) ? -1 : 1
+  inst.goalX = perch.laid.beside[side]
+  walk(inst, dt, PARAMS.stroll) && rear.share <= 0 && perch.share <= 0 && getOnStump(inst)
+}
+function stumpMiddle({ stump }) {
+  return (stump.x1 + stump.x2) / 2
+}
+//
+// Nobody up on the stump or near it, and time enough to be home before the centipede from there.
+//
+function isStumpCalm(inst) {
+  if (!inst.perch.laid) return false
+  const x = stumpMiddle(inst)
+  return isSafeAt(inst, x, STRAY_KEEP + PARAMS.nap.downSec) && !crawlerNear(inst, x, PARAMS.nap.calmReach) && !someoneNear(inst, x, PARAMS.nap.calmReach)
+}
+function crawlerNear(inst, x, reach) {
+  return Boolean(crawlerHead(inst)) && inst.predator.segments.some(seg => Math.abs(seg.x - x) <= reach)
+}
+//
+// The hero or a runner bird within reach of the stump and no higher over it than NAP.high; null: none of them.
+//
+function someoneNear(inst, x, reach) {
+  const isNear = at => Math.abs(at.x - x) <= reach && at.y >= inst.stump.y - NAP.high * inst.zoom
+  const hero = inst.heroAt?.()
+  if (hero && isNear(hero)) return hero
+  return inst.runnersAt?.().find(isNear) ?? null
+}
+//
+// From the ground onto its way over the stump: its feet keep their places, counted along that way from now on.
+//
+function getOnStump(inst) {
+  const { perch, nap } = inst
+  perch.isOn = true
+  perch.side = 0
+  perch.u = Way.onFloor(perch.laid.way, inst.x)
+  perch.shift = perch.u - inst.x
+  shiftFeet(inst, perch.shift)
+  nap.lookLeft = randomIn(PARAMS.nap.lookMin, PARAMS.nap.lookMax)
+  nap.left = randomIn(PARAMS.nap.sleepMin, PARAMS.nap.sleepMax)
+  nap.wait = nap.lookLeft + nap.left + randomIn(PARAMS.nap.waitMin, PARAMS.nap.waitMax)
+  inst.dash.active = false
+  inst.dash.pauseLeft = 0
+  inst.state = STATES.NAP
+}
+function shiftFeet({ legs }, by) {
+  for (const leg of legs) {
+    leg.footU += by
+    leg.fromU += by
+    leg.toU += by
+  }
+}
+//
+// Up to its place on the cut, a look round, then it sleeps till it has had enough, an apple falls or somebody comes.
+//
+function tickNap(inst, dt) {
+  if (wakeFrom(inst) || claimApple(inst) || startToDrop(inst)) return
+  const { perch, nap } = inst
+  const gap = perch.laid.top[inst.facing] - perch.u
+  if (Math.abs(gap) > ARRIVE_DIST) {
+    perch.u += stride(inst, dt, PARAMS.nap.climb, gap)
+    return
+  }
+  inst.vx = 0
+  inst.dash.pauseLeft = 0
+  nap.lookLeft -= dt
+  if (nap.lookLeft > 0) return
+  nap.left -= dt
+  inst.liftTarget = PARAMS.bodyLift - NAP.drop
+  inst.pitchTarget = 0
+  restHead(inst)
+  if (nap.left > 0) return
+  newPose(inst)
+  startOuting(inst)
+}
+//
+// Somebody coming up to the stump: off from the centipede, home or aside, and aside from the hero or a bird. Whether it is.
+//
+function wakeFrom(inst) {
+  const { x } = inst
+  if (crawlerRunsOver(inst) || crawlerAround(inst, PARAMS.nap.wakeReach) || !isSafeAt(inst, x, PARAMS.nap.downSec)) {
+    newPose(inst)
+    fleeFromCrawler(inst)
+    return true
+  }
+  const other = someoneNear(inst, x, PARAMS.nap.wakeReach)
+  if (!other) return false
+  newPose(inst)
+  runAside(inst, groundSpot(inst, x + (Math.sign(x - other.x) || 1) * HERO_DODGE_DIST))
+  return true
+}
+//
+// Off the stump, on the side of what it is off to (chosen once): its eyes open first. On the ground there it goes on with it.
+//
+function tickGetDown(inst, dt) {
+  const { perch, nap } = inst
+  if (nap.lids > NAP.awake) {
+    inst.vx = 0
+    return
+  }
+  perch.side ||= Math.sign(aheadX(inst) - inst.x) || -1
+  const gap = Way.onFloor(perch.laid.way, perch.laid.beside[perch.side]) - perch.u
+  perch.u += stride(inst, dt, downMode(inst), gap)
+  if (Math.abs(gap) > ARRIVE_DIST) return
+  inst.x = Way.footX(perch.laid.way, perch.u)
+  perch.isOn = false
+  perch.shift = perch.u - inst.x
+}
+function aheadX(inst) {
+  switch (inst.state) {
+    case STATES.APPLE: return inst.fruit?.x ?? inst.mouthX
+    case STATES.HUNT: return inst.huntX
+    case STATES.DODGE:
+    case STATES.WANDER: return inst.goalX
+    default: return inst.mouthX
+  }
+}
+function downMode(inst) {
+  if (inst.panic) return inst.bolt
+  return isHurried(inst) ? PARAMS.flee : PARAMS.nap.climb
+}
+function isHurried({ state }) {
+  return HURRIED.has(state) || state === STATES.APPLE
+}
+//
+// Its eyelids, and how long till it may sleep again.
+//
+function updateNap(inst, dt) {
+  const { nap } = inst
+  nap.wait -= dt
+  nap.lids = isDozing(inst) ? Math.min(1, nap.lids + dt * NAP.shut) : Math.max(0, nap.lids - dt * (isHurried(inst) ? NAP.openHurried : NAP.open))
+}
+function isDozing({ state, nap }) {
+  return state === STATES.NAP && nap.lookLeft <= 0
+}
+//
+// Where it is over the stump (see NAP); off it again, its feet are counted by the world's x as before.
+//
+function updatePerch(inst, dt) {
+  const { perch } = inst
+  perch.share = Math.max(0, Math.min(1, perch.share + (perch.isOn ? dt : -dt) / NAP.ease))
+  if (perch.isOn) {
+    inst.x = Way.footX(perch.laid.way, perch.u)
+    return
+  }
+  if (perch.share > 0 || !perch.shift) return
+  shiftFeet(inst, -perch.shift)
+  perch.shift = 0
 }
 //
 // Runs to the doorway left of the burrow (from either side), faces the
@@ -2227,7 +2418,8 @@ function updateFloor(inst, dt) {
     inst.slopeCos = Math.cos(Math.atan2(floorY(floor, inst.x + SLOPE_SPAN) - floorY(floor, inst.x - SLOPE_SPAN), SLOPE_SPAN * 2))
     return
   }
-  inst.u = inst.x
+  updatePerch(inst, dt)
+  inst.u = inst.perch.isOn ? inst.perch.u : inst.x + inst.perch.shift
   WalkLine.follow(inst.ground, inst.x, BODY_REACH)
   WalkLine.at(inst.ground, inst.x, inst.groundScratch)
   inst.groundY = inst.groundScratch.y
@@ -2260,22 +2452,30 @@ function floorY(floor, x) {
 // below may reach further left.
 //
 function walk(inst, dt, mode) {
+  const isPaused = inst.dash.pauseLeft > 0
+  !inst.floor && !isPaused && (inst.goalX = Math.max(inst.standX, inst.goalX))
+  const gap = inst.goalX - inst.x
+  inst.x += stride(inst, dt, mode, gap)
+  return !isPaused && Math.abs(gap) <= ARRIVE_DIST
+}
+//
+// How far a frame of it brings it over a gap (px along what it walks on, to the right).
+//
+function stride(inst, dt, mode, gap) {
   const { dash } = inst
   const before = Math.abs(inst.vx)
   inst.vx = 0
   if (dash.pauseLeft > 0) {
     dash.pauseLeft = Math.max(0, dash.pauseLeft - dt)
-    return false
+    return 0
   }
-  !inst.floor && (inst.goalX = Math.max(inst.standX, inst.goalX))
-  const gap = inst.goalX - inst.x
-  if (Math.abs(gap) <= ARRIVE_DIST) return true
+  if (Math.abs(gap) <= ARRIVE_DIST) return 0
   const dir = Math.sign(gap)
   if (dir !== inst.facing) {
     startTurn(inst, dir)
-    return false
+    return 0
   }
-  if (inst.turnT < 1) return false
+  if (inst.turnT < 1) return 0
   if (!dash.active) {
     dash.active = true
     dash.t = 0
@@ -2287,13 +2487,12 @@ function walk(inst, dt, mode) {
   const speed = mode.speed * inst.slopeCos
   const pace = Math.min(speed * dashPace(start + (1 - start) * u), before + (mode.pickUp ?? PICK_UP) * dt)
   const step = Math.min(Math.abs(gap), pace * dt)
-  inst.x += dir * step
   inst.vx = dir * step / dt
-  if (u < 1 && Math.abs(inst.goalX - inst.x) > ARRIVE_DIST) return false
+  if (u < 1 && Math.abs(gap) - step > ARRIVE_DIST) return dir * step
   dash.active = false
   dash.pauseLeft = randomIn(mode.pauseMin, mode.pauseMax)
   newPose(inst)
-  return false
+  return dir * step
 }
 //
 // Its pace over a dash (u: how much of it is gone), as a share of its peak.
@@ -2464,16 +2663,17 @@ function updateBody(inst, dt) {
   inst.wave += ((gait.on ? 0 : REST_WAVE) - inst.wave) * ease(WAVE_SNAP)
   inst.wavePhase += REST_WAVE_SPEED * dt
   updateSag(inst, pace, bent, dt)
+  const awake = 1 - inst.nap.lids
   chew(inst, dt)
   inst.jaw += (jawTarget(inst) - inst.jaw) * ease(JAW_SNAP)
   inst.squashLoud > 0 && inst.jaw <= JAW_PRESS && squashFood(inst)
   Pose.solve(inst.pose, {
     raise: inst.raise,
     curl: inst.curl,
-    sway: inst.sway,
-    breath: BREATH * Math.sin(inst.time * BREATH_SPEED),
+    sway: inst.sway * awake,
+    breath: BREATH * (1 + (NAP.breath.deep - 1) * inst.nap.lids) * Math.sin(inst.breathAt),
     pitch: inst.pitch,
-    wave: inst.wave,
+    wave: inst.wave * awake,
     phase: inst.wavePhase,
     side: gait.bend,
     sidePhase: bent,
@@ -2506,8 +2706,8 @@ function updateGait(inst, dt) {
 // The trunk hanging on its spring: thrown by a change of pace, drawn down
 // by each step and each breath.
 //
-function updateSag({ sag, time, gait }, pace, bent, dt) {
-  const rest = STEP_SAG * gait.bend * Math.cos(bent * 2) + BREATH_SAG * Math.sin(time * BREATH_SPEED)
+function updateSag({ sag, breathAt, gait }, pace, bent, dt) {
+  const rest = STEP_SAG * gait.bend * Math.cos(bent * 2) + BREATH_SAG * Math.sin(breathAt)
   sag.speed += Math.max(-SAG_MOST, Math.min(SAG_MOST, (sag.pace - pace) * PACE_SAG)) * SOFT.damp
   sag.pace = pace
   sag.speed += ((rest - sag.at) * SOFT.stiff - sag.speed * SOFT.damp) * dt
@@ -2516,6 +2716,7 @@ function updateSag({ sag, time, gait }, pace, bent, dt) {
 function raiseTarget(inst) {
   if (inst.wall || inst.wary === WARY.CROUCH || inst.bombCowerLeft > 0) return RAISE.LOW
   if (inst.carrying) return inst.put ? RAISE.LOW : RAISE.CARRY
+  if (inst.perch.isOn) return isGoing(inst) || isDozing(inst) || inst.turnT < 1 ? RAISE.LOW : NAP.raise
   switch (inst.state) {
     case STATES.APPLE:
     case STATES.GRAB:
@@ -2543,6 +2744,7 @@ function isGoing({ dash }) {
 function curlTarget(inst) {
   if (inst.wall) return 1 - Math.abs(inst.wayScratch.a) / QUARTER_TURN
   if (inst.wary === WARY.CROUCH || inst.bombCowerLeft > 0) return CURL_CROUCHED
+  if (inst.perch.isOn) return 0
   return 1 - Math.min(1, paceOf(inst) / CURL_LOST_AT)
 }
 //
@@ -2815,13 +3017,13 @@ function placeOf(inst, along, y, out = { x: 0, y: 0, a: 0 }) {
 // the burrow's way, or on its way from one to the other.
 //
 function overWalked(inst, u, up, out) {
-  const { onWay, groundScratch, rear } = inst
+  const { onWay, groundScratch, rear, perch } = inst
   if (onWay >= 1) {
     Way.placeAt(inst.way, u, up, out)
     return out
   }
-  WalkLine.at(inst.ground, u, groundScratch)
-  const x = u + Math.sin(groundScratch.a) * up
+  WalkLine.at(inst.ground, u - perch.shift, groundScratch)
+  const x = u - perch.shift + Math.sin(groundScratch.a) * up
   const y = groundScratch.y - Math.cos(groundScratch.a) * up
   if (onWay > 0) {
     const share = onWay * onWay * (3 - 2 * onWay)
@@ -2832,9 +3034,9 @@ function overWalked(inst, u, up, out) {
     return out
   }
   const { a } = groundScratch
-  if (rear.share > 0) {
-    const by = rearedBy(inst)
-    Way.placeAt(rear.way.body, u, up, out)
+  if (perch.share > 0 || rear.share > 0) {
+    const by = perch.share > 0 ? softly(perch.share) : rearedBy(inst)
+    Way.placeAt(perch.share > 0 ? perch.laid.way : rear.way.body, u, up, out)
     out.x = x + (out.x - x) * by
     out.y = y + (out.y - y) * by
     out.a = a + (out.a - a) * by
@@ -2849,7 +3051,10 @@ function overWalked(inst, u, up, out) {
 // How far it is up on the stump: 0 … 1, going softly.
 //
 function rearedBy({ rear }) {
-  return rear.share * rear.share * (3 - 2 * rear.share)
+  return softly(rear.share)
+}
+function softly(share) {
+  return share * share * (3 - 2 * share)
 }
 //
 // How far ahead a point of its head is seen: less of it as the head turns to
@@ -3094,6 +3299,29 @@ function drawEye(inst, head, side) {
   const narrow = Math.max(EYE_MIN_NARROW, Math.cos(inst.yaw))
   k.drawEllipse({ pos, radiusX: r * narrow, radiusY: r, color: inst.pupilColor })
   k.drawCircle({ pos: k.vec2(pos.x + GLINT_AT.x * r * narrow, pos.y + GLINT_AT.y * r), radius: GLINT_R * r, color: inst.glintColor })
+  inst.nap.lids > 0 && drawLid(inst, head, side)
+}
+//
+// Its eyelid come down over the eye's white as far as it is shut: between the white's upper rim and the lid's own edge,
+// which bends over the eyeball with it.
+//
+function drawLid(inst, head, side) {
+  const { k, nap: { lids }, bug: { eye } } = inst
+  const r = eye.r * LID_OVER
+  const edge = []
+  const pts = []
+  const indices = []
+  for (let i = 0; i <= LID_PARTS; i++) {
+    const a = Math.PI * i / LID_PARTS
+    const x = eye.x - Math.cos(a) * r
+    const up = Math.sin(a) * r
+    const low = vecOf(k, framePoint(inst, head, headPoint(inst, { x, y: eye.y + up * (lids * 2 - 1) }, side * eye.out)))
+    edge.push(low)
+    pts.push(vecOf(k, framePoint(inst, head, headPoint(inst, { x, y: eye.y - up }, side * eye.out))), low)
+    i > 0 && indices.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2)
+  }
+  k.drawPolygon({ pts, indices, color: inst.lidColor })
+  k.drawLines({ pts: edge, width: LID_EDGE * inst.zoom, color: inst.lidEdgeColor })
 }
 //
 // One part round its anchor at a frame's point, turned by a local angle in
@@ -3152,6 +3380,7 @@ function bodyPoint(inst, p) {
 // the rounded line its body feels.
 //
 function footPlace(inst, leg) {
+  if (inst.perch.share > 0 && inst.onWay <= 0) return perchedFootPlace(inst, leg)
   if (inst.rear.share > 0 && inst.onWay <= 0) return rearedFootPlace(inst, leg)
   const place = overWalked(inst, leg.footU, 0, { x: 0, y: 0, a: 0 })
   if (inst.onWay < 1) {
@@ -3172,6 +3401,22 @@ function rearedFootPlace(inst, leg) {
   WalkLine.at(inst.ground, leg.footU, groundScratch)
   const y = surfaceAt(inst, leg.footU)
   place.x = leg.footU + (place.x - leg.footU) * by
+  place.y = y + (place.y - y) * by
+  place.a = groundScratch.a + (place.a - groundScratch.a) * by
+  return place
+}
+//
+// Over the stump: on its bark and its cut themselves, from where it stood on the ground and back there.
+//
+function perchedFootPlace(inst, leg) {
+  const { perch, groundScratch } = inst
+  const by = softly(perch.share)
+  const place = { x: 0, y: 0, a: 0 }
+  Way.footAt(perch.laid.way, leg.footU, place)
+  const x = leg.footU - perch.shift
+  WalkLine.at(inst.ground, x, groundScratch)
+  const y = surfaceAt(inst, x)
+  place.x = x + (place.x - x) * by
   place.y = y + (place.y - y) * by
   place.a = groundScratch.a + (place.a - groundScratch.a) * by
   return place

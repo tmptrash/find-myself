@@ -41,12 +41,13 @@ export function parseHex(colorHex) {
 /**
  * The items of a list in a random order (Fisher-Yates), the list untouched.
  * @param {Array} list - Items
+ * @param {() => number} [rng=Math.random] - Random in [0, 1)
  * @returns {Array} A shuffled copy
  */
-export function shuffledCopy(list) {
+export function shuffledCopy(list, rng = Math.random) {
   const out = list.slice()
   for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
+    const j = Math.floor(rng() * (i + 1))
     const t = out[i]
     out[i] = out[j]
     out[j] = t

@@ -588,7 +588,7 @@ export function sceneReady(k) {
     const sound = Sound.create()
     Sound.startAudioContext(sound)
     Sound.setEar(sound, { x: centerX, y: VIEW_H / 2 }, { left: 0, top: 0, right: VIEW_W, bottom: VIEW_H })
-    const onFlap = (x, y, loud) => Sound.playBirdFlap(sound, loud * spiderState.departureFade, x)
+    const onFlap = (x, y, loud) => Sound.playBirdFlap(sound, Sound.heard(sound, x, y, CFG.audio.hear.wings) * loud * spiderState.departureFade, x)
     const spiderState = {
       timer: 0,
       titleFlicker: 1,

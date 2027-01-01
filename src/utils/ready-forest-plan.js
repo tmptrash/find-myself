@@ -169,9 +169,19 @@ export const MID_ROOTS = {
   left: [{ s: 'root-far-01', x: 482, y: 744, w: 170 }],
   right: [{ s: 'root-far-04', x: 1033, y: 748, w: 158 }]
 }
+//
+// The big trees' own, right under their trunks. A piece is cut off straight at its outer side: from there on to the screen's
+// edge goes the other tree's, behind it, each one's cut on a thick root of the other (the same one mirrored showed as such).
+//
 export const ROOTS = {
-  left: [{ s: 'roots-left', x: 300, y: 976, w: 604 }],
-  right: [{ s: 'roots-right', x: 1272, y: 976, w: 630 }]
+  left: [
+    { s: 'roots-right', x: -152, y: 976, w: 630 },
+    { s: 'roots-left', x: 392, y: 976, w: 604 }
+  ],
+  right: [
+    { s: 'roots-left', x: 1737, y: 976, w: 604 },
+    { s: 'roots-right', x: 1196, y: 976, w: 630 }
+  ]
 }
 //
 // The stones lying in the soil, all along it: one in every cell of

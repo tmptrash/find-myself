@@ -20,6 +20,12 @@ const FOOT_EASE = 72
 const FOOT_SPAN = 120
 const BEFORE = 220
 const STEP = 1
+//
+// On a way over something (createOver) the feet stand on the line itself, rounded by FEET_EASE px only, turned as it is
+// over FEET_SPAN px to either side.
+//
+const FEET_EASE = 5
+const FEET_SPAN = 4
 
 /**
  * Lays the way.
@@ -59,6 +65,56 @@ export function createRound({ corners, isGroundLast, ease, high }) {
 }
 
 /**
+ * Lays a way over something standing on the ground: up its one side and down the other.
+ * @param {Object} cfg
+ * @param {Array<{x: number, y: number}>} cfg.corners - What the feet stand on, left to right, the ground at both ends
+ * @param {(s: number) => number} cfg.easeAt - How far either side of a place s px along the corners its mean is taken (px)
+ * @param {number} cfg.high - How high over its feet the body's middle runs
+ * @returns {Object} Way inst, with the places of its feet (footAt)
+ */
+export function createOver({ corners, easeAt, high }) {
+  const raw = walkedLine(corners)
+  const sums = sumsOf(raw)
+  const eased = raw.map((_, i) => meanRound(sums, i, easeAt(i * STEP)))
+  const spots = evenSpots(eased.map((_, i) => middleSpot(eased, i, high)))
+  return { from: corners[0].x, high, spots, feet: raw.map((_, i) => meanRound(sums, i, FEET_EASE)) }
+}
+
+/**
+ * Where a foot stands under a place of a way over something.
+ * @param {Object} inst - Way inst (createOver)
+ * @param {number} u - Along it
+ * @param {{x: number, y: number, a: number}} out - Set to the place; a: how far what it stands on is turned there
+ */
+export function footAt(inst, u, out) {
+  const { spots, feet } = inst
+  const at = Math.max(0, Math.min(spots.length - 1.001, (u - inst.from) / STEP))
+  const n = Math.floor(at)
+  const s = Math.min(feet.length - 1.001, spots[n].at + (spots[n + 1].at - spots[n].at) * (at - n))
+  const i = Math.floor(s)
+  const p = feet[i]
+  const q = feet[i + 1]
+  const back = feet[Math.max(0, i - FEET_SPAN)]
+  const on = feet[Math.min(feet.length - 1, i + 1 + FEET_SPAN)]
+  out.x = p.x + (q.x - p.x) * (s - i)
+  out.y = p.y + (q.y - p.y) * (s - i)
+  out.a = Math.atan2(on.y - back.y, on.x - back.x)
+}
+
+/**
+ * The world x the feet have at a place of the way.
+ * @param {Object} inst - Way inst
+ * @param {number} u - Along it
+ * @returns {number}
+ */
+export function footX(inst, u) {
+  const { spots } = inst
+  const at = Math.max(0, Math.min(spots.length - 1.001, (u - inst.from) / STEP))
+  const n = Math.floor(at)
+  return spots[n].footX + (spots[n + 1].footX - spots[n].footX) * (at - n)
+}
+
+/**
  * A place beside the way.
  * @param {Object} inst - Way inst
  * @param {number} u - Along it
@@ -78,9 +134,9 @@ export function placeAt(inst, u, up, out) {
 }
 
 /**
- * Where on the way the cave's floor has a world X.
+ * Where on the way the feet have a world X: on the cave's floor, or anywhere on a way over something.
  * @param {Object} inst - Way inst
- * @param {number} x - World X on the floor, right of the wall
+ * @param {number} x - World X (in the burrow right of the wall)
  * @returns {number} u
  */
 export function onFloor(inst, x) {
@@ -148,7 +204,7 @@ function middleSpot(line, i, high) {
   const p = line[Math.max(0, i - 1)]
   const q = line[Math.min(line.length - 1, i + 1)]
   const a = Math.atan2(q.y - p.y, q.x - p.x)
-  return { x: line[i].x + Math.sin(a) * high, y: line[i].y - Math.cos(a) * high, a, footX: line[i].x }
+  return { x: line[i].x + Math.sin(a) * high, y: line[i].y - Math.cos(a) * high, a, footX: line[i].x, at: i }
 }
 //
 // The spots again, STEP px of the body's middle from one to the next.
@@ -166,5 +222,5 @@ function evenSpots(line) {
   return spots
 }
 function between(p, q, t) {
-  return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t, a: p.a + (q.a - p.a) * t, footX: p.footX + (q.footX - p.footX) * t }
+  return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t, a: p.a + (q.a - p.a) * t, footX: p.footX + (q.footX - p.footX) * t, at: p.at + (q.at - p.at) * t }
 }

@@ -19,8 +19,8 @@ const BACK = 0.65
 // PACE (px/s): on the way; nearing the place, `near` for every px it is off. TURN: how fast its speed bends (1/s): on the way, by the apple, in a peck.
 // THERE: so near its place (px) it begins; BY: so near the apple it turns to it. LASTS: it gives up after so long (s).
 //
-const PACE = { way: 215, near: 5 }
-const TURN = { way: 3.6, by: 9, peck: 26 }
+const PACE = { way: 370, near: 5 }
+const TURN = { way: 5, by: 10, peck: 26 }
 const THERE = 4
 const BY = 46
 const LASTS = 14

@@ -556,6 +556,7 @@ The rest lives next to the work it is for. `.claude/rules/*.md` load by themselv
 | skill `new-level` | the steps of a new section or level | adding one |
 | skill `game-test` | running, measuring and comparing the game headless | checking any change |
 | skill `visual-check` | flatline's requests, each checked in the browser by looking at pictures | before a change of behaviour or look is called done; "проверь визуально" |
+| skill `sound-check` | every sound from its own side of the hero, quieter the farther off, silent past a desktop's screen | a new or changed sound; "проверь звук" |
 | skill `optimize` | measuring and speeding up the whole game, memory, leaks, unused code and files | "оптимизируй", a slow or heavy game |
 | skill `commit` | the message with flatline's tasks in English, checks, push | any commit ("залей") |
 

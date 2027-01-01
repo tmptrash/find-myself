@@ -1,3 +1,4 @@
+import { CFG } from '../../../cfg.js'
 import * as AppleCut from './forest-apple-cut.js'
 import * as FruitBody from './forest-fruit-body.js'
 import * as Sound from '../../../utils/sound.js'
@@ -94,7 +95,7 @@ function sendOff(inst, levelInst, fruit, heroX, pace, hasLanded) {
   letForestFruitRollFar(fruit)
   FruitBody.push(fruit, wanted * way)
   const { sound } = levelInst
-  now < wanted * REST && wanted > WALK && sound && Sound.playForestAppleSoftFall(sound, TAP_VOLUME, fruit.x)
+  now < wanted * REST && wanted > WALK && sound && Sound.playForestAppleSoftFall(sound, Sound.heard(sound, fruit.x, fruit.y, CFG.audio.hear.step) * TAP_VOLUME, fruit.x)
 }
 //
 // What the apples lying before it take of the way to the end of its room.

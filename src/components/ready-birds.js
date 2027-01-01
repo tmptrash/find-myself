@@ -9,8 +9,8 @@ import { loadTreeBird } from '../sections/forest/utils/forest-tree-bird.js'
 // LOOKS: a row's birds — how big (in the design's px), how much of the air's colour (cfg `ready.birdAir`) they take, how many, how loud their wings beat; at first no two on one tree.
 //
 const LOOKS = [
-  { size: 0.66, pale: 0.7, birds: 2, loud: 0.6, isApart: true },
-  { size: 0.52, pale: 0.84, birds: 1, loud: 0.4, isApart: true }
+  { size: 0.594, pale: 0.7, birds: 2, loud: 0.6, isApart: true },
+  { size: 0.468, pale: 0.84, birds: 1, loud: 0.4, isApart: true }
 ]
 
 /**

@@ -22,10 +22,10 @@ import * as BirdSong from '../../../utils/bird-song.js'
 // how far out of focus they are: as that row's trees (forest-bird-blur.js). A row given with a `look` of its own has that instead of these.
 //
 const ROWS = [
-  { size: 0.774, pale: 0, birds: 6, loud: 1, dull: 0, blur: 0 },
-  { size: 0.63, pale: 0.8, birds: 5, loud: 0.45, dull: 0.55, blur: forestDepthBlurRadiusPx('nearground') },
-  { size: 0.477, pale: 0.87, birds: 4, loud: 0.2, dull: 0.85, blur: forestDepthBlurRadiusPx('midground') },
-  { size: 0.37, pale: 0.86, birds: 5, loud: 0.1, dull: 1, blur: forestDepthBlurRadiusPx('background') }
+  { size: 0.697, pale: 0, birds: 6, loud: 1, dull: 0, blur: 0 },
+  { size: 0.567, pale: 0.8, birds: 5, loud: 0.45, dull: 0.55, blur: forestDepthBlurRadiusPx('nearground') },
+  { size: 0.43, pale: 0.87, birds: 4, loud: 0.2, dull: 0.85, blur: forestDepthBlurRadiusPx('midground') },
+  { size: 0.333, pale: 0.86, birds: 5, loud: 0.1, dull: 1, blur: forestDepthBlurRadiusPx('background') }
 ]
 const OTHER_ROW = 0.22
 const SIZE_STRAY = 0.08
@@ -78,14 +78,14 @@ const HUNTS = { calm: 170, scare: 115, least: 7, range: 11, first: 4, together: 
 const PECKS = { least: 14, range: 16, first: 9 }
 //
 // A flight: PACE px/s and OVER s for its start and its landing, speeding up over the first UP of its time and slowing
-// down over the last DOWN; it goes in a bow ARC.share of the way high, no higher than ARC.most. It would rather go
+// down over the last DOWN: small and light, it is off at once and brakes late. It goes in a bow ARC.share of the way high, no higher than ARC.most. It would rather go
 // NEAR px than farther.
 //
-const PACE = 235
-const OVER = 0.55
-const UP = 0.16
-const DOWN = 0.26
-const ARC = { least: 16, share: 0.1, most: 85 }
+const PACE = 410
+const OVER = 0.36
+const UP = 0.1
+const DOWN = 0.2
+const ARC = { least: 16, share: 0.12, most: 95 }
 const NEAR = 700
 //
 // Whoever it is afraid of (the hero in a jump) is given a wide berth on the wing: from SHY.reach px off it swerves across its way, by up to SHY.aside px, to
@@ -94,20 +94,21 @@ const NEAR = 700
 //
 const SHY = { reach: 190, aside: 130, clear: 24, haste: 0.5, pull: 42, damp: 12, lands: 0.22 }
 //
-// The wings: HZ beats a second by BEAT rad about HELD; beating for FLAP s, then, on the way, held out for GLIDE s. A
-// beat lifts the bird by BOB px.
+// The wings: HZ beats a second by BEAT rad about HELD. It flies as sparrows do, by bounds: a burst of beats for FLAP s throws it up, then, on the way, its wings
+// all but closed (BOUND.open) it shoots on and drops for BOUND.least..+range s. So its way goes in waves of up to some BOUND.high px: a spring (BOUND.pull, BOUND.damp)
+// drawn up and down by turns. A beat lifts the bird by BOB px.
 //
-const HZ = 9.5
-const BEAT = 0.45
+const HZ = 14
+const BEAT = 0.5
 const HELD = 0.12
-const FLAP = { least: 0.8, range: 0.9 }
-const GLIDE = { least: 0.25, range: 0.35 }
-const BOB = 1.2
+const FLAP = { least: 0.26, range: 0.26 }
+const BOUND = { least: 0.16, range: 0.14, open: 0.16, high: 50, pull: 62, damp: 5 }
+const BOB = 1.4
 //
 // How it lies in the air (rad, beak down), how much of its way's slope it takes, how it rears up to land.
 //
 const LEAN = 0.42
-const SLOPE = 0.55
+const SLOPE = 0.8
 const REAR = -0.42
 const LEGS_IN = 0.1
 const LEGS_OUT = 0.8
@@ -115,10 +116,10 @@ const LEGS_OUT = 0.8
 // Before it leaves it turns that way with a hop (TURN s, HOP px high) and ducks (DUCK px, DUCK_SEC s). Frightened it is off
 // at once, turning on the wing, and flies START.haste times as fast.
 //
-const TURN = 0.34
+const TURN = 0.24
 const HOP = 3.5
 const DUCK = 2.6
-const DUCK_SEC = 0.15
+const DUCK_SEC = 0.1
 const START = { duck: 0, haste: 1.45 }
 //
 // Sitting: every so often (least..+range s) another look, a blink, a turn, a flick of the tail, a shake of the wings, its feathers
@@ -146,7 +147,7 @@ const SING = { least: 5, range: 15, together: 2, call: 0.35, nod: -0.34, pitch: 
 //
 // How fast each part of it follows (a second).
 //
-const RATE = { head: 13, body: 9, wing: 14, legs: 11, tail: 16, crest: 8, beat: 9, beak: 45 }
+const RATE = { head: 13, body: 13, wing: 22, legs: 15, tail: 18, crest: 8, beat: 20, beak: 45 }
 //
 // One of the level's own sheds a feather at SHED.odds on a flight, one in a fright SHED.fright of them, each somewhere
 // between SHED.from and SHED.to of its time.
@@ -434,7 +435,7 @@ function newBird({ index: row, look }, place, tint, haze, voice) {
     state: STATE.SIT, layer: row, place, goal: null, haste: 1, isFrightened: false, isShaken: false, blast: null, voice, song: null, songT: 0, heard: null, songIn: Math.random() * (SING.least + SING.range), x: place.x, y: place.y, left: Math.random() * (look.sit.least + look.sit.range), t: 0, lasts: 1, arc: 0, from: { x: 0, y: 0, row: 0 }, veerFrom: { x: 0, y: 0 }, veerT: 1, push: { x: 0, y: 0 }, shy: { x: 0, y: 0, vx: 0, vy: 0, side: 0 }, hunt: null, sheds: [],
     fromRow: row, gone: 1, way: isLeft ? -1 : 1, turnT: 1, yawFrom: yaw, phase: Math.random() * TAU, isFlapping: true, flapLeft: 0, power: 0, size: 1 + (Math.random() - 0.5) * 2 * SIZE_STRAY,
     aim: { gape: 0, headYaw: 0, nod: 0, open: 0, beat: 0, tuck: 0, tail: 0, crest: 0, pitch: 0, lift: 0, puff: 0, shut: 0 },
-    clocks: { look: Math.random(), blink: laterOf(BLINK), round: laterOf(ROUND), flick: laterOf(FLICK), shake: laterOf(SHAKE), ruffle: laterOf(RUFFLE) }, age: Math.random() * TAU, hop: 0, bob: 0, slope: 0, own: { skin: null, still: BirdStill.create(STIRS, GAZE_STIRS), x: 0, y: 0 },
+    clocks: { look: Math.random(), blink: laterOf(BLINK), round: laterOf(ROUND), flick: laterOf(FLICK), shake: laterOf(SHAKE), ruffle: laterOf(RUFFLE) }, age: Math.random() * TAU, hop: 0, bob: 0, bound: { at: 0, v: 0 }, slope: 0, own: { skin: null, still: BirdStill.create(STIRS, GAZE_STIRS), x: 0, y: 0 },
     pose: { x: place.x, y: place.y, size: look.size, yaw, pitch: 0, lift: 0, headYaw: 0, nod: 0, gaze: { x: 0, y: 0 }, shut: 0, puff: 0, tint, haze: haze.clone(), pale: look.pale, blur: look.blur, square: 0, gape: 0, open: 0, beat: 0, follow: 0, tuck: 0, tail: 0, crest: 0 }
   }
   place.bird = bird
@@ -820,6 +821,7 @@ function takeOffHunting(bird) {
   bird.t = 0
   bird.phase = 0
   bird.isFlapping = true
+  bird.bound.at = bird.bound.v = 0
   bird.slope = 0
   bird.state = STATE.HUNT
 }
@@ -892,7 +894,7 @@ function isIdle({ state, layer, song, place, isFrightened }) {
 function fly(inst, bird, dt, dangers) {
   const { goal, from, aim, push, shy } = bird
   const wasX = bird.x
-  const wasY = bird.y
+  const wasY = bird.y + bird.bound.at
   const fear = swerve(bird, dt, dangers)
   bird.t = Math.min(1, bird.t + dt * (1 + fear * SHY.haste) / bird.lasts)
   const gone = shareGone(bird.t)
@@ -903,18 +905,20 @@ function fly(inst, bird, dt, dangers) {
   bird.x = from.x + (spot.x - from.x) * gone + push.x * pushed + shy.x * swerved
   bird.y = from.y + (spot.y - from.y) * gone - bird.arc * 4 * gone * (1 - gone) + push.y * pushed + shy.y * swerved
   beat(inst, bird, dt)
-  bird.slope += (Math.atan2(bird.y - wasY, Math.abs(bird.x - wasX) + 1) - bird.slope) * follow(RATE.body, dt)
   const landing = Math.max(0, (bird.t - 1 + DOWN) / DOWN)
+  bound(bird, 1 - landing, dt)
+  const y = bird.y + bird.bound.at
+  bird.slope += (Math.atan2(y - wasY, Math.abs(bird.x - wasX) + 1) - bird.slope) * follow(RATE.body, dt)
   aim.pitch = (LEAN + bird.slope * SLOPE) * (1 - landing) + REAR * landing
   aim.lift = 0
   aim.tuck = bird.t > LEGS_IN && bird.t < LEGS_OUT ? 1 : 0
-  aim.open = 1
+  aim.open = bird.isFlapping ? 1 : BOUND.open
   aim.crest = CREST.back * (1 - landing)
   aim.tail = -bird.slope * SLOPE + landing * -REAR
   changeRow(inst, bird, gone)
-  bird.t >= bird.sheds[0] && shed(inst, bird, (bird.x - wasX) / dt, (bird.y - wasY) / dt)
+  bird.t >= bird.sheds[0] && shed(inst, bird, (bird.x - wasX) / dt, (y - wasY) / dt)
   if (bird.t >= 1) land(inst, bird)
-  else bird.blast && turnOff(inst, bird, dangers, (bird.x - wasX) / dt, (bird.y - wasY) / dt)
+  else bird.blast && turnOff(inst, bird, dangers, (bird.x - wasX) / dt, (y - wasY) / dt)
 }
 //
 // How far off its way it is by now for fear of the nearest of them, and how afraid it is (0 … 1).
@@ -991,14 +995,14 @@ function shareGone(t) {
   return 1 - most * (1 - t) ** 2 / DOWN / 2
 }
 //
-// The wings beat all the way up and to land; between, a short glide now and then.
+// The wings beat all the way up and to land; between, they are shut for a moment now and then.
 //
 function beat(inst, bird, dt) {
   bird.flapLeft -= dt
-  const mayGlide = bird.t > UP && bird.t < 1 - DOWN * 1.5
-  if (bird.flapLeft < 0 || (!mayGlide && !bird.isFlapping)) {
-    bird.isFlapping = !bird.isFlapping || !mayGlide
-    bird.flapLeft = laterOf(bird.isFlapping ? FLAP : GLIDE)
+  const mayShut = bird.t > UP && bird.t < 1 - DOWN * 1.5
+  if (bird.flapLeft < 0 || (!mayShut && !bird.isFlapping)) {
+    bird.isFlapping = !bird.isFlapping || !mayShut
+    bird.flapLeft = laterOf(bird.isFlapping ? FLAP : BOUND)
   }
   bird.power += ((bird.isFlapping ? 1 : 0) - bird.power) * follow(RATE.beat, dt)
   const beats = Math.floor(bird.phase / TAU)
@@ -1007,6 +1011,14 @@ function beat(inst, bird, dt) {
   bird.aim.beat = HELD + Math.sin(bird.phase) * BEAT * bird.power
   bird.pose.follow = Math.cos(bird.phase) * bird.power
   bird.bob = -Math.sin(bird.phase) * BOB * bird.power
+}
+//
+// Thrown up by its beats, dropping with its wings shut; `share` of it, less and less as it comes in to land.
+//
+function bound({ bound: wave, isFlapping, pose }, share, dt) {
+  const goal = (isFlapping ? -HALF : HALF) * BOUND.high * pose.size * share
+  wave.v += ((goal - wave.at) * BOUND.pull - wave.v * BOUND.damp) * dt
+  wave.at = (wave.at + wave.v * dt) * (share < 1 ? 1 - follow(BOUND.damp * (1 - share) * 2, dt) : 1)
 }
 //
 // A colour on the way from one to another (a haze's, from one row's to the other's).
@@ -1086,7 +1098,7 @@ function placeIt({ rows }, bird, inAir, hop) {
   pose.size = size * bird.size
   bird.fromRow = fromRow
   bird.gone = gone
-  pose.y = bird.y + (bird.bob - hop) * size
+  pose.y = bird.y + (inAir ? bird.bound.at : 0) + (bird.bob - hop) * size
 }
 //
 // Its world X: its row's own X and how far that row is off the world now. Told once more as it is drawn: the camera has

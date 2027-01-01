@@ -46,12 +46,13 @@ const LEGS = [
 const SINK = 46
 //
 // A step, in picture px: the foot on the ground goes back from REACH before its place to REACH behind it, and is swung
-// forward LIFT high, its toes hanging by HANG rad. In a leap the feet are drawn up and back.
+// forward LIFT high, its toes hanging by HANG rad. In a leap they do not step: how they are held then comes with the
+// pose (forest-runner-leap.js), and they stand closer together by CLOSER of it.
 //
 const REACH = { walk: 105, run: 165 }
 const LIFT = { walk: 55, run: 120 }
 const HANG = 1.1
-const LEAP = { x: -70, y: -120, turn: 0.9 }
+const CLOSER = 0.6
 const TOES = 0.3
 //
 // The shin leans no farther than this share of its length: then the hip goes along.
@@ -113,7 +114,8 @@ export function strideOf(rush) {
  * @param {number} pose.phase - Where its legs are in their round (1 is a whole one)
  * @param {number} pose.going - How much it steps: 0 standing … 1
  * @param {number} pose.rush - 0 walking … 1 at full run
- * @param {number} pose.leap - Its legs drawn up in a leap: 0 … 1
+ * @param {number} pose.leap - How far it is in a leap: 0 … 1
+ * @param {Array<{x: number, up: number, turn: number}>} pose.legs - Its two legs in it: ahead of and over where they stand (picture px), the toes' turn (rad)
  * @param {number[]} pose.feet - How much lower than pose.y the ground under each foot is (world px)
  * @param {number[]} pose.tilts - The ground's fall ahead under each foot (rad)
  * @param {number} pose.gape - How wide its beak is open: 0 … 1
@@ -159,18 +161,19 @@ function dutyOf(rush) {
 //
 function footAhead(pose, i) {
   stepAt(pose, (pose.phase + i / LEGS.length) % 1)
-  return LEGS[i].x * (1 - pose.rush * pose.going) + step.x + LEAP.x * pose.leap
+  return LEGS[i].x * (1 - pose.rush * pose.going) * (1 - CLOSER * pose.leap) + step.x * (1 - pose.leap) + pose.legs[i].x * pose.leap
 }
 function layLeg(inst, leg, i) {
   const { pose, kind } = inst
   const { axis } = kind
   const x = footAhead(pose, i)
-  const up = step.up - LEAP.y * pose.leap
+  const held = pose.legs[i]
+  const up = step.up * (1 - pose.leap) + held.up * pose.leap
   const ankleY = axis.y - leg.up - up + SINK + pose.feet[i] / (kind.scale * pose.size)
   const reach = Math.max(-leg.long * MOST_ASIDE, Math.min(leg.long * MOST_ASIDE, x - leg.hip))
   const hipY = ankleY - Math.sqrt(leg.long * leg.long - reach * reach)
   layPart(inst, leg.shin, axis.x + x - reach, hipY, Math.atan2(ankleY - hipY, reach), 0, leg.z)
-  layPart(inst, leg.foot, axis.x + x, ankleY, step.turn + LEAP.turn * pose.leap + pose.tilts[i], TOES, leg.z)
+  layPart(inst, leg.foot, axis.x + x, ankleY, step.turn * (1 - pose.leap) + held.turn * pose.leap + pose.tilts[i], TOES, leg.z)
 }
 function layJaw(inst) {
   const turn = inst.pose.gape * JAW.open

@@ -206,7 +206,7 @@ export async function load(k, length, lift) {
     footOut: FOOT_OUT * unit,
     lips: fromJoint(LIPS, headScale),
     throat: fromJoint(THROAT, headScale),
-    eye: { ...fromJoint(EYE, headScale), pupilR: PUPIL_R * headScale, travel: (EYE.r - PUPIL_R) * headScale, out: EYE_OUT * unit },
+    eye: { ...fromJoint(EYE, headScale), r: EYE.r * headScale, pupilR: PUPIL_R * headScale, travel: (EYE.r - PUPIL_R) * headScale, out: EYE_OUT * unit },
     reach: reachOf(pose, headScale),
     box: { x1: Pose.fromDrawing(pose, BOX.x1, 0).x, x2: Pose.fromDrawing(pose, BOX.x2, 0).x, y1: Pose.fromDrawing(pose, 0, BOX.y1).y }
   }

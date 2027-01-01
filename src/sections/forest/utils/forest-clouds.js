@@ -112,15 +112,16 @@ export function isLowView(viewH) {
  * @param {number[]} [cfg.paces] - By depth which share of the camera's way it is passed by (none: the camera never moves)
  * @param {(pace: number) => number} [cfg.shiftAt] - How far what is passed by at such a pace now stands off its place (px; none: the camera never moves)
  * @param {() => number} [cfg.dropAt] - How far down from the bands' top the view has gone (px; none: it never does): they hang that much lower
+ * @param {() => number} [cfg.rng=Math.random] - Random in [0, 1)
  * @returns {Object} Clouds inst
  */
 export function create(cfg) {
-  const { k, x1, x2, topY, bandShare = 1, travel = 0, paces = [], shiftAt = null, dropAt = null } = cfg
+  const { k, x1, x2, topY, bandShare = 1, travel = 0, paces = [], shiftAt = null, dropAt = null, rng = Math.random } = cfg
   const maxW = Math.max(...CLOUDS.map(c => c.w)) * Math.max(...LAYERS.map(layer => layer.scale)) * (1 + CLOUD_SCALE_JITTER)
   const layers = LAYERS.map((layer, depth) => {
     const pace = paces[depth] ?? 0
     const span = x2 - x1 + travel * pace + maxW * 2
-    return { pace, span, clouds: cloudsOf(layer, span, topY, bandShare) }
+    return { pace, span, clouds: cloudsOf(layer, span, topY, bandShare, rng) }
   })
   return { k, layers, shiftAt, dropAt, start: x1 - maxW, posScratch: k.vec2(0, 0) }
 }
@@ -164,17 +165,17 @@ export function onDraw(inst, depth) {
 //
 // A depth's clouds along its span. Those of a finished row are baked at their usual size, the sharp ones at the sheet's.
 //
-function cloudsOf({ spacing, scale, speed, band, looks, blur }, span, topY, bandShare) {
+function cloudsOf({ spacing, scale, speed, band, looks, blur }, span, topY, bandShare, rng) {
   const count = Math.max(1, Math.round(span / spacing))
   let left = []
   return Array.from({ length: count }, (_, i) => {
-    left.length || (left = shuffledCopy(looks))
+    left.length || (left = shuffledCopy(looks, rng))
     return {
       look: left.pop(),
-      scale: (blur ? 1 : scale) * (1 + (Math.random() * 2 - 1) * CLOUD_SCALE_JITTER),
-      speed: speed * (1 + (Math.random() * 2 - 1) * CLOUD_SPEED_JITTER),
-      offset: (i + Math.random() * 0.5) / count * span,
-      y: topY + Math.random() * band * bandShare
+      scale: (blur ? 1 : scale) * (1 + (rng() * 2 - 1) * CLOUD_SCALE_JITTER),
+      speed: speed * (1 + (rng() * 2 - 1) * CLOUD_SPEED_JITTER),
+      offset: (i + rng() * 0.5) / count * span,
+      y: topY + rng() * band * bandShare
     }
   })
 }

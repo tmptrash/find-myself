@@ -19,8 +19,8 @@ const MEAL = { least: 2, more: 0.45, lasts: 11 }
 // PACE (px/s): on the way there, dashing after a fly, nearing one (`slow` and `near` more for every px it is off). TURN: how fast its speed
 // bends (1/s): on the way, in a chase, as it stops short, and at a fly that gets away no more.
 //
-const PACE = { way: 235, chase: 350, slow: 95, near: 6 }
-const TURN = { way: 3.2, chase: 12, stop: 20, last: 17 }
+const PACE = { way: 390, chase: 430, slow: 95, near: 7 }
+const TURN = { way: 4.6, chase: 13, stop: 20, last: 17 }
 const AT_SWARM = 130
 //
 // DODGE: with the beak within `near` px of it a fly gives way for `lasts` s, at `pace` px/s once it has gathered it (`gathers`, 1/s), its way bent by `bends` rad/s

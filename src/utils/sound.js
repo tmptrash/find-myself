@@ -1265,7 +1265,7 @@ export function resumeGlobalAudio() {
  * @param {number} [x] - World X it sounds from (none: the middle)
  */
 export function playSplashSound(instance, volume = 0.3, x) {
-  if (globalMuteProceduralSounds) return
+  if (globalMuteProceduralSounds || volume <= 0) return
   const ctx = instance.audioContext
   if (!ctx || ctx.state !== 'running') return
   const { out } = Side.at(instance.sides, x)
@@ -1354,6 +1354,7 @@ export function playWaterStepsOnce(instance, volume = 0.42) {
  * @param {number} [x] - World X it sounds from (none: the middle)
  */
 export function playWaterStroke(instance, volume, x) {
+  if (volume <= 0) return
   playWaterTake(instance, volume * (1 + (Math.random() - HALF) * STROKE_VOLUME_JITTER), {
     speed: STROKE_SPEED + Math.random() * STROKE_SPEED_RANGE,
     from: Math.random() * STROKE_FROM_MOST,
@@ -1641,7 +1642,7 @@ export function playFlowerEarthGulp(instance) {
  * @param {number} [x] - World X it sounds from (none: the middle)
  */
 export function playDripSound(instance, volume = 0.15, x) {
-  if (globalMuteProceduralSounds) return
+  if (globalMuteProceduralSounds || volume <= 0) return
   const ctx = instance.audioContext
   if (!ctx || ctx.state !== 'running') return
   const { out } = Side.at(instance.sides, x)

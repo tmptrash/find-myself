@@ -43,33 +43,35 @@ const SHRUBS = { scale: 0.86, alpha: 0.5, room: 240, down: 12 }
  * @param {{x: number, share: number}} [at.pull] - Its trees stand nearer to that X, by this share of the way
  * @param {(x: number) => Object} at.bushColorAt - The far strip's colour by X
  * @param {number} [at.eastX] - From here on the far strip breaks into clumps
+ * @param {() => number} [at.rng=Math.random] - Random in [0, 1): what stands where and how
  * @returns {Object} Where birds may sit on its trees, and their crowns (drawForestPictureTrees)
  */
-export function paint(ctx, name, { x1, x2, floorY, top, bottom, every, scale = 1, pull = NO_PULL, bushColorAt, eastX }) {
+export function paint(ctx, name, { x1, x2, floorY, top, bottom, every, scale = 1, pull = NO_PULL, bushColorAt, eastX, rng = Math.random }) {
   const row = ROWS[name]
   const groundAt = x => floorY - TreePlan.groundUp(x / scale, row.up, row.seed) * scale
   paintGround(ctx, name, x1, x2, groundAt, bottom)
-  row.hasShrubs && paintShrubs(ctx, x1, x2, groundAt, floorY, scale)
-  const trees = drawForestPictureTrees(ctx, row.sheet, TreePlan.plan(outOf(x1 - TREE_ROOM * scale, pull), outOf(x2 + TREE_ROOM * scale, pull), every * scale, x => x + (pull.x - x) * pull.share), {
+  row.hasShrubs && paintShrubs(ctx, x1, x2, groundAt, floorY, scale, rng)
+  const trees = drawForestPictureTrees(ctx, row.sheet, TreePlan.plan(outOf(x1 - TREE_ROOM * scale, pull), outOf(x2 + TREE_ROOM * scale, pull), every * scale, rng, x => x + (pull.x - x) * pull.share), {
     baseAt: x => groundAt(x) + row.sink * scale,
     scale: row.tree * scale,
     step: every * scale,
-    top
+    top,
+    rng
   })
   row.bushes
-    ? drawForestPictureBushes(ctx, row.bushes, x1, x2, groundAt, row.bush * scale)
-    : renderBushStrip(ctx, { x1, x2, baseAt: groundAt, heightScale: row.bush * scale, colorAt: bushColorAt, eastX })
-  return row.hasBank ? overgrow(paintBank(ctx, row, x1, x2, groundAt, floorY, scale, top, trees.seats), trees) : trees
+    ? drawForestPictureBushes(ctx, row.bushes, x1, x2, groundAt, row.bush * scale, rng)
+    : renderBushStrip(ctx, { x1, x2, baseAt: groundAt, heightScale: row.bush * scale, colorAt: bushColorAt, eastX, rng })
+  return row.hasBank ? overgrow(paintBank(ctx, row, x1, x2, groundAt, floorY, scale, top, trees.seats, rng), trees) : trees
 }
 //
 // The overgrown slope from the row's ground down to the water; returns its saplings' crowns.
 //
-function paintBank(ctx, row, x1, x2, groundAt, floorY, scale, top, seats) {
+function paintBank(ctx, row, x1, x2, groundAt, floorY, scale, top, seats, rng) {
   const lineAt = at => x => groundAt(x) + (floorY + BANK.down * scale - groundAt(x)) * at
   const every = BANK.every * scale
-  const saplings = TreePlan.saplings(x1, x2, every).filter(({ x }) => !seats.some(seat => Math.abs(seat.x - x) < BANK.apart * scale))
-  const { crowns } = drawForestPictureTrees(ctx, row.sheet, saplings, { baseAt: lineAt(BANK.hedges[0].at), scale: row.tree * scale, step: every, top })
-  BANK.hedges.forEach(({ at, bush }) => drawForestPictureBushes(ctx, row.bushes, x1, x2, lineAt(at), bush * scale))
+  const saplings = TreePlan.saplings(x1, x2, every, rng).filter(({ x }) => !seats.some(seat => Math.abs(seat.x - x) < BANK.apart * scale))
+  const { crowns } = drawForestPictureTrees(ctx, row.sheet, saplings, { baseAt: lineAt(BANK.hedges[0].at), scale: row.tree * scale, step: every, top, rng })
+  BANK.hedges.forEach(({ at, bush }) => drawForestPictureBushes(ctx, row.bushes, x1, x2, lineAt(at), bush * scale, rng))
   return crowns
 }
 //
@@ -96,7 +98,7 @@ function paintGround(ctx, name, x1, x2, groundAt, bottom) {
 //
 // The see-through shrubs, on a canvas of their own first: where two of them meet they are no denser.
 //
-function paintShrubs(ctx, x1, x2, groundAt, floorY, scale) {
+function paintShrubs(ctx, x1, x2, groundAt, floorY, scale, rng) {
   const canvas = document.createElement('canvas')
   const left = Math.floor(x1)
   const top = Math.floor(floorY - SHRUBS.room * scale)
@@ -104,7 +106,7 @@ function paintShrubs(ctx, x1, x2, groundAt, floorY, scale) {
   canvas.height = Math.ceil((SHRUBS.room + SHRUBS.down) * scale)
   const own = canvas.getContext('2d')
   own.translate(-left, -top)
-  drawForestPictureBushes(own, BUSH_SHEET.MID, x1, x2, groundAt, SHRUBS.scale * scale)
+  drawForestPictureBushes(own, BUSH_SHEET.MID, x1, x2, groundAt, SHRUBS.scale * scale, rng)
   ctx.save()
   ctx.globalAlpha = SHRUBS.alpha
   ctx.drawImage(canvas, left, top)

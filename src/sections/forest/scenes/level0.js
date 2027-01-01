@@ -1,5 +1,4 @@
 import { CFG } from '../../../cfg.js'
-import { createSeededRandom } from '../../../utils/seeded-random.js'
 import * as Hero from '../../../components/hero.js'
 import { forgetOncePerPage, set, get } from '../../../utils/progress.js'
 import * as Sound from '../../../utils/sound.js'
@@ -102,6 +101,7 @@ import * as CaveSound from '../../cave/utils/cave-sound.js'
 import * as CaveScene from '../../cave/utils/cave-scene.js'
 import * as Soil from '../utils/forest-soil.js'
 import * as WoodRow from '../utils/forest-wood-row.js'
+import * as LayoutRandom from '../utils/forest-layout-random.js'
 import * as RowStrip from '../utils/forest-row-strip.js'
 import * as FlowerGrab from '../components/flower-grab.js'
 import { createLevelTransition } from '../../../utils/transition.js'
@@ -643,11 +643,6 @@ const GRASS_STONE_STEP = 130
 const GRASS_TUFT_GAP = 9
 const groundStonePlansByK = new WeakMap()
 //
-// Seed of the decor mushrooms' layout per live k (see forestMushroomRandom).
-//
-const MUSHROOM_SEED_RANGE = 0x7fffffff
-const mushroomSeedByK = new WeakMap()
-//
 // Every GROUND_STONE_FRONT_EVERY-th stone stands in front of the hero (under
 // the front floor plants), smaller (GROUND_STONE_FRONT_SIZE of the others) and
 // sunk GROUND_STONE_FRONT_SINK px deeper so it never hides him whole.
@@ -1007,6 +1002,10 @@ const FEATHER_BODY = {
 }
 const RUNNER_Z = CFG.visual.zIndex.player - 0.5
 const FALLEN_FRUIT_Z = RUNNER_Z - 0.01
+//
+// The soil its feet throw up as it leaps and lands, as a share of what the hero's do.
+//
+const RUNNER_DUST = 0.7
 const RUNNER_LAKE_GAP = 45
 const RUNNER_MOUTH_GAP = 40
 const BIRD_ROW = { LEVEL: 0, NEAR: 1, MID: 2, FAR: 3 }
@@ -1737,7 +1736,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     const branchPlatY = branchPlatHome.y
     const branchTrampX = TREE_X + TRUNK_EXCLUDE_HALF + BRANCH_TRAMP_OFFSET_X
     const trampXEarly = rightTrampX()
-    const earTreeSpots = keptSpots(k, 'bombTrees', () => buildForestEarTreeSpots({ branchTrampX, trampX: trampXEarly }))
+    const earTreeSpots = keptSpots(k, 'bombTrees', rng => buildForestEarTreeSpots({ branchTrampX, trampX: trampXEarly }, rng))
     //
     // Right mushroom trampoline's X — computed early (same reason as
     // anthillX) so the spawn-clearance check right after can see
@@ -2077,6 +2076,8 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       appleEndX: AppleBug.appleEnd(stumpXs()[0], rockObjs.map(({ _cullX1, _cullX2 }) => ({ x1: _cullX1, x2: _cullX2 }))),
       onStep: (x, y, run) => Sound.playBugStep(sound, Sound.heard(sound, x, y, CFG.audio.hear.step), run, x),
       isCrawlerAsleep: () => Boolean(inst.den) && DenCentipede.isAsleep(inst.den),
+      heroAt: () => (isForestHeroUnseen(inst) ? null : inst.heroInst?.character?.pos ?? null),
+      runnersAt: () => RunnerBirds.placesOf(inst.runners),
       tunnelZ: BUG_TUNNEL_Z,
       z: BUG_Z
     })
@@ -2108,7 +2109,8 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       travel: GAME_W - VIEW_W,
       paces: [PAR_LAYER_FAR, PAR_LAYER_MID, PAR_LAYER_NEAR].map(layer => layer.speed),
       shiftAt: pace => ForestCamera.getParallaxDrawX(inst.camera, pace),
-      dropAt: isLow ? null : () => ForestCamera.getHangingDrawY(inst.camera)
+      dropAt: isLow ? null : () => ForestCamera.getHangingDrawY(inst.camera),
+      rng: LayoutRandom.create('clouds')
     })
     createForestCloudLayer(k, inst)
     if (await forestBootstrapPause(bootstrap, 87, session)) return
@@ -2143,13 +2145,14 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     const chainBuoyWoodBands = buildForestChainBuoyWoodBands({
       horizBranch: treeData.horizBranch
     })
-    const chainBuoySpots = keptSpots(k, 'stalkEyes', () => buildForestChainBuoySpots(
+    const chainBuoySpots = keptSpots(k, 'stalkEyes', rng => buildForestChainBuoySpots(
       inst.lakeX1,
       inst.lakeX2,
       chainBuoyWoodBands,
       earTreeSpots,
       trampX,
-      branchTrampX
+      branchTrampX,
+      rng
     ))
     inst.chainBuoys = ChainBuoy.create({
       k,
@@ -2388,12 +2391,12 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     inst.settling = k.wait(CAVE_BAKE_INPUTS_HOLD, () => settleForest(k))
 }
 //
-// The spots `draw` chose the first time on this engine (spotsByK), as copies.
+// The spots `draw` chose by the forest's luck the first time on this engine (spotsByK), as copies.
 //
 function keptSpots(k, kind, draw) {
   spotsByK.has(k) || spotsByK.set(k, {})
   const kept = spotsByK.get(k)
-  kept[kind] ??= draw()
+  kept[kind] ??= draw(LayoutRandom.create(kind))
   return kept[kind].map(spot => ({ ...spot }))
 }
 function settleForest(k) {
@@ -3283,17 +3286,17 @@ async function buildParallaxSprites(k, onStep, isStale = null) {
   backdropTreesByK.set(k, stood)
   bakeParallaxLayer(k, PAR_LAYER_FAR, (ctx, box) => {
     renderSkyBand(ctx, box)
-    stood.far = WoodRow.paint(ctx, 'far', { ...box, every: PAR_SKY_TREE_EVERY, bushColorAt: farBushColorAt, eastX: WORLD_MID_X })
+    stood.far = WoodRow.paint(ctx, 'far', { ...box, every: PAR_SKY_TREE_EVERY, bushColorAt: farBushColorAt, eastX: WORLD_MID_X, rng: LayoutRandom.create('farWood') })
   }, { blurRadius: forestDepthBlurRadiusPx('background'), grade: FOREST_LAYER_GRADE.far })
   onStep && await onStep(1, 4)
   if (isStale?.()) return
   bakeParallaxLayer(k, PAR_LAYER_MID, (ctx, box) => {
-    stood.mid = WoodRow.paint(ctx, 'mid', { ...box, every: PAR_MID_TREE_EVERY, pull: PAR_TREE_PULL_MID })
+    stood.mid = WoodRow.paint(ctx, 'mid', { ...box, every: PAR_MID_TREE_EVERY, pull: PAR_TREE_PULL_MID, rng: LayoutRandom.create('midWood') })
   }, { blurRadius: forestDepthBlurRadiusPx('midground'), grade: FOREST_LAYER_GRADE.mid })
   onStep && await onStep(2, 4)
   if (isStale?.()) return
   bakeParallaxLayer(k, PAR_LAYER_NEAR, (ctx, box) => {
-    stood.near = WoodRow.paint(ctx, 'near', { ...box, every: PAR_NEAR_TREE_EVERY, pull: PAR_TREE_PULL_NEAR })
+    stood.near = WoodRow.paint(ctx, 'near', { ...box, every: PAR_NEAR_TREE_EVERY, pull: PAR_TREE_PULL_NEAR, rng: LayoutRandom.create('nearWood') })
   }, { blurRadius: forestDepthBlurRadiusPx('nearground'), grade: FOREST_LAYER_GRADE.near })
   onStep && await onStep(3, 4)
   if (isStale?.()) return
@@ -3544,20 +3547,20 @@ function forestChainBuoyXUnderWoodPlatform(x, woodBands) {
   const margin = FOREST_CHAIN_BUOY_PLATFORM_X_MARGIN
   return (woodBands ?? []).some(b => x >= b.x1 - margin && x <= b.x2 + margin)
 }
-function buildForestChainBuoySpot(x, opts = null) {
+function buildForestChainBuoySpot(x, rng, opts = null) {
   return {
     x,
     groundY: groundYAt(x),
     prizeEye: Boolean(opts?.prizeEye),
     ownRoot: Boolean(opts?.ownRoot),
     chainTrampRole: opts?.chainTrampRole ?? null,
-    seed: opts?.seed ?? Math.random() * Math.PI * 2,
-    segmentCount: opts?.segmentCount ?? 5 + Math.floor(Math.random() * 4),
-    segmentLen: opts?.segmentLen ?? 22 + Math.random() * 10,
-    segmentWidth: opts?.segmentWidth ?? 3.85 + Math.random() * 0.55,
-    swayAmp: opts?.swayAmp ?? 0.09 + Math.random() * 0.12,
-    swaySpeed: opts?.swaySpeed ?? 0.75 + Math.random() * 0.65,
-    swayLag: opts?.swayLag ?? 0.35 + Math.random() * 0.35
+    seed: opts?.seed ?? rng() * Math.PI * 2,
+    segmentCount: opts?.segmentCount ?? 5 + Math.floor(rng() * 4),
+    segmentLen: opts?.segmentLen ?? 22 + rng() * 10,
+    segmentWidth: opts?.segmentWidth ?? 3.85 + rng() * 0.55,
+    swayAmp: opts?.swayAmp ?? 0.09 + rng() * 0.12,
+    swaySpeed: opts?.swaySpeed ?? 0.75 + rng() * 0.65,
+    swayLag: opts?.swayLag ?? 0.35 + rng() * 0.35
   }
 }
 //
@@ -3567,7 +3570,7 @@ function buildForestChainBuoySpot(x, opts = null) {
 function forestChainBuoyRootSpan(lakeX2) {
   return { x1: lakeX2, x2: getCrackZone(WORLD_W).x1 - FOREST_CAVE_DECOR_CLEAR }
 }
-function tryAddForestChainBuoySpot(spots, x, lakeX1, lakeX2, eastX1, cave, woodBands, earTreeSpots, trampX, branchTrampX) {
+function tryAddForestChainBuoySpot(spots, x, lakeX1, lakeX2, eastX1, cave, woodBands, earTreeSpots, trampX, branchTrampX, rng) {
   if (Math.abs(x - TREE_X) < FOREST_CHAIN_BUOY_TREE_CLEAR_HALF) return false
   if (forestChainBuoyXUnderWoodPlatform(x, woodBands)) return false
   if (x > forestPrizeEyeX(trampX) - FOREST_CHAIN_BUOY_MIN_GAP) return false
@@ -3588,30 +3591,30 @@ function tryAddForestChainBuoySpot(spots, x, lakeX1, lakeX2, eastX1, cave, woodB
   if (x >= lakeX1 && x <= lakeX2) return false
   if (x >= cave.x1 - FOREST_CAVE_DECOR_CLEAR && x <= cave.x2 + FOREST_CAVE_DECOR_CLEAR) return false
   if (spots.some(s => Math.abs(s.x - x) < FOREST_CHAIN_BUOY_MIN_GAP)) return false
-  spots.push(buildForestChainBuoySpot(x))
+  spots.push(buildForestChainBuoySpot(x, rng))
   return true
 }
-function buildForestChainBuoySpots(lakeX1, lakeX2, woodBands, earTreeSpots, trampX, branchTrampX) {
+function buildForestChainBuoySpots(lakeX1, lakeX2, woodBands, earTreeSpots, trampX, branchTrampX, rng) {
   const spots = []
   const eastX1 = forestEastGroundStartX()
   const cave = getCrackZone(WORLD_W)
   const target = FOREST_CHAIN_BUOY_COUNT_MIN +
-    Math.floor(Math.random() * (FOREST_CHAIN_BUOY_COUNT_MAX - FOREST_CHAIN_BUOY_COUNT_MIN + 1))
+    Math.floor(rng() * (FOREST_CHAIN_BUOY_COUNT_MAX - FOREST_CHAIN_BUOY_COUNT_MIN + 1))
   const sideXs = []
   for (const band of woodBands ?? []) {
-    const jitter = () => Math.random() * FOREST_CHAIN_BUOY_PLATFORM_SIDE_JITTER
+    const jitter = () => rng() * FOREST_CHAIN_BUOY_PLATFORM_SIDE_JITTER
     sideXs.push(band.x1 - FOREST_CHAIN_BUOY_PLATFORM_SIDE_MIN - jitter())
     sideXs.push(band.x2 + FOREST_CHAIN_BUOY_PLATFORM_SIDE_MIN + jitter())
   }
   for (let i = sideXs.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
+    const j = Math.floor(rng() * (i + 1))
     const tmp = sideXs[i]
     sideXs[i] = sideXs[j]
     sideXs[j] = tmp
   }
   for (const x of sideXs) {
     if (spots.length >= target) break
-    tryAddForestChainBuoySpot(spots, x, lakeX1, lakeX2, eastX1, cave, woodBands, earTreeSpots, trampX, branchTrampX)
+    tryAddForestChainBuoySpot(spots, x, lakeX1, lakeX2, eastX1, cave, woodBands, earTreeSpots, trampX, branchTrampX, rng)
   }
   //
   // Random fill only searches the east ground through to the cave — matches
@@ -3624,12 +3627,12 @@ function buildForestChainBuoySpots(lakeX1, lakeX2, woodBands, earTreeSpots, tram
   let attempts = 0
   while (spots.length < target && attempts < FOREST_CHAIN_BUOY_PLACE_ATTEMPTS && fillX2 > fillX1) {
     attempts += 1
-    const x = fillX1 + Math.random() * (fillX2 - fillX1)
-    tryAddForestChainBuoySpot(spots, x, lakeX1, lakeX2, eastX1, cave, woodBands, earTreeSpots, trampX, branchTrampX)
+    const x = fillX1 + rng() * (fillX2 - fillX1)
+    tryAddForestChainBuoySpot(spots, x, lakeX1, lakeX2, eastX1, cave, woodBands, earTreeSpots, trampX, branchTrampX, rng)
   }
-  addForestPrizeEyeSpot(spots, trampX)
-  addForestBackEyeSpot(spots)
-  addForestChainTrampEyes(spots, trampX)
+  addForestPrizeEyeSpot(spots, trampX, rng)
+  addForestBackEyeSpot(spots, rng)
+  addForestChainTrampEyes(spots, trampX, rng)
   ensureForestChainBuoysOnEastGround(
     spots,
     fillX1,
@@ -3641,7 +3644,8 @@ function buildForestChainBuoySpots(lakeX1, lakeX2, woodBands, earTreeSpots, tram
     woodBands,
     earTreeSpots,
     trampX,
-    branchTrampX
+    branchTrampX,
+    rng
   )
   pruneForestChainBuoysWestOfTrampPair(spots, trampX)
   pruneForestChainBuoysOverlappingShoreTree(spots)
@@ -3656,7 +3660,7 @@ function forestChainTrampLayout(trampX) {
   const firstX = secondX - FOREST_CHAIN_TRAMP_EYE_STEP_X
   return { firstX, secondX }
 }
-function addForestChainTrampEyes(spots, trampX) {
+function addForestChainTrampEyes(spots, trampX, rng) {
   if (trampX == null) return
   const layout = forestChainTrampLayout(trampX)
   for (let i = spots.length - 1; i >= 0; i--) {
@@ -3668,7 +3672,7 @@ function addForestChainTrampEyes(spots, trampX) {
     }
   }
   const push = (x, role, segmentCount, seed) => {
-    spots.push(buildForestChainBuoySpot(x, {
+    spots.push(buildForestChainBuoySpot(x, rng, {
       chainTrampRole: role,
       segmentCount,
       segmentLen: FOREST_CHAIN_TRAMP_SEGMENT_LEN,
@@ -3726,7 +3730,8 @@ function ensureForestChainBuoysOnEastGround(
   woodBands,
   earTreeSpots,
   trampX,
-  branchTrampX
+  branchTrampX,
+  rng
 ) {
   const span = fillX2 - fillX1
   if (span <= FOREST_CHAIN_BUOY_MIN_GAP) return
@@ -3747,12 +3752,13 @@ function ensureForestChainBuoysOnEastGround(
         woodBands,
         earTreeSpots,
         trampX,
-        branchTrampX
+        branchTrampX,
+        rng
       )) {
         eastCount += 1
         break
       }
-      x += (Math.random() - 0.5) * FOREST_CHAIN_BUOY_MIN_GAP * 0.45
+      x += (rng() - 0.5) * FOREST_CHAIN_BUOY_MIN_GAP * 0.45
     }
   }
 }
@@ -3764,12 +3770,12 @@ function ensureForestChainBuoysOnEastGround(
 function forestPrizeEyeX(trampX) {
   return trampX + FOREST_PRIZE_EYE_OFFSET_X
 }
-function addForestPrizeEyeSpot(spots, trampX) {
+function addForestPrizeEyeSpot(spots, trampX, rng) {
   const prizeX = forestPrizeEyeX(trampX)
   for (let i = spots.length - 1; i >= 0; i--) {
     spots[i].x > prizeX - FOREST_CHAIN_BUOY_MIN_GAP && spots.splice(i, 1)
   }
-  spots.push(buildForestChainBuoySpot(prizeX, {
+  spots.push(buildForestChainBuoySpot(prizeX, rng, {
     prizeEye: true,
     chainTrampRole: ChainEyeTramp.CHAIN_EYE_ROLE_PRIZE,
     segmentCount: FOREST_PRIZE_EYE_SEGMENTS,
@@ -3781,8 +3787,8 @@ function addForestPrizeEyeSpot(spots, trampX) {
     seed: FOREST_PRIZE_EYE_SEED
   }))
 }
-function addForestBackEyeSpot(spots) {
-  spots.push(buildForestChainBuoySpot(anthillX() + FOREST_BACK_EYE_FROM_ANTHILL, {
+function addForestBackEyeSpot(spots, rng) {
+  spots.push(buildForestChainBuoySpot(anthillX() + FOREST_BACK_EYE_FROM_ANTHILL, rng, {
     ownRoot: true,
     chainTrampRole: ChainEyeTramp.CHAIN_EYE_ROLE_BACK,
     segmentCount: FOREST_BACK_EYE_SEGMENTS,
@@ -3801,7 +3807,7 @@ function forestShoreTreeTrunkXFromTramp(trampX) {
   if (trampX == null) return null
   const layout = forestChainTrampLayout(trampX)
   const shoreLayout = ShoreTree.buildForestShoreTreeLayout([
-    buildForestChainBuoySpot(layout.firstX, {
+    buildForestChainBuoySpot(layout.firstX, LayoutRandom.create('shoreTree'), {
       chainTrampRole: ChainEyeTramp.CHAIN_EYE_ROLE_FIRST,
       segmentCount: FOREST_CHAIN_TRAMP_FIRST_SEGMENTS,
       segmentLen: FOREST_CHAIN_TRAMP_SEGMENT_LEN
@@ -3846,7 +3852,7 @@ function freeForestEarTreeXs(spots, x1, x2, branchTrampX, trampX, shoreTrunkX) {
   }
   return free
 }
-function buildForestEarTreeSpots(layoutCfg) {
+function buildForestEarTreeSpots(layoutCfg, rng) {
   const branchTrampX = layoutCfg?.branchTrampX ??
     TREE_X + TRUNK_EXCLUDE_HALF + BRANCH_TRAMP_OFFSET_X
   const trampX = layoutCfg?.trampX ?? null
@@ -3872,12 +3878,12 @@ function buildForestEarTreeSpots(layoutCfg) {
   const leftOfTramp = trampX == null ? [] : freeForestEarTreeXs(spots, rightXMin, Math.min(rightXMax, trampX), branchTrampX, trampX, shoreTrunkX)
   leftOfTramp.length && tryAddForestEarTreeSpot(spots, leftOfTramp[leftOfTramp.length - 1], branchTrampX, trampX, shoreTrunkX)
   const rightOfTramp = trampX == null ? [] : freeForestEarTreeXs(spots, Math.max(rightXMin, trampX, rightXMax - FOREST_EAR_TREE_RIGHT_SPREAD), rightXMax, branchTrampX, trampX, shoreTrunkX)
-  rightOfTramp.length && tryAddForestEarTreeSpot(spots, rightOfTramp[Math.floor(Math.random() * rightOfTramp.length)], branchTrampX, trampX, shoreTrunkX)
+  rightOfTramp.length && tryAddForestEarTreeSpot(spots, rightOfTramp[Math.floor(rng() * rightOfTramp.length)], branchTrampX, trampX, shoreTrunkX)
   let attempts = 0
   while (spots.length < FOREST_EAR_TREE_RIGHT_COUNT && attempts < 80) {
     attempts += 1
     if (rightXMax <= rightXMin + minSpan) break
-    const x = rightXMin + Math.random() * (rightXMax - rightXMin)
+    const x = rightXMin + rng() * (rightXMax - rightXMin)
     tryAddForestEarTreeSpot(spots, x, branchTrampX, trampX, shoreTrunkX)
   }
   //
@@ -3888,7 +3894,7 @@ function buildForestEarTreeSpots(layoutCfg) {
   while (spots.length < FOREST_EAR_TREE_COUNT) {
     const free = freeForestEarTreeXs(spots, rightXMin, rightXMax, branchTrampX, trampX, shoreTrunkX)
     if (!free.length) break
-    const x = free[Math.floor(Math.random() * free.length)]
+    const x = free[Math.floor(rng() * free.length)]
     tryAddForestEarTreeSpot(spots, x, branchTrampX, trampX, shoreTrunkX)
   }
   spots.sort((a, b) => a.x - b.x)
@@ -4230,14 +4236,15 @@ function createForestRocks(k, decorAtlas, bounds, appleSpan, groundLine, relief)
 function planForestRocks(bounds, appleSpan) {
   const plans = []
   const stones = forestGroundStones()
+  const rng = LayoutRandom.create('stones')
   if (!stones.length) return plans
   const step = (bounds.maxX - bounds.minX) / GROUND_STONE_COUNT
   let round = []
   for (let i = 0; i < GROUND_STONE_COUNT; i++) {
-    round.length || (round = shuffledCopy(stones))
-    const x = bounds.minX + step * (i + Math.random())
+    round.length || (round = shuffledCopy(stones, rng))
+    const x = bounds.minX + step * (i + rng())
     const front = i % GROUND_STONE_FRONT_EVERY === GROUND_STONE_FRONT_EVERY - 1
-    const plan = isCrackDecorExcluded(x, WORLD_W) ? null : planGroundStone(x, round.pop(), bounds, front, appleSpan)
+    const plan = isCrackDecorExcluded(x, WORLD_W) ? null : planGroundStone(x, round.pop(), bounds, front, appleSpan, rng)
     plan && plans.push(plan)
   }
   return [...plans, ...planForestPebbles(bounds, appleSpan)]
@@ -4249,13 +4256,14 @@ function planForestRocks(bounds, appleSpan) {
 function planForestPebbles(bounds, appleSpan) {
   const plans = []
   const stones = forestBareStones()
+  const rng = LayoutRandom.create('pebbles')
   if (!stones.length) return plans
   const step = (bounds.maxX - bounds.minX) / GROUND_PEBBLE_COUNT
   let round = []
   for (let i = 0; i < GROUND_PEBBLE_COUNT; i++) {
-    round.length || (round = shuffledCopy(stones))
-    const x = bounds.minX + step * (i + Math.random())
-    const plan = isCrackDecorExcluded(x, WORLD_W) ? null : planGroundPebble(x, round.pop(), bounds, appleSpan)
+    round.length || (round = shuffledCopy(stones, rng))
+    const x = bounds.minX + step * (i + rng())
+    const plan = isCrackDecorExcluded(x, WORLD_W) ? null : planGroundPebble(x, round.pop(), bounds, appleSpan, rng)
     plan && plans.push(plan)
   }
   return plans
@@ -4263,11 +4271,11 @@ function planForestPebbles(bounds, appleSpan) {
 //
 // One pebble: a bare stone baked at a random height under the hero's leg.
 //
-function planGroundPebble(x, stone, bounds, appleSpan) {
-  const height = GROUND_PEBBLE_H_MIN + Math.random() * GROUND_PEBBLE_H_RANGE
+function planGroundPebble(x, stone, bounds, appleSpan, rng) {
+  const height = GROUND_PEBBLE_H_MIN + rng() * GROUND_PEBBLE_H_RANGE
   const sizeMul = height / (stone.canvas.height * forestGroundStoneScale())
-  const canvas = bakeForestGroundStone(stone, Math.random, x * 3 | 0, sizeMul)
-  return placeGroundStonePlan(canvas, x, bounds, false, appleSpan, GROUND_PEBBLE_SINK + Math.random() * GROUND_PEBBLE_SINK_RANGE)
+  const canvas = bakeForestGroundStone(stone, rng, x * 3 | 0, sizeMul)
+  return placeGroundStonePlan(canvas, x, bounds, false, appleSpan, GROUND_PEBBLE_SINK + rng() * GROUND_PEBBLE_SINK_RANGE)
 }
 //
 // One ground stone standing on the ground line, sunk a little into it,
@@ -4275,9 +4283,9 @@ function planGroundPebble(x, stone, bounds, appleSpan) {
 // of him, but before no stalk-eye. Null for a big stone that would lie on the apple's strip, and for
 // any stone on the water flower's clear span.
 //
-function planGroundStone(x, stone, bounds, front, appleSpan) {
-  const canvas = bakeForestGroundStone(stone, Math.random, x * 3 | 0, front ? GROUND_STONE_FRONT_SIZE : 1)
-  const sink = GROUND_STONE_SINK + Math.random() * GROUND_STONE_SINK_RANGE + (front ? GROUND_STONE_FRONT_SINK : 0)
+function planGroundStone(x, stone, bounds, front, appleSpan, rng) {
+  const canvas = bakeForestGroundStone(stone, rng, x * 3 | 0, front ? GROUND_STONE_FRONT_SIZE : 1)
+  const sink = GROUND_STONE_SINK + rng() * GROUND_STONE_SINK_RANGE + (front ? GROUND_STONE_FRONT_SINK : 0)
   //
   // One in front of him is let down till its underside is all in the ground:
   // his feet showed under the ones that taper to a side
@@ -4409,26 +4417,17 @@ function forestPredatorCarryLift(levelInst) {
   return mounted ? PREDATOR_STICK_EXTRA_LIFT : 0
 }
 //
-// The decor mushrooms' random generator: seeded once per live k, so a level
-// restart (a death) lays the same mushrooms again and their shared atlas is
-// reused instead of loaded anew (see createCanvasAtlasBuilder).
-//
-function forestMushroomRandom(k) {
-  let seed = mushroomSeedByK.get(k)
-  if (seed === undefined) {
-    seed = Math.floor(Math.random() * MUSHROOM_SEED_RANGE)
-    mushroomSeedByK.set(k, seed)
-  }
-  return createSeededRandom(seed)
-}
-//
 // Mushrooms — value 5, excluded from water zone and from the lake's right
 // bank MUSHROOM_SHORE_CLEAR px on from the water (its lip over the water:
 // a mushroom there stood on the lake's very edge).
 //
 function createForestMushrooms(k, waterX1, waterX2, trampX, branchTrampX, decorAtlas, groundLine, relief, rockObjs) {
   const objs = []
-  const rng = forestMushroomRandom(k)
+  //
+  // The same run at every entry, so a restart lays the same mushrooms and their shared atlas is reused
+  // (see createCanvasAtlasBuilder).
+  //
+  const rng = LayoutRandom.create('mushrooms')
   const left = LEFT_MARGIN + 60
   //
   // Decor mushrooms stay left of the cave mouth (never above the entrance)
@@ -5231,7 +5230,9 @@ function createForestRunners(inst, groundLine) {
       shoo: () => DenCentipede.shoo(inst.den),
       chaser: () => DenCentipede.chaserOf(inst.den)
     },
-    onStep: (x, y, run) => Sound.playBirdStep(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.step), run, x)
+    stones: inst.rockObjs.filter(stone => stone.z === GROUND_STONE_Z && stone._antEdge).map(stone => ({ edge: stone._antEdge, isShown: () => !stone.hidden })),
+    onStep: (x, y, run) => Sound.playBirdStep(inst.sound, Sound.heard(inst.sound, x, y, CFG.audio.hear.step), run, x),
+    onKick: (x, y, share) => ForestFootParticles.spawnLanding(inst.footParticles, x, y, SOIL_DUST, at => dustGroundAt(inst, at), share * RUNNER_DUST, RUNNER_Z + FOOT_DUST_OVER_HERO)
   })
   k.add([k.z(RUNNER_Z), {
     update: () => RunnerBirds.onUpdate(inst.runners, k.dt(), forestDangers(inst), heroForRunners(inst), inst.valera, inst.dangers.bug, isForestHeroUp(inst)),

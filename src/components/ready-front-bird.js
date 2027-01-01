@@ -10,7 +10,7 @@ import * as TreeBirds from '../sections/forest/components/tree-birds.js'
 // on a view `wide` px wide, on a narrower one, where who walks there leaves few of them calm, as much more often.
 // GROUND: a spot every `step` of the view's width, `edge` of it clear of its sides, its toes `dig` px in the moss.
 //
-const LOOK = { size: 1, pale: 0, birds: 1, loud: 1, sit: { least: 7, range: 13 } }
+const LOOK = { size: 0.9, pale: 0, birds: 1, loud: 1, sit: { least: 7, range: 13 } }
 const DIP = 110
 const TITLE_DIP = 24
 const STONE_ODDS = 0.12

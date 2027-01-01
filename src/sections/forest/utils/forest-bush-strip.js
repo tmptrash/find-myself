@@ -53,6 +53,7 @@ const BUSH_LEAF_DARKEN_STEPS = [0, 0.08]
  * @param {number} stripCfg.heightScale - Mound radius scale
  * @param {function(number): {r: number, g: number, b: number}} stripCfg.colorAt - Mound tone by X
  * @param {number} [stripCfg.eastX=Infinity] - From here on the strip breaks into clumps
+ * @param {() => number} stripCfg.rng - Random in [0, 1)
  */
 export function renderBushStrip(ctx, stripCfg) {
   renderStrip(ctx, stripCfg)
@@ -62,7 +63,7 @@ export function renderBushStrip(ctx, stripCfg) {
 // position, size, tilt and shade index of every inner and rim leaf, so the
 // same mound can be painted identically with different tones.
 //
-function buildLeafyBushMoundSpec(x, baseY, radius) {
+function buildLeafyBushMoundSpec(x, baseY, radius, rng) {
   const leaves = []
   //
   // Inner leaves — density scales with the dome area; sqrt keeps the radial
@@ -70,14 +71,14 @@ function buildLeafyBushMoundSpec(x, baseY, radius) {
   //
   const innerCount = Math.round(radius * radius * BUSH_LEAF_DENSITY * BUSH_LEAF_DENSITY_SCALE)
   for (let i = 0; i < innerCount; i++) {
-    const a = Math.PI + Math.random() * Math.PI
-    const dist = radius * Math.sqrt(Math.random())
+    const a = Math.PI + rng() * Math.PI
+    const dist = radius * Math.sqrt(rng())
     leaves.push({
       x: x + Math.cos(a) * dist,
       y: baseY + Math.sin(a) * dist,
-      size: (BUSH_LEAF_SIZE_MIN + Math.random() * BUSH_LEAF_SIZE_RANGE) * BUSH_LEAF_SIZE_SCALE,
-      angle: Math.random() * Math.PI * 2,
-      shadeIdx: Math.floor(Math.random() * BUSH_LEAF_DARKEN_STEPS.length)
+      size: (BUSH_LEAF_SIZE_MIN + rng() * BUSH_LEAF_SIZE_RANGE) * BUSH_LEAF_SIZE_SCALE,
+      angle: rng() * Math.PI * 2,
+      shadeIdx: Math.floor(rng() * BUSH_LEAF_DARKEN_STEPS.length)
     })
   }
   //
@@ -86,13 +87,13 @@ function buildLeafyBushMoundSpec(x, baseY, radius) {
   //
   const rimCount = Math.max(4, Math.round(Math.PI * radius / BUSH_RIM_LEAF_SPACING))
   for (let i = 0; i < rimCount; i++) {
-    const a = Math.PI + ((i + 0.5) / rimCount) * Math.PI + (Math.random() - 0.5) * 0.14
+    const a = Math.PI + ((i + 0.5) / rimCount) * Math.PI + (rng() - 0.5) * 0.14
     leaves.push({
       x: x + Math.cos(a) * radius,
       y: baseY + Math.sin(a) * radius,
-      size: (BUSH_LEAF_SIZE_MIN + Math.random() * BUSH_LEAF_SIZE_RANGE) * BUSH_LEAF_SIZE_SCALE,
-      angle: a + Math.PI / 2 + (Math.random() - 0.5) * 0.6,
-      shadeIdx: Math.floor(Math.random() * 2)
+      size: (BUSH_LEAF_SIZE_MIN + rng() * BUSH_LEAF_SIZE_RANGE) * BUSH_LEAF_SIZE_SCALE,
+      angle: a + Math.PI / 2 + (rng() - 0.5) * 0.6,
+      shadeIdx: Math.floor(rng() * 2)
     })
   }
   return { x, baseY, radius, leaves }
@@ -139,23 +140,24 @@ function renderStrip(ctx, stripCfg) {
     x1,
     x2,
     baseAt,
-    eastX = Infinity
+    eastX = Infinity,
+    rng
   } = stripCfg
   let x = x1
   const right = x2
   let clumpLeft = 0
   while (x < right) {
-    const radius = (BUSH_RADIUS_MIN + Math.random() * (BUSH_RADIUS_MAX - BUSH_RADIUS_MIN)) * heightScale
+    const radius = (BUSH_RADIUS_MIN + rng() * (BUSH_RADIUS_MAX - BUSH_RADIUS_MIN)) * heightScale
     if (x >= eastX && clumpLeft <= 0) {
-      x += radius * (BUSH_EAST_GAP_MIN_FRAC + Math.random() * BUSH_EAST_GAP_RANGE_FRAC)
-      clumpLeft = BUSH_EAST_CLUMP_MIN + Math.floor(Math.random() * BUSH_EAST_CLUMP_RANGE)
+      x += radius * (BUSH_EAST_GAP_MIN_FRAC + rng() * BUSH_EAST_GAP_RANGE_FRAC)
+      clumpLeft = BUSH_EAST_CLUMP_MIN + Math.floor(rng() * BUSH_EAST_CLUMP_RANGE)
       continue
     }
     clumpLeft--
-    drawLeafyBushMound(ctx, buildLeafyBushMoundSpec(x, baseAt(x), radius), colorAt(x))
+    drawLeafyBushMound(ctx, buildLeafyBushMoundSpec(x, baseAt(x), radius, rng), colorAt(x))
     //
     // Advance less than a radius so each mound overlaps the next one.
     //
-    x += radius * (BUSH_STEP_MIN_FRAC + Math.random() * BUSH_STEP_RANGE_FRAC)
+    x += radius * (BUSH_STEP_MIN_FRAC + rng() * BUSH_STEP_RANGE_FRAC)
   }
 }

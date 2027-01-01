@@ -571,6 +571,7 @@ What must hold whether or not they are loaded:
 - "Bake once" is keyed by the live `k`, never by a boolean.
 - Every visible change works on touch devices in portrait and landscape; every key has a touch equal.
 - A change is done once it has been seen working in the game, not once the code reads well.
+- Every task that changes behaviour or the look is checked by the model itself in a browser, by looking at the picture: run the game (skill `game-test`), bring about the very thing the task is about, take screenshots (for a movement or a behaviour several in a row, the place close up) and read the images. Numbers, logs and a clean smoke test go along with that and never stand in for it. What the pictures do not show as asked is mended and looked at again before the task is called done; what could not be seen so (a real phone, sound) is named in the report.
 
 ---
 

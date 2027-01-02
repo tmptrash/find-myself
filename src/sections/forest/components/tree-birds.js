@@ -51,7 +51,7 @@ const EYE = { odds: 1.6, least: 0.5, range: 0.7, shaken: 0.07, open: 0.8, hz: 8,
 //
 // A burst is heard all over the forest; the bird starts up as the noise gets to it (BURST.pace px/s), give or take BURST.stray s.
 // It goes to a place on its own side of the burst, farther from it by BURST.farther px at least if there is one (placeAway), and the blast throws it that way: by up to BURST.blow px/s,
-// BURST.up of it upwards at least, the less the farther off it was (nothing from BURST.reach px on). One of the level's own on the wing so near turns off its way for it.
+// BURST.up of it upwards at least, the less the farther off it was (nothing from BURST.reach px on). One of the level's own on the wing so near turns off its way for it; one coming over to the level from a row behind flies on, and is off again away from the burst as soon as it has landed.
 //
 const BURST = { pace: 3200, stray: 0.16, farther: 120, nearer: 0.6, blow: 420, up: 0.45, reach: 900 }
 const REFUGE_SIT = { least: 4, range: 8 }
@@ -347,7 +347,7 @@ export function setPale(inst, row, pale) {
 export function startle(inst, x, y) {
   inst?.birds.forEach(bird => {
     const far = Math.hypot(bird.pose.x - x, bird.pose.y - y)
-    if (bird.state === STATE.FLY && (far > BURST.reach || bird.layer || bird.place.row || bird.from.row)) return
+    if (bird.state === STATE.FLY && (far > BURST.reach || bird.place.row)) return
     bird.blast = { x, y }
     if (bird.state === STATE.FLY) return
     if (bird.state === STATE.HUNT) {
@@ -774,6 +774,12 @@ function turnOff(inst, bird, dangers, vx, vy) {
   way && way !== bird.way && turnTo(bird, way)
 }
 //
+// On its way from one row to another: it is not where it is seen in either.
+//
+function isBetweenRows({ layer, place, from }) {
+  return Boolean(layer || place.row || from.row)
+}
+//
 // Now and then one that sits about doing nothing, the nearest to a swarm, goes to hunt there.
 //
 function sendHunting(inst, dt, dangers) {
@@ -918,7 +924,7 @@ function fly(inst, bird, dt, dangers) {
   changeRow(inst, bird, gone)
   bird.t >= bird.sheds[0] && shed(inst, bird, (bird.x - wasX) / dt, (y - wasY) / dt)
   if (bird.t >= 1) land(inst, bird)
-  else bird.blast && turnOff(inst, bird, dangers, (bird.x - wasX) / dt, (y - wasY) / dt)
+  else bird.blast && !isBetweenRows(bird) && turnOff(inst, bird, dangers, (bird.x - wasX) / dt, (y - wasY) / dt)
 }
 //
 // How far off its way it is by now for fear of the nearest of them, and how afraid it is (0 … 1).

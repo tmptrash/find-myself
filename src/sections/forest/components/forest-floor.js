@@ -1,5 +1,5 @@
 import { drawGroundRimToCanvas, groundRimBounds } from '../../../utils/draw-ground-rim.js'
-import { createSeededRandom, nextSeed } from '../../../utils/seeded-random.js'
+import { createSeededRandom, nextSeed, textSeed } from '../../../utils/seeded-random.js'
 import { forestContactShadowRgb, paintForestContactShadow } from '../utils/forest-atmosphere.js'
 import { FOREST_PAL } from '../utils/forest-palette.js'
 import * as PlantSway from '../utils/forest-plant-sway.js'
@@ -23,6 +23,7 @@ import * as Relief from '../utils/forest-ground-relief.js'
 const LAYOUT_SEED = 40213
 const CHUNK_W = 420
 const BAKE_VARIANT = 'v21'
+const KEPT_AS = 'floor'
 const BAKE_HOLDER_ID = 'forest-floor'
 const SEED_GROUND = 7100
 const SEED_BACK = 7200
@@ -168,6 +169,7 @@ export function footY(inst, x) {
  * @param {number} cfg.hillZ - Z of the hill (behind all that grows there)
  * @param {number} cfg.frontZ - Z of the layer in front of the hero
  * @param {function(function(): void): void} cfg.drawOverHero - Draws that layer, given what draws it (Hero.drawPlantsOver)
+ * @param {string|null} [cfg.keepIn=null] - The open bake store's scope its pictures are kept in for the next visit: only for a floor laid the same at every visit
  * @returns {Object} Forest-floor inst
  */
 export function create(cfg) {
@@ -181,6 +183,7 @@ export function create(cfg) {
     isSpotFree,
     isOnStone,
     sway: cfg.sway,
+    keepIn: cfg.keepIn ?? null,
     accentXs: cfg.accentXs ?? [],
     colors: floorColors(),
     hill: hillAt(hillX1, floorY, edgeX),
@@ -383,7 +386,8 @@ function isInHill(inst, x, halfW) {
 // Groups items into CHUNK_W-wide strips and bakes each strip once per live
 // k: the bakes are held by k (not by this inst, which a level restart makes
 // anew), each keyed by its items, so a restart reuses them instead of loading
-// new sprites into the atlas every time.
+// new sprites into the atlas every time. A floor that is the same at every visit (cfg.keepIn) keeps its strips' pictures in
+// the bake store, each under a name of its items: painted, they took 80 ms of every load.
 //
 function bakeChunks(inst, items, slot, seedBase) {
   const holder = staticBakeHolder(inst.k, BAKE_HOLDER_ID)
@@ -395,10 +399,12 @@ function bakeChunks(inst, items, slot, seedBase) {
   const chunks = []
   groups.forEach((group, key) => {
     const bounds = group.reduce((b, item) => mergeBounds(b, itemBounds(inst, item)), null)
+    const signature = chunkSignature(inst, group)
     const baked = ensureStaticDecorSprite(
-      inst.k, holder, `${slot}-${key}`, `${BAKE_VARIANT}:${chunkSignature(inst, group)}`, bounds,
+      inst.k, holder, `${slot}-${key}`, `${BAKE_VARIANT}:${signature}`, bounds,
       ctx => group.forEach(item => paintItem(ctx, inst, item)),
-      seedBase + key
+      seedBase + key,
+      inst.keepIn && { scope: inst.keepIn, name: `${KEPT_AS}-${slot}-${key}-${textSeed(signature) >>> 0}` }
     )
     baked && chunks.push({ baked, group })
   })

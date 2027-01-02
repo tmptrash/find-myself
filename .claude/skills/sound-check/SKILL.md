@@ -8,7 +8,7 @@ description: Checks that the game's sounds are in stereo and in their place - ea
 
 1. **Side.** A sound of anything in the world comes from the side its source is on as seen from the hero: left of him louder in the left ear, right of him in the right one, the farther off the more, never in one ear alone (`src/utils/sound-side.js`). One that lasts goes on turning as he runs by it (`Side.follow`, `Side.own` and `turn`).
 2. **Distance.** The farther its source, the quieter it is: full by him, falling all the way to the screen's edge (`src/utils/hearing.js`, `CFG.audio.hear`).
-3. **Past the screen: silence, on a desktop, by default.** A phone shows so little of the world that there a sound dies away a quarter of the way past the edge. A sound that has to be heard from off the screen is an exception that flatline asked for: write it down with its reason at its call and in `hearing.js`'s header, never on your own account.
+3. **Past the screen: silence, on a desktop, by default.** A phone shows so little of the world that there a sound dies away a quarter of the way past the edge. A sound that has to be heard from off the screen is an exception that flatline asked for: write it down with its reason at its call, in `hearing.js`'s header and in `AFAR` of `ears.mjs`, never on your own account. There is one so far: the cave's falling drops, heard all over it (`Hearing.nearBy`, `DRIP_HEAR`).
 4. **In the middle on purpose**: what the hero does himself (steps, a jump, his death, what he holds or stands on), the page's own (a click), the air of a level (the cave's rumble, the night).
 
 So a new sound takes `near` and `x`, is let out through `Side.at(inst.sides, x).out` (never right to `ctx.destination`), plays nothing at `near <= 0`, and is called with
@@ -25,7 +25,7 @@ The server of the `game-test` skill (`serve.mjs`, port 3015), then, all at once 
 | Script | What it tells |
 |---|---|
 | `calls.mjs` | the code: a sound with a place called without it, a loudness not worked out by the rule, one place for the side and another for the loudness, a sound with no place that is not known to belong in the middle (needs no server) |
-| `ears.mjs [part of a name]` | every sound with a place really played, by an offline audio context, by his left, by his right, far off and past the screen, and measured in both ears; `PHONE=1`: as on a phone |
+| `ears.mjs [part of a name]` | every sound with a place really played, by an offline audio context, by his left, by his right, far off and past the screen, and measured in both ears, each case with the same luck, so two of them differ by the place alone; `PHONE=1`: as on a phone |
 | `live.mjs [scene] [seconds]` | a level played: every sound begun followed to the way out — from a side or in the middle; the loudness just inside and just past each edge of the screen |
 
 Run `live.mjs` for both levels (`lesson-forest.0`, `lesson-cave.0`). They are in `${CLAUDE_SKILL_DIR}/scripts`.

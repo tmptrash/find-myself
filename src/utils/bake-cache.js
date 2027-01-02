@@ -5,7 +5,8 @@ import { BAKE_KEY } from 'virtual:bake-key'
 // along with them, in a folder of its own (`scope`) under the bake key (virtual:bake-key: a hash of the
 // game's sources and compact pictures, scripts/bake-key.js) and the
 // store's own FORMAT — any change to them and the bakes kept before are
-// thrown away (the scope's other folders go when it is opened). Opened
+// thrown away (the scope's other folders go when it is opened). A scope whose bakes depend on something more (the
+// window's size) is opened with that as its `variant`: it keeps one variant only, the last one opened. Opened
 // (open) before its level builds — every time it builds —, a scope's kept
 // bakes are all read in; the level then takes each bake it finds (image,
 // bytes, json: each taken once and let go of, so nothing of it stays in
@@ -34,16 +35,17 @@ let last = null
  * taken since) is read in — once the reading before, if any, is done.
  * @param {string} scope - The level's folder ('cave0')
  * @param {boolean} [isCounted=true] - It is the scene's own, the one usage() tells of
+ * @param {string} [variant=''] - What its bakes depend on beside the key (a window's size): opened with another one, what it kept for the last is thrown away
  * @returns {Promise<void>} Resolves once it is read (or found empty, or unusable)
  */
-export function open(scope, isCounted = true) {
-  scopes.has(scope) || scopes.set(scope, { ready: false, dir: null, tried: false, known: new Map(), entries: new Map(), pending: new Map(), opening: Promise.resolve(), taken: 0, baked: 0 })
+export function open(scope, isCounted = true, variant = '') {
+  scopes.has(scope) || scopes.set(scope, { ready: false, dir: null, tried: false, known: new Map(), entries: new Map(), pending: new Map(), opening: Promise.resolve(), taken: 0, baked: 0, variant: '' })
   const state = scopes.get(scope)
   state.ready = false
   state.taken = 0
   state.baked = 0
   isCounted && (last = scope)
-  state.opening = state.opening.then(() => readScope(scope, state)).finally(() => (state.ready = true))
+  state.opening = state.opening.then(() => readScope(scope, state, variant)).finally(() => (state.ready = true))
   return state.opening
 }
 
@@ -221,10 +223,11 @@ function entryOf(scope, name, kind) {
 //
 // The scope's folder for this key opened, the first time (its folders for
 // other keys thrown away), and every bake its manifest lists that is not
-// in memory read in — all of them or none.
+// in memory read in — all of them or none. With another variant than the last: that one's folder instead.
 //
-async function readScope(scope, state) {
+async function readScope(scope, state, variant) {
   try {
+    state.variant === variant || turnTo(state, variant)
     state.tried || await openFolder(scope, state)
     if (!state.dir) return
     const listed = (await readManifest(state.dir)).filter(entry => !state.entries.has(entry.name))
@@ -239,11 +242,23 @@ async function readScope(scope, state) {
     state.entries.clear()
   }
 }
+//
+// Another variant of the scope from now on: nothing of the last one is of use.
+//
+function turnTo(state, variant) {
+  state.variant = variant
+  state.tried = false
+  state.dir = null
+  state.known.clear()
+  state.pending.clear()
+  state.entries.forEach(entry => entry.kind === KIND.IMAGE && entry.value.close())
+  state.entries.clear()
+}
 async function openFolder(scope, state) {
   state.tried = true
   const root = await navigator.storage.getDirectory()
   const area = await (await root.getDirectoryHandle(ROOT, { create: true })).getDirectoryHandle(scope, { create: true })
-  const own = `${FORMAT}-${BAKE_KEY}`
+  const own = `${FORMAT}-${BAKE_KEY}${state.variant}`
   for await (const [name] of area.entries()) name === own || await area.removeEntry(name, { recursive: true })
   state.dir = await area.getDirectoryHandle(own, { create: true })
 }

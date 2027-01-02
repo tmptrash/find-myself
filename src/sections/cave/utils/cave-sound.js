@@ -2247,8 +2247,9 @@ function inHall(x, y) {
 }
 //
 // How loud a falling drop at (x, y) is heard: by its own reach (DRIP_HEAR),
-// however near the screen's edge (on a computer none past it, as of every
-// sound: Hearing.isPastScreen), less of it through the lake hall's floor
+// whatever the screen shows — the drops are the cave's far voice, heard
+// from any place in it, past the screen's edge too (asked for so: the one
+// exception to the silence there, see hearing.js) —, less of it through the lake hall's floor
 // (DRIP_THROUGH_SOIL).
 //
 function dripNear(ear, x, y) {

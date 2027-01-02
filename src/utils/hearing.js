@@ -13,10 +13,12 @@ import { isTouchDevice } from './touch-input.js'
 // less to its sides and more over and under him; with him right by an
 // edge (the camera stopped at the world's end) no less than MIN_REACH px
 // that way. The listener's view is his `view` (the visible world rect).
-// With none known — and for a sound that carries its own distance over the
-// screen (nearBy: the cave's falling drops) — it fades over the
-// sound's own reach, from the same table; past the edge that is silent on a
-// computer too. A level may then muffle it
+// With none known — and for a sound that carries its own distance whatever
+// the screen shows (nearBy) — it fades over the
+// sound's own reach, from the same table. That is the one exception to the
+// silence past the screen, and only for what flatline asked to be heard from
+// afar: the cave's falling drops, its far voice, heard all over it
+// (cave-sound.js, DRIP_HEAR). A level may then muffle it
 // further by what lies between (the cave: its soil). Checked by the skill
 // `sound-check`.
 //
@@ -36,7 +38,7 @@ const MIN_REACH = 220
 export function nearOf(ear, x, y, reach) {
   const view = ear.view
   if (!view) return nearBy(ear, x, y, reach)
-  if (isPastScreen(ear, x, y)) return 0
+  if (!isTouchDevice() && (x < view.left || x > view.right || y < view.top || y > view.bottom)) return 0
   const edge = isTouchDevice() ? PAST_EDGE : 1
   const dx = x - ear.x
   const dy = y - ear.y
@@ -46,27 +48,16 @@ export function nearOf(ear, x, y, reach) {
 }
 
 /**
- * How loud a sound at (x, y) is heard at `ear` by its own reach (0 … 1),
- * however near the screen's edge it is.
- * @param {{x: number, y: number, view?: Object}} ear - Where the listener is, and what the screen shows
+ * How loud a sound at (x, y) is heard at `ear` by its own reach, whatever
+ * the screen shows (0 … 1): past its edge too.
+ * @param {{x: number, y: number}} ear - Where the listener is
  * @param {number} x - World X of the sound
  * @param {number} y - World Y of the sound
  * @param {number} reach - How far it carries (px)
  * @returns {number}
  */
 export function nearBy(ear, x, y, reach) {
-  return isPastScreen(ear, x, y) ? 0 : fade(1 - Math.hypot(x - ear.x, y - ear.y) / reach)
-}
-
-/**
- * Whether a sound at (x, y) is not to be heard at all: past what the screen shows, on a computer.
- * @param {{view?: {left: number, top: number, right: number, bottom: number}}} ear - What the screen shows
- * @param {number} x - World X of the sound
- * @param {number} y - World Y of the sound
- * @returns {boolean}
- */
-export function isPastScreen({ view }, x, y) {
-  return Boolean(view) && !isTouchDevice() && (x < view.left || x > view.right || y < view.top || y > view.bottom)
+  return fade(1 - Math.hypot(x - ear.x, y - ear.y) / reach)
 }
 
 /**

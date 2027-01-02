@@ -13,6 +13,10 @@ const SIDE_LEAST = 1.15
 const FAR_MOST = 0.85
 const SILENT = 1e-6
 const ASKS = { width: 1000, height: 600 }
+//
+// Asked to be heard from afar, past the screen too: the name and why. They still have to be quieter the farther off.
+//
+const AFAR = new Map([['playSeenDrop', 'the cave\'s falling drops are heard all over it (DRIP_HEAR)']])
 
 await Kit.run(async page => {
   await page.setRequestInterception(true)
@@ -23,17 +27,19 @@ await Kit.run(async page => {
   const width = Math.max(...told.map(({ name }) => name.length))
   Kit.say(`${isPhone ? 'phone' : 'desktop'}; L/R by his left, R/L by his right, far off against near, past the screen against near`)
   told.forEach(({ name, error, left, right, far, past, faults }) => Kit.say(`${faults.length ? 'XX' : 'ok'} ${name.padEnd(width)} ${error ?? [ratio(left[0], left[1]), ratio(right[1], right[0]), ratio(sum(far), sum(right)), ratio(sum(past), sum(right))].map(one => one.toFixed(2).padStart(8)).join(' ')}  ${faults.join('; ')}`))
+  AFAR.forEach((why, name) => Kit.say(`   ${name}: heard from afar on purpose: ${why}`))
   Kit.say(`-- ${told.length} sounds, ${told.filter(({ faults }) => faults.length).length} at fault`)
 }, { view: isPhone ? Kit.PORTRAIT : ASKS, tries: 2 })
 
-function faultsOf({ error, left, right, far, past }) {
+function faultsOf({ name, error, left, right, far, past }) {
   if (error) return ['not played']
   if (sum(left) < SILENT || sum(right) < SILENT) return ['silent by him']
   return [
     ratio(left[0], left[1]) < SIDE_LEAST && 'not to the left',
     ratio(right[1], right[0]) < SIDE_LEAST && 'not to the right',
-    sum(far) > sum(right) * FAR_MOST && 'no quieter far off',
-    !isPhone && sum(past) > SILENT && 'heard past the screen'
+    sum(far) > sum(right) * (AFAR.has(name) ? 1 : FAR_MOST) - SILENT && 'no quieter far off',
+    !isPhone && !AFAR.has(name) && sum(past) > SILENT && 'heard past the screen',
+    AFAR.has(name) && sum(past) > sum(far) - SILENT && 'no quieter past the screen'
   ].filter(Boolean)
 }
 function sum([l, r]) {
@@ -43,7 +49,7 @@ function ratio(one, other) {
   return one / Math.max(other, 1e-9)
 }
 //
-// In the page. A sound is played ROUNDS times over a case: many are drawn by lot, now softer, now louder. The listener is far from any level, where no soil lies between him and a sound. SLOT s a case; a voice kept for good (set…) is told where it is often, as by the game's frames, and let go after HELD of it.
+// In the page. A sound is played ROUNDS times over a case: many are drawn by lot, now softer, now louder; each case begins with the same luck (SEED), so that two cases differ by the place alone. The listener is far from any level, where no soil lies between him and a sound. SLOT s a case; a voice kept for good (set…) is told where it is often, as by the game's frames, and let go after HELD of it.
 //
 async function measure(only) {
   const RATE = 24000
@@ -51,6 +57,7 @@ async function measure(only) {
   const HELD = 1
   const TELLS = 0.05
   const ROUNDS = 8
+  const SEED = 20270101
   const BLOCK = 128
   const WARM = 3
   const EAR = { x: -50000, y: 500, view: { left: -51000, top: 0, right: -49000, bottom: 1000 } }
@@ -93,6 +100,7 @@ async function measure(only) {
     const near = Hearing.nearOf(EAR, x, EAR.y, REACH)
     const isKept = sound.name.startsWith('set')
     const times = Array.from({ length: isKept ? HELD / TELLS : ROUNDS }, (_, n) => n * (isKept ? TELLS : HELD / ROUNDS))
+    stop(from - TELLS, luck)
     times.forEach(after => stop(from + after, tell(sound, x, near)))
     isKept && stop(from + HELD, tell(sound, x, 0))
   })
@@ -103,6 +111,15 @@ async function measure(only) {
     error: errors.get(sound.name),
     ...Object.fromEntries(jobs.map((job, i) => [job, i]).filter(([job]) => job.sound === sound).map(([job, i]) => [job.at, [l, r].map(data => loudOf(data, WARM + i * SLOT))]))
   }))
+  function luck() {
+    let at = SEED
+    Math.random = () => {
+      at = (at + 0x6D2B79F5) | 0
+      let mixed = Math.imul(at ^ (at >>> 15), 1 | at)
+      mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed
+      return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296
+    }
+  }
   function paramsOf(one) {
     const text = one.toString()
     return text.slice(text.indexOf('(') + 1, text.indexOf(') {')).split(',').map(param => param.trim().split(/\s*=/)[0])

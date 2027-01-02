@@ -108,6 +108,7 @@ import { createLevelTransition } from '../../../utils/transition.js'
 import * as ShoreTree from '../utils/forest-shore-tree.js'
 import * as Stump from '../utils/forest-stump.js'
 import * as EarthBand from '../utils/forest-earth-band.js'
+import * as RowStore from '../utils/forest-row-store.js'
 import * as EarthMerge from '../utils/forest-earth-merge.js'
 import * as HorizFallTwig from '../utils/forest-horiz-fall-twig.js'
 import * as LakeBubbles from '../utils/forest-lake-bubbles.js'
@@ -628,6 +629,7 @@ const PAR_LAYER_NEAR = {
   worldY: parTreeRowWorldY(),
   worldH: parTreeRowWorldH()
 }
+const PAR_ROWS = [PAR_LAYER_FAR, PAR_LAYER_MID, PAR_LAYER_NEAR]
 const OUTER_BG_HEX = FOREST_PAL.playfieldOuter
 const WALL_BORDER_R = OUTER.r
 const WALL_BORDER_G = OUTER.g
@@ -2107,7 +2109,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       topY: TOP_MARGIN + FOREST_CLOUD_TOP_GAP,
       bandShare: isLow ? 1 : inst.camera.viewH / GAME_H,
       travel: GAME_W - VIEW_W,
-      paces: [PAR_LAYER_FAR, PAR_LAYER_MID, PAR_LAYER_NEAR].map(layer => layer.speed),
+      paces: PAR_ROWS.map(layer => layer.speed),
       shiftAt: pace => ForestCamera.getParallaxDrawX(inst.camera, pace),
       dropAt: isLow ? null : () => ForestCamera.getHangingDrawY(inst.camera),
       rng: LayoutRandom.create('clouds')
@@ -2242,6 +2244,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
       isSpotFree: (x, halfW) => isForestFloorSpotFree(inst, forestFloorBlockers, x, halfW),
       isOnStone: x => Boolean(forestStoneAt(inst, x)),
       accentXs: earTreeSpots.map(spot => spot.x),
+      keepIn: LayoutRandom.isFixed() ? EarthBand.SCOPE : null,
       sway: plantSway,
       getOpacity: () => 1,
       backZ: FOREST_FLOOR_BACK_Z,
@@ -2403,6 +2406,7 @@ function settleForest(k) {
   CaveScene.releaseBakeInputs()
   releaseForestArt()
   EarthBand.settle()
+  RowStore.settle()
   settledFor.add(k)
   CavePeek.load(k)
   CaveAtlas.load()
@@ -3279,24 +3283,27 @@ function rebuildWoodSurfaces(inst) {
 // last, so a cut-short bake never counts as prewarmed).
 //
 async function buildParallaxSprites(k, onStep, isStale = null) {
-  await loadForestPictureTrees()
-  await loadForestPictureBushes()
+  await RowStore.open(VIEW_W)
+  if (!RowStore.hasAll(PAR_ROWS.map(({ color }) => color))) {
+    await loadForestPictureTrees()
+    await loadForestPictureBushes()
+  }
   if (isStale?.()) return
   const stood = {}
   backdropTreesByK.set(k, stood)
-  bakeParallaxLayer(k, PAR_LAYER_FAR, (ctx, box) => {
+  stood.far = bakeParallaxLayer(k, PAR_LAYER_FAR, (ctx, box) => {
     renderSkyBand(ctx, box)
-    stood.far = WoodRow.paint(ctx, 'far', { ...box, every: PAR_SKY_TREE_EVERY, bushColorAt: farBushColorAt, eastX: WORLD_MID_X, rng: LayoutRandom.create('farWood') })
+    return WoodRow.paint(ctx, 'far', { ...box, every: PAR_SKY_TREE_EVERY, bushColorAt: farBushColorAt, eastX: WORLD_MID_X, rng: LayoutRandom.create('farWood') })
   }, { blurRadius: forestDepthBlurRadiusPx('background'), grade: FOREST_LAYER_GRADE.far })
   onStep && await onStep(1, 4)
   if (isStale?.()) return
-  bakeParallaxLayer(k, PAR_LAYER_MID, (ctx, box) => {
-    stood.mid = WoodRow.paint(ctx, 'mid', { ...box, every: PAR_MID_TREE_EVERY, pull: PAR_TREE_PULL_MID, rng: LayoutRandom.create('midWood') })
+  stood.mid = bakeParallaxLayer(k, PAR_LAYER_MID, (ctx, box) => {
+    return WoodRow.paint(ctx, 'mid', { ...box, every: PAR_MID_TREE_EVERY, pull: PAR_TREE_PULL_MID, rng: LayoutRandom.create('midWood') })
   }, { blurRadius: forestDepthBlurRadiusPx('midground'), grade: FOREST_LAYER_GRADE.mid })
   onStep && await onStep(2, 4)
   if (isStale?.()) return
-  bakeParallaxLayer(k, PAR_LAYER_NEAR, (ctx, box) => {
-    stood.near = WoodRow.paint(ctx, 'near', { ...box, every: PAR_NEAR_TREE_EVERY, pull: PAR_TREE_PULL_NEAR, rng: LayoutRandom.create('nearWood') })
+  stood.near = bakeParallaxLayer(k, PAR_LAYER_NEAR, (ctx, box) => {
+    return WoodRow.paint(ctx, 'near', { ...box, every: PAR_NEAR_TREE_EVERY, pull: PAR_TREE_PULL_NEAR, rng: LayoutRandom.create('nearWood') })
   }, { blurRadius: forestDepthBlurRadiusPx('nearground'), grade: FOREST_LAYER_GRADE.near })
   onStep && await onStep(3, 4)
   if (isStale?.()) return
@@ -3347,26 +3354,45 @@ function farBushColorAt(x) {
   return forestRgb(x < WORLD_MID_X ? FOREST_PAL.farBush.left : FOREST_PAL.farBush.right)
 }
 //
-// Bakes one parallax depth layer, just as wide as the camera's travel shows of
-// it (parallaxLayerW) and its bleed past either end; drawFn is given that box. postFxCfg bakes depth
-// blur and film grain after trees and bushes are painted.
+// Puts one parallax depth layer on the GPU, just as wide as the camera's travel shows of
+// it (parallaxLayerW) and its bleed past either end: the one kept at an earlier visit (forest-row-store.js), else painted
+// anew and kept. Gives the row's trees as birds need them (drawFn's answer).
 //
 function bakeParallaxLayer(k, layer, drawFn, postFxCfg) {
-  const { color: name, speed, bleed, worldY, worldH: canvasH } = layer
+  const { color: name, speed, bleed, worldH: canvasH } = layer
   const canvasW = parallaxLayerW(speed, bleed)
+  const kept = RowStore.take(name, canvasW, canvasH)
+  const { canvas, facts } = kept ?? paintParallaxLayer(layer, canvasW, drawFn, postFxCfg)
+  kept || RowStore.keep(name, canvas, facts)
+  facts.solidTops && nearSolidTopsByK.set(k, Int32Array.from(facts.solidTops))
+  facts.skyTop && skyTopRgbByK.set(k, facts.skyTop)
+  facts.solid && farSolidByK.set(k, facts.solid)
+  parallaxRowsOf(k).set(name, RowStrip.create(k, name, canvas))
+  BakeCache.freeCanvas(canvas)
+  return facts.trees
+}
+//
+// Paints a layer: drawFn is given its box and answers with its trees; postFxCfg bakes depth blur and film grain after trees
+// and bushes are painted. What is read off the finished picture goes with it as plain data (`facts`), the same as it comes
+// back from the store.
+//
+function paintParallaxLayer({ color: name, bleed, worldY, worldH: canvasH }, canvasW, drawFn, postFxCfg) {
   const canvas = document.createElement('canvas')
   canvas.width = canvasW
   canvas.height = canvasH
   const ctx = canvas.getContext('2d')
   ctx.translate(bleed, -worldY)
-  drawFn(ctx, { x1: -bleed, x2: canvasW - bleed, floorY: FLOOR_Y, top: worldY, bottom: worldY + canvasH })
+  const trees = drawFn(ctx, { x1: -bleed, x2: canvasW - bleed, floorY: FLOOR_Y, top: worldY, bottom: worldY + canvasH })
   applyParallaxPostFxToContext(ctx, canvasW, canvasH, postFxCfg)
-  name === PAR_LAYER_NEAR.color && nearSolidTopsByK.set(k, measureSolidTops(canvas))
-  name === BG_PAR_TREE3_COLOR && skyTopRgbByK.set(k, sampleSkyTop(canvas, worldY))
-  name === BG_PAR_TREE3_COLOR && farSolidByK.set(k, solidBandOf(canvas, bleed))
-  parallaxRowsOf(k).set(name, RowStrip.create(k, name, canvas))
-  canvas.width = 0
-  canvas.height = 0
+  const isNear = name === PAR_LAYER_NEAR.color
+  const isFar = name === PAR_LAYER_FAR.color
+  const facts = {
+    trees,
+    solidTops: isNear ? Array.from(measureSolidTops(canvas)) : null,
+    skyTop: isFar ? sampleSkyTop(canvas, worldY) : null,
+    solid: isFar ? solidBandOf(canvas, bleed) : null
+  }
+  return { canvas, facts: JSON.parse(JSON.stringify(facts)) }
 }
 //
 // How wide a parallax layer is: the screen's width of it, and as far as it

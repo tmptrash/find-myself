@@ -1,4 +1,4 @@
-import { createSeededRandom } from '../../../utils/seeded-random.js'
+import { createSeededRandom, textSeed } from '../../../utils/seeded-random.js'
 import { FOREST_CFG } from '../cfg.js'
 //
 // The luck by which the level's things are placed: the bomb trees, the stalk-eyes, the stones, the mushrooms, the clouds,
@@ -8,7 +8,6 @@ import { FOREST_CFG } from '../cfg.js'
 //
 const SEED_RANGE = 0x7fffffff
 const HASH_START = 2166136261
-const HASH_STEP = 16777619
 const PAGE_SEED = Math.floor(Math.random() * SEED_RANGE)
 
 /**
@@ -17,7 +16,13 @@ const PAGE_SEED = Math.floor(Math.random() * SEED_RANGE)
  * @returns {() => number} Random in [0, 1)
  */
 export function create(kind) {
-  let hash = HASH_START ^ (FOREST_CFG.layout.seed ?? PAGE_SEED)
-  for (let i = 0; i < kind.length; i++) hash = Math.imul(hash ^ kind.charCodeAt(i), HASH_STEP)
-  return createSeededRandom(hash)
+  return createSeededRandom(textSeed(kind, HASH_START ^ (FOREST_CFG.layout.seed ?? PAGE_SEED)))
+}
+
+/**
+ * Whether the forest is laid by a start number: then it is the same at every load, and what is painted of it can be kept.
+ * @returns {boolean}
+ */
+export function isFixed() {
+  return FOREST_CFG.layout.seed !== null
 }

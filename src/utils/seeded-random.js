@@ -4,6 +4,8 @@
 //
 const SEED_RANGE = 0x7fffffff
 const UINT32_RANGE = 4294967296
+const HASH_START = 2166136261
+const HASH_STEP = 16777619
 
 /**
  * Creates a mulberry32 generator returning floats in [0, 1).
@@ -28,4 +30,16 @@ export function createSeededRandom(seed) {
  */
 export function nextSeed(rng) {
   return Math.floor(rng() * SEED_RANGE)
+}
+
+/**
+ * A number of a text (FNV): the same text, the same number.
+ * @param {string} text - What it is made of
+ * @param {number} [from] - The number it starts from: another start, other numbers
+ * @returns {number} Integer
+ */
+export function textSeed(text, from = HASH_START) {
+  let hash = from
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), HASH_STEP)
+  return hash
 }

@@ -397,7 +397,8 @@ function planBranch(own) {
     angle: side * (DRY.out + (own.rng() - 0.5) * DRY.sway),
     len: between(DRY.len, own.rng) * own.height,
     thick: own.height * DRY.thick,
-    line: DRY.line * own.s
+    line: DRY.line * own.s,
+    rng: own.rng
   }
 }
 //

@@ -31,16 +31,17 @@ const SEAT_PIECE = 2
  * @param {number} branch.len - Its length (px)
  * @param {number} branch.thick - Its thickness at the foot (px)
  * @param {number} branch.line - How wide the trunk's contour is (px)
+ * @param {() => number} branch.rng - Random in [0, 1): how it wanders and where its twigs leave it
  * @returns {{foot: Path2D, pieces: Array<Object>, line: number, points: Array<{x: number, y: number}>, seat: {x: number, y: number}}|null} What paint() paints, the points it goes through off the trunk and where a bird may sit on it (null: no plain trunk there)
  */
-export function layOut({ edgeAt, y, angle, len, thick, line }) {
+export function layOut({ edgeAt, y, angle, len, thick, line, rng }) {
   const side = Math.sign(angle)
   const [under, middle, over] = [y + FOOT.under * thick, y, y - FOOT.over * thick].map(edgeAt)
   if (under === null || middle === null || over === null) return null
   const way = { x: Math.sin(angle), y: -Math.cos(angle) }
   const root = { x: middle - side * line, y }
   const start = { x: root.x + way.x * FOOT.out * thick, y: root.y + way.y * FOOT.out * thick }
-  const pieces = grow([], start.x, start.y, angle, len, thick, TWIG.depth)
+  const pieces = grow([], start.x, start.y, angle, len, thick, TWIG.depth, rng)
   const foot = footOf({ x: under - side * line, y: y + FOOT.under * thick }, { x: over - side * line, y: y - FOOT.over * thick }, root, start, way, side, thick)
   const { x, y: from, to, wide } = pieces.filter(({ isTwig }) => !isTwig)[SEAT_PIECE]
   const seat = { x: (x + to.x) / 2, y: (from + to.y - wide) / 2 }
@@ -91,9 +92,9 @@ function footOf(under, over, root, start, way, side, thick) {
 //
 // A bare branch's pieces from its thick end on, `angle` off straight up, with its twigs'.
 //
-function grow(pieces, x, y, angle, len, thick, depth) {
+function grow(pieces, x, y, angle, len, thick, depth, rng) {
   const step = len / TWIG.parts
-  let side = Math.random() < 0.5 ? -1 : 1
+  let side = rng() < 0.5 ? -1 : 1
   for (let i = 0; i < TWIG.parts; i++) {
     const left = 1 - i / TWIG.parts
     const to = { x: x + Math.sin(angle) * step, y: y - Math.cos(angle) * step }
@@ -101,11 +102,11 @@ function grow(pieces, x, y, angle, len, thick, depth) {
     pieces.push({ x, y, to, wide, isTwig: depth < TWIG.depth })
     x = to.x
     y = to.y
-    if (depth && i < TWIG.parts - 1 && Math.random() < TWIG.odds) {
-      grow(pieces, x, y, angle + side * between(TWIG.out), len * between(TWIG.len) * left, wide * TWIG.thin, depth - 1)
+    if (depth && i < TWIG.parts - 1 && rng() < TWIG.odds) {
+      grow(pieces, x, y, angle + side * between(TWIG.out, rng), len * between(TWIG.len, rng) * left, wide * TWIG.thin, depth - 1, rng)
       side = -side
     }
-    angle += (Math.random() - 0.5) * 2 * TWIG.wander
+    angle += (rng() - 0.5) * 2 * TWIG.wander
   }
   return pieces
 }
@@ -118,6 +119,6 @@ function strokePieces(ctx, pieces, widthOf) {
     ctx.stroke()
   })
 }
-function between([least, most]) {
-  return least + Math.random() * (most - least)
+function between([least, most], rng) {
+  return least + rng() * (most - least)
 }

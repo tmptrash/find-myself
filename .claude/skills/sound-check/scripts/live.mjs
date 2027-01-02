@@ -2,7 +2,7 @@
 // The levels listened to as they are played:
 //   node live.mjs [scene] [seconds of the game]
 // Every sound begun is followed through the audio graph to the way out: which function began it, whether it went through a panner (a side) or straight out (the middle).
-// The listener is then set against the screen: what is heard a little inside each edge of it and past it, by the level's own listener and view.
+// The listener is then set against the screen: what is heard a little inside each edge of it and past it, by the level's own listener and view and the rule every sound has by default (not the drops', asked to be heard from afar: ears.mjs).
 // The hero runs to and fro meanwhile, so that the animals about him are met.
 //
 import * as Kit from '../../game-test/scripts/kit.mjs'
@@ -84,7 +84,7 @@ async function told() {
   const INSIDE = 30
   const PAST = 20
   const REACH = 3000
-  const at = (side, x, y, outX, outY) => ({ side, inside: Hearing.nearOf(ear, x, y, REACH), past: Math.max(Hearing.nearOf(ear, outX, outY, REACH), Hearing.nearBy(ear, outX, outY, REACH)) })
+  const at = (side, x, y, outX, outY) => ({ side, inside: Hearing.nearOf(ear, x, y, REACH), past: Hearing.nearOf(ear, outX, outY, REACH) })
   return {
     heard: window.__heard,
     edges: [

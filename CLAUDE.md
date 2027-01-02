@@ -12,6 +12,7 @@ This is a Kaplay.js-based 2D platformer game with procedural graphics and audio,
 - **Package manager**: npm. Install with `npm install` (runs `scripts/apply-kaplay-performance-patch.js` via `postinstall` — see below, never skip it).
 - **Ready screen's art**: `npm run ready-kit` packs `assets/ready/kit/*.png` onto the sheet the game loads and writes `src/ready-kit.js`; run it after changing a piece there.
 - **The forest's stalk-eyes**: `npm run stalk-eyes` takes the painted ones (`assets/forest/eyes.png`, their leaves from `eye_leafs.png`) apart onto the sheet the game loads and writes `src/stalk-eye-kit.js`; run it after changing either picture.
+- **The leaves that fall in the forest**: `npm run tree-leaves` cuts them out of the trees' own pictures (`left_tree.png`, `right_tree.png`, `bombs.png`) onto the sheet the game loads and writes `src/tree-leaf-kit.js`; run it after changing one of these (its boxes and lines are px of the paintings).
 - **The forest's glimpse of the cave**: `npm run cave-peek` paints it with the game's own code into `assets/cave0/compact/peek.webp` (and `.avif`) and writes `src/cave-peek-start.js`; run it after changing how the cave's start looks or is shaped.
 - **The loaders' ready backdrops**: `npm run loader-backs` takes each level's from the menu into `assets/{forest,cave0}/compact/loader_back.webp` (and `.avif`); run it after changing how a level's backdrop in the menu looks.
 - **No linter, no formatter, no test suite** are configured in this project (no `.eslintrc`/`.prettierrc`, no `test` script). The rules in this document are the only enforced style — there is no automated check to lean on, so apply them manually and verify behavior by running `npm run dev`.
@@ -467,7 +468,7 @@ Sections currently in the game: `forest`, `cave`. Where a new file goes:
 | `assets/{forest,cave0,ready}/`, `assets/sounds/`, `assets/fonts/` | The originals; `compact/` in each holds the copies the game loads, made by scripts |
 | `scripts/` | What is run by hand or by the build, never by the game |
 
-`src/ready-kit.js`, `src/stalk-eye-kit.js`, `src/cave-peek-start.js`, `src/compact-assets.js` and all in `compact/` are written by scripts: never edit them by hand. Before adding a file look for one that does it already; what each is for is told at its top.
+`src/ready-kit.js`, `src/stalk-eye-kit.js`, `src/tree-leaf-kit.js`, `src/cave-peek-start.js`, `src/compact-assets.js` and all in `compact/` are written by scripts: never edit them by hand. Before adding a file look for one that does it already; what each is for is told at its top.
 
 ---
 

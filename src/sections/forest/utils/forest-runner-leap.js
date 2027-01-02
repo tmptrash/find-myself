@@ -9,11 +9,12 @@
 //
 export const GRAVITY = 2600
 //
-// The fastest it is thrown up (px/s: some 170 px high), and the fastest it goes in the air to get over something long: no faster than GAIN of the pace it ran up at.
+// The fastest it is thrown up (px/s: some 170 px high), and the fastest it goes in the air to get over something long: no faster than GAIN of the pace it ran up at; close by something it puts that much of its way upwards that only BRAKE of its pace is left.
 //
 const THROW_MOST = 940
 const PACE_MOST = 900
 const GAIN = 1.35
+const BRAKE = 0.5
 const PACE_STEP = 40
 const SOONEST = 0.05
 //
@@ -85,11 +86,17 @@ export function isTimeFor(near, far, high, closing, crouch) {
  * @returns {{vx: number, vy: number, isEnough: boolean}} Px/s: ahead, and down; whether its legs have that much in them
  */
 export function throwOver(near, far, high, closing, pace) {
-  const most = Math.min(PACE_MOST, pace * GAIN)
-  for (let more = 0; ; more += PACE_STEP) {
-    const up = Math.max(...[near, far].map(off => throwFor(high, Math.max(SOONEST, off / (closing + more)))))
-    if (up <= THROW_MOST || pace + more >= most) return { vx: pace + more, vy: -Math.min(THROW_MOST, up), isEnough: up <= THROW_MOST }
+  const most = Math.max(1, Math.ceil(pace * GAIN / PACE_STEP))
+  let best = null
+  for (let i = 0; i <= most; i++) {
+    for (const vx of [pace + i * PACE_STEP, pace - i * PACE_STEP]) {
+      if (vx > Math.min(PACE_MOST, pace * GAIN) || vx < pace * BRAKE) continue
+      const up = Math.max(...[near, far].map(off => throwFor(high, Math.max(SOONEST, off / Math.max(PACE_STEP, closing + vx - pace)))))
+      if (up <= THROW_MOST) return { vx, vy: -up, isEnough: true }
+      if (!best || up < best.up) best = { vx, up }
+    }
   }
+  return { vx: best.vx, vy: -THROW_MOST, isEnough: false }
 }
 
 /**

@@ -8,34 +8,36 @@ import { lazyPicture, pictureOf } from './forest-picture.js'
 const URL = 'forest/compact/bird.webp'
 const CREST = 0.52
 const KIND = BirdBody.kindOf({
-  sprite: 'forest0-tree-bird-v2',
-  scale: 0.06,
+  sprite: 'forest0-tree-bird-v3',
+  scale: 0.056,
   seed: 8800,
-  body: [196, 68, 586, 524],
+  puff: 0.05,
+  body: [140, 192, 718, 304],
   outline: {
-    deep: 205,
-    cuts: [[74, 553, 561], [84, 505, 610], [98, 474, 640], [116, 432, 668], [140, 394, 690], [164, 372, 698], [190, 344, 698], [218, 312, 716], [256, 280, 726], [304, 254, 732], [354, 234, 734], [404, 220, 724], [452, 218, 700], [496, 240, 662], [532, 272, 624], [558, 322, 580], [574, 380, 526], [582, 440, 480]]
+    deep: 98,
+    cuts: [[207, 668, 722], [214, 636, 743], [224, 619, 759], [236, 601, 773], [250, 578, 784], [264, 557, 793], [280, 520, 790], [296, 480, 790], [312, 410, 788], [328, 345, 780], [346, 312, 768], [364, 292, 754], [384, 252, 740], [404, 206, 717], [422, 168, 697], [434, 158, 680], [446, 184, 659], [460, 268, 622], [472, 340, 576], [481, 410, 500], [486, 440, 476]],
+    innerY: [222, 466]
   },
-  beak: { cuts: [[690, 166, 211, 50], [708, 163, 213, 44], [730, 164, 208, 33], [756, 168, 194, 19], [782, 175, 184, 4]] },
-  axis: { x: 474, y: 676 },
-  middle: { x: 470, y: 350 },
-  neck: { x: 548, y: 270 },
-  head: { x: 0, y: -1, from: -140, to: 140 },
-  eye: { x: 628, y: 186, r: 25, pupil: 20 },
-  cheek: [560, 200, 34, 34],
+  beak: { cuts: [[782, 264, 310, 32], [800, 266, 306, 27], [820, 268, 299, 19], [838, 273, 290, 10], [851, 279, 282, 3]] },
+  axis: { x: 505, y: 578 },
+  middle: { x: 520, y: 372 },
+  neck: { x: 668, y: 312 },
+  head: { x: 0.95, y: -0.31, from: 60, to: 230 },
+  eye: { x: 738, y: 284, r: 25, pupil: 19 },
+  cheek: [672, 276, 30, 30],
   mouth: {
-    hole: [[699, 199.5], [712, 196], [732, 190.5], [752, 185], [783, 180.5], [783, 186], [726, 217], [717, 214], [704, 209]],
-    maw: [[697, 199], [712, 194], [742, 186.5], [728, 201], [718, 213], [704, 209]]
+    hole: [[782, 295.5], [796, 292.5], [812, 289], [830, 285], [851, 280.5], [851, 284], [812, 304], [793, 311], [786, 303]],
+    maw: [[781, 295], [796, 292], [826, 286], [814, 297], [800, 305], [792, 309]]
   },
   pieces: {
-    jaw: { rect: [684, 172, 98, 48], root: [0, 0], along: 0, box: [684, 172, 782, 220], clip: [[688, 199], [700, 196.5], [712, 193.5], [732, 188], [752, 182.8], [770, 179.8], [781, 179.5], [781, 184], [724, 217], [714, 215.5], [700, 209.5], [690, 202.5]] },
-    wingNear: { rect: [890, 34, 490, 284], root: [1330, 110], along: 2.772, box: [-46, -132, 466, 112] },
-    wingFar: { rect: [890, 320, 490, 286], root: [1330, 398], along: 2.772, box: [-46, -132, 466, 112] },
-    tail: { rect: [46, 658, 272, 312], root: [290, 950], along: -2.292, box: [-24, -120, 338, 144] },
-    legNear: { rect: [416, 702, 220, 266], root: [520, 935], along: 0, box: [-104, -233, 116, 33] },
-    legFar: { rect: [704, 706, 226, 260], root: [802, 936], along: 0, box: [-98, -230, 128, 30] },
-    crestBig: { rect: [970, 724, 304, 212], root: [1260, 928], along: -2.562, box: [-18, -50, 354, 110] },
-    crestSmall: { rect: [1324, 702, 132, 236], root: [1437, 928], along: -2.017, box: [-16, -44, 260, 80] }
+    jaw: { rect: [776, 276, 80, 40], root: [0, 0], along: 0, box: [776, 276, 856, 316], clip: [[780, 294.5], [796, 291.5], [812, 288], [830, 284], [850, 279.5], [851, 282], [812, 304], [793, 311.5], [786, 303]] },
+    wingNear: { rect: [888, 36, 502, 290], root: [1330, 112], along: 2.772, box: [-50, -134, 472, 116] },
+    wingFar: { rect: [888, 326, 502, 290], root: [1330, 402], along: 2.772, box: [-50, -134, 472, 116] },
+    tail: { rect: [44, 694, 270, 228], root: [296, 900], along: -2.58, box: [-24, -112, 292, 122] },
+    legNear: { rect: [412, 696, 224, 270], root: [520, 930], along: 0, box: [-108, -234, 116, 36] },
+    legFar: { rect: [688, 696, 236, 270], root: [806, 930], along: 0, box: [-118, -234, 118, 36] },
+    crestBig: { rect: [958, 714, 306, 216], root: [1248, 918], along: -2.575, box: [-18, -66, 352, 100] },
+    crestSmall: { rect: [1304, 704, 152, 224], root: [1437, 918], along: -2.112, box: [-16, -60, 254, 66] }
   }
 })
 //
@@ -43,8 +45,8 @@ const KIND = BirdBody.kindOf({
 // turned by `hug`. Spread it goes out sideways, up and down as it beats (rad: PI / 2 up), swept back a little; its tip comes
 // after the rest by BEND rad. Seen a little from above: what is nearer lies LOOK_DOWN of that lower.
 //
-const SHOULDER = { x: 512, y: 288, z: 176 }
-const FOLDED = { size: 0.8, hug: 0.06, along: 2.772 }
+const SHOULDER = { x: 640, y: 352, z: 84 }
+const FOLDED = { size: 0.84, hug: 0.02, along: 2.772 }
 const SPREAD = { size: 1.1, back: 0.34, chord: 1.02, dip: 0.12 }
 const BEND = 0.3
 const CUTS = 5
@@ -52,24 +54,24 @@ const LOOK_DOWN = 0.2
 //
 // The tail: from the rump back and down by `down` rad.
 //
-const TAIL = { x: 238, y: 452, down: 0.44, size: 0.84 }
+const TAIL = { x: 262, y: 412, down: 0.22, size: 0.84 }
 //
 // The legs: where the feet stand by the axis, a leg's size; drawn up in flight a foot is TUCKED.x, .y off there and turned back by .turn.
 // TOES: how far the toes spread to the sides, for a bird seen from the front.
 //
-const FEET = [{ name: 'legFar', x: 40, z: -58 }, { name: 'legNear', x: -16, z: 58 }]
+const FEET = [{ name: 'legFar', x: 34, z: -40 }, { name: 'legNear', x: -16, z: 40 }]
 const LEG = 0.86
 const TUCKED = { x: -120, y: -128, turn: 1.15 }
 const TOES = 0.35
 //
 // The crest's two leaves, from the top of the head: which way they lie at rest (as painted).
 //
-const LEAVES = [{ name: 'crestBig', x: 586, y: 104, along: -2.5 }, { name: 'crestSmall', x: 612, y: 104, along: -2.0 }]
+const LEAVES = [{ name: 'crestBig', x: 676, y: 214, along: -2.6 }, { name: 'crestSmall', x: 704, y: 212, along: -2.15 }]
 //
 // The lower half of the beak: it opens round its hinge by `open` rad at the most, laid in cuts along the beak (picture X's).
 //
-const JAW = { x: 696, y: 200, open: 0.95, cuts: [684, 704, 723.4, 782] }
-const TIP = { x: 783, y: 184 }
+const JAW = { x: 786, y: 296, open: 0.95, cuts: [776, 796, 816, 856] }
+const TIP = { x: 851, y: 281 }
 const jawDepth = JAW.cuts.map(x => [0, 1].map(edge => BirdBody.beakDepth(KIND, x, KIND.pieces.jaw.box[1 + edge * 2])))
 const picture = lazyPicture(URL, img => BirdBody.cutSheet(img, KIND), true)
 const from = { x: 0, y: 0, z: 0 }

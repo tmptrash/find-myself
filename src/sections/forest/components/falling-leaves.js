@@ -18,7 +18,10 @@ const FRAME_MOST = 0.1
 const WAIT = { least: 4, range: 8 }
 const FIRST = { least: 2, range: 4 }
 const MOST = 12
-const SIZE = { least: 12, range: 4 }
+//
+// As big as on the tree, give or take this share.
+//
+const SIZE = { least: 0.92, range: 0.16 }
 //
 // Off the tree: so far aside of a place on its boughs (px), coming in sight in `shows` s, lying over by up to `tilt`.
 //
@@ -40,7 +43,7 @@ const TO_DEG = 180 / Math.PI
  * Creates the falling leaves, none yet.
  * @param {Object} cfg
  * @param {Object} cfg.k - Kaplay inst
- * @param {Array<{spots: Array<{x: number, y: number, isShown: Function}>, tones: Array<string>}>} cfg.trees - Places on each tree's boughs and the tones (cfg burstLeaf) of its leaves
+ * @param {Array<{spots: Array<{x: number, y: number, isShown: Function}>, kinds: Array<string>}>} cfg.trees - Places on each tree's boughs and which leaves it has (BurstLeaf.KIND), the commoner the oftener named
  * @param {(x: number) => number} cfg.groundAt - What they come down on: the ground's or the water's Y at an X
  * @returns {Object} Falling leaves inst
  */
@@ -86,8 +89,8 @@ export function onDraw(inst, view) {
       pos,
       anchor: 'center',
       angle: angle * TO_DEG + QUARTER,
-      width: size * face,
-      height: size,
+      width: look.long * look.wide * size * face,
+      height: look.long * size,
       opacity: Math.min(1, age / OFF.shows) * (1 - gone)
     })
   }
@@ -100,7 +103,9 @@ function letGo(inst, view) {
   inst.wait = pick(WAIT)
   const seen = trees.filter(({ spots }) => spots.some(spot => isSeen(spot, view)))
   if (!seen.length || list.length >= MOST) return
-  const { spots, tones } = anyOf(seen)
+  const { spots, kinds } = anyOf(seen)
+  const look = BurstLeaf.pickOf(k, anyOf(kinds))
+  if (!look) return
   const { x, y } = anyOf(spots.filter(spot => isSeen(spot, view)))
   list.push({
     x: x + aside(OFF.aside),
@@ -115,7 +120,7 @@ function letGo(inst, view) {
     rolls: pick(FACE.pace),
     face: FACE.least,
     size: pick(SIZE),
-    look: BurstLeaf.pickOf(k, anyOf(tones)),
+    look,
     age: 0,
     isDown: false,
     lies: pick(DOWN.lies),

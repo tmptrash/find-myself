@@ -37,13 +37,12 @@ const BURST_SPEED_RANGE = 220
 const BURST_ANGLE_MIN_DEG = 15
 const BURST_ANGLE_RANGE_DEG = 150
 //
-// A burst into the bomb tree's red leaves (BURST_TONES, forest-burst-leaf.js; a bomb): tumbling outward with their own spin and falling slowly
-// (reduced gravity), as big as those on the tree. LEAF_SIZE: a leaf's square on the screen; in the air it turns about its length
+// A burst into the bomb tree's red leaves (petals of its blossoms: forest-burst-leaf.js; a bomb): tumbling outward with their own spin and falling slowly
+// (reduced gravity), as big as those on the tree, give or take LEAF_SIZE; in the air it turns about its length
 // too, seen no narrower than LEAF_EDGE_ON of its width.
 //
-const BURST_TONES = 'red'
-const LEAF_SIZE_MIN = 8
-const LEAF_SIZE_RANGE = 4
+const LEAF_SIZE_MIN = 0.8
+const LEAF_SIZE_RANGE = 0.3
 const LEAF_EDGE_ON = 0.4
 const LEAF_ROT_SPEED_RANGE = 420
 const LEAF_GRAVITY_SCALE = 0.55
@@ -199,6 +198,8 @@ function pushCrumb(inst, kick, footX, footY, color, groundAt, z) {
   })
 }
 function pushLeafBurstParticle(inst, x, y, groundY) {
+  const look = BurstLeaf.pickOf(inst.k, BurstLeaf.KIND.PETAL)
+  if (!look) return
   const side = Math.random() < 0.5 ? -1 : 1
   const angle = (BURST_ANGLE_MIN_DEG + Math.random() * BURST_ANGLE_RANGE_DEG) * (Math.PI / 180)
   const speed = BURST_SPEED_MIN + Math.random() * BURST_SPEED_RANGE
@@ -212,7 +213,7 @@ function pushLeafBurstParticle(inst, x, y, groundY) {
     fadeFrom: null,
     size: LEAF_SIZE_MIN + Math.random() * LEAF_SIZE_RANGE,
     shape: 'leaf',
-    look: BurstLeaf.pickOf(inst.k, BURST_TONES),
+    look,
     angle: Math.random() * 360,
     rotSpeed: (Math.random() - 0.5) * LEAF_ROT_SPEED_RANGE,
     gravityScale: LEAF_GRAVITY_SCALE,
@@ -376,8 +377,8 @@ function drawLeafParticle({ k, posScratch: pos }, p, opacity) {
     pos,
     anchor: 'center',
     angle: p.angle,
-    width: p.size * (LEAF_EDGE_ON + (1 - LEAF_EDGE_ON) * Math.abs(Math.cos(p.wavePhase))),
-    height: p.size,
+    width: p.look.long * p.look.wide * p.size * (LEAF_EDGE_ON + (1 - LEAF_EDGE_ON) * Math.abs(Math.cos(p.wavePhase))),
+    height: p.look.long * p.size,
     opacity
   })
 }

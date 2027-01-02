@@ -67,11 +67,11 @@ const VEER_TILL = 0.5
 const VEER_LONG = 1.5
 //
 // Hunting flies: one of the level's own goes every HUNTS.least..+range s (the first HUNTS.first s on), no more than HUNTS.together at once, over no more
-// than HUNTS.reach px. The slower it is there the more upright it hangs in the air (HUNTS.rear rad, beating on the spot), and it goes off from there with the speed it has.
+// than HUNTS.reach px. The slower it is there the less it leans on its way (HUNTS.rear rad, beating on the spot), and it goes off from there with the speed it has.
 // On the wing it is bolder than on a branch: it goes to flies with nobody within HUNTS.calm px of them, and minds who is within HUNTS.scare px of it.
 // Chasing a fly it turns round HUNTS.turn times as quick as else, its body goes along with its speed at HUNTS.bend a second, and it pecks with its head HUNTS.peck rad down.
 //
-const HUNTS = { calm: 170, scare: 115, least: 7, range: 11, first: 4, together: 2, reach: 1300, rear: -0.24, turn: 2.4, bend: 20, peck: 0.85 }
+const HUNTS = { calm: 170, scare: 115, least: 7, range: 11, first: 4, together: 2, reach: 1300, rear: 0.02, turn: 2.4, bend: 20, peck: 0.85 }
 //
 // To an apple one goes every PECKS.least..+range s (the first PECKS.first s on), as long as there is a ripe one in sight.
 //
@@ -105,11 +105,11 @@ const FLAP = { least: 0.26, range: 0.26 }
 const BOUND = { least: 0.16, range: 0.14, open: 0.16, high: 50, pull: 62, damp: 5 }
 const BOB = 1.4
 //
-// How it lies in the air (rad, beak down), how much of its way's slope it takes, how it rears up to land.
+// How it lies in the air (rad, beak down: by LEAN it lies level, its beak first), how much of its way's slope it takes, how it rears up to land.
 //
-const LEAN = 0.42
-const SLOPE = 0.8
-const REAR = -0.42
+const LEAN = 0.2
+const SLOPE = 0.7
+const REAR = -0.3
 const LEGS_IN = 0.1
 const LEGS_OUT = 0.8
 //

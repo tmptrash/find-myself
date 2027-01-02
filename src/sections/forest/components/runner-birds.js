@@ -28,11 +28,11 @@ import * as StonePerch from '../utils/forest-stone-perch.js'
 // Now and then one hops up on a stone, looks about from there and hops down again; scared it leaps right off it.
 //
 // The two are not alike (NATURES), nor do they look so (the spots on their backs): the one is quick and restless and keeps nearer, the other takes its time and stands farther off. Neither
-// does a thing because the other does: each has its own pauses, its own place about the hero, its own whims while it waits.
+// does a thing because the other does: each has its own pauses, its own place about the hero, its own whims while it waits. One of them is a little bigger (SIZES).
 //
 const BIRDS = 2
+const SIZES = [1.06, 0.94]
 const NOWHERE = []
-const SIZE_STRAY = 0.06
 const TAU = Math.PI * 2
 const STATE = { STAND: 'stand', WALK: 'walk', DASH: 'dash', SEEK: 'seek', PECK: 'peck', GULP: 'gulp', SUN: 'sun', FLEE: 'flee', FETCH: 'fetch', TRAIL: 'trail', BITE: 'bite', CHASED: 'chased', PEEK: 'peek', CLIMB: 'climb', PERCH: 'perch' }
 //
@@ -73,7 +73,13 @@ const THERE = 8
 // and only to come down clear of something; it does not turn. It lands with `kept` of its pace. It comes to rest no nearer to a hole than that run-up.
 //
 const LEAP = { from: 34, low: 74, pace: 430, least: 330, runUp: 50, crouch: 0.09, start: 0.07, steer: 5, steerMost: 900, kept: 0.82 }
+// The hero in its way it leaps over in any mood (`lows`), not only as it runs for its life: whether it goes round him to the apple he rolls, to its place behind him or just by. Its middle lies up to HERO.low px over the
+// ground for that (on the anthill's side too), HERO.over px under what it has to clear. It speeds up before him, and with him nearer than HERO.close px it leaps from where it stands, HERO.side px clear of him
+// either way. Nearer than HERO.near px it has no room to get up: it runs back from him first, till he is HERO.room px off; the faster he comes at it the sooner it does all that (`ahead` s of his way). Whoever he turns from under, or runs away from, in the air comes down HERO.short px short of him if it would take more than `faster` of its pace to get over. While he is in the air himself (up or down faster
+// than HERO.fast px/s, and HERO.lands s after) it waits for him to come down, HERO.back px off.
+//
 const OVER = { side: 42, tall: 2.2, clear: 9, link: 70, look: 480, slow: 220, back: 60, near: 210, ease: 8 }
+const HERO = { low: 118, over: 54, side: 36, near: 62, close: 100, room: 150, ahead: 0.24, fast: 150, lands: 0.1, back: 105, most: 500, short: 52, faster: 1.7, steer: 14, comes: 60, cornered: 90 }
 //
 // On a stone (forest-stone-perch.js): `share` of the times it has stood long enough it goes to one within `reach` px, stops `side` px beside it, no nearer to its place on it than `off`
 // px, goes down on its legs for `crouch` s and hops up, `high` px over it. It stays there STAY.least..+range s, turning round now and then (`turn` a second), and hops down as far beside it; scared, or
@@ -246,10 +252,10 @@ export function create({ k, x1, x2, gaps, groundAt, ants, food, moundX = null, d
   const bodies = Array.from({ length: BIRDS }, (_, i) => RunnerBird.create(k, i))
   if (bodies.includes(null)) return null
   const ground = roomyGround(x1, x2, gaps)
-  const inst = { k, ...ground, ownX2: den ? Math.min(ground.x2, den.mouthX - DEN.off) : ground.x2, gaps, groundAt, ants, food, moundX, den, perches: perchesOn(stones, groundAt), onStep, onKick, crumbs: AppleCrumb.create({ k, piece: food.piece, groundAt }), hidden: false, birds: [], fruit: null, eaters: [], noticeLeft: 0, isShy: false, lowLeft: 0, feared: null, heroX: null, leftFor: 0, rolledLeft: 0, covetLeft: 0, rollWay: 1, otherWayFor: 0, isHeroUp: false, isRobbed: false, peekIn: 0, goneTo: null, rival: null, others: [], butHero: [] }
+  const inst = { k, ...ground, ownX2: den ? Math.min(ground.x2, den.mouthX - DEN.off) : ground.x2, gaps, groundAt, ants, food, moundX, den, perches: perchesOn(stones, groundAt), onStep, onKick, crumbs: AppleCrumb.create({ k, piece: food.piece, groundAt }), hidden: false, birds: [], fruit: null, eaters: [], noticeLeft: 0, isShy: false, lowLeft: 0, feared: null, heroX: null, leftFor: 0, rolledLeft: 0, covetLeft: 0, rollWay: 1, otherWayFor: 0, isHeroUp: false, isRobbed: false, peekIn: 0, goneTo: null, rival: null, others: [], butHero: [], inWay: [], heroY: 0, heroVx: 0, airLeft: 0 }
   const tints = CFG.visual.colors.palette.forestBird.tints
   const first = Math.floor(Math.random() * NATURES.length)
-  for (let i = 0; i < BIRDS; i++) inst.birds.push(newBird(inst, placeBy((i + 0.15 + Math.random() * 0.7) / BIRDS, inst), bodies[i], getRGB(k, tints[i]), natureOf(first + i)))
+  for (let i = 0; i < BIRDS; i++) inst.birds.push(newBird(inst, placeBy((i + 0.15 + Math.random() * 0.7) / BIRDS, inst), bodies[i], getRGB(k, tints[i]), natureOf(first + i), SIZES[i % SIZES.length]))
   inst.places = inst.birds.map(({ pose }) => pose)
   return inst
 }
@@ -386,13 +392,13 @@ const FEEDS = [STATE.FETCH, STATE.BITE]
 function natureOf(i) {
   return Object.fromEntries(Object.entries(NATURES[i % NATURES.length]).map(([key, value]) => [key, value * (1 + (Math.random() * 2 - 1) * OWN)]))
 }
-function newBird(inst, x, body, tint, nature) {
+function newBird(inst, x, body, tint, nature, size) {
   const way = Math.random() < 0.5 ? -1 : 1
   const yaw = way > 0 ? 0 : Math.PI
   return {
     body, nature, keep: TRAIL.spread * nature.off, whimLeft: 0, tapLeft: 0, isLookingOff: false, heedLeft: laterOf(HEED), state: STATE.STAND, x, vx: 0, pace: 0, haste: HASTE.stop, goalX: x, way, left: laterOf(STAND), hungry: laterOf(HUNGRY), prey: null, watched: null, preyX: 0, mealLeft: 0, hasEaten: false, restFor: 0, think: 0, mouthful: 0, chewed: 0, swallow: 0, wantGape: 0, isAlert: false, staredFor: 0, isSidling: false, isTrailing: false, passTo: 0, isBacking: false, lowAt: 0, lowWas: Infinity, isSneaking: false, nod: 0,
     turnT: 1, turnSec: TURN.calm, yawFrom: yaw, leap: null, stone: null, climbTo: null, give: Leap.createGive(), ground: inst.groundAt(x), feet: [inst.groundAt(x), inst.groundAt(x)], aim: { ...POSE.stand }, lookLeft: 0, blinkLeft: laterOf(BLINK), age: Math.random() * TAU,
-    pose: { x, y: inst.groundAt(x), size: 1 + (Math.random() - 0.5) * 2 * SIZE_STRAY, yaw, feet: [0, 0], tilts: [0, 0], pitch: POSE.stand.pitch, lift: 0, headYaw: 0, nod: 0, gaze: { x: 0, y: 0 }, shut: 0, puff: 0, tint, pale: 0, phase: Math.random(), going: 0, rush: 0, leap: 0, legs: [{ x: 0, up: 0, turn: 0 }, { x: 0, up: 0, turn: 0 }], gape: 0 },
+    pose: { x, y: inst.groundAt(x), size, yaw, feet: [0, 0], tilts: [0, 0], pitch: POSE.stand.pitch, lift: 0, headYaw: 0, nod: 0, gaze: { x: 0, y: 0 }, shut: 0, puff: 0, tint, pale: 0, phase: Math.random(), going: 0, rush: 0, leap: 0, legs: [{ x: 0, up: 0, turn: 0 }, { x: 0, up: 0, turn: 0 }], gape: 0 },
     wantYaw: 0, wantNod: 0, down: 0
   }
 }
@@ -440,12 +446,25 @@ function tellOthers(inst, dangers, hero, valera, bug) {
 // The hero while those after an apple fear him: down on the ground, or gone up from it only just now; and how long he has not run after it.
 //
 function watchHero(inst, dt, hero) {
+  seeHero(inst, dt, hero)
   const isLow = Boolean(hero) && inst.groundAt(hero.x) - hero.y < SHY.high
   inst.lowLeft = isLow ? SHY.hold : inst.lowLeft - dt
   inst.feared = hero && inst.lowLeft > 0 ? hero : null
   const isAfterIt = Boolean(hero && inst.fruit) && inst.heroX !== null && (hero.x - inst.heroX) * (inst.fruit.x - hero.x) > 0
   inst.leftFor = isAfterIt ? 0 : inst.leftFor + dt
   inst.heroX = hero?.x ?? null
+}
+//
+// Where he is in their way, and whether he is in the air: then none of them runs at him.
+//
+function seeHero(inst, dt, hero) {
+  const { inWay } = inst
+  const isMoving = Boolean(hero) && inWay.length > 0 && Math.abs(hero.y - inst.heroY) > HERO.fast * dt
+  inst.airLeft = isMoving ? HERO.lands : inst.airLeft - dt
+  inst.heroVx = hero && inst.heroX !== null ? Math.max(-HERO.most, Math.min(HERO.most, (hero.x - inst.heroX) / dt)) : 0
+  inst.heroY = hero?.y ?? 0
+  inWay.length = 0
+  hero && inWay.push(hero)
 }
 //
 // The apple on the ground, and who is to have it: both birds, down in the cave the nearer one, till it is gone. One that may not go for it now lives on as ever.
@@ -1279,7 +1298,8 @@ function setAim({ aim }, { pitch, nod, down }) {
 //
 // Along the ground at the pace it is meant to go; the way it goes is the way it looks.
 //
-function move(inst, bird, dt, dangers) {
+function move(inst, bird, dt, feared) {
+  const dangers = lows(inst, bird, feared)
   if (bird.leap) {
     bird.leap.isUp ? flyOn(inst, bird, dt, dangers) : crouch(inst, bird, dt, dangers)
     return
@@ -1290,11 +1310,14 @@ function move(inst, bird, dt, dangers) {
     return
   }
   const gap = bird.pace > 0 ? gapOnWay(inst.gaps, bird) : null
-  gap ? runUp(bird, gap) : (bird.isBacking = false)
+  gap && runUp(bird, gap)
+  gap || (bird.isBacking = keepsOff(inst, bird, dangers, dt))
   const way = (Math.sign(bird.goalX - bird.x) || bird.way) * (bird.isBacking ? -1 : 1)
-  bird.vx += (bird.pace * way - bird.vx) * follow(bird.haste, dt)
-  const low = isRunning(bird) ? lowAhead(bird, way, dangers, dt) : null
-  low?.isGoingOn && (bird.vx = way * Math.min(Math.abs(bird.vx), Math.max(0, low.ahead - OVER.back) * OVER.ease))
+  const isBackingOff = bird.isBacking && !gap
+  bird.vx += ((isBackingOff ? PACE.flee : bird.pace) * way - bird.vx) * follow(isBackingOff ? HASTE.flee : bird.haste, dt)
+  const low = lowAhead(inst, bird, way, dangers, dt)
+  low?.isHero && speedUp(bird, low, way, dt)
+  low?.isGoingOn && (bird.vx = way * Math.min(Math.abs(bird.vx), Math.max(0, low.ahead - low.back) * OVER.ease))
   const isBelow = bird.isSneaking || bird.x > inst.x2
   const step = isBelow ? bird.vx * dt / Math.hypot(1, slopeAt(inst, bird)) : bird.vx * dt
   bird.x = Math.max(inst.x1, Math.min(bird.isSneaking ? Infinity : Math.max(inst.x2, bird.x), bird.x + step))
@@ -1336,7 +1359,7 @@ function roomToSpeedUp(speed, pace, haste) {
   return (pace * Math.log((pace - speed) / (pace - LEAP.least)) - LEAP.least + speed) / haste
 }
 function turnTo(bird, way) {
-  if (way === bird.way) return
+  if (way === bird.way || bird.leap?.isUp) return
   bird.yawFrom = bird.pose.yaw
   bird.way = way
   bird.turnT = 0
@@ -1347,14 +1370,15 @@ function turnTo(bird, way) {
 //
 function takeOff(inst, bird, gap, low) {
   const { x, vx, way } = bird
-  if (vx * way < LEAP.least) return
+  const isByHero = Boolean(low?.isHero) && low.ahead < HERO.close + towards(inst, bird) * HERO.ahead && bird.pace > 0
+  if (vx * way < LEAP.least && !isByHero) return
   if (gap && (x + vx * LEAP.crouch - edgeOf(gap, way)) * way >= 0) {
     startLeap(bird, LEAP.crouch, () => throwOverGap(inst, bird, gap))
     return
   }
-  if (!low || low.isGoingOn || !Leap.isTimeFor(low.ahead - OVER.side, low.end + OVER.side, low.high, low.closing, LEAP.crouch)) return
-  const isLastMoment = low.ahead - OVER.side <= Math.abs(vx) * LEAP.crouch * 2
-  if (!isLastMoment && !throwOf(bird, low).isEnough) return
+  if (!low || low.isGoingOn || (!isByHero && !Leap.isTimeFor(low.ahead - low.side, low.end + low.side, low.high, low.closing, LEAP.crouch))) return
+  const isLastMoment = isByHero || low.ahead - low.side <= Math.max(Math.abs(vx), low.closing) * LEAP.crouch * 2
+  if (low.isHero ? !throwOf(bird, soon(low)).isEnough : !isLastMoment && !throwOf(bird, low).isEnough) return
   startLeap(bird, LEAP.crouch, () => throwOverLow(bird))
   bird.leap.low = low
 }
@@ -1367,7 +1391,7 @@ function startLeap(bird, sec, push) {
 function crouch(inst, bird, dt, dangers) {
   const { leap, way } = bird
   bird.x = Math.max(inst.x1, Math.min(Math.max(inst.x2, bird.x), bird.x + bird.vx * dt))
-  if (leap.low) leap.low = lowAhead(bird, way, dangers, dt) ?? leap.low
+  if (leap.low) leap.low = lowAhead(inst, bird, way, dangers, dt) ?? leap.low
   leap.crouchLeft -= dt
   if (leap.crouchLeft > 0) return
   leap.y = bird.pose.y
@@ -1409,8 +1433,9 @@ function throwOverLow(bird) {
   const { vx: pace, vy } = throwOf(bird, bird.leap.low)
   throwBird(bird, bird.way * pace, vy)
 }
-function throwOf({ vx }, { ahead, end, high, closing }) {
-  return Leap.throwOver(ahead - OVER.side, end + OVER.side, high, closing, Math.max(LEAP.least, Math.abs(vx)))
+function throwOf({ vx }, { ahead, end, side, high, closing }) {
+  const pace = Math.max(LEAP.least, Math.abs(vx))
+  return Leap.throwOver(ahead - side, end + side, high, closing + pace - Math.abs(vx), pace)
 }
 //
 // In the air: on the way it took off, whatever it is after now, its weight drawing it down. One that is going to come down on an animal or in a hole's mouth goes a little farther.
@@ -1418,7 +1443,7 @@ function throwOf({ vx }, { ahead, end, high, closing }) {
 function flyOn(inst, bird, dt, dangers) {
   const { x1, x2, gaps } = inst
   const { leap, way } = bird
-  leap.onto || steerClear(inst, bird, dt, dangers)
+  leap.onto || steerByHero(inst, bird, dt) || steerClear(inst, bird, dt, dangers)
   bird.x = Math.max(x1, Math.min(x2, bird.x + bird.vx * dt))
   leap.y += leap.vy * dt + Leap.GRAVITY * dt * dt / 2
   leap.vy += Leap.GRAVITY * dt
@@ -1446,15 +1471,41 @@ function landsIn(inst, bird) {
   sec = Leap.secTo(landingY(inst, bird, x + vx * sec) - leap.y, leap.vy)
   return { x: x + vx * sec, sec }
 }
+//
+// The hero under its way does not stand still: it goes on over him as long as it gets past him before it is down to his height again, else it holds back and comes
+// down short of him. Whether he was near enough for that.
+//
+function steerByHero(inst, bird, dt) {
+  const [hero] = inst.inWay
+  const { x, way, leap, ground } = bird
+  if (!hero || !isLow(inst, hero, ground)) return false
+  const { sec } = landsIn(inst, bird)
+  const over = Leap.secTo(hero.y - HERO.over - leap.y, leap.vy)
+  const aheadIn = time => (hero.x + inst.heroVx * time - x) * way
+  const isPast = aheadIn(0) < -HERO.side
+  if (sec <= dt || aheadIn(sec) - Math.abs(bird.vx) * sec > HERO.short) return false
+  if (isPast) {
+    const clear = Math.min(LEAP.steerMost, (aheadIn(sec) + HERO.short) / sec)
+    if (clear > Math.abs(bird.vx)) bird.vx += (way * clear - bird.vx) * follow(HERO.steer, dt)
+    return false
+  }
+  const passing = (aheadIn(over) + HERO.side) / Math.max(dt, over)
+  const isOver = leap.y < hero.y - HERO.over
+  if (leap.vy < 0 && !isOver && passing <= LEAP.steerMost) return true
+  const isToPass = aheadIn(0) < HERO.side || (isOver && passing <= Math.min(LEAP.steerMost, Math.abs(bird.vx) * HERO.faster))
+  const pace = isToPass ? Math.min(LEAP.steerMost, Math.max(Math.abs(bird.vx), passing)) : Math.max(0, (aheadIn(sec) - HERO.short) / sec)
+  bird.vx += (way * pace - bird.vx) * follow(HERO.steer, dt)
+  return true
+}
 function steerClear(inst, bird, dt, dangers) {
   const { x, way, ground } = bird
   const { x: lands, sec } = landsIn(inst, bird)
   if (sec <= dt) return
-  const isUnder = danger => isLow(danger, ground) && Math.abs(danger.x - lands) < OVER.side
+  const isUnder = danger => danger !== inst.inWay[0] && isLow(inst, danger, ground) && Math.abs(danger.x - lands) < OVER.side
   const under = dangers.find(isUnder)
   const gap = inst.gaps.find(hole => lands > hole.x1 - THERE && lands < hole.x2 + THERE)
   if (!under && !gap) return
-  const to = under ? farEnd(under.x, way, ground, dangers) + way * (OVER.side + THERE) : (way > 0 ? gap.x2 : gap.x1) + way * THERE * 2
+  const to = under ? farEnd(inst, under.x, way, ground, dangers) + way * (OVER.side + THERE) : (way > 0 ? gap.x2 : gap.x1) + way * THERE * 2
   const pace = Math.min(LEAP.steerMost, Math.abs(to - x) / sec)
   bird.vx += (way * Math.max(Math.abs(bird.vx), pace) - bird.vx) * follow(LEAP.steer, dt)
 }
@@ -1562,13 +1613,20 @@ function leapOff(inst, bird) {
 //
 // The nearest low animal on its way: how far ahead it begins and ends (`end`), how high it is, how fast the bird comes at it (`closing`), and whether it hardly does (`isGoingOn`).
 //
-function lowAhead(bird, way, dangers, dt) {
+function lowAhead(inst, bird, way, dangers, dt) {
   const { x, ground, goalX, lowAt, lowWas } = bird
   let near = null
+  let isHero = false
+  let isAtGoal = false
   for (let i = 0; i < dangers.length; i++) {
     const danger = dangers[i]
     const ahead = (danger.x - x) * way
-    if (ahead > 0 && ahead < OVER.look && (goalX - danger.x) * way > 0 && isLow(danger, ground) && (near === null || ahead < near)) near = ahead
+    const isHim = danger === inst.inWay[0]
+    const beyond = (goalX - danger.x) * way
+    if (ahead <= 0 || ahead >= OVER.look || beyond <= (isHim ? -HERO.short : 0) || !isLow(inst, danger, ground) || (near !== null && ahead >= near)) continue
+    near = ahead
+    isHero = isHim
+    isAtGoal = isHim && beyond < HERO.short
   }
   bird.lowWas = near ?? Infinity
   bird.lowAt = bird.age
@@ -1576,22 +1634,83 @@ function lowAhead(bird, way, dangers, dt) {
   const isSame = Math.abs(lowWas - near) < OVER.link && bird.age - lowAt < dt * 2
   const pace = Math.max(1, Math.abs(bird.vx))
   const closing = isSame ? (lowWas - near) / dt : pace
-  const end = (farEnd(x + way * near, way, ground, dangers) - x) * way
-  return { ahead: near, end, high: highOf(bird, way, near, end, dangers), closing: Math.max(OVER.slow, closing), isGoingOn: isSame && closing < OVER.slow && pace > LEAP.least && near < OVER.near }
+  const end = (farEnd(inst, x + way * near, way, ground, dangers) - x) * way
+  const isInAir = isHero && inst.airLeft > 0 && bird.state !== STATE.CHASED
+  const isGoingOn = isAtGoal || (isInAir && near < OVER.near) || (isSame && closing < OVER.slow && pace > LEAP.least && near < OVER.near)
+  return { ahead: near, end, isHero, side: isHero && end - near < 1 ? HERO.side : OVER.side, high: highOf(inst, bird, way, near, end, dangers), closing: isHero ? towards(inst, bird) + Math.abs(bird.vx) : Math.max(OVER.slow, closing), isGoingOn, back: isInAir ? HERO.back : OVER.back }
 }
 //
 // How high over its own ground the tallest of them is, and some more.
 //
-function highOf({ x, ground }, way, near, end, dangers) {
-  const isOne = danger => isLow(danger, ground) && (danger.x - x) * way >= near && (danger.x - x) * way <= end
-  return dangers.reduce((most, danger) => (isOne(danger) ? Math.max(most, (ground - danger.y) * OVER.tall) : most), 0) + OVER.clear
+function highOf(inst, { x, ground }, way, near, end, dangers) {
+  const isOne = danger => isLow(inst, danger, ground) && (danger.x - x) * way >= near && (danger.x - x) * way <= end
+  return dangers.reduce((most, danger) => (isOne(danger) ? Math.max(most, danger === inst.inWay[0] ? ground - danger.y + HERO.over : (ground - danger.y) * OVER.tall) : most), 0) + OVER.clear
 }
-function farEnd(x, way, ground, dangers) {
-  const next = dangers.reduce((far, danger) => (isLow(danger, ground) && (danger.x - far) * way > 0 && (danger.x - far) * way < OVER.link ? danger.x : far), x)
-  return next === x ? x : farEnd(next, way, ground, dangers)
+function farEnd(inst, x, way, ground, dangers) {
+  const next = dangers.reduce((far, danger) => (isLow(inst, danger, ground) && (danger.x - far) * way > 0 && (danger.x - far) * way < OVER.link ? danger.x : far), x)
+  return next === x ? x : farEnd(inst, next, way, ground, dangers)
 }
-function isLow({ y }, ground) {
-  return Math.abs(ground - y) < LEAP.low
+function isLow({ inWay }, danger, ground) {
+  return Math.abs(ground - danger.y) < (danger === inWay[0] ? HERO.low : LEAP.low)
+}
+//
+// What it leaps over now: all it is afraid of while it runs from that, else the hero alone; down in the centipede's cave nothing.
+//
+function lows({ inWay }, bird, feared) {
+  if (bird.isSneaking) return NOWHERE
+  return isRunning(bird) && feared.includes(inWay[0]) ? feared : isRunning(bird) ? feared.concat(inWay) : inWay
+}
+//
+// How fast the hero comes at it (px/s; less than nothing: he goes from it).
+//
+function towards({ inWay, heroVx }, { x }) {
+  return inWay.length ? heroVx * Math.sign(x - inWay[0].x) : 0
+}
+//
+// Too near him to get over him from here, or he comes running at it: back from him first, whatever it is after. With the ground at an end behind it it goes for over him.
+// Whether it goes back.
+//
+function keepsOff(inst, bird, dangers, dt) {
+  const [hero] = inst.inWay
+  const { x, goalX, isBacking, ground } = bird
+  if (!hero || bird.isSneaking || !isLow(inst, hero, ground)) return false
+  const off = Math.abs(x - hero.x)
+  const side = Math.sign(x - hero.x) || 1
+  const comes = towards(inst, bird)
+  const reach = (isBacking ? HERO.room : HERO.near) + Math.max(0, comes) * HERO.ahead
+  const isPassing = bird.pace > 0 && (goalX - hero.x) * side < 0
+  if (off > Math.max(reach, HERO.close) || (!isPassing && (comes < HERO.comes || off > reach))) return false
+  const isCornered = side > 0 ? x > inst.x2 - HERO.cornered : x < inst.x1 + HERO.cornered
+  if (isCornered) {
+    bird.goalX = hero.x - side * (HERO.room + HERO.short)
+    bird.pace = PACE.flee
+    return false
+  }
+  if (!isPassing) return setOffFrom(bird, side)
+  const low = lowAhead(inst, bird, -side, dangers, dt)
+  return Boolean(low?.isHero) && off < reach && (isBacking || !throwOf(bird, soon(low)).isEnough)
+}
+//
+// Away from him now: the way it goes is told by isBacking, back from where it was going, so it has to be going at him.
+//
+function setOffFrom(bird, side) {
+  bird.goalX = bird.x - side * HERO.room
+  bird.pace = Math.max(bird.pace, LEAP.pace)
+  return true
+}
+//
+// Where he will be once it has gone down on its legs for the leap.
+//
+function soon(low) {
+  const gone = low.closing * LEAP.crouch
+  return { ...low, ahead: low.ahead - gone, end: low.end - gone }
+}
+//
+// Towards the hero it goes at a run, however slowly it was going there.
+//
+function speedUp(bird, { ahead, isGoingOn }, way, dt) {
+  if (isGoingOn || bird.pace <= 0 || bird.pace >= LEAP.pace || ahead > HERO.close + LEAP.pace / HASTE.flee * 2) return
+  bird.vx += (LEAP.pace * way - bird.vx) * follow(HASTE.flee, dt)
 }
 //
 // The ground under it; over a hole, a line from the one edge to the other.

@@ -11,7 +11,7 @@ import { FOREST_LAYER_GRADE, applyForestLayerGradeToCanvas } from './forest-para
 // painted there. Its head turned, each cut is turned by a share of that told by its height alone, so nothing on its breast
 // folds and its sides stay round, however far it looks round. The feathers sticking out past the outline (FRINGE px)
 // are seen only where the bird is seen from its side: gone by FRINGE_GONE of a quarter turn (its sine). By then its
-// painting is taken from no nearer the painted edge than INNER.most of the way there, drawn in from INNER.from on (down and up: INNER_Y): the edge itself is
+// painting is taken from no nearer the painted edge than INNER.most of the way there, drawn in from INNER.from on (down and up: the outline's `innerY`): the edge itself is
 // ragged and see-through, and would show down the middle of its breast.
 //
 // A place on a bird is told in px of its picture (facing right) and `z`, how far out of the picture towards the viewer; its
@@ -40,7 +40,6 @@ const THIN = 2
 const FRINGE = 22
 const FRINGE_GONE = 0.3
 const INNER = { from: 0.76, most: 0.9 }
-const INNER_Y = [92, 548]
 //
 // Such a cut's depth by its half breadth: about as much for the narrow head, no more than about the plan's `deep` for the wide belly.
 //
@@ -59,7 +58,7 @@ const GLINT = { x: 0.34, y: -0.36, r: 0.3 }
 //
 const LID = 1.45
 //
-// How much bigger it is with its feathers ruffled.
+// How much bigger it is with its feathers ruffled (a long bird less: plan.puff).
 //
 const PUFF = 0.12
 const baked = new WeakMap()
@@ -72,8 +71,9 @@ const baked = new WeakMap()
  * @param {number} plan.seed - Of its grain
  * @param {Array<number>} plan.body - The body's box on the picture [x, y, w, h]
  * @param {{x: number, y: number, long: number, high: number, lean: number, deep: number}} [plan.egg] - The egg it is laid over: its middle, half axes, how it leans (rad), half its breadth
- * @param {{deep: number, cuts: Array<Array<number>>}} [plan.outline] - Or its painted outline, from its crown down to its belly: [y, x of its back, x of its breast] each, and half its breadth
+ * @param {{deep: number, cuts: Array<Array<number>>, innerY: Array<number>}} [plan.outline] - Or its painted outline, from its crown down to its belly: [y, x of its back, x of its breast] each, half its breadth, and how near its top and bottom its painting is taken from, seen from the front
  * @param {{cuts: Array<Array<number>>}} [plan.beak] - Then its beak, laid by itself, from its root to its tip: [x, y of its upper edge, y of its lower one, half its breadth] each
+ * @param {number} [plan.puff=0.12] - How much bigger it is with its feathers ruffled
  * @param {{x: number, y: number}} plan.axis - Where its feet stand
  * @param {{x: number, y: number}} plan.middle - What it rocks round (pitch)
  * @param {{x: number, y: number}} plan.neck - What its head turns round
@@ -96,7 +96,7 @@ export function kindOf(plan) {
   const sheet = layCells(Object.values(pieces))
   const spotOf = spotOn(pieces.body, sheet)
   const grid = plan.outline ? latheOf(plan, spotOf) : gridOf(plan, spotOf)
-  return { ...plan, pieces, sheet, core: plan.egg ?? plan.middle, grid: flatOf(grid), coarseGrid: flatOf(thinned(grid)), beakGrid: plan.beak && flatOf(beakOf(plan.beak, spotOf)) }
+  return { puff: PUFF, ...plan, pieces, sheet, core: plan.egg ?? plan.middle, grid: flatOf(grid), coarseGrid: flatOf(thinned(grid)), beakGrid: plan.beak && flatOf(beakOf(plan.beak, spotOf)) }
 }
 
 /**
@@ -394,7 +394,7 @@ function latheOf(plan, spotOf) {
       const turn = Math.PI * (Math.max(1, Math.min(COLS - 1, col)) - 1) / (COLS - 2)
       const x = middle - half * Math.cos(turn)
       const out = col === 0 ? -FRINGE : col === COLS ? FRINGE : 0
-      return { x, y, z: out ? 0 : deep * Math.sin(turn), out, head: headShare(plan, x, y), ...spotOf(x + out, y), inner: spotOf(middle + half * drawnIn(-Math.cos(turn)), Math.max(INNER_Y[0], Math.min(INNER_Y[1], y))) }
+      return { x, y, z: out ? 0 : deep * Math.sin(turn), out, head: headShare(plan, x, y), ...spotOf(x + out, y), inner: spotOf(middle + half * drawnIn(-Math.cos(turn)), Math.max(plan.outline.innerY[0], Math.min(plan.outline.innerY[1], y))) }
     })
   })
   return { points, cols: COLS, rows: plan.outline.cuts.length - 1 }
@@ -579,7 +579,7 @@ function layHalf(inst, grid, side) {
 //
 function layPoints({ kind, pose, spots, cos, sin, leanCos, leanSin }, grid, side) {
   const { core, middle, axis, neck } = kind
-  const puff = 1 + pose.puff * PUFF
+  const puff = 1 + pose.puff * kind.puff
   const px = kind.scale * pose.size
   const isHeadStraight = Math.abs(pose.headYaw) < STRAIGHT && Math.abs(pose.nod) < STRAIGHT
   let bent = 0
@@ -643,11 +643,13 @@ function layEye(inst, side) {
   layOnEgg(inst, 'lid', eye.x, eye.y - lid * (1 - pose.shut), lid, lid * pose.shut, side)
 }
 function layOnEgg(inst, name, x, y, halfW, halfH, side) {
-  const { kind, corners } = inst
+  const { kind, pose, corners } = inst
+  const { core } = kind
+  const puff = 1 + pose.puff * kind.puff
   for (let i = 0; i < corners.length; i++) {
     const px = x + (i % 2 ? halfW : -halfW)
     const py = y + (i > 1 ? halfH : -halfH)
-    const at = place(inst, px, py, bulge(kind, px, py) * side, 1)
+    const at = place(inst, core.x + (px - core.x) * puff, core.y + (py - core.y) * puff, bulge(kind, px, py) * side * puff, 1)
     corners[i].x = at.x
     corners[i].y = at.y
   }

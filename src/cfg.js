@@ -131,15 +131,6 @@ export const CFG = {
         veil: { far: '#9ea598' },
         tints: ['#6d7a3f', '#8a8a4a', '#2f7c86', '#123c44'],
         ground: { far: '#4f7f78', mid: '#4b7161', near: '#23504f' }
-      },
-      //
-      // The leaves and petals a bomb bursts into, in the trees' own tones: contour, body, lit part.
-      //
-      burstLeaf: {
-        red: { edge: '#4a1a1c', base: '#a82f38', lit: '#e8685c' },
-        light: { edge: '#2f5a33', base: '#648a38', lit: '#aebd55' },
-        deep: { edge: '#1c4038', base: '#33704a', lit: '#5f9a4c' },
-        olive: { edge: '#33331a', base: '#5f6a2a', lit: '#858f3c' }
       }
     },
     //

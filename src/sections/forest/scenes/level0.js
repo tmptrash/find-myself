@@ -69,6 +69,7 @@ import * as AppleBug from '../components/apple-bug.js'
 import * as DropHint from '../utils/forest-drop-hint.js'
 import * as HeadBird from '../components/head-bird.js'
 import * as FallingLeaves from '../components/falling-leaves.js'
+import * as BurstLeaf from '../utils/forest-burst-leaf.js'
 import * as Feathers from '../components/feathers.js'
 import * as HeroGaze from '../utils/forest-hero-gaze.js'
 import * as ForestLookSpots from '../utils/forest-look-spots.js'
@@ -983,12 +984,12 @@ const TREE_BIRD_Z = FOREST_SPIKY_TOMATO_Z + 0.05
 //
 const BOMB_KICK = { reach: 460, most: 400, least: 170 }
 //
-// The leaves that fall off the trees come out from under their boughs, before the trunks, and go down behind the grass. Their tones (cfg burstLeaf): the
-// big trees' and the bomb trees'.
+// The leaves that fall off the trees come out from under their boughs, before the trunks, and go down behind the grass. Which (BurstLeaf.KIND): the
+// bomb trees' are leaves more often than petals.
 //
 const FALLING_LEAF_Z = FOREST_EAR_TREE_TRUNK_OVERLAY_Z + 0.05
-const BIG_TREE_LEAVES = ['light', 'light', 'deep']
-const BOMB_TREE_LEAVES = ['olive', 'olive', 'red']
+const BIG_TREE_LEAVES = [[BurstLeaf.KIND.LEFT], [BurstLeaf.KIND.RIGHT]]
+const BOMB_TREE_LEAVES = [BurstLeaf.KIND.LEAF, BurstLeaf.KIND.LEAF, BurstLeaf.KIND.PETAL]
 const FEATHER_LIES_Z = CFG.visual.zIndex.player - 0.6
 //
 // How big those are who go by a feather (feathers.js addBody): half their width and height, and how far their middle is over
@@ -1608,7 +1609,7 @@ export async function prewarmForestLevel0HeavyAssets(k, onProgress) {
   onProgress?.(5)
   await yieldForGpu(1)
   if (forestPrewarmStale(k, serial)) return false
-  await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Predator.load(k), Valera.load(k), Anthill.load(k), loadTreeBird(), loadRunnerBird(), StalkLook.load(), EyeFlower.load(k)])
+  await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Predator.load(k), Valera.load(k), Anthill.load(k), loadTreeBird(), loadRunnerBird(), StalkLook.load(), BurstLeaf.load(), EyeFlower.load(k)])
   if (forestPrewarmStale(k, serial)) return false
   await bakeForestLeftTree(k)
   if (forestPrewarmStale(k, serial)) return false
@@ -1690,7 +1691,7 @@ async function initForestLevel0Scene(k, bootstrap, session) {
     // The left big tree is a picture (forest-left-tree.js); its start branch
     // and the hangs its watered apples grow on sit at fixed places on it.
     //
-    await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Predator.load(k), Valera.load(k), Anthill.load(k), loadTreeBird(), loadRunnerBird(), StalkLook.load(), EyeFlower.load(k)])
+    await Promise.all([loadForestPlants(), loadForestMushrooms(), TrampMushroom.load(), DreamBubble.load(DREAM_BUBBLE_URL), StartBubble.load(), Soil.load(), WaterFlower.load(k), AppleBug.load(k), Predator.load(k), Valera.load(k), Anthill.load(k), loadTreeBird(), loadRunnerBird(), StalkLook.load(), BurstLeaf.load(), EyeFlower.load(k)])
     if (forestInitStale(session)) return
     const leftTree = await bakeForestLeftTree(k)
     if (forestInitStale(session)) return
@@ -5134,7 +5135,8 @@ function createForestAnts(inst) {
 function createForestTreeBirds(inst) {
   const { k, shoreTree, earTrees, camera } = inst
   const isTreeShown = () => shows(inst, Layers.LAYER.BIG_TREES)
-  const isBombTreeFree = index => shows(inst, Layers.LAYER.BOMB_TREES) && !(showsBombs(inst) && inst.spikyTomatoes && SpikyTomato.isThere(inst.spikyTomatoes, index))
+  const isBombTreeShown = () => shows(inst, Layers.LAYER.BOMB_TREES)
+  const isBombTreeFree = index => isBombTreeShown() && !(showsBombs(inst) && inst.spikyTomatoes && SpikyTomato.isThere(inst.spikyTomatoes, index))
   const bigTrees = [leftTreePerches(LEFT_TREE_FOOT, isTreeShown), shoreTree ? ShoreTree.birdPerches(shoreTree, isTreeShown) : []]
   const bombTrees = earTrees ? BombTree.birdPerches(earTrees, isBombTreeFree) : []
   const trees = [...bigTrees, ...bombTrees, ForestCave.birdPerches(WORLD_W, FLOOR_Y)]
@@ -5164,7 +5166,7 @@ function createForestTreeBirds(inst) {
   inst.fallingLeaves = FallingLeaves.create({
     k,
     groundAt,
-    trees: [...bigTrees.map(spots => ({ spots, tones: BIG_TREE_LEAVES })), ...bombTrees.map(spots => ({ spots, tones: BOMB_TREE_LEAVES }))]
+    trees: [...bigTrees.map((spots, i) => ({ spots, kinds: BIG_TREE_LEAVES[i] })), ...bombTrees.map(spots => ({ spots: spots.map(({ x, y }) => ({ x, y, isShown: isBombTreeShown })), kinds: BOMB_TREE_LEAVES }))]
   })
   k.add([k.z(FALLING_LEAF_Z), {
     update: () => FallingLeaves.onUpdate(inst.fallingLeaves, forestCameraViewXRange(k, inst, 0), k.dt()),
